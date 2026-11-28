@@ -33,11 +33,12 @@ class ReleaseBuildTests(unittest.TestCase):
         self.tools = self.root / "tools"
         self.tools.mkdir()
         (self.tools / "flutter.cmd").write_text(
-            f'@echo off\n"{sys.executable}" "%~dp0flutter_stub.py"\nexit /b %errorlevel%\n')
+            f'@echo off\n"{sys.executable}" "%~dp0flutter_stub.py" %*\nexit /b %errorlevel%\n')
         (self.tools / "flutter_stub.py").write_text(
-            "import os, pathlib, subprocess, sys\n"
+            "import json, os, pathlib, subprocess, sys\n"
             "root=pathlib.Path.cwd().parent\n"
             "(root/'tools/invoked').write_text('yes')\n"
+            "(root/'tools/flutter-args.json').write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
             "case=os.environ.get('RELEASE_TEST_CASE', '')\n"
             "if case=='fail': sys.exit(42)\n"
             "apk=root/'client/build/app/outputs/flutter-apk/app-release.apk'\n"
@@ -306,6 +307,55 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Source commit changed", result.stderr)
         self.assertFalse((self.output / "release-manifest.json").exists())
+
+    def test_legacy_campus_cats_domain_blocks_release_build(self):
+        env = dict(os.environ, CAMPUS_CATS_BASE_URL="https://thickearth.online")
+        env["PATH"] = str(self.tools) + os.pathsep + env["PATH"]
+        result = subprocess.run(
+            [
+                shutil.which("pwsh") or "powershell",
+                "-NoProfile",
+                "-File",
+                str(self.client / "scripts/build_release.ps1"),
+                "-AllowCandidateBuild",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("thickearth.online", result.stderr)
+        self.assertFalse((self.tools / "invoked").exists())
+
+    def test_team_campus_cats_base_url_is_forwarded_to_flutter(self):
+        env = dict(os.environ, CAMPUS_CATS_BASE_URL="https://sylulive.online/cats")
+        env["PATH"] = str(self.tools) + os.pathsep + env["PATH"]
+        result = subprocess.run(
+            [
+                shutil.which("pwsh") or "powershell",
+                "-NoProfile",
+                "-File",
+                str(self.client / "scripts/build_release.ps1"),
+                "-AllowCandidateBuild",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = json.loads((self.tools / "flutter-args.json").read_text(encoding="utf-8"))
+        self.assertIn("--dart-define=CAMPUS_CATS_BASE_URL=https://sylulive.online/cats", args)
+
+    def test_default_build_uses_the_team_campus_cats_route(self):
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = json.loads((self.tools / "flutter-args.json").read_text(encoding="utf-8"))
+        self.assertFalse(any("thickearth.online" in item for item in args))
+        self.assertIn("--dart-define=CAMPUS_CATS_BASE_URL=https://sylulive.online/cats", args)
 
 
 if __name__ == "__main__":

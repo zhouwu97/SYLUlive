@@ -1,7 +1,8 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string] $OutputDirectory,
     [string] $ApiUrl = $env:APP_API_URL,
+    [string] $CampusCatsBaseUrl = $env:CAMPUS_CATS_BASE_URL,
     [string] $JPushAppKey = $env:JPUSH_APP_KEY,
     # 正式发布必须同时提供真实 CI 运行号、提交 SHA 和结论；单独传 passed 不再被当作验证证据。
     [string] $CiStatus = $env:RELEASE_CI_STATUS,
@@ -354,7 +355,28 @@ if (-not [System.IO.Path]::IsPathRooted($OutputDirectory)) {
 }
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if ([string]::IsNullOrWhiteSpace($ApiUrl)) { $ApiUrl = 'https://sylulive.online/api' }
+if ([string]::IsNullOrWhiteSpace($CampusCatsBaseUrl)) {
+    $CampusCatsBaseUrl = ([uri]$ApiUrl).GetLeftPart([System.UriPartial]::Authority) + '/cats'
+}
 if ([string]::IsNullOrWhiteSpace($JPushAppKey)) { $JPushAppKey = 'fbbd87f741e919f39519afe6' }
+$campusCatsDefines = @()
+if (-not [string]::IsNullOrWhiteSpace($CampusCatsBaseUrl)) {
+    $trimmedCatsUrl = $CampusCatsBaseUrl.Trim()
+    $catsUri = $null
+    if (-not [System.Uri]::TryCreate($trimmedCatsUrl, [System.UriKind]::Absolute, [ref]$catsUri) -or
+        $catsUri.Scheme -ne 'https' -or
+        [string]::IsNullOrWhiteSpace($catsUri.Host) -or
+        -not [string]::IsNullOrWhiteSpace($catsUri.UserInfo) -or
+        -not [string]::IsNullOrWhiteSpace($catsUri.Query) -or
+        -not [string]::IsNullOrWhiteSpace($catsUri.Fragment)) {
+        throw "CAMPUS_CATS_BASE_URL must be a valid HTTPS team server URL without query or fragment; got '$CampusCatsBaseUrl'."
+    }
+    $catsHost = $catsUri.Host.ToLowerInvariant()
+    if ($catsHost -eq 'thickearth.online' -or $catsHost.EndsWith('.thickearth.online')) {
+        throw 'Release build must not point CAMPUS_CATS_BASE_URL to legacy local dev domain thickearth.online.'
+    }
+    $campusCatsDefines += "--dart-define=CAMPUS_CATS_BASE_URL=$trimmedCatsUrl"
+}
 $betaAsset = Join-Path $clientRoot 'assets/beta-theme/mingfeng.sltheme'
 if (Test-Path -LiteralPath $betaAsset) {
     throw 'A staged Beta theme already exists. Use a clean release worktree.'
@@ -407,12 +429,18 @@ try {
     }
     $apk = Join-Path $clientRoot 'build\app\outputs\flutter-apk\app-release.apk'
     if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk }
-    flutter build apk --release --target-platform android-arm64 `
-        --build-name="$versionName" `
-        --build-number="$versionCode" `
-        --dart-define="APP_API_URL=$ApiUrl" `
-        --dart-define="JPUSH_APP_KEY=$JPushAppKey" `
-        --dart-define="BETA_THEME_DEFAULT=$($stagingBetaAsset.ToString().ToLowerInvariant())"
+    $flutterArgs = @(
+        'build', 'apk', '--release', '--target-platform', 'android-arm64',
+        "--build-name=$versionName",
+        "--build-number=$versionCode",
+        "--dart-define=APP_API_URL=$ApiUrl",
+        "--dart-define=JPUSH_APP_KEY=$JPushAppKey",
+        "--dart-define=BETA_THEME_DEFAULT=$($stagingBetaAsset.ToString().ToLowerInvariant())"
+    )
+    if ($campusCatsDefines.Count -gt 0) {
+        $flutterArgs += $campusCatsDefines
+    }
+    & flutter @flutterArgs
     if ($LASTEXITCODE -ne 0) { throw 'Flutter release build failed; no artifact will be delivered.' }
     if (-not (Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Flutter build completed but release APK was not found.' }
 

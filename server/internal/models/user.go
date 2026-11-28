@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -29,6 +30,7 @@ type User struct {
 	StudentVerificationVersion string             `gorm:"size:32;default:''" json:"-"`
 	// AccountStatus 明确表示账号生命周期，注销后不再依赖伪造身份字段判断状态。
 	AccountStatus string     `gorm:"size:20;default:'active';index" json:"-"`
+	BannedUntil   *time.Time `gorm:"index" json:"-"`
 	CancelledAt   *time.Time `json:"-"`
 	// 邮箱用于辅助登录和找回密码，统一以小写保存。
 	Email             string     `gorm:"size:320;default:''" json:"-"`
@@ -183,4 +185,13 @@ func (u User) IsEduAuthorized() bool {
 // IsAdmin 统一判断用户是否具有管理员或超级管理员权限。
 func (u User) IsAdmin() bool {
 	return u.Role == RoleAdmin || u.Role == RoleSuperAdmin
+}
+
+// AccountBanMessage 按到期时间解除限制，无需后台任务改写账号状态。
+func (u User) AccountBanMessage(now time.Time) string {
+	if u.BannedUntil == nil || !now.Before(*u.BannedUntil) {
+		return ""
+	}
+	return fmt.Sprintf("你的账号被怀疑存在安全风险，已暂时封禁至 %s（UTC+8）。如有异议，请发送邮件至 3170305904@qq.com 申诉，并注明账号或用户 ID。",
+		u.BannedUntil.In(time.FixedZone("UTC+8", 8*60*60)).Format("2006-01-02 15:04:05"))
 }

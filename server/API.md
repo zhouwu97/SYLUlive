@@ -27,6 +27,8 @@
 
 ## 基础信息
 
+临时账号风险封禁在正确密码登录、会话刷新和已登录请求中返回 HTTP 403、`code=account_banned`，`error` 说明风险、UTC+8 到期时间和申诉邮箱 `3170305904@qq.com`。登录与刷新响应另含 `banned_until`。错误密码沿用原有错误及限流规则。到期后正常认证自动恢复，已撤销的历史凭据继续失效。
+
 - **基础路由 (Base URL)**: `/api`
 - **内容类型 (Content-Type)**: `application/json` (除文件上传外)
 - **鉴权方式 (Authentication)**: 大部分接口依赖 JWT 进行鉴权，通过 `Authorization: Bearer <token>` 传递。

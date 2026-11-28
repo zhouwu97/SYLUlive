@@ -68,6 +68,19 @@ func integrationTestUser(t *testing.T, db *gorm.DB, id uint) {
 		require.NoError(t, db.Create(&models.UserLegalConsent{UserID: id, Document: document, Version: models.LegalDocumentVersion, AcceptedAt: time.Now()}).Error)
 	}
 }
+func TestIntegrationOwnerRiskBanExpires(t *testing.T) {
+	db := integrationTestDB(t)
+	integrationTestUser(t, db, 1)
+	service := NewIntegrationAuthService(db)
+	now := time.Now()
+	service.Now = func() time.Time { return now }
+	until := now.Add(7 * 24 * time.Hour)
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", 1).Update("banned_until", until).Error)
+	require.EqualError(t, service.Eligible(context.Background(), 1), "account_unavailable")
+	now = until
+	require.NoError(t, service.Eligible(context.Background(), 1))
+}
+
 func integrationAuthorize(t *testing.T, s *IntegrationAuthService, owner uint, install string) (models.IntegrationBinding, IntegrationDeviceResponse) {
 	t.Helper()
 	ctx := context.Background()

@@ -1072,7 +1072,8 @@ func TestExamPaperWithdrawPermanentlyDeletesRewardedSubmission(t *testing.T) {
 		wantExp   int
 	}{
 		{name: "历史已发布投稿", status: models.ExamPaperStatusPublished, wantExp: 70},
-		{name: "新版已下架投稿", status: models.ExamPaperStatusUnpublished, rewardExp: 50, wantExp: 30},
+		{name: "曾获50经验的已下架投稿", status: models.ExamPaperStatusUnpublished, rewardExp: 50, wantExp: 30},
+		{name: "新版已发布投稿", status: models.ExamPaperStatusPublished, rewardExp: 30, wantExp: 50},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

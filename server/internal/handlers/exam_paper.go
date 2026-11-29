@@ -26,7 +26,7 @@ const (
 	defaultExamPaperPageSize                 = 20
 	maxExamPaperPageSize                     = 50
 	maxExamPaperUploadsPerWindow             = 3
-	examPaperRewardExp                       = 50
+	examPaperRewardExp                       = 30
 	legacyExamPaperRewardExp                 = 10
 	examPaperUploadRateWindow                = time.Minute
 	examPaperStorageModeLocal                = "local"

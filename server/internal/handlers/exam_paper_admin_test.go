@@ -175,14 +175,14 @@ func TestAdminApproveExamPaperRewardsOnceAndCreatesOneMessageAndLog(t *testing.T
 	if refreshedPaper.RewardedAt == nil || refreshedPaper.PublishedAt == nil || refreshedPaper.ReviewerID == nil || *refreshedPaper.ReviewerID != admin.ID {
 		t.Fatalf("approval audit fields missing: %#v", refreshedPaper)
 	}
-	require.Equal(t, 50, refreshedPaper.RewardExp)
+	require.Equal(t, 30, refreshedPaper.RewardExp)
 	var refreshedUser models.User
 	require.NoError(t, env.db.First(&refreshedUser, contributor.ID).Error)
-	require.Equal(t, contributor.Exp+50, refreshedUser.Exp)
+	require.Equal(t, contributor.Exp+30, refreshedUser.Exp)
 	var messages []models.Message
 	require.NoError(t, env.db.Find(&messages).Error)
 	require.Len(t, messages, 1)
-	require.Contains(t, messages[0].Content, "本次投稿已奖励 50 经验。")
+	require.Contains(t, messages[0].Content, "本次投稿已奖励 30 经验。")
 	var logCount int64
 	env.db.Model(&models.AdminLog{}).Where("action = ?", "\u5ba1\u6838\u901a\u8fc7\u8bd5\u5377").Count(&logCount)
 	if logCount != 1 {
@@ -691,7 +691,7 @@ func TestAdminApproveExamPaperConcurrentRequestsRemainIdempotent(t *testing.T) {
 	}
 	var refreshed models.User
 	db.First(&refreshed, contributor.ID)
-	if refreshed.Exp != 50 {
+	if refreshed.Exp != 30 {
 		t.Fatalf("concurrent approval duplicated reward: %d", refreshed.Exp)
 	}
 	var messageCount, logCount int64

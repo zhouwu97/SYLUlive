@@ -31,7 +31,6 @@ import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : FlutterActivity() {
     private var liquidGlassGravity: LiquidGlassGravityBridge? = null
-    private var campusLocation: CampusLocationBridge? = null
 
     private var lastWidgetNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
 
@@ -76,17 +75,6 @@ class MainActivity : FlutterActivity() {
     
     private var notificationOpenChannel: MethodChannel? = null
     private var themeDirectoryResult: MethodChannel.Result? = null
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == CampusLocationBridge.PERMISSION_REQUEST) {
-            campusLocation?.onPermissionResult()
-        }
-    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -247,7 +235,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
-        campusLocation?.cancel()
         keepAliveHandler.removeCallbacks(keepAliveHealRunnable)
         keepAliveHandler.removeCallbacks(keepAliveVerifyRunnable)
         keepAliveVerifyPending = false
@@ -255,8 +242,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        campusLocation?.dispose()
-        campusLocation = null
         liquidGlassGravity?.dispose()
         liquidGlassGravity = null
         keepAliveHandler.removeCallbacksAndMessages(null)
@@ -406,8 +391,6 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        campusLocation?.dispose()
-        campusLocation = CampusLocationBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         liquidGlassGravity?.dispose()
         liquidGlassGravity = LiquidGlassGravityBridge(this, flutterEngine.dartExecutor.binaryMessenger)
 

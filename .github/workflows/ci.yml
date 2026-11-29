@@ -49,19 +49,6 @@ jobs:
         working-directory: _mcp
         run: bash "$GITHUB_WORKSPACE/scripts/ci-go-test.sh" 1 ./...
 
-  campus-cats:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: python-campus-cats
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install -r requirements.txt
-      - run: python -m unittest -v test_service
-
   astrbot-plugin:
     runs-on: ubuntu-latest
     strategy:
@@ -287,7 +274,6 @@ jobs:
         run: >-
           flutter build apk --release
           --dart-define=APP_API_URL=https://example.invalid/api
-          --dart-define=CAMPUS_CATS_BASE_URL=https://example.invalid/cats
           --dart-define=JPUSH_APP_KEY=000000000000000000000000
 
   pgvector-integration:

@@ -12,7 +12,6 @@
             "toolArgs": [
                 "--no-enable-impeller",
                 "--dart-define=APP_API_URL=http://localhost:8080/api",
-                "--dart-define=CAMPUS_CATS_DEV_BASE_URL=http://localhost:8080/cats",
                 "--dart-define=JPUSH_APP_KEY=fbbd87f741e919f39519afe6"
             ]
         },
@@ -34,7 +33,6 @@
             "toolArgs": [
                 "--no-enable-impeller",
                 "--dart-define=APP_API_URL=https://sylulive.online/api",
-                "--dart-define=CAMPUS_CATS_BASE_URL=https://sylulive.online/cats",
                 "--dart-define=JPUSH_APP_KEY=fbbd87f741e919f39519afe6"
             ]
         }

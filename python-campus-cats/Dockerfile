@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt 'onnxruntime>=1.20,<2' 'opencv-python-headless>=4.10,<6'
+RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py schema.sql ./
 COPY models/ ./models/
 RUN python install_models.py

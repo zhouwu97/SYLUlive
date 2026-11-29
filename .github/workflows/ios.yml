@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 35
     env:
       PUB_HOSTED_URL: https://pub.flutter-io.cn
+      CAMPUS_CATS_BASE_URL: ${{ vars.CAMPUS_CATS_BASE_URL || 'https://sylulive.online/cats' }}
     defaults:
       run:
         working-directory: client
@@ -36,7 +37,8 @@ jobs:
           # iOS uses the numeric version. The build number identifies the beta.
           build_name=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
           test -n "$build_name"
-          flutter build ios --release --no-codesign --no-pub --build-name "$build_name"
+          flutter build ios --release --no-codesign --no-pub --build-name "$build_name" \
+            --dart-define="CAMPUS_CATS_BASE_URL=$CAMPUS_CATS_BASE_URL"
       - name: Package and verify unsigned IPA
         shell: bash
         run: |

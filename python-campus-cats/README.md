@@ -19,7 +19,7 @@ python install_models.py --check
 
 ```bash
 cd python-campus-cats
-python -m pip install -r requirements.txt 'onnxruntime>=1.20,<2' 'opencv-python-headless>=4.10,<6'
+python -m pip install -r requirements.txt
 python import_atlas.py --source-db /secure/cats/campus.sqlite3 \
   --source-media /secure/cats/media --target-dir /srv/team/campus-cats-v1 \
   --cat-id 1 --cat-id 2
@@ -56,8 +56,7 @@ sudo install -d -m 0755 /opt/shenliyuan/python-campus-cats
 sudo cp -R python-campus-cats/. /opt/shenliyuan/python-campus-cats/
 sudo python3.12 -m venv /opt/shenliyuan/python-campus-cats/.venv
 sudo /opt/shenliyuan/python-campus-cats/.venv/bin/pip install \
-  -r /opt/shenliyuan/python-campus-cats/requirements.txt \
-  'onnxruntime>=1.20,<2' 'opencv-python-headless>=4.10,<6'
+  -r /opt/shenliyuan/python-campus-cats/requirements.txt
 sudo install -m 0644 deploy/campus-cats/shenliyuan-campus-cats.service /etc/systemd/system/
 ```
 
@@ -76,7 +75,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## 从公网验证手机会访问的路径
 
-正式 Android 发布脚本默认使用主 API 所在域名的 `/cats`，部署在独立团队子域时可显式传入 `CAMPUS_CATS_BASE_URL`。检查首页返回 JSON，选择一个实际公开档案打开详情，再按首页提供的缩略图路径取图。健康检查只证明服务可访问，照片和内容还需要从团队域名核对。
+正式 Android 发布脚本默认使用主 API 所在域名的 `/cats`，iOS 工作流默认使用 `https://sylulive.online/cats` 并支持同名仓库变量，部署在独立团队子域时可显式传入 `CAMPUS_CATS_BASE_URL`。检查首页返回 JSON，选择一个实际公开档案打开详情，再按首页提供的缩略图路径取图。健康检查只证明服务可访问，照片和内容还需要从团队域名核对。
 
 ```bash
 curl -fsS https://sylulive.online/cats/api/home
@@ -98,3 +97,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://sylulive.online/api/campus-cat
 验证时在本目录运行 `python -m unittest -v test_service`，在 Go 服务目录运行 `go test ./cmd -run '^TestCampusCats'`。待拿到团队额度后，使用独立拍摄照片验证身份误认、拒识和延时。识别日志提供排队与推理用时。
 
 识别模块沿用 CampusCats 的 `d740128` 版 Python 检测和候选代码。模型版本与生产图鉴索引一起维护，更换编码器后用对应模型重新导入参考照片。
+
+部署、CI 与安全扫描共用 `requirements.txt`，其中 ONNX Runtime 用于 CPU 推理，OpenCV 用于局部特征重排；这两项沿用原部署依赖，不另增运行库。移除模块时按上文回退 Python、Go 和网关规则。
+
+Pillow 使用 `>=13.0,<14`，覆盖依赖审计要求的安全修复版本。更新后在隔离环境验证图片读取、重编码、导入与识别响应，再通过 `pip-audit -r requirements.txt`。

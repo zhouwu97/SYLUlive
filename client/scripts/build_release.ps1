@@ -187,6 +187,7 @@ $ciRequiredJobSpecs = [ordered]@{
     'migration-upgrade' = [ordered]@{ match = 'exact'; values = @('migration-upgrade'); required_count = 1 }
     'edu-service' = [ordered]@{ match = 'exact'; values = @('edu-service'); required_count = 1 }
     'rag-service' = [ordered]@{ match = 'exact'; values = @('rag-service'); required_count = 1 }
+    'campus-cats' = [ordered]@{ match = 'exact'; values = @('campus-cats'); required_count = 1 }
     'client' = [ordered]@{ match = 'exact'; values = @('client'); required_count = 1 }
     'pgvector-integration' = [ordered]@{ match = 'exact'; values = @('pgvector-integration'); required_count = 1 }
     'client-platform-boundary' = [ordered]@{ match = 'exact'; values = @('client-platform-boundary'); required_count = 1 }
@@ -195,7 +196,7 @@ $ciRequiredJobSpecs = [ordered]@{
 $securityRequiredJobSpecs = [ordered]@{
     'gitleaks' = [ordered]@{ match = 'exact'; values = @('gitleaks', 'Secret scan'); required_count = 1 }
     'govulncheck' = [ordered]@{ match = 'exact'; values = @('govulncheck', 'Go vulnerability scan'); required_count = 1 }
-    'pip-audit' = [ordered]@{ match = 'prefix'; values = @('Python dependency audit ('); required_count = 2 }
+    'pip-audit' = [ordered]@{ match = 'prefix'; values = @('Python dependency audit ('); required_count = 3 }
 }
 
 $script:releaseDecision = if ([string]::IsNullOrWhiteSpace($ReleaseDecision)) {

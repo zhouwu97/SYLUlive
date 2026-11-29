@@ -527,6 +527,10 @@ func (h *AuthHandler) validateEmailCode(c *gin.Context, email string, purpose st
 }
 
 func (h *AuthHandler) issueAuthSession(c *gin.Context, user models.User, status int) {
+	if message := user.AccountBanMessage(time.Now()); message != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": message, "code": "account_banned", "banned_until": user.BannedUntil})
+		return
+	}
 	// 先建立刷新会话族，再把族标识写入访问令牌，退出时即可只撤销当前设备。
 	refreshToken, sessionID, err := h.issueRefreshSession(user.ID, c)
 	if err != nil {

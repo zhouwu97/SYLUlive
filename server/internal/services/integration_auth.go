@@ -136,7 +136,7 @@ func (s *IntegrationAuthService) ownerTx(ctx context.Context, owner uint, fn fun
 
 // QQ 连接归属于本站账号；学校身份和学校连接状态不决定基础授权是否有效。
 func (s *IntegrationAuthService) eligible(tx *gorm.DB, user models.User) error {
-	if user.AccountStatus != "active" || user.LegalConsentRevokedAt != nil {
+	if user.AccountStatus != "active" || user.LegalConsentRevokedAt != nil || user.AccountBanMessage(s.Now()) != "" {
 		return integrationError("account_unavailable", 403)
 	}
 	state, err := models.LegalConsentStateForUser(tx, user)

@@ -129,28 +129,34 @@ func issueRefreshTokenRecordForDB(db *gorm.DB, userID uint, family string, c *gi
 			return "", "", err
 		}
 	}
-	var user models.User
-	if err := db.Select("id", "token_version").First(&user, userID).Error; err != nil {
-		return "", "", err
-	}
 	var installHash string
 	if installID := strings.TrimSpace(c.GetHeader("X-Installation-ID")); installID != "" {
 		installHash = refreshHash(installID)
 	}
 	authenticatedAt := time.Now()
-	row := &models.RefreshToken{
-		AuthenticatedAt:    &authenticatedAt,
-		UserID:             userID,
-		TokenVersion:       user.TokenVersion,
-		TokenHash:          refreshHash(raw),
-		TokenFamily:        family,
-		FamilyVersion:      2,
-		ExpiresAt:          time.Now().Add(refreshTTL()),
-		CreatedIPHash:      refreshHash(c.ClientIP()),
-		UserAgentHash:      refreshHash(c.GetHeader("User-Agent")),
-		InstallationIDHash: installHash,
-	}
-	if err := db.Create(row).Error; err != nil {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var user models.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			return err
+		}
+		if message := user.AccountBanMessage(time.Now()); message != "" {
+			return errors.New(message)
+		}
+		row := &models.RefreshToken{
+			AuthenticatedAt:    &authenticatedAt,
+			UserID:             userID,
+			TokenVersion:       user.TokenVersion,
+			TokenHash:          refreshHash(raw),
+			TokenFamily:        family,
+			FamilyVersion:      2,
+			ExpiresAt:          time.Now().Add(refreshTTL()),
+			CreatedIPHash:      refreshHash(c.ClientIP()),
+			UserAgentHash:      refreshHash(c.GetHeader("User-Agent")),
+			InstallationIDHash: installHash,
+		}
+		return tx.Create(row).Error
+	})
+	if err != nil {
 		return "", "", err
 	}
 	return raw, family, nil
@@ -242,7 +248,7 @@ func (h *AuthHandler) recoverRefreshRotation(current models.RefreshToken, previo
 		}
 		return models.User{}, "", time.Time{}, err
 	}
-	if user.AccountStatus != "active" || user.TokenVersion != current.TokenVersion ||
+	if user.AccountStatus != "active" || user.AccountBanMessage(now) != "" || user.TokenVersion != current.TokenVersion ||
 		user.TokenVersion != replacement.TokenVersion {
 		return models.User{}, "", time.Time{}, errRefreshRotationNotRecoverable
 	}
@@ -349,6 +355,11 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		} else {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "刷新服务暂时不可用", "code": "auth_service_unavailable"})
 		}
+		return
+	}
+	if message := user.AccountBanMessage(now); message != "" {
+		clearAuthCookies(c)
+		c.JSON(http.StatusForbidden, gin.H{"error": message, "code": "account_banned", "banned_until": user.BannedUntil})
 		return
 	}
 	if user.AccountStatus != "active" {

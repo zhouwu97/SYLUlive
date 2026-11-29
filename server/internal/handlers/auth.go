@@ -1658,6 +1658,11 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	h.clearLoginFailures(accountKey)
 
+	if message := user.AccountBanMessage(time.Now()); message != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": message, "code": "account_banned", "banned_until": user.BannedUntil})
+		return
+	}
+
 	refreshToken, sessionID, refreshErr := h.issueRefreshSession(user.ID, c)
 	if refreshErr != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "无法创建刷新会话"})

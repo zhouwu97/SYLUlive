@@ -36,6 +36,10 @@
 
 ## 安全中心操作与客户端边界
 
+账号临时风险封禁使用 `users.banned_until`，永久封禁使用 `users.banned_permanently`。永久封禁优先于临时到期时间。正确密码登录、会话刷新及已登录请求返回 `account_banned`，提示风险、封禁期限及公开申诉邮箱 `3170305904@qq.com`。临时封禁到期后自动恢复账号准入，永久封禁须由维护者解除。管理员操作须在同一事务中保存封禁状态、递增令牌版本、撤销刷新会话并写入账号审计。数据库外部操作后重启服务或清除对应账号的会话缓存，使限制立即生效。
+
+来源 IP 的静默网站封禁使用生产机已安装的 Fail2Ban，独立 jail 为 `sylulive-manual-web`，配置位于 `/etc/fail2ban/jail.d/sylulive-manual-web.local`。该 jail 只接受维护者显式执行 `fail2ban-client set sylulive-manual-web banip <IP>`，期限为 604800 秒，nftables 对 HTTP/HTTPS 端口直接 drop。到期由 Fail2Ban 自动解除，状态与重启恢复来自其持久数据库。查看使用 `fail2ban-client status sylulive-manual-web`，提前解除使用 `fail2ban-client set sylulive-manual-web unbanip <IP>`。
+
 需处置预警的账号／邮箱目标以独立用途密钥加密，存于新增兼容列 `security_events.target_account_ciphertext`，不依赖目标是否已注册。管理员列表／详情返回 `target_account` 和读取状态，解密结果必须与目标 HMAC 摘要匹配；普通审计不保存完整账号，邮件、日志及通用模型 JSON 继续脱敏。启动 AutoMigrate 添加默认空字符串的密文列，旧记录不批量重写；升级前的登录邮箱目标只在现有 active 账号精确核对成功时恢复显示，否则明确标记历史完整值未记录。回退服务端／客户端代码时保留该兼容列和事件记录，不删除密文；密钥轮换后旧密文不可读取。新登录失败记录同时带请求 ID，供关联结构化请求日志；不记录密码或请求体。
 
 安全中心接口与处置冲突契约见 [服务端 API：安全中心](../../server/API.md#安全中心)。客户端的账号与安全、管理面板、安全事件和封禁页面按账号 ID 与账号会话代次隔离读取和操作；切号或降权后隐藏旧弹层，等待令牌刷新时也会再次校验。改密和邮箱操作的新凭据只提交到发起请求的账号；迟到的旧刷新响应不得覆盖已经替换的凭据。加载失败显示错误并允许重试，不能把失败解释为“未绑定”或继续展示旧的健康状态。

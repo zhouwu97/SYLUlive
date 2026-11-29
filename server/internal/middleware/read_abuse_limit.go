@@ -29,6 +29,15 @@ func ReadAbuseRateLimitMiddleware(limit int, window time.Duration, prefixes ...s
 }
 
 func readAbuseRateLimit(limit, accountLimit int, window time.Duration, prefixes ...string) gin.HandlerFunc {
+	return routeRateLimit(limit, accountLimit, window, http.MethodGet, "read_rate_limited", "读取请求过于频繁，请稍后再试", prefixes...)
+}
+
+// ScheduleImportRateLimit 在认证后复用路由窗口，限制单账号的上游模型调用。
+func ScheduleImportRateLimit() gin.HandlerFunc {
+	return routeRateLimit(8, 8, time.Minute, http.MethodPost, "schedule_import_rate_limited", "课表识别过于频繁，请稍后再试", "/api/ai/schedule-import")
+}
+
+func routeRateLimit(limit, accountLimit int, window time.Duration, method, code, message string, prefixes ...string) gin.HandlerFunc {
 	if limit <= 0 {
 		limit = 120
 	}
@@ -42,7 +51,7 @@ func readAbuseRateLimit(limit, accountLimit int, window time.Duration, prefixes 
 	var mu sync.Mutex
 
 	return func(c *gin.Context) {
-		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+		if c.Request.Method != method && !(method == http.MethodGet && c.Request.Method == http.MethodHead) {
 			c.Next()
 			return
 		}
@@ -95,8 +104,8 @@ func readAbuseRateLimit(limit, accountLimit int, window time.Duration, prefixes 
 			mu.Unlock()
 			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(window-now.Sub(entry.windowStart))))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
-				"code":    "read_rate_limited",
-				"message": "读取请求过于频繁，请稍后再试",
+				"code":    code,
+				"message": message,
 			})
 			return
 		}

@@ -1,4 +1,5 @@
 import '../widgets/app_page_background.dart';
+import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_dialog.dart';
 import 'dart:async';
 import 'dart:io';
@@ -15,12 +16,13 @@ import '../providers/edu_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/course_schedule_provider.dart';
 import '../features/academic/application/academic_session_controller.dart';
-import '../features/academic/domain/academic_provider.dart';
 import '../features/academic/application/academic_login_coordinator.dart';
 import '../features/academic/domain/academic_repository.dart'
     show AcademicSourceKind;
 import '../features/academic/presentation/academic_login_dialog.dart';
 import '../features/academic/presentation/academic_restore_status.dart';
+import '../features/ai_runtime/skills/schedule_skill_models.dart'
+    show scheduleSectionEnds, scheduleSectionStarts;
 import '../services/course_reminder_service.dart';
 import '../services/app_resume_coordinator.dart';
 import '../utils/app_feedback.dart';
@@ -36,6 +38,7 @@ import '../widgets/course/course_empty_state_card.dart';
 import '../widgets/course/course_fetch_progress_dialog.dart';
 import '../widgets/course/course_action_menu.dart';
 import '../widgets/course/course_import_sheet.dart';
+import '../widgets/course/course_notice_import_sheet.dart';
 import '../widgets/course/course_term_switch_sheet.dart';
 import '../widgets/course/course_preview_sheet.dart';
 import '../widgets/course/course_semester_start_picker.dart';
@@ -94,37 +97,8 @@ Color getCourseColor(
 /// 星期标签
 const _wd = ['一', '二', '三', '四', '五', '六', '日'];
 
-/// 每节课开始时间（每节课45分钟 + 10分钟课间）
-const _starts = [
-  '08:00',
-  '08:55',
-  '10:00',
-  '10:55',
-  '13:00',
-  '13:55',
-  '14:50',
-  '15:45',
-  '16:40',
-  '17:35',
-  '19:30',
-  '20:25',
-];
-
-/// 每节课结束时间
-const _ends = [
-  '08:45',
-  '09:40',
-  '10:45',
-  '11:40',
-  '13:45',
-  '14:40',
-  '15:35',
-  '16:30',
-  '17:25',
-  '18:20',
-  '20:15',
-  '21:10',
-];
+const _starts = scheduleSectionStarts;
+const _ends = scheduleSectionEnds;
 
 /// 格式化月/日
 
@@ -511,6 +485,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
+        // 输入弹层负责键盘避让，避免底下的课表被压缩。
+        resizeToAvoidBottomInset: false,
         // 课表路由由 GlobalBackgroundWrapper 提供页面背景，保持透明以展示自定义壁纸。
         backgroundColor: AppPageBackground.color(
             context, AppThemeTokens.of(context).background),
@@ -1025,79 +1001,50 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
     return Container(
       color: Colors.transparent,
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 标题栏无背景卡片，紧凑布局
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: GestureDetector(
-                              onTap: () => _pickSemesterStart(context),
-                              child: Text(
-                                academicWeek != null
-                                    ? '第 $academicWeek 周'
-                                    : '课表',
-                                style: AppThemeStyle.of(context).title(
-                                  TextStyle(
-                                    color: titleColor,
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (!_isShowingCurrentWeek) ...[
-                            const Spacer(),
-                            _buildBackToCurrentWeekButton(),
-                          ],
-                        ],
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: GestureDetector(
+                    onTap: () => _pickSemesterStart(context),
+                    child: Text(
+                      academicWeek != null ? '第 $academicWeek 周' : '课表',
+                      style: AppThemeStyle.of(context).title(
+                        TextStyle(
+                          color: titleColor,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                      Wrap(
-                        spacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          TextButton(
-                            onPressed: () => _openTermSwitchSheet(context),
-                            style: TextButton.styleFrom(
-                              backgroundColor: tokens.tagBackground,
-                              foregroundColor: tokens.tagText,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(child: Text(sc.currentTerm.title)),
-                                const Icon(Icons.expand_more, size: 16),
-                              ],
-                            ),
-                          ),
-                          Text(
-                            '${_weekStart.month}/${_weekStart.day} – ${weekEnd.month}/${weekEnd.day}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: secondaryColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                CourseActionMenu(
+              ),
+              if (!_isShowingCurrentWeek) _buildBackToCurrentWeekButton(),
+              SizedBox.square(
+                dimension: 48,
+                child: IconButton(
+                  key: const ValueKey('schedule-ai-import'),
+                  tooltip: 'AI 导入课表',
+                  onPressed: !sc.isSessionReady ||
+                          sc.isLoading ||
+                          _initializing ||
+                          _isFetchingCourses ||
+                          _isImportingCourses
+                      ? null
+                      : () => _openNoticeImport(sc),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  color: titleColor,
+                ),
+              ),
+              SizedBox.square(
+                dimension: 48,
+                child: CourseActionMenu(
                   isDark: isDark,
                   onSelected: (action) {
                     switch (action) {
@@ -1114,6 +1061,9 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                       case CourseMenuAction.cancelledCourses:
                         unawaited(_showCancelledCourses(sc));
                         break;
+                      case CourseMenuAction.addCustomCourse:
+                        unawaited(_showAddCourseDialog(context));
+                        break;
                       case CourseMenuAction.share:
                         _shareSchedule(sc);
                         break;
@@ -1126,23 +1076,39 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                     }
                   },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          if (_lastSyncedAt != null) ...[
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _syncStatusLabel(_lastSyncedAt!, DateTime.now()),
-                  style: TextStyle(fontSize: 12, color: secondaryColor),
+          Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () => _openTermSwitchSheet(context),
+                style: TextButton.styleFrom(
+                  backgroundColor: tokens.tagBackground,
+                  foregroundColor: tokens.tagText,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Text(sc.currentTerm.title)),
+                    const Icon(Icons.expand_more, size: 16),
+                  ],
                 ),
               ),
+              Text(
+                '${_weekStart.month}/${_weekStart.day} – ${weekEnd.month}/${weekEnd.day}',
+                style: TextStyle(fontSize: 13, color: secondaryColor),
+              ),
+            ],
+          ),
+          if (_lastSyncedAt case final syncedAt?)
+            Text(
+              _syncStatusLabel(syncedAt, DateTime.now()),
+              style: TextStyle(fontSize: 12, color: secondaryColor),
             ),
-          ],
-          const SizedBox(height: 8),
         ],
       ),
     );
@@ -2040,7 +2006,6 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
             },
             pickSemesterStart: () => _pickSemesterStart(context),
             shareSchedule: () => _shareSchedule(sc),
-            addCustomCourse: () => _showAddCourseDialog(context),
             toggleReminder: (enabled) =>
                 _toggleCourseReminderFromSettings(context, sc, enabled),
             changeReminderAdvanceMinutes: (minutes) =>
@@ -3161,14 +3126,26 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   Future<void> _pickSemesterStart(BuildContext context) async {
     final sc = context.read<CourseScheduleProvider>();
+    final generation = sc.contextGeneration;
     final picked = await CourseSemesterStartPicker.show(
       context,
       term: sc.currentTerm,
       initialMonday: sc.semesterStart,
     );
-    if (picked != null && mounted && context.mounted) {
+    if (picked != null &&
+        mounted &&
+        context.mounted &&
+        generation == sc.contextGeneration) {
       await sc.setSemesterStart(picked);
-      if (!mounted || !context.mounted) return;
+      if (!mounted || !context.mounted || generation != sc.contextGeneration) {
+        return;
+      }
+      if (sc.semesterStart != picked) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('开学第一周保存失败，请重试')),
+        );
+        return;
+      }
 
       // 保存后立即刷新当前周和 PageController 的共同基准，避免页面仍停留在旧周。
       setState(() {
@@ -3190,6 +3167,76 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     }
   }
 
+  Future<void> _openNoticeImport(CourseScheduleProvider sc) async {
+    if (!sc.canMutateSchedule) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('请先同步教务课表，再添加 AI 识别的课程')),
+      );
+      return;
+    }
+    final auth = context.read<AuthProvider>();
+    final authEpoch = auth.accountSessionEpoch;
+    final userId = auth.user?.id;
+    final generation = sc.contextGeneration;
+    final termId = sc.currentTerm.id;
+    bool isSameSession() =>
+        mounted &&
+        auth.isLoggedIn &&
+        auth.accountSessionEpoch == authEpoch &&
+        auth.user?.id == userId &&
+        sc.contextGeneration == generation &&
+        sc.currentTerm.id == termId &&
+        sc.isSessionReady;
+
+    if (sc.semesterStart == null) await _pickSemesterStart(context);
+    final start = sc.semesterStart;
+    if (!mounted || start == null || userId == null || !isSameSession()) return;
+    bool isCurrent() => isSameSession() && sc.semesterStart == start;
+
+    setState(() => _isImportingCourses = true);
+    try {
+      final outcome = await showAppModalBottomSheet<CourseNoticeImportOutcome>(
+        context: context,
+        isScrollControlled: true,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        showDragHandle: false,
+        constraints: const BoxConstraints(maxWidth: 540),
+        backgroundColor: AppThemeTokens.of(context).background,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) => CourseNoticeImportSheet(
+          auth: auth,
+          schedule: sc,
+          semesterStart: start,
+          isCurrent: isCurrent,
+        ),
+      );
+      if (!mounted || outcome == null || !isCurrent()) return;
+      setState(() {
+        _hasCache = sc.courses.isNotEmpty;
+        _resetWeekPager(sc, _weekStartForPage(sc, outcome.firstWeek - 1));
+      });
+      final count = outcome.count;
+      final conflict = outcome.conflicts ? '，与已有课程时间重叠' : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 0 ? '识别到的课程已在课表中' : '已添加 $count 门课程$conflict',
+          ),
+        ),
+      );
+      if (count > 0) {
+        unawaited(_syncCourseReminders(sc).catchError((Object _) {}));
+      }
+    } finally {
+      if (mounted) setState(() => _isImportingCourses = false);
+    }
+  }
+
   // ====== 自定义课程 ======
 
   Future<void> _showAddCourseDialog(
@@ -3202,10 +3249,12 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     final locationCtrl = TextEditingController(
       text: editCourse?.location ?? '',
     );
+    final noteCtrl = TextEditingController(text: editCourse?.note ?? '');
     int weekday = editCourse?.weekday ?? DateTime.now().weekday;
     int startSection = editCourse?.startSection ?? 1;
     int endSection = editCourse?.endSection ?? 2;
     final sc = context.read<CourseScheduleProvider>();
+    final maxSection = sc.periodSlotCount < 12 ? 12 : sc.periodSlotCount;
     final wn = sc.getAcademicWeek(_weekStart) ?? 1;
     final maxWeek = sc.currentTerm.maxWeek;
     final dialogScope = '${sc.sessionKey}:${sc.currentTerm.id}';
@@ -3222,9 +3271,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     bool isAiMode = false;
     final TextEditingController jsonController = TextEditingController();
 
-    bool includeClassId = false;
-    String? filterIdentity;
-    String classFilterRule =
+    final classController = TextEditingController();
+    const classFilterRule =
         '7. 班级过滤 (Class Filtering)：如果我提供了我的班级号，并且图片中包含班级信息，请严格对比后只提取属于我的课程行。';
 
     String aiPromptTemplate =
@@ -3263,23 +3311,6 @@ $classFilterRule
       barrierDismissible: false,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          // 弹窗独立监听本机身份恢复，不依赖外层页面重建或旧账号投影。
-          final academic = ctx.watch<AcademicSessionController?>();
-          final identity = academic?.identity;
-          final studentId =
-              (identity?.studentId ?? academic?.studentId ?? '').trim();
-          final currentIdentity =
-              '${academic?.appUserId}|${identity?.storageId}|$studentId';
-          if (filterIdentity != currentIdentity) {
-            filterIdentity = currentIdentity;
-            includeClassId = false;
-          }
-          final isUndergraduate =
-              academic?.providerId == AcademicProviderId.syluUndergraduate;
-          final classIdStr =
-              isUndergraduate && RegExp(r'^\d{10}$').hasMatch(studentId)
-                  ? studentId.substring(0, studentId.length - 2)
-                  : '';
           return PopScope(
               canPop: !manualSaving,
               child: AppAlertDialog(
@@ -3297,7 +3328,7 @@ $classFilterRule
                                 ButtonSegment(
                                     value: false, label: Text('手动添加')),
                                 ButtonSegment(
-                                    value: true, label: Text('AI 导入')),
+                                    value: true, label: Text('粘贴 JSON')),
                               ],
                               selected: {isAiMode},
                               onSelectionChanged: (Set<bool> newSelection) {
@@ -3343,7 +3374,7 @@ $classFilterRule
                                     initialValue: startSection,
                                     decoration: const InputDecoration(
                                         labelText: '开始节次'),
-                                    items: List.generate(12, (i) => i + 1)
+                                    items: List.generate(maxSection, (i) => i + 1)
                                         .map(
                                           (s) => DropdownMenuItem(
                                             value: s,
@@ -3367,7 +3398,7 @@ $classFilterRule
                                     initialValue: endSection,
                                     decoration: const InputDecoration(
                                         labelText: '结束节次'),
-                                    items: List.generate(12, (i) => i + 1)
+                                    items: List.generate(maxSection, (i) => i + 1)
                                         .where((s) => s >= startSection)
                                         .map(
                                           (s) => DropdownMenuItem(
@@ -3446,6 +3477,15 @@ $classFilterRule
                                 hintText: '如：综A101',
                               ),
                             ),
+                            if (editCourse != null) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: noteCtrl,
+                                maxLines: 3,
+                                decoration:
+                                    const InputDecoration(labelText: '备注'),
+                              ),
+                            ],
                           ] else ...[
                             // AI 导入视图
                             Container(
@@ -3513,22 +3553,13 @@ $classFilterRule
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  CheckboxListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    value: includeClassId,
-                                    title: const Text('在提示词中加入我的班级号'),
-                                    subtitle: Text(classIdStr.isEmpty
-                                        ? (academic?.providerId ==
-                                                AcademicProviderId.syluGraduate
-                                            ? '研究生暂不支持按学号推导班级号'
-                                            : '当前未读取到可用的本科班级号')
-                                        : '用于过滤 $classIdStr 班课程'),
-                                    onChanged: classIdStr.isEmpty
-                                        ? null
-                                        : (value) {
-                                            setDialogState(() =>
-                                                includeClassId = value == true);
-                                          },
+                                  TextField(
+                                    controller: classController,
+                                    maxLength: 64,
+                                    decoration: const InputDecoration(
+                                      labelText: '当前班级（选填）',
+                                      counterText: '',
+                                    ),
                                   ),
                                   Text(
                                     'AI 识别结果可能存在遗漏或错误。导入前请逐项核对课程名称、周次、时间、地点和班级范围，并以学校官方课表为准。未经用户确认的结果不会自动写入正式课表。',
@@ -3554,11 +3585,11 @@ $classFilterRule
                                 ).colorScheme.onPrimaryContainer,
                               ),
                               onPressed: () {
-                                final prompt =
-                                    includeClassId && classIdStr.isNotEmpty
+                                final classLabel = classController.text.trim();
+                                final prompt = classLabel.isNotEmpty
                                         ? aiPromptTemplate.replaceFirst(
                                             classFilterRule,
-                                            '7. 班级过滤 (Class Filtering)：当前用户的班级号是“$classIdStr班”。请仅提取属于该班级的课程行。',
+                                            '7. 当前班级是 ${jsonEncode(classLabel)}。请提取该班及全体通用的课程。',
                                           )
                                         : aiPromptTemplate;
                                 Clipboard.setData(ClipboardData(text: prompt));
@@ -3668,6 +3699,7 @@ $classFilterRule
                                     location: locationCtrl.text.trim().isEmpty
                                         ? null
                                         : locationCtrl.text.trim(),
+                                    note: noteCtrl.text.trim(),
                                   );
                                 }
                                 if (!dialogCtx.mounted) return;
@@ -3725,7 +3757,9 @@ $classFilterRule
       nameCtrl.dispose();
       teacherCtrl.dispose();
       locationCtrl.dispose();
+      noteCtrl.dispose();
       jsonController.dispose();
+      classController.dispose();
     }));
     return dismissed;
   }

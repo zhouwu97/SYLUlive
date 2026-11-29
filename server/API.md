@@ -198,6 +198,12 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 
 错误码：`TRANSFER_SESSION_NOT_FOUND`（404，不存在或已过期）、`TRANSFER_ACCOUNT_MISMATCH`（403，扫码账号与网页账号不同）、`INVALID_TRANSFER_PAYLOAD`（400，含未知字段、编码或公钥无效）、`TRANSFER_PAYLOAD_TOO_LARGE`（413）、`TRANSFER_BUSY`（503，进程在途密文总量超过 96 MiB）。
 
+### 课表 AI 导入
+
+- `POST /api/ai/schedule-import` 需要有效 App 登录，使用 `multipart/form-data`。提交 `text`（至多 4000 字）、`image`（一张 JPEG/PNG，至多 4 MiB），两者至少一项。`reference_date` 是本次识别的北京时间参考日期，可省略。
+- 返回 `courses` 和 `classes`。课程包括 `name`、`date` 或 `weekday` 与 `weeks`、`start_section`、`end_section`、`location`、`teacher`、`note`。单次相对周安排在服务端按周一为起点换算成 `date`。只识别到钟点时，另返回可选的 `start_time`、`end_time`（`HH:mm`），未确定的节次填 0。新版 App 仅按当前标准作息的精确端点换算，无法匹配时提示补充节次。不同班级有不同安排时返回班级候选，App 携带选定的 `class_label` 重新提交。App 校验后展示预览，用户确认后才写入当前学期的本机加密课表。
+- 无素材或格式错误返回 400，过大返回 413，无课程返回 422，超过每账号一分钟八次返回 429。关闭时返回 503，上游失败或超时返回 502 或 504。素材和模型结果仅作本次识别处理。
+
 ## 4. 帖子与社区 (Posts & Replies)
 
 **帖子 (Posts)**

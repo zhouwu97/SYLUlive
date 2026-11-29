@@ -322,37 +322,30 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null));
     tester
         .widget<CourseActionMenu>(find.byType(CourseActionMenu))
-        .onSelected(CourseMenuAction.settings);
+        .onSelected(CourseMenuAction.addCustomCourse);
     for (var i = 0; i < 15; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.text('添加自定义课程'));
+    await tester.tap(find.text('粘贴 JSON'));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.text('AI 导入'));
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    final checkbox = find.widgetWithText(CheckboxListTile, '在提示词中加入我的班级号');
-    expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
-    expect(find.text('用于过滤 24030601 班课程'), findsOneWidget);
-    await tester.ensureVisible(checkbox);
-    await tester.tap(checkbox);
-    await tester.pump();
-    expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+    final classField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == '当前班级（选填）',
+    );
+    expect(tester.widget<TextField>(classField).controller!.text, isEmpty);
     await tester.ensureVisible(find.text('一键复制 AI 提示词'));
     await tester.tap(find.text('一键复制 AI 提示词'));
     await tester.pump();
-    expect(copiedPrompt, contains('24030601班'));
-    await tester.ensureVisible(checkbox);
-    await tester.tap(checkbox);
-    await tester.pump();
-    expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+    expect(copiedPrompt, isNot(contains('24030601')));
+    await tester.ensureVisible(classField);
+    await tester.enterText(classField, '24030702班');
     await tester.ensureVisible(find.text('一键复制 AI 提示词'));
     await tester.tap(find.text('一键复制 AI 提示词'));
     await tester.pump();
-    expect(copiedPrompt, isNot(contains('24030601班')));
+    expect(copiedPrompt, contains('24030702班'));
+    expect(copiedPrompt, isNot(contains('24030601')));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));

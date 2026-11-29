@@ -769,6 +769,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/themes/submissions", Limit: services.ThemePackMaxRequestBodyBytes},
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
+		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
 	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
@@ -2859,11 +2860,24 @@ func main() {
 		adminAIHandler.ReviewRegressionCandidate(c)
 	})
 
+	var scheduleImporter *ai.ScheduleImporter
+	if cfg.AIScheduleImportEnabled {
+		importer, err := ai.NewScheduleImporter(cfg.AIScheduleImportBaseURL, cfg.AIScheduleImportAPIKey, cfg.AIScheduleImportModel, &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		})
+		if err != nil {
+			log.Println("课表 AI 导入配置无效，请核对模型地址、密钥和模型名称")
+		} else {
+			scheduleImporter = importer
+		}
+	}
+
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 	aiCapabilities := r.Group("/api/ai")
 	aiCapabilities.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
+		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
 		aiCapabilities.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
 		aiCapabilities.POST("/action-drafts/calendar-event", userCalendarHandler.CreateCalendarEventDraft)

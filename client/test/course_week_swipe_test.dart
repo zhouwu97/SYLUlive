@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
@@ -19,6 +21,7 @@ import 'package:shenliyuan/theme/app_palette.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/theme/app_theme_style.dart';
 import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
+import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/campus_data/storage/account_scoped_snapshot_store.dart';
 import 'package:shenliyuan/features/campus_data/storage/personal_snapshot_models.dart';
 import 'package:shenliyuan/features/campus_data/storage/schedule_cache_store.dart';
@@ -125,6 +128,12 @@ class _CourseAuthProvider extends ChangeNotifier implements AuthProvider {
   _CourseAuthProvider({required this.client});
 
   final Dio client;
+  int _authEpoch = 0;
+
+  void renewSession() {
+    _authEpoch++;
+    notifyListeners();
+  }
 
   @override
   User? get user =>
@@ -137,13 +146,39 @@ class _CourseAuthProvider extends ChangeNotifier implements AuthProvider {
   int get sessionGeneration => 0;
 
   @override
-  int get accountSessionEpoch => 0;
+  int get accountSessionEpoch => _authEpoch;
 
   @override
   Dio get dio => client;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _CourseTestSchedule extends CourseScheduleProvider {
+  _CourseTestSchedule(Dio dio, _MemorySnapshotStore store, this.academicIdentity)
+      : super(dio, (_) => store);
+
+  @override
+  final AcademicIdentityKey? academicIdentity;
+}
+
+class _CourseTestImagePicker extends ImagePickerPlatform {
+  @override
+  Future<XFile?> getImageFromSource({
+    required ImageSource source,
+    ImagePickerOptions options = const ImagePickerOptions(),
+  }) async {
+    final fixture = image.Image(width: 120, height: 64);
+    image.fill(fixture, color: image.ColorRgb8(225, 239, 246));
+    for (final y in [16, 32, 48]) {
+      image.drawLine(
+        fixture, x1: 0, y1: y, x2: 119, y2: y,
+        color: image.ColorRgb8(32, 70, 96),
+      );
+    }
+    return XFile.fromData(image.encodePng(fixture), name: 'timetable.png');
+  }
 }
 
 class _BoundEduProvider extends EduProvider {
@@ -426,9 +461,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('课表设置'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('添加自定义课程'));
+    expect(find.text('课程管理'), findsNothing);
+    expect(find.text('添加自定义课程'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('添加自定义课程'));
-    // 设置页在等待弹窗关闭时持续显示进度，弹窗内只推进必要的动画帧。
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('添加'));
@@ -461,6 +500,351 @@ void main() {
     expect(page.scheduleProvider.courses.where((c) => c.name == '手动补课'),
         hasLength(1));
     expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('课表加号 AI 导入单日全节次和备注并避免重复写入', (tester) async {
+    const note = '有考试的同学在考试时段自行前往考场。';
+    const notice = '明天11月30日为实验【数据整理实训】\n时间：1-12节\n地点：实验楼B206\n\n$note';
+    final store = _MemorySnapshotStore();
+    var recognitionCount = 0;
+    final page = await _pumpCourse(
+      tester,
+      memoryStore: store,
+      semesterStart: DateTime(2026, 8, 24),
+      noticeRequest: (options, handler) {
+        final form = options.data as FormData;
+        expect(Map<String, String>.fromEntries(form.fields)['text'], notice);
+        expect(form.fields.any((field) => field.key == 'class_label'), isFalse);
+        _finishNoticeRequest(options, handler, courses: [
+          _noticeCourse(
+            name: '数据整理实训', date: '2026-11-30', start: 1, end: 12,
+            location: ++recognitionCount == 1 ? '实验楼B206' : '实验楼 B206',
+            note: note,
+          ),
+        ]);
+      },
+    );
+    await page.scheduleProvider.applyFetchedCourses([
+      {'name': '原有课程', 'time': 1, 'end_time': 2, 'week_day': 2, 'weeks': [15]},
+    ]);
+    await tester.pumpAndSettle();
+    final shortcut = find.byKey(const ValueKey('schedule-ai-import'));
+    final more = find.byIcon(Icons.more_horiz_rounded);
+    final actionOffset = tester.getCenter(more) - tester.getCenter(shortcut);
+    expect(actionOffset.dx, closeTo(48, 1));
+    expect(actionOffset.dy, closeTo(0, 1));
+    expect(tester.getSize(shortcut), const Size(48, 48));
+    expect(tester.widget<IconButton>(shortcut).tooltip, 'AI 导入课表');
+    await _captureDisplay(tester, 'ai-import-entry');
+    final writes = store.writes;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, '识别并预览'),
+      ).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), notice);
+      await tester.pump();
+      if (attempt == 0) await _captureDisplay(tester, 'ai-import-text');
+      await tester.tap(find.text('识别并预览'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入预览'), findsOneWidget);
+      expect(find.textContaining('2026年11月30日 周一'), findsOneWidget);
+      expect(find.textContaining(note), findsOneWidget);
+      expect(store.writes, writes + attempt);
+      if (attempt == 0) await _captureDisplay(tester, 'ai-import-review');
+      await tester.tap(find.text('确认添加'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI 导入课表'), findsNothing);
+    }
+    expect(store.writes, writes + 1);
+    expect(find.text('第 15 周'), findsOneWidget);
+    final course = page.scheduleProvider.courses.singleWhere(
+      (course) => course.name == '数据整理实训',
+    );
+    expect(course.weeks, [15]);
+    expect((course.weekday, course.startSection, course.endSection), (1, 1, 12));
+    expect(course.location, '实验楼B206');
+    expect(course.note, note);
+    final persisted = await ScheduleCacheStore(
+      appUserId: '1', sourceAccountId: 'edu-1', snapshotStore: store,
+    ).readTerm(year: '2026', semester: 3);
+    expect(persisted!.manualCourses.single['note'], note);
+    await tester.tap(find.text('数据整理实训').last);
+    await tester.pumpAndSettle();
+    expect(find.text(note), findsOneWidget);
+    await _captureDisplay(tester, 'ai-import-detail');
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('AI 导入精确钟点时换算节次，不对齐时保留原文让用户补齐', (tester) async {
+    const earlyNotice = '下周三9:00到10:45实验课，实验楼B206';
+    const exactNotice = '下周三8:55到10:45实验课，实验楼B206';
+    final page = await _pumpCourse(
+      tester,
+      semesterStart: DateTime(2026, 8, 24),
+      noticeRequest: (options, handler) {
+        final form = options.data as FormData;
+        final fields = Map<String, String>.fromEntries(form.fields);
+        _finishNoticeRequest(options, handler, courses: [
+          _noticeCourse(
+            name: '实验课',
+            date: '2026-12-02',
+            start: 0,
+            end: 0,
+            startTime: fields['text'] == exactNotice ? '08:55' : '09:00',
+            endTime: '10:45',
+            location: '实验楼B206',
+          ),
+        ]);
+      },
+    );
+    await page.scheduleProvider.applyFetchedCourses([]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('schedule-ai-import')));
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField);
+    final submit = find.text('识别并预览');
+    await tester.enterText(input, earlyNotice);
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('09:00–10:45 无法对应完整课表节次'), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller!.text, earlyNotice);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+
+    await tester.enterText(input, exactNotice);
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('导入预览'), findsOneWidget);
+    expect(find.textContaining('2026年12月2日 周三'), findsOneWidget);
+    expect(find.text('第2-3节'), findsOneWidget);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+    await tester.tap(find.text('返回修改'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, exactNotice);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认添加'));
+    await tester.pumpAndSettle();
+    expect(find.text('第 15 周'), findsOneWidget);
+    final course =
+        page.scheduleProvider.courses.singleWhere((c) => c.name == '实验课');
+    expect(course.weeks, [15]);
+    expect((course.weekday, course.startSection, course.endSection), (3, 2, 3));
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('图文 AI 导入选图后补字，修改内容后重新选班并保存离散周', (tester) async {
+    final picker = ImagePickerPlatform.instance;
+    ImagePickerPlatform.instance = _CourseTestImagePicker();
+    addTearDown(() => ImagePickerPlatform.instance = picker);
+    final requestedLabels = <String?>[];
+    final requestedText = <String>[];
+    final page = await _pumpCourse(
+      tester,
+      physicalSize: const Size(360, 800),
+      themeMode: ThemeMode.dark,
+      textScaleFactor: 1.5,
+      // 转专业后，当前班级与之前分配学号时的班级不同。
+      academicIdentity: const AcademicIdentityKey(
+        appUserId: '1',
+        providerId: AcademicProviderId.syluUndergraduate,
+        studentId: '1999990107',
+      ),
+      noticeRequest: (options, handler) {
+        final form = options.data as FormData;
+        final fields = Map<String, String>.fromEntries(form.fields);
+        requestedText.add(fields['text']!);
+        expect(form.files.single.key, 'image');
+        final label = fields['class_label'];
+        requestedLabels.add(label);
+        expect(fields.values, isNot(contains('1999990107')));
+        if (label == null) {
+          _finishNoticeRequest(options, handler,
+              classes: ['19999901班', '19999902班']);
+        } else {
+          _finishNoticeRequest(options, handler, courses: [
+            _noticeCourse(
+                name: '班级实训', weekday: 5, weeks: [1, 3, 5], start: 3, end: 4),
+            _noticeCourse(
+                name: '共同课程', weekday: 3, weeks: [2], start: 5, end: 6),
+          ]);
+        }
+      },
+    );
+    await page.scheduleProvider.applyFetchedCourses([]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('schedule-ai-import')));
+    await tester.pumpAndSettle();
+    final pick = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, '选择图片'),
+    );
+    await tester.runAsync(() async {
+      await (pick.onPressed! as Future<void> Function())();
+    });
+    await tester.pumpAndSettle();
+    final thumbnail = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.semanticLabel == '已选课表图片',
+    );
+    final imageProvider = tester.widget<Image>(thumbnail).image;
+    await tester.runAsync(
+      () => precacheImage(imageProvider, tester.element(thumbnail)),
+    );
+    await tester.pump();
+    expect(find.text('补充文字说明'), findsOneWidget);
+    final description = find.byType(TextField);
+    final submit = find.widgetWithText(FilledButton, '识别并预览');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 288);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(description);
+    await tester.enterText(description, '保留单双周');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(submit).dy, lessThanOrEqualTo(512));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 620);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await _captureDisplay(tester, 'ai-import-image');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(requestedLabels, [null]);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+    expect(find.text('选择当前班级'), findsOneWidget);
+    expect(tester.widget<TextField>(description).controller!.text, '保留单双周');
+    await tester.ensureVisible(description);
+    await tester.enterText(description, '保留单双周，考试时段自行去考试');
+    await tester.pumpAndSettle();
+    expect(find.text('选择当前班级'), findsNothing);
+    expect(thumbnail, findsOneWidget);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('19999902班').last);
+    await tester.tap(find.text('19999902班').last);
+    await tester.pumpAndSettle();
+    await _captureDisplay(tester, 'ai-import-class');
+    await tester.tap(find.text('预览所选班级'));
+    await tester.pumpAndSettle();
+    expect(find.text('导入预览'), findsOneWidget);
+    expect(find.text('班级实训'), findsOneWidget);
+    expect(find.text('共同课程'), findsOneWidget);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+    await tester.tap(find.text('确认添加'));
+    await tester.pumpAndSettle();
+    expect(requestedLabels, [null, null, '19999902班']);
+    expect(requestedText, [
+      '保留单双周',
+      '保留单双周，考试时段自行去考试',
+      '保留单双周，考试时段自行去考试',
+    ]);
+    final imported = page.scheduleProvider.courses.where((course) => course.id < 0);
+    expect(imported, hasLength(2));
+    final classCourse = imported.singleWhere((course) => course.name == '班级实训');
+    expect(classCourse.weeks, [1, 3, 5]);
+    await page.scheduleProvider.editCustomCourse(
+      id: classCourse.id,
+      name: classCourse.name,
+      weekday: classCourse.weekday,
+      startSection: 3,
+      endSection: 4,
+      startWeek: 1,
+      endWeek: 5,
+      location: 'A405',
+    );
+    expect(
+      page.scheduleProvider.courses.singleWhere((c) => c.name == '班级实训').weeks,
+      [1, 3, 5],
+    );
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('课表 AI 导入失败保留输入，重登后丢弃晚到结果', (tester) async {
+    final lateResult = Completer<void>();
+    var calls = 0;
+    final page = await _pumpCourse(
+      tester,
+      noticeRequest: (options, handler) async {
+        if (++calls == 1) {
+          handler.reject(DioException(requestOptions: options));
+          return;
+        }
+        await lateResult.future;
+        _finishNoticeRequest(options, handler, courses: [
+          _noticeCourse(name: '旧会话实训', weekday: 2, weeks: [1], start: 1, end: 2),
+        ]);
+      },
+    );
+    await page.scheduleProvider.applyFetchedCourses([]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('schedule-ai-import')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '星期二第1周第1-2节实训');
+    await tester.pump();
+    await tester.tap(find.text('识别并预览'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('输入已保留'), findsOneWidget);
+    expect(find.text('星期二第1周第1-2节实训'), findsOneWidget);
+    await tester.tap(find.text('识别并预览'));
+    await tester.pump();
+    expect(find.text('正在识别…'), findsOneWidget);
+    page.auth.renewSession();
+    lateResult.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('账号或学期已切换'), findsOneWidget);
+    expect(page.scheduleProvider.manualCourses, isEmpty);
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('AI 导入预览取消或会话变化都不会写入课表', (tester) async {
+    final store = _MemorySnapshotStore();
+    final page = await _pumpCourse(
+      tester,
+      memoryStore: store,
+      noticeRequest: (options, handler) {
+        _finishNoticeRequest(options, handler, courses: [
+          _noticeCourse(
+            name: '待确认实训', weekday: 2, weeks: [1], start: 1, end: 2,
+          ),
+        ]);
+      },
+    );
+    await page.scheduleProvider.applyFetchedCourses([]);
+    await tester.pumpAndSettle();
+    final saved = store.writes;
+    for (final cancel in [true, false]) {
+      await tester.tap(find.byKey(const ValueKey('schedule-ai-import')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '第1周周二第1-2节实训');
+      await tester.pump();
+      await tester.tap(find.text('识别并预览'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入预览'), findsOneWidget);
+      expect(store.writes, saved);
+      if (cancel) {
+        await tester.tap(find.byTooltip('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.text('导入预览'), findsNothing);
+      } else {
+        page.auth.renewSession();
+        await tester.pump();
+        await tester.tap(find.text('确认添加'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('账号或学期已切换'), findsOneWidget);
+      }
+      expect(store.writes, saved);
+      expect(page.scheduleProvider.manualCourses, isEmpty);
+    }
     await _disposeCourse(tester, page);
   });
 
@@ -989,6 +1373,8 @@ Future<_CourseTestPage> _pumpCourse(
   Map<String, Object> initialPreferences = const <String, Object>{},
   _MemorySnapshotStore? memoryStore,
   ThemeProvider? appearanceProvider,
+  void Function(RequestOptions, RequestInterceptorHandler)? noticeRequest,
+  AcademicIdentityKey? academicIdentity,
 }) async {
   AppPreferencesStore.setMockInitialValues(initialPreferences);
   tester.view.physicalSize = physicalSize;
@@ -1009,6 +1395,10 @@ Future<_CourseTestPage> _pumpCourse(
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
+        if (options.path == '/ai/schedule-import' && noticeRequest != null) {
+          noticeRequest(options, handler);
+          return;
+        }
         handler.resolve(
           Response(requestOptions: options, statusCode: 200, data: <dynamic>[]),
         );
@@ -1018,7 +1408,7 @@ Future<_CourseTestPage> _pumpCourse(
 
   // 通过内存快照商店预置一门课程，让课表走「本地缓存优先」路径渲染周分页器。
   final snapshotStore = memoryStore ?? _MemorySnapshotStore();
-  final scheduleProvider = CourseScheduleProvider(dio, (_) => snapshotStore);
+  final scheduleProvider = _CourseTestSchedule(dio, snapshotStore, academicIdentity);
   scheduleProvider.syncSessionContext('1', 'edu-1');
   // 测试字体 Ahem 下每个字符都是全宽，过长的学期标题会让表头行溢出；
   // 注入短标题保持 400x800 真实手机宽度下无布局误差。
@@ -1076,6 +1466,7 @@ Future<_CourseTestPage> _pumpCourse(
     ],
     child: Builder(
         builder: (context) => MaterialApp(
+              debugShowCheckedModeBanner: false,
               themeMode: themeMode,
               theme: lightTheme ??
                   (appearanceProvider == null
@@ -1108,6 +1499,44 @@ Future<_CourseTestPage> _pumpCourse(
     scheduleProvider: scheduleProvider,
     themeProvider: themeProvider,
   );
+}
+
+Map<String, dynamic> _noticeCourse({
+  required String name,
+  required int start,
+  required int end,
+  String date = '',
+  int weekday = 0,
+  List<int> weeks = const [],
+  String location = '',
+  String note = '',
+  String? startTime,
+  String? endTime,
+}) => {
+      'name': name,
+      'date': date,
+      'weekday': weekday,
+      'weeks': weeks,
+      'start_section': start,
+      'end_section': end,
+      if (startTime != null) 'start_time': startTime,
+      if (endTime != null) 'end_time': endTime,
+      'location': location,
+      'teacher': '',
+      'note': note,
+    };
+
+void _finishNoticeRequest(
+  RequestOptions options,
+  RequestInterceptorHandler handler, {
+  List<Map<String, dynamic>> courses = const [],
+  List<String> classes = const [],
+}) {
+  handler.resolve(Response<Map<String, dynamic>>(
+    requestOptions: options,
+    statusCode: 200,
+    data: {'courses': courses, 'classes': classes},
+  ));
 }
 
 Future<void> _disposeCourse(WidgetTester tester, _CourseTestPage page) async {

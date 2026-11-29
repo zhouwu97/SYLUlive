@@ -130,7 +130,7 @@ dependency_audit_status：
 
 - [ ] security.yml 对应提交有可核验的 workflow_conclusion 和 evidence_status。
 - [ ] 每次正式发布的 Gitleaks job 成功；失败或证据缺失时阻断发布。
-- [ ] 每次正式发布的 govulncheck 和三个 Python pip-audit matrix jobs 都成功；矩阵数量变化时先更新发布证据契约。
+- [ ] 每次正式发布的 govulncheck 和两个 Python pip-audit matrix jobs 都成功；矩阵数量变化时先更新发布证据契约。
 - [ ] 涉及隐私、权限、个人数据、SDK 或法律文本时，已执行对应的隐私发布清单、权限清单和第三方服务清单。
 - [ ] 公开接口的隐私不变量由自动测试或专项检查长期保护，不依赖每次发布手工抽查同一批接口。
 - [ ] 日志、构建物和 artifact 没有真实凭据、个人教务详情或未脱敏的敏感片段。

@@ -177,4 +177,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(auth.calls, 2);
   });
+  test('登录保留服务端封禁错误码与提示', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.badResponse,
+              response: Response(
+                requestOptions: options,
+                statusCode: 403,
+                data: {'code': 'account_banned', 'error': '账号已永久封禁'},
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    final auth = AuthProvider(dio, loadStoredAuth: false);
+    addTearDown(auth.dispose);
+    final result = await auth.login(_account, _password);
+    expect(result.success, isFalse);
+    expect(result.errorCode, 'account_banned');
+    expect(result.errorMessage, '账号已永久封禁');
+    expect(auth.isLoggedIn, isFalse);
+  });
+
+  for (final profile in ['light', 'dark', 'large']) {
+    testWidgets('账号永久封禁弹窗可查看邮箱申诉 $profile', (tester) async {
+      final auth = _Auth()
+        ..result = AuthResult.failure(
+          '你的账号被怀疑存在安全风险，已被永久封禁。如有异议，请发送邮件至 '
+          '3170305904@qq.com 申诉，并注明账号或用户 ID。',
+          statusCode: 403,
+          errorCode: 'account_banned',
+        );
+      final capture = await _pump(
+        tester,
+        auth,
+        mode: profile == 'dark' ? ThemeMode.dark : ThemeMode.light,
+        scale: profile == 'large' ? 1.3 : 1,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('账号已封禁'), findsOneWidget);
+      expect(find.textContaining('永久封禁'), findsOneWidget);
+      expect(find.text('邮箱申诉'), findsOneWidget);
+      expect(find.text('去忘记密码'), findsNothing);
+      expect(auth.isLoggedIn, isFalse);
+      await _save(tester, capture, 'account-banned-$profile');
+      await tester.tap(find.text('邮箱申诉'));
+      await tester.pumpAndSettle();
+      final appeal = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(appeal.data, contains(_account));
+      expect(appeal.data, contains(AppContacts.pureHomozygoteEmail));
+      expect(appeal.data, isNot(contains(_password)));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

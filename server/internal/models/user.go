@@ -29,9 +29,10 @@ type User struct {
 	StudentVerificationMethod  string             `gorm:"size:64;default:''" json:"-"`
 	StudentVerificationVersion string             `gorm:"size:32;default:''" json:"-"`
 	// AccountStatus 明确表示账号生命周期，注销后不再依赖伪造身份字段判断状态。
-	AccountStatus string     `gorm:"size:20;default:'active';index" json:"-"`
-	BannedUntil   *time.Time `gorm:"index" json:"-"`
-	CancelledAt   *time.Time `json:"-"`
+	AccountStatus     string     `gorm:"size:20;default:'active';index" json:"-"`
+	BannedUntil       *time.Time `gorm:"index" json:"-"`
+	BannedPermanently bool       `gorm:"not null;default:false" json:"-"`
+	CancelledAt       *time.Time `json:"-"`
 	// 邮箱用于辅助登录和找回密码，统一以小写保存。
 	Email             string     `gorm:"size:320;default:''" json:"-"`
 	EmailVerifiedAt   *time.Time `json:"-"`
@@ -189,6 +190,9 @@ func (u User) IsAdmin() bool {
 
 // AccountBanMessage 按到期时间解除限制，无需后台任务改写账号状态。
 func (u User) AccountBanMessage(now time.Time) string {
+	if u.BannedPermanently {
+		return "你的账号被怀疑存在安全风险，已被永久封禁。如有异议，请发送邮件至 3170305904@qq.com 申诉，并注明账号或用户 ID。"
+	}
 	if u.BannedUntil == nil || !now.Before(*u.BannedUntil) {
 		return ""
 	}

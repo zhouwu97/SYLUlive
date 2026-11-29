@@ -23,6 +23,7 @@ type cachedSessionState struct {
 	role              models.Role
 	accountStatus     string
 	bannedUntil       *time.Time
+	bannedPermanently bool
 	legalConsentState models.LegalConsentState
 	expiresAt         time.Time
 }
@@ -101,7 +102,7 @@ func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		if message := (models.User{BannedUntil: state.bannedUntil}).AccountBanMessage(time.Now()); message != "" {
+		if message := (models.User{BannedUntil: state.bannedUntil, BannedPermanently: state.bannedPermanently}).AccountBanMessage(time.Now()); message != "" {
 			writeAPIError(c, http.StatusForbidden, "account_banned", message)
 			c.Abort()
 			return
@@ -175,7 +176,7 @@ func OptionalAuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
 			if err == nil && token.Valid {
 				if state, err := getCachedSessionState(db, claims.UserID); err == nil {
 					if state.tokenVersion != claims.TokenVersion || state.role != models.Role(claims.Role) ||
-						(models.User{BannedUntil: state.bannedUntil}).AccountBanMessage(time.Now()) != "" {
+						(models.User{BannedUntil: state.bannedUntil, BannedPermanently: state.bannedPermanently}).AccountBanMessage(time.Now()) != "" {
 						c.Next()
 						return
 					}
@@ -228,7 +229,7 @@ func getCachedSessionState(db *gorm.DB, userID uint) (cachedSessionState, error)
 	tokenVersionCache.Unlock()
 
 	var user models.User
-	if err := db.Select("id", "token_version", "role", "account_status", "banned_until", "legal_consent_revoked_at", "edu_authorized").First(&user, userID).Error; err != nil {
+	if err := db.Select("id", "token_version", "role", "account_status", "banned_until", "banned_permanently", "legal_consent_revoked_at", "edu_authorized").First(&user, userID).Error; err != nil {
 		return cachedSessionState{}, err
 	}
 	legalConsentState, err := models.LegalConsentStateForUser(db, user)
@@ -241,6 +242,7 @@ func getCachedSessionState(db *gorm.DB, userID uint) (cachedSessionState, error)
 		role:              user.Role,
 		accountStatus:     user.AccountStatus,
 		bannedUntil:       user.BannedUntil,
+		bannedPermanently: user.BannedPermanently,
 		legalConsentState: legalConsentState,
 		expiresAt:         now.Add(tokenVersionCacheTTL),
 	}

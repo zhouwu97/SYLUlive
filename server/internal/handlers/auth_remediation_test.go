@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -114,6 +115,48 @@ func TestAccountRiskBanBlocksLoginSessionsAndExpires(t *testing.T) {
 			login := remediationRequest(router, "/api/login", gin.H{"account": user.Email, "password": "old-password"}, "203.0.113.41", "test")
 			require.Equal(t, http.StatusOK, login.Code, login.Body.String())
 		}
+	}
+}
+
+func TestPermanentAccountBanDoesNotExpire(t *testing.T) {
+	for _, expiredTemporaryBan := range []bool{false, true} {
+		t.Run(fmt.Sprint(expiredTemporaryBan), func(t *testing.T) {
+			h, db, user, _ := remediationAuthFixture(t)
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/login", nil)
+			raw, family, err := h.issueRefreshSession(user.ID, ctx)
+			require.NoError(t, err)
+			token, err := middleware.GenerateToken(user.ID, string(user.Role), user.TokenVersion, h.jwtSecret, family)
+			require.NoError(t, err)
+			updates := map[string]any{"banned_permanently": true}
+			if expiredTemporaryBan {
+				updates["banned_until"] = time.Now().Add(-time.Hour)
+			}
+			require.NoError(t, db.Model(&user).Updates(updates).Error)
+			middleware.InvalidateTokenVersionCache(user.ID)
+			t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
+			router := gin.New()
+			router.POST("/api/login", h.Login)
+			router.POST("/api/refresh", h.Refresh)
+			router.GET("/api/protected", middleware.AuthMiddleware(db, h.jwtSecret), func(c *gin.Context) {
+				c.Status(http.StatusNoContent)
+			})
+			login := remediationRequest(router, "/api/login", gin.H{"account": user.Email, "password": "old-password"}, "203.0.113.42", "test")
+			refresh := remediationRequest(router, "/api/refresh", gin.H{"refresh_token": raw}, "203.0.113.42", "test")
+			req := httptest.NewRequest(http.MethodGet, "/api/protected", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			authenticated := httptest.NewRecorder()
+			router.ServeHTTP(authenticated, req)
+			for _, response := range []*httptest.ResponseRecorder{login, refresh, authenticated} {
+				require.Equal(t, http.StatusForbidden, response.Code)
+				require.Contains(t, response.Body.String(), "永久封禁")
+				require.Contains(t, response.Body.String(), "account_banned")
+				require.Contains(t, response.Body.String(), "3170305904@qq.com")
+				require.NotContains(t, response.Body.String(), "封禁至")
+			}
+			_, _, err = h.issueRefreshSession(user.ID, ctx)
+			require.ErrorContains(t, err, "永久封禁")
+		})
 	}
 }
 

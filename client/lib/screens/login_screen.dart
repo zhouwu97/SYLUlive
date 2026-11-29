@@ -103,7 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Future<void> _showLoginLimitedDialog(String message, String account) async {
+  Future<void> _showLoginLimitedDialog(String message, String account,
+      {bool accountBanned = false}) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? const Color(0xFF80C4FC) : const Color(0xFF76C4FF);
@@ -116,24 +117,25 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (dialogContext) => AppAlertDialog(
         backgroundColor: cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('登录受限'),
-        content: Text(message),
+        title: Text(accountBanned ? '账号已封禁' : '登录受限'),
+        content: SingleChildScrollView(child: SelectableText(message)),
         actions: [
           TextButton(
             onPressed: () async {
               Navigator.pop(dialogContext);
               if (mounted) await _showLoginAppealDialog(account);
             },
-            child: const Text('向开发者申诉'),
+            child: Text(accountBanned ? '邮箱申诉' : '向开发者申诉'),
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(dialogContext);
-              await _showForgotPasswordDialog();
-            },
-            style: TextButton.styleFrom(foregroundColor: subText),
-            child: const Text('去忘记密码'),
-          ),
+          if (!accountBanned)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _showForgotPasswordDialog();
+              },
+              style: TextButton.styleFrom(foregroundColor: subText),
+              child: const Text('去忘记密码'),
+            ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext),
             style: FilledButton.styleFrom(
@@ -239,6 +241,11 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       Navigator.pop(context);
     } else if (mounted && result.errorMessage != null) {
+      if (!_isRegister && result.errorCode == 'account_banned') {
+        await _showLoginLimitedDialog(result.errorMessage!, submittedAccount,
+            accountBanned: true);
+        return;
+      }
       if (!_isRegister && result.statusCode == 429) {
         await _showLoginLimitedDialog(result.errorMessage!, submittedAccount);
         return;

@@ -42,11 +42,16 @@ import 'exam_schedule_screen.dart';
 import 'canteen_screen.dart';
 import 'campus_ranking_screen.dart';
 import 'team/team_recruitment_center_screen.dart';
+import '../features/campus_cats/campus_cats_atlas_screen.dart';
+import '../features/campus_cats/campus_cats_client.dart';
 import '../widgets/app_card.dart';
 
 class CampusScreen extends StatefulWidget {
   /// 可选依赖仅用于测试；生产环境继续复用全局 Dio 与鉴权头。
   final CampusArticleService? articleService;
+
+  /// 校园猫档案使用独立无凭据客户端；测试可注入本地夹具客户端。
+  final CampusCatsClient? catsClient;
 
   /// 可选时钟注入仅用于测试；生产环境使用真实时间。
   final DateTime Function()? nowProvider;
@@ -54,6 +59,7 @@ class CampusScreen extends StatefulWidget {
   const CampusScreen({
     super.key,
     this.articleService,
+    this.catsClient,
     this.nowProvider,
   });
 
@@ -434,6 +440,9 @@ class _CampusScreenState extends State<CampusScreen>
                         onMapTap: () => _openPage(const CampusMapTabPage()),
                         onCalendarTap: () =>
                             _openPage(const CampusCalendarScreen()),
+                        onCatsTap: () => _openPage(
+                          CampusCatsAtlasScreen(client: widget.catsClient),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),

@@ -1638,7 +1638,13 @@ class AuthProvider extends ChangeNotifier {
       debugPrint(
         '登录失败: type=${e.type}, status=${e.response?.statusCode}',
       );
-      return AuthResult.failure(errorMsg, statusCode: e.response?.statusCode);
+      return AuthResult.failure(
+        errorMsg,
+        statusCode: e.response?.statusCode,
+        errorCode: e.response?.data is Map
+            ? (e.response!.data as Map)['code']?.toString()
+            : null,
+      );
     } catch (e) {
       _isLoading = false;
       notifyListeners();

@@ -8,12 +8,24 @@ import 'package:flutter/scheduler.dart';
 // Navigation-specific changes: bounded horizontal rail, measured pressure,
 // logical-pixel sizing, and no animation when reduced motion is requested.
 class LiquidGlassDynamics extends ChangeNotifier {
-  LiquidGlassDynamics({required TickerProvider vsync, double index = 0}) {
+  LiquidGlassDynamics({
+    required TickerProvider vsync,
+    double index = 0,
+    this.directFollowRate = 0,
+    this.shapeElasticity = 1,
+  }) {
     _x.snap(index);
     _ticker = vsync.createTicker(_tick);
   }
 
   late final Ticker _ticker;
+
+  /// Optional tighter response for controls whose thumb must track a pointer.
+  /// Zero keeps the navigation lens' existing spring response.
+  final double directFollowRate;
+
+  /// Shape response is independent of pointer tracking and native commits.
+  final double shapeElasticity;
   final _x = _Spring();
   final _y = _Spring();
   final _press = _Spring();
@@ -25,6 +37,7 @@ class LiquidGlassDynamics extends ChangeNotifier {
   double _angle = 0;
   bool _held = false;
   bool _tapActive = false, _tapPosition = false;
+  bool _tapInterrupted = false;
   double _heldSeconds = 0,
       _tapSeconds = 0,
       _tapLift = 0,
@@ -55,19 +68,27 @@ class LiquidGlassDynamics extends ChangeNotifier {
     _x.value *= ratio;
     _x.target *= ratio;
     _x.velocity *= ratio;
+    _tapFrom *= ratio;
+    _tapTo *= ratio;
     _itemWidth = itemWidth;
   }
 
-  void grab({double pressure = 1}) {
-    _tapActive = _tapPosition = false;
+  void grab({double pressure = 1, bool continueMotion = false}) {
+    _tapInterrupted = isMoving;
     _heldSeconds = 0;
     _held = true;
-    _x.target = _x.value;
+    // A new short press can still be a tap. Keep the existing journey until
+    // horizontal dragging actually takes ownership of the pointer.
+    if (!continueMotion || !_tapInterrupted) {
+      _tapActive = _tapPosition = false;
+      _x.target = _x.value;
+    }
     _press.target = pressure;
     _wake();
   }
 
   void dragTo(double index, {double pullY = 0, double pressure = 1}) {
+    _tapActive = _tapPosition = false;
     _held = true;
     _x.target = index.clamp(0, 4) * _itemWidth;
     _y.target = pullY.clamp(-10, 10);
@@ -86,22 +107,41 @@ class LiquidGlassDynamics extends ChangeNotifier {
   }
 
   /// Complete a quick tap as a compressed press, travel and release gesture.
-  /// The native switch still owns the semantic commit on pointer-up.
+  /// The host control still owns the semantic commit on pointer-up.
   void tapTo(double index) {
     if (reduced) {
       snapTo(index);
       return;
     }
     _held = false;
+    if (!_tapActive || _tapTo != index * _itemWidth) {
+      _beginTap(index);
+    }
+    _wake();
+  }
+
+  /// A navigation press travels while held; pointer-up owns the single commit.
+  void pressTo(double index, {double pressure = 1}) {
+    if (reduced) {
+      snapTo(index);
+      return;
+    }
+    grab(pressure: pressure);
+    _beginTap(index, pressure: pressure);
+    _wake();
+  }
+
+  void _beginTap(double index, {double pressure = 1}) {
     _tapFrom = _x.value;
     _tapTo = index * _itemWidth;
-    _tapSeconds = 0;
-    _tapLift = math.max(0, .14 - _heldSeconds);
+    // An unfinished gesture already lifted the lens. Retarget its springs
+    // directly so repeated taps keep their pose and momentum without a pause.
+    _tapSeconds = _tapInterrupted ? .28 : 0;
+    _tapLift = _tapInterrupted ? 0 : math.max(0, .14 - _heldSeconds);
     _tapActive = _tapPosition = true;
     _x.target = _tapFrom;
     _y.target = 0;
-    _press.target = 1;
-    _wake();
+    _press.target = pressure;
   }
 
   void snapTo(double index) {
@@ -153,20 +193,30 @@ class LiquidGlassDynamics extends ChangeNotifier {
             (_tapTo - _x.value).abs() < .4 &&
             _x.velocity.abs() < 12) {
           _tapActive = false;
-          _press.target = 0;
+          if (!_held) _press.target = 0;
         }
       }
       final damping = _held ? 22.0 : 17.0;
-      _x.step(h, _tapPosition ? 700 : 260, _tapPosition ? 54 : damping);
+      // The exact critically damped solution keeps position and velocity
+      // continuous when a moving lens is grabbed or its target reverses.
+      if (_held && !_tapPosition && directFollowRate > 0) {
+        _x.follow(h, _x.target, directFollowRate);
+      } else {
+        _x.step(h, _tapPosition ? 700 : 260, _tapPosition ? 54 : damping);
+      }
       _y.step(h, 260, damping);
       _press.step(h, 310, _tapPosition && !_tapActive ? 24 : 18);
       if (speed > 16) _angle = math.atan2(_y.velocity, _x.velocity);
-      _stretch.target = math.min(speed / 2400, .25);
-      _stretch.step(h, _tapPosition ? 300 : 230, _tapPosition ? 24 : 15);
-      _bendX.target = ((_x.target - _x.value) * .12).clamp(-11, 11);
-      _bendY.target = ((_y.target - _y.value) * .12).clamp(-11, 11);
-      _bendX.step(h, _tapPosition ? 300 : 190, _tapPosition ? 24 : 14);
-      _bendY.step(h, 190, 14);
+      _stretch.target = math.min(speed / 2400, .25) * shapeElasticity;
+      _stretch.step(h, _tapPosition ? 300 : 230 / shapeElasticity,
+          _tapPosition ? 24 : 15 / shapeElasticity);
+      _bendX.target =
+          ((_x.target - _x.value) * .12).clamp(-11, 11) * shapeElasticity;
+      _bendY.target =
+          ((_y.target - _y.value) * .12).clamp(-11, 11) * shapeElasticity;
+      _bendX.step(h, _tapPosition ? 300 : 190 / shapeElasticity,
+          _tapPosition ? 24 : 14 / shapeElasticity);
+      _bendY.step(h, 190 / shapeElasticity, 14 / shapeElasticity);
       remaining -= realStep;
     }
   }
@@ -185,6 +235,18 @@ class _Spring {
     velocity += ((target - value) * stiffness - velocity * damping) * dt;
     value += velocity * dt;
     if (!moving) snap(target);
+  }
+
+  void follow(double dt, double nextTarget, double rate) {
+    final omega = rate * 2;
+    final displacement = value - nextTarget;
+    final step = (velocity + omega * displacement) * dt;
+    final decay = math.exp(-omega * dt);
+    value = nextTarget + (displacement + step) * decay;
+    velocity = (velocity - omega * step) * decay;
+    if ((nextTarget - value).abs() < .005 && velocity.abs() < .025) {
+      snap(nextTarget);
+    }
   }
 
   void snap(double to) {

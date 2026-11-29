@@ -47,16 +47,18 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
   ui.FragmentShader? _shader;
   int? _pointer;
   Offset _start = Offset.zero, _light = const Offset(40, 0);
-  double _startIndex = 0, _colorTarget = 0;
+  double _dragIndex = 0, _colorTarget = 0;
   bool _ready = false, _opticalGesture = false, _verticalCancelled = false;
   bool _tapCandidate = false;
+  bool _horizontalDrag = false;
   bool? _pendingReady;
   bool get _reduced => MediaQuery.disableAnimationsOf(context);
 
   @override
   void initState() {
     super.initState();
-    _motion = LiquidGlassDynamics(vsync: this, index: widget.value ? 1 : 0)
+    _motion = LiquidGlassDynamics(
+        vsync: this, index: widget.value ? 1 : 0, directFollowRate: 100)
       ..configure(20)
       ..addListener(_onMotion);
     _colorTarget = widget.value ? 1 : 0;
@@ -97,6 +99,7 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     super.didUpdateWidget(oldWidget);
     _motion.intensity = widget.intensity;
     if (oldWidget.value != widget.value &&
+        (_pointer == null || _verticalCancelled) &&
         (!_motion.isTapping ||
             _motion.tapDestination != (widget.value ? 1 : 0))) {
       _motion.releaseTo(widget.value ? 1 : 0);
@@ -114,28 +117,45 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     }
     _pointer = event.pointer;
     _start = event.position;
-    _startIndex = _motion.position.clamp(0, 1);
+    _dragIndex = _motion.position.clamp(0, 1);
     _light = event.localPosition;
     _verticalCancelled = false;
+    _horizontalDrag = false;
     _tapCandidate = true;
     _opticalGesture = true;
-    _motion.grab();
+    _motion.grab(continueMotion: true);
   }
 
   void _move(PointerMoveEvent event) {
     if (_pointer != event.pointer || _verticalCancelled) return;
     final delta = event.position - _start;
-    if (delta.dx.abs() > kTouchSlop) _tapCandidate = false;
-    if (delta.dy.abs() > kTouchSlop && delta.dy.abs() > delta.dx.abs()) {
+    var dragDelta = event.delta.dx;
+    // After horizontal drag ownership is established, a diagonal reversal
+    // belongs to the same gesture rather than a new vertical scroll.
+    if (!_horizontalDrag &&
+        delta.dy.abs() > kTouchSlop &&
+        delta.dy.abs() > delta.dx.abs()) {
       _verticalCancelled = true;
       _tapCandidate = false;
       _opticalGesture = false;
       _motion.releaseTo(widget.value ? 1 : 0);
       return;
     }
+    if (!_horizontalDrag && delta.dx.abs() > kTouchSlop) {
+      _horizontalDrag = true;
+      _tapCandidate = false;
+      if (_motion.isTapping) {
+        _dragIndex = _motion.position.clamp(0, 1);
+        dragDelta = delta.dx;
+        _motion.grab();
+      }
+    }
     _light = event.localPosition;
-    _motion.dragTo((_startIndex + delta.dx / 20).clamp(0, 1),
-        pullY: (delta.dy * .12).clamp(-3, 3));
+    if (_motion.isTapping) return;
+    // Clamp each delta like the native Switch. Discard off-rail travel so
+    // reversing outside the track takes effect on the very next event.
+    _dragIndex = (_dragIndex + dragDelta / 20).clamp(0, 1);
+    _motion.dragTo(_dragIndex, pullY: (delta.dy * .12).clamp(-3, 3));
   }
 
   void _cancel() {
@@ -370,14 +390,21 @@ class _SwitchPainter extends CustomPainter {
         center: center,
         width: half.width * 2 * (1 + stretch),
         height: half.height * 2 / (1 + stretch));
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(thumb, Radius.circular(thumb.height / 2)),
-        Paint()..color = Colors.white.withValues(alpha: 1 - glass));
+    if (glass < 1) {
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(thumb, Radius.circular(thumb.height / 2)),
+          Paint()..color = Colors.white.withValues(alpha: 1 - glass));
+    }
     final bounds = (Offset.zero & size).inflate(14);
-    canvas.saveLayer(
-        bounds, Paint()..color = Colors.white.withValues(alpha: glass));
-    canvas.drawRect(bounds, Paint()..shader = shader);
-    canvas.restore();
+    // Only the solid-to-glass crossfade needs an intermediate render target.
+    if (glass == 1) {
+      canvas.drawRect(bounds, Paint()..shader = shader);
+    } else if (glass > 0) {
+      canvas.saveLayer(
+          bounds, Paint()..color = Colors.white.withValues(alpha: glass));
+      canvas.drawRect(bounds, Paint()..shader = shader);
+      canvas.restore();
+    }
     if (focused()) {
       canvas.drawRRect(
           RRect.fromRectAndRadius(

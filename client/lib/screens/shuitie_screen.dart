@@ -621,8 +621,10 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     final session = ReplyNotificationSession.capture(authProvider);
     final syncVersion = ReplyNotificationState.instance.version;
     try {
-      final page =
-          await ReplyNotificationService(authProvider.dio).fetchUnread();
+      final page = await ReplyNotificationService(authProvider.dio,
+              recipientUserId: session.accountId,
+              isCurrentSession: () => session.isCurrent(authProvider))
+          .fetchUnread();
       if (!mounted ||
           requestSerial != _unreadReplyLoadSerial ||
           !session.isCurrent(authProvider) ||
@@ -747,29 +749,7 @@ class _ShuitieScreenState extends State<ShuitieScreen>
         throw StateError('帖子响应格式错误');
       }
       final post = Post.fromJson(response.data as Map<String, dynamic>);
-      try {
-        await ReplyNotificationService(authProvider.dio,
-                recipientUserId: accountId,
-                isCurrentSession: () => session.owns(
-                    userId: authProvider.user?.id,
-                    sessionEpoch: authProvider.accountSessionEpoch))
-            .markRead(item.id, replyId: item.relatedId, session: session);
-        if ((mounted && notificationSession.isCurrent(authProvider))) {
-          ReplyNotificationState.instance.markRead(
-            accountId: accountId,
-            sessionGeneration: authProvider.sessionGeneration,
-            notificationId: item.id,
-          );
-        }
-      } catch (error) {
-        debugPrint('消费回复通知失败: $error');
-        if ((mounted && notificationSession.isCurrent(authProvider))) {
-          AppFeedback.showSnackBar(context, '标记已读失败，请重试', isError: true);
-        }
-      }
-      if (!(mounted && notificationSession.isCurrent(authProvider))) {
-        return;
-      }
+      if (!mounted) return;
       await Navigator.of(context).push(
         buildPostDetailRoute(post, targetReplyId: item.relatedId),
       );
@@ -1364,7 +1344,12 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                   ),
                 ),
               ),
-              child: Stack(children: [_buildMobileLayout(isDark)]),
+              child: ThemeHeroPane(
+                slot: 'home',
+                child: Builder(
+                  builder: (paneContext) => _buildMobileLayout(isDark, paneContext),
+                ),
+              ),
             ),
           ),
         ),
@@ -1840,7 +1825,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                   IconButton(
                     tooltip: '校园服务',
                     onPressed: _openHomeServicePanel,
-                    icon: Icon(Icons.menu_rounded, size: 26, color: foreground),
+                    icon: AppThemeStyle.of(context)
+                            .serviceIcon(context, 'menu', size: 26) ??
+                        Icon(Icons.menu_rounded, size: 26, color: foreground),
                     padding: EdgeInsets.zero,
                   ),
                   if (_showCheckInDot || _unreadAnnouncements.isNotEmpty)
@@ -1896,11 +1883,13 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                       IconButton(
                         tooltip: '消息',
                         onPressed: _openMessages,
-                        icon: Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 25,
-                          color: foreground,
-                        ),
+                        icon: AppThemeStyle.of(context)
+                                .serviceIcon(context, 'messages', size: 25) ??
+                            Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 25,
+                              color: foreground,
+                            ),
                         padding: EdgeInsets.zero,
                       ),
                       if (hasUnread)
@@ -1928,8 +1917,8 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   }
 
   // ---- Mobile Layout ----
-  Widget _buildMobileLayout(bool isDark) {
-    final immersive = HomeThemedHeaderBanner.isImmersive(context);
+  Widget _buildMobileLayout(bool isDark, BuildContext paneContext) {
+    final immersive = HomeThemedHeaderBanner.isImmersive(paneContext);
     final photoBackground = context.watch<ThemeProvider>().needsPhotoContrast;
     final tokens = AppThemeTokens.of(context);
     final bar = Color.alphaBlend(tokens.appBarBackground, tokens.background);
@@ -2890,11 +2879,13 @@ class _ShuitieScreenState extends State<ShuitieScreen>
             fontSize: 14,
             color: AppThemeTokens.of(context).textSecondary,
           ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            size: 20,
-            color: AppThemeTokens.of(context).textSecondary,
-          ),
+          prefixIcon: AppThemeStyle.of(context)
+                  .serviceIcon(context, 'search', size: 22) ??
+              Icon(
+                Icons.search_rounded,
+                size: 20,
+                color: AppThemeTokens.of(context).textSecondary,
+              ),
           suffixIcon: _searchController.text.isEmpty
               ? null
               : IconButton(

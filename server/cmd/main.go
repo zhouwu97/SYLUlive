@@ -488,6 +488,11 @@ func main() {
 	if err := ensureSecurityHardeningSchema(db); err != nil {
 		log.Fatal("安全加固数据库迁移失败:", err)
 	}
+	if migrated, err := services.MigrateLegacyGIFAvatars(db, cfg.UploadDir); err != nil {
+		log.Fatal("历史 GIF 头像迁移失败:", err)
+	} else if migrated.AnimationReady+migrated.CoverOnly+migrated.DefaultAvatar > 0 {
+		log.Printf("[AVATAR_MIGRATION] 动图=%d 静态封面=%d 默认头像=%d", migrated.AnimationReady, migrated.CoverOnly, migrated.DefaultAvatar)
+	}
 	if err := models.BackfillCompetitionCatalogMetadata(db); err != nil {
 		log.Fatal("竞赛目录兼容数据回填失败:", err)
 	}
@@ -863,6 +868,7 @@ func main() {
 	authHandler.SetSchoolPersonalDataVisible(!cfg.SchoolAuthorityRetired)
 
 	userHandler := handlers.NewUserHandler(db)
+	userHandler.SetUploadDir(cfg.UploadDir)
 	handlers.SetSchoolPersonalDataVisible(!cfg.SchoolAuthorityRetired)
 	privacyHandler := handlers.NewPrivacyHandlerWithEduCredentialCleanup(db, eduCredentialCleanupJobs)
 

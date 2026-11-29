@@ -3,7 +3,6 @@ package handlers
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -20,7 +19,8 @@ import (
 
 // UserHandler 用户处理器
 type UserHandler struct {
-	db *gorm.DB
+	db        *gorm.DB
+	uploadDir string
 }
 
 var schoolPersonalDataVisible atomic.Bool
@@ -82,6 +82,9 @@ type SelfUserResponse struct {
 	LegalConsentsActive   bool                             `json:"legal_consents_active"`
 	LegalConsentsRequired bool                             `json:"legal_consents_required"`
 	PushEnabled           bool                             `json:"push_enabled"`
+
+	AvatarAnimationURL      string `json:"avatar_animation_url,omitempty"`
+	AvatarAnimationMinLevel int    `json:"avatar_animation_min_level"`
 }
 
 func selfUserResponse(user models.User, consentState models.LegalConsentState) SelfUserResponse {
@@ -96,6 +99,7 @@ func selfUserResponse(user models.User, consentState models.LegalConsentState) S
 		LoginMethods: loginMethods, CanResetViaEmail: user.EmailVerifiedAt != nil && user.Email != "",
 		CanResetViaEdu: false, Nickname: user.Nickname, Gender: user.Gender,
 		Avatar: user.Avatar, Background: user.Background, NightMode: user.NightMode,
+		AvatarAnimationURL: services.PublicAvatarAnimation(user), AvatarAnimationMinLevel: services.AvatarAnimationMinLevel,
 		CreditScore: user.CreditScore, Role: user.Role, AdminExp: user.AdminExp, Exp: user.Exp,
 		ReportCount: user.ReportCount, CreatedAt: user.CreatedAt, EduStudentID: user.EduStudentID,
 		EduBound: user.IsEduAuthorized(), EduAuthorized: user.IsEduAuthorized(), EduSessionState: user.EduSessionState,
@@ -201,6 +205,10 @@ func NewUserHandler(db *gorm.DB) *UserHandler {
 	return &UserHandler{db: db}
 }
 
+func (h *UserHandler) SetUploadDir(dir string) {
+	h.uploadDir = dir
+}
+
 // GetProfile 获取个人资料
 func (h *UserHandler) GetProfile(c *gin.Context) {
 	userID, _ := c.Get("user_id")
@@ -295,36 +303,33 @@ type UpdateAvatarInput struct {
 
 // UpdateAvatar 更新头像
 func (h *UserHandler) UpdateAvatar(c *gin.Context) {
-	userID, _ := c.Get("user_id")
 	var input UpdateAvatarInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	avatar := versionedAvatarURL(input.Avatar)
-	if err := h.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&models.User{}).Where("id = ?", userID).Update("avatar", avatar).Error; err != nil {
-			return err
-		}
-		return services.ClaimPublicImagePathsForUser(tx, userID.(uint), avatar)
-	}); err != nil {
+	var urls services.AvatarURLs
+	err := h.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		var err error
+		urls, err = services.SaveUserAvatar(tx, h.uploadDir, c.GetUint("user_id"), input.Avatar)
+		return err
+	})
+	switch {
+	case err == nil:
+		c.JSON(http.StatusOK, gin.H{"message": "头像更新成功", "avatar": urls.Avatar, "avatar_animation_url": urls.Animation})
+	case errors.Is(err, services.ErrAvatarAnimationLevel):
+		c.JSON(http.StatusForbidden, gin.H{"code": "avatar_level_required", "error": err.Error()})
+	case errors.Is(err, services.ErrAvatarAccount), errors.Is(err, gorm.ErrRecordNotFound):
+		c.JSON(http.StatusUnauthorized, gin.H{"code": "account_unavailable", "error": "账号当前不可用"})
+	case errors.Is(err, services.ErrAvatarFormat), errors.Is(err, services.ErrAvatarGIFLimits):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"code": "invalid_avatar_image", "error": err.Error()})
+	case writeUploadProtectionError(c, err):
+	case errors.Is(err, services.ErrInvalidImageFileReference):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"code": "invalid_avatar_file", "error": "请选择本人上传的有效图片"})
+	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库操作失败"})
-		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "头像更新成功"})
-}
-
-func versionedAvatarURL(avatar string) string {
-	parsed, err := url.Parse(avatar)
-	if err != nil {
-		return avatar
-	}
-
-	query := parsed.Query()
-	query.Set("v", strconv.FormatInt(time.Now().UnixNano(), 10))
-	parsed.RawQuery = query.Encode()
-	return parsed.String()
 }
 
 // UpdateBackgroundInput 更新背景图输入
@@ -412,6 +417,7 @@ func (h *UserHandler) GetUserInfo(c *gin.Context) {
 	user.IsFollowing = isFollowing
 
 	response := publicUserResponse(user)
+	response.AvatarAnimationURL = services.PublicAvatarAnimation(user)
 	if previewPath, ready, err := services.ReadyPublicImageVariantPath(h.db, user.Background, services.ImageVariantMedium); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取背景预览失败"})
 		return

@@ -57,6 +57,13 @@ void main() {
     expect(avatarImageCandidates(''), isEmpty);
   });
 
+  test('动图头像的静态封面直接使用 v2 PNG', () {
+    const cover = '/uploads/user-avatar_v2_thumb.png?v=17';
+    final url = ApiConstants.fullUrl(cover);
+    expect(avatarImageCandidates(cover), [url]);
+    expect(avatarViewerItem(cover).resolvedOriginalUrl, url);
+  });
+
   testWidgets('头像占位保留完整的 emoji 字素，不截断 UTF-16', (tester) async {
     for (final initial in ['😀', '👩🏽‍🎓', 'e\u0301']) {
       await tester.pumpWidget(MaterialApp(

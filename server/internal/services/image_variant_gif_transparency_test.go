@@ -74,17 +74,17 @@ func TestGIFSamplingBudgetRejectsTooManyFramesAndTruncatedData(t *testing.T) {
 	if err := gif.EncodeAll(&encoded, animation); err != nil {
 		t.Fatal(err)
 	}
-	if gifSamplingWithinBudget(encoded.Bytes(), 1, 1) {
+	if gifWithinBudget(encoded.Bytes(), 1, 1, 64) {
 		t.Fatal("不能对超过预算的动画执行全帧解码")
 	}
 	actual, err := os.ReadFile("../handlers/sticker_assets/4093d7cdb944076e0a8e4e06be2e2776.gif")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !gifSamplingWithinBudget(actual, 300, 300) {
+	if !gifWithinBudget(actual, 300, 300, 64) {
 		t.Fatal("合法的 62 帧表情应在预算内")
 	}
-	if gifSamplingWithinBudget(actual[:len(actual)-100], 300, 300) {
+	if gifWithinBudget(actual[:len(actual)-100], 300, 300, 64) {
 		t.Fatal("截断的 GIF 不应进入全帧解码")
 	}
 }

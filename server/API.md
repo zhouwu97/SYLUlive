@@ -98,7 +98,7 @@
 | `PUT` | `/api/user/email` | 使用邮箱验证码和当前 App 密码绑定或换绑邮箱，成功签发新会话 |
 | `DELETE` | `/api/user/email` | 使用当前 App 密码解除邮箱；唯一登录方式不能解除 |
 | `PUT` | `/api/user/profile` | 更新个人资料 (昵称、性别等) |
-| `PUT` | `/api/user/avatar` | 更新头像 URL |
+| `PUT` | `/api/user/avatar` | 用本人上传的图片更换头像 |
 | `PUT` | `/api/user/background`| 更新个人主页背景 |
 | `GET` | `/api/user/:id` | 获取指定用户信息 |
 | `POST`| `/api/user/checkin` | 用户每日签到 |
@@ -112,6 +112,10 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 | `POST`| `/api/user/:id/follow` | 关注指定用户 |
 | `DELETE`| `/api/user/:id/follow`| 取消关注指定用户 |
 | `GET` | `/api/user/:id/posts` | 获取指定用户发布的帖子 |
+
+更换头像沿用 `POST /api/upload`，将返回的 `url` 提交为 `PUT /api/user/avatar` 的 `avatar`。静态头像支持 JPG、PNG。GIF 头像要求全站 Lv.6（2500 经验）及以上，最大 3 MiB、最长边 512 像素、最多 60 帧。保存时校验当前等级、文件归属与真实格式。提交成功返回 `message`、带版本的 `avatar` 和 `avatar_animation_url`，静态头像的动图地址为空字符串。客户端可直接更新头像。权限不足返回 `403 avatar_level_required`，无效引用或图片分别返回 `422 invalid_avatar_file` 和 `422 invalid_avatar_image`。
+
+动态头像保存后，通用 `avatar` 字段返回 PNG 封面。本人资料额外返回功能门槛 `avatar_animation_min_level`。本人和公开个人主页接口仅在头像所有者达标时返回 `avatar_animation_url`，用于展示 GIF。等级回落后资料只提供封面，重新达标后恢复原动图。换头像和账号注销时，旧动图及派生封面的公开访问按剩余的公开业务引用重新计算。
 
 每段连续签到第 7 天获得首张补签卡，此后每隔 14 天再获得 1 张。补签或补偿接续连续天数时按同一规则计发新增奖励。已发出的卡沿原期限使用。
 

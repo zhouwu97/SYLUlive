@@ -26,7 +26,8 @@ const (
 	defaultExamPaperPageSize                 = 20
 	maxExamPaperPageSize                     = 50
 	maxExamPaperUploadsPerWindow             = 3
-	examPaperRewardExp                       = 10
+	examPaperRewardExp                       = 50
+	legacyExamPaperRewardExp                 = 10
 	examPaperUploadRateWindow                = time.Minute
 	examPaperStorageModeLocal                = "local"
 	examPaperStorageModeRemote               = "remote"
@@ -173,34 +174,39 @@ func examPaperToResponse(paper models.ExamPaper) examPaperResponse {
 	}
 }
 
-// revokeExamPaperReward 在当前事务内撤销尚未撤销的试卷投稿奖励。
-func revokeExamPaperReward(tx *gorm.DB, paper *models.ExamPaper, now time.Time) (bool, error) {
+// revokeExamPaperReward 在当前事务内撤销试卷投稿奖励，返回原发放经验。
+func revokeExamPaperReward(tx *gorm.DB, paper *models.ExamPaper, now time.Time) (int, error) {
 	paperResult := tx.Model(&models.ExamPaper{}).
 		Where("id = ? AND rewarded_at IS NOT NULL AND reward_revoked_at IS NULL", paper.ID).
 		UpdateColumn("reward_revoked_at", now)
 	if paperResult.Error != nil {
-		return false, paperResult.Error
+		return 0, paperResult.Error
 	}
 	if paperResult.RowsAffected == 0 {
-		return false, nil
+		return 0, nil
 	}
 	if paperResult.RowsAffected != 1 {
-		return false, fmt.Errorf("撤销试卷奖励失败：更新了 %d 条试卷记录", paperResult.RowsAffected)
+		return 0, fmt.Errorf("撤销试卷奖励失败：更新了 %d 条试卷记录", paperResult.RowsAffected)
 	}
 
+	rewardExp := paper.RewardExp
+	if rewardExp == 0 {
+		// 历史投稿只有发奖时间，按当时的奖励金额扣回。
+		rewardExp = legacyExamPaperRewardExp
+	}
 	userResult := tx.Model(&models.User{}).Where("id = ?", paper.SubmitterID).UpdateColumn(
 		"exp",
-		gorm.Expr("CASE WHEN exp >= ? THEN exp - ? ELSE 0 END", examPaperRewardExp, examPaperRewardExp),
+		gorm.Expr("CASE WHEN exp >= ? THEN exp - ? ELSE 0 END", rewardExp, rewardExp),
 	)
 	if userResult.Error != nil {
-		return false, userResult.Error
+		return 0, userResult.Error
 	}
 	if userResult.RowsAffected != 1 {
-		return false, fmt.Errorf("撤销试卷奖励失败：投稿人不存在")
+		return 0, fmt.Errorf("撤销试卷奖励失败：投稿人不存在")
 	}
 
 	paper.RewardRevokedAt = &now
-	return true, nil
+	return rewardExp, nil
 }
 
 func writeExamPaperError(c *gin.Context, status int, code, message string) {
@@ -932,7 +938,7 @@ func (h *ExamPaperHandler) Withdraw(c *gin.Context) {
 	}
 
 	var status models.ExamPaperStatus
-	rewardRevoked := false
+	var revokedExp int
 	err = h.db.Transaction(func(tx *gorm.DB) error {
 		var locked models.ExamPaper
 		query := tx.Where("id = ? AND submitter_id = ?", id, user.ID)
@@ -951,7 +957,7 @@ func (h *ExamPaperHandler) Withdraw(c *gin.Context) {
 		case models.ExamPaperStatusPublished, models.ExamPaperStatusUnpublished:
 			if locked.Source == models.ExamPaperSourceUser {
 				var err error
-				rewardRevoked, err = revokeExamPaperReward(tx, &locked, time.Now())
+				revokedExp, err = revokeExamPaperReward(tx, &locked, time.Now())
 				if err != nil {
 					return err
 				}
@@ -984,7 +990,7 @@ func (h *ExamPaperHandler) Withdraw(c *gin.Context) {
 	if status == models.ExamPaperStatusPending {
 		message = "投稿已撤回"
 	}
-	c.JSON(http.StatusOK, gin.H{"message": message, "exp_revoked": rewardRevoked})
+	c.JSON(http.StatusOK, gin.H{"message": message, "exp_revoked": revokedExp > 0})
 }
 
 func (h *ExamPaperHandler) stageLocalExamPaperDelete(storageBackend models.ExamPaperStorageBackend, fileKey string) (*services.ExamPaperTrashMove, error) {
@@ -1204,6 +1210,7 @@ func (h *ExamPaperHandler) AdminApprove(c *gin.Context) {
 		awarded := paper.Source == models.ExamPaperSourceUser && paper.RewardedAt == nil
 		if awarded {
 			updates["rewarded_at"] = now
+			updates["reward_exp"] = examPaperRewardExp
 		}
 		result := tx.Model(&models.ExamPaper{}).
 			Where("id = ? AND status = ?", id, models.ExamPaperStatusPending).
@@ -1445,7 +1452,7 @@ func (h *ExamPaperHandler) AdminUnpublish(c *gin.Context) {
 		if locked.Status != models.ExamPaperStatusPublished || locked.FileKey != paper.FileKey || locked.StorageBackend != paper.StorageBackend {
 			return errExamPaperNotPublished
 		}
-		rewardRevoked, err := revokeExamPaperReward(tx, &locked, now)
+		revokedExp, err := revokeExamPaperReward(tx, &locked, now)
 		if err != nil {
 			return err
 		}
@@ -1460,15 +1467,15 @@ func (h *ExamPaperHandler) AdminUnpublish(c *gin.Context) {
 			return err
 		}
 		message := fmt.Sprintf("你投稿的试卷《%s》已下架。\n下架理由：%s", locked.Title, input.Reason)
-		if rewardRevoked {
-			message += fmt.Sprintf("\n该投稿获得的 %d 经验已扣回。", examPaperRewardExp)
+		if revokedExp > 0 {
+			message += fmt.Sprintf("\n该投稿获得的 %d 经验已扣回。", revokedExp)
 		}
 		if _, _, err := services.CreateSystemMessage(tx, locked.SubmitterID, message); err != nil {
 			return err
 		}
 		if err := tx.Create(&models.AdminLog{
 			AdminID: admin.ID, AdminName: admin.Nickname, Action: "下架试卷",
-			Target: locked.Title, Detail: fmt.Sprintf("试卷ID=%d，撤销经验=%t，理由=%s", id, rewardRevoked, input.Reason),
+			Target: locked.Title, Detail: fmt.Sprintf("试卷ID=%d，撤销经验=%t，理由=%s", id, revokedExp > 0, input.Reason),
 		}).Error; err != nil {
 			return err
 		}

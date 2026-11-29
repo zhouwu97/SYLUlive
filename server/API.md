@@ -575,7 +575,7 @@ FEED-H1 加固：
 - `GET /api/exam-papers/:id/preview`：内联预览，不增加下载量。
 - `GET /api/exam-papers/:id/download`：附件下载并原子增加下载量。
 
-试卷列表和详情响应中的 `reward_revocable` 表示该投稿的经验奖励当前是否仍可撤销：仅当已发放奖励且尚未撤销时为 `true`。
+用户投稿首次审核通过时发放 50 经验。管理员下架或投稿人永久删除时按原发放金额扣回，历史已发放的 10 经验按 10 经验扣回。试卷列表和详情响应中的 `reward_revocable` 仅当已发放奖励且尚未撤销时为 `true`。
 
 管理员接口：
 

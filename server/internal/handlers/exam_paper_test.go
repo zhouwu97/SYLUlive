@@ -1065,18 +1065,26 @@ func TestRemoteExamPaperWithdrawRollsBackWhenTrashEnqueueFails(t *testing.T) {
 }
 
 func TestExamPaperWithdrawPermanentlyDeletesRewardedSubmission(t *testing.T) {
-	statuses := []models.ExamPaperStatus{
-		models.ExamPaperStatusPublished,
-		models.ExamPaperStatusUnpublished,
+	tests := []struct {
+		name      string
+		status    models.ExamPaperStatus
+		rewardExp int
+		wantExp   int
+	}{
+		{name: "历史已发布投稿", status: models.ExamPaperStatusPublished, wantExp: 70},
+		{name: "新版已下架投稿", status: models.ExamPaperStatusUnpublished, rewardExp: 50, wantExp: 30},
 	}
-	for _, status := range statuses {
-		t.Run(string(status), func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			env := newExamPaperTestEnv(t)
-			user := createExamPaperTestUser(t, env.db, "delete-"+string(status), models.RoleUser, true, 30)
-			paper := createStoredExamPaper(t, env, user, status)
+			user := createExamPaperTestUser(t, env.db, "delete-"+string(tt.status), models.RoleUser, true, 80)
+			paper := createStoredExamPaper(t, env, user, tt.status)
 			rewardedAt := time.Now().Add(-time.Hour)
-			if err := env.db.Model(&paper).Update("rewarded_at", rewardedAt).Error; err != nil {
-				t.Fatalf("设置奖励时间失败: %v", err)
+			require.NoError(t, env.db.Model(&paper).Updates(map[string]any{"rewarded_at": rewardedAt, "reward_exp": tt.rewardExp}).Error)
+			if tt.rewardExp == 0 {
+				// 模拟只记录发奖时间的旧库升级。
+				require.NoError(t, env.db.Exec("ALTER TABLE exam_papers DROP COLUMN reward_exp").Error)
+				require.NoError(t, env.db.AutoMigrate(&models.ExamPaper{}))
 			}
 			params := gin.Params{{Key: "id", Value: fmt.Sprint(paper.ID)}}
 
@@ -1100,7 +1108,7 @@ func TestExamPaperWithdrawPermanentlyDeletesRewardedSubmission(t *testing.T) {
 				t.Fatalf("永久删除后投稿记录仍存在: count=%d err=%v", count, err)
 			}
 			var refreshed models.User
-			if err := env.db.First(&refreshed, user.ID).Error; err != nil || refreshed.Exp != 20 {
+			if err := env.db.First(&refreshed, user.ID).Error; err != nil || refreshed.Exp != tt.wantExp {
 				t.Fatalf("永久删除后经验撤销错误: exp=%d err=%v", refreshed.Exp, err)
 			}
 			if _, err := os.Stat(filepath.Join(env.root, paper.FileKey)); !os.IsNotExist(err) {
@@ -1111,7 +1119,7 @@ func TestExamPaperWithdrawPermanentlyDeletesRewardedSubmission(t *testing.T) {
 			if repeated.Code != http.StatusNotFound || decodeErrorCode(t, repeated) != "exam_paper_not_found" {
 				t.Fatalf("重复删除应返回 404: status=%d body=%s", repeated.Code, repeated.Body.String())
 			}
-			if err := env.db.First(&refreshed, user.ID).Error; err != nil || refreshed.Exp != 20 {
+			if err := env.db.First(&refreshed, user.ID).Error; err != nil || refreshed.Exp != tt.wantExp {
 				t.Fatalf("重复删除不应重复扣除经验: exp=%d err=%v", refreshed.Exp, err)
 			}
 		})

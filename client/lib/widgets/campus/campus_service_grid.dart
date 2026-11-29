@@ -14,6 +14,7 @@ class CampusServiceGrid extends StatelessWidget {
   final VoidCallback onTeamTap;
   final VoidCallback onMapTap;
   final VoidCallback onCalendarTap;
+  final VoidCallback? onCatsTap;
 
   const CampusServiceGrid({
     super.key,
@@ -24,6 +25,7 @@ class CampusServiceGrid extends StatelessWidget {
     required this.onTeamTap,
     required this.onMapTap,
     required this.onCalendarTap,
+    this.onCatsTap,
   });
 
   @override
@@ -50,13 +52,22 @@ class CampusServiceGrid extends StatelessWidget {
         color: CampusTheme.orange,
         onTap: onRateTap,
       ),
-      CampusServiceItem(
-        title: '组队',
-        themeKey: 'team',
-        icon: Icons.groups_2_rounded,
-        color: AppThemeTokens.of(context).primary,
-        onTap: onTeamTap,
-      ),
+      if (onCatsTap case final openCats?)
+        CampusServiceItem(
+          title: '校园猫档案',
+          themeKey: 'cats',
+          icon: Icons.pets_rounded,
+          color: const Color(0xFFD97706),
+          onTap: openCats,
+        )
+      else
+        CampusServiceItem(
+          title: '组队',
+          themeKey: 'team',
+          icon: Icons.groups_2_rounded,
+          color: AppThemeTokens.of(context).primary,
+          onTap: onTeamTap,
+        ),
       CampusServiceItem(
         title: '校园地图',
         themeKey: 'map',

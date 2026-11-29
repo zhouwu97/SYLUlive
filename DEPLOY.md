@@ -280,6 +280,7 @@ curl -fsS http://127.0.0.1:8081/healthz
 ## 专项文档
 
 - [Go 后端部署](./docs/ops/backend.md)
+- [校园猫档案、拍照识别与验收](./python-campus-cats/README.md)
 - [官网静态站部署](./docs/ops/website.md)
 - [Android 发布](./docs/ops/app-release.md)
 - [RAG 部署](./docs/ops/rag.md)

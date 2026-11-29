@@ -741,6 +741,11 @@ class AuthProvider extends ChangeNotifier {
               requestFingerprint == _tokenFingerprint(_token);
 
           if (status == 401 && requestHadAuth) {
+            if (error.requestOptions.extra['skipAuthLogout'] == true) {
+              // 校园猫等独立子模块的 401 只影响本次请求，不能踢掉整个 App 会话。
+              handler.next(error);
+              return;
+            }
             if (isEduApi) {
               // 教务会话失效不导致 App 登录失效
               handler.next(error);

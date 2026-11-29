@@ -217,6 +217,26 @@ void main() {
       expect(provider.token, 'token');
       expect(provider.sessionGeneration, generation);
     });
+
+    test('skipAuthLogout 的校园猫 401 不清除 App 会话', () async {
+      final adapter = _QueuedAuthAdapter()
+        ..enqueue(401, {'code': 'invalid_token', 'error': '令牌无效'});
+      final provider = makeProvider(adapter);
+      await provider.applyAuthPayload('token', _userJson(1));
+      final generation = provider.sessionGeneration;
+
+      await _ignoreError(
+        provider.dio.get(
+          '/campus-cats/ballots',
+          options: Options(extra: const {'skipAuthLogout': true}),
+        ),
+      );
+      await pumpEventQueue(times: 20);
+
+      expect(provider.token, 'token');
+      expect(provider.authState, AuthState.authenticated);
+      expect(provider.sessionGeneration, generation);
+    });
   });
 
   group('终结 401 才退出，且必须绑定当前会话', () {

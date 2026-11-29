@@ -761,6 +761,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/themes/submissions", Limit: services.ThemePackMaxRequestBodyBytes},
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
+		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: catPhotoLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
 	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
@@ -2094,6 +2095,7 @@ func main() {
 	// 公告路由：/api/announcements 与 /api/notices 为同一资源别名，
 	// 注册逻辑见 announcement_routes.go。
 	registerAnnouncementRoutes(r, announcementHandler, db, cfg)
+	registerCampusCatsRoutes(r, db, cfg.JWTSecret)
 
 	// 举报路由
 

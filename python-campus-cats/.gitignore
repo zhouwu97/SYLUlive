@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+data/
+*.onnx
+*.npz
+*.db
+*.db-shm
+*.db-wal

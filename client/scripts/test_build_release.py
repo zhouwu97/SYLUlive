@@ -78,8 +78,9 @@ class ReleaseBuildTests(unittest.TestCase):
             text=True, encoding="utf-8", errors="replace")
 
     def build_with_workflow_fixture(self, *, ci_conclusion="success",
-                                    missing_pip_audit=False,
+                                    missing_pip_audit=None,
                                     failed_pip_audit=False,
+                                    missing_campus_cats=False,
                                     release_decision="partial",
                                     server_contract_status="passed",
                                     deployed_server_status="passed"):
@@ -87,10 +88,12 @@ class ReleaseBuildTests(unittest.TestCase):
             {"name": name, "status": "completed", "conclusion": "success"}
             for name in (
                 "server-format", "server", "postgres-integration",
-                "migration-upgrade", "edu-service", "rag-service", "client",
+                "migration-upgrade", "edu-service", "rag-service", "campus-cats", "client",
                 "pgvector-integration", "client-platform-boundary", "release-script",
             )
         ]
+        if missing_campus_cats:
+            ci_jobs = [job for job in ci_jobs if job["name"] != "campus-cats"]
         security_jobs = [
             {"name": "Secret scan", "status": "completed", "conclusion": "success"},
             {"name": "Go vulnerability scan", "status": "completed", "conclusion": "success"},
@@ -98,9 +101,12 @@ class ReleaseBuildTests(unittest.TestCase):
              "status": "completed", "conclusion": "success"},
             {"name": "Python dependency audit (python-edu-service, requirements.txt)",
              "status": "completed", "conclusion": "success"},
+            {"name": "Python dependency audit (python-campus-cats, requirements.txt)",
+             "status": "completed", "conclusion": "success"},
         ]
-        if missing_pip_audit:
-            security_jobs.pop()
+        if missing_pip_audit is not None:
+            security_jobs = [job for job in security_jobs
+                             if f"({missing_pip_audit}," not in job["name"]]
         elif failed_pip_audit:
             security_jobs[-1]["conclusion"] = "failure"
         fixture = {
@@ -212,7 +218,7 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertIn("security required jobs", result.stderr)
         self.assertFalse((self.tools / "invoked").exists())
 
-    def test_workflow_fixture_requires_both_python_audits(self):
+    def test_workflow_fixture_requires_all_python_audits(self):
         result = self.build_with_workflow_fixture(release_decision="passed")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = json.loads((self.output / "release-manifest.json").read_text(encoding="utf-8-sig"))
@@ -222,6 +228,13 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(manifest["security_workflow_status"], "completed")
         self.assertEqual(manifest["security_evidence_status"], "verified")
         self.assertEqual(manifest["artifact"], "shenliyuan-release.apk")
+
+    def test_missing_campus_cats_job_blocks_formal_release(self):
+        result = self.build_with_workflow_fixture(
+            release_decision="passed", missing_campus_cats=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verified release evidence: CI", result.stderr)
+        self.assertFalse((self.tools / "invoked").exists())
 
     def test_explicit_failed_server_contract_blocks_formal_release(self):
         result = self.build_with_workflow_fixture(
@@ -264,14 +277,16 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertFalse((self.tools / "invoked").exists())
 
     def test_missing_python_audit_blocks_formal_release(self):
-        result = self.build_with_workflow_fixture(
-            missing_pip_audit=True,
-            release_decision="passed",
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("security required jobs", result.stderr)
-        self.assertIn("dependency audit", result.stderr)
-        self.assertFalse((self.tools / "invoked").exists())
+        for directory in ("python-edu-service", "python-rag-service", "python-campus-cats"):
+            with self.subTest(directory=directory):
+                result = self.build_with_workflow_fixture(
+                    missing_pip_audit=directory,
+                    release_decision="passed",
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("security required jobs", result.stderr)
+                self.assertIn("dependency audit", result.stderr)
+                self.assertFalse((self.tools / "invoked").exists())
 
     def test_failed_python_audit_blocks_formal_release(self):
         result = self.build_with_workflow_fixture(

@@ -139,6 +139,8 @@ iOS 课表小组件的实际快照读取共享课表，示例课程只用于组�
 
 iOS 客户端从 `/api/app/update` 查询 `ios/stable` 版本。管理端创建 iOS 版本时填写 App Store 或 TestFlight 链接，服务端若配置了 `APP_RELEASE_MARKET_HOST_ALLOWLIST`，需包含对应 Apple 域名。App 检出新版后打开商店。
 
+校园猫档案的 iOS Release 包由工作流注入 `CAMPUS_CATS_BASE_URL`，默认 `https://sylulive.online/cats`；独立团队域名通过同名 GitHub 仓库变量配置。本地构建需传入 `--dart-define=CAMPUS_CATS_BASE_URL=https://sylulive.online/cats`。服务部署与照片识别边界见 [校园猫服务说明](../python-campus-cats/README.md)。
+
 ### iOS 真机测试包
 
 GitHub Actions 的 [Build iOS IPA](../.github/workflows/ios.yml) 在 macOS runner 上构建未签名的 arm64 IPA，包含课表与考试小组件。到对应运行的 Artifacts 下载 `sylulive-ios-unsigned`，解压后用 Windows 签名工具安装到测试设备。免费 Apple 账号的签名有效期为 7 天，远程推送和 Universal Links 需用支持对应能力的签名另行测试。小组件依赖主 App 和扩展共享同一 App Group。

@@ -85,7 +85,7 @@ Docker 的 `nginx/docker.conf` 已有通用防洪保护，专用 `login_ip` zone
 - Cookie 登录与刷新不暴露令牌，原生 Bearer 契约兼容，非法 Origin 返回 403；
 - 独立 PostgreSQL 测试库验证，认证与告警竞态测试，真实浏览器恢复链路；
 - Go 模块测试、vet、build、govulncheck，Web check/test/build，Nginx 完整候选配置检验；
-- 正式 CI 安全证据，包括 Gitleaks 与两个 Python pip-audit matrix jobs。未执行或失败不能填为成功。
+- 正式 CI 安全证据，包括 Gitleaks 与三个 Python pip-audit matrix jobs。未执行或失败不能填为成功。
 
 生产 Go 构建最低版本为 1.26.11。通过正式发布入口部署固定 SHA，保留上一二进制与 Nginx 配置；部署后验证 `/health`、`/version`、回环监听、登录与刷新、错误恢复、安全流水和实际告警。
 

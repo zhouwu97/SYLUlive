@@ -109,12 +109,11 @@ func IdempotencyMiddlewareWithJWT(db *gorm.DB, jwtSecret string) gin.HandlerFunc
 func idempotencyMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 教务配置、集成草稿和表情投稿由业务事务持久化幂等结果。
-		// 授权接口不能缓存凭证或确认 nonce；猫迹上传按账号及 URL 中的任务编号去重。
+		// 授权接口不能缓存凭证或确认 nonce；表情 multipart 使用独立上传上限。
 		if strings.HasPrefix(c.Request.URL.Path, "/api/academic-account-configs/") ||
 			strings.HasPrefix(c.Request.URL.Path, "/api/oauth/") ||
 			strings.HasPrefix(c.Request.URL.Path, "/api/integrations/") ||
 			strings.HasPrefix(c.Request.URL.Path, "/api/connected-apps") ||
-			(c.Request.Method == http.MethodPut && strings.HasPrefix(c.Request.URL.Path, "/api/campus-cats/recognitions/")) ||
 			(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/emoji/submissions") ||
 			(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/themes/submissions") {
 			c.Next()

@@ -71,11 +71,15 @@ class CoursePreviewFields {
 class CoursePreviewTile extends StatelessWidget {
   final Map<String, dynamic> course;
   final bool isDark;
+  final String? dayLabel;
+  final String? note;
 
   const CoursePreviewTile({
     super.key,
     required this.course,
     required this.isDark,
+    this.dayLabel,
+    this.note,
   });
 
   @override
@@ -163,8 +167,9 @@ class CoursePreviewTile extends StatelessWidget {
                             fontSize: 12,
                             color: AppThemeTokens.of(context).textSecondary,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: dayLabel == null ? 1 : null,
+                          overflow:
+                              dayLabel == null ? TextOverflow.ellipsis : null,
                         ),
                       ),
                     ],
@@ -179,7 +184,7 @@ class CoursePreviewTile extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        weekStr,
+                        dayLabel == null ? weekStr : '$dayLabel · $weekStr',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppThemeTokens.of(context).textSecondary,
@@ -188,6 +193,16 @@ class CoursePreviewTile extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (note case final courseNote? when courseNote.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '备注  $courseNote',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppThemeTokens.of(context).textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

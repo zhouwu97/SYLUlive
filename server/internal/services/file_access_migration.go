@@ -112,8 +112,8 @@ func (c *publicReferenceChecker) hasPublicPathReference(filePath string) (bool, 
 	}
 	// LIKE 只缩小候选范围；最终按完整路径核对，避免文件名前缀、查询参数
 	// 或 JSON 中的其他字符串被误认为该文件的公开引用。
-	candidate := "%" + strings.TrimPrefix(path, "/") + "%"
-	check := func(query *gorm.DB, column string, list bool) (bool, error) {
+	check := func(query *gorm.DB, column string, list bool, target string) (bool, error) {
+		candidate := "%" + strings.TrimPrefix(target, "/") + "%"
 		var values []string
 		if err := query.Where(column+" LIKE ?", candidate).Pluck(column, &values).Error; err != nil {
 			return false, err
@@ -126,7 +126,7 @@ func (c *publicReferenceChecker) hasPublicPathReference(filePath string) (bool, 
 				}
 			}
 			for _, reference := range references {
-				if normalized, ok := normalizeUploadReference(reference); ok && normalized == path {
+				if normalized, ok := normalizeUploadReference(reference); ok && normalized == target {
 					return true, nil
 				}
 			}
@@ -134,7 +134,7 @@ func (c *publicReferenceChecker) hasPublicPathReference(filePath string) (bool, 
 		return false, nil
 	}
 	if c.hasTable("canteens") {
-		if found, err := check(c.db.Table("canteens").Where("verified = ?", true), "image", false); found || err != nil {
+		if found, err := check(c.db.Table("canteens").Where("verified = ?", true), "image", false, path); found || err != nil {
 			return found, err
 		}
 		for _, table := range []string{"canteen_ratings", "canteen_review_events"} {
@@ -147,7 +147,7 @@ func (c *publicReferenceChecker) hasPublicPathReference(filePath string) (bool, 
 			} else {
 				query = query.Where("r.status = ?", models.ReviewEventStatusActive)
 			}
-			if found, err := check(query, "r.images", true); found || err != nil {
+			if found, err := check(query, "r.images", true, path); found || err != nil {
 				return found, err
 			}
 		}
@@ -164,9 +164,19 @@ func (c *publicReferenceChecker) hasPublicPathReference(filePath string) (bool, 
 			continue
 		}
 		for _, column := range source.columns {
-			if found, err := check(c.db.Table(source.table), column, false); found || err != nil {
+			if found, err := check(c.db.Table(source.table), column, false, path); found || err != nil {
 				return found, err
 			}
+		}
+	}
+	if strings.HasSuffix(path, ".gif") && c.hasTable("users") {
+		// 只展示封面的历史头像也依赖原文件的公开权限。
+		cover, _ := ImageVariantPath(path, "image/gif", ImageVariantThumb)
+		if found, err := check(c.db.Table("users"), "avatar", false, cover); found || err != nil {
+			return found, err
+		}
+		if c.db.Migrator().HasColumn(&models.User{}, "AvatarAnimationURL") {
+			return check(c.db.Table("users"), "avatar_animation_url", false, path)
 		}
 	}
 	return false, nil

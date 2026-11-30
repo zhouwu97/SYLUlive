@@ -1027,8 +1027,6 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	// 4. 新版本并发投稿与并发审核（使用作者乙 102）
 	v1, err := svc.Submit(ctx, 102, ThemeSubmitOptions{IdempotencyKey: "idem-beta-v1-0001"}, rawZip)
 	require.NoError(t, err)
-	_, err = svc.Review(ctx, v1.ID, 201, true, "", "")
-	require.NoError(t, err)
 
 	// 非作者投新版本被拒绝
 	_, err = svc.Submit(ctx, 201, ThemeSubmitOptions{IdempotencyKey: "idem-hijack-0001", FamilyID: v1.FamilyID}, rawZip)
@@ -1070,7 +1068,7 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 		v2Rec, v3Rec = subResults[1], subResults[0]
 	}
 
-	// 两位管理员并发审核 v2 和 v3：结束后整个版本族只有一条 approved，且为最高已通过版本
+	// 两位管理员并发审核尚未上架作品的 v2 和 v3，作品只发放一次奖励。
 	revErrs := make([]error, 2)
 	wg.Add(2)
 	go func() {
@@ -1093,6 +1091,9 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Where("family_id = ? AND status = ?", v1.FamilyID, models.ThemeStatusApproved).Find(&approvedRows).Error)
 	require.Len(t, approvedRows, 1)
 	require.Equal(t, 3, approvedRows[0].Version)
+	var author models.User
+	require.NoError(t, db.First(&author, 102).Error)
+	require.Equal(t, 50, author.Exp)
 
 	// 5. 显式顺序：先通过高版本 v5，待审 v4 立即变为 superseded 且发通知，再审 v4 返回 409
 	v4, err := svc.Submit(ctx, 102, ThemeSubmitOptions{IdempotencyKey: "idem-beta-v4-0004", FamilyID: v1.FamilyID}, rawZip)
@@ -1104,6 +1105,8 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 
 	_, err = svc.Review(ctx, v5.ID, 201, true, "", "")
 	require.NoError(t, err)
+	require.NoError(t, db.First(&author, 102).Error)
+	require.Equal(t, 50, author.Exp)
 
 	var v4Reloaded models.ThemePack
 	require.NoError(t, db.First(&v4Reloaded, "id = ?", v4.ID).Error)

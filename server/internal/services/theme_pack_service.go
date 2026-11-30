@@ -63,7 +63,10 @@ func (s *ThemePackService) IsStoreEnabled(ctx context.Context) bool {
 	return v != "false" && v != "0" && v != "off"
 }
 
-const officialThemeReleasePrefix = "official-release-"
+const (
+	officialThemeReleasePrefix = "official-release-"
+	themeFirstPublishRewardExp = 50
+)
 
 // Submit 分锁外校验重编码与锁内确定版本号打包两段执行，保证 DB 版本与规范包内 manifest 完全一致。
 func (s *ThemePackService) Submit(ctx context.Context, userID uint, opts ThemeSubmitOptions, rawZip []byte) (*models.ThemePack, error) {
@@ -414,23 +417,37 @@ func (s *ThemePackService) Review(ctx context.Context, id string, adminID uint, 
 
 	var updated models.ThemePack
 	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var admin models.User
-		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).First(&admin, adminID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "无管理员权限")
-			}
+		var probe models.ThemePack
+		probeErr := tx.Select("id", "family_id", "author_user_id").First(&probe, "id = ?", id).Error
+
+		// 与投稿、注销一致，先锁用户再锁主题。同为管理员的作者和审核人按 ID 顺序加锁。
+		userIDs := []uint{adminID}
+		lockStrength := "SHARE"
+		if approve && probeErr == nil {
+			userIDs = append(userIDs, probe.AuthorUserID)
+			lockStrength = "NO KEY UPDATE"
+		}
+		var users []models.User
+		if err := tx.Select("id", "account_status", "role", "nickname").
+			Clauses(clause.Locking{Strength: lockStrength}).Where("id IN ?", userIDs).Order("id").Find(&users).Error; err != nil {
 			return err
+		}
+		var admin models.User
+		for _, user := range users {
+			if user.ID == adminID {
+				admin = user
+				break
+			}
 		}
 		if (admin.AccountStatus != "" && admin.AccountStatus != "active") || (admin.Role != models.RoleAdmin && admin.Role != models.RoleSuperAdmin) {
 			return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "无管理员权限")
 		}
 
-		var probe models.ThemePack
-		if err := tx.First(&probe, "id = ?", id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+		if probeErr != nil {
+			if errors.Is(probeErr, gorm.ErrRecordNotFound) {
 				return newThemeError(http.StatusNotFound, ThemeCodeNotFound, "", "主题投稿不存在")
 			}
-			return err
+			return probeErr
 		}
 		if probe.AuthorUserID == adminID {
 			return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "管理员不能审核自己的投稿")
@@ -465,10 +482,11 @@ func (s *ThemePackService) Review(ctx context.Context, id string, adminID uint, 
 				return newThemeError(http.StatusConflict, ThemeCodeConflict, "", "已有更高或相同版本上架，不能回退旧版本")
 			}
 
-			if err := tx.Model(&models.ThemePack{}).
+			previous := tx.Model(&models.ThemePack{}).
 				Where("family_id = ? AND status = ?", target.FamilyID, models.ThemeStatusApproved).
-				Update("status", models.ThemeStatusSuperseded).Error; err != nil {
-				return err
+				Update("status", models.ThemeStatusSuperseded)
+			if previous.Error != nil {
+				return previous.Error
 			}
 
 			var lowerPending []models.ThemePack
@@ -512,6 +530,20 @@ func (s *ThemePackService) Review(ctx context.Context, id string, adminID uint, 
 				return newThemeError(http.StatusConflict, ThemeCodeConflict, "", "状态已变化，请刷新后重试")
 			}
 
+			message := fmt.Sprintf("你的主题《%s》v%d 已审核通过并上架", target.Name, target.Version)
+			// 根锁保护下，没有旧上架版本被取代才是作品首次上架。
+			if previous.RowsAffected == 0 {
+				reward := tx.Model(&models.User{}).Where("id = ?", target.AuthorUserID).
+					UpdateColumn("exp", gorm.Expr("exp + ?", themeFirstPublishRewardExp))
+				if reward.Error != nil {
+					return reward.Error
+				}
+				if reward.RowsAffected != 1 {
+					return newThemeError(http.StatusConflict, ThemeCodeConflict, "", "投稿作者已不存在")
+				}
+				message += fmt.Sprintf("，获得 %d 经验", themeFirstPublishRewardExp)
+			}
+
 			if err := tx.Create(&models.AdminLog{
 				AdminID:   adminID,
 				AdminName: admin.Nickname,
@@ -524,7 +556,7 @@ func (s *ThemePackService) Review(ctx context.Context, id string, adminID uint, 
 			if err := tx.Create(&models.Notification{
 				UserID:  target.AuthorUserID,
 				Type:    "theme_review",
-				Content: fmt.Sprintf("你的主题《%s》v%d 已审核通过并上架", target.Name, target.Version),
+				Content: message,
 				FromUID: adminID,
 			}).Error; err != nil {
 				return err

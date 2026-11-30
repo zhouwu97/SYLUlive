@@ -62,7 +62,6 @@ class CourseScheduleSettingsCallbacks {
     required this.openArchive,
     required this.pickSemesterStart,
     required this.shareSchedule,
-    required this.addCustomCourse,
     required this.toggleReminder,
     required this.changeReminderAdvanceMinutes,
     required this.requestBackgroundKeepAlive,
@@ -81,7 +80,6 @@ class CourseScheduleSettingsCallbacks {
   final Future<void> Function() openArchive;
   final Future<void> Function() pickSemesterStart;
   final Future<void> Function() shareSchedule;
-  final Future<void> Function() addCustomCourse;
   final Future<void> Function(bool enabled) toggleReminder;
   final Future<void> Function(int minutes) changeReminderAdvanceMinutes;
   final Future<void> Function() requestBackgroundKeepAlive;
@@ -358,17 +356,6 @@ class _CourseScheduleSettingsScreenState
                   title: '分享本周课表',
                   subtitle: '生成文字版课表并分享',
                   onTap: () => _runAndRefresh(widget.callbacks.shareSchedule),
-                ),
-              ],
-            ),
-            _CourseSettingsSection(
-              title: '课程管理',
-              children: [
-                _CourseSettingsTile(
-                  icon: Icons.add_circle_outline,
-                  title: '添加自定义课程',
-                  subtitle: '手动添加 / AI 识别课表图片或文字',
-                  onTap: () => _runAndRefresh(widget.callbacks.addCustomCourse),
                 ),
               ],
             ),

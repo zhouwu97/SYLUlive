@@ -2147,9 +2147,12 @@ class AuthProvider extends ChangeNotifier {
     required int accountEpoch,
     required int userId,
     int? securityGeneration,
+    bool savedAvatar = false,
   }) async {
-    if (securityGeneration != null &&
-        securityGeneration != _securitySessionGeneration) {
+    if (_accountSessionEpoch != accountEpoch ||
+        _user?.id != userId ||
+        (securityGeneration != null &&
+            securityGeneration != _securitySessionGeneration)) {
       return;
     }
     final generation = ++_profileGeneration;
@@ -2159,6 +2162,7 @@ class AuthProvider extends ChangeNotifier {
       accountEpoch: accountEpoch,
       userId: userId,
       securityGeneration: securityGeneration ?? _securitySessionGeneration,
+      savedAvatar: savedAvatar,
     );
   }
 
@@ -2166,13 +2170,16 @@ class AuthProvider extends ChangeNotifier {
       Map<String, dynamic> userJson, int generation,
       {required int accountEpoch,
       required int userId,
-      required int securityGeneration}) {
+      required int securityGeneration,
+      bool savedAvatar = false}) {
     final commit = _profileWriteTail.then((_) async {
-      if (generation != _profileGeneration) return;
+      // 已写入服务端的头像仍应应用。新发起的读取只有拿到资料后才会更新它。
+      if (!savedAvatar && generation != _profileGeneration) return;
       await _commitProfileResponse(userJson,
           accountEpoch: accountEpoch,
           userId: userId,
-          securityGeneration: securityGeneration);
+          securityGeneration: securityGeneration,
+          savedAvatar: savedAvatar);
     });
 
     // 提交失败不能阻断后续资料响应进入队列。
@@ -2186,19 +2193,8 @@ class AuthProvider extends ChangeNotifier {
   Future<void> _commitProfileResponse(Map<String, dynamic> userJson,
       {required int accountEpoch,
       required int userId,
-      required int securityGeneration}) async {
-    if (_accountSessionEpoch != accountEpoch ||
-        _user?.id != userId ||
-        securityGeneration != _securitySessionGeneration) {
-      return;
-    }
-    if (_user == null) {
-      throw StateError('当前登录状态无效');
-    }
-
-    final nextUser = User.fromJson(userJson);
-    if (nextUser.id != userId) return;
-
+      required int securityGeneration,
+      required bool savedAvatar}) async {
     final committed = await _enqueueAuthMutation(() async {
       // 校验必须紧邻持久化执行；排队期间可能已经完成账号切换。
       if (_accountSessionEpoch != accountEpoch ||
@@ -2206,10 +2202,19 @@ class AuthProvider extends ChangeNotifier {
           securityGeneration != _securitySessionGeneration) {
         return false;
       }
-      await _credentialStore.write(
-        token: _token ?? '',
-        userJson: jsonEncode(nextUser.toJson()),
+      final nextUser = User.fromJson(
+        savedAvatar ? {..._user!.toJson(), ...userJson} : userJson,
       );
+      if (nextUser.id != userId) return false;
+      try {
+        await _credentialStore.write(
+          token: _token ?? '',
+          userJson: jsonEncode(nextUser.toJson()),
+        );
+      } catch (error) {
+        if (!savedAvatar) rethrow;
+        debugPrint('头像已保存，本机资料缓存写入失败: ${error.runtimeType}');
+      }
       if (_accountSessionEpoch != accountEpoch ||
           _user?.id != userId ||
           securityGeneration != _securitySessionGeneration) {
@@ -2228,14 +2233,18 @@ class AuthProvider extends ChangeNotifier {
     // 不修改 _accountSessionEpoch
   }
 
-  Future<AuthResult> updateAvatar(Uint8List avatarBytes) async {
+  Future<AuthResult> updateAvatar(Uint8List avatarBytes,
+      {bool animated = false}) async {
     if (_user == null) return AuthResult.failure('当前未登录');
     final accountEpoch = _accountSessionEpoch;
     final userId = _user!.id;
     final securityGeneration = _securitySessionGeneration;
     try {
       final uploadFormData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(avatarBytes, filename: 'avatar.jpg'),
+        'file': MultipartFile.fromBytes(
+          avatarBytes,
+          filename: animated ? 'avatar.gif' : 'avatar.jpg',
+        ),
       });
       final uploadResponse = await _dio.post(
         '/upload',
@@ -2256,23 +2265,36 @@ class AuthProvider extends ChangeNotifier {
         data: {'avatar': avatarUrl},
         options: _sessionBoundOptions(accountEpoch, userId),
       );
-      if (response.statusCode == 200) {
-        // 刷新用户信息以获取最新的avatar
-        final profileResponse = await _dio.get(
-          '/user/profile',
-          options: _sessionBoundOptions(accountEpoch, userId),
+      if (response.statusCode != 200) return AuthResult.failure('更新头像失败');
+      if (accountEpoch != _accountSessionEpoch || _user?.id != userId) {
+        return AuthResult.failure('账号已切换，请重新选择头像');
+      }
+      final saved = response.data;
+      if (saved is Map &&
+          saved['avatar'] is String &&
+          saved['avatar_animation_url'] is String) {
+        await _applyProfileResponseForSession(
+          {
+            'avatar': saved['avatar'],
+            'avatar_animation_url': saved['avatar_animation_url'],
+          },
+          accountEpoch: accountEpoch,
+          userId: userId,
+          securityGeneration: securityGeneration,
+          savedAvatar: true,
         );
-        if (profileResponse.statusCode == 200) {
-          await _applyProfileResponseForSession(
-            Map<String, dynamic>.from(profileResponse.data),
-            accountEpoch: accountEpoch,
-            userId: userId,
-            securityGeneration: securityGeneration,
-          );
-          return AuthResult.success();
+      } else {
+        // 已提交的旧版接口只返回消息，读取资料失败时保留保存结果。
+        try {
+          await refreshUser();
+        } catch (error) {
+          debugPrint('头像已保存，刷新本机资料失败: ${error.runtimeType}');
         }
       }
-      return AuthResult.failure('更新头像失败');
+      if (accountEpoch != _accountSessionEpoch || _user?.id != userId) {
+        return AuthResult.failure('账号已切换，请重新选择头像');
+      }
+      return AuthResult.success();
     } on DioException catch (e) {
       final errorMsg = _parseDioError(e);
       debugPrint(

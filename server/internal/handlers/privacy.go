@@ -564,6 +564,8 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 		"nickname":                     "已注销用户",
 		"gender":                       "",
 		"avatar":                       "",
+		"avatar_animation_url":         "",
+		"avatar_legacy_url":            "",
 		"background":                   "",
 		"qq":                           "",
 		"device_token":                 "",
@@ -586,6 +588,11 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 	}
 	generation := invalidatePendingEduBinding(user, updates)
 	if err := tx.Model(&user).Updates(updates).Error; err != nil {
+		return err
+	}
+	if ids, err := services.FileIDsByPublicPaths(tx, services.AvatarGIFReference(user)); err != nil {
+		return err
+	} else if err := services.ReconcileFilePublicAccess(tx, ids...); err != nil {
 		return err
 	}
 	if err := services.InvalidateUserIntegrations(tx, userID, now); err != nil {

@@ -6,6 +6,8 @@ class User {
   String nickname;
   String gender;
   String avatar;
+  final String avatarAnimationUrl;
+  final int avatarAnimationMinLevel;
   String background;
   final String backgroundPreviewUrl;
   final int creditScore;
@@ -55,6 +57,8 @@ class User {
     required this.nickname,
     this.gender = '',
     this.avatar = '',
+    this.avatarAnimationUrl = '',
+    this.avatarAnimationMinLevel = 0,
     this.background = '',
     this.backgroundPreviewUrl = '',
     this.creditScore = 100,
@@ -105,6 +109,8 @@ class User {
           : json['nickname'] ?? '',
       gender: json['gender'] ?? '',
       avatar: json['avatar'] ?? '',
+      avatarAnimationUrl: json['avatar_animation_url'] as String? ?? '',
+      avatarAnimationMinLevel: json['avatar_animation_min_level'] as int? ?? 0,
       background: json['background'] ?? '',
       backgroundPreviewUrl: json['background_preview_url']?.toString() ?? '',
       creditScore: json['credit_score'] ?? 100,
@@ -161,6 +167,8 @@ class User {
       'nickname': nickname,
       'gender': gender,
       'avatar': avatar,
+      'avatar_animation_url': avatarAnimationUrl,
+      'avatar_animation_min_level': avatarAnimationMinLevel,
       'background': background,
       'background_preview_url': backgroundPreviewUrl,
       'credit_score': creditScore,

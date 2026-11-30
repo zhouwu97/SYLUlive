@@ -53,7 +53,6 @@ CourseScheduleSettingsCallbacks _callbacks() {
     openArchive: () async {},
     pickSemesterStart: () async {},
     shareSchedule: () async {},
-    addCustomCourse: () async {},
     toggleReminder: (_) async {},
     changeReminderAdvanceMinutes: (_) async {},
     requestBackgroundKeepAlive: () async {},

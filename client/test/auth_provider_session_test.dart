@@ -513,6 +513,48 @@ void main() {
     expect(store.stored.token, 'token-b');
   });
 
+  for (final storageFails in [false, true]) {
+    test('头像保存响应直接更新资料，本机缓存失败 $storageFails', () async {
+      const cover = '/uploads/avatar_v2_thumb.png?v=2';
+      const animation = '/uploads/avatar.gif?v=2';
+      final adapter = _QueuedAuthAdapter()
+        ..enqueue(200, {'url': '/uploads/avatar.gif'})
+        ..enqueue(200, {'avatar': cover, 'avatar_animation_url': animation});
+      final store = _FakeAuthCredentialStore();
+      final provider = _provider(adapter, store);
+      await provider.applyAuthPayload('token', {
+        ..._userJson(1),
+        'exp': 2500,
+        'avatar_animation_min_level': 6,
+      });
+      store.failWrites = storageFails;
+
+      final result = await provider.updateAvatar(Uint8List.fromList([1, 2]),
+          animated: true);
+
+      expect(result.success, isTrue);
+      expect(provider.user?.avatar, cover);
+      expect(provider.user?.avatarAnimationUrl, animation);
+      expect(provider.user?.nickname, '用户1');
+      expect(provider.user?.exp, 2500);
+      if (!storageFails) {
+        expect(jsonDecode(store.stored.userJson!)['avatar'], cover);
+      }
+    });
+  }
+
+  test('旧服务已保存头像后刷新资料失败仍报告保存成功', () async {
+    final adapter = _QueuedAuthAdapter()
+      ..enqueue(200, {'url': '/uploads/new.png'})
+      ..enqueue(200, {'message': '头像更新成功'})
+      ..enqueue(503, {'error': '资料暂时不可读'});
+    final provider = _provider(adapter, _FakeAuthCredentialStore());
+    await provider.applyAuthPayload('token', _userJson(1));
+
+    expect((await provider.updateAvatar(Uint8List.fromList([1, 2]))).success,
+        isTrue);
+  });
+
   test('本地认证用户数据畸形时不恢复部分会话', () async {
     final store = _FakeAuthCredentialStore()
       ..stored = const StoredAuthCredentials(

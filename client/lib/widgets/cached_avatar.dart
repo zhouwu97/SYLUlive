@@ -9,6 +9,9 @@ import '../screens/image_viewer_screen.dart';
 String avatarImageVariantUrl(String url, String variant) {
   final normalized = url.trim();
   if (normalized.isEmpty) return '';
+  if (Uri.tryParse(normalized)?.path.endsWith('_v2_thumb.png') == true) {
+    return ApiConstants.fullUrl(normalized);
+  }
   return ApiConstants.fullUrl(ApiConstants.imageVariant(normalized, variant));
 }
 
@@ -93,6 +96,7 @@ class AvatarCache {
 
 /// 统一的头像组件：自动缓存 + 内存尺寸限制，弱网秒开
 class CachedAvatar extends StatefulWidget {
+  final String animationUrl;
   final String? imageUrl;
   final double radius;
   final String? fallbackText;
@@ -103,6 +107,7 @@ class CachedAvatar extends StatefulWidget {
   const CachedAvatar({
     super.key,
     this.imageUrl,
+    this.animationUrl = '',
     this.radius = 18,
     this.fallbackText,
     this.fallbackIcon,
@@ -212,25 +217,42 @@ class _CachedAvatarState extends State<CachedAvatar> {
       return _buildFallbackAvatar(isDark, bgColor);
     }
 
+    final cover = Image(
+      image: _imageProvider!,
+      width: widget.radius * 2,
+      height: widget.radius * 2,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, __, ___) {
+        _scheduleRetryAfterError();
+        return _buildFallback(isDark, bgColor);
+      },
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (frame != null || wasSynchronouslyLoaded) return child;
+        return _buildFallback(isDark, bgColor);
+      },
+    );
+    final animate = widget.animationUrl.isNotEmpty &&
+        !MediaQuery.disableAnimationsOf(context);
     return CircleAvatar(
       radius: widget.radius,
       backgroundColor: bgColor,
       child: ClipOval(
-        child: Image(
-          image: _imageProvider!,
-          width: widget.radius * 2,
-          height: widget.radius * 2,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, __, ___) {
-            _scheduleRetryAfterError();
-            return _buildFallback(isDark, bgColor);
-          },
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-            if (frame != null || wasSynchronouslyLoaded) return child;
-            return _buildFallback(isDark, bgColor);
-          },
-        ),
+        child: animate
+            ? Image(
+                // 磁盘尺寸变体会把 GIF 重编码为静图，动图使用原始字节。
+                image: CachedNetworkImageProvider(
+                  ApiConstants.fullUrl(widget.animationUrl),
+                  cacheManager: AvatarCache.manager,
+                ),
+                width: widget.radius * 2,
+                height: widget.radius * 2,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => cover,
+                frameBuilder: (_, child, frame, synchronous) =>
+                    frame != null || synchronous ? child : cover,
+              )
+            : cover,
       ),
     );
   }

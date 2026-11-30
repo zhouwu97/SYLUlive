@@ -1931,7 +1931,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _reportAvatarUpdate(AuthResult.failure('请选择最长边不超过 512 像素的 GIF'));
         return;
       }
-      final saved = await showDialog<bool>(
+      final saved = await showAppDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (_) => _AnimatedAvatarPreview(

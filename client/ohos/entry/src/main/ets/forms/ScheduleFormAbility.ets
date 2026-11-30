@@ -65,9 +65,13 @@ export function scheduleCard(context: common.Context, kind: string, dimension: n
       const courses = schedule.courses.filter((c: Course) => c.weekday === day &&
         (!Number.isFinite(week) || c.weeks.length === 0 || c.weeks.includes(week)));
       courses.sort((a: Course, b: Course) => a.start_section - b.start_section);
-      data.rows = courses.map((c: Course): CardRow => ({
-        title: c.name, detail: starts[c.start_section - 1] + '–' + ends[c.end_section - 1] + '  ' + c.location
-      }));
+      data.rows = courses.map((c: Course): CardRow => {
+        // 超出本科作息表的有效节次只显示编号，不推算钟点。
+        const time = c.end_section <= ends.length
+          ? starts[c.start_section - 1] + '–' + ends[c.end_section - 1]
+          : '第' + c.start_section + (c.end_section === c.start_section ? '' : '–' + c.end_section) + '节';
+        return { title: c.name, detail: time + '  ' + c.location };
+      });
     } else {
       const exams = (JSON.parse(raw) as ExamData).exams;
       data.rows = exams.filter((e: Exam) => Date.parse(e.date + 'T' + e.time.split('-')[1] + ':00') > now.getTime())

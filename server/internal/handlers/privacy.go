@@ -646,6 +646,9 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 	if err := services.WithdrawThemePacksForUser(tx, userID); err != nil {
 		return err
 	}
+	if err := models.DeleteCampusCatData(tx, userID); err != nil {
+		return err
+	}
 	if err := revokeRefreshTokensForUser(tx, userID); err != nil {
 		return err
 	}

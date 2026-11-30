@@ -1,0 +1,57 @@
+package models
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type CampusCat struct {
+	ID   uint   `gorm:"primaryKey"`
+	Name string `gorm:"not null"`
+}
+
+// CampusCatSighting 按识别区域去重，同一张照片只允许一个区域归到同一档案。
+type CampusCatSighting struct {
+	ID          uint   `gorm:"primaryKey"`
+	OwnerID     uint   `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:1;uniqueIndex:uq_campus_cat_identity,priority:1"`
+	Owner       User   `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
+	Recognition string `gorm:"not null;size:37;uniqueIndex:uq_campus_cat_region,priority:2;uniqueIndex:uq_campus_cat_identity,priority:2"`
+	Region      int    `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:3"`
+	CatID       *uint  `gorm:"index;uniqueIndex:uq_campus_cat_identity,priority:3"`
+	Cat         *CampusCat
+	Status      string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
+	ExpiresAt   *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
+	CreatedAt   time.Time
+	Crop        []byte
+	Thumb       []byte
+}
+
+type CampusCatOption struct {
+	ID         uint              `gorm:"primaryKey"`
+	SightingID uint              `gorm:"not null;index"`
+	Sighting   CampusCatSighting `gorm:"foreignKey:SightingID;constraint:OnDelete:CASCADE"`
+	CatID      *uint             `gorm:"index"`
+	Cat        *CampusCat
+	Score      float64 `gorm:"not null"`
+}
+
+type CampusCatVote struct {
+	SightingID uint              `gorm:"primaryKey;autoIncrement:false"`
+	Sighting   CampusCatSighting `gorm:"foreignKey:SightingID;constraint:OnDelete:CASCADE"`
+	UserID     uint              `gorm:"primaryKey;autoIncrement:false;index"`
+	User       User              `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
+	OptionID   uint              `gorm:"not null;index"`
+	Option     CampusCatOption   `gorm:"foreignKey:OptionID;constraint:OnDelete:CASCADE"`
+}
+
+// DeleteCampusCatData 随账号注销移除本人投票及投稿，外键同时清理相关投票选项。
+func DeleteCampusCatData(tx *gorm.DB, userID uint) error {
+	if !tx.Migrator().HasTable(&CampusCatSighting{}) {
+		return nil
+	}
+	if err := tx.Where("user_id = ?", userID).Delete(&CampusCatVote{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("owner_id = ?", userID).Delete(&CampusCatSighting{}).Error
+}

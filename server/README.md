@@ -49,6 +49,12 @@ go run ./cmd
 
 在 Go 服务环境中设置 `AI_SCHEDULE_IMPORT_ENABLED=true` 和 `AI_SCHEDULE_IMPORT_API_KEY`。默认网关与模型分别为 `https://shenlijixie.online/v1` 和 `gpt-6.2-sol`，由 `AI_SCHEDULE_IMPORT_BASE_URL` 和 `AI_SCHEDULE_IMPORT_MODEL` 配置。仅将密钥注入网关允许的服务器。将独立开关设回 `false` 并重启 Go 可关闭识别，用户已添加的本机课程可继续使用。请求契约见 [API](API.md#课表-ai-导入)。
 
+### 校园猫服务
+
+`CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 四张表。准备环境时使用主站已有的 `AI_ENABLED=true`、`AI_BASE_URL=https://shenlijixie.online/v1` 和 `AI_API_KEY`，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，关闭 AI 总开关或留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
+
+回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
+
 ### 社区 Agent 只读增量
 
 `AI_COMMUNITY_READ_ENABLED=false` 默认不注册新增社区工具。隔离开发环境显式启用后，已有 Go Runtime 可用 `community.list_feed`、`community.search_posts`、`community.get_post`、`community.list_replies`、`community.get_reply_context`、`community.list_stickers`。同时需要已有 AI 配置和支持工具调用的模型；若使用 Agent 能力白名单，也需放行相应工具。关闭开关并重启后，新请求无法使用这些工具。

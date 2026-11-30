@@ -62,8 +62,10 @@ type Config struct {
 	SuperAdminID            string // 超级管理员账号
 	SuperAdminPass          string // 超级管理员密码
 
-	AIEnabled                              bool // AI 总开关
-	AIScheduleImportEnabled                bool // 课表导入独立开关
+	CampusCatsEnabled                      bool   // 校园猫 API 独立开关
+	AIVisionModel                          string // 统一 AI 网关上的视觉模型
+	AIEnabled                              bool   // AI 总开关
+	AIScheduleImportEnabled                bool   // 课表导入独立开关
 	AIScheduleImportBaseURL                string
 	AIScheduleImportAPIKey                 string
 	AIScheduleImportModel                  string
@@ -690,6 +692,8 @@ func Load() *Config {
 		SuperAdminID:                     superAdminID,
 		SuperAdminPass:                   superAdminPass,
 
+		CampusCatsEnabled:                      envBool("CAMPUS_CATS_ENABLED", false),
+		AIVisionModel:                          strings.TrimSpace(os.Getenv("AI_VISION_MODEL")),
 		AIEnabled:                              aiEnabled,
 		AIScheduleImportEnabled:                envBool("AI_SCHEDULE_IMPORT_ENABLED", false),
 		AIScheduleImportBaseURL:                cmp.Or(firstNonEmptyEnv("AI_SCHEDULE_IMPORT_BASE_URL"), "https://shenlijixie.online/v1"),

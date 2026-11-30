@@ -521,6 +521,28 @@ FEED-H1 加固：
 
 预览沿用 `_v1_thumb`、`_v1_medium`、`_v1_viewer` 路径与原图回退。普通图片的长边上限仍为 480、1280、2048；长宽比达到 3 的长图改按短边 320、960、1280 和总像素 150 万、500 万、1000 万的双重预算等比缩放，避免长截图文字被固定长边缩成窄条，不放大小图，不为达到固定字节数强行降清晰度。已有 ready 预览和原图保持不变，无需迁移或批量重编码。
 
+### 校园猫图鉴、识猫与投票
+
+图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| `GET /cats/api/home` | 图鉴列表、最近 30 天活跃档案数和待投票数。每条给出档案 ID、名称、最近目击和封面地址 |
+| `GET /cats/api/cats/{id}` | 档案和公开目击，包含目击时间、图像与缩略图地址 |
+| `GET /cats/media/{crop\|thumb}/{sighting_id}.jpg` | 已归档的公开区域图。待辨认、无有效结论或已撤回的图片返回 404 |
+| `PUT /api/campus-cats/recognitions/{id}` | 上传识别，接受后返回 202 和任务状态 |
+| `GET /api/campus-cats/recognitions/{id}` | 当前账号指定任务的状态和结果 |
+| `GET /api/campus-cats/recognitions/latest` | 当前账号最近一个未过期任务 |
+| `GET /api/campus-cats/ballots` | 读取 24 小时内开放的投票、各选项票数和本人已选项 |
+| `GET /api/campus-cats/ballots/{id}/photo` | 读取开放投票的裁剪图 |
+| `POST /api/campus-cats/ballots/{id}/vote` | 提交 `{"option_id":123}`，截止前可改选，截止后返回 409 |
+| `GET /api/campus-cats/sightings` | 本人投稿和归档状态 |
+| `DELETE /api/campus-cats/sightings/{id}` | 撤回本人投稿并删除对应照片与开放投票，返回 204 |
+
+列表支持 `after_id`，每页最多 40 条，`next_after_id=0` 表示读完。识别请求体为 `{"photo":"<base64>","cloud_photo":true,"publish_photo":false}`。接受 JPG、PNG、WebP，解码前照片大小上限 6 MiB，同时限制像素；`id` 格式为 `cats-` 加 32 位小写十六进制。网络重发使用同一个编号，提交新照片或修改授权时生成新编号。状态为 `queued`、`running`、`done`、`failed`。识别结果中的框为 0 到 1 的 `[x, y, width, height]`，`scene_status=no_cat` 返回空列表。进程内任务保留 30 分钟，重启后重新提交。单实例运行一个识别任务并保留四个等待位置，每账号每 30 分钟接受六次。
+
+`cloud_photo` 确认将照片发送到统一视觉网关。只有 `publish_photo=true` 且识别标记该区域可公开时，服务才保存图像区域并按分数匹配档案、建档或开投票。每次识别最多送 12 个最近有目击的档案参考照。参考列表截断时 `reference_complete=false`，停止自动建档。已有档案分数达到 0.70 且领先新猫选项时可自动归档。参考完整且新猫分数达到 0.80 且领先候选时可自动建档。这些分数用于业务决策。投票到期按有效票数、模型分数和选项编号顺序结算，同一次识别已经归档的猫不能再次中选。零有效票时关闭投票并清除对应图像。
+
 ## 表情包导入、投稿与审核
 
 本机图片/ZIP 导入不发送文件到服务端。以下接口仅用于用户主动上传分享和审核。

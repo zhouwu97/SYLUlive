@@ -15,6 +15,58 @@ async function setup(page: Page, user: Record<string, unknown> | null = person) 
 }
 // 头部同时有模糊铺底图（aria-hidden，alt 为空），只按可访问名称取完整封面。
 
+test('已保存的头像立即显示，昵称失败只重试昵称', async ({ page }) => {
+  const cover = '/uploads/committed-avatar.png?v=2';
+  const original = '/uploads/committed-avatar.gif?v=2';
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF2kAAAAASUVORK5CYII=', 'base64');
+  let uploads = 0, avatarWrites = 0, profileWrites = 0;
+  await setup(page, {...person, avatar_animation_min_level: 6});
+  await page.route('**/api/upload', route => {
+    uploads += 1;
+    return route.fulfill({json: {url: '/uploads/committed-avatar.gif'}});
+  });
+  await page.route('**/api/user/avatar', route => {
+    avatarWrites += 1;
+    return route.fulfill({json: {avatar: cover, avatar_animation_url: original}});
+  });
+  await page.route('**/api/user/profile', route => {
+    if (route.request().method() === 'GET') {
+      return avatarWrites === 0 ? route.fallback() : route.fulfill({status: 503, json: {error: '资料暂时离线'}});
+    }
+    profileWrites += 1;
+    const nickname = route.request().postDataJSON().nickname as string;
+    return nickname.length > 20
+      ? route.fulfill({status: 400, json: {error: '昵称不能超过20个字符'}})
+      : route.fulfill({json: {...person, nickname, gender: '', avatar: cover, avatar_animation_url: original}});
+  });
+  await page.route(url => url.pathname === '/uploads/committed-avatar.gif', route =>
+    route.fulfill({contentType: 'image/gif', body: gif}));
+  await page.route(url => url.pathname === '/uploads/committed-avatar.png', route =>
+    route.fulfill({contentType: 'image/png', body: png}));
+  await page.goto('profile');
+  await page.getByRole('button', {name: '编辑资料与图片'}).click();
+  const dialog = page.getByRole('dialog', {name: '编辑资料'});
+  const nickname = dialog.getByLabel('昵称', {exact: true});
+  await nickname.fill('测'.repeat(21));
+  await dialog.getByLabel('选择 GIF').setInputFiles({name: 'avatar.gif', mimeType: 'image/gif', buffer: gif});
+  await expect(dialog.getByRole('img', {name: '动态头像预览'})).toBeVisible();
+  const submit = dialog.getByRole('button', {name: '保存', exact: true});
+  await expect(submit).toBeEnabled();
+  await submit.click();
+
+  await expect(dialog.getByText('头像已保存', {exact: true})).toBeVisible();
+  await expect(dialog.getByRole('alert')).toContainText('昵称不能超过20个字符');
+  await expect(page.locator('.profile-avatar img')).toHaveAttribute('src', cover);
+  await expect(page.locator('.profile-avatar img')).toHaveJSProperty('naturalWidth', 1);
+  await expect(dialog.getByRole('img', {name: '动态头像预览'})).toHaveCount(0);
+  await nickname.fill('换好头像了');
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', {name: '换好头像了', exact: true})).toBeVisible();
+  expect([uploads, avatarWrites, profileWrites]).toEqual([1, 1, 2]);
+});
+
 test('个人主页整图展示封面；宽屏为左列资料海报、右列内容，窄屏上下堆叠，整体居中', async ({ page }) => {
   await setup(page);
   for (const width of [1920, 1440, 1040, 800, 680, 601]) {

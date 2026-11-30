@@ -2,13 +2,14 @@ import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
 import {Link,Navigate,useLocation,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useAuth} from './auth';
 import {useAcademic, AcademicSettings} from './academic';
-import {asset,entity,rows,time,upload,useApi,write,type Entity} from './api';
-import {Empty,Form,Head,Icon,QueryState,Tabs,useUI} from './ui';
+import {useQueryClient} from '@tanstack/react-query';
+import {ApiError,asset,captureAuthSession,entity,errorText,rows,time,upload,useApi,write,type Entity} from './api';
+import {Empty,Form,Head,Icon,QueryState,Tabs,useDialogCloseGuard,useUI} from './ui';
 import {PostCard} from './community';
 import {AiBotIdentity} from './ai-bot-identity';
 import {useMobile} from './mobile';
 import {ServerAvatar} from './server-avatar';
-import {displayName,isAiBotUser,userHref,userLevel} from './user-level';
+import {displayName,isAiBotUser,userHref,userLevel,userLevelThresholds} from './user-level';
 import {clearDismissed,feedFeedbackApi} from './feed-feedback';
 import {LevelBadge} from './level-badge';
 import {forgetSavedPasswords} from './login-history';
@@ -72,7 +73,7 @@ function MobileProfile() {
     ] },
   ];
   return <div className="mobile-profile">
-    <button className="mobile-profile-identity" aria-label="编辑资料与图片" onClick={() => ui.open('编辑资料', <EditProfile user={user} />)}><span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} name={displayName(user.nickname)} /></span><span><b>{displayName(user.nickname)}</b><span className="mobile-profile-badges"><LevelBadge level={userLevel(user)} />{user.credit_score != null && <small>诚信 {user.credit_score}%</small>}</span></span><span aria-hidden="true">›</span></button>
+    <button className="mobile-profile-identity" aria-label="编辑资料与图片" onClick={() => ui.open('编辑资料', <EditProfile user={user} />)}><span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} animationSrc={user.avatar_animation_url} name={displayName(user.nickname)} /></span><span><b>{displayName(user.nickname)}</b><span className="mobile-profile-badges"><LevelBadge level={userLevel(user)} />{user.credit_score != null && <small>诚信 {user.credit_score}%</small>}</span></span><span aria-hidden="true">›</span></button>
     <section className="mobile-profile-stats" aria-label="我的统计"><Link to="/profile?view=posts"><b>{posts.data?.count ?? posts.data?.total ?? (posts.isPending ? '…' : '—')}</b><span>我的内容</span></Link><Link to="/profile?view=following"><b>{user.following_count ?? '—'}</b><span>关注的人</span></Link><Link to="/profile?view=followers"><b>{user.followers_count ?? '—'}</b><span>关注我的</span></Link></section>
     {posts.error && <button className="link-btn" onClick={() => posts.refetch()}>内容数量加载失败，点击重试</button>}
     {groups.map(group => <section className="mobile-profile-group" key={group.title}><h2>{group.title}</h2><div>{group.items.map(item => {
@@ -119,7 +120,7 @@ function DesktopProfile() {
           </div>
           <div className="profile-card-body">
             <div className="profile-identity">
-              <div className="profile-avatar"><ProfilePhoto key={`${user.id}:${avatar}`} src={avatar} name={nickname}/></div>
+              <div className="profile-avatar"><ProfilePhoto key={`${user.id}:${avatar}`} src={avatar} animationSrc={user.avatar_animation_url} name={nickname}/></div>
               <div className="profile-name"><div className="profile-name-heading"><h2 title={nickname}>{nickname}</h2>{!isAiBotUser(user) && <LevelBadge className="profile-level" level={userLevel(user)}/>}</div><AiBotIdentity user={user}/><span className="profile-account">账号 #{user.id}</span></div>
               <div className="profile-actions">
                 <button className="btn primary profile-edit" aria-label="编辑资料与图片" onClick={() => ui.open('编辑资料', <EditProfile user={user}/>)}><Icon name="profile" size={16}/>编辑资料</button>
@@ -174,14 +175,16 @@ function ProfileTabs({value, onChange, contentId, items = profileTabs}: {value: 
   return <div className="tabs" role="tablist" aria-label="个人内容" ref={tablist}>{items.map(([key, label], index) => <button key={key} id={`${contentId}-${key}`} className={`tab ${value === key ? 'active' : ''}`} role="tab" aria-selected={value === key} aria-controls={contentId} tabIndex={value === key ? 0 : -1} onClick={event => {onChange(key);event.currentTarget.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'})}} onKeyDown={event => navigate(event, index)}>{label}</button>)}</div>;
 }
 
-function ProfilePhoto({src, name = '', cover = false}: {src?: string; name?: string; cover?: boolean}) {
+function ProfilePhoto({src, animationSrc, name = '', cover = false}: {src?: string; animationSrc?: string; name?: string; cover?: boolean}) {
   const ui = useUI();
   const [failed, setFailed] = useState(false), [loaded, setLoaded] = useState(false);
   const label = cover ? '完整封面' : '头像';
   const fallback = <span className="profile-avatar-fallback" role="img" aria-label={`${name}的头像`}>{Array.from(name)[0] || '同'}</span>;
   if (!src) return cover ? null : fallback;
   return <button type="button" className="profile-photo-button" aria-label={failed ? `${label}加载失败，点击重试` : `查看${label}`} title={failed ? '图片加载失败，点击重试' : `查看${label}`} onClick={() => failed ? setFailed(false) : ui.open(cover ? '个人封面' : '头像', <ProfileImagePreview src={src} label={label}/>)}>
-    {failed ? cover ? <span className="profile-photo-error">封面加载失败 · 点击重试</span> : fallback : <img src={src} alt={cover ? '个人封面' : `${name}的头像`} onLoad={() => setLoaded(true)} onError={() => setFailed(true)}/>}
+    {!cover && animationSrc
+      ? <ServerAvatar src={src} animationSrc={animationSrc} name={name} fallback={fallback} />
+      : failed ? cover ? <span className="profile-photo-error">封面加载失败 · 点击重试</span> : fallback : <img src={src} alt={cover ? '个人封面' : `${name}的头像`} onLoad={() => setLoaded(true)} onError={() => setFailed(true)}/>}
     {cover && !failed && !loaded && <span className="profile-photo-loading" role="status">正在加载封面…</span>}
     {cover && !failed && loaded && <span className="profile-photo-hint"><Icon name="search" size={14}/>查看完整封面</span>}
   </button>;
@@ -194,7 +197,192 @@ function ProfileImagePreview({src, label}: {src: string; label: string}) {
     <a className="btn" href={src} target="_blank" rel="noreferrer">打开原图<Icon name="search" size={16}/></a>
   </div>;
 }
-function EditProfile({user}:{user:Entity}){const ui=useUI();return <Form fields={[{name:'nickname',label:'昵称',value:user.nickname,required:true},{name:'gender',label:'性别',value:user.gender||'',options:[['','不公开'],['male','男'],['female','女']]},{name:'avatar',label:'更新头像',type:'file'},{name:'background',label:'更新背景',type:'file'}]} onSubmit={async(values,form)=>{await write('/api/user/profile',{nickname:values.nickname,gender:values.gender},'PUT');for(const key of ['avatar','background']){const file=form.get(key);if(file instanceof File&&file.size){const url=await upload(file);await write(`/api/user/${key}`,{[key]:url},'PUT')}}await ui.act(async()=>{},'资料已保存');ui.close()}}/>}
+async function avatarGifPreviewError(file: File): Promise<string> {
+  if (file.size > 3 * 1024 * 1024) return 'GIF 头像不能超过 3 MiB';
+  const header = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  const signature = String.fromCharCode(...header.subarray(0, 6));
+  if (header.length < 10 || (signature !== 'GIF87a' && signature !== 'GIF89a')) return '请选择 GIF 文件';
+  const width = header[6] + header[7] * 256, height = header[8] + header[9] * 256;
+  return width > 0 && height > 0 && Math.max(width, height) <= 512
+    ? ''
+    : 'GIF 头像最长边不能超过 512 像素';
+}
+
+function EditProfile({user}: {user: Entity}) {
+  const ui = useUI();
+  const qc = useQueryClient();
+  const [isCurrent] = useState(captureAuthSession);
+  const saving = useRef(false);
+  const savedProfile = useRef({nickname: user.nickname, gender: user.gender || ''});
+  const [savedItems, setSavedItems] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  useDialogCloseGuard(() => !saving.current);
+  const stillCurrent = () => {
+    if (!isCurrent()) throw new ApiError(409, 'auth_session_changed', '账号已切换，请重新编辑资料');
+  };
+
+  const minLevel = Number(user.avatar_animation_min_level || 0);
+  const canAnimate = minLevel > 0 && userLevel(user) >= minLevel;
+  const staticInput = useRef<HTMLInputElement>(null), gifInput = useRef<HTMLInputElement>(null);
+  const backgroundInput = useRef<HTMLInputElement>(null);
+  const [gif, setGif] = useState<File>();
+  const [preview, setPreview] = useState({url: '', error: '', loaded: false});
+  useEffect(() => {
+    if (!gif) return;
+    let current = true, url = '';
+    void avatarGifPreviewError(gif).then(error => {
+      if (!current) return;
+      if (!error) url = URL.createObjectURL(gif);
+      setPreview({url, error, loaded: false});
+    }, () => {
+      if (current) setPreview({url: '', error: '读取 GIF 失败，请重新选择', loaded: false});
+    });
+    return () => {
+      current = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [gif]);
+
+  function selectGif(file: File | undefined) {
+    if (file && staticInput.current) staticInput.current.value = '';
+    setGif(file);
+    setPreview({url: '', error: '', loaded: false});
+  }
+
+  async function saveProfile(values: Entity, form: FormData) {
+    stillCurrent();
+    saving.current = true;
+    setSubmitting(true);
+    setSavedItems([]);
+    const selfKey = ['api', '/api/user/profile'];
+    let refreshProfile = false;
+    const saved: string[] = [];
+    const failures: string[] = [];
+    let formError: ApiError | undefined;
+
+    async function updateCachedProfile(fields: Entity) {
+      // 停止保存前发出的资料请求，避免旧快照盖住刚确认的结果。
+      await qc.cancelQueries({queryKey: selfKey, exact: true});
+      stillCurrent();
+      qc.setQueryData<Entity>(selfKey, current => {
+        const profile = entity(current, 'user', 'data');
+        return profile.id === user.id ? {...profile, ...fields} : current;
+      });
+    }
+
+    async function saveItem(label: string, action: () => Promise<void>) {
+      stillCurrent();
+      try {
+        await action();
+        stillCurrent();
+        saved.push(label);
+        setSavedItems([...saved]);
+      } catch (error) {
+        stillCurrent();
+        failures.push(`${label}保存失败，${errorText(error)}`);
+        if (error instanceof ApiError && ['legal_consent_required', 'community_rules_required'].includes(error.code)) {
+          formError ??= error;
+        }
+      }
+    }
+
+    try {
+      const avatar = gif || form.get('avatar');
+      if (avatar instanceof File && avatar.size) {
+        await saveItem('头像', async () => {
+          const url = await upload(avatar);
+          stillCurrent();
+          const stored = await write('/api/user/avatar', {avatar: url}, 'PUT');
+          if (typeof stored.avatar === 'string' && typeof stored.avatar_animation_url === 'string') {
+            await updateCachedProfile({avatar: stored.avatar, avatar_animation_url: stored.avatar_animation_url});
+          } else {
+            // 旧服务的保存响应只有消息，后续刷新独立于提交结果。
+            refreshProfile = true;
+          }
+          stillCurrent();
+          if (staticInput.current) staticInput.current.value = '';
+          if (gifInput.current) gifInput.current.value = '';
+          selectGif(undefined);
+        });
+      }
+      const details = {nickname: String(values.nickname).trim(), gender: String(values.gender)};
+      if (details.nickname !== savedProfile.current.nickname || details.gender !== savedProfile.current.gender) {
+        await saveItem('昵称和性别', async () => {
+          const stored = await write('/api/user/profile', details, 'PUT');
+          await updateCachedProfile({nickname: stored.nickname, gender: stored.gender});
+          savedProfile.current = details;
+        });
+      }
+      const background = form.get('background');
+      if (background instanceof File && background.size) {
+        await saveItem('背景', async () => {
+          const url = await upload(background);
+          stillCurrent();
+          const stored = await write('/api/user/background', {background: url}, 'PUT');
+          await updateCachedProfile({background: stored.background, background_preview_url: stored.background_preview_url});
+          if (backgroundInput.current) backgroundInput.current.value = '';
+        });
+      }
+      stillCurrent();
+      if (saved.length) {
+        void qc.invalidateQueries({
+          queryKey: ['api'],
+          predicate: query => refreshProfile || query.queryKey[1] !== selfKey[1],
+        });
+      }
+      if (failures.length) {
+        const message = failures.join('。');
+        throw formError ? new ApiError(formError.status, formError.code, message) : new Error(message);
+      }
+      ui.notify(saved.length ? `${saved.join('、')}已保存` : '资料无需更新');
+      ui.close();
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  return <Form fields={[
+    {name: 'nickname', label: '昵称', value: user.nickname, required: true},
+    {name: 'gender', label: '性别', value: user.gender || '', options: [['', '不公开'], ['male', '男'], ['female', '女']]},
+  ]} submitDisabled={Boolean(gif && (!preview.loaded || preview.error))} onSubmit={saveProfile}>
+    <label className="field">更新头像
+      <span className="file-field">
+        <b>选择文件</b><small>JPG、PNG</small>
+        <input ref={staticInput} className="file-upload-input" type="file" name="avatar"
+          accept="image/jpeg,image/png" disabled={submitting} onChange={() => {
+            if (gifInput.current) gifInput.current.value = '';
+            selectGif(undefined);
+          }} />
+      </span>
+    </label>
+    {minLevel > 0 && <label className="field">动态头像
+      {canAnimate ? <span className="file-field">
+        <b>选择 GIF</b><small>3 MiB 以内 · 最长边 512 像素 · 最多 60 帧</small>
+        <input ref={gifInput} className="file-upload-input" type="file" accept="image/gif,.gif" aria-label="选择 GIF" disabled={submitting}
+          onChange={event => selectGif(event.currentTarget.files?.[0])} />
+      </span> : <small className="muted">Lv.{minLevel} 解锁 · {user.exp ?? 0}/{userLevelThresholds[minLevel - 1]} 经验</small>}
+    </label>}
+    {gif && <div className="avatar-gif-preview">
+      {preview.url && !preview.error && <img src={preview.url} alt="动态头像预览"
+        onLoad={() => setPreview(value => ({...value, loaded: true}))}
+        onError={() => setPreview(value => ({...value, error: 'GIF 无法预览，请重新选择'}))} />}
+      {preview.error ? <p role="alert" className="field-error">{preview.error}</p>
+        : !preview.loaded && <span role="status">正在读取 GIF…</span>}
+      <button className="link-btn" type="button" disabled={submitting} onClick={() => {
+        if (gifInput.current) gifInput.current.value = '';
+        selectGif(undefined);
+      }}>移除 GIF</button>
+    </div>}
+    <label className="field">更新背景
+      <span className="file-field">
+        <b>选择文件</b><small>主页封面</small>
+        <input ref={backgroundInput} className="file-upload-input" type="file" name="background" disabled={submitting} />
+      </span>
+    </label>
+    {savedItems.length > 0 && <p role="status">{savedItems.join('、')}已保存</p>}
+  </Form>;
+}
 function MyContent({tab,userId,self=true}:{tab:string;userId:number;self?:boolean}){
   const ui=useUI(),auth=useAuth(),location=useLocation();
   const path=tab==='bookmarks'?'/api/user/bookmarks':tab==='evaluations'?'/api/user/course-evaluations':tab==='market'?`/api/user/${userId}/market-posts?post_type=all`:`/api/user/${userId}/${tab}`;
@@ -267,7 +455,7 @@ export function PublicProfile() {
       </header>
       <QueryState query={q}>
         <section className="mobile-profile-identity public-mobile-card">
-          <span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} name={nickname} /></span>
+          <span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} animationSrc={user.avatar_animation_url} name={nickname} /></span>
           <span>
             <b>{nickname}</b>
             <span className="mobile-profile-badges"><LevelBadge level={userLevel(user)} />{user.credit_score != null && <small>信用分 {user.credit_score}</small>}</span>
@@ -305,7 +493,7 @@ export function PublicProfile() {
             </div>
             <div className="profile-card-body">
               <div className="profile-identity">
-                <div className="profile-avatar"><ProfilePhoto key={`${user.id}:${avatar}`} src={avatar} name={nickname} /></div>
+                <div className="profile-avatar"><ProfilePhoto key={`${user.id}:${avatar}`} src={avatar} animationSrc={user.avatar_animation_url} name={nickname} /></div>
                 <div className="profile-name">
                   <div className="profile-name-heading"><h2 title={nickname}>{nickname}</h2>{!isAiBotUser(user) && <LevelBadge className="profile-level" level={userLevel(user)} />}</div>
                   <AiBotIdentity user={user} />

@@ -7,10 +7,12 @@ import '../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../theme/app_theme_style.dart';
 import '../widgets/app_card.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle, Uint8List;
 import 'package:image_picker/image_picker.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +20,7 @@ import 'package:provider/provider.dart';
 import '../widgets/responsive_content.dart';
 import '../widgets/profile_detail_layout.dart';
 import '../models/startup_destination.dart';
+import '../models/user.dart';
 import '../services/app_resume_coordinator.dart';
 import '../services/root_page_state_service.dart';
 import '../services/course_evaluation_service.dart';
@@ -53,6 +56,105 @@ import 'admin/admin_feedback_screen.dart';
 import 'user_home_screen.dart';
 import 'social_list_screen.dart';
 import 'browsing_history_screen.dart';
+
+bool _canPreviewAvatarGif(Uint8List bytes) {
+  if (bytes.length < 10) return false;
+  final signature = String.fromCharCodes(bytes.take(6));
+  if (signature != 'GIF87a' && signature != 'GIF89a') return false;
+  final width = bytes[6] | (bytes[7] << 8);
+  final height = bytes[8] | (bytes[9] << 8);
+  return width > 0 && width <= 512 && height > 0 && height <= 512;
+}
+
+class _AnimatedAvatarPreview extends StatefulWidget {
+  const _AnimatedAvatarPreview({required this.bytes, required this.save});
+
+  final Uint8List bytes;
+  final Future<AuthResult> Function() save;
+
+  @override
+  State<_AnimatedAvatarPreview> createState() => _AnimatedAvatarPreviewState();
+}
+
+class _AnimatedAvatarPreviewState extends State<_AnimatedAvatarPreview> {
+  bool _ready = false;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await widget.save();
+    if (!mounted) return;
+    if (result.success) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _error = result.errorMessage ?? '头像更新失败，请重试';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_saving,
+      child: AppAlertDialog(
+        title: const Text('预览动态头像'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipOval(
+              child: Image.memory(
+                widget.bytes,
+                width: 112,
+                height: 112,
+                fit: BoxFit.cover,
+                semanticLabel: '动态头像预览',
+                errorBuilder: (_, __, ___) => const Text('GIF 无法预览，请重新选择'),
+                frameBuilder: (_, child, frame, synchronous) {
+                  if (frame == null && !synchronous) {
+                    return const SizedBox.square(
+                      dimension: 112,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (!_ready) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && !_ready) setState(() => _ready = true);
+                    });
+                  }
+                  return child;
+                },
+              ),
+            ),
+            if (_error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(error,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error)),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: _ready && !_saving ? _save : null,
+            child: Text(_saving ? '保存中…' : '保存头像'),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 @visibleForTesting
 ({
@@ -426,7 +528,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             )
                         : null,
                     child: CachedAvatar(
+                      key: ValueKey(user?.id),
                       imageUrl: ApiConstants.fullUrl(user?.avatar ?? ''),
+                      animationUrl: user?.avatarAnimationUrl ?? '',
                       radius: radius,
                       fallbackText: user?.nickname,
                     ),
@@ -1744,10 +1848,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showAvatarOptions(BuildContext context, AuthProvider authProvider) {
+    final user = authProvider.user!;
+    final epoch = authProvider.accountSessionEpoch;
+    final minLevel = user.avatarAnimationMinLevel;
+    final canUploadGif = minLevel > 0 && user.level >= minLevel;
+
+    bool isCurrent() =>
+        context.mounted && authProvider.accountSessionEpoch == epoch;
+
     Future<void> pickAndUpload(ImageSource source) async {
       Navigator.pop(context);
       final image = await ImagePicker().pickImage(source: source);
-      if (image == null) return;
+      if (image == null || !isCurrent()) return;
 
       final cropped = await ImageCropper().cropImage(
         sourcePath: image.path,
@@ -1773,7 +1885,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       );
 
-      if (cropped == null) return;
+      if (cropped == null || !isCurrent()) return;
 
       final avatarBytes = await cropped.readAsBytes();
       if (avatarBytes.length > 10 * 1024 * 1024) {
@@ -1788,20 +1900,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      if (!isCurrent()) return;
       final result = await authProvider.updateAvatar(avatarBytes);
-      if (context.mounted) {
-        if (result.success) {
-          // 刷新聊天列表中的头像缓存
-          context.read<MessageProvider>().loadConversations(silent: true);
-        }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.success ? '头像更新成功' : (result.errorMessage ?? '头像更新失败'),
-            ),
-            backgroundColor: result.success ? Colors.green : Colors.red,
-          ),
+      if (isCurrent()) _reportAvatarUpdate(result);
+    }
+
+    Future<void> pickGif() async {
+      Navigator.pop(context);
+      final Uint8List bytes;
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['gif'],
+          withData: kIsWeb,
         );
+        if (result == null || !isCurrent()) return;
+        if (result.files.single.size > 3 * 1024 * 1024) {
+          _reportAvatarUpdate(AuthResult.failure('GIF 头像不能超过 3 MiB'));
+          return;
+        }
+        bytes = await result.xFiles.single.readAsBytes();
+      } catch (_) {
+        if (isCurrent()) {
+          _reportAvatarUpdate(AuthResult.failure('读取 GIF 失败，请重新选择'));
+        }
+        return;
+      }
+      if (!context.mounted || !isCurrent()) return;
+      if (!_canPreviewAvatarGif(bytes)) {
+        _reportAvatarUpdate(AuthResult.failure('请选择最长边不超过 512 像素的 GIF'));
+        return;
+      }
+      final saved = await showAppDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _AnimatedAvatarPreview(
+          bytes: bytes,
+          save: () => isCurrent()
+              ? authProvider.updateAvatar(bytes, animated: true)
+              : Future.value(AuthResult.failure('账号已切换，请重新选择头像')),
+        ),
+      );
+      if (saved == true && isCurrent()) {
+        _reportAvatarUpdate(AuthResult.success());
       }
     }
 
@@ -1827,10 +1968,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
               title: const Text('拍照'),
               onTap: () => pickAndUpload(ImageSource.camera),
             ),
+            if (minLevel > 0)
+              ListTile(
+                leading: Icon(
+                    canUploadGif ? Icons.gif_box_outlined : Icons.lock_outline),
+                title: const Text('动态头像'),
+                subtitle: Text(canUploadGif
+                    ? 'GIF · 3 MiB · 最长边 512 像素 · 最多 60 帧'
+                    : 'Lv.$minLevel 解锁 · ${user.exp}/${User.userLevelThresholds[minLevel - 1]} 经验'),
+                enabled: canUploadGif,
+                onTap: canUploadGif ? pickGif : null,
+              ),
           ],
         ),
       ),
     );
+  }
+
+  void _reportAvatarUpdate(AuthResult result) {
+    if (result.success) {
+      context.read<MessageProvider>().loadConversations(silent: true);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content:
+          Text(result.success ? '头像更新成功' : (result.errorMessage ?? '头像更新失败')),
+      backgroundColor: result.success ? Colors.green : Colors.red,
+    ));
   }
 
   // ---- 邀请版块 ----

@@ -86,9 +86,6 @@ func NewOpenAICompatibleProvider(baseURL, apiKey, model, reasoningEffort string,
 }
 
 func (p *OpenAICompatibleProvider) Chat(ctx context.Context, request ChatRequest) (ChatResponse, error) {
-	if err := ctx.Err(); err != nil {
-		return ChatResponse{}, err
-	}
 	payload := struct {
 		Model           string    `json:"model"`
 		Messages        []Message `json:"messages"`
@@ -96,6 +93,13 @@ func (p *OpenAICompatibleProvider) Chat(ctx context.Context, request ChatRequest
 		MaxTokens       int       `json:"max_tokens,omitempty"`
 		ReasoningEffort string    `json:"reasoning_effort,omitempty"`
 	}{p.model, request.Messages, request.Temperature, request.MaxTokens, p.reasoningEffort}
+	return p.postChat(ctx, payload)
+}
+
+func (p *OpenAICompatibleProvider) postChat(ctx context.Context, payload any) (ChatResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return ChatResponse{}, err
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return ChatResponse{}, err

@@ -1,7 +1,7 @@
 type LevelSource = { exp?: unknown; level?: unknown; ai_bot?: unknown } | null | undefined;
 
 // 与 client/lib/models/user.dart 保持一致，服务端提供经验值，由客户端计算等级。
-const levelThresholds = [0, 50, 150, 500, 1000, 2500, 5000, 8000];
+export const userLevelThresholds = [0, 50, 150, 500, 1000, 2500, 5000, 8000];
 // AI 机器人只靠每日首帖/首评与他人点赞积累经验，使用独立阈值。
 export const aiLevelThresholds = [0, 30, 100, 250, 600, 1200, 2500, 5000];
 
@@ -13,12 +13,12 @@ export function isAiBotUser(user: LevelSource): boolean {
 export function userLevel(user: LevelSource, fallbackLevel?: unknown): number {
   const exp = user?.exp;
   if (typeof exp === "number" && Number.isFinite(exp)) {
-    const thresholds = isAiBotUser(user) ? aiLevelThresholds : levelThresholds;
+    const thresholds = isAiBotUser(user) ? aiLevelThresholds : userLevelThresholds;
     return Math.max(1, thresholds.filter(threshold => exp >= threshold).length);
   }
   const level = user?.level ?? fallbackLevel;
   return typeof level === "number" && Number.isInteger(level) && level >= 1
-    ? Math.min(level, levelThresholds.length)
+    ? Math.min(level, userLevelThresholds.length)
     : 1;
 }
 

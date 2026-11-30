@@ -242,67 +242,84 @@ func (worker *ImageVariantWorker) generate(job models.ImageVariant) error {
 	if file.MimeType == "image/gif" {
 		decoded = representativeGIFFrame(source, decoded, config.Width, config.Height)
 	}
-	bounds := decoded.Bounds()
-	if bounds.Dx() <= 0 || bounds.Dy() <= 0 {
+	if decoded.Bounds().Empty() {
 		return fmt.Errorf("原图尺寸无效")
 	}
-	canvasWidth, canvasHeight := bounds.Dx(), bounds.Dy()
+	var canvas image.Rectangle
 	if file.MimeType == "image/gif" {
-		canvasWidth, canvasHeight = config.Width, config.Height
+		canvas = image.Rect(0, 0, config.Width, config.Height)
 	}
-	targetWidth, targetHeight := imageVariantSize(canvasWidth, canvasHeight, maxDimension, job.Variant)
-	resized := image.NewNRGBA(image.Rect(0, 0, targetWidth, targetHeight))
-	destination := resized.Bounds()
-	if file.MimeType == "image/gif" {
-		bounds = bounds.Intersect(image.Rect(0, 0, canvasWidth, canvasHeight))
-		destination = image.Rect(
-			bounds.Min.X*targetWidth/canvasWidth, bounds.Min.Y*targetHeight/canvasHeight,
-			(bounds.Max.X*targetWidth+canvasWidth-1)/canvasWidth,
-			(bounds.Max.Y*targetHeight+canvasHeight-1)/canvasHeight,
-		)
-	}
-	if !bounds.Empty() && !destination.Empty() {
-		xdraw.CatmullRom.Scale(resized, destination, decoded, bounds, xdraw.Over, nil)
-	}
-
-	destinationPath, err := ResolveUploadPath(worker.uploadDir, job.Path)
-	if err != nil {
-		return fmt.Errorf("变体路径无效: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(destinationPath), 0755); err != nil {
-		return fmt.Errorf("创建变体目录失败: %w", err)
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(destinationPath), ".image-variant-*")
-	if err != nil {
-		return fmt.Errorf("创建变体临时文件失败: %w", err)
-	}
-	temporaryPath := temporary.Name()
-	defer os.Remove(temporaryPath)
-	if err := encodeImageVariant(temporary, job.MimeType, resized, quality); err != nil {
-		_ = temporary.Close()
-		return err
-	}
-	if err := temporary.Sync(); err != nil {
-		_ = temporary.Close()
-		return fmt.Errorf("同步变体临时文件失败: %w", err)
-	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("关闭变体临时文件失败: %w", err)
-	}
-	metadata, err := validateImageVariantOutput(temporaryPath, job.MimeType, targetWidth, targetHeight)
+	resized := resizeImageVariant(decoded, canvas, maxDimension, job.Variant)
+	metadata, err := writeImageVariant(worker.uploadDir, job.Path, job.MimeType, resized, quality)
 	if err != nil {
 		return err
-	}
-	if err := os.Rename(temporaryPath, destinationPath); err != nil {
-		return fmt.Errorf("原子发布变体失败: %w", err)
-	}
-	if err := syncDirectory(filepath.Dir(destinationPath)); err != nil {
-		return fmt.Errorf("同步变体目录失败: %w", err)
 	}
 	job.Width = metadata.Width
 	job.Height = metadata.Height
 	job.Size = metadata.Size
 	return worker.persistGeneratedMetadata(job)
+}
+
+func resizeImageVariant(decoded image.Image, gifCanvas image.Rectangle, maxDimension int, variant string) image.Image {
+	bounds := decoded.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if !gifCanvas.Empty() {
+		width, height = gifCanvas.Dx(), gifCanvas.Dy()
+	}
+	targetWidth, targetHeight := imageVariantSize(width, height, maxDimension, variant)
+	resized := image.NewNRGBA(image.Rect(0, 0, targetWidth, targetHeight))
+	destination := resized.Bounds()
+	if !gifCanvas.Empty() {
+		bounds = bounds.Intersect(gifCanvas)
+		destination = image.Rect(
+			bounds.Min.X*targetWidth/width, bounds.Min.Y*targetHeight/height,
+			(bounds.Max.X*targetWidth+width-1)/width,
+			(bounds.Max.Y*targetHeight+height-1)/height,
+		)
+	}
+	if !bounds.Empty() && !destination.Empty() {
+		xdraw.CatmullRom.Scale(resized, destination, decoded, bounds, xdraw.Over, nil)
+	}
+	return resized
+}
+
+func writeImageVariant(uploadDir, path, mimeType string, resized image.Image, quality int) (imageVariantOutputMetadata, error) {
+	var empty imageVariantOutputMetadata
+	destinationPath, err := ResolveUploadPath(uploadDir, path)
+	if err != nil {
+		return empty, fmt.Errorf("变体路径无效: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(destinationPath), 0755); err != nil {
+		return empty, fmt.Errorf("创建变体目录失败: %w", err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(destinationPath), ".image-variant-*")
+	if err != nil {
+		return empty, fmt.Errorf("创建变体临时文件失败: %w", err)
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err := encodeImageVariant(temporary, mimeType, resized, quality); err != nil {
+		_ = temporary.Close()
+		return empty, err
+	}
+	if err := temporary.Sync(); err != nil {
+		_ = temporary.Close()
+		return empty, fmt.Errorf("同步变体临时文件失败: %w", err)
+	}
+	if err := temporary.Close(); err != nil {
+		return empty, fmt.Errorf("关闭变体临时文件失败: %w", err)
+	}
+	metadata, err := validateImageVariantOutput(temporaryPath, mimeType, resized.Bounds().Dx(), resized.Bounds().Dy())
+	if err != nil {
+		return empty, err
+	}
+	if err := os.Rename(temporaryPath, destinationPath); err != nil {
+		return empty, fmt.Errorf("原子发布变体失败: %w", err)
+	}
+	if err := syncDirectory(filepath.Dir(destinationPath)); err != nil {
+		return empty, fmt.Errorf("同步变体目录失败: %w", err)
+	}
+	return metadata, nil
 }
 
 func imageVariantRecipe(variant string) (maxDimension, quality int, ok bool) {

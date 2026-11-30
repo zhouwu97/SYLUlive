@@ -25,6 +25,17 @@ import '../services/schedule/meeting_reconciler.dart';
 import '../services/schedule/schedule_conflict_service.dart';
 import '../repositories/schedule_override_repository.dart';
 
+typedef CustomCourseDraft = ({
+  String name,
+  int weekday,
+  int startSection,
+  int endSection,
+  List<int> weeks,
+  String? teacher,
+  String? location,
+  String? note,
+});
+
 /// 单个课程块，用于课表网格展示
 class CourseBlock {
   final int id;
@@ -2645,39 +2656,111 @@ class CourseScheduleProvider extends ChangeNotifier {
     _ensureMutationGeneration(generation);
     _validateManualCourse(
         name, weekday, startSection, endSection, startWeek, endWeek);
-    final weeks = List.generate(endWeek - startWeek + 1, (i) => startWeek + i);
-    final colorIdx = deterministicCourseColorIndex(name, _colorPool.length);
-    final newId = -(DateTime.now().millisecondsSinceEpoch * 100 +
-        _courses.length); // 负数ID区分自定义课程
+    final course = _newCustomCourse(
+      (
+        name: name,
+        weekday: weekday,
+        startSection: startSection,
+        endSection: endSection,
+        weeks: List.generate(endWeek - startWeek + 1, (i) => startWeek + i),
+        teacher: teacher,
+        location: location,
+        note: null,
+      ),
+      DateTime.now().millisecondsSinceEpoch * 100 + _courses.length,
+    );
+    await _saveNewCustomCourses([course], generation);
+    return course;
+  }
 
-    final course = CourseBlock(
+  /// 同一批识别结果复用自定义课程的加密快照，只写一次。
+  Future<List<CourseBlock>> importCustomCourses(
+    List<CustomCourseDraft> drafts, {
+    required bool Function() isCurrent,
+  }) async {
+    final generation = _contextGeneration;
+    await _ensureTrustedSourceForMutation();
+    _ensureMutationGeneration(generation);
+    if (!isCurrent()) throw StateError('账号或学期已切换，请重新打开课表导入');
+
+    final spacing = RegExp(r'\s+');
+    String key(String? value) =>
+        (value ?? '').replaceAll(spacing, '').toLowerCase();
+    final added = <CourseBlock>[];
+    final firstId = DateTime.now().millisecondsSinceEpoch * 100 + _courses.length;
+    for (final draft in drafts) {
+      final weeks = draft.weeks.toSet();
+      final name = key(draft.name);
+      final location = key(draft.location);
+      // 逐周去重，原课或本批已有同一安排时只补剩余周次。
+      for (final course in _courses.followedBy(added)) {
+        if (key(course.name) != name ||
+            course.weekday != draft.weekday ||
+            course.startSection != draft.startSection ||
+            course.endSection != draft.endSection ||
+            key(course.location) != location) {
+          continue;
+        }
+        if (course.weeks.isEmpty) {
+          weeks.clear();
+          break;
+        }
+        weeks.removeAll(course.weeks);
+      }
+      if (weeks.isEmpty) continue;
+      added.add(_newCustomCourse(
+        (
+          name: draft.name,
+          weekday: draft.weekday,
+          startSection: draft.startSection,
+          endSection: draft.endSection,
+          weeks: weeks.toList()..sort(),
+          teacher: draft.teacher,
+          location: draft.location,
+          note: draft.note,
+        ),
+        firstId + added.length,
+      ));
+    }
+    if (added.isNotEmpty) await _saveNewCustomCourses(added, generation);
+    return added;
+  }
+
+  CourseBlock _newCustomCourse(CustomCourseDraft draft, int id) {
+    final newId = -id;
+    return CourseBlock(
       id: newId,
       courseCode: 'CUSTOM',
-      name: name,
-      teacher: teacher,
-      location: location,
-      weekday: weekday,
-      startSection: startSection,
-      endSection: endSection,
-      weeks: weeks,
-      color: _colorPool[colorIdx],
+      name: draft.name,
+      teacher: draft.teacher,
+      location: draft.location,
+      weekday: draft.weekday,
+      startSection: draft.startSection,
+      endSection: draft.endSection,
+      weeks: draft.weeks,
+      note: draft.note,
+      color: _colorPool[
+        deterministicCourseColorIndex(draft.name, _colorPool.length)
+      ],
       courseKey: 'manual:${currentTerm.id}:$newId',
       meetingKey: 'manual:${currentTerm.id}:$newId:meeting',
     );
+  }
 
+  Future<void> _saveNewCustomCourses(
+      List<CourseBlock> added, int generation) async {
     final previousCourses = List<CourseBlock>.from(_courses);
     final previousManual = List<Course>.from(_manualCourses);
     final previousResolved = List<ResolvedMeeting>.from(_resolvedMeetings);
 
     try {
-      _courses.insert(0, course);
+      _courses.insertAll(0, added);
       _populateManualCoursesFromBlocks(
           _courses.where((c) => c.id < 0).toList());
       _syncResolvedSchedule();
       await _persistResolvedScheduleOrThrow();
       _ensureMutationGeneration(generation);
       notifyListeners();
-      return course;
     } catch (e) {
       if (generation != _contextGeneration || _disposed) rethrow;
       _courses = previousCourses;
@@ -2700,6 +2783,7 @@ class CourseScheduleProvider extends ChangeNotifier {
     required int endWeek,
     String? teacher,
     String? location,
+    String? note,
   }) async {
     final generation = _contextGeneration;
     await _ensureTrustedSourceForMutation();
@@ -2709,8 +2793,13 @@ class CourseScheduleProvider extends ChangeNotifier {
     final idx = _courses.indexWhere((c) => c.id == id);
     if (idx < 0) throw Exception('课程不存在');
 
-    final weeks = List.generate(endWeek - startWeek + 1, (i) => startWeek + i);
     final oldCourse = _courses[idx];
+    final oldWeeks = oldCourse.weeks;
+    final weeks = oldWeeks.isNotEmpty &&
+            oldWeeks.first == startWeek &&
+            oldWeeks.last == endWeek
+        ? oldWeeks
+        : List.generate(endWeek - startWeek + 1, (i) => startWeek + i);
 
     final course = CourseBlock(
       id: oldCourse.id,
@@ -2723,7 +2812,7 @@ class CourseScheduleProvider extends ChangeNotifier {
       endSection: endSection,
       weeks: weeks,
       color: oldCourse.color,
-      note: oldCourse.note,
+      note: note ?? oldCourse.note,
       periodOrder: oldCourse.periodOrder,
       periodLabel: oldCourse.periodLabel,
       periodLabels: oldCourse.periodLabels,

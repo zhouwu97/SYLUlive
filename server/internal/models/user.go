@@ -98,6 +98,11 @@ type User struct {
 	FollowingCount int `gorm:"default:0;index" json:"following_count"`
 	// 兼容列保留旧增量写入；AfterFind 按有效点赞事实投影，不作为展示权威。
 	TotalLikesReceived int `gorm:"default:0;index" json:"total_likes_received"`
+
+	// 原图只通过个人资料接口按当前等级投影，常规头像字段用于静态展示。
+	AvatarAnimationURL string `gorm:"size:500;default:''" json:"-"`
+	// 升级时保留原始地址，用户更换头像或注销后清除。
+	AvatarLegacyURL string `gorm:"size:500;default:''" json:"-"`
 }
 
 // PublicUserResponse 是所有面向其他用户的用户资料响应。
@@ -106,6 +111,7 @@ type PublicUserResponse struct {
 	ID                   uint               `json:"id"`
 	Nickname             string             `json:"nickname"`
 	Avatar               string             `json:"avatar"`
+	AvatarAnimationURL   string             `json:"avatar_animation_url,omitempty"`
 	Background           string             `json:"background"`
 	BackgroundPreviewURL string             `json:"background_preview_url,omitempty"`
 	Exp                  int                `json:"exp"`

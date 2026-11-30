@@ -25,17 +25,27 @@ func representativeGIFFrame(source *os.File, first image.Image, width, height in
 	}
 	const maxBytes = 5 * 1024 * 1024
 	data, err := io.ReadAll(io.LimitReader(source, maxBytes+1))
-	if err != nil || len(data) > maxBytes || !gifSamplingWithinBudget(data, width, height) {
+	if err != nil || len(data) > maxBytes || !gifWithinBudget(data, width, height, 64) {
 		return first
 	}
 	animation, err := gif.DecodeAll(bytes.NewReader(data))
 	if err != nil || len(animation.Image) < 2 || animation.Config.Width != width || animation.Config.Height != height {
 		return first
 	}
+	return selectGIFCover(animation)
+}
+
+func selectGIFCover(animation *gif.GIF) image.Image {
+	first := animation.Image[0]
+	canvasBounds := image.Rect(0, 0, animation.Config.Width, animation.Config.Height)
+	firstBounds := first.Bounds().Intersect(canvasBounds)
+	initialCoverage := coverage(first, firstBounds, canvasBounds)
+	if len(animation.Image) == 1 || initialCoverage >= 0.01 {
+		return first
+	}
 	canvas := image.NewNRGBA(canvasBounds)
 	var best *image.NRGBA
-	bestCoverage := coverage(first, firstBounds, canvasBounds)
-	initialCoverage := bestCoverage
+	bestCoverage := initialCoverage
 	for index, frame := range animation.Image {
 		disposal := byte(gif.DisposalNone)
 		if index < len(animation.Disposal) {
@@ -85,7 +95,7 @@ func coverage(img image.Image, bounds, canvas image.Rectangle) float64 {
 }
 
 // DecodeAll 必须先受限：扫描结构块，不解压图片，限制帧数与累计画布像素。
-func gifSamplingWithinBudget(data []byte, width, height int) bool {
+func gifWithinBudget(data []byte, width, height, maxFrames int) bool {
 	if len(data) < 13 || !(string(data[:6]) == "GIF87a" || string(data[:6]) == "GIF89a") ||
 		int(binary.LittleEndian.Uint16(data[6:8])) != width || int(binary.LittleEndian.Uint16(data[8:10])) != height {
 		return false
@@ -117,7 +127,7 @@ func gifSamplingWithinBudget(data []byte, width, height int) bool {
 		pos++
 		switch marker {
 		case 0x3b:
-			return frames > 1
+			return frames > 0
 		case 0x21:
 			if pos >= len(data) {
 				return false
@@ -137,7 +147,7 @@ func gifSamplingWithinBudget(data []byte, width, height int) bool {
 			packed := data[pos+8]
 			pos += 9
 			frames++
-			if w < 1 || h < 1 || x+w > width || y+h > height || frames > 64 || int64(width)*int64(height)*int64(frames) > 16_000_000 {
+			if w < 1 || h < 1 || x+w > width || y+h > height || frames > maxFrames || int64(width)*int64(height)*int64(frames) > 16_000_000 {
 				return false
 			}
 			if packed&0x80 != 0 {

@@ -488,6 +488,11 @@ func main() {
 	if err := ensureSecurityHardeningSchema(db); err != nil {
 		log.Fatal("安全加固数据库迁移失败:", err)
 	}
+	if migrated, err := services.MigrateLegacyGIFAvatars(db, cfg.UploadDir); err != nil {
+		log.Fatal("历史 GIF 头像迁移失败:", err)
+	} else if migrated.AnimationReady+migrated.CoverOnly+migrated.DefaultAvatar > 0 {
+		log.Printf("[AVATAR_MIGRATION] 动图=%d 静态封面=%d 默认头像=%d", migrated.AnimationReady, migrated.CoverOnly, migrated.DefaultAvatar)
+	}
 	if err := models.BackfillCompetitionCatalogMetadata(db); err != nil {
 		log.Fatal("竞赛目录兼容数据回填失败:", err)
 	}
@@ -675,16 +680,24 @@ func main() {
 
 	// CORS 仅允许显式配置的可信来源，生产环境不能反射任意 Origin。
 	allowedOrigins := make(map[string]struct{})
-	for _, origin := range strings.Split(os.Getenv("CORS_ALLOW_ORIGINS"), ",") {
+	var allowedOriginList []string
+	addAllowedOrigin := func(origin string) {
 		if origin = strings.TrimSpace(origin); origin != "" {
-			allowedOrigins[origin] = struct{}{}
+			if _, exists := allowedOrigins[origin]; !exists {
+				allowedOrigins[origin] = struct{}{}
+				allowedOriginList = append(allowedOriginList, origin)
+			}
 		}
 	}
+	for _, origin := range strings.Split(os.Getenv("CORS_ALLOW_ORIGINS"), ",") {
+		addAllowedOrigin(origin)
+	}
 	if len(allowedOrigins) == 0 && os.Getenv("GIN_MODE") != "release" {
-		allowedOrigins["http://localhost:3000"] = struct{}{}
-		allowedOrigins["http://localhost:8080"] = struct{}{}
+		addAllowedOrigin("http://localhost:3000")
+		addAllowedOrigin("http://localhost:8080")
 	}
 	r.Use(func(c *gin.Context) {
+		c.Writer.Header().Add("Vary", "Origin")
 		origin := c.GetHeader("Origin")
 		if origin != "" {
 			if _, allowed := allowedOrigins[origin]; !allowed {
@@ -716,7 +729,7 @@ func main() {
 
 	})
 	// CORS 只控制浏览器读取响应；写入还必须校验 Origin，并兼容显式允许的独立 Web 入口。
-	r.Use(middleware.BrowserOriginGuard(strings.Split(os.Getenv("CORS_ALLOW_ORIGINS"), ",")...))
+	r.Use(middleware.BrowserOriginGuard(allowedOriginList...))
 	// 公开高成本读取接口单独限流，避免把读滥用塞进来源封禁查询，
 	// 也避免攻击者用大量 GET 请求直接放大帖子和搜索查询。
 	r.Use(middleware.ReadAbuseRateLimitMiddleware(
@@ -762,6 +775,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
 		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: catPhotoLimit},
+		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
 	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
@@ -855,6 +869,7 @@ func main() {
 	authHandler.SetSchoolPersonalDataVisible(!cfg.SchoolAuthorityRetired)
 
 	userHandler := handlers.NewUserHandler(db)
+	userHandler.SetUploadDir(cfg.UploadDir)
 	handlers.SetSchoolPersonalDataVisible(!cfg.SchoolAuthorityRetired)
 	privacyHandler := handlers.NewPrivacyHandlerWithEduCredentialCleanup(db, eduCredentialCleanupJobs)
 
@@ -2853,11 +2868,24 @@ func main() {
 		adminAIHandler.ReviewRegressionCandidate(c)
 	})
 
+	var scheduleImporter *ai.ScheduleImporter
+	if cfg.AIScheduleImportEnabled {
+		importer, err := ai.NewScheduleImporter(cfg.AIScheduleImportBaseURL, cfg.AIScheduleImportAPIKey, cfg.AIScheduleImportModel, &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		})
+		if err != nil {
+			log.Println("课表 AI 导入配置无效，请核对模型地址、密钥和模型名称")
+		} else {
+			scheduleImporter = importer
+		}
+	}
+
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 	aiCapabilities := r.Group("/api/ai")
 	aiCapabilities.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
+		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
 		aiCapabilities.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
 		aiCapabilities.POST("/action-drafts/calendar-event", userCalendarHandler.CreateCalendarEventDraft)

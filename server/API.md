@@ -100,7 +100,7 @@
 | `PUT` | `/api/user/email` | 使用邮箱验证码和当前 App 密码绑定或换绑邮箱，成功签发新会话 |
 | `DELETE` | `/api/user/email` | 使用当前 App 密码解除邮箱；唯一登录方式不能解除 |
 | `PUT` | `/api/user/profile` | 更新个人资料 (昵称、性别等) |
-| `PUT` | `/api/user/avatar` | 更新头像 URL |
+| `PUT` | `/api/user/avatar` | 用本人上传的图片更换头像 |
 | `PUT` | `/api/user/background`| 更新个人主页背景 |
 | `GET` | `/api/user/:id` | 获取指定用户信息 |
 | `POST`| `/api/user/checkin` | 用户每日签到 |
@@ -114,6 +114,10 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 | `POST`| `/api/user/:id/follow` | 关注指定用户 |
 | `DELETE`| `/api/user/:id/follow`| 取消关注指定用户 |
 | `GET` | `/api/user/:id/posts` | 获取指定用户发布的帖子 |
+
+更换头像沿用 `POST /api/upload`，将返回的 `url` 提交为 `PUT /api/user/avatar` 的 `avatar`。静态头像支持 JPG、PNG。GIF 头像要求全站 Lv.6（2500 经验）及以上，最大 3 MiB、最长边 512 像素、最多 60 帧。保存时校验当前等级、文件归属与真实格式。提交成功返回 `message`、带版本的 `avatar` 和 `avatar_animation_url`，静态头像的动图地址为空字符串。客户端可直接更新头像。权限不足返回 `403 avatar_level_required`，无效引用或图片分别返回 `422 invalid_avatar_file` 和 `422 invalid_avatar_image`。
+
+动态头像保存后，通用 `avatar` 字段返回 PNG 封面。本人资料额外返回功能门槛 `avatar_animation_min_level`。本人和公开个人主页接口仅在头像所有者达标时返回 `avatar_animation_url`，用于展示 GIF。等级回落后资料只提供封面，重新达标后恢复原动图。换头像和账号注销时，旧动图及派生封面的公开访问按剩余的公开业务引用重新计算。
 
 每段连续签到第 7 天获得首张补签卡，此后每隔 14 天再获得 1 张。补签或补偿接续连续天数时按同一规则计发新增奖励。已发出的卡沿原期限使用。
 
@@ -199,6 +203,12 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 旧版已安装 App 重复拼接 `/api` 的兼容路径仅提供 `POST /api/api/academic-transfer/sessions/:id/claim`、`PUT .../:id/payload`、`DELETE .../:id`，与规范路径共享会话、JWT及本人归属校验；不提供重复的网页创建或读取入口。新版App始终使用规范路径。
 
 错误码：`TRANSFER_SESSION_NOT_FOUND`（404，不存在或已过期）、`TRANSFER_ACCOUNT_MISMATCH`（403，扫码账号与网页账号不同）、`INVALID_TRANSFER_PAYLOAD`（400，含未知字段、编码或公钥无效）、`TRANSFER_PAYLOAD_TOO_LARGE`（413）、`TRANSFER_BUSY`（503，进程在途密文总量超过 96 MiB）。
+
+### 课表 AI 导入
+
+- `POST /api/ai/schedule-import` 需要有效 App 登录，使用 `multipart/form-data`。提交 `text`（至多 4000 字）、`image`（一张 JPEG/PNG，至多 4 MiB），两者至少一项。`reference_date` 是本次识别的北京时间参考日期，可省略。
+- 返回 `courses` 和 `classes`。课程包括 `name`、`date` 或 `weekday` 与 `weeks`、`start_section`、`end_section`、`location`、`teacher`、`note`。单次相对周安排在服务端按周一为起点换算成 `date`。只识别到钟点时，另返回可选的 `start_time`、`end_time`（`HH:mm`），未确定的节次填 0。新版 App 仅按当前标准作息的精确端点换算，无法匹配时提示补充节次。不同班级有不同安排时返回班级候选，App 携带选定的 `class_label` 重新提交。App 校验后展示预览，用户确认后才写入当前学期的本机加密课表。
+- 无素材或格式错误返回 400，过大返回 413，无课程返回 422，超过每账号一分钟八次返回 429。关闭时返回 503，上游失败或超时返回 502 或 504。素材和模型结果仅作本次识别处理。
 
 ## 4. 帖子与社区 (Posts & Replies)
 
@@ -567,7 +577,7 @@ FEED-H1 加固：
 - `GET /api/exam-papers/:id/preview`：内联预览，不增加下载量。
 - `GET /api/exam-papers/:id/download`：附件下载并原子增加下载量。
 
-试卷列表和详情响应中的 `reward_revocable` 表示该投稿的经验奖励当前是否仍可撤销：仅当已发放奖励且尚未撤销时为 `true`。
+用户投稿首次审核通过时发放 30 经验。管理员下架或投稿人永久删除时按该投稿的原发放金额扣回。试卷列表和详情响应中的 `reward_revocable` 仅当已发放奖励且尚未撤销时为 `true`。
 
 管理员接口：
 
@@ -664,6 +674,8 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 错误响应统一为 `{"error": "...", "code": "theme_*"}`（字段校验错误附带 `"field"`）。`POST /api/reports` 新增 `target_type="theme"`，`target_id` 传版本族 `familyId`（UUID）。
 
 新投稿在同一事务内向有效管理员和超级管理员发送 `theme_pending` 站内通知，排除投稿者本人；同一幂等键重试不重复通知。审核通过上架、拒绝及低版本被取代时向作者发送 `theme_review` 站内通知，拒绝通知包含原因中文说明和管理员填写的补充说明。两类通知均计入通用未读数；App 点击待审通知进入主题审核，点击结果通知进入我的主题投稿。管理处入口及主题审核入口显示待审数量。
+
+每个主题作品（`familyId`）首次审核通过并上架时，投稿人获得 50 经验，审核结果通知显示奖励金额。
 
 | 方法与路径 | 权限 | 说明 |
 | --- | --- | --- |

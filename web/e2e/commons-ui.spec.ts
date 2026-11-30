@@ -32,15 +32,9 @@ test('社区广场全模块在深浅色桌面与手机下保留可见操作和�
           await expect(assistants).toHaveAttribute('href', '/web/connected-apps');
         }
         if (route === 'ai') {
-          const composer = page.locator('.ai-input');
-          const send = composer.getByRole('button', { name: '发送', exact: true });
-          await expect(send).toBeVisible();
-          const bounds = await send.evaluate(el => {
-            const button = el.getBoundingClientRect(), shell = el.closest('.ai-shell')!.getBoundingClientRect();
-            return { bottom: button.bottom, shellBottom: shell.bottom, right: button.right, shellRight: shell.right };
-          });
-          expect(bounds.bottom, `${theme} ${width} composer action not clipped`).toBeLessThanOrEqual(bounds.shellBottom);
-          expect(bounds.right).toBeLessThanOrEqual(bounds.shellRight);
+          await expect(page).toHaveURL(/\/web\/campus$/);
+          await expect(page.getByRole('heading', { name: '校园', exact: true })).toBeVisible();
+          await expect(page.locator('.ai-input')).toHaveCount(0);
         }
         if (['./', 'schedule', 'grades', 'ai', 'campus', 'canteen', 'competition', 'toolbox', 'profile'].includes(route)) {
           await page.screenshot({ path: `artifacts/commons-ui-2026-11-02/${theme}-${width}-${route === './' ? 'home' : route}.png` });

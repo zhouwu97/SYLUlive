@@ -1246,6 +1246,9 @@ body { background: var(--bg); }
 .profile-cover-wrap.is-empty { height: 168px; }
 .profile-cover-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(24px) saturate(1.15); transform: scale(1.2); opacity: .9; pointer-events: none; }
 .profile-cover-wrap::after { content: ""; position: absolute; inset: auto 0 0; height: 72px; background: linear-gradient(transparent, rgb(0 0 0 / .18)); pointer-events: none; }
+.avatar-picture { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.avatar-gif-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.avatar-gif-preview img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
 .profile-photo-button { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; border-radius: inherit; cursor: zoom-in; }
 .profile-cover-wrap .profile-photo-button { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; height: 100%; }
 .profile-cover-wrap .profile-photo-button > img { display: block; width: auto; height: 100%; max-width: 100%; object-fit: contain; box-shadow: 0 8px 28px rgb(0 0 0 / .18); }

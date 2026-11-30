@@ -433,6 +433,13 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 
 func TestThemePackRoutesSubmissionAndReviewNotifications(t *testing.T) {
 	f := newThemeRouteFixture(t)
+	require.NoError(t, f.db.Model(&models.User{}).Where("id = ?", 1).UpdateColumn("exp", 25).Error)
+	checkAuthorExp := func(want int) {
+		t.Helper()
+		var author models.User
+		require.NoError(t, f.db.First(&author, 1).Error)
+		require.Equal(t, want, author.Exp)
+	}
 	notifications := handlers.NewNotificationHandler(f.db)
 	group := f.router.Group("/api/notifications", middleware.AuthMiddleware(f.db, "theme-routes-test-secret"))
 	group.GET("", notifications.GetNotifications)
@@ -498,12 +505,15 @@ func TestThemePackRoutesSubmissionAndReviewNotifications(t *testing.T) {
 	require.Equal(t, 1, unread(1))
 	require.Equal(t, http.StatusConflict, f.req(http.MethodPost, path, 4, strings.NewReader(rejectedBody), map[string]string{"Content-Type": "application/json"}).Code)
 	require.Len(t, list(1), 1)
+	checkAuthorExp(25)
 
 	second := submit(1, "notify-theme-update-002", first.FamilyID)
 	require.Equal(t, http.StatusOK, f.req(http.MethodPost, "/api/admin/themes/"+second.ID+"/review", 4, strings.NewReader(`{"approve":true}`), map[string]string{"Content-Type": "application/json"}).Code)
 	items = list(1)
 	require.Len(t, items, 2)
 	require.Contains(t, items[0].Content, "v2 已审核通过并上架")
+	require.Contains(t, items[0].Content, "获得 50 经验")
+	checkAuthorExp(75)
 	require.Equal(t, 2, unread(1))
 	require.Equal(t, http.StatusOK, f.req(http.MethodPost, "/api/notifications/read", 1, nil, nil).Code)
 	require.Zero(t, unread(1))
@@ -516,11 +526,12 @@ func TestThemePackRoutesSubmissionAndReviewNotifications(t *testing.T) {
 	require.Len(t, list(4), 3)
 }
 
-func TestThemePackRoutesNotificationFailureRollsBackSubmission(t *testing.T) {
+func TestThemePackRoutesNotificationFailureRollsBackSubmissionAndReview(t *testing.T) {
 	f := newThemeRouteFixture(t)
+	failNotification := true
 	const callback = "test:fail_theme_notification"
 	require.NoError(t, f.db.Callback().Create().Before("gorm:create").Register(callback, func(tx *gorm.DB) {
-		if tx.Statement.Schema != nil && tx.Statement.Schema.Table == "notifications" {
+		if failNotification && tx.Statement.Schema != nil && tx.Statement.Schema.Table == "notifications" {
 			tx.AddError(fmt.Errorf("notification write unavailable"))
 		}
 	}))
@@ -537,13 +548,31 @@ func TestThemePackRoutesNotificationFailureRollsBackSubmission(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, entries)
 
-	require.NoError(t, f.db.Callback().Create().Remove(callback))
+	failNotification = false
 	res = f.submitPack(t, 1, "notify-theme-retry-001", "", f.zipV1)
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 	require.NoError(t, f.db.Model(&models.ThemePack{}).Count(&count).Error)
 	require.EqualValues(t, 1, count)
 	require.NoError(t, f.db.Model(&models.Notification{}).Count(&count).Error)
 	require.EqualValues(t, 2, count)
+
+	var pack models.ThemePack
+	require.NoError(t, f.db.First(&pack).Error)
+	review := func() int {
+		return f.req(http.MethodPost, "/api/admin/themes/"+pack.ID+"/review", 3,
+			strings.NewReader(`{"approve":true}`), map[string]string{"Content-Type": "application/json"}).Code
+	}
+	failNotification = true
+	require.Equal(t, http.StatusInternalServerError, review())
+	require.NoError(t, f.db.First(&pack).Error)
+	require.Equal(t, models.ThemeStatusPending, pack.Status)
+	var author models.User
+	require.NoError(t, f.db.First(&author, 1).Error)
+	require.Zero(t, author.Exp)
+	failNotification = false
+	require.Equal(t, http.StatusOK, review())
+	require.NoError(t, f.db.First(&author, 1).Error)
+	require.Equal(t, 50, author.Exp)
 }
 
 func TestThemeLoopbackHarness(t *testing.T) {

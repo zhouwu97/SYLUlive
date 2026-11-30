@@ -175,16 +175,14 @@ func TestAdminApproveExamPaperRewardsOnceAndCreatesOneMessageAndLog(t *testing.T
 	if refreshedPaper.RewardedAt == nil || refreshedPaper.PublishedAt == nil || refreshedPaper.ReviewerID == nil || *refreshedPaper.ReviewerID != admin.ID {
 		t.Fatalf("approval audit fields missing: %#v", refreshedPaper)
 	}
+	require.Equal(t, 30, refreshedPaper.RewardExp)
 	var refreshedUser models.User
-	env.db.First(&refreshedUser, contributor.ID)
-	if refreshedUser.Exp != 50 {
-		t.Fatalf("approval reward must be exactly 10 exp: %d", refreshedUser.Exp)
-	}
-	var messageCount int64
-	env.db.Model(&models.Message{}).Count(&messageCount)
-	if messageCount != 1 {
-		t.Fatalf("approval must create exactly one system message: %d", messageCount)
-	}
+	require.NoError(t, env.db.First(&refreshedUser, contributor.ID).Error)
+	require.Equal(t, contributor.Exp+30, refreshedUser.Exp)
+	var messages []models.Message
+	require.NoError(t, env.db.Find(&messages).Error)
+	require.Len(t, messages, 1)
+	require.Contains(t, messages[0].Content, "本次投稿已奖励 30 经验。")
 	var logCount int64
 	env.db.Model(&models.AdminLog{}).Where("action = ?", "\u5ba1\u6838\u901a\u8fc7\u8bd5\u5377").Count(&logCount)
 	if logCount != 1 {
@@ -406,9 +404,7 @@ func TestAdminUnpublishExamPaperRevokesRewardOnce(t *testing.T) {
 	admin := createExamPaperTestUser(t, env.db, "unpublish-reward-admin", models.RoleAdmin, false, 0)
 	paper := createStoredExamPaper(t, env, contributor, models.ExamPaperStatusPublished)
 	rewardedAt := time.Now().Add(-time.Hour)
-	if err := env.db.Model(&paper).Update("rewarded_at", rewardedAt).Error; err != nil {
-		t.Fatalf("设置试卷奖励时间失败: %v", err)
-	}
+	require.NoError(t, env.db.Model(&paper).Updates(map[string]any{"rewarded_at": rewardedAt, "reward_exp": 50}).Error)
 	params := gin.Params{{Key: "id", Value: fmt.Sprint(paper.ID)}}
 	payload := map[string]any{"reason": "内容需要重新核验"}
 
@@ -428,14 +424,14 @@ func TestAdminUnpublishExamPaperRevokesRewardOnce(t *testing.T) {
 	if err := env.db.First(&refreshedUser, contributor.ID).Error; err != nil {
 		t.Fatalf("读取投稿人失败: %v", err)
 	}
-	if refreshedUser.Exp != 70 {
-		t.Fatalf("首次下架必须扣回 10 经验: %d", refreshedUser.Exp)
+	if refreshedUser.Exp != 30 {
+		t.Fatalf("首次下架必须扣回 50 经验: %d", refreshedUser.Exp)
 	}
 	var message models.Message
 	if err := env.db.Order("id DESC").First(&message).Error; err != nil {
 		t.Fatalf("读取下架系统消息失败: %v", err)
 	}
-	if !strings.Contains(message.Content, "该投稿获得的 10 经验已扣回") {
+	if !strings.Contains(message.Content, "该投稿获得的 50 经验已扣回") {
 		t.Fatalf("下架系统消息必须说明扣回经验: %q", message.Content)
 	}
 	var log models.AdminLog
@@ -453,7 +449,7 @@ func TestAdminUnpublishExamPaperRevokesRewardOnce(t *testing.T) {
 	if err := env.db.First(&refreshedUser, contributor.ID).Error; err != nil {
 		t.Fatalf("重复下架后读取投稿人失败: %v", err)
 	}
-	if refreshedUser.Exp != 70 {
+	if refreshedUser.Exp != 30 {
 		t.Fatalf("重复下架不得再次扣经验: %d", refreshedUser.Exp)
 	}
 }
@@ -473,17 +469,15 @@ func TestRevokeExamPaperRewardUsesPersistedRevocationState(t *testing.T) {
 	// 模拟并发请求在奖励撤销前读取到的旧快照。
 	paper.RewardedAt = &rewardedAt
 	paper.RewardRevokedAt = nil
-	var revoked bool
+	var revokedExp int
 	if err := env.db.Transaction(func(tx *gorm.DB) error {
 		var err error
-		revoked, err = revokeExamPaperReward(tx, &paper, time.Now())
+		revokedExp, err = revokeExamPaperReward(tx, &paper, time.Now())
 		return err
 	}); err != nil {
 		t.Fatalf("重复撤销奖励事务失败: %v", err)
 	}
-	if revoked {
-		t.Fatal("数据库已记录撤销时必须返回 false")
-	}
+	require.Zero(t, revokedExp)
 	var refreshedUser models.User
 	if err := env.db.First(&refreshedUser, contributor.ID).Error; err != nil {
 		t.Fatalf("读取投稿人失败: %v", err)
@@ -495,31 +489,27 @@ func TestRevokeExamPaperRewardUsesPersistedRevocationState(t *testing.T) {
 
 func TestRevokeExamPaperRewardFloorsExperienceAtZero(t *testing.T) {
 	env := newExamPaperTestEnv(t)
-	contributor := createExamPaperTestUser(t, env.db, "low-exp-revoke-contributor", models.RoleUser, true, 5)
+	contributor := createExamPaperTestUser(t, env.db, "low-exp-revoke-contributor", models.RoleUser, true, 20)
 	paper := createStoredExamPaper(t, env, contributor, models.ExamPaperStatusPublished)
 	rewardedAt := time.Now().Add(-time.Hour)
-	if err := env.db.Model(&paper).Update("rewarded_at", rewardedAt).Error; err != nil {
-		t.Fatalf("设置试卷奖励时间失败: %v", err)
-	}
-	paper.RewardedAt = &rewardedAt
+	require.NoError(t, env.db.Model(&paper).Updates(map[string]any{"rewarded_at": rewardedAt, "reward_exp": 50}).Error)
+	require.NoError(t, env.db.First(&paper, paper.ID).Error)
 
-	var revoked bool
+	var revokedExp int
 	if err := env.db.Transaction(func(tx *gorm.DB) error {
 		var err error
-		revoked, err = revokeExamPaperReward(tx, &paper, time.Now())
+		revokedExp, err = revokeExamPaperReward(tx, &paper, time.Now())
 		return err
 	}); err != nil {
 		t.Fatalf("撤销低经验用户奖励失败: %v", err)
 	}
-	if !revoked {
-		t.Fatal("未撤销的奖励必须返回 true")
-	}
+	require.Equal(t, 50, revokedExp)
 	var refreshedUser models.User
 	if err := env.db.First(&refreshedUser, contributor.ID).Error; err != nil {
 		t.Fatalf("读取投稿人失败: %v", err)
 	}
 	if refreshedUser.Exp != 0 {
-		t.Fatalf("经验不足 10 时必须归零: %d", refreshedUser.Exp)
+		t.Fatalf("经验不足 50 时必须归零: %d", refreshedUser.Exp)
 	}
 }
 
@@ -701,7 +691,7 @@ func TestAdminApproveExamPaperConcurrentRequestsRemainIdempotent(t *testing.T) {
 	}
 	var refreshed models.User
 	db.First(&refreshed, contributor.ID)
-	if refreshed.Exp != 10 {
+	if refreshed.Exp != 30 {
 		t.Fatalf("concurrent approval duplicated reward: %d", refreshed.Exp)
 	}
 	var messageCount, logCount int64

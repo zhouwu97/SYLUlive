@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/url"
@@ -61,7 +62,11 @@ type Config struct {
 	SuperAdminID            string // 超级管理员账号
 	SuperAdminPass          string // 超级管理员密码
 
-	AIEnabled                              bool     // AI 总开关
+	AIEnabled                              bool // AI 总开关
+	AIScheduleImportEnabled                bool // 课表导入独立开关
+	AIScheduleImportBaseURL                string
+	AIScheduleImportAPIKey                 string
+	AIScheduleImportModel                  string
 	AIProvider                             string   // AI Provider 名称
 	AIAPIKey                               string   // 仅从服务端环境变量读取的模型网关密钥
 	AIBaseURL                              string   // OpenAI 兼容模型网关地址
@@ -686,6 +691,10 @@ func Load() *Config {
 		SuperAdminPass:                   superAdminPass,
 
 		AIEnabled:                              aiEnabled,
+		AIScheduleImportEnabled:                envBool("AI_SCHEDULE_IMPORT_ENABLED", false),
+		AIScheduleImportBaseURL:                cmp.Or(firstNonEmptyEnv("AI_SCHEDULE_IMPORT_BASE_URL"), "https://shenlijixie.online/v1"),
+		AIScheduleImportAPIKey:                 strings.TrimSpace(os.Getenv("AI_SCHEDULE_IMPORT_API_KEY")),
+		AIScheduleImportModel:                  cmp.Or(firstNonEmptyEnv("AI_SCHEDULE_IMPORT_MODEL"), "gpt-6.2-sol"),
 		AIProvider:                             aiProvider,
 		AIAPIKey:                               aiAPIKey,
 		AIBaseURL:                              aiBaseURL,

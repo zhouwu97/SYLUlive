@@ -45,6 +45,10 @@ go run ./cmd
 
 以 .env.example、配置加载代码和部署文档为准，不要把开发默认值直接带入生产。
 
+### 课表 AI 导入
+
+在 Go 服务环境中设置 `AI_SCHEDULE_IMPORT_ENABLED=true` 和 `AI_SCHEDULE_IMPORT_API_KEY`。默认网关与模型分别为 `https://shenlijixie.online/v1` 和 `gpt-6.2-sol`，由 `AI_SCHEDULE_IMPORT_BASE_URL` 和 `AI_SCHEDULE_IMPORT_MODEL` 配置。仅将密钥注入网关允许的服务器。将独立开关设回 `false` 并重启 Go 可关闭识别，用户已添加的本机课程可继续使用。请求契约见 [API](API.md#课表-ai-导入)。
+
 ### 社区 Agent 只读增量
 
 `AI_COMMUNITY_READ_ENABLED=false` 默认不注册新增社区工具。隔离开发环境显式启用后，已有 Go Runtime 可用 `community.list_feed`、`community.search_posts`、`community.get_post`、`community.list_replies`、`community.get_reply_context`、`community.list_stickers`。同时需要已有 AI 配置和支持工具调用的模型；若使用 Agent 能力白名单，也需放行相应工具。关闭开关并重启后，新请求无法使用这些工具。

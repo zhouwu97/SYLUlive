@@ -1150,6 +1150,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                   imageUrl: user.avatar.isNotEmpty
                       ? ApiConstants.fullUrl(user.avatar)
                       : null,
+                  animationUrl: user.avatarAnimationUrl,
                   radius: 38,
                   fallbackText: user.nickname,
                 ),

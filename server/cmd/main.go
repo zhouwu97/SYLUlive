@@ -27,6 +27,7 @@ import (
 	"shenliyuan/internal/academiccalendar"
 	"shenliyuan/internal/ai"
 	"shenliyuan/internal/ai/mcpclient"
+	"shenliyuan/internal/campuscats"
 	"shenliyuan/internal/clients"
 
 	"shenliyuan/internal/config"
@@ -761,6 +762,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/themes/submissions", Limit: services.ThemePackMaxRequestBodyBytes},
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
+		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: campuscats.BodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
 	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
@@ -2094,6 +2096,23 @@ func main() {
 	// 公告路由：/api/announcements 与 /api/notices 为同一资源别名，
 	// 注册逻辑见 announcement_routes.go。
 	registerAnnouncementRoutes(r, announcementHandler, db, cfg)
+	if cfg.CampusCatsEnabled {
+		if err := campuscats.Migrate(db); err != nil {
+			log.Fatalf("校园猫 PostgreSQL 迁移失败: %v", err)
+		}
+		var vision *ai.OpenAICompatibleProvider
+		if cfg.AIEnabled && cfg.AIProvider == "openai-compatible" && cfg.AIVisionModel != "" {
+			var err error
+			vision, err = ai.NewOpenAICompatibleProvider(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIVisionModel, "", &http.Client{
+				Timeout:       time.Duration(cfg.AIRequestTimeoutSeconds) * time.Second,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			})
+			if err != nil {
+				log.Println("校园猫视觉模型配置无效")
+			}
+		}
+		campuscats.Register(appCtx, r, db, cfg.JWTSecret, vision)
+	}
 
 	// 举报路由
 

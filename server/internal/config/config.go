@@ -61,6 +61,8 @@ type Config struct {
 	SuperAdminID            string // 超级管理员账号
 	SuperAdminPass          string // 超级管理员密码
 
+	CampusCatsEnabled                      bool     // 校园猫 API 独立开关
+	AIVisionModel                          string   // 统一 AI 网关上的视觉模型
 	AIEnabled                              bool     // AI 总开关
 	AIProvider                             string   // AI Provider 名称
 	AIAPIKey                               string   // 仅从服务端环境变量读取的模型网关密钥
@@ -685,6 +687,8 @@ func Load() *Config {
 		SuperAdminID:                     superAdminID,
 		SuperAdminPass:                   superAdminPass,
 
+		CampusCatsEnabled:                      envBool("CAMPUS_CATS_ENABLED", false),
+		AIVisionModel:                          strings.TrimSpace(os.Getenv("AI_VISION_MODEL")),
 		AIEnabled:                              aiEnabled,
 		AIProvider:                             aiProvider,
 		AIAPIKey:                               aiAPIKey,

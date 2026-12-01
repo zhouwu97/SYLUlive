@@ -205,6 +205,20 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 			}
 			payload["theme_submissions"] = themes
 		}
+		if h.db.Migrator().HasTable(&models.CampusCatSighting{}) {
+			sightings := []models.CampusCatSighting{}
+			if err := h.db.Omit("crop", "thumb", "review_data").Where("owner_id = ?", userID).Order("created_at DESC").Find(&sightings).Error; err != nil {
+				return nil, err
+			}
+			payload["campus_cat_sightings"] = sightings
+		}
+		if h.db.Migrator().HasTable(&models.CampusCatProfileSuggestion{}) {
+			suggestions := []models.CampusCatProfileSuggestion{}
+			if err := h.db.Where("owner_id = ?", userID).Order("created_at DESC").Find(&suggestions).Error; err != nil {
+				return nil, err
+			}
+			payload["campus_cat_suggestions"] = suggestions
+		}
 		requests := make([]models.PersonalDataRequest, 0)
 		if err := h.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&requests).Error; err != nil {
 			return nil, err
@@ -637,6 +651,9 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 		return err
 	}
 	if err := services.WithdrawThemePacksForUser(tx, userID); err != nil {
+		return err
+	}
+	if err := models.DeleteCampusCatData(tx, userID); err != nil {
 		return err
 	}
 	if err := revokeRefreshTokensForUser(tx, userID); err != nil {

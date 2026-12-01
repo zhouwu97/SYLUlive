@@ -226,6 +226,39 @@
 .social-shell .admin-report-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .social-shell .admin-report-meta { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .social-shell .admin-report-actions, .social-shell .admin-confirm-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.admin-cat-preview { display: grid; place-items: center; min-height: 120px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.admin-cat-preview img { display: block; max-width: 100%; max-height: min(420px, 62vh); object-fit: contain; }
+.admin-cat-rejection, .admin-cat-rejection label { display: grid; gap: 8px; }
+.admin-cat-rejection textarea { width: 100%; resize: vertical; }
+.admin-cat-pages { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.admin-cat-ai { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.admin-cat-ai-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.admin-cat-candidates { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-cat-cand { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.admin-cat-cand.is-selected { border-color: var(--brand-strong); background: var(--brand-soft); }
+.admin-cat-cand img { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; flex: 0 0 38px; }
+.admin-cat-cand span { display: grid; gap: 2px; font-size: 12.5px; }
+.admin-cat-cand small { color: var(--text-3); font-size: 11.5px; }
+.admin-cat-override { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.admin-cat-override label { display: grid; gap: 4px; font-size: 12.5px; color: var(--text-2); }
+.admin-cat-search { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-cat-search input { flex: 1 1 240px; min-width: 0; }
+.admin-cat-diff-row { display: flex; align-items: flex-start; gap: 12px; }
+.admin-cat-thumb { width: 64px; height: 64px; border-radius: var(--radius-sm); object-fit: cover; flex: 0 0 64px; background: var(--surface-2); }
+.admin-cat-meta { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
+.admin-cat-diffs { flex: 1 1 auto; min-width: 0; margin: 0; display: grid; gap: 6px; font-size: 13px; }
+.admin-cat-diffs > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-cat-diffs dt { color: var(--text-3); min-width: 72px; }
+.admin-cat-diffs dd { margin: 0; color: var(--text); }
+.admin-cat-old { color: var(--text-3); text-decoration: line-through; }
+.admin-cat-form { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.admin-cat-form label { display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.admin-cat-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.admin-cat-sightings { display: grid; gap: 8px; }
+.admin-cat-sighting-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.admin-cat-sighting-row img { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; display: block; }
+.admin-cat-sighting-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
+.admin-cat-sighting-info small { color: var(--text-3); font-size: 12px; }
 .social-shell .admin-decide { display: grid; gap: 12px; padding: 14px; border-radius: var(--radius-control); border: 1px solid color-mix(in oklab, var(--danger) 30%, var(--line)); background: color-mix(in oklab, var(--danger) 5%, var(--surface)); }
 .social-shell .admin-decide .field { margin: 0; }
 .social-shell .admin-decide textarea { min-height: 72px; }

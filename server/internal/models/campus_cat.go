@@ -7,8 +7,35 @@ import (
 )
 
 type CampusCat struct {
-	ID   uint   `gorm:"primaryKey"`
-	Name string `gorm:"not null"`
+	ID        uint   `gorm:"primaryKey"`
+	Name      string `gorm:"not null;size:60"`
+	Aliases   string `gorm:"size:120;default:''"`
+	Coat      string `gorm:"size:40;default:''"`
+	Area      string `gorm:"size:80;default:''"`
+	Neutered  string `gorm:"size:16;default:'unknown'"`
+	Summary   string `gorm:"size:300;default:''"`
+	UpdatedAt time.Time
+}
+
+// CampusCatProfileSuggestion 记录普通用户提交的猫咪命名与特征补充建议，经管理员审核后合并进档案。
+type CampusCatProfileSuggestion struct {
+	ID               uint      `gorm:"primaryKey"`
+	CatID            uint      `gorm:"not null;index"`
+	Cat              CampusCat `gorm:"foreignKey:CatID;constraint:OnDelete:CASCADE"`
+	OwnerID          uint      `gorm:"not null;index"`
+	Owner            User      `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
+	ProposedName     string    `gorm:"size:40;default:''"`
+	ProposedAliases  string    `gorm:"size:120;default:''"`
+	ProposedCoat     string    `gorm:"size:40;default:''"`
+	ProposedArea     string    `gorm:"size:80;default:''"`
+	ProposedNeutered string    `gorm:"size:16;default:''"`
+	ProposedSummary  string    `gorm:"size:300;default:''"`
+	Note             string    `gorm:"size:200;default:''"`
+	Status           string    `gorm:"not null;size:12;index"`
+	ReviewReason     string    `gorm:"size:300;default:''"`
+	ReviewedBy       *uint
+	ReviewedAt       *time.Time
+	CreatedAt        time.Time
 }
 
 // CampusCatSighting 按识别区域去重，同一张照片只允许一个区域归到同一档案。
@@ -48,8 +75,13 @@ type CampusCatVote struct {
 	Option     CampusCatOption   `gorm:"foreignKey:OptionID;constraint:OnDelete:CASCADE"`
 }
 
-// DeleteCampusCatData 随账号注销移除本人投票及投稿，外键同时清理相关投票选项。
+// DeleteCampusCatData 随账号注销移除本人投票、投稿及资料建议，外键同时清理相关投票选项。
 func DeleteCampusCatData(tx *gorm.DB, userID uint) error {
+	if tx.Migrator().HasTable(&CampusCatProfileSuggestion{}) {
+		if err := tx.Where("owner_id = ?", userID).Delete(&CampusCatProfileSuggestion{}).Error; err != nil {
+			return err
+		}
+	}
 	if !tx.Migrator().HasTable(&CampusCatSighting{}) {
 		return nil
 	}

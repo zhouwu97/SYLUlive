@@ -3,6 +3,7 @@ package campuscats
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -19,6 +20,7 @@ type ballotCard struct {
 	ExpiresAt time.Time      `json:"expires_at"`
 	Observed  time.Time      `json:"observed_at"`
 	MyVote    *uint          `json:"my_vote"`
+	IsOwn     bool           `json:"is_own,omitempty"`
 	Options   []ballotOption `json:"options" gorm:"-"`
 }
 
@@ -30,6 +32,7 @@ type ballotOption struct {
 	Score        float64 `json:"score"`
 	Votes        int     `json:"votes"`
 	ThumbnailURL string  `json:"thumbnail_url,omitempty" gorm:"-"`
+	PhotoURL     string  `json:"photo_url,omitempty" gorm:"-"`
 }
 
 func ballotOptions(db *gorm.DB) *gorm.DB {
@@ -45,11 +48,12 @@ func (s *Service) ballots(c *gin.Context) {
 	if !ok {
 		return
 	}
+	userID := c.GetUint("user_id")
 	db := s.db.WithContext(c.Request.Context())
 	cards := make([]ballotCard, 0)
 	query := db.Table("campus_cat_sightings AS item").
-		Select("item.id, item.expires_at, COALESCE(item.observed_at, item.created_at) AS observed, vote.option_id AS my_vote").
-		Joins("LEFT JOIN campus_cat_votes AS vote ON vote.sighting_id = item.id AND vote.user_id = ?", c.GetUint("user_id")).
+		Select("item.id, item.expires_at, COALESCE(item.observed_at, item.created_at) AS observed, vote.option_id AS my_vote, (item.owner_id = ?) AS is_own", userID).
+		Joins("LEFT JOIN campus_cat_votes AS vote ON vote.sighting_id = item.id AND vote.user_id = ?", userID).
 		Where("item.status = ? AND item.expires_at > ? AND item.id > ?", pending, time.Now(), after)
 	if raw := c.Query("id"); raw != "" {
 		id, ok := pathID(c, raw)
@@ -57,6 +61,12 @@ func (s *Service) ballots(c *gin.Context) {
 			return
 		}
 		query = query.Where("item.id = ?", id)
+	} else {
+		// 公共待辨认队列过滤掉本人投稿，避免排队时遇到不可自投的卡片；从“我的投稿”按 id 进入仍可查看进度。
+		query = query.Where("item.owner_id <> ?", userID)
+		if c.Query("filter") == "unvoted" {
+			query = query.Where("vote.option_id IS NULL")
+		}
 	}
 	if err := query.Order("item.id").Limit(pageSize + 1).Scan(&cards).Error; err != nil {
 		writeDBError(c, err)
@@ -90,14 +100,17 @@ func (s *Service) ballots(c *gin.Context) {
 				return
 			}
 		}
-		catPhotos := make(map[uint]string, len(covers))
+		catMedia := make(map[uint]uint, len(covers))
 		for _, cover := range covers {
-			catPhotos[cover.ID] = mediaURL("thumb", cover.SightingID)
+			catMedia[cover.ID] = cover.SightingID
 		}
 		byID := make(map[uint][]ballotOption, len(cards))
 		for _, option := range options {
 			if option.CatID != nil {
-				option.ThumbnailURL = catPhotos[*option.CatID]
+				if sightingID := catMedia[*option.CatID]; sightingID != 0 {
+					option.ThumbnailURL = mediaURL("thumb", sightingID)
+					option.PhotoURL = mediaURL("crop", sightingID)
+				}
 			}
 			byID[option.SightingID] = append(byID[option.SightingID], option)
 		}
@@ -109,6 +122,21 @@ func (s *Service) ballots(c *gin.Context) {
 			}
 		}
 		cards = visible
+		// 单页内把尚未投票的卡片排在前面，同时不影响跨页的 id 游标单调性。
+		if next == 0 && after == 0 && c.Query("id") == "" {
+			reordered := make([]ballotCard, 0, len(cards))
+			for _, item := range cards {
+				if item.MyVote == nil {
+					reordered = append(reordered, item)
+				}
+			}
+			for _, item := range cards {
+				if item.MyVote != nil {
+					reordered = append(reordered, item)
+				}
+			}
+			cards = reordered
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"ballots": cards, "next_after_id": next})
 }
@@ -133,13 +161,16 @@ func (s *Service) vote(c *gin.Context) {
 		return
 	}
 	var input struct {
-		OptionID uint `json:"option_id"`
+		OptionID uint  `json:"option_id"`
+		CatID    *uint `json:"cat_id"`
 	}
-	if err := c.ShouldBindJSON(&input); err != nil || input.OptionID == 0 {
+	if err := c.ShouldBindJSON(&input); err != nil || (input.OptionID == 0 && (input.CatID == nil || *input.CatID == 0)) ||
+		(input.OptionID != 0 && input.CatID != nil && *input.CatID != 0) {
 		writeDBError(c, errInvalidOption)
 		return
 	}
 	userID := c.GetUint("user_id")
+	var chosenOptionID uint
 	err := s.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
 		if err := checkAccount(tx, userID, true); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -148,30 +179,68 @@ func (s *Service) vote(c *gin.Context) {
 			return err
 		}
 		var ballot models.CampusCatSighting
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("status", "expires_at").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("owner_id", "recognition", "status", "expires_at").
 			Take(&ballot, id).Error; err != nil {
 			return err
 		}
-		if ballot.Status != pending || !time.Now().Before(*ballot.ExpiresAt) {
+		if ballot.OwnerID == userID {
+			return errSelfVoteForbidden
+		}
+		if ballot.Status != pending || ballot.ExpiresAt == nil || !time.Now().Before(*ballot.ExpiresAt) {
 			return errBallotClosed
 		}
-		var option models.CampusCatOption
-		if err := tx.Select("id").Where("id = ? AND sighting_id = ?", input.OptionID, id).Take(&option).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+		if input.OptionID != 0 {
+			var option models.CampusCatOption
+			if err := tx.Select("id").Where("id = ? AND sighting_id = ?", input.OptionID, id).Take(&option).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return errInvalidOption
+				}
+				return err
+			}
+			chosenOptionID = option.ID
+		} else {
+			catID := *input.CatID
+			// 仅允许补充当前仍在公开图鉴中的档案，且不能与同照片其他已定案区域重复。
+			var exists int64
+			if err := tx.Model(&models.CampusCatSighting{}).
+				Where("cat_id = ? AND status = ?", catID, confirmed).Count(&exists).Error; err != nil {
+				return err
+			}
+			if exists == 0 {
 				return errInvalidOption
 			}
-			return err
+			var conflict int64
+			if err := tx.Model(&models.CampusCatSighting{}).
+				Where("owner_id = ? AND recognition = ? AND cat_id = ?", ballot.OwnerID, ballot.Recognition, catID).
+				Count(&conflict).Error; err != nil {
+				return err
+			}
+			if conflict > 0 {
+				return errInvalidOption
+			}
+			var option models.CampusCatOption
+			err := tx.Where("sighting_id = ? AND cat_id = ?", id, catID).Take(&option).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				option = models.CampusCatOption{SightingID: id, CatID: &catID, Score: 0}
+				if err := tx.Create(&option).Error; err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			}
+			chosenOptionID = option.ID
 		}
 		return tx.Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "sighting_id"}, {Name: "user_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"option_id"}),
-		}).Create(&models.CampusCatVote{SightingID: id, UserID: userID, OptionID: option.ID}).Error
+		}).Create(&models.CampusCatVote{SightingID: id, UserID: userID, OptionID: chosenOptionID}).Error
 	})
 	if err != nil {
 		writeDBError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"my_vote": input.OptionID})
+	c.JSON(http.StatusOK, gin.H{"my_vote": chosenOptionID})
 }
 
 func (s *Service) maintain(ctx context.Context) {
@@ -225,29 +294,47 @@ func (s *Service) settle(ctx context.Context, id, owner uint, now time.Time) err
 		}
 		used := tx.Model(&models.CampusCatSighting{}).Select("cat_id").Where(
 			"owner_id = ? AND recognition = ? AND cat_id IS NOT NULL", owner, sighting.Recognition)
-		var winner ballotOption
-		// 同照片中已分配的档案不再参与。零票或只给不可用档案的票不能发布。
-		err := ballotOptions(tx).Where("opt.sighting_id = ? AND (opt.cat_id IS NULL OR opt.cat_id NOT IN (?))", id, used).
+		var top []ballotOption
+		// 同照片中已分配的档案不再参与；生效需达到最低有效票数且最高票唯一（无平票）。
+		if err := ballotOptions(tx).Where("opt.sighting_id = ? AND (opt.cat_id IS NULL OR opt.cat_id NOT IN (?))", id, used).
 			Having("COUNT(vote.user_id) > 0").Order("votes DESC, opt.score DESC, opt.id").
-			Take(&winner).Error
+			Limit(2).Scan(&top).Error; err != nil {
+			return err
+		}
+		var unresolvedReason string
 		switch {
-		case errors.Is(err, gorm.ErrRecordNotFound):
+		case len(top) == 0:
+			unresolvedReason = "投票截止，暂无有效票数"
+		case top[0].Votes < minBallotVotes:
+			unresolvedReason = fmt.Sprintf("投票截止，最高票不足 %d 票，未自动归档", minBallotVotes)
+		case len(top) >= 2 && top[0].Votes == top[1].Votes:
+			unresolvedReason = "投票截止，最高票出现平票，未自动归档"
+		}
+		if unresolvedReason != "" {
 			if err := tx.Model(&sighting).Updates(map[string]any{
-				"status": unresolved, "crop": nil, "thumb": nil,
+				"status": unresolved, "review_reason": unresolvedReason, "crop": nil, "thumb": nil,
 			}).Error; err != nil {
 				return err
 			}
-		case err != nil:
-			return err
-		default:
+			if err := notifyCatOwner(tx, owner, sighting.ID, fmt.Sprintf("cat:ballot:%d:unresolved", sighting.ID),
+				"校园猫投票已结束："+unresolvedReason); err != nil {
+				return err
+			}
+		} else {
+			winner := top[0]
 			if winner.CatID == nil {
 				catID, err := createCat(tx)
 				if err != nil {
 					return err
 				}
 				winner.CatID = &catID
+				winner.Name = fmt.Sprintf("校园猫 #%d", catID)
 			}
 			if err := tx.Model(&sighting).Updates(map[string]any{"status": confirmed, "cat_id": *winner.CatID}).Error; err != nil {
+				return err
+			}
+			if err := notifyCatOwner(tx, owner, sighting.ID, fmt.Sprintf("cat:ballot:%d:confirmed", sighting.ID),
+				fmt.Sprintf("你的校园猫投稿已完成投票辨认，归入档案「%s」", winner.Name)); err != nil {
 				return err
 			}
 		}

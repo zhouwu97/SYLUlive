@@ -11,6 +11,8 @@ export const adminSources = {
   pendingReports: "/api/reports?status=pending",
   papers: "/api/admin/exam-papers?status=pending",
   canteens: "/api/canteens/pending",
+  campusCatReviews: "/api/admin/campus-cats/reviews",
+  campusCatSuggestions: "/api/admin/campus-cats/suggestions",
   teachers: "/api/teachers/pending",
   featured: "/api/admin/featured-applications?status=pending&page=1&limit=20",
   appeals: "/api/admin/appeals/review",
@@ -29,6 +31,8 @@ export function useAdminCounts() {
   const reports = useApi(adminSources.pendingReports);
   const papers = useApi(adminSources.papers);
   const canteens = useApi(adminSources.canteens);
+  const campusCatReviews = useApi(adminSources.campusCatReviews);
+  const campusCatSuggestions = useApi(adminSources.campusCatSuggestions);
   const teachers = useApi(adminSources.teachers);
   const featured = useApi(adminSources.featured);
   const appeals = useApi(adminSources.appeals);
@@ -38,6 +42,12 @@ export function useAdminCounts() {
   const integrations = useApi(adminSources.integrations);
   const len = (q: { data?: unknown; error: Error | null }, ...keys: string[]) => (q.data !== undefined && !q.error ? rows(q.data, ...keys).length : undefined);
   const pendingTickets = !stats.error && stats.data ? Number(stats.data.pending_count) || 0 : undefined;
+  const catReviewCount = len(campusCatReviews, "items");
+  const catSuggestionCount = len(campusCatSuggestions, "items");
+  const campusCatsCount =
+    catReviewCount !== undefined || catSuggestionCount !== undefined
+      ? (catReviewCount || 0) + (catSuggestionCount || 0)
+      : undefined;
   const secHigh = !security.error && security.data && typeof security.data.actionable_high_count === "number" ? Number(security.data.actionable_high_count) : undefined;
   return {
     feedback: pendingTickets,
@@ -45,6 +55,7 @@ export function useAdminCounts() {
     reports: len(reports, "reports"),
     papers: len(papers, "papers", "items"),
     canteens: len(canteens, "canteens", "items"),
+    "campus-cats": campusCatsCount,
     teachers: len(teachers, "teachers", "items"),
     featured: len(featured, "items", "applications"),
     appeals: len(appeals, "appeals", "items"),
@@ -67,18 +78,22 @@ export function AdminOverview({ open }: { open: (tab: string, extra?: Record<str
   const reports = useApi(adminSources.pendingReports);
   const papers = useApi(adminSources.papers);
   const canteens = useApi(adminSources.canteens);
+  const campusCatReviews = useApi(adminSources.campusCatReviews);
+  const campusCatSuggestions = useApi(adminSources.campusCatSuggestions);
   const teachers = useApi(adminSources.teachers);
   const security = useApi(adminSources.security);
   const metrics = useApi(adminSources.metrics);
   const integrations = useApi(adminSources.integrations);
   const logs = useApi(superAdmin ? adminSources.logs : null);
-  const sources = [stats, tickets, reports, papers, canteens, teachers, security, metrics, integrations, ...(superAdmin ? [logs] : [])];
+  const sources = [stats, tickets, reports, papers, canteens, campusCatReviews, campusCatSuggestions, teachers, security, metrics, integrations, ...(superAdmin ? [logs] : [])];
 
   const todo: Todo[] = [
     ...rows(tickets.data, "tickets").map(t => ({ kind: "工单", tone: "danger", title: t.title, sub: `${t.ticket_no || ""}${t.user?.nickname ? ` · ${t.user.nickname}` : ""}`, since: t.created_at, tab: "feedback", extra: { ticket: String(t.id) } })),
     ...rows(reports.data, "reports").map(r => ({ kind: "举报", tone: "warn", title: `${reportReasonLabel(r.reason_code, r.reason)} · ${reportTargetLabel(r.target_type)} #${r.target_id}`, sub: r.reporter?.nickname ? `${r.reporter.nickname} 举报` : "", since: r.created_at, tab: "reports" })),
     ...rows(papers.data, "papers").map(x => reviewTodo("试卷审核", "papers", x)),
     ...rows(canteens.data, "canteens").map(x => reviewTodo("食堂审核", "canteens", x)),
+    ...rows(campusCatReviews.data, "items").map(x => ({ kind: "校园猫投稿", tone: "warn", title: `校园猫投稿 #${x.id}`, sub: x.suggested_cat_name ? `AI 建议：${x.suggested_cat_name}` : "等待审核裁剪图", since: x.created_at, tab: "campus-cats" })),
+    ...rows(campusCatSuggestions.data, "items").map(x => ({ kind: "校园猫资料", tone: "warn", title: `${x.current_name || `校园猫 #${x.cat_id}`} 资料建议`, sub: x.proposed_name ? `建议改名：${x.proposed_name}` : "特征资料补充", since: x.created_at, tab: "campus-cats" })),
     ...rows(teachers.data, "teachers").map(x => reviewTodo("教师审核", "teachers", x)),
   ].sort((a, b) => (Date.parse(a.since) || 0) - (Date.parse(b.since) || 0));
   const loadingQueue = [tickets, reports, papers, canteens, teachers].some(q => q.isPending);
@@ -104,6 +119,7 @@ export function AdminOverview({ open }: { open: (tab: string, extra?: Record<str
       <section className="admin-feature-matrix" aria-label="快捷治理入口">
         {([
           ["canteens", "食堂管理", "档口审核、标签、菜品与实拍", "canteen"],
+          ["campus-cats", "校园猫审核", "投稿审核、命名建议与档案管理", "image"],
           ["appeals", "法庭与复审", "申诉终审裁决与隐藏帖整改", "flag"],
           ["featured", "精华与置顶", "加精审核、全站置顶与版块图标", "bookmark"],
           ["teachers", "教评与资料", "教师、专业、课评与重名归并", "profile"],

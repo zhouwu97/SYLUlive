@@ -147,6 +147,7 @@ void main() {
     var submitted = false;
     var recognitions = 0;
     final publications = <Map<String, dynamic>>[];
+    final suggestions = <Map<String, dynamic>>[];
     dio.interceptors.insert(0,
         InterceptorsWrapper(onRequest: (options, handler) {
       final path = options.uri.path;
@@ -235,6 +236,10 @@ void main() {
           return reply({...job, 'published': true});
         }
       }
+      if (path == '/api/campus-cats/cats/2/suggestions') {
+        suggestions.add(Map<String, dynamic>.from(options.data as Map));
+        return reply({'id': 7, 'status': 'pending'});
+      }
       if (path.endsWith('/sightings')) {
         return reply({
           'sightings': submitted
@@ -280,10 +285,18 @@ void main() {
     await _awaitWidget(tester, find.byTooltip('取消收藏 校园猫 #2'));
     expect(
         (await AppPreferencesStore.getInstance())
-            .getStringList('campus_cats_bookmarks'),
+            .getStringList('campus_cats_bookmarks_u_20'),
         ['2']);
     await tester.tap(find.text('校园猫 #2'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('提供名字 / 补充资料'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, '猫咪名称'), '图书馆大橘');
+    await tester.tap(find.text('提交审核'));
+    await tester.pumpAndSettle();
+    expect(suggestions.length, 1);
+    expect(suggestions.first['name'], '图书馆大橘');
     await tester.tap(find.text('补一条目击'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('拍照'));

@@ -16,8 +16,35 @@ import 'cat_api.dart';
 import 'cat_layout.dart';
 
 const _maximumPhotoBytes = 6 << 20;
+const _maxPollAttempts = 60;
 
-Uint8List _prepareCatPhoto(Uint8List original) {
+DateTime? _parseExifDateTime(image.Image decoded) {
+  final exif = decoded.exif;
+  if (exif.isEmpty) return null;
+  final raw = (exif.exifIfd['DateTimeOriginal'] ??
+          exif.exifIfd['DateTimeDigitized'] ??
+          exif.imageIfd['DateTime'])
+      ?.toString()
+      .trim();
+  if (raw == null || raw.length < 19) return null;
+  final match = RegExp(r'^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})')
+      .firstMatch(raw);
+  if (match == null) return null;
+  final parsed = DateTime(
+    int.parse(match.group(1)!),
+    int.parse(match.group(2)!),
+    int.parse(match.group(3)!),
+    int.parse(match.group(4)!),
+    int.parse(match.group(5)!),
+    int.parse(match.group(6)!),
+  );
+  final now = DateTime.now();
+  if (parsed.isAfter(now) || parsed.year < 2015) return null;
+  return parsed;
+}
+
+({Uint8List bytes, int width, int height, DateTime? takenAt}) _prepareCatPhoto(
+    Uint8List original) {
   final decoder = image.findDecoderForData(original);
   if (decoder is! image.JpegDecoder &&
       decoder is! image.PngDecoder &&
@@ -33,6 +60,7 @@ Uint8List _prepareCatPhoto(Uint8List original) {
   }
   final decoded = decoder.decodeFrame(0);
   if (decoded == null) throw const FormatException('照片无法打开，请换一张');
+  final takenAt = _parseExifDateTime(decoded);
   var normalized = image.bakeOrientation(decoded);
   if (math.max(normalized.width, normalized.height) > 1280) {
     normalized = normalized.width >= normalized.height
@@ -40,7 +68,12 @@ Uint8List _prepareCatPhoto(Uint8List original) {
         : image.copyResize(normalized, height: 1280);
   }
   normalized.exif.clear();
-  return image.encodeJpg(normalized, quality: 86);
+  return (
+    bytes: image.encodeJpg(normalized, quality: 86),
+    width: normalized.width,
+    height: normalized.height,
+    takenAt: takenAt,
+  );
 }
 
 class CatRecognition extends StatefulWidget {
@@ -63,8 +96,11 @@ class _CatRecognitionState extends State<CatRecognition> {
   final _cancel = CancelToken();
   final _picker = ImagePicker();
   Uint8List? _photo;
+  Size? _photoSize;
+  DateTime? _takenAt;
   String? _jobId;
   CatJob? _job;
+  final _resumeCrops = <int, Future<Uint8List>>{};
   String? _error;
   bool _reading = false;
   bool _checkingLast = false;
@@ -72,6 +108,7 @@ class _CatRecognitionState extends State<CatRecognition> {
   bool _cameraDenied = false;
   bool _expired = false;
   int _selected = 0;
+  int _pollAttempts = 0;
   Timer? _poll;
 
   bool get _active => mounted && _account.active;
@@ -136,12 +173,21 @@ class _CatRecognitionState extends State<CatRecognition> {
       if (await file.length() > _maximumPhotoBytes) {
         throw const FormatException('照片超过 6 MiB，请换一张');
       }
-      final bytes = await compute(_prepareCatPhoto, await file.readAsBytes());
+      final prepared =
+          await compute(_prepareCatPhoto, await file.readAsBytes());
       if (!_active) return;
+      _poll?.cancel();
       setState(() {
-        _photo = bytes;
+        _photo = prepared.bytes;
+        _photoSize = Size(
+          prepared.width.toDouble(),
+          prepared.height.toDouble(),
+        );
+        _takenAt = prepared.takenAt;
         _job = null;
         _jobId = null;
+        _resumeCrops.clear();
+        _pollAttempts = 0;
         _selected = 0;
         _cameraDenied = _expired = false;
         _error = null;
@@ -196,6 +242,9 @@ class _CatRecognitionState extends State<CatRecognition> {
         return;
       }
       _jobId = job.id;
+      _resumeCrops.clear();
+      _selected = 0;
+      _pollAttempts = 0;
       _applyJob(job);
     } catch (error) {
       if (mounted && _account.active) catMessage(context, catErrorText(error));
@@ -206,8 +255,10 @@ class _CatRecognitionState extends State<CatRecognition> {
 
   void _applyJob(CatJob job) {
     if (!_active) return;
+    _poll?.cancel();
     setState(() {
       _job = job;
+      if (_selected >= job.regions.length) _selected = 0;
       _error = job.state != 'failed'
           ? null
           : switch (job.code) {
@@ -217,11 +268,18 @@ class _CatRecognitionState extends State<CatRecognition> {
               _ => '识别失败，请重试',
             };
     });
-    if (job.running) _poll = Timer(const Duration(seconds: 2), _checkJob);
+    if (job.running) {
+      if (_pollAttempts >= _maxPollAttempts) {
+        setState(() => _error = '识别耗时较长，请点击重试继续查看结果');
+        return;
+      }
+      _pollAttempts++;
+      _poll = Timer(const Duration(seconds: 2), _checkJob);
+    }
   }
 
   Future<void> _checkJob() async {
-    if (!_active) return;
+    if (!_active || _jobId == null) return;
     try {
       _applyJob(await _account.job(_jobId!, _cancel));
     } catch (error) {
@@ -236,7 +294,11 @@ class _CatRecognitionState extends State<CatRecognition> {
   Future<void> _publish() async {
     final published = await showCatPage<bool>(
       context,
-      _CatPublication(account: _account, job: _job!),
+      _CatPublication(
+        account: _account,
+        job: _job!,
+        initialTime: _takenAt,
+      ),
     );
     if (published == true && mounted && _account.active) {
       Navigator.pop(context, true);
@@ -264,10 +326,22 @@ class _CatRecognitionState extends State<CatRecognition> {
             : CatStateView(
                 title: _error!,
                 icon: Icons.cloud_off_outlined,
-                action: _expired ? '重新选图' : '重试',
-                onAction:
-                    _expired ? () => _pick(ImageSource.gallery) : _checkJob,
+                action: _expired ? '从相册选图' : '重试',
+                onAction: _expired
+                    ? () => _pick(ImageSource.gallery)
+                    : () {
+                        _pollAttempts = 0;
+                        setState(() => _error = null);
+                        _checkJob();
+                      },
               ),
+        footer: _expired && _canTakePhoto
+            ? OutlinedButton.icon(
+                onPressed: _reading ? null : () => _pick(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('重新拍照'),
+              )
+            : null,
       );
     }
     if (_job?.state == 'done') return _result();
@@ -384,11 +458,24 @@ class _CatRecognitionState extends State<CatRecognition> {
           action: '从相册换图',
           onAction: _reading ? null : () => _pick(ImageSource.gallery),
         ),
+        footer: _canTakePhoto
+            ? OutlinedButton.icon(
+                onPressed: _reading ? null : () => _pick(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('重新拍照'),
+              )
+            : null,
       );
     }
     final tokens = AppThemeTokens.of(context);
     final regions = job.regions;
-    final matches = regions[_selected].matches;
+    final currentRegion = regions[_selected];
+    final matches = currentRegion.matches;
+    Future<Uint8List>? resumePreview;
+    if (_photo == null && currentRegion.canPublish) {
+      resumePreview = _resumeCrops[_selected] ??=
+          _account.crop(job.id, _selected, _cancel);
+    }
     return CatScaffold(
       title: '识猫结果',
       body: ListView(
@@ -410,9 +497,47 @@ class _CatRecognitionState extends State<CatRecognition> {
             const SizedBox(height: 12),
             _RegionsPhoto(
               bytes: photo,
+              imageSize: _photoSize,
               regions: regions,
               selected: _selected,
               onSelected: (index) => setState(() => _selected = index),
+            ),
+          ] else if (resumePreview != null) ...[
+            const SizedBox(height: 12),
+            AspectRatio(
+              aspectRatio: 1.35,
+              child: FutureBuilder<Uint8List>(
+                key: ValueKey('${job.id}-$_selected'),
+                future: resumePreview,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return CatCard(
+                      child: Center(
+                        child: TextButton.icon(
+                          onPressed: () => setState(() {
+                            _resumeCrops[_selected] =
+                                _account.crop(job.id, _selected, _cancel);
+                          }),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重试加载裁剪预览'),
+                        ),
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const CatCard(
+                        child: Center(child: CircularProgressIndicator()));
+                  }
+                  final bytes = snapshot.data!;
+                  return CatPhoto(
+                    bytes: bytes,
+                    fit: BoxFit.contain,
+                    label: '猫咪 ${_selected + 1} 裁剪预览',
+                    onTap: () =>
+                        viewCatPhoto(context, bytes: bytes, account: _account),
+                  );
+                },
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -481,13 +606,16 @@ class _CatRecognitionState extends State<CatRecognition> {
 }
 
 class _RegionsPhoto extends StatelessWidget {
-  const _RegionsPhoto(
-      {required this.bytes,
-      required this.regions,
-      required this.selected,
-      required this.onSelected});
+  const _RegionsPhoto({
+    required this.bytes,
+    required this.imageSize,
+    required this.regions,
+    required this.selected,
+    required this.onSelected,
+  });
 
   final Uint8List bytes;
+  final Size? imageSize;
   final List<CatRegion> regions;
   final int selected;
   final ValueChanged<int> onSelected;
@@ -495,14 +623,18 @@ class _RegionsPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    // 与上传字节使用相同的尺寸，框选区域随 BoxFit.contain 的留边一起缩放。
-    final info = image.JpegDecoder().startDecode(bytes)!;
+    final size = imageSize ??
+        (() {
+          final info = image.JpegDecoder().startDecode(bytes);
+          return info == null
+              ? const Size(4, 3)
+              : Size(info.width.toDouble(), info.height.toDouble());
+        })();
     return AspectRatio(
-      aspectRatio: info.width / info.height < 1 ? 1 : info.width / info.height,
+      aspectRatio: size.width / size.height < 1 ? 1 : size.width / size.height,
       child: LayoutBuilder(builder: (context, constraints) {
         final frame = constraints.biggest;
-        final fitted = applyBoxFit(BoxFit.contain,
-            Size(info.width.toDouble(), info.height.toDouble()), frame);
+        final fitted = applyBoxFit(BoxFit.contain, size, frame);
         final rect =
             Alignment.center.inscribe(fitted.destination, Offset.zero & frame);
         return Stack(
@@ -547,9 +679,14 @@ class _RegionsPhoto extends StatelessWidget {
 }
 
 class _CatPublication extends StatefulWidget {
-  const _CatPublication({required this.account, required this.job});
+  const _CatPublication({
+    required this.account,
+    required this.job,
+    this.initialTime,
+  });
   final CatAccount account;
   final CatJob job;
+  final DateTime? initialTime;
 
   @override
   State<_CatPublication> createState() => _CatPublicationState();
@@ -560,7 +697,7 @@ class _CatPublicationState extends State<_CatPublication> {
   final _cancel = CancelToken();
   final _selected = <int>{};
   final _crops = <int, Future<Uint8List>>{};
-  DateTime _time = DateTime.now();
+  late DateTime _time = widget.initialTime ?? DateTime.now();
   bool _saving = false;
   String? _error;
 

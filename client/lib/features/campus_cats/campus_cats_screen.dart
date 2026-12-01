@@ -21,17 +21,22 @@ class CampusCatsScreen extends StatefulWidget {
 }
 
 class _CampusCatsScreenState extends State<CampusCatsScreen> {
-  static const _bookmarkKey = 'campus_cats_bookmarks';
+  static const _legacyBookmarkKey = 'campus_cats_bookmarks';
   late final _api = CatApi(widget.dio);
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   final _items = <CampusCat>[];
   final _favorites = <int>{};
   AppPreferencesStore? _prefs;
   CancelToken? _request;
   Timer? _debounce;
   String? _afterSeen;
+  String _coat = '';
+  int? _bookmarkOwnerId;
+  bool _bookmarkLoaded = false;
   int _after = 0;
   int _total = 0;
+  int _active = 0;
   int _pending = 0;
   bool _recent = true;
   bool _onlySaved = false;
@@ -41,30 +46,60 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
   String? _error;
   bool _unavailable = false;
 
+  String _bookmarkKeyFor(int? userId) => userId == null
+      ? 'campus_cats_bookmarks_guest'
+      : 'campus_cats_bookmarks_u_$userId';
+
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     _load();
-    _readBookmarks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.read<AuthProvider?>();
+    final ownerId = auth?.isLoggedIn == true ? auth?.user?.id : null;
+    if (!_bookmarkLoaded || ownerId != _bookmarkOwnerId) {
+      _bookmarkLoaded = true;
+      _bookmarkOwnerId = ownerId;
+      _readBookmarks(ownerId);
+    }
   }
 
   @override
   void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
     _request?.cancel();
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _readBookmarks() async {
+  void _onScroll() {
+    if (_loading || _onlySaved || _after == 0 || _error != null) return;
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 240) {
+      _load(append: true);
+    }
+  }
+
+  Future<void> _readBookmarks(int? ownerId) async {
     try {
       final prefs = await AppPreferencesStore.getInstance();
-      if (!mounted) return;
+      if (!mounted || ownerId != _bookmarkOwnerId) return;
+      final scopedKey = _bookmarkKeyFor(ownerId);
+      final raw = prefs.getStringList(scopedKey) ??
+          prefs.getStringList(_legacyBookmarkKey) ??
+          const <String>[];
       setState(() {
         _prefs = prefs;
-        _favorites.addAll((prefs.getStringList(_bookmarkKey) ?? [])
-            .map(int.tryParse)
-            .whereType<int>());
+        _favorites
+          ..clear()
+          ..addAll(raw.map(int.tryParse).whereType<int>());
       });
       if (_onlySaved) _load();
     } catch (_) {
@@ -79,8 +114,9 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       final prefs = _prefs ?? await AppPreferencesStore.getInstance();
       final updated = {..._favorites};
       if (!updated.remove(id)) updated.add(id);
+      final key = _bookmarkKeyFor(_bookmarkOwnerId);
       if (!await prefs.setStringList(
-          _bookmarkKey, updated.map((id) => '$id').toList())) {
+          key, updated.map((id) => '$id').toList())) {
         throw StateError('保存本机收藏失败');
       }
       if (!mounted) return updated.contains(id);
@@ -120,23 +156,31 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       if (!append) _items.clear();
     });
     final term = _search.text.trim();
+    final coat = _coat;
     final recent = _recent;
     try {
       if (_onlySaved) {
         final ids = _favorites.toList(growable: false);
         final saved = <CampusCat>[];
+        var total = _total;
+        var active = _active;
+        var pending = _pending;
         for (var start = 0; start < ids.length; start += 200) {
           final group = ids.skip(start).take(200).toList();
           var after = 0;
           do {
             final result = await _api.home(
                 term: term,
+                coat: coat,
                 recent: false,
                 ids: group,
                 after: after,
                 cancel: request);
             if (!mounted || request.isCancelled) return;
             saved.addAll(result.page.items);
+            total = result.count;
+            active = result.active;
+            pending = result.pending;
             after = result.page.after;
           } while (after != 0);
         }
@@ -149,6 +193,9 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
         if (!mounted || request.isCancelled) return;
         setState(() {
           _items.addAll(saved);
+          _total = total;
+          _active = active;
+          _pending = pending;
           _after = 0;
           _afterSeen = null;
         });
@@ -156,6 +203,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       }
       final result = await _api.home(
           term: term,
+          coat: coat,
           recent: recent,
           after: append ? _after : 0,
           afterSeen: append ? _afterSeen : null,
@@ -165,6 +213,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
         final seen = _items.map((cat) => cat.id).toSet();
         _items.addAll(result.page.items.where((cat) => seen.add(cat.id)));
         _total = result.count;
+        _active = result.active;
         _pending = result.pending;
         _after = result.page.after;
         _afterSeen = result.page.afterSeen;
@@ -214,6 +263,11 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider?>();
+    final ownerId = auth?.isLoggedIn == true ? auth?.user?.id : null;
+    if (ownerId != _bookmarkOwnerId) {
+      _bookmarkOwnerId = ownerId;
+      scheduleMicrotask(() => _readBookmarks(ownerId));
+    }
     final account = auth?.isLoggedIn == true && auth?.user != null
         ? CatAccount(_api, auth!)
         : null;
@@ -258,6 +312,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                     : CatBallots(
                         key: ValueKey(account.epoch),
                         account: account,
+                        onCat: _openCat,
                         onChanged: _load,
                       ),
           ),
@@ -317,6 +372,8 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
 
   Widget _atlas() {
     final tokens = AppThemeTokens.of(context);
+    final filtered =
+        _onlySaved || _search.text.trim().isNotEmpty || _coat.isNotEmpty;
     return Column(
       children: [
         Padding(
@@ -330,7 +387,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                 onSubmitted: (_) => _load(),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: '搜索猫咪名称或编号',
+                  hintText: '搜索名称、别名、花色、片区或编号',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _search.text.isEmpty
                       ? null
@@ -355,9 +412,11 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 10,
+                runSpacing: 6,
                 children: [
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       PopupMenuButton<bool>(
@@ -379,6 +438,27 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                           backgroundColor: tokens.primaryContainer,
                         ),
                       ),
+                      PopupMenuButton<String>(
+                        tooltip: '按花色筛选',
+                        initialValue: _coat,
+                        onSelected: (value) {
+                          if (_coat == value) return;
+                          setState(() => _coat = value);
+                          _load();
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: '', child: Text('全部花色')),
+                          for (final option in catCoatOptions)
+                            PopupMenuItem(value: option, child: Text(option)),
+                        ],
+                        child: Chip(
+                          label: Text(_coat.isEmpty ? '全部花色' : _coat),
+                          avatar: const Icon(Icons.palette_outlined, size: 17),
+                          backgroundColor: _coat.isEmpty
+                              ? null
+                              : tokens.primaryContainer,
+                        ),
+                      ),
                       FilterChip(
                         label: const Text('已收藏'),
                         avatar: Icon(_onlySaved
@@ -395,9 +475,11 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   ),
                   if (!_loading && _error == null)
                     Text(
-                        _onlySaved || _search.text.trim().isNotEmpty
+                        filtered
                             ? '已显示 ${_items.length} 份档案'
-                            : '$_total 份档案',
+                            : _active > 0
+                                ? '$_total 份档案 · 近30天活跃 $_active 只'
+                                : '$_total 份档案',
                         style: TextStyle(color: tokens.textSecondary)),
                 ],
               ),
@@ -422,7 +504,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
             action: '重试',
             onAction: _load);
       }
-      final searched = _search.text.trim().isNotEmpty;
+      final searched = _search.text.trim().isNotEmpty || _coat.isNotEmpty;
       return CatStateView(
         title: searched
             ? '未找到匹配档案'
@@ -431,7 +513,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                 : '还没有猫咪档案',
         icon: searched ? Icons.search_rounded : Icons.pets_rounded,
         action: searched
-            ? '清除搜索'
+            ? '清除筛选'
             : _onlySaved
                 ? '浏览全部'
                 : '拍照识猫',
@@ -440,8 +522,11 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
             _recognize();
             return;
           }
-          if (searched) _search.clear();
-          if (!searched) setState(() => _onlySaved = false);
+          if (_search.text.isNotEmpty) _search.clear();
+          setState(() {
+            if (_coat.isNotEmpty) _coat = '';
+            if (!searched) _onlySaved = false;
+          });
           _load();
         },
       );
@@ -458,6 +543,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       return RefreshIndicator(
         onRefresh: _load,
         child: CustomScrollView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
@@ -467,12 +553,13 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   crossAxisCount: columns,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  mainAxisExtent: cardWidth * .79 + 24 + 43 * scale,
+                  mainAxisExtent: cardWidth * .79 + 28 + 60 * scale,
                 ),
                 itemCount: _items.length,
                 itemBuilder: (context, index) {
                   final cat = _items[index];
                   final saved = _favorites.contains(cat.id);
+                  final meta = cat.metaTags.take(2).join(' · ');
                   return CatCard(
                     key: ValueKey(cat.id),
                     onTap: () => _openCat(context, cat.id),
@@ -513,8 +600,21 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                               maxLines: 1,
                               style: Theme.of(context).textTheme.titleSmall),
                         ),
+                        if (meta.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 2, 8, 0),
+                            child: Text(meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                        color: AppThemeTokens.of(context)
+                                            .primary)),
+                          ),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 4, 8, 0),
+                          padding: const EdgeInsets.fromLTRB(12, 2, 8, 0),
                           child: Text('${catTime(cat.lastSeen)}目击',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -626,6 +726,20 @@ class _CatDetailState extends State<_CatDetail> {
     if (mounted && added == true) _load();
   }
 
+  Future<void> _suggestProfile() async {
+    final cat = _cat;
+    if (cat == null) return;
+    final account = await requireCatAccount(context, widget.api);
+    if (!mounted || account == null) return;
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (context) => _CatSuggestionDialog(account: account, cat: cat),
+    );
+    if (submitted == true && mounted) {
+      catMessage(context, '命名/资料建议已提交，等待管理员审核');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cat = _cat;
@@ -698,9 +812,45 @@ class _CatDetailState extends State<_CatDetail> {
                       label: Text(_favorite ? '已收藏' : '收藏'),
                     ),
                   ]),
+                  if (cat.aliases.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text('别名：${cat.aliases}',
+                        style: TextStyle(color: tokens.textSecondary)),
+                  ],
                   const SizedBox(height: 6),
                   Text('最近目击  ${catTime(cat.lastSeen, clock: true)}',
                       style: TextStyle(color: tokens.textSecondary)),
+                  if (cat.metaTags.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final tag in cat.metaTags)
+                          Chip(
+                            label: Text(tag),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (cat.summary.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    CatCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(cat.summary,
+                          style: TextStyle(color: tokens.textPrimary)),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: _suggestProfile,
+                      icon: const Icon(Icons.edit_note_rounded, size: 18),
+                      label: const Text('提供名字 / 补充资料'),
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   const Divider(),
                   Row(children: [
@@ -732,6 +882,200 @@ class _CatDetailState extends State<_CatDetail> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _CatSuggestionDialog extends StatefulWidget {
+  const _CatSuggestionDialog({required this.account, required this.cat});
+  final CatAccount account;
+  final CampusCat cat;
+
+  @override
+  State<_CatSuggestionDialog> createState() => _CatSuggestionDialogState();
+}
+
+class _CatSuggestionDialogState extends State<_CatSuggestionDialog> {
+  final _cancel = CancelToken();
+  late final _name = TextEditingController(text: widget.cat.name);
+  late final _aliases = TextEditingController(text: widget.cat.aliases);
+  late final _area = TextEditingController(text: widget.cat.area);
+  late final _summary = TextEditingController(text: widget.cat.summary);
+  final _note = TextEditingController();
+  late String _coat = widget.cat.coat;
+  late String _neutered = widget.cat.neutered;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _cancel.cancel();
+    _name.dispose();
+    _aliases.dispose();
+    _area.dispose();
+    _summary.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving || !widget.account.active) return;
+    final proposedName =
+        _name.text.trim() == widget.cat.name ? '' : _name.text.trim();
+    final proposedAliases =
+        _aliases.text.trim() == widget.cat.aliases ? '' : _aliases.text.trim();
+    final proposedCoat = _coat == widget.cat.coat ? '' : _coat;
+    final proposedArea =
+        _area.text.trim() == widget.cat.area ? '' : _area.text.trim();
+    final proposedNeutered =
+        _neutered == widget.cat.neutered ? '' : _neutered;
+    final proposedSummary =
+        _summary.text.trim() == widget.cat.summary ? '' : _summary.text.trim();
+    if (proposedName.isEmpty &&
+        proposedAliases.isEmpty &&
+        proposedCoat.isEmpty &&
+        proposedArea.isEmpty &&
+        proposedNeutered.isEmpty &&
+        proposedSummary.isEmpty) {
+      setState(() => _error = '请至少修改或补充一项资料');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.account.submitSuggestion(
+        widget.cat.id,
+        name: proposedName,
+        aliases: proposedAliases,
+        coat: proposedCoat,
+        area: proposedArea,
+        neutered: proposedNeutered,
+        summary: proposedSummary,
+        note: _note.text.trim(),
+        cancel: _cancel,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = catErrorText(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
+    return AlertDialog(
+      title: const Text('提供名字 / 补充资料'),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('提交后将由管理员审核，审核通过后更新到公开档案。',
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 13)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _name,
+                maxLength: 40,
+                enabled: !_saving,
+                decoration: const InputDecoration(
+                  labelText: '猫咪名称',
+                  hintText: '例如：大橘、图书馆小白',
+                ),
+              ),
+              TextField(
+                controller: _aliases,
+                maxLength: 120,
+                enabled: !_saving,
+                decoration: const InputDecoration(
+                  labelText: '常见别名（可选）',
+                  hintText: '多个别名用顿号或空格隔开',
+                ),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue:
+                    catCoatOptions.contains(_coat) ? _coat : '',
+                decoration: const InputDecoration(labelText: '花色'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('暂不填写')),
+                  for (final option in catCoatOptions)
+                    DropdownMenuItem(value: option, child: Text(option)),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _coat = value ?? ''),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _area,
+                maxLength: 80,
+                enabled: !_saving,
+                decoration: const InputDecoration(
+                  labelText: '常出没片区（粗粒度校内地点）',
+                  hintText: '例如：图书馆草坪、一食堂南门',
+                ),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue:
+                    const {'unknown', 'yes', 'no'}.contains(_neutered)
+                        ? _neutered
+                        : 'unknown',
+                decoration: const InputDecoration(labelText: '绝育/剪耳情况'),
+                items: const [
+                  DropdownMenuItem(value: 'unknown', child: Text('未知')),
+                  DropdownMenuItem(value: 'yes', child: Text('已绝育（如剪耳）')),
+                  DropdownMenuItem(value: 'no', child: Text('未绝育')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _neutered = value ?? 'unknown'),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _summary,
+                maxLength: 300,
+                maxLines: 3,
+                enabled: !_saving,
+                decoration: const InputDecoration(
+                  labelText: '外貌特征与性格备注',
+                  hintText: '例如：亲人可摸、左前爪白手套、尾巴尖弯曲',
+                ),
+              ),
+              TextField(
+                controller: _note,
+                maxLength: 200,
+                maxLines: 2,
+                enabled: !_saving,
+                decoration: const InputDecoration(
+                  labelText: '给审核员的补充说明（可选）',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: tokens.error)),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(_saving ? '提交中…' : '提交审核'),
+        ),
+      ],
     );
   }
 }

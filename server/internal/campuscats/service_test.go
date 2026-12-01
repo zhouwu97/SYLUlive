@@ -47,6 +47,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	}
 	ownerID, ownerToken := userToken(models.RoleUser)
 	otherID, otherToken := userToken(models.RoleUser)
+	_, voterToken := userToken(models.RoleUser)
 	_, adminToken := userToken(models.RoleAdmin)
 
 	var calls atomic.Int32
@@ -180,7 +181,27 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	cfg, err := jpeg.DecodeConfig(saved.Body)
 	require.NoError(t, err)
 	require.Less(t, cfg.Width, photo.Bounds().Dx())
-	require.Equal(t, "no-store", saved.Header().Get("Cache-Control"))
+	require.Equal(t, "public, max-age=0, must-revalidate", saved.Header().Get("Cache-Control"))
+	etag := saved.Header().Get("ETag")
+	require.NotEmpty(t, etag)
+	notModifiedReq := httptest.NewRequest(http.MethodGet, mediaURL("crop", original), nil)
+	notModifiedReq.Header.Set("If-None-Match", etag)
+	notModifiedRes := httptest.NewRecorder()
+	router.ServeHTTP(notModifiedRes, notModifiedReq)
+	require.Equal(t, http.StatusNotModified, notModifiedRes.Code)
+
+	// 普通用户提交命名/特征建议，管理员审核通过后写入公开档案。
+	sugRes := request(http.MethodPost, fmt.Sprintf("%s/cats/%d/suggestions", prefix, catID), otherToken,
+		gin.H{"name": "大橘", "coat": "橘猫", "area": "图书馆草坪", "neutered": "yes", "note": "左耳有剪耳"}, http.StatusCreated)
+	var createdSug struct{ ID uint }
+	require.NoError(t, json.Unmarshal(sugRes.Body.Bytes(), &createdSug))
+	request(http.MethodPost, fmt.Sprintf("%s/cats/%d/suggestions", prefix, catID), otherToken,
+		gin.H{"name": "重复建议"}, http.StatusConflict)
+	request(http.MethodPost, fmt.Sprintf("/api/admin/campus-cats/suggestions/%d", createdSug.ID), adminToken,
+		gin.H{"action": "approve"}, http.StatusOK)
+	detail = request(http.MethodGet, fmt.Sprintf("/cats/api/cats/%d", catID), "", nil, http.StatusOK)
+	require.Contains(t, detail.Body.String(), `"name":"大橘"`)
+	require.Contains(t, detail.Body.String(), `"coat":"橘猫"`)
 
 	replies <- fmt.Sprintf(`{"cats":[
 		{"box":[0.1,0.1,0.45,0.7],"publishable":true,"new_score":0.58,"candidates":[{"id":%d,"score":0.55}]},
@@ -197,6 +218,9 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 		request(http.MethodGet, mediaURL("crop", item.SightingID), "", nil, http.StatusNotFound)
 		approve(item.SightingID)
 	}
+	// 公共待辨认队列不向投稿人自己展示，禁止自投；需要至少 2 票且无平票才自动归档。
+	ownQueue := request(http.MethodGet, prefix+"/ballots", ownerToken, nil, http.StatusOK)
+	require.Contains(t, ownQueue.Body.String(), `"ballots":[]`)
 	ballots := request(http.MethodGet, prefix+"/ballots", otherToken, nil, http.StatusOK)
 	var list struct{ Ballots []ballotCard }
 	require.NoError(t, json.Unmarshal(ballots.Body.Bytes(), &list))
@@ -206,11 +230,16 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 		require.NotNil(t, item.Options[0].CatID)
 		require.Equal(t, catID, *item.Options[0].CatID)
 		require.Equal(t, mediaURL("thumb", original), item.Options[0].ThumbnailURL)
+		require.Equal(t, mediaURL("crop", original), item.Options[0].PhotoURL)
 		photoPath := fmt.Sprintf("%s/ballots/%d/photo", prefix, item.ID)
 		request(http.MethodGet, photoPath, "", nil, http.StatusUnauthorized)
 		request(http.MethodGet, photoPath, otherToken, nil, http.StatusOK)
+		request(http.MethodPost, fmt.Sprintf("%s/ballots/%d/vote", prefix, item.ID), ownerToken,
+			gin.H{"option_id": item.Options[0].ID}, http.StatusForbidden)
 		request(http.MethodPost, fmt.Sprintf("%s/ballots/%d/vote", prefix, item.ID), otherToken,
 			gin.H{"option_id": item.Options[0].ID}, http.StatusOK)
+		request(http.MethodPost, fmt.Sprintf("%s/ballots/%d/vote", prefix, item.ID), voterToken,
+			gin.H{"cat_id": catID}, http.StatusOK)
 	}
 	request(http.MethodPost, fmt.Sprintf("%s/ballots/%d/vote", prefix, ids[0]), otherToken,
 		gin.H{"option_id": list.Ballots[1].Options[0].ID}, http.StatusBadRequest)
@@ -346,6 +375,29 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.NoError(t, json.Unmarshal(matches.Body.Bytes(), &second))
 	require.Len(t, second.Cats, 1)
 	require.Equal(t, catalog[0].ID, second.Cats[0].ID)
+}
+
+func TestCampusCatPureHelpers(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "plain json", raw: `{"cats":[]}`, want: `{"cats":[]}`},
+		{name: "fenced json", raw: "```json\n{\"cats\":[]}\n```", want: `{"cats":[]}`},
+		{name: "with prefix text", raw: "结果如下：{\"cats\":[]}完毕", want: `{"cats":[]}`},
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, extractJSONObject(tc.raw), tc.name)
+	}
+
+	cleaned, ok := sanitizeProfileInput(catProfileInput{Name: "  大橘  ", Coat: "橘猫", Neutered: "yes"}, true)
+	require.True(t, ok)
+	require.Equal(t, "大橘", cleaned.Name)
+	_, ok = sanitizeProfileInput(catProfileInput{Neutered: "invalid"}, true)
+	require.False(t, ok)
+	_, ok = sanitizeProfileInput(catProfileInput{Name: strings.Repeat("猫", 41)}, true)
+	require.False(t, ok)
 }
 
 func campusCatsTestDB(t *testing.T) *gorm.DB {

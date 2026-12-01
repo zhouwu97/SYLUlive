@@ -53,12 +53,20 @@ class CampusServiceGrid extends StatelessWidget {
         color: CampusTheme.orange,
         onTap: onRateTap,
       ),
+      if (teamRecruitmentAvailable)
+        CampusServiceItem(
+          title: '组队',
+          themeKey: 'team',
+          icon: Icons.groups_2_rounded,
+          color: AppThemeTokens.of(context).primary,
+          onTap: onTeamTap,
+        ),
       CampusServiceItem(
-        title: teamRecruitmentAvailable ? '组队' : '校园猫',
-        themeKey: teamRecruitmentAvailable ? 'team' : null,
-        icon: teamRecruitmentAvailable ? Icons.groups_2_rounded : Icons.pets_rounded,
+        title: '校园猫',
+        themeKey: 'cats',
+        icon: Icons.pets_rounded,
         color: AppThemeTokens.of(context).primary,
-        onTap: teamRecruitmentAvailable ? onTeamTap : onCatsTap,
+        onTap: onCatsTap,
       ),
       CampusServiceItem(
         title: '校园地图',

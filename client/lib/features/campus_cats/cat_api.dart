@@ -10,6 +10,23 @@ import '../../providers/auth_provider.dart';
 
 typedef CatJson = Map<String, dynamic>;
 const _accountPath = '/campus-cats';
+const catCoatOptions = <String>[
+  '橘猫',
+  '狸花',
+  '三花',
+  '奶牛',
+  '玳瑁',
+  '纯黑',
+  '纯白',
+  '蓝猫',
+  '其他',
+];
+
+String catNeuteredLabel(String value) => switch (value) {
+      'yes' => '已绝育',
+      'no' => '未绝育',
+      _ => '绝育未知',
+    };
 
 class CatPage<T> {
   const CatPage(this.items, this.after, this.afterSeen);
@@ -29,14 +46,25 @@ class CampusCat {
   CampusCat(CatJson json)
       : id = json['id'] as int,
         name = json['name'] as String,
+        aliases = (json['aliases'] as String? ?? '').trim(),
+        coat = (json['coat'] as String? ?? '').trim(),
+        area = (json['area'] as String? ?? '').trim(),
+        neutered = (json['neutered'] as String? ?? 'unknown').trim(),
+        summary = (json['summary'] as String? ?? '').trim(),
         lastSeen = DateTime.parse(json['last_seen'] as String),
         sightings = json['sightings'] as int,
         photo = json['photo_url'] as String,
         thumb = json['thumbnail_url'] as String;
 
   final int id, sightings;
-  final String name, photo, thumb;
+  final String name, aliases, coat, area, neutered, summary, photo, thumb;
   final DateTime lastSeen;
+
+  List<String> get metaTags => [
+        if (coat.isNotEmpty) coat,
+        if (area.isNotEmpty) area,
+        if (neutered == 'yes' || neutered == 'no') catNeuteredLabel(neutered),
+      ];
 }
 
 class CatSighting {
@@ -56,11 +84,12 @@ class CatOption {
         name = json['name'] as String,
         votes = json['votes'] as int,
         catId = json['cat_id'] as int?,
-        thumb = json['thumbnail_url'] as String?;
+        thumb = json['thumbnail_url'] as String?,
+        photo = json['photo_url'] as String?;
   final int id, votes;
   final int? catId;
   final String name;
-  final String? thumb;
+  final String? thumb, photo;
 }
 
 class CatBallot {
@@ -68,12 +97,14 @@ class CatBallot {
       : id = json['id'] as int,
         deadline = DateTime.parse(json['expires_at'] as String),
         myVote = json['my_vote'] as int?,
+        isOwn = json['is_own'] == true,
         options = (json['options'] as List)
             .cast<CatJson>()
             .map(CatOption.new)
             .toList();
   final int id;
   final int? myVote;
+  final bool isOwn;
   final DateTime deadline;
   final List<CatOption> options;
 }
@@ -82,17 +113,50 @@ class CatReceipt {
   CatReceipt(CatJson json)
       : id = json['id'] as int,
         catId = json['cat_id'] as int?,
+        catName = (json['cat_name'] as String? ?? '').trim(),
         status = json['status'] as String,
         reason = json['review_reason'] as String?,
+        thumb = json['thumbnail_url'] as String?,
         time = DateTime.parse(
             (json['observed_at'] ?? json['created_at']) as String),
         deadline = DateTime.tryParse(json['expires_at'] as String? ?? '');
   final int id;
   final int? catId;
+  final String catName;
   final String status;
-  final String? reason;
+  final String? reason, thumb;
   final DateTime time;
   final DateTime? deadline;
+}
+
+class CatSuggestion {
+  CatSuggestion(CatJson json)
+      : id = json['id'] as int,
+        catId = json['cat_id'] as int,
+        catName = (json['cat_name'] as String? ?? '').trim(),
+        proposedName = (json['proposed_name'] as String? ?? '').trim(),
+        proposedAliases = (json['proposed_aliases'] as String? ?? '').trim(),
+        proposedCoat = (json['proposed_coat'] as String? ?? '').trim(),
+        proposedArea = (json['proposed_area'] as String? ?? '').trim(),
+        proposedNeutered = (json['proposed_neutered'] as String? ?? '').trim(),
+        proposedSummary = (json['proposed_summary'] as String? ?? '').trim(),
+        note = (json['note'] as String? ?? '').trim(),
+        status = json['status'] as String,
+        reason = (json['review_reason'] as String? ?? '').trim(),
+        createdAt = DateTime.parse(json['created_at'] as String);
+
+  final int id, catId;
+  final String catName,
+      proposedName,
+      proposedAliases,
+      proposedCoat,
+      proposedArea,
+      proposedNeutered,
+      proposedSummary,
+      note,
+      status,
+      reason;
+  final DateTime createdAt;
 }
 
 class CatMatch {
@@ -158,9 +222,10 @@ class CatApi {
         : url;
   }
 
-  Future<({CatPage<CampusCat> page, int count, int pending})> home({
+  Future<({CatPage<CampusCat> page, int count, int active, int pending})> home({
     required String term,
     required bool recent,
+    String? coat,
     List<int>? ids,
     int after = 0,
     String? afterSeen,
@@ -170,6 +235,7 @@ class CatApi {
       publicUrl('/cats/api/home'),
       queryParameters: {
         if (term.isNotEmpty) 'q': term,
+        if (coat != null && coat.isNotEmpty) 'coat': coat,
         if (recent) 'sort': 'recent',
         if (ids != null) 'ids': ids.join(','),
         if (after != 0) 'after_id': after,
@@ -182,6 +248,7 @@ class CatApi {
     return (
       page: CatPage.read(data, 'cats', CampusCat.new),
       count: stats['cats'] as int,
+      active: stats['active'] as int? ?? 0,
       pending: stats['pending'] as int
     );
   }
@@ -249,9 +316,12 @@ class CatAccount {
   Future<Uint8List> ballotPhoto(int id, CancelToken cancel) =>
       _picture('$_accountPath/ballots/$id/photo', cancel);
 
-  Future<void> vote(int id, int option, CancelToken cancel) =>
+  Future<void> vote(int id, CancelToken cancel, {int? option, int? catId}) =>
       api.dio.post<void>('$_accountPath/ballots/$id/vote',
-          data: {'option_id': option},
+          data: {
+            if (option != null) 'option_id': option,
+            if (catId != null) 'cat_id': catId,
+          },
           options: _options(),
           cancelToken: cancel);
 
@@ -272,9 +342,51 @@ class CatAccount {
           'sightings',
           CatReceipt.new);
 
+  Future<Uint8List> sightingThumb(int id, CancelToken cancel) =>
+      _picture('$_accountPath/sightings/$id/thumb', cancel);
+
   Future<void> withdraw(int id, CancelToken cancel) =>
       api.dio.delete<void>('$_accountPath/sightings/$id',
           options: _options(), cancelToken: cancel);
+
+  Future<void> submitSuggestion(
+    int catId, {
+    required String name,
+    required String aliases,
+    required String coat,
+    required String area,
+    required String neutered,
+    required String summary,
+    required String note,
+    required CancelToken cancel,
+  }) =>
+      api.dio.post<void>(
+        '$_accountPath/cats/$catId/suggestions',
+        data: {
+          if (name.trim().isNotEmpty) 'name': name.trim(),
+          if (aliases.trim().isNotEmpty) 'aliases': aliases.trim(),
+          if (coat.trim().isNotEmpty) 'coat': coat.trim(),
+          if (area.trim().isNotEmpty) 'area': area.trim(),
+          if (neutered.trim().isNotEmpty) 'neutered': neutered.trim(),
+          if (summary.trim().isNotEmpty) 'summary': summary.trim(),
+          if (note.trim().isNotEmpty) 'note': note.trim(),
+        },
+        options: _options(),
+        cancelToken: cancel,
+      );
+
+  Future<CatPage<CatSuggestion>> suggestions(CancelToken cancel,
+          {int after = 0}) async =>
+      CatPage.read(
+          (await api.dio.get<CatJson>(
+            '$_accountPath/suggestions',
+            queryParameters: {if (after != 0) 'after_id': after},
+            options: _options(),
+            cancelToken: cancel,
+          ))
+              .data!,
+          'suggestions',
+          CatSuggestion.new);
 
   Future<CatJob> recognize(String id, Uint8List photo, int? reference,
           CancelToken cancel) async =>

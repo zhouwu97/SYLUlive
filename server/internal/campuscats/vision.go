@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"math"
 	"sort"
+	"strings"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -108,7 +109,7 @@ func recognize(ctx context.Context, provider *ai.OpenAICompatibleProvider, photo
 	var response struct {
 		Cats []region `json:"cats"`
 	}
-	if err := json.Unmarshal([]byte(content), &response); err != nil || response.Cats == nil || len(response.Cats) > maxRegions {
+	if err := json.Unmarshal([]byte(extractJSONObject(content)), &response); err != nil || response.Cats == nil || len(response.Cats) > maxRegions {
 		return nil, errors.New("视觉模型返回了无效的识别结果")
 	}
 	for i := range response.Cats {
@@ -138,6 +139,24 @@ func recognize(ctx context.Context, provider *ai.OpenAICompatibleProvider, photo
 
 func validScore(value float64) bool {
 	return value >= 0 && value <= 1
+}
+
+// extractJSONObject 兼容部分模型即使开启 json_object 仍包裹 Markdown 代码块的输出。
+func extractJSONObject(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "```") {
+		if idx := strings.Index(trimmed, "\n"); idx >= 0 {
+			trimmed = trimmed[idx+1:]
+		}
+		trimmed = strings.TrimSuffix(strings.TrimSpace(trimmed), "```")
+		trimmed = strings.TrimSpace(trimmed)
+	}
+	start := strings.IndexByte(trimmed, '{')
+	end := strings.LastIndexByte(trimmed, '}')
+	if start >= 0 && end > start {
+		return trimmed[start : end+1]
+	}
+	return trimmed
 }
 
 func prepareCrops(photo image.Image, box []float64) ([]byte, []byte, error) {

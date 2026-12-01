@@ -21,6 +21,11 @@ const observedTime = "COALESCE(observed_at, created_at)"
 type catCard struct {
 	ID           uint      `json:"id"`
 	Name         string    `json:"name"`
+	Aliases      string    `json:"aliases,omitempty"`
+	Coat         string    `json:"coat,omitempty"`
+	Area         string    `json:"area,omitempty"`
+	Neutered     string    `json:"neutered,omitempty"`
+	Summary      string    `json:"summary,omitempty"`
 	LastSeen     time.Time `json:"last_seen"`
 	Sightings    int       `json:"sightings"`
 	SightingID   uint      `json:"-"`
@@ -41,7 +46,7 @@ func overview(db *gorm.DB) *gorm.DB {
 		Select("cat_id, id AS sighting_id, "+observedTime+" AS last_seen, COUNT(*) OVER (PARTITION BY cat_id) AS sightings, ROW_NUMBER() OVER (PARTITION BY cat_id ORDER BY "+observedTime+" DESC, id DESC) AS rank").
 		Where("status = ?", confirmed)
 	return db.Table("(?) AS last", rows).
-		Select("cat.id, cat.name, last.last_seen, last.sightings, last.sighting_id").
+		Select("cat.id, cat.name, cat.aliases, cat.coat, cat.area, cat.neutered, cat.summary, last.last_seen, last.sightings, last.sighting_id").
 		Joins("JOIN campus_cats AS cat ON cat.id = last.cat_id").Where("last.rank = 1")
 }
 
@@ -79,8 +84,14 @@ func (s *Service) home(c *gin.Context) {
 		if id, err := strconv.ParseUint(number, 10, 63); err == nil && id != 0 {
 			query = query.Where("cat.id = ?", id)
 		} else {
-			query = query.Where("strpos(lower(cat.name), lower(?)) > 0", term)
+			query = query.Where(
+				"strpos(lower(cat.name), lower(?)) > 0 OR strpos(lower(cat.aliases), lower(?)) > 0 OR strpos(lower(cat.coat), lower(?)) > 0 OR strpos(lower(cat.area), lower(?)) > 0",
+				term, term, term, term,
+			)
 		}
+	}
+	if coat := strings.TrimSpace(c.Query("coat")); coat != "" {
+		query = query.Where("cat.coat = ?", coat)
 	}
 	if raw := c.Query("ids"); raw != "" {
 		values := strings.Split(raw, ",")
@@ -223,13 +234,41 @@ func (s *Service) publicPhoto(c *gin.Context) {
 	if !ok {
 		return
 	}
+	db := s.db.WithContext(c.Request.Context())
+	// 归档照片不可变；先按字节长度校验 ETag，撤回/下架会立刻返回 404，未变更时走 304 省去重复读大字段。
+	var meta struct {
+		Size int
+	}
+	if err := db.Model(&models.CampusCatSighting{}).
+		Select("COALESCE(octet_length("+kind+"), 0) AS size").
+		Where("id = ? AND status = ?", id, confirmed).Take(&meta).Error; err != nil {
+		writeDBError(c, err)
+		return
+	}
+	if meta.Size <= 0 {
+		writeDBError(c, gorm.ErrRecordNotFound)
+		return
+	}
+	etag := fmt.Sprintf(`"cat-%s-%d-%d"`, kind, id, meta.Size)
+	c.Header("Cache-Control", "public, max-age=0, must-revalidate")
+	c.Header("ETag", etag)
+	if match := strings.TrimSpace(c.GetHeader("If-None-Match")); match == etag {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	if c.Request.Method == http.MethodHead {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Content-Type", "image/jpeg")
+		c.Header("Content-Length", strconv.Itoa(meta.Size))
+		c.Status(http.StatusOK)
+		return
+	}
 	var sighting models.CampusCatSighting
-	if err := s.db.WithContext(c.Request.Context()).Select(kind).
+	if err := db.Select(kind).
 		Where("id = ? AND status = ?", id, confirmed).Take(&sighting).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
 	if kind == "thumb" {
 		writeJPEG(c, sighting.Thumb)
 		return

@@ -75,6 +75,25 @@ func TestLoadImageVariantWorkerIsDisabledByDefaultAndCanBeEnabled(t *testing.T) 
 	require.True(t, Load().ImageVariantWorkerEnabled)
 }
 
+func TestLoadCampusCatVisionCredentialsAreIndependent(t *testing.T) {
+	setBaseConfigEnv(t, "debug")
+	t.Setenv("AI_API_KEY", "chat-fixture")
+	t.Setenv("AI_VISION_MODEL", "gpt-6.2-sol")
+	t.Setenv("AI_VISION_BASE_URL", "")
+	t.Setenv("AI_VISION_API_KEY", "")
+	cfg := Load()
+	require.Empty(t, cfg.AIVisionAPIKey)
+	require.Empty(t, cfg.AIVisionBaseURL)
+	t.Setenv("AI_VISION_BASE_URL", "https://vision.test/v1")
+	t.Setenv("AI_VISION_API_KEY", "vision-fixture")
+	cfg = Load()
+	require.False(t, cfg.AIEnabled)
+	require.False(t, cfg.AIPolicyRAGEnabled)
+	require.Equal(t, "vision-fixture", cfg.AIVisionAPIKey)
+	require.Equal(t, "https://vision.test/v1", cfg.AIVisionBaseURL)
+	require.Equal(t, "gpt-6.2-sol", cfg.AIVisionModel)
+}
+
 func TestLoadCompetitionCandidateFeaturesDefaultClosed(t *testing.T) {
 	setBaseConfigEnv(t, "debug")
 	t.Setenv("COMPETITION_CANDIDATE_ENGINE_V2_ENABLED", "")

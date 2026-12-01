@@ -51,6 +51,17 @@ var (
 	APIVersion = "v1"
 )
 
+func newCampusCatVisionProvider(cfg *config.Config) (*ai.OpenAICompatibleProvider, error) {
+	if cfg.AIVisionModel == "" {
+		return nil, nil
+	}
+	// 猫照仅发往识图专用网关；不借用聊天凭据，也不跟随外部重定向。
+	return ai.NewOpenAICompatibleProvider(cfg.AIVisionBaseURL, cfg.AIVisionAPIKey, cfg.AIVisionModel, "", &http.Client{
+		Timeout:       time.Duration(cfg.AIRequestTimeoutSeconds) * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	})
+}
+
 type externalMCPHealthReader interface {
 	Healthy() bool
 	HealthStatus() mcpclient.ExternalMCPHealthStatus
@@ -2100,16 +2111,9 @@ func main() {
 		if err := campuscats.Migrate(db); err != nil {
 			log.Fatalf("校园猫 PostgreSQL 迁移失败: %v", err)
 		}
-		var vision *ai.OpenAICompatibleProvider
-		if cfg.AIEnabled && cfg.AIProvider == "openai-compatible" && cfg.AIVisionModel != "" {
-			var err error
-			vision, err = ai.NewOpenAICompatibleProvider(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIVisionModel, "", &http.Client{
-				Timeout:       time.Duration(cfg.AIRequestTimeoutSeconds) * time.Second,
-				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-			})
-			if err != nil {
-				log.Println("校园猫视觉模型配置无效")
-			}
+		vision, visionErr := newCampusCatVisionProvider(cfg)
+		if visionErr != nil {
+			log.Println("校园猫视觉配置不完整或无效，识图关闭")
 		}
 		campuscats.Register(appCtx, r, db, cfg.JWTSecret, vision)
 	}

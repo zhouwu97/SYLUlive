@@ -47,7 +47,7 @@ go run ./cmd
 
 ### 校园猫服务
 
-`CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 四张表。准备环境时使用主站已有的 `AI_ENABLED=true`、`AI_BASE_URL=https://shenlijixie.online/v1` 和 `AI_API_KEY`，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，关闭 AI 总开关或留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
+`CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 四张表。识图单独配置 `AI_VISION_BASE_URL=https://shenlijixie.online/v1` 和 `AI_VISION_API_KEY`，不读取主站聊天密钥，不要求启用沈理 AI、校园 Agent 或 RAG，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
 
 回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
 

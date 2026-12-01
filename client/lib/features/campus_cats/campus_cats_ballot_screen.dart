@@ -7,14 +7,51 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 
 /// 待辨认猫咪的用户投票页。服务端按 24 小时截止时的票数结算。
-class CampusCatsBallotScreen extends StatefulWidget {
+class CampusCatsBallotScreen extends StatelessWidget {
   const CampusCatsBallotScreen({super.key});
 
   @override
-  State<CampusCatsBallotScreen> createState() => _CampusCatsBallotScreenState();
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final user = auth.user;
+    return Scaffold(
+      appBar: AppBar(title: const Text('待辨认投票')),
+      body: SafeArea(
+        child: auth.isLoggedIn && user != null
+            ? _BallotBody(
+                key: ValueKey((user.id, auth.accountSessionEpoch)),
+                auth: auth,
+                epoch: auth.accountSessionEpoch,
+                userId: user.id,
+              )
+            : Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).pushNamed('/login'),
+                  child: const Text('登录后投票'),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
-class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
+class _BallotBody extends StatefulWidget {
+  const _BallotBody({
+    super.key,
+    required this.auth,
+    required this.epoch,
+    required this.userId,
+  });
+
+  final AuthProvider auth;
+  final int epoch;
+  final int userId;
+
+  @override
+  State<_BallotBody> createState() => _BallotBodyState();
+}
+
+class _BallotBodyState extends State<_BallotBody> {
   static const _route = '/campus-cats/ballots';
 
   List<Map<String, dynamic>>? _ballots;
@@ -24,15 +61,35 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
   bool _loading = true;
   bool _expired = false;
   bool _voting = false;
+  final _cancel = CancelToken();
+
+  bool get _active =>
+      mounted && widget.auth.accountSessionEpoch == widget.epoch;
+
+  Options _options({ResponseType? responseType}) => Options(
+        responseType: responseType,
+        extra: {
+          'expectedAuthSessionEpoch': widget.epoch,
+          'expectedAuthUserId': widget.userId,
+          'skipAuthLogout': true,
+        },
+      );
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _cancel.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
-    final auth = context.read<AuthProvider>();
+    if (!_active) return;
+    final auth = widget.auth;
     setState(() {
       _loading = true;
       _error = null;
@@ -41,11 +98,12 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
     try {
       final response = await auth.dio.get<Map<String, dynamic>>(
         _route,
-        options: Options(extra: const {'skipAuthLogout': true}),
+        options: _options(),
+        cancelToken: _cancel,
       );
       final ballots = ((response.data?['ballots'] as List?) ?? const [])
           .cast<Map<String, dynamic>>();
-      if (!mounted) return;
+      if (!_active) return;
       setState(() {
         _ballots = ballots;
         for (final ballot in ballots) {
@@ -58,7 +116,7 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
         _loadPhoto(auth, ballot['id'] as int);
       }
     } on DioException catch (error) {
-      if (!mounted) return;
+      if (!_active) return;
       setState(() {
         _expired = error.response?.statusCode == 401;
         _error = _expired ? null : _message(error, '投票列表加载失败，请稍后重试。');
@@ -69,43 +127,43 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
 
   Future<void> _login() async {
     await Navigator.of(context).pushNamed('/login');
-    if (mounted) await _load();
+    if (_active) await _load();
   }
 
   Future<void> _loadPhoto(AuthProvider auth, int id) async {
     try {
       final response = await auth.dio.get<List<int>>(
         '$_route/$id/photo',
-        options: Options(
-          responseType: ResponseType.bytes,
-          extra: const {'skipAuthLogout': true},
-        ),
+        options: _options(responseType: ResponseType.bytes),
+        cancelToken: _cancel,
       );
       final bytes = Uint8List.fromList(response.data ?? const []);
-      if (mounted) setState(() => _photos[id] = bytes);
+      if (_active) setState(() => _photos[id] = bytes);
     } on DioException {
-      if (mounted) setState(() => _photos[id] = null);
+      if (_active) setState(() => _photos[id] = null);
     }
   }
 
   Future<void> _vote(int ballotId) async {
     final option = _choices[ballotId];
     if (option == null || _voting) return;
-    final auth = context.read<AuthProvider>();
+    final auth = widget.auth;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _voting = true);
     try {
       await auth.dio.post<Map<String, dynamic>>(
         '$_route/$ballotId/vote',
         data: {'option_id': option},
-        options: Options(extra: const {'skipAuthLogout': true}),
+        options: _options(),
+        cancelToken: _cancel,
       );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      if (!_active) return;
+      messenger.showSnackBar(
         const SnackBar(content: Text('投票已提交，截止后按票数结算。')),
       );
       await _load();
     } on DioException catch (error) {
-      if (!mounted) return;
+      if (!_active) return;
       if (error.response?.statusCode == 401) {
         setState(() {
           _expired = true;
@@ -113,11 +171,11 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
         });
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(content: Text(_message(error, '投票失败，请稍后重试。'))),
       );
     } finally {
-      if (mounted) setState(() => _voting = false);
+      if (_active) setState(() => _voting = false);
     }
   }
 
@@ -131,13 +189,6 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('待辨认投票')),
-      body: SafeArea(child: _buildBody(context)),
-    );
-  }
-
-  Widget _buildBody(BuildContext context) {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -150,8 +201,7 @@ class _CampusCatsBallotScreenState extends State<CampusCatsBallotScreen> {
             children: [
               const Icon(Icons.lock_clock_outlined, size: 48),
               const SizedBox(height: 12),
-              const Text('登录状态已失效，请重新登录后参与投票。',
-                  textAlign: TextAlign.center),
+              const Text('登录状态已失效，请重新登录后参与投票。', textAlign: TextAlign.center),
               const SizedBox(height: 16),
               FilledButton(onPressed: _login, child: const Text('去登录')),
             ],

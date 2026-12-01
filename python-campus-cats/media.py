@@ -17,7 +17,10 @@ import ai_vision
 
 class Problem(Exception):
     def __init__(self, message, status=400):
-        super().__init__(message)
+        self.public_message = message if status < 500 else {
+            503: "识别服务暂时不可用，请稍后重试。",
+        }.get(status, "校园猫档案服务暂时不可用。")
+        super().__init__(self.public_message)
         self.status = status
 
 
@@ -114,7 +117,7 @@ def save_media(folder, media):
         destination = folder / filename
         if destination.is_file():
             continue
-        with NamedTemporaryFile(dir=folder, delete=False) as output:
+        with NamedTemporaryFile(dir=folder, prefix='.campus-photo-', delete=False) as output:
             temporary = Path(output.name)
             try:
                 output.write(content)
@@ -132,4 +135,10 @@ def save_media(folder, media):
             created.append(filename)
         finally:
             temporary.unlink(missing_ok=True)
+    if created and os.name == "posix":
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     return created

@@ -11,6 +11,8 @@ from contextvars import copy_context
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from storage import Postgres
+
 import ai_vision
 import clip_classifier
 import detector
@@ -143,7 +145,7 @@ def catalog(db):
 def stats(db, cats):
     cutoff = iso(datetime.now(timezone.utc) - timedelta(days=30))
     return {"cats": len(cats), "active": sum(c["last_seen"] >= cutoff for c in cats.values()),
-            "pending": db.execute("SELECT count(*) FROM sightings WHERE status='pending'").fetchone()[0]}
+            "pending": db.execute("SELECT count(*) AS total FROM sightings WHERE status='pending'").fetchone()["total"]}
 
 
 SIGHTING_QUERY = """
@@ -170,24 +172,28 @@ def _ref_cache_key(db):
 
 
 def references(db):
-    cache_key = _ref_cache_key(db)
+    postgres = isinstance(db, Postgres)
+    cache_key = None if postgres else _ref_cache_key(db)
     if cache_key is not None:
         with _REF_CACHE_LOCK:
             cached = _REF_CACHE.get(cache_key)
             if cached is not None:
                 _REF_CACHE.move_to_end(cache_key)
                 return list(cached)
-    rows = db.execute("""
+    day = "((f.observed_at AT TIME ZONE 'Asia/Shanghai')::date)::text" if postgres else "date(f.observed_at,'+8 hours')"
+    usable = "s.analysis::jsonb->>'usable' = 'true'" if postgres else "json_extract(s.analysis,'$.usable')=1"
+    version = "s.analysis::jsonb->>'version'" if postgres else "json_extract(s.analysis,'$.version')"
+    rows = db.execute(f"""
         WITH reviewed AS (
-            SELECT s.id,s.cat_id,s.analysis,s.crop,s.box,f.image,date(f.observed_at,'+8 hours') AS day,
-                   ROW_NUMBER() OVER(PARTITION BY s.cat_id,date(f.observed_at,'+8 hours') ORDER BY s.id DESC) AS within_day
+            SELECT s.id,s.cat_id,s.analysis,s.crop,s.box,f.image,{day} AS day,
+                   ROW_NUMBER() OVER(PARTITION BY s.cat_id,{day} ORDER BY s.id DESC) AS within_day
             FROM sightings s JOIN frames f ON f.id=s.frame_id
             LEFT JOIN auto_identity a ON a.sighting_id=s.id
             WHERE s.status='confirmed' AND a.sighting_id IS NULL
-            AND json_extract(s.analysis,'$.usable')=1 AND json_extract(s.analysis,'$.version')=?
+            AND {usable} AND {version}=?
         ) SELECT id,cat_id,analysis,crop,box,image,day FROM (
             SELECT reviewed.*, ROW_NUMBER() OVER(PARTITION BY cat_id ORDER BY within_day,id DESC) AS n FROM reviewed
-        ) WHERE n<=12 ORDER BY cat_id,n
+        ) AS ranked WHERE n<=12 ORDER BY cat_id,n
     """, (MODEL_VERSION,))
     parsed = [(r["cat_id"], dict(json.loads(r["analysis"]), _reference_id=r["id"],
                                  crop_file=r["crop"], frame=r["image"], box=tuple(json.loads(r["box"])), day=r["day"])) for r in rows]
@@ -383,10 +389,16 @@ def identify(db, body, media_dir=None, *, reviewer_uid=None, image=None, deadlin
         frame_info = detector._run_full_frame_scan(image)
     if mode == "auto" and detected_boxes:
         frame_info = {"cats": [{"box": box} for box in detected_boxes]}
-    db.execute("BEGIN")
-    cats = catalog(db)
-    refs = references(db)
-    db.commit()
+    if isinstance(db, Postgres):
+        with db.conn.transaction():
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            cats = catalog(db)
+            refs = references(db)
+    else:
+        db.execute("BEGIN")
+        cats = catalog(db)
+        refs = references(db)
+        db.commit()
     reference_count = len({r[0] for r in refs})
 
     def identify_one(box):
@@ -725,7 +737,7 @@ def upload(db, media_dir, uid, body):
 
 
 def revision(db):
-    return db.execute("SELECT COALESCE(MAX(id),0) FROM audit WHERE kind='identity'").fetchone()[0]
+    return db.execute("SELECT COALESCE(MAX(id),0) AS revision FROM audit WHERE kind='identity'").fetchone()["revision"]
 
 
 def similar_pending(db, sid):
@@ -748,7 +760,8 @@ def similar_pending(db, sid):
 def review_identity(db, actor, sid, body):
     action = field(body, "action", 12, required=True)
     reason = field(body, "reason", 800, required=True)
-    db.execute("BEGIN IMMEDIATE")
+    if not isinstance(db, Postgres):
+        db.execute("BEGIN IMMEDIATE")
     row = one(db, "SELECT frame_id,status,cat_id FROM sightings WHERE id=?", sid)
     if action == "reopen":
         if row["status"] == "pending":
@@ -769,9 +782,9 @@ def review_identity(db, actor, sid, body):
             care_status = choice_field(body, "care_status", CARE_VALUES, "school")
             temperament = field(body, "temperament", 120)
             cat_id = db.execute(
-                "INSERT INTO cats(name,coat,sex,neutered,care_status,temperament) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO cats(name,coat,sex,neutered,care_status,temperament) VALUES(?,?,?,?,?,?) RETURNING id",
                 (name, coat, sex, neutered, care_status, temperament),
-            ).lastrowid
+            ).fetchone()["id"]
         elif action == "match":
             cat_id = one(db, "SELECT id FROM cats WHERE id=?", integer(body.get("cat_id")))["id"]
             if db.execute("SELECT 1 FROM sightings WHERE frame_id=? AND cat_id=?", (row["frame_id"],cat_id)).fetchone():

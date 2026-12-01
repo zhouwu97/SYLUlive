@@ -15,7 +15,7 @@ import catalog
 import face_match
 from catalog import connect
 from import_atlas import import_atlas
-from media import jpeg_bytes, media_name
+from media import Problem, jpeg_bytes, media_name
 from service import create_app, init
 
 
@@ -70,6 +70,17 @@ class CampusCatsServiceTests(unittest.TestCase):
         with closing(connect(target / "campuscats.db")) as db:
             self.assertIsNone(db.execute("SELECT id FROM users WHERE id=5").fetchone())
             self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_providers'").fetchone())
+
+    def test_internal_exception_details_stay_out_of_response_and_logs(self):
+        for failure in (ValueError("secret-path"), RuntimeError("secret-path"), Problem("secret-path", 500)):
+            with self.subTest(kind=type(failure)), patch("service.catalog", side_effect=failure):
+                with self.assertLogs(level="WARNING") as captured:
+                    code, response = self.call("/api/home")
+                self.assertEqual(500, code)
+                self.assertEqual({"message": "校园猫档案服务暂时不可用。"}, json.loads(response))
+                self.assertNotIn("secret-path", " ".join(captured.output))
+        code, response = self.call("/api/cats/900")
+        self.assertEqual((404, {"message": "档案不存在或已撤回。"}), (code, json.loads(response)))
 
     def test_offline_photo_validation(self):
         photo = self.query

@@ -13,6 +13,7 @@ import 'package:shenliyuan/app_bootstrap.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cat_detail_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_atlas_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_client.dart';
+import 'package:shenliyuan/features/campus_cats/campus_cats_ballot_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_recognition_screen.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
@@ -83,6 +84,12 @@ class _RecognitionAuth extends ChangeNotifier implements AuthProvider {
 
   @override
   bool get isLoggedIn => user != null;
+
+  void switchTo(User next) {
+    user = next;
+    accountSessionEpoch++;
+    notifyListeners();
+  }
 
   void signOut() {
     user = null;
@@ -207,6 +214,111 @@ const _onePixelPng = <int>[
 ];
 
 void main() {
+  testWidgets('校园猫图鉴的管理员入口可审核，审核冲突后刷新', (tester) async {
+    var listCalls = 0;
+    final auth = _RecognitionAuth(
+      Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = _RecordingAdapter((request) async {
+          switch (request.path) {
+            case '/campus-cats/reviews':
+              listCalls++;
+              return _jsonResponse({
+                'sightings': listCalls == 1
+                    ? [
+                        {'id': 7, 'area': '北区', 'observed_at': '2026-12-01'}
+                      ]
+                    : [],
+                'cats': [],
+              });
+            case '/campus-cats/reviews/7/photo':
+              return ResponseBody.fromBytes(_onePixelPng, 200);
+            case '/campus-cats/reviews/7':
+              expect(request.data, {'action': 'reject', 'reason': '重复目击'});
+              return _jsonResponse({'message': '这条记录已处理，请刷新后再查看。'},
+                  statusCode: 409);
+          }
+          throw StateError(request.path);
+        }),
+    );
+    auth.user = User(
+      id: 3,
+      studentId: 'admin-test',
+      nickname: '测试管理员',
+      createdAt: DateTime.utc(2026),
+      role: 'admin',
+    );
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+      value: auth,
+      child: MaterialApp(
+        home: CampusCatsAtlasScreen(
+          client: CampusCatsClient(
+            baseUrl: 'https://cats.fixture.test',
+            httpClientAdapter: _RecordingAdapter((_) async => _jsonResponse({
+                  'cats': [],
+                  'stats': {'cats': 0, 'active': 0, 'pending': 0},
+                })),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('目击审核'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('目击 #7 · 北区'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '重复目击');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('驳回'));
+    await tester.pumpAndSettle();
+    expect(find.text('这条记录已处理，请刷新后再查看。'), findsOneWidget);
+    expect(find.text('暂无待审核目击。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('投票请求返回前切换主账号，页面只显示新账号的投票', (tester) async {
+    final oldResponse = Completer<ResponseBody>();
+    final auth = _RecognitionAuth(
+      Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = _RecordingAdapter((request) async {
+          final userId = request.extra['expectedAuthUserId'];
+          if (request.path.endsWith('/photo')) {
+            return ResponseBody.fromBytes(_onePixelPng, 200);
+          }
+          if (userId == 1) return oldResponse.future;
+          expect(userId, 2);
+          return _jsonResponse({'ballots': []});
+        }),
+    );
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+      value: auth,
+      child: const MaterialApp(home: CampusCatsBallotScreen()),
+    ));
+    await tester.pump();
+    auth.switchTo(User(
+      id: 2,
+      studentId: 'second-test',
+      nickname: '测试账号二',
+      createdAt: DateTime.utc(2026),
+    ));
+    await tester.pumpAndSettle();
+    oldResponse.complete(_jsonResponse({
+      'ballots': [
+        {
+          'id': 9,
+          'area': '旧账号区域',
+          'my_vote': 1,
+          'options': [
+            {'id': 1, 'name': '旧猫', 'cat_id': 1}
+          ],
+        },
+      ]
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text('目前没有待辨认的猫咪。'), findsOneWidget);
+    expect(find.textContaining('旧账号区域'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('公开 JPEG 下载只请求校园猫档案同源地址且禁止重定向', () async {
     final adapter = _RecordingAdapter(
         (_) async => ResponseBody.fromBytes([255, 216, 255, 217], 200));

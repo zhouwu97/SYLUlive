@@ -9,6 +9,7 @@ services:
     restart: unless-stopped
     environment:
       CAMPUS_CATS_SERVICE_TOKEN: ${CAMPUS_CATS_SERVICE_TOKEN:?set a private service token}
+      CAMPUS_CATS_DATABASE_URL: ${CAMPUS_CATS_DATABASE_URL:?set the dedicated campus cats database URL}
       AI_ENABLED: ${AI_ENABLED:-false}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}

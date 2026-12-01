@@ -13,12 +13,13 @@ jobs:
     name: Go format check (changed files)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
+          cache: false
       - name: Check changed Go files are formatted
         env:
           # 必须显式注入：`GITHUB_EVENT_BEFORE` 并不是 Actions 提供的环境变量，
@@ -35,12 +36,15 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            _mcp/go.sum
       - run: go vet ./...
       # 计数断言：零条匹配或整体跳过不得算通过（审计 R01 第 8 条）。
       - name: Run Go tests
@@ -51,16 +55,30 @@ jobs:
 
   campus-cats:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: campus_test
+          POSTGRES_PASSWORD: campus-ci-fixture
+          POSTGRES_DB: campus_cats_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U campus_test -d campus_cats_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CAMPUS_CATS_TEST_DSN: postgresql://campus_test:campus-ci-fixture@127.0.0.1:5432/campus_cats_test
     defaults:
       run:
         working-directory: python-campus-cats
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest -v test_service
+      - run: python -m unittest -v test_service test_archive
 
   astrbot-plugin:
     runs-on: ubuntu-latest
@@ -69,8 +87,8 @@ jobs:
       matrix:
         sdk: ['4.29.3', '4.29.4']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install fixed AstrBot SDK and plugin test dependencies
@@ -109,12 +127,13 @@ jobs:
       # 强制集成用例必须真正执行：缺环境时测试直接失败，而不是 t.Skip 后静默变绿。
       REQUIRE_INTEGRATION_TESTS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Run PostgreSQL idempotency integration tests
         working-directory: server
         run: >-
@@ -166,12 +185,13 @@ jobs:
     env:
       TEST_DATABASE_DSN: postgres://postgres:postgres@127.0.0.1:5432/sylulive_migration_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Upgrade legacy and current-minus-one fixtures twice
         working-directory: server
         run: >-
@@ -189,10 +209,10 @@ jobs:
       run:
         working-directory: python-edu-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: pip install -r requirements-test.txt
@@ -205,10 +225,10 @@ jobs:
       run:
         working-directory: python-rag-service
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: pip install -r requirements-test.txt
@@ -223,7 +243,7 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
@@ -309,12 +329,13 @@ jobs:
     env:
       PGVECTOR_TEST_DSN: postgres://postgres:postgres@127.0.0.1:5432/ai_rag_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - name: Run independent pgvector migration test
         working-directory: server
         # 包一层计数断言：DSN 缺失时该用例会 t.Skip，裸 `go test` 会把它当成通过。
@@ -328,7 +349,7 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: subosito/flutter-action@v2
@@ -350,8 +371,8 @@ jobs:
     name: Release script regression (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Run release script regression
@@ -365,11 +386,11 @@ jobs:
     name: Web / extension typecheck, unit and build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.4.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: pnpm
@@ -385,11 +406,11 @@ jobs:
     name: Web browser E2E (Playwright)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.4.2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: pnpm
@@ -411,7 +432,7 @@ jobs:
         run: pnpm test:e2e
       - name: Upload failure traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: playwright-artifacts
           path: |

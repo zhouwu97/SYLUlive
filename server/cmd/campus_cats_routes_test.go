@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -25,13 +24,26 @@ func TestCampusCatsRouteIsolationAndRetry(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{"cats":[]}`))
-		case "/internal/identify":
+		case "/internal/recognitions/cats-00112233445566778899aabbccddeeff", "/internal/recognitions/latest":
 			if r.Header.Get("Authorization") != "Bearer fixture-service-token" {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			calls.Add(1)
-			_, _ = w.Write([]byte(`{"cloud_enabled":false,"scene_status":"unconfirmed","cats":[]}`))
+			if r.Header.Get("X-Campus-Cats-User") != "1" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte("{}"))
+				return
+			}
+			if r.Method == http.MethodPut {
+				calls.Add(1)
+				w.WriteHeader(http.StatusAccepted)
+			}
+			_, _ = w.Write([]byte(`{"state":"done","result":{"cats":[]}}`))
+		case "/internal/reviews/7":
+			if r.Header.Get("X-Campus-Cats-Reviewer") != "1" || r.Header.Get("X-Campus-Cats-User") != "3" {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			_, _ = w.Write([]byte("{}"))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -57,33 +69,36 @@ func TestCampusCatsRouteIsolationAndRetry(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, fixture.request(http.MethodPut, path, 1, strings.NewReader(body), nil).Code)
 	require.Equal(t, http.StatusNotFound, fixture.request(http.MethodGet, path, 2, nil, nil).Code)
 	require.Equal(t, http.StatusNotFound, fixture.request(http.MethodGet, "/api/campus-cats/recognitions/latest", 2, nil, nil).Code)
-	require.Eventually(t, func() bool {
-		response := fixture.request(http.MethodGet, "/api/campus-cats/recognitions/latest", 1, nil, nil)
-		return response.Code == http.StatusOK && strings.Contains(response.Body.String(), `"result":{"cloud_enabled":false`)
-	}, 3*time.Second, 20*time.Millisecond)
-	require.EqualValues(t, 1, calls.Load())
-	again := fixture.request(http.MethodPut, path, 1, nil, headers)
-	require.Equal(t, http.StatusAccepted, again.Code)
-	require.Contains(t, again.Body.String(), `"state":"done"`)
+	require.EqualValues(t, 2, calls.Load())
+	response := fixture.request(http.MethodGet, "/api/campus-cats/recognitions/latest", 1, nil, nil)
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, response.Body.String(), `"state":"done"`)
+	require.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+
+	review := "/api/campus-cats/reviews/7"
+	headers = map[string]string{"X-Campus-Cats-Reviewer": "1", "X-Campus-Cats-User": "3"}
+	require.Equal(t, http.StatusForbidden,
+		fixture.request(http.MethodPost, review, 1, strings.NewReader("{}"), headers).Code)
+	require.Equal(t, http.StatusOK,
+		fixture.request(http.MethodPost, review, 3, strings.NewReader("{}"), nil).Code)
+	fixture.router.GET("/unrelated", func(c *gin.Context) { c.Status(204) })
+	upstream.Close()
+	require.Equal(t, http.StatusBadGateway,
+		fixture.request(http.MethodGet, "/cats/api/home", 0, nil, nil).Code)
+	require.Equal(t, http.StatusNoContent,
+		fixture.request(http.MethodGet, "/unrelated", 0, nil, nil).Code)
 }
 
 func TestCampusCatsUploadAdmissionAndCapacityRecovery(t *testing.T) {
-	h := &campusCatsRoutes{jobs: make(map[string]*catJob), queue: make(chan *catJob, 4)}
+	h := &campusCatsRoutes{uploads: make(chan struct{}, 1)}
 	router := gin.New()
-	router.PUT("/:id", func(c *gin.Context) {
-		c.Set("user_id", uint(1))
-		h.submit(c)
-	})
+	router.PUT("/:id", h.submit)
 	submit := func(id int, body io.Reader) int {
 		request := httptest.NewRequest("PUT", fmt.Sprintf("/cats-%032x", id), body)
 		out := httptest.NewRecorder()
 		router.ServeHTTP(out, request)
 		return out.Code
 	}
-	for i := 1; i <= 3; i++ {
-		require.Equal(t, http.StatusAccepted, submit(i, strings.NewReader("{}")))
-	}
-	// Keep the fourth photo in transit while another request arrives.
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	defer writer.Close()
@@ -92,54 +107,8 @@ func TestCampusCatsUploadAdmissionAndCapacityRecovery(t *testing.T) {
 	_, err := writer.Write([]byte("{"))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusServiceUnavailable, submit(5, nil))
-	require.Equal(t, http.StatusAccepted, submit(1, nil))
 	require.NoError(t, writer.CloseWithError(io.ErrUnexpectedEOF))
 	require.Equal(t, http.StatusBadRequest, <-completed)
 	require.Equal(t, http.StatusRequestEntityTooLarge, submit(5, strings.NewReader(strings.Repeat("A", catPhotoLimit+1))))
-	require.Equal(t, http.StatusAccepted, submit(5, strings.NewReader("{}")))
-	require.Len(t, h.queue, 4)
-	require.Equal(t, 0, h.uploading)
-}
-
-func TestCampusCatsPerUserLimitAndExpiry(t *testing.T) {
-	h := &campusCatsRoutes{jobs: make(map[string]*catJob), queue: make(chan *catJob, 4)}
-	router := gin.New()
-	router.Use(func(c *gin.Context) {
-		if c.GetHeader("X-Test-User") == "2" {
-			c.Set("user_id", uint(2))
-		} else {
-			c.Set("user_id", uint(1))
-		}
-	})
-	router.PUT("/:id", h.submit)
-	router.GET("/:id", h.get)
-	router.GET("/latest", h.latest)
-	request := func(method string, path string, user string) *httptest.ResponseRecorder {
-		out := httptest.NewRecorder()
-		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
-		req.Header.Set("X-Test-User", user)
-		router.ServeHTTP(out, req)
-		return out
-	}
-	paths := make([]string, catUserLimit+1)
-	for i := range paths {
-		paths[i] = fmt.Sprintf("/cats-%032x", i)
-	}
-	for _, path := range paths[:catUserLimit] {
-		require.Equal(t, http.StatusAccepted, request("PUT", path, "1").Code)
-		(<-h.queue).state = "done"
-	}
-	require.Equal(t, http.StatusTooManyRequests, request("PUT", paths[catUserLimit], "1").Code)
-	require.Equal(t, http.StatusAccepted, request("PUT", paths[0], "1").Code)
-	require.Equal(t, http.StatusAccepted, request("PUT", paths[catUserLimit], "2").Code)
-	(<-h.queue).state = "done"
-	for _, job := range h.jobs {
-		if job.user == 1 {
-			job.created = time.Now().Add(-catJobLifetime)
-		}
-	}
-	require.Equal(t, http.StatusNotFound, request("GET", paths[0], "1").Code)
-	require.Equal(t, http.StatusNotFound, request("GET", "/latest", "1").Code)
-	require.Equal(t, http.StatusOK, request("GET", "/latest", "2").Code)
-	require.Equal(t, http.StatusAccepted, request("PUT", paths[catUserLimit], "1").Code)
+	require.Empty(t, h.uploads)
 }

@@ -290,7 +290,8 @@ class _RecognitionBodyState extends State<_RecognitionBody> {
         ],
         const SizedBox(height: 14),
         if (photo != null && !_accepted) ...[
-          const Text('提交后，照片将用于本次识别；识别到的猫咪会按规则自动归入已有档案、自动新建公开档案，或发布 24 小时用户投票。启用云端模型时，照片内容也会交给模型服务分析。'),
+          const Text(
+              '提交后，照片将用于本次识别；识别到的猫咪会按规则自动归入已有档案、自动新建公开档案，或发布 24 小时用户投票。启用云端模型时，照片内容也会交给模型服务分析。'),
           const SizedBox(height: 8),
           FilledButton(
             onPressed: _busy ? null : () => _run(),
@@ -376,9 +377,13 @@ class _RecognitionBodyState extends State<_RecognitionBody> {
             ),
           ),
         ),
-      if (result['archive'] case final Map archive
-          when archive['state'] == 'archived')
-        _archiveCard(context, archive),
+      if (result['archive'] case final Map archive)
+        if (archive['state'] == 'archived')
+          _archiveCard(context, archive)
+        else if (archive['state'] == 'error')
+          const Text('识别已完成，但档案暂未写入。请重新选图后再提交。')
+        else if (archive['state'] == 'duplicate')
+          const Text('这张照片已提交过，图鉴没有新增目击。'),
     ];
   }
 

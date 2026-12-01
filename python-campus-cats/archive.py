@@ -1,25 +1,36 @@
 """Automatic archive decisions and 24-hour community ballots."""
 
 import json
-import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from catalog import audit, iso
 from media import Problem, prepare, save_media
+from storage import Postgres, catalog_write
 
 ATTACH_THRESHOLD = 0.70
 CREATE_THRESHOLD = 0.80
 BALLOT_TTL_SECONDS = 24 * 3600
 OPTION_LIMIT = 3
 SYSTEM_USER = 0
+MEDIA_FILENAME = re.compile(r"[0-9a-f]{64}\.jpg")
+
+
+def ballot_time(db):
+    if isinstance(db, Postgres):
+        return db.execute("SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS epoch").fetchone()["epoch"]
+    return int(time.time())
 
 
 def ensure_user(db, user_id):
     """Keep archived sightings attachable even when the gateway user never logged in here."""
     if type(user_id) is not int or user_id < 0:
         raise Problem("用户标识无效。")
+    if isinstance(db, Postgres):
+        db.execute("INSERT INTO actors(id) VALUES(?) ON CONFLICT DO NOTHING", (user_id,))
+        return
     db.execute(
         "INSERT OR IGNORE INTO users(id,email,nickname,salt,password_hash,recovery_hash,role) "
         "VALUES(?,?,?,?,?,?,?)",
@@ -84,10 +95,10 @@ def decide(candidates):
 def create_cat(db, analysis):
     coat = str((analysis or {}).get("coat_hint") or "")[:80]
     cursor = db.execute(
-        "INSERT INTO cats(name,coat,evidence) VALUES(?,?,?)",
+        "INSERT INTO cats(name,coat,evidence) VALUES(?,?,?) RETURNING id",
         ("校园猫", coat, "拍照识猫自动建档，待补充资料"),
     )
-    cat_id = cursor.lastrowid
+    cat_id = cursor.fetchone()["id"]
     db.execute("UPDATE cats SET name=? WHERE id=?", (f"校园猫 #{cat_id}", cat_id))
     return cat_id
 
@@ -112,11 +123,18 @@ def _apply_winner(db, ballot_id, option):
     if ballot is None:
         raise Problem("投票不存在。", 404)
     sighting = db.execute("SELECT status,cat_id FROM sightings WHERE id=?", (ballot["sighting_id"],)).fetchone()
-    if sighting is None or sighting["status"] == "confirmed":
+    if sighting is None or sighting["status"] != "pending":
+        db.execute("UPDATE ballots SET status='closed', closed_at=?, resolution='reviewed' WHERE id=?",
+                   (iso(), ballot_id))
         return
     cat_id = option["cat_id"]
-    if cat_id is not None and db.execute("SELECT 1 FROM cats WHERE id=?", (cat_id,)).fetchone() is None:
-        cat_id = None
+    if cat_id is not None and db.execute(
+        "SELECT 1 FROM sightings s JOIN sightings target ON target.frame_id=s.frame_id "
+        "WHERE target.id=? AND s.cat_id=?", (ballot["sighting_id"], cat_id),
+    ).fetchone():
+        db.execute("UPDATE ballots SET status='closed', closed_at=?, resolution='frame_conflict' WHERE id=?",
+                   (iso(), ballot_id))
+        return
     if cat_id is None:
         cat_id = create_cat(db, {})
     db.execute("UPDATE sightings SET status='confirmed',cat_id=? WHERE id=?", (cat_id, ballot["sighting_id"]))
@@ -132,115 +150,118 @@ def _apply_winner(db, ballot_id, option):
 
 def _finalize_if_due(db, ballot_id):
     row = db.execute("SELECT expires_at FROM ballots WHERE id=? AND status='open'", (ballot_id,)).fetchone()
-    if row is None or row["expires_at"] > int(time.time()):
+    if row is None or row["expires_at"] > ballot_time(db):
         return
     _apply_winner(db, ballot_id, _winner(_option_rows(db, ballot_id)))
 
 
 def finalize_due(db):
-    ensure_user(db, SYSTEM_USER)
     rows = db.execute(
         "SELECT id FROM ballots WHERE status='open' AND expires_at<=? ORDER BY id",
-        (int(time.time()),),
+        (ballot_time(db),),
     ).fetchall()
+    if rows:
+        ensure_user(db, SYSTEM_USER)
     for row in rows:
         _finalize_if_due(db, row["id"])
 
 
-def _cleanup(media_dir, created):
-    if not created:
-        return
-    media_dir = Path(media_dir)
-    for name in created:
-        (media_dir / name).unlink(missing_ok=True)
+def persist(db, media_dir, user_id, body, result, request_id=None):
+    prepared = prepare_archive(body, result)
+    with catalog_write(db):
+        return persist_prepared(db, media_dir, user_id, body, prepared, request_id)
 
 
-def persist(db, media_dir, user_id, body, result):
+def prepare_archive(body, result):
     cats = [item for item in (result.get("cats") or ()) if isinstance(item, dict) and item.get("box")]
     if not cats:
-        return {"state": "no_cat", "items": []}
+        return None
     boxes = [item["box"] for item in cats]
-    try:
-        frame_name, targets, media = prepare(body.get("photo"), boxes)
-    except Problem as error:
-        return {"state": "invalid", "message": str(error), "items": []}
-    existing = db.execute("SELECT id FROM frames WHERE image=?", (frame_name,)).fetchone()
+    return cats, prepare(body.get("photo"), boxes)
+
+
+def persist_prepared(db, media_dir, user_id, body, prepared, request_id=None):
+    if prepared is None:
+        return {"state": "no_cat", "items": []}
+    cats, (frame_name, targets, media) = prepared
+    request_id = request_id or f"auto-{frame_name[:40]}"
+    existing = db.execute(
+        "SELECT id FROM frames WHERE user_id=? AND request_id=?", (user_id, request_id),
+    ).fetchone()
     if existing:
         return {"state": "duplicate", "frame_id": existing["id"], "items": []}
+    if db.execute("SELECT 1 FROM frames WHERE image=?", (frame_name,)).fetchone():
+        return {"state": "duplicate", "items": []}
 
     area = str(body.get("area") or "").strip()[:80] or "校园"
     note = str(body.get("note") or "").strip()[:800]
-    created = save_media(media_dir, media)
-    try:
-        db.execute("BEGIN IMMEDIATE")
-        ensure_user(db, user_id)
-        frame_id = db.execute(
-            "INSERT INTO frames(user_id,request_id,request_hash,image,area,note,observed_at) VALUES(?,?,?,?,?,?,?)",
-            (user_id, f"auto-{frame_name[:40]}", frame_name, frame_name, area, note, iso()),
-        ).lastrowid
-        items = []
-        used_cats = set()
-        for cat, target in zip(cats, targets):
-            box, crop, thumb, analysis, _ = target
-            proposal = decide(cat.get("candidates"))
-            cursor = db.execute(
-                "INSERT INTO sightings(frame_id,box,crop,analysis) VALUES(?,?,?,?)",
-                (frame_id, json.dumps(box), crop, json.dumps(analysis)),
-            )
-            sighting_id = cursor.lastrowid
-            db.execute("INSERT OR REPLACE INTO thumbnails(sighting_id,image) VALUES(?,?)", (sighting_id, thumb))
-            outcome = {"sighting_id": sighting_id, "decision": proposal["decision"],
-                       "probability": proposal["probability"], "cat_id": None, "cat_name": "", "ballot_id": None}
-            if proposal["decision"] == "attach":
-                cat_id = proposal["cat_id"]
-                row = db.execute("SELECT name FROM cats WHERE id=?", (cat_id,)).fetchone()
-                if row is None or cat_id in used_cats:
-                    proposal["decision"] = "new"
-                else:
-                    used_cats.add(cat_id)
-                    db.execute("UPDATE sightings SET status='confirmed',cat_id=? WHERE id=?", (cat_id, sighting_id))
-                    audit(db, user_id, "identity_auto_model", sighting_id, ["pending", None],
-                          ["confirmed", cat_id], f"外观相似度 {proposal['probability']:.2f} 达到自动归属阈值")
-                    outcome.update(decision="attach", cat_id=cat_id, cat_name=row["name"])
-            if proposal["decision"] == "new":
-                cat_id = create_cat(db, cat)
+    ensure_user(db, user_id)
+    frame_id = db.execute(
+        "INSERT INTO frames(user_id,request_id,request_hash,image,area,note,observed_at) VALUES(?,?,?,?,?,?,?) RETURNING id",
+        (user_id, request_id, frame_name, frame_name, area, note, iso()),
+    ).fetchone()["id"]
+    items = []
+    used_cats = set()
+    for cat, target in zip(cats, targets):
+        box, crop, thumb, analysis, _ = target
+        proposal = decide(cat.get("candidates"))
+        cursor = db.execute(
+            "INSERT INTO sightings(frame_id,box,crop,analysis) VALUES(?,?,?,?) RETURNING id",
+            (frame_id, json.dumps(box), crop, json.dumps(analysis)),
+        )
+        sighting_id = cursor.fetchone()["id"]
+        db.execute("INSERT INTO thumbnails(sighting_id,image) VALUES(?,?)", (sighting_id, thumb))
+        outcome = {"sighting_id": sighting_id, "decision": proposal["decision"],
+                   "probability": proposal["probability"], "cat_id": None, "cat_name": "", "ballot_id": None}
+        if proposal["decision"] == "attach":
+            cat_id = proposal["cat_id"]
+            row = db.execute("SELECT name FROM cats WHERE id=?", (cat_id,)).fetchone()
+            if row is None or cat_id in used_cats:
+                proposal["decision"] = "new"
+            else:
+                used_cats.add(cat_id)
                 db.execute("UPDATE sightings SET status='confirmed',cat_id=? WHERE id=?", (cat_id, sighting_id))
                 audit(db, user_id, "identity_auto_model", sighting_id, ["pending", None],
-                      ["confirmed", cat_id], "无足够相似的已有档案，自动新建档案")
-                outcome.update(decision="new", cat_id=cat_id, cat_name=f"校园猫 #{cat_id}")
-            if proposal["decision"] == "ballot":
-                expires = int(time.time()) + BALLOT_TTL_SECONDS
-                ballot_id = db.execute(
-                    "INSERT INTO ballots(sighting_id,expires_at,created_at) VALUES(?,?,?)",
-                    (sighting_id, expires, iso()),
-                ).lastrowid
-                for option in proposal["options"]:
-                    db.execute(
-                        "INSERT INTO ballot_options(ballot_id,cat_id,name,probability) VALUES(?,?,?,?)",
-                        (ballot_id, option["cat_id"], option["name"], option["probability"]),
-                    )
-                audit(db, user_id, "identity_ballot", sighting_id, ["pending", None],
-                      ["ballot", ballot_id], "自动判定置信度不足，已发布 24 小时用户投票")
-                outcome.update(
-                    decision="ballot",
-                    ballot_id=ballot_id,
-                    expires_at=datetime.fromtimestamp(expires, timezone.utc).isoformat(timespec="seconds"),
+                      ["confirmed", cat_id], f"外观相似度 {proposal['probability']:.2f} 达到自动归属阈值")
+                outcome.update(decision="attach", cat_id=cat_id, cat_name=row["name"])
+        if proposal["decision"] == "new":
+            cat_id = create_cat(db, cat)
+            db.execute("UPDATE sightings SET status='confirmed',cat_id=? WHERE id=?", (cat_id, sighting_id))
+            audit(db, user_id, "identity_auto_model", sighting_id, ["pending", None],
+                  ["confirmed", cat_id], "无足够相似的已有档案，自动新建档案")
+            outcome.update(decision="new", cat_id=cat_id, cat_name=f"校园猫 #{cat_id}")
+        if proposal["decision"] == "ballot":
+            expires = ballot_time(db) + BALLOT_TTL_SECONDS
+            ballot_id = db.execute(
+                "INSERT INTO ballots(sighting_id,expires_at,created_at) VALUES(?,?,?) RETURNING id",
+                (sighting_id, expires, iso()),
+            ).fetchone()["id"]
+            for option in proposal["options"]:
+                db.execute(
+                    "INSERT INTO ballot_options(ballot_id,cat_id,name,probability) VALUES(?,?,?,?)",
+                    (ballot_id, option["cat_id"], option["name"], option["probability"]),
                 )
-            items.append(outcome)
-        db.commit()
-        return {"state": "archived", "frame_id": frame_id, "items": items}
-    except BaseException:
-        db.rollback()
-        _cleanup(media_dir, created)
-        raise
+            audit(db, user_id, "identity_ballot", sighting_id, ["pending", None],
+                  ["ballot", ballot_id], "自动判定置信度不足，已发布 24 小时用户投票")
+            outcome.update(
+                decision="ballot",
+                ballot_id=ballot_id,
+                expires_at=datetime.fromtimestamp(expires, timezone.utc).isoformat(timespec="seconds"),
+            )
+        items.append(outcome)
+    # Do not unlink on rollback: another frame can share a crop. Offline GC checks all references.
+    save_media(media_dir, media)
+    return {"state": "archived", "frame_id": frame_id, "items": items}
 
 
-def list_ballots(db, user_id):
-    finalize_due(db)
+def list_ballots(db, user_id, *, finalize=True):
+    if finalize:
+        finalize_due(db)
     rows = db.execute(
         "SELECT b.id,b.sighting_id,b.expires_at,f.area,f.observed_at,s.crop "
         "FROM ballots b JOIN sightings s ON s.id=b.sighting_id JOIN frames f ON f.id=s.frame_id "
-        "WHERE b.status='open' ORDER BY b.expires_at, b.id",
+        "WHERE b.status='open' AND b.expires_at>? ORDER BY b.expires_at, b.id",
+        (ballot_time(db),),
     ).fetchall()
     ballots = []
     for row in rows:
@@ -267,11 +288,10 @@ def list_ballots(db, user_id):
 
 def vote(db, user_id, ballot_id, option_id):
     ensure_user(db, user_id)
-    finalize_due(db)
     ballot = db.execute("SELECT status,expires_at FROM ballots WHERE id=?", (ballot_id,)).fetchone()
     if ballot is None:
         raise Problem("这条投票不存在或已结束。", 404)
-    if ballot["status"] != "open" or ballot["expires_at"] <= int(time.time()):
+    if ballot["status"] != "open" or ballot["expires_at"] <= ballot_time(db):
         raise Problem("投票已截止。", 409)
     option = db.execute(
         "SELECT id FROM ballot_options WHERE id=? AND ballot_id=?", (option_id, ballot_id),
@@ -283,21 +303,21 @@ def vote(db, user_id, ballot_id, option_id):
         "ON CONFLICT(ballot_id,user_id) DO UPDATE SET option_id=excluded.option_id,created_at=excluded.created_at",
         (ballot_id, user_id, option_id, iso()),
     )
-    _finalize_if_due(db, ballot_id)
-    states = list_ballots(db, user_id)["ballots"]
+    states = list_ballots(db, user_id, finalize=False)["ballots"]
     current = next((item for item in states if item["id"] == ballot_id), None)
     return {"ballot": current, "closed": current is None}
 
 
 def ballot_photo(db, media_dir, ballot_id):
     row = db.execute(
-        "SELECT s.crop FROM ballots b JOIN sightings s ON s.id=b.sighting_id WHERE b.id=?",
-        (ballot_id,),
+        "SELECT s.crop FROM ballots b JOIN sightings s ON s.id=b.sighting_id "
+        "WHERE b.id=? AND b.status='open' AND b.expires_at>? AND s.status='pending'",
+        (ballot_id, ballot_time(db)),
     ).fetchone()
     if row is None:
         raise Problem("这条投票不存在。", 404)
     name = row["crop"]
-    if not isinstance(name, str) or len(name) != 68 or not name.endswith(".jpg"):
+    if not MEDIA_FILENAME.fullmatch(name):
         raise Problem("投票照片不存在。", 404)
     try:
         return (Path(media_dir) / name).read_bytes()

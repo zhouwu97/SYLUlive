@@ -18,6 +18,7 @@ import '../../widgets/responsive_content.dart';
 import 'campus_cat_detail_screen.dart';
 import 'campus_cats_ballot_screen.dart';
 import 'campus_cats_recognition_screen.dart';
+import 'campus_cats_review_screen.dart';
 import 'campus_cats_client.dart';
 
 /// 校园猫档案公开图鉴页。
@@ -163,6 +164,21 @@ class _CampusCatsAtlasScreenState extends State<CampusCatsAtlasScreen> {
         appBar: AppBar(
           leading: const BackButton(),
           actions: [
+            if (_client.isConfigured &&
+                context.watch<AuthProvider?>()?.user?.isAdmin == true)
+              IconButton(
+                tooltip: '目击审核',
+                icon: const Icon(Icons.fact_check_outlined),
+                onPressed: () {
+                  final auth = context.read<AuthProvider>();
+                  Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => ChangeNotifierProvider<AuthProvider>.value(
+                      value: auth,
+                      child: const CampusCatsReviewScreen(),
+                    ),
+                  ));
+                },
+              ),
             if (_client.baseUrl.isNotEmpty)
               IconButton(
                 tooltip: '待辨认投票',

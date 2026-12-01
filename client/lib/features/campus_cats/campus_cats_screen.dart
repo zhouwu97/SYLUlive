@@ -10,6 +10,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'cat_api.dart';
 import 'cat_community.dart';
 import 'cat_layout.dart';
+import 'cat_diary_feed.dart';
 import 'cat_recognition.dart';
 
 class CampusCatsScreen extends StatefulWidget {
@@ -42,7 +43,9 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
   bool _onlySaved = false;
   bool _savingBookmark = false;
   bool _loading = true;
-  bool _ballots = false;
+  int _tabIndex = 0;
+  int _feedRevision = 0;
+  final _searchFocus = FocusNode();
   String? _error;
   bool _unavailable = false;
 
@@ -64,6 +67,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     final ownerId = auth?.isLoggedIn == true ? auth?.user?.id : null;
     if (!_bookmarkLoaded || ownerId != _bookmarkOwnerId) {
       _bookmarkLoaded = true;
+      _favorites.clear();
       _bookmarkOwnerId = ownerId;
       _readBookmarks(ownerId);
     }
@@ -75,6 +79,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     _scroll.dispose();
     _request?.cancel();
     _debounce?.cancel();
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -107,11 +112,13 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     }
   }
 
-  Future<bool> _toggleBookmark(int id) async {
+  Future<bool> _toggleBookmark(int id, DateTime lastSeen) async {
     if (_savingBookmark) return _favorites.contains(id);
     _savingBookmark = true;
     try {
+      final owner = _bookmarkOwnerId;
       final prefs = _prefs ?? await AppPreferencesStore.getInstance();
+      if (!mounted || owner != _bookmarkOwnerId) return false;
       final updated = {..._favorites};
       if (!updated.remove(id)) updated.add(id);
       final key = _bookmarkKeyFor(_bookmarkOwnerId);
@@ -119,7 +126,10 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
           key, updated.map((id) => '$id').toList())) {
         throw StateError('保存本机收藏失败');
       }
-      if (!mounted) return updated.contains(id);
+      if (updated.contains(id)) {
+        await prefs.setInt('${key}_seen_$id', lastSeen.microsecondsSinceEpoch);
+      }
+      if (!mounted || owner != _bookmarkOwnerId) return false;
       setState(() {
         _favorites
           ..clear()
@@ -229,6 +239,11 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     }
   }
 
+  void _refreshPublic() {
+    setState(() => _feedRevision++);
+    _load();
+  }
+
   Future<void> _recognize() async {
     final account = await requireCatAccount(context, _api);
     if (account == null || !mounted) return;
@@ -236,20 +251,33 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       context,
       CatRecognition(account: account, openCat: _openCat),
     );
-    if (posted == true && mounted) _load();
+    if (posted == true && mounted) _refreshPublic();
   }
 
   Future<void> _openCat(BuildContext from, int id) async {
+    final owner = _bookmarkOwnerId;
     final changed = await showCatPage<bool>(
         from,
         _CatDetail(
           api: _api,
           id: id,
           favorite: _favorites.contains(id),
-          onFavorite: _toggleBookmark,
+          onFavorite: (id, seen) => owner == _bookmarkOwnerId
+              ? _toggleBookmark(id, seen)
+              : Future.value(false),
+          onRead: (lastSeen) async {
+            if (!mounted ||
+                _bookmarkOwnerId != owner ||
+                !_favorites.contains(id)) {
+              return;
+            }
+            final key = '${_bookmarkKeyFor(owner)}_seen_$id';
+            await _prefs?.setInt(key, lastSeen.microsecondsSinceEpoch);
+            if (mounted && owner == _bookmarkOwnerId) setState(() {});
+          },
           openCat: _openCat,
         ));
-    if (changed == true && mounted) _load();
+    if (changed == true && mounted) _refreshPublic();
   }
 
   Future<void> _own() async {
@@ -257,7 +285,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     if (account == null || !mounted) return;
     await showCatPage<void>(
         context, CatReceipts(account: account, onCat: _openCat));
-    if (mounted) _load();
+    if (mounted) _refreshPublic();
   }
 
   @override
@@ -266,6 +294,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     final ownerId = auth?.isLoggedIn == true ? auth?.user?.id : null;
     if (ownerId != _bookmarkOwnerId) {
       _bookmarkOwnerId = ownerId;
+      _favorites.clear();
       scheduleMicrotask(() => _readBookmarks(ownerId));
     }
     final account = auth?.isLoggedIn == true && auth?.user != null
@@ -274,13 +303,22 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     return CatScaffold(
       title: '校园猫',
       actions: [
+        IconButton(
+            tooltip: '搜索图鉴',
+            icon: const Icon(Icons.search),
+            onPressed: () {
+              setState(() => _tabIndex = 1);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _searchFocus.requestFocus();
+              });
+            }),
         TextButton.icon(
             onPressed: _unavailable ? null : _own,
             icon: const Icon(Icons.article_outlined, size: 19),
             label: const Text('我的投稿')),
         const SizedBox(width: 8),
       ],
-      footer: _ballots
+      footer: _tabIndex == 2
           ? null
           : FilledButton.icon(
               onPressed: _unavailable ? null : _recognize,
@@ -293,50 +331,66 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
             padding: catPadding.copyWith(bottom: 6),
             child: Row(
               children: [
-                Expanded(child: _tab(false, '图鉴')),
+                _tab(0, '逛逛'),
+                _tab(1, '图鉴'),
                 const SizedBox(width: 6),
-                Expanded(child: _tab(true, '待辨认')),
+                _tab(2, '待辨认'),
               ],
             ),
           ),
           Expanded(
-            child: !_ballots
-                ? _atlas()
-                : account == null
-                    ? CatStateView(
-                        title: '登录后参与辨认',
-                        icon: Icons.lock_outline,
-                        description: '登录后可查看待辨认照片并投票。',
-                        action: '去登录',
-                        onAction: () => requireCatAccount(context, _api))
-                    : CatBallots(
-                        key: ValueKey(account.epoch),
-                        account: account,
-                        onCat: _openCat,
-                        onChanged: _load,
-                      ),
+            child: IndexedStack(index: _tabIndex, children: [
+              CatDiaryFeed(
+                  key: ValueKey(_feedRevision),
+                  api: _api,
+                  openCat: (id) => _openCat(context, id),
+                  isNewFavorite: (item) {
+                    if (!_favorites.contains(item.catId)) return false;
+                    final seen = _prefs?.getInt(
+                        '${_bookmarkKeyFor(ownerId)}_seen_${item.catId}');
+                    return seen != null &&
+                        item.time.microsecondsSinceEpoch > seen;
+                  },
+                  recognize: _recognize),
+              _tabIndex == 1 ? _atlas() : const SizedBox.shrink(),
+              _tabIndex != 2
+                  ? const SizedBox.shrink()
+                  : account == null
+                      ? CatStateView(
+                          title: '登录后参与辨认',
+                          icon: Icons.lock_outline,
+                          description: '登录后可查看待辨认照片并投票。',
+                          action: '去登录',
+                          onAction: () => requireCatAccount(context, _api))
+                      : CatBallots(
+                          key: ValueKey(account.epoch),
+                          account: account,
+                          onCat: _openCat,
+                          onChanged: _refreshPublic,
+                        ),
+            ]),
           ),
         ],
       ),
     );
   }
 
-  Widget _tab(bool ballots, String title) {
+  Widget _tab(int index, String title) {
     final tokens = AppThemeTokens.of(context);
-    final selected = _ballots == ballots;
+    final selected = _tabIndex == index;
     return Semantics(
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? tokens.primaryContainer : Colors.transparent,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(13),
         child: InkWell(
           borderRadius: BorderRadius.circular(13),
-          onTap: () => setState(() => _ballots = ballots),
+          onTap: () => setState(() => _tabIndex = index),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Center(
                 child: Wrap(
                   alignment: WrapAlignment.center,
@@ -345,13 +399,15 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   children: [
                     Text(title,
                         style: TextStyle(
-                          color: selected
-                              ? tokens.onPrimaryContainer
-                              : tokens.textSecondary,
+                          fontSize: 15,
+                          decoration:
+                              selected ? TextDecoration.underline : null,
+                          color:
+                              selected ? tokens.primary : tokens.textSecondary,
                           fontWeight:
                               selected ? FontWeight.w700 : FontWeight.w500,
                         )),
-                    if (ballots && _pending > 0)
+                    if (index == 2 && _pending > 0)
                       Badge.count(
                         count: _pending,
                         backgroundColor:
@@ -383,6 +439,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
             children: [
               TextField(
                 controller: _search,
+                focusNode: _searchFocus,
                 onChanged: (_) => _onSearch(),
                 onSubmitted: (_) => _load(),
                 textInputAction: TextInputAction.search,
@@ -454,9 +511,8 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                         child: Chip(
                           label: Text(_coat.isEmpty ? '全部花色' : _coat),
                           avatar: const Icon(Icons.palette_outlined, size: 17),
-                          backgroundColor: _coat.isEmpty
-                              ? null
-                              : tokens.primaryContainer,
+                          backgroundColor:
+                              _coat.isEmpty ? null : tokens.primaryContainer,
                         ),
                       ),
                       FilterChip(
@@ -579,7 +635,8 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                                 right: 4,
                                 top: 4,
                                 child: IconButton.filledTonal(
-                                  onPressed: () => _toggleBookmark(cat.id),
+                                  onPressed: () =>
+                                      _toggleBookmark(cat.id, cat.lastSeen),
                                   tooltip: saved
                                       ? '取消收藏 ${cat.name}'
                                       : '收藏 ${cat.name}',
@@ -649,11 +706,13 @@ class _CatDetail extends StatefulWidget {
       required this.id,
       required this.favorite,
       required this.onFavorite,
+      required this.onRead,
       required this.openCat});
   final CatApi api;
   final int id;
   final bool favorite;
-  final Future<bool> Function(int) onFavorite;
+  final Future<bool> Function(int, DateTime) onFavorite;
+  final Future<void> Function(DateTime) onRead;
   final Future<void> Function(BuildContext, int) openCat;
 
   @override
@@ -704,6 +763,7 @@ class _CatDetailState extends State<_CatDetail> {
         _after = result.page.after;
         _afterSeen = result.page.afterSeen;
       });
+      if (!append) await widget.onRead(result.cat.lastSeen);
     } catch (error) {
       if (!mounted || request.isCancelled) return;
       setState(() {
@@ -740,18 +800,84 @@ class _CatDetailState extends State<_CatDetail> {
     }
   }
 
+  void _showProfile(CampusCat cat) {
+    final tokens = AppThemeTokens.of(context);
+    showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+            child: SingleChildScrollView(
+                padding: catPadding,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(cat.name,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600)),
+                      if (cat.aliases.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text('别名：${cat.aliases}',
+                            style: TextStyle(color: tokens.textSecondary)),
+                      ],
+                      const SizedBox(height: 6),
+                      Text('最近目击  ${catTime(cat.lastSeen, clock: true)}',
+                          style: TextStyle(color: tokens.textSecondary)),
+                      if (cat.metaTags.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final tag in cat.metaTags)
+                              Chip(
+                                label: Text(tag),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (cat.summary.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        CatCard(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(cat.summary,
+                              style: TextStyle(color: tokens.textPrimary)),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            _suggestProfile();
+                          },
+                          icon: const Icon(Icons.edit_note_rounded, size: 18),
+                          label: const Text('提供名字 / 补充资料'),
+                        ),
+                      ),
+                    ]))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final cat = _cat;
     final tokens = AppThemeTokens.of(context);
     return CatScaffold(
-      title: '猫咪档案',
+      title: '猫咪日记',
+      actions: [
+        if (cat != null)
+          TextButton(
+              onPressed: () => _showProfile(cat), child: const Text('查看档案 ›'))
+      ],
       footer: cat == null
           ? null
           : FilledButton.icon(
               onPressed: _addSighting,
               icon: const Icon(Icons.add_a_photo_outlined),
-              label: const Text('补一条目击'),
+              label: const Text('我也遇见它了'),
             ),
       body: cat == null
           ? _loading
@@ -767,113 +893,88 @@ class _CatDetailState extends State<_CatDetail> {
                 padding: catPadding,
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
-                  AspectRatio(
-                    aspectRatio: 1.38,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        CatPhoto(
-                            url: widget.api.publicUrl(cat.photo),
+                  Row(children: [
+                    SizedBox.square(
+                        dimension: 64,
+                        child: CatPhoto(
+                            url: widget.api.publicUrl(cat.thumb),
+                            radius: 32,
                             label: cat.name,
                             onTap: () => viewCatPhoto(context,
-                                url: widget.api.publicUrl(cat.photo))),
-                        Positioned(
-                            right: 8,
-                            bottom: 8,
-                            child: IconButton.filledTonal(
-                              icon: const Icon(Icons.fullscreen_rounded),
-                              tooltip: '全屏查看照片',
-                              onPressed: () => viewCatPhoto(context,
-                                  url: widget.api.publicUrl(cat.photo)),
-                            )),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(children: [
+                                url: widget.api.publicUrl(cat.photo)))),
+                    const SizedBox(width: 12),
                     Expanded(
-                        child: Text(cat.name,
-                            style: Theme.of(context).textTheme.headlineMedium)),
-                    OutlinedButton.icon(
-                      onPressed: _bookmarkBusy
-                          ? null
-                          : () async {
-                              setState(() => _bookmarkBusy = true);
-                              final value = await widget.onFavorite(cat.id);
-                              if (mounted) {
-                                setState(() {
-                                  _favorite = value;
-                                  _bookmarkBusy = false;
-                                });
-                              }
-                            },
-                      icon: Icon(
-                          _favorite ? Icons.bookmark : Icons.bookmark_border),
-                      label: Text(_favorite ? '已收藏' : '收藏'),
-                    ),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(cat.name,
+                              style: const TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w600)),
+                          if (cat.coat.isNotEmpty || cat.area.isNotEmpty)
+                            Text(
+                                [
+                                  if (cat.coat.isNotEmpty) cat.coat,
+                                  if (cat.area.isNotEmpty) '常出没于${cat.area}'
+                                ].join(' · '),
+                                style: TextStyle(
+                                    fontSize: 13, color: tokens.textSecondary)),
+                        ])),
+                    TextButton.icon(
+                        icon: Icon(
+                            _favorite ? Icons.bookmark : Icons.bookmark_border,
+                            size: 18),
+                        label: Text(_favorite ? '已收藏' : '收藏'),
+                        onPressed: _bookmarkBusy
+                            ? null
+                            : () async {
+                                setState(() => _bookmarkBusy = true);
+                                final value = await widget.onFavorite(
+                                    cat.id, cat.lastSeen);
+                                if (mounted) {
+                                  setState(() {
+                                    _favorite = value;
+                                    _bookmarkBusy = false;
+                                  });
+                                }
+                              }),
                   ]),
-                  if (cat.aliases.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text('别名：${cat.aliases}',
-                        style: TextStyle(color: tokens.textSecondary)),
-                  ],
-                  const SizedBox(height: 6),
-                  Text('最近目击  ${catTime(cat.lastSeen, clock: true)}',
-                      style: TextStyle(color: tokens.textSecondary)),
-                  if (cat.metaTags.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        for (final tag in cat.metaTags)
-                          Chip(
-                            label: Text(tag),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                      ],
-                    ),
-                  ],
-                  if (cat.summary.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    CatCard(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(cat.summary,
-                          style: TextStyle(color: tokens.textPrimary)),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: _suggestProfile,
-                      icon: const Icon(Icons.edit_note_rounded, size: 18),
-                      label: const Text('提供名字 / 补充资料'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
                   const Divider(),
-                  Row(children: [
-                    Expanded(
-                        child: Text('目击记录',
-                            style: Theme.of(context).textTheme.titleMedium)),
-                    Text('${cat.sightings} 条',
-                        style: TextStyle(color: tokens.textSecondary)),
-                  ]),
-                  const SizedBox(height: 8),
+                  const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text('目击时间线',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w600))),
                   for (final item in _sightings)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: SizedBox.square(
-                          dimension: 52,
-                          child: CatPhoto(
-                              url: widget.api.publicUrl(item.thumb),
-                              radius: 10)),
-                      title: Text(catTime(item.time, clock: true)),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => viewCatPhoto(context,
-                          url: widget.api.publicUrl(item.photo)),
-                    ),
+                    Container(
+                        margin: const EdgeInsets.only(left: 8),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 0, 18),
+                        decoration: BoxDecoration(
+                            border: Border(
+                                left: BorderSide(color: tokens.divider))),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(catTime(item.time, clock: true),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: tokens.textSecondary)),
+                              const SizedBox(height: 8),
+                              AspectRatio(
+                                  aspectRatio: 1.85,
+                                  child: CatPhoto(
+                                      url: widget.api.publicUrl(item.thumb),
+                                      radius: 9,
+                                      label: cat.name,
+                                      onTap: () => viewCatPhoto(context,
+                                          url: widget.api
+                                              .publicUrl(item.photo)))),
+                              if (item.observation.isNotEmpty)
+                                Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(item.observation,
+                                        style: const TextStyle(fontSize: 14))),
+                            ])),
                   if (_loading) const LinearProgressIndicator(),
                   if (!_loading && (_after != 0 || _error != null))
                     TextButton(
@@ -927,8 +1028,7 @@ class _CatSuggestionDialogState extends State<_CatSuggestionDialog> {
     final proposedCoat = _coat == widget.cat.coat ? '' : _coat;
     final proposedArea =
         _area.text.trim() == widget.cat.area ? '' : _area.text.trim();
-    final proposedNeutered =
-        _neutered == widget.cat.neutered ? '' : _neutered;
+    final proposedNeutered = _neutered == widget.cat.neutered ? '' : _neutered;
     final proposedSummary =
         _summary.text.trim() == widget.cat.summary ? '' : _summary.text.trim();
     if (proposedName.isEmpty &&
@@ -1001,8 +1101,7 @@ class _CatSuggestionDialogState extends State<_CatSuggestionDialog> {
                 ),
               ),
               DropdownButtonFormField<String>(
-                initialValue:
-                    catCoatOptions.contains(_coat) ? _coat : '',
+                initialValue: catCoatOptions.contains(_coat) ? _coat : '',
                 decoration: const InputDecoration(labelText: '花色'),
                 items: [
                   const DropdownMenuItem(value: '', child: Text('暂不填写')),
@@ -1024,10 +1123,9 @@ class _CatSuggestionDialogState extends State<_CatSuggestionDialog> {
                 ),
               ),
               DropdownButtonFormField<String>(
-                initialValue:
-                    const {'unknown', 'yes', 'no'}.contains(_neutered)
-                        ? _neutered
-                        : 'unknown',
+                initialValue: const {'unknown', 'yes', 'no'}.contains(_neutered)
+                    ? _neutered
+                    : 'unknown',
                 decoration: const InputDecoration(labelText: '绝育/剪耳情况'),
                 items: const [
                   DropdownMenuItem(value: 'unknown', child: Text('未知')),

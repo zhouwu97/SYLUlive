@@ -69,13 +69,17 @@ class CampusCat {
 
 class CatSighting {
   CatSighting(CatJson json)
-      : id = json['id'] as int,
+      : catId = json['cat_id'] as int?,
+        catName = json['cat_name'] as String? ?? '',
+        observation = json['observation'] as String? ?? '',
+        id = json['id'] as int,
         time = DateTime.parse(json['observed_at'] as String),
         photo = json['photo_url'] as String,
         thumb = json['thumbnail_url'] as String;
   final int id;
   final DateTime time;
-  final String photo, thumb;
+  final int? catId;
+  final String photo, thumb, catName, observation;
 }
 
 class CatOption {
@@ -253,6 +257,19 @@ class CatApi {
     );
   }
 
+  Future<CatPage<CatSighting>> feed(CancelToken cancel,
+          {int after = 0, String? afterSeen}) async =>
+      CatPage.read(
+          (await dio.get<CatJson>(publicUrl('/cats/api/feed'),
+                  queryParameters: {
+                    if (after != 0) 'after_id': after,
+                    if (afterSeen != null) 'after_seen': afterSeen
+                  },
+                  cancelToken: cancel))
+              .data!,
+          'sightings',
+          CatSighting.new);
+
   Future<({CampusCat cat, CatPage<CatSighting> page})> detail(
     int id, {
     int after = 0,
@@ -428,11 +445,13 @@ class CatAccount {
   Future<Uint8List> crop(String id, int region, CancelToken cancel) =>
       _picture('$_accountPath/recognitions/$id/crops/$region', cancel);
 
-  Future<CatJob> publish(String id, Set<int> regions, DateTime observedAt,
-          CancelToken cancel) async =>
+  Future<CatJob> publish(
+          String id, Set<int> regions, DateTime observedAt, CancelToken cancel,
+          {String observation = ''}) async =>
       CatJob((await api.dio.post<CatJson>(
         '$_accountPath/recognitions/$id/publish',
         data: {
+          if (observation.isNotEmpty) 'observation': observation,
           'regions': regions.toList()..sort(),
           'observed_at': observedAt.toUtc().toIso8601String(),
           'publish_photo': true,

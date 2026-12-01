@@ -27,12 +27,14 @@ func (s *Service) reviews(c *gin.Context) {
 		return
 	}
 	type rawRow struct {
-		ID         uint
-		ObservedAt time.Time
-		CreatedAt  time.Time
-		ReviewData []byte
+		ID          uint
+		ObservedAt  time.Time
+		CreatedAt   time.Time
+		Observation string
+		ReviewData  []byte
 	}
 	type reviewRow struct {
+		Observation       string      `json:"observation,omitempty"`
 		ID                uint        `json:"id"`
 		ObservedAt        time.Time   `json:"observed_at"`
 		CreatedAt         time.Time   `json:"created_at"`
@@ -46,7 +48,7 @@ func (s *Service) reviews(c *gin.Context) {
 	db := s.db.WithContext(c.Request.Context())
 	rawRows := make([]rawRow, 0)
 	if err := db.Model(&models.CampusCatSighting{}).
-		Select("id, "+observedTime+" AS observed_at, created_at, review_data").
+		Select("id, "+observedTime+" AS observed_at, created_at, review_data, observation").
 		Where("status = ? AND id > ?", awaitingReview, after).
 		Order("id").Limit(pageSize + 1).Scan(&rawRows).Error; err != nil {
 		writeDBError(c, err)
@@ -107,6 +109,7 @@ func (s *Service) reviews(c *gin.Context) {
 			outcome = "create_new"
 		}
 		items = append(items, reviewRow{
+			Observation:       row.Observation,
 			ID:                row.ID,
 			ObservedAt:        row.ObservedAt,
 			CreatedAt:         row.CreatedAt,
@@ -227,7 +230,7 @@ func (s *Service) review(c *gin.Context) {
 			}
 		} else {
 			if err := tx.Model(&item).Updates(map[string]any{
-				"status": rejected, "review_reason": reason, "review_data": nil, "crop": nil, "thumb": nil,
+				"status": rejected, "review_reason": reason, "review_data": nil, "observation": "", "crop": nil, "thumb": nil,
 			}).Error; err != nil {
 				return err
 			}

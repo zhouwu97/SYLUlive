@@ -14,6 +14,7 @@ import '../../services/request_id.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'cat_api.dart';
 import 'cat_layout.dart';
+import 'cat_community.dart' show CatReceipts;
 
 const _maximumPhotoBytes = 6 << 20;
 const _maxPollAttempts = 60;
@@ -109,6 +110,7 @@ class _CatRecognitionState extends State<CatRecognition> {
   bool _expired = false;
   int _selected = 0;
   int _pollAttempts = 0;
+  _PublicationDraft? _draft;
   Timer? _poll;
 
   bool get _active => mounted && _account.active;
@@ -154,6 +156,7 @@ class _CatRecognitionState extends State<CatRecognition> {
     _poll?.cancel();
     _cancel.cancel();
     setState(() {
+      _draft = null;
       _photo = null;
       _job = null;
     });
@@ -178,6 +181,7 @@ class _CatRecognitionState extends State<CatRecognition> {
       if (!_active) return;
       _poll?.cancel();
       setState(() {
+        _draft = null;
         _photo = prepared.bytes;
         _photoSize = Size(
           prepared.width.toDouble(),
@@ -292,16 +296,42 @@ class _CatRecognitionState extends State<CatRecognition> {
   }
 
   Future<void> _publish() async {
-    final published = await showCatPage<bool>(
-      context,
-      _CatPublication(
+    final job = _job!;
+    if (_draft?.jobId != job.id) {
+      _draft = _PublicationDraft(job.id, _takenAt ?? DateTime.now());
+    }
+    final draft = _draft!;
+    final published = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => _CatPublication(
         account: _account,
-        job: _job!,
-        initialTime: _takenAt,
+        job: job,
+        photo: _photo,
+        draft: draft,
       ),
     );
     if (published == true && mounted && _account.active) {
-      Navigator.pop(context, true);
+      final navigator = Navigator.of(context);
+      final account = _account;
+      final openCat = widget.openCat;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('已投稿，等待审核'),
+        action: SnackBarAction(
+            label: '查看投稿',
+            onPressed: () {
+              if (account.active && navigator.mounted) {
+                navigator.push<void>(MaterialPageRoute(
+                    builder: (_) =>
+                        CatReceipts(account: account, onCat: openCat)));
+              }
+            }),
+      ));
+      navigator.pop(true);
     }
   }
 
@@ -473,8 +503,8 @@ class _CatRecognitionState extends State<CatRecognition> {
     final matches = currentRegion.matches;
     Future<Uint8List>? resumePreview;
     if (_photo == null && currentRegion.canPublish) {
-      resumePreview = _resumeCrops[_selected] ??=
-          _account.crop(job.id, _selected, _cancel);
+      resumePreview =
+          _resumeCrops[_selected] ??= _account.crop(job.id, _selected, _cancel);
     }
     return CatScaffold(
       title: '识猫结果',
@@ -678,15 +708,26 @@ class _RegionsPhoto extends StatelessWidget {
   }
 }
 
+// 草稿只跟随当前账号的这一次识别，收起面板不丢选择，不写入本地存储。
+class _PublicationDraft {
+  _PublicationDraft(this.jobId, this.time);
+  final String jobId;
+  DateTime time;
+  String observation = '';
+  final selected = <int>{};
+}
+
 class _CatPublication extends StatefulWidget {
   const _CatPublication({
     required this.account,
     required this.job,
-    this.initialTime,
+    required this.draft,
+    required this.photo,
   });
   final CatAccount account;
   final CatJob job;
-  final DateTime? initialTime;
+  final _PublicationDraft draft;
+  final Uint8List? photo;
 
   @override
   State<_CatPublication> createState() => _CatPublicationState();
@@ -695,9 +736,10 @@ class _CatPublication extends StatefulWidget {
 class _CatPublicationState extends State<_CatPublication> {
   CatAccount get _account => widget.account;
   final _cancel = CancelToken();
-  final _selected = <int>{};
+  Set<int> get _selected => widget.draft.selected;
+  late final _note = TextEditingController(text: widget.draft.observation);
   final _crops = <int, Future<Uint8List>>{};
-  late DateTime _time = widget.initialTime ?? DateTime.now();
+  DateTime get _time => widget.draft.time;
   bool _saving = false;
   String? _error;
 
@@ -719,6 +761,7 @@ class _CatPublicationState extends State<_CatPublication> {
   void dispose() {
     _account.auth.removeListener(_sessionChanged);
     _cancel.cancel();
+    _note.dispose();
     super.dispose();
   }
 
@@ -726,6 +769,8 @@ class _CatPublicationState extends State<_CatPublication> {
     if (_account.active) return;
     _cancel.cancel();
     setState(() {
+      widget.draft.observation = '';
+      _note.clear();
       _crops.clear();
       _selected.clear();
     });
@@ -748,7 +793,7 @@ class _CatPublicationState extends State<_CatPublication> {
       catMessage(context, '目击时间不能晚于现在');
       return;
     }
-    setState(() => _time = time);
+    setState(() => widget.draft.time = time);
   }
 
   Future<void> _submit() async {
@@ -758,9 +803,9 @@ class _CatPublicationState extends State<_CatPublication> {
       _error = null;
     });
     try {
-      await _account.publish(widget.job.id, _selected, _time, _cancel);
+      await _account.publish(widget.job.id, _selected, _time, _cancel,
+          observation: _note.text.trim());
       if (!mounted || !_account.active) return;
-      catMessage(context, '投稿已提交，等待管理员审核');
       Navigator.pop(context, true);
     } catch (error) {
       if (!_active) return;
@@ -775,110 +820,246 @@ class _CatPublicationState extends State<_CatPublication> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_account.active) {
-      return const CatScaffold(
-          title: '公开预览',
-          body: CatStateView(title: '登录状态已变化', icon: Icons.lock_outline));
-    }
     final tokens = AppThemeTokens.of(context);
-    return CatScaffold(
-      title: '公开预览',
-      body: ListView(
-        padding: catPadding,
-        children: [
-          Text('选择要投稿的猫', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          Text('点按图像可查看完整裁剪图', style: TextStyle(color: tokens.textSecondary)),
-          const SizedBox(height: 14),
-          LayoutBuilder(builder: (context, constraints) {
-            final width = (constraints.maxWidth - 12) / 2;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final entry in _crops.entries)
-                  SizedBox(width: width, child: _tile(entry.key, entry.value)),
-              ],
-            );
+    if (!_account.active) {
+      return Material(
+          child: SafeArea(
+              child: CatStateView(
+                  title: '登录状态已变化',
+                  icon: Icons.lock_outline,
+                  action: '关闭',
+                  onAction: () => Navigator.pop(context))));
+    }
+    final theme = Theme.of(context);
+    return PopScope(
+        canPop: !_saving,
+        child: Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: LayoutBuilder(builder: (context, bounds) {
+            // 面板由正文撑高；空间不足时只滚动正文，投稿按钮始终贴底。
+            return Column(children: [
+              Expanded(child: LayoutBuilder(builder: (context, header) {
+                if (widget.photo == null || header.maxHeight < 1) {
+                  return const SizedBox.shrink();
+                }
+                return ExcludeSemantics(
+                    child: Stack(fit: StackFit.expand, children: [
+                  Image.memory(widget.photo!,
+                      fit: BoxFit.cover, alignment: const Alignment(0, .35)),
+                  const ColoredBox(color: Colors.black54),
+                  if (header.maxHeight >= 48)
+                    const Positioned(
+                        left: 20,
+                        top: 16,
+                        child: Text('识猫结果',
+                            style: TextStyle(color: Colors.white))),
+                ]));
+              })),
+              ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: bounds.maxHeight),
+                  child: Material(
+                      color: tokens.card,
+                      clipBehavior: Clip.antiAlias,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(24)),
+                      child: SafeArea(
+                          top: false,
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            const SizedBox(height: 10),
+                            Container(
+                                width: 30,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                    color: tokens.divider,
+                                    borderRadius: BorderRadius.circular(2))),
+                            SizedBox(
+                                height: 48,
+                                child: NavigationToolbar(
+                                  leading: IconButton(
+                                      tooltip: '收起编辑页',
+                                      icon: const Icon(Icons.close, size: 20),
+                                      onPressed: _saving
+                                          ? null
+                                          : () => Navigator.pop(context)),
+                                  middle: Text('写一条目击',
+                                      style: theme.appBarTheme.titleTextStyle),
+                                )),
+                            Flexible(
+                                child: ListView(
+                                    shrinkWrap: true,
+                                    primary: false,
+                                    padding: const EdgeInsets.fromLTRB(
+                                        20, 12, 20, 16),
+                                    keyboardDismissBehavior:
+                                        ScrollViewKeyboardDismissBehavior
+                                            .onDrag,
+                                    children: [
+                                  TextField(
+                                      controller: _note,
+                                      enabled: !_saving,
+                                      maxLength: 120,
+                                      minLines: 2,
+                                      maxLines: 4,
+                                      style: theme.textTheme.bodyMedium,
+                                      onChanged: (value) =>
+                                          widget.draft.observation = value,
+                                      decoration:
+                                          const InputDecoration.collapsed(
+                                                  hintText: '刚刚遇到了什么？（选填）')
+                                              .copyWith(counterText: '')),
+                                  const SizedBox(height: 18),
+                                  Row(children: [
+                                    Icon(Icons.photo_library_outlined,
+                                        size: 18, color: tokens.textSecondary),
+                                    const SizedBox(width: 8),
+                                    Text('投稿照片',
+                                        style: theme.textTheme.titleSmall)
+                                  ]),
+                                  const SizedBox(height: 10),
+                                  _photos(),
+                                  const SizedBox(height: 12),
+                                  const Divider(height: 1),
+                                  ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      onTap: _saving ? null : _changeTime,
+                                      leading: const Icon(
+                                          Icons.schedule_rounded,
+                                          size: 19),
+                                      minLeadingWidth: 20,
+                                      title: const Text('目击时间'),
+                                      trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(catTime(_time, clock: true),
+                                                style:
+                                                    theme.textTheme.bodySmall),
+                                            const Icon(Icons.chevron_right,
+                                                size: 18),
+                                          ])),
+                                ])),
+                            Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (_error != null)
+                                        Semantics(
+                                            liveRegion: true,
+                                            child: Text(_error!,
+                                                style: TextStyle(
+                                                    color: tokens.error))),
+                                      Text('审核后照片可用于辨认投票，归档后照片与观察公开。',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                  color: tokens.textSecondary)),
+                                      const SizedBox(height: 8),
+                                      SizedBox(
+                                          height: 48,
+                                          child: FilledButton(
+                                              onPressed:
+                                                  _selected.isEmpty || _saving
+                                                      ? null
+                                                      : _submit,
+                                              child: Text(_saving
+                                                  ? '正在提交…'
+                                                  : _selected.isEmpty
+                                                      ? '投稿'
+                                                      : '${_error == null ? "投稿" : "重试投稿"} · ${_selected.length} 张'))),
+                                    ])),
+                          ])))),
+            ]);
           }),
-          const SizedBox(height: 14),
-          CatCard(
-            onTap: _saving ? null : _changeTime,
-            child: ListTile(
-              leading: const Icon(Icons.schedule_rounded),
-              title: const Text('目击时间'),
-              subtitle: Text(catTime(_time, clock: true)),
-              trailing: const Text('修改'),
-            ),
-          ),
-          const SizedBox(height: 14),
-          CatCard(
-            selected: true,
-            child: ListTile(
-              leading: const Icon(Icons.visibility_outlined),
-              title: Text('本次将提交 ${_selected.length} 张裁剪图'),
-              subtitle: const Text('管理员审核通过后，裁剪图和目击时间会用于图鉴或待辨认投票。'),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text('提交后可在「我的投稿」撤回', style: TextStyle(color: tokens.textSecondary)),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: tokens.error)),
-          ],
-        ],
-      ),
-      footer: FilledButton(
-        onPressed: _selected.isEmpty || _saving ? null : _submit,
-        child: Text(_saving
-            ? '正在提交…'
-            : _error != null
-                ? '重试提交'
-                : '确认公开投稿'),
-      ),
-    );
+        ));
   }
 
-  Widget _tile(int index, Future<Uint8List> crop) => CatCard(
-        selected: _selected.contains(index),
-        padding: const EdgeInsets.all(6),
-        child: FutureBuilder<Uint8List>(
-          future: crop,
-          builder: (context, snapshot) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                  aspectRatio: 1,
-                  child: snapshot.hasError
-                      ? TextButton(
+  Widget _photos() {
+    final entries = _crops.entries.toList();
+    return LayoutBuilder(builder: (context, bounds) {
+      final height = (bounds.maxWidth * .47).clamp(120.0, 210.0);
+      return Column(children: [
+        for (var i = 0; i < entries.length; i += 2)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 10, child: _tile(entries[i], height)),
+                if (i + 1 < entries.length) ...[
+                  const SizedBox(width: 9),
+                  Expanded(flex: 12, child: _tile(entries[i + 1], height))
+                ],
+              ])),
+      ]);
+    });
+  }
+
+  Widget _tile(MapEntry<int, Future<Uint8List>> entry, double height) {
+    final index = entry.key;
+    final name = '猫咪 ${index + 1}';
+    final selected = _selected.contains(index);
+    final tokens = AppThemeTokens.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+          height: height,
+          child: FutureBuilder<Uint8List>(
+              future: entry.value,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                      child: TextButton(
                           onPressed: () =>
                               setState(() => _crops[index] = _loadCrop(index)),
-                          child: const Text('重试加载裁剪图'))
-                      : snapshot.hasData
-                          ? CatPhoto(
-                              bytes: snapshot.data,
-                              radius: 10,
-                              fit: BoxFit.contain,
-                              onTap: () => viewCatPhoto(context,
-                                  bytes: snapshot.data, account: _account))
-                          : const Center(child: CircularProgressIndicator())),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text('猫咪 ${index + 1}'),
-                value: _selected.contains(index),
-                onChanged: !snapshot.hasData || _saving
-                    ? null
-                    : (value) => setState(() {
-                          if (value == true) {
-                            _selected.add(index);
-                          } else {
-                            _selected.remove(index);
-                          }
-                        }),
-              ),
-            ],
-          ),
-        ),
-      );
+                          child: const Text('重试加载裁剪图')));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                return Stack(fit: StackFit.expand, children: [
+                  CatPhoto(
+                      bytes: snapshot.data,
+                      label: '放大$name',
+                      radius: 12,
+                      onTap: () => viewCatPhoto(context,
+                          bytes: snapshot.data, account: _account)),
+                  Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Semantics(
+                          checked: selected,
+                          child: IconButton(
+                              tooltip: '选择$name投稿',
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(() {
+                                        if (!_selected.remove(index)) {
+                                          _selected.add(index);
+                                        }
+                                      }),
+                              icon: Container(
+                                  width: 23,
+                                  height: 23,
+                                  decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: selected
+                                          ? tokens.primary
+                                          : tokens.card,
+                                      border: Border.all(
+                                          color: selected
+                                              ? tokens.onPrimary
+                                              : tokens.textSecondary,
+                                          width: 1.5)),
+                                  child: selected
+                                      ? Icon(Icons.check,
+                                          size: 16, color: tokens.onPrimary)
+                                      : null)))),
+                ]);
+              })),
+      const SizedBox(height: 6),
+      Text(name, style: Theme.of(context).textTheme.bodySmall),
+    ]);
+  }
 }

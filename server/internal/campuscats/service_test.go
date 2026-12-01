@@ -313,7 +313,9 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Equal(t, "no-store", preview.Header().Get("Cache-Control"))
 	request(http.MethodGet, stagePath+"/crops/2", ownerToken, nil, http.StatusNotFound)
 	observed := time.Now().UTC().AddDate(0, 0, -3).Truncate(time.Second)
-	payload := gin.H{"regions": []int{1}, "publish_photo": true, "observed_at": observed}
+	payload := gin.H{"observation": strings.Repeat("猫", 121), "regions": []int{1}, "publish_photo": true, "observed_at": observed}
+	request(http.MethodPost, stagePath+"/publish", ownerToken, payload, http.StatusBadRequest)
+	payload["observation"] = "  在草地上打了一个滚。  "
 	request(http.MethodPost, stagePath+"/publish", otherToken, payload, http.StatusNotFound)
 	request(http.MethodPost, stagePath+"/publish", ownerToken,
 		gin.H{"regions": []int{2}, "publish_photo": true, "observed_at": observed}, http.StatusBadRequest)
@@ -324,6 +326,9 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.NoError(t, db.Find(&stagedRows).Error)
 	require.Len(t, stagedRows, 1)
 	row := stagedRows[0]
+	require.Equal(t, "在草地上打了一个滚。", row.Observation)
+	require.Contains(t, request(http.MethodGet, reviewsPath, adminToken, nil, http.StatusOK).Body.String(), row.Observation)
+	require.NotContains(t, request(http.MethodGet, "/cats/api/feed", "", nil, http.StatusOK).Body.String(), row.Observation)
 	require.Equal(t, 1, row.Region)
 	require.Equal(t, awaitingReview, row.Status)
 	require.WithinDuration(t, observed, *row.ObservedAt, time.Microsecond)
@@ -339,6 +344,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.NoError(t, db.Take(&row, row.ID).Error)
 	require.Empty(t, row.Crop)
 	require.Empty(t, row.ReviewData)
+	require.Empty(t, row.Observation)
 	require.NoError(t, db.Model(&models.AdminLog{}).Where("action = ?", "驳回校园猫投稿").Count(&count).Error)
 	require.EqualValues(t, 1, count)
 
@@ -371,6 +377,18 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Len(t, second.Cats, 1)
 	require.Equal(t, catalog[0].ID, second.Cats[0].ID)
 	require.Zero(t, second.Next)
+	var feedPage struct {
+		Sightings []publicSighting `json:"sightings"`
+		Next      uint             `json:"next_after_id"`
+		Seen      string           `json:"next_after_seen"`
+	}
+	require.NoError(t, json.Unmarshal(request(http.MethodGet, "/cats/api/feed", "", nil, http.StatusOK).Body.Bytes(), &feedPage))
+	require.Len(t, feedPage.Sightings, pageSize)
+	require.Equal(t, observations[len(observations)-1].ID, feedPage.Sightings[0].ID)
+	require.Equal(t, "长尾", feedPage.Sightings[0].CatName)
+	require.NoError(t, json.Unmarshal(request(http.MethodGet, fmt.Sprintf("/cats/api/feed?after_id=%d&after_seen=%s", feedPage.Next, url.QueryEscape(feedPage.Seen)), "", nil, http.StatusOK).Body.Bytes(), &feedPage))
+	require.Len(t, feedPage.Sightings, 1)
+	require.Equal(t, observations[0].ID, feedPage.Sightings[0].ID)
 	matches := request(http.MethodGet, fmt.Sprintf("/cats/api/home?q=%%23%d", catalog[0].ID), "", nil, http.StatusOK)
 	require.NoError(t, json.Unmarshal(matches.Body.Bytes(), &second))
 	require.Len(t, second.Cats, 1)

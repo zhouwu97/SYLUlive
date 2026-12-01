@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/app_bootstrap.dart' show getSharedDio;
+import 'package:shenliyuan/screens/campus_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_screen.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -140,7 +142,20 @@ void main() {
     ImagePickerPlatform.instance = picker;
     addTearDown(() => ImagePickerPlatform.instance = previousPicker);
 
-    final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:9/api'));
+    final dio = getSharedDio();
+    final previousBase = dio.options.baseUrl;
+    dio.options.baseUrl = 'http://127.0.0.1:9/api';
+    addTearDown(() {
+      dio.interceptors.removeAt(0);
+      dio.options.baseUrl = previousBase;
+    });
+    AppPreferencesStore.setMockInitialValues({
+      'campus_cats_bookmarks_u_20': ['2'],
+      'campus_cats_bookmarks_u_20_seen_2': 1
+    });
+    final now = DateTime.now();
+    final morning = DateTime(now.year, now.month, now.day, 8);
+    final yesterday = morning.subtract(const Duration(days: 1));
     final auth = _Auth(dio);
     addTearDown(auth.dispose);
     var failHome = true;
@@ -161,6 +176,32 @@ void main() {
                 statusCode: status,
                 data: {'message': text}),
           ));
+      if (path.endsWith('/campus/articles/latest')) {
+        return reply({'article': null});
+      }
+      if (path.endsWith('/campus/articles')) return reply({'articles': []});
+      if (path == '/cats/api/feed') {
+        Map<String, dynamic> sighting(
+                int id, int cat, String name, DateTime time, String note) =>
+            {
+              'id': id,
+              'cat_id': cat,
+              'cat_name': name,
+              'observed_at': time.toIso8601String(),
+              'photo_url': _photo,
+              'thumbnail_url': cat == 2 ? _thumb : '/cats/media/thumb/13.jpg',
+              'observation': note
+            };
+        return reply({
+          'sightings': [
+            sighting(32, 2, '校园猫 #2', morning, '在草地上打了一个滚。'),
+            sighting(31, 3, '花卷', morning, ''),
+            sighting(28, 2, '校园猫 #2', morning, '另一条目击'),
+            sighting(25, 2, '校园猫 #2', yesterday, '昨天也见到了。')
+          ],
+          'next_after_id': 0
+        });
+      }
       if (path == '/cats/api/home') {
         if (failHome) return fail(503, '图鉴暂时无法加载');
         final term = options.queryParameters['q'] as String?;
@@ -185,13 +226,27 @@ void main() {
       }
       if (path == '/cats/api/cats/2') {
         return reply({
-          'cat': _cat,
+          'cat': {
+            ..._cat,
+            'last_seen': morning.toUtc().toIso8601String(),
+            'sightings': 2,
+            'area': '南区',
+            'coat': '橘白'
+          },
           'sightings': [
             {
               'id': 12,
-              'observed_at': _seen,
+              'observed_at': morning.toIso8601String(),
+              'observation': '在草地上打了一个滚。',
               'photo_url': _photo,
               'thumbnail_url': _thumb,
+            },
+            {
+              'id': 11,
+              'observed_at': yesterday.toIso8601String(),
+              'photo_url': _photo,
+              'thumbnail_url': _thumb,
+              'observation': '昨天也见到了。'
             }
           ],
           'next_after_id': 0
@@ -263,12 +318,28 @@ void main() {
       value: auth,
       child: RepaintBoundary(
         key: boundary,
-        child: GoldenTestApp(
+        child: const GoldenTestApp(
           disableAnimations: true,
-          home: CampusCatsScreen(dio: dio),
+          home: CampusScreen(),
         ),
       ),
     ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('校园猫'));
+    await tester.tap(find.text('校园猫'));
+    await tester.pumpAndSettle();
+    expect(find.text('你收藏的校园猫 #2有了新目击'), findsOneWidget);
+    expect(find.text('2 条目击'), findsOneWidget);
+    expect(find.text('昨天也见到了。'), findsOneWidget);
+    await _capture(tester, boundary, 'app-feed');
+    await tester.tap(find.text('校园猫 #2').first);
+    await tester.pumpAndSettle();
+    expect(find.text('目击时间线'), findsOneWidget);
+    await _capture(tester, boundary, 'app-diary');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('你收藏的校园猫 #2有了新目击'), findsNothing);
+    await tester.tap(find.text('图鉴'));
     await tester.pumpAndSettle();
     expect(find.text('图鉴暂时无法加载'), findsOneWidget);
     failHome = false;
@@ -281,6 +352,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 330));
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('取消收藏 校园猫 #2'));
+    await _awaitWidget(tester, find.byTooltip('收藏 校园猫 #2'));
     await tester.tap(find.byTooltip('收藏 校园猫 #2'));
     await _awaitWidget(tester, find.byTooltip('取消收藏 校园猫 #2'));
     expect(
@@ -289,15 +362,16 @@ void main() {
         ['2']);
     await tester.tap(find.text('校园猫 #2'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('查看档案 ›'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('提供名字 / 补充资料'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.widgetWithText(TextField, '猫咪名称'), '图书馆大橘');
+    await tester.enterText(find.widgetWithText(TextField, '猫咪名称'), '图书馆大橘');
     await tester.tap(find.text('提交审核'));
     await tester.pumpAndSettle();
     expect(suggestions.length, 1);
     expect(suggestions.first['name'], '图书馆大橘');
-    await tester.tap(find.text('补一条目击'));
+    await tester.tap(find.text('我也遇见它了'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('拍照'));
     await tester.pumpAndSettle();
@@ -312,24 +386,64 @@ void main() {
     expect(find.text('猫咪 2 的相似档案'), findsOneWidget);
     await tester.tap(find.text('预览投稿'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, '猫咪 2'));
+    Finder submit(String label) => find.widgetWithText(FilledButton, label);
+    expect(tester.widget<FilledButton>(submit('投稿')).onPressed, isNull);
+    final pick1 = find.byTooltip('选择猫咪 1投稿');
+    final pick2 = find.byTooltip('选择猫咪 2投稿');
+    await tester.tap(pick2);
     await tester.pumpAndSettle();
-    expect(find.text('本次将提交 1 张裁剪图'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('放大猫咪 1').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('关闭照片'));
+    await tester.pumpAndSettle();
+    expect(submit('投稿 · 1 张'), findsOneWidget);
+    await tester.tap(pick1);
+    await tester.pumpAndSettle();
+    expect(submit('投稿 · 2 张'), findsOneWidget);
+    await tester.tap(pick1);
+    final note = find.widgetWithText(TextField, '刚刚遇到了什么？（选填）');
+    await tester.enterText(note, '  在草地上打了一个滚。  ');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('收起编辑页'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('预览投稿'));
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TextField>(note).controller!.text.trim(), '在草地上打了一个滚。');
+    expect(submit('投稿 · 1 张'), findsOneWidget);
+    final footerGap =
+        tester.getTopLeft(find.text('审核后照片可用于辨认投票，归档后照片与观察公开。')).dy -
+            tester.getBottomLeft(find.widgetWithText(ListTile, '目击时间')).dy;
+    expect(footerGap, inInclusiveRange(24, 32));
     await _capture(tester, boundary, 'app-publication');
-    await tester.tap(find.text('确认公开投稿'));
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final before = tester.getRect(submit('投稿 · 1 张'));
+    expect(before.bottom, lessThanOrEqualTo(430));
+    expect(before.bottom, greaterThan(380));
+    await tester.drag(find.text('投稿照片'), const Offset(0, -130));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(submit('投稿 · 1 张')), before);
+    expect(tester.takeException(), isNull);
+    await tester.tap(submit('投稿 · 1 张'));
     await tester.pumpAndSettle();
     expect(find.text('投稿暂时失败'), findsOneWidget);
-    expect(
-        find.widgetWithText(CheckboxListTile, '猫咪 2').evaluate().single.widget,
-        isA<CheckboxListTile>().having((tile) => tile.value, '已选择', true));
-    await tester.tap(find.text('重试提交'));
+    expect(submit('重试投稿 · 1 张'), findsOneWidget);
+    tester.view.resetViewInsets();
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(submit('重试投稿 · 1 张'));
     await tester.pumpAndSettle();
     expect(publications.map((item) => item['regions']), [
       [1],
       [1]
     ]);
+    expect(publications.first['observation'], '在草地上打了一个滚。');
     expect(publications.first, publications.last);
-    expect(find.text('猫咪档案'), findsOneWidget);
+    expect(find.text('猫咪日记'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('我的投稿'));
@@ -363,6 +477,7 @@ void main() {
       final path = options.uri.path;
       paths.add(path);
       final data = switch (path) {
+        '/cats/api/feed' => {'sightings': [], 'next_after_id': 0},
         '/cats/api/home' => {
             'cats': [],
             'stats': {'cats': 0, 'pending': 1},

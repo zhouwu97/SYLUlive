@@ -78,6 +78,7 @@ func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string,
 
 	public := r.Group("/cats")
 	public.GET("/api/home", service.home)
+	public.GET("/api/feed", service.feed)
 	public.GET("/api/cats/:id", service.detail)
 	public.GET("/media/:kind/:file", service.publicPhoto)
 	public.HEAD("/media/:kind/:file", service.publicPhoto)

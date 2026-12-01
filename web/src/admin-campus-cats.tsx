@@ -18,6 +18,7 @@ type CatCandidate = {
 
 type CatReview = {
   id: number;
+  observation?: string;
   observed_at: string;
   created_at: string;
   candidates?: CatCandidate[];
@@ -351,6 +352,7 @@ function ReviewCard({ item, onReviewed }: { item: CatReview; onReviewed: () => v
         目击时间 {time(item.observed_at)}
         {outcomeLabel ? ` · ${outcomeLabel}` : ""}
       </p>
+      {item.observation && <p className="admin-report-note">投稿观察：{item.observation}</p>}
       {expanded ? (
         <>
           <div className="admin-cat-preview" aria-busy={photoState === "loading"}>

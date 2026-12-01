@@ -3,7 +3,9 @@ package campuscats
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 )
@@ -29,15 +31,21 @@ func (s *Service) recognitionCrop(c *gin.Context) {
 func (s *Service) publishRecognition(c *gin.Context) {
 	key := taskKey{owner: c.GetUint("user_id"), id: c.Param("id")}
 	var input struct {
-		Regions    []int     `json:"regions"`
-		ObservedAt time.Time `json:"observed_at"`
-		Confirm    bool      `json:"publish_photo"`
+		Observation string    `json:"observation"`
+		Regions     []int     `json:"regions"`
+		ObservedAt  time.Time `json:"observed_at"`
+		Confirm     bool      `json:"publish_photo"`
 	}
 	now := time.Now()
 	if err := c.ShouldBindJSON(&input); err != nil || !input.Confirm ||
 		len(input.Regions) == 0 || len(input.Regions) > maxRegions ||
 		input.ObservedAt.IsZero() || input.ObservedAt.After(now.Add(time.Minute)) {
 		writeError(c, http.StatusBadRequest, "campus_cat_invalid_publication", "请选择猫咪裁剪图并确认目击时间和公开投稿。")
+		return
+	}
+	observation := strings.TrimSpace(input.Observation)
+	if utf8.RuneCountInString(observation) > 120 {
+		writeError(c, http.StatusBadRequest, "campus_cat_invalid_observation", "观察最多填写 120 个字。")
 		return
 	}
 	selected := make(map[int]bool, len(input.Regions))
@@ -69,6 +77,7 @@ func (s *Service) publishRecognition(c *gin.Context) {
 	crops := make([]stagedSighting, 0, len(selected))
 	for _, crop := range job.crops {
 		if selected[crop.Index] {
+			crop.Observation = observation
 			crops = append(crops, crop)
 		}
 	}

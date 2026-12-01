@@ -57,7 +57,7 @@ class CatScaffold extends StatelessWidget {
             backgroundColor:
                 AppPageBackground.color(context, tokens.background),
             appBar: AppBar(
-              title: Text(title),
+              title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
               centerTitle: false,
               backgroundColor:
                   AppPageBackground.color(context, tokens.background),

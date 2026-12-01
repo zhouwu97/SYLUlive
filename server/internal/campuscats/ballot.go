@@ -312,7 +312,7 @@ func (s *Service) settle(ctx context.Context, id, owner uint, now time.Time) err
 		}
 		if unresolvedReason != "" {
 			if err := tx.Model(&sighting).Updates(map[string]any{
-				"status": unresolved, "review_reason": unresolvedReason, "crop": nil, "thumb": nil,
+				"status": unresolved, "review_reason": unresolvedReason, "observation": "", "crop": nil, "thumb": nil,
 			}).Error; err != nil {
 				return err
 			}

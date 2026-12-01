@@ -15,10 +15,11 @@ import (
 )
 
 type stagedSighting struct {
-	Index int
-	Model region
-	Crop  []byte
-	Thumb []byte
+	Observation string
+	Index       int
+	Model       region
+	Crop        []byte
+	Thumb       []byte
 }
 
 func (s *Service) archive(ctx context.Context, key taskKey, photos []stagedSighting, result *recognitionResult, observedAt *time.Time) error {
@@ -54,7 +55,7 @@ func (s *Service) archive(ctx context.Context, key taskKey, photos []stagedSight
 			sighting := models.CampusCatSighting{
 				OwnerID: key.owner, Recognition: key.id, Region: photo.Index,
 				Status: awaitingReview, Crop: photo.Crop, Thumb: photo.Thumb,
-				ObservedAt: observedAt, ReviewData: payload,
+				Observation: photo.Observation, ObservedAt: observedAt, ReviewData: payload,
 			}
 			if err := tx.Create(&sighting).Error; err != nil {
 				return err

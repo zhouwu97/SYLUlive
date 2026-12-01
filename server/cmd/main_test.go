@@ -10,7 +10,23 @@ import (
 
 	"shenliyuan/internal/ai"
 	"shenliyuan/internal/ai/mcpclient"
+	"shenliyuan/internal/config"
 )
+
+func TestCampusCatVisionWithoutMainAI(t *testing.T) {
+	cfg := &config.Config{AIVisionModel: "gpt-6.2-sol", AIVisionBaseURL: "https://vision.test/v1", AIVisionAPIKey: "vision-fixture"}
+	if p, err := newCampusCatVisionProvider(cfg); p == nil || err != nil {
+		t.Fatalf("主站关闭时应可初始化独立识图: %v", err)
+	}
+	cfg.AIVisionAPIKey, cfg.AIAPIKey, cfg.AIEnabled = "", "chat-fixture", true
+	if p, err := newCampusCatVisionProvider(cfg); p != nil || err == nil {
+		t.Fatal("缺少识图密钥时不得借用主站密钥")
+	}
+	cfg.AIVisionModel = ""
+	if p, err := newCampusCatVisionProvider(cfg); p != nil || err != nil {
+		t.Fatal("清空模型应正常停用识图")
+	}
+}
 
 type healthTool struct{ name string }
 

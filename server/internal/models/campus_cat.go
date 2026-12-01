@@ -49,6 +49,7 @@ type CampusCatSighting struct {
 	Cat          *CampusCat
 	Status       string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
 	ExpiresAt    *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
+	Observation  string     `gorm:"size:120;default:''"`
 	ObservedAt   *time.Time
 	CreatedAt    time.Time
 	Crop         []byte

@@ -559,7 +559,7 @@ func (s *Service) adminDeleteSighting(c *gin.Context) {
 		}
 		if err := tx.Model(&item).Updates(map[string]any{
 			"status": rejected, "cat_id": nil, "expires_at": nil,
-			"review_reason": reason, "review_data": nil, "crop": nil, "thumb": nil,
+			"review_reason": reason, "review_data": nil, "observation": "", "crop": nil, "thumb": nil,
 		}).Error; err != nil {
 			return err
 		}

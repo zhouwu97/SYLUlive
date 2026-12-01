@@ -34,10 +34,13 @@ type catCard struct {
 }
 
 type publicSighting struct {
-	ID         uint      `json:"id"`
-	ObservedAt time.Time `json:"observed_at"`
-	PhotoURL   string    `json:"photo_url"`
-	ThumbURL   string    `json:"thumbnail_url"`
+	CatID       uint      `json:"cat_id,omitempty"`
+	CatName     string    `json:"cat_name,omitempty"`
+	Observation string    `json:"observation,omitempty"`
+	ID          uint      `json:"id"`
+	ObservedAt  time.Time `json:"observed_at"`
+	PhotoURL    string    `json:"photo_url"`
+	ThumbURL    string    `json:"thumbnail_url"`
 }
 
 func overview(db *gorm.DB) *gorm.DB {
@@ -170,14 +173,34 @@ func (s *Service) detail(c *gin.Context) {
 		return
 	}
 	cat.setMedia()
-	sightings := make([]publicSighting, 0)
 	recent := c.Query("sort") == "recent"
-	query := db.Model(&models.CampusCatSighting{}).Select("id, "+observedTime+" AS observed_at").
+	query := db.Model(&models.CampusCatSighting{}).Select("id, observation, "+observedTime+" AS observed_at").
 		Where("cat_id = ? AND status = ?", id, confirmed)
 	query, ok = orderSightings(c, query, recent, after, observedTime, "id")
 	if !ok {
 		return
 	}
+	writeSightings(c, query, recent, gin.H{"cat": cat})
+}
+
+func (s *Service) feed(c *gin.Context) {
+	after, ok := cursor(c)
+	if !ok {
+		return
+	}
+	const seen = "COALESCE(item.observed_at, item.created_at)"
+	query := s.db.WithContext(c.Request.Context()).Table("campus_cat_sightings AS item").
+		Select("item.id, item.cat_id, cat.name AS cat_name, item.observation, "+seen+" AS observed_at").
+		Joins("JOIN campus_cats AS cat ON cat.id = item.cat_id").
+		Where("item.status = ?", confirmed)
+	query, ok = orderSightings(c, query, true, after, seen, "item.id")
+	if ok {
+		writeSightings(c, query, true, gin.H{})
+	}
+}
+
+func writeSightings(c *gin.Context, query *gorm.DB, recent bool, body gin.H) {
+	sightings := make([]publicSighting, 0)
 	if err := query.Limit(pageSize + 1).Scan(&sightings).Error; err != nil {
 		writeDBError(c, err)
 		return
@@ -195,7 +218,8 @@ func (s *Service) detail(c *gin.Context) {
 		sightings[i].PhotoURL = mediaURL("crop", sightings[i].ID)
 		sightings[i].ThumbURL = mediaURL("thumb", sightings[i].ID)
 	}
-	c.JSON(http.StatusOK, gin.H{"cat": cat, "sightings": sightings, "next_after_id": next, "next_after_seen": nextSeen})
+	body["sightings"], body["next_after_id"], body["next_after_seen"] = sightings, next, nextSeen
+	c.JSON(http.StatusOK, body)
 }
 
 // 最近目击用时间与编号共同分页，兼容等时记录和旧版的按编号分页。

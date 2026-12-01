@@ -226,6 +226,11 @@
 .social-shell .admin-report-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .social-shell .admin-report-meta { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .social-shell .admin-report-actions, .social-shell .admin-confirm-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.admin-cat-preview { display: grid; place-items: center; min-height: 120px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.admin-cat-preview img { display: block; max-width: 100%; max-height: min(420px, 62vh); object-fit: contain; }
+.admin-cat-rejection, .admin-cat-rejection label { display: grid; gap: 8px; }
+.admin-cat-rejection textarea { width: 100%; resize: vertical; }
+.admin-cat-pages { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .social-shell .admin-decide { display: grid; gap: 12px; padding: 14px; border-radius: var(--radius-control); border: 1px solid color-mix(in oklab, var(--danger) 30%, var(--line)); background: color-mix(in oklab, var(--danger) 5%, var(--surface)); }
 .social-shell .admin-decide .field { margin: 0; }
 .social-shell .admin-decide textarea { min-height: 72px; }

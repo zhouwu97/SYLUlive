@@ -523,25 +523,32 @@ FEED-H1 加固：
 
 ### 校园猫图鉴、识猫与投票
 
-图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。
+图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。公开投稿按猫咪裁剪区域独立审核。待审核图只对管理员开放。
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| `GET /cats/api/home` | 图鉴列表、最近 30 天活跃档案数和待投票数。每条给出档案 ID、名称、最近目击和封面地址 |
+| `GET /cats/api/home` | 图鉴列表、最近 30 天活跃档案数和待投票数。`q` 按名称片段或编号查全库，`ids` 可传最多 200 个以逗号分隔的收藏 ID，`sort=recent` 按最后目击排序 |
 | `GET /cats/api/cats/{id}` | 档案和公开目击，包含目击时间、图像与缩略图地址 |
 | `GET /cats/media/{crop\|thumb}/{sighting_id}.jpg` | 已归档的公开区域图。待辨认、无有效结论或已撤回的图片返回 404 |
 | `PUT /api/campus-cats/recognitions/{id}` | 上传识别，接受后返回 202 和任务状态 |
 | `GET /api/campus-cats/recognitions/{id}` | 当前账号指定任务的状态和结果 |
 | `GET /api/campus-cats/recognitions/latest` | 当前账号最近一个未过期任务 |
-| `GET /api/campus-cats/ballots` | 读取 24 小时内开放的投票、各选项票数和本人已选项 |
+| `GET /api/campus-cats/recognitions/{id}/crops/{region}` | 本人读取待发布的实际裁剪图，区域下标从 0 开始 |
+| `POST /api/campus-cats/recognitions/{id}/publish` | 显式提交 `{"regions":[1],"observed_at":"2026-11-30T07:32:00Z","publish_photo":true}`，生成待审核记录。同任务重复提交返回首次结果 |
+| `GET /api/campus-cats/ballots` | 读取开放的投票、候选档案的公开参考照、票数和本人已选项。`id` 可定位指定投票 |
 | `GET /api/campus-cats/ballots/{id}/photo` | 读取开放投票的裁剪图 |
 | `POST /api/campus-cats/ballots/{id}/vote` | 提交 `{"option_id":123}`，截止前可改选，截止后返回 409 |
-| `GET /api/campus-cats/sightings` | 本人投稿和归档状态 |
+| `GET /api/campus-cats/sightings` | 本人投稿、目击时间、投票截止时间和驳回原因。`sort=recent` 按提交顺序倒排，`status` 可筛选 `review`、`pending`、`confirmed`、`rejected` |
 | `DELETE /api/campus-cats/sightings/{id}` | 撤回本人投稿并删除对应照片与开放投票，返回 204 |
+| `GET /api/admin/campus-cats/reviews` | 管理员读取待审核队列 |
+| `GET /api/admin/campus-cats/reviews/{id}/photo` | 管理员查看待审核裁剪图 |
+| `POST /api/admin/campus-cats/reviews/{id}` | 管理员提交 `{"action":"approve"}` 或 `{"action":"reject","reason":"…"}`，驳回必须填写原因。重复审核返回 409 |
 
-列表支持 `after_id`，每页最多 40 条，`next_after_id=0` 表示读完。识别请求体为 `{"photo":"<base64>","cloud_photo":true,"publish_photo":false}`。接受 JPG、PNG、WebP，解码前照片大小上限 6 MiB，同时限制像素；`id` 格式为 `cats-` 加 32 位小写十六进制。网络重发使用同一个编号，提交新照片或修改授权时生成新编号。状态为 `queued`、`running`、`done`、`failed`。识别结果中的框为 0 到 1 的 `[x, y, width, height]`，`scene_status=no_cat` 返回空列表。进程内任务保留 30 分钟，重启后重新提交。单实例运行一个识别任务并保留四个等待位置，每账号每 30 分钟接受六次。
+列表支持 `after_id`，每页最多 40 条，`next_after_id=0` 表示读完。图鉴及档案详情使用 `sort=recent` 时，同时传回响应中的 `next_after_seen` 作为下一页 `after_seen`。历史记录以提交时间作为目击时间。
 
-`cloud_photo` 确认将照片发送到统一视觉网关。只有 `publish_photo=true` 且识别标记该区域可公开时，服务才保存图像区域并按分数匹配档案、建档或开投票。每次识别最多送 12 个最近有目击的档案参考照。参考列表截断时 `reference_complete=false`，停止自动建档。已有档案分数达到 0.70 且领先新猫选项时可自动归档。参考完整且新猫分数达到 0.80 且领先候选时可自动建档。这些分数用于业务决策。投票到期按有效票数、模型分数和选项编号顺序结算，同一次识别已经归档的猫不能再次中选。零有效票时关闭投票并清除对应图像。
+识别接受 JPG、PNG、WebP，解码前照片大小上限 6 MiB，同时限制像素。`id` 格式为 `cats-` 加 32 位小写十六进制。`cloud_photo=true` 表示本人同意照片交由统一视觉网关处理。新版发送 `stage_publication=true` 暂存可公开区域供本人预览，可附 `reference_cat_id` 优先比对当前档案。`publish_photo=true` 的旧版请求在识别成功后将可公开区域提交审核。识别状态为 `queued`、`running`、`done`、`failed`，猫框为 0 到 1 的 `[x, y, width, height]`。`scene_status=no_cat` 返回空列表。网络重发沿用任务编号。任务和未发表裁剪预览最多在内存保留 30 分钟。单实例运行一个识别任务并保留四个等待位置，每账号每 30 分钟接受六次。
+
+审核通过后才按分数归档、建档或开放 24 小时投票。投票期限从审核通过计算，图鉴按用户提交的目击时间展示。统一视觉网关最多接收 12 个档案参考照，参考列表截断时停止自动建档。已有档案分数达到 0.70 且不低于新猫选项时可自动归档。参考完整且新猫分数达到 0.80 并领先候选时可自动建档。投票按有效票数、模型分数和选项编号结算，同一张照片的两个区域不能归到同一档案。零有效票时清除对应图像。驳回时清除裁剪图并保留原因。审核和操作日志同事务提交。
 
 ## 表情包导入、投稿与审核
 

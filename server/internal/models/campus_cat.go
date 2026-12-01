@@ -13,18 +13,21 @@ type CampusCat struct {
 
 // CampusCatSighting 按识别区域去重，同一张照片只允许一个区域归到同一档案。
 type CampusCatSighting struct {
-	ID          uint   `gorm:"primaryKey"`
-	OwnerID     uint   `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:1;uniqueIndex:uq_campus_cat_identity,priority:1"`
-	Owner       User   `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
-	Recognition string `gorm:"not null;size:37;uniqueIndex:uq_campus_cat_region,priority:2;uniqueIndex:uq_campus_cat_identity,priority:2"`
-	Region      int    `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:3"`
-	CatID       *uint  `gorm:"index;uniqueIndex:uq_campus_cat_identity,priority:3"`
-	Cat         *CampusCat
-	Status      string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
-	ExpiresAt   *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
-	CreatedAt   time.Time
-	Crop        []byte
-	Thumb       []byte
+	ID           uint   `gorm:"primaryKey"`
+	OwnerID      uint   `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:1;uniqueIndex:uq_campus_cat_identity,priority:1"`
+	Owner        User   `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
+	Recognition  string `gorm:"not null;size:37;uniqueIndex:uq_campus_cat_region,priority:2;uniqueIndex:uq_campus_cat_identity,priority:2"`
+	Region       int    `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:3"`
+	CatID        *uint  `gorm:"index;uniqueIndex:uq_campus_cat_identity,priority:3"`
+	Cat          *CampusCat
+	Status       string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
+	ExpiresAt    *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
+	ObservedAt   *time.Time
+	CreatedAt    time.Time
+	Crop         []byte
+	Thumb        []byte
+	ReviewData   []byte
+	ReviewReason string `gorm:"size:300"`
 }
 
 type CampusCatOption struct {

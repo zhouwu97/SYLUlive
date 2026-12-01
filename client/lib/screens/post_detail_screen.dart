@@ -62,6 +62,8 @@ import 'poll/poll_detail_screen.dart';
 import 'image_viewer_screen.dart';
 import 'water_category_feed_route.dart';
 import 'team/team_recruitment_detail_screen.dart';
+import 'team/team_recruitment_center_screen.dart';
+import '../config/team_recruitment_availability.dart';
 
 import '../utils/app_navigation.dart';
 import '../widgets/app_card.dart';
@@ -399,9 +401,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
       if (recruitmentId != null && recruitmentId > 0 && mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => TeamRecruitmentDetailScreen(
-              recruitmentId: recruitmentId,
-            ),
+            builder: (_) => teamRecruitmentAvailable
+                ? TeamRecruitmentDetailScreen(recruitmentId: recruitmentId)
+                : const TeamRecruitmentUnavailableScreen(),
           ),
         );
         return;

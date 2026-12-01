@@ -31,22 +31,23 @@ import (
 
 func TestCampusCatsPostgresAPI(t *testing.T) {
 	db := campusCatsTestDB(t)
-	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}))
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AdminLog{}))
 	require.NoError(t, Migrate(db))
 	require.NoError(t, Migrate(db))
 
 	gin.SetMode(gin.TestMode)
 	const jwtSecret = "campus-cats-local-jwt"
-	userToken := func() (uint, string) {
-		user := models.User{PasswordHash: "fixture-only", Role: models.RoleUser, AccountStatus: "active"}
+	userToken := func(role models.Role) (uint, string) {
+		user := models.User{PasswordHash: "fixture-only", Role: role, AccountStatus: "active"}
 		require.NoError(t, db.Create(&user).Error)
 		middleware.InvalidateTokenVersionCache(user.ID)
 		token, err := middleware.GenerateToken(user.ID, string(user.Role), 0, jwtSecret)
 		require.NoError(t, err)
 		return user.ID, token
 	}
-	ownerID, ownerToken := userToken()
-	otherID, otherToken := userToken()
+	ownerID, ownerToken := userToken(models.RoleUser)
+	otherID, otherToken := userToken(models.RoleUser)
+	_, adminToken := userToken(models.RoleAdmin)
 
 	var calls atomic.Int32
 	replies := make(chan string, 1)
@@ -115,6 +116,12 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	}
 
 	const prefix = "/api/campus-cats"
+	const reviewsPath = "/api/admin/campus-cats/reviews"
+	reviewPath := func(id uint) string { return fmt.Sprintf("%s/%d", reviewsPath, id) }
+	approve := func(id uint) {
+		t.Helper()
+		request(http.MethodPost, reviewPath(id), adminToken, gin.H{"action": "approve"}, http.StatusOK)
+	}
 	recognitionPath := func(n int) string {
 		return fmt.Sprintf("%s/recognitions/cats-%032x", prefix, n)
 	}
@@ -154,8 +161,19 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	request(http.MethodPut, recognitionPath(2), ownerToken, input(true, true), http.StatusAccepted)
 	public := poll(recognitionPath(2))
 	require.Equal(t, "done", public.State, public.Code)
-	require.Equal(t, "new", public.Result.Cats[0].Decision)
-	catID, original := *public.Result.Cats[0].CatID, public.Result.Cats[0].SightingID
+	require.Equal(t, awaitingReview, public.Result.Cats[0].Decision)
+	original := public.Result.Cats[0].SightingID
+	request(http.MethodGet, mediaURL("crop", original), "", nil, http.StatusNotFound)
+	request(http.MethodGet, reviewsPath, ownerToken, nil, http.StatusForbidden)
+	request(http.MethodGet, reviewPath(original)+"/photo", otherToken, nil, http.StatusForbidden)
+	request(http.MethodGet, reviewPath(original)+"/photo", adminToken, nil, http.StatusOK)
+	request(http.MethodPost, reviewPath(original), otherToken, gin.H{"action": "approve"}, http.StatusForbidden)
+	approve(original)
+	request(http.MethodPost, reviewPath(original), adminToken, gin.H{"action": "approve"}, http.StatusConflict)
+	var archived models.CampusCatSighting
+	require.NoError(t, db.Take(&archived, original).Error)
+	require.NotNil(t, archived.CatID)
+	catID := *archived.CatID
 	detail := request(http.MethodGet, fmt.Sprintf("/cats/api/cats/%d", catID), "", nil, http.StatusOK)
 	require.Contains(t, detail.Body.String(), mediaURL("crop", original))
 	saved := request(http.MethodGet, mediaURL("crop", original), "", nil, http.StatusOK)
@@ -174,9 +192,10 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Len(t, recognized.Result.Cats, 2)
 	var ids []uint
 	for _, item := range recognized.Result.Cats {
-		require.Equal(t, "ballot", item.Decision)
+		require.Equal(t, awaitingReview, item.Decision)
 		ids = append(ids, item.SightingID)
 		request(http.MethodGet, mediaURL("crop", item.SightingID), "", nil, http.StatusNotFound)
+		approve(item.SightingID)
 	}
 	ballots := request(http.MethodGet, prefix+"/ballots", otherToken, nil, http.StatusOK)
 	var list struct{ Ballots []ballotCard }
@@ -186,6 +205,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 		require.Len(t, item.Options, 2)
 		require.NotNil(t, item.Options[0].CatID)
 		require.Equal(t, catID, *item.Options[0].CatID)
+		require.Equal(t, mediaURL("thumb", original), item.Options[0].ThumbnailURL)
 		photoPath := fmt.Sprintf("%s/ballots/%d/photo", prefix, item.ID)
 		request(http.MethodGet, photoPath, "", nil, http.StatusUnauthorized)
 		request(http.MethodGet, photoPath, otherToken, nil, http.StatusOK)
@@ -243,6 +263,89 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Equal(t, "campus_cat_vision_failed", malformed.Code)
 	require.NoError(t, db.Model(&models.CampusCatSighting{}).Count(&count).Error)
 	require.Zero(t, count)
+
+	replies <- `{"cats":[
+		{"box":[0.1,0.1,0.4,0.7],"publishable":true,"new_score":0.92,"candidates":[]},
+		{"box":[0.55,0.1,0.95,0.7],"publishable":true,"new_score":0.93,"candidates":[]},
+		{"box":[0.2,0.1,0.6,0.7],"publishable":false,"new_score":0.94,"candidates":[]}
+	]}`
+	stagedInput := input(true, false)
+	stagedInput["stage_publication"] = true
+	stagePath := recognitionPath(5)
+	request(http.MethodPut, stagePath, ownerToken, stagedInput, http.StatusAccepted)
+	staged := poll(stagePath)
+	require.Equal(t, "done", staged.State, staged.Code)
+	require.True(t, staged.Result.Cats[1].Publishable)
+	require.False(t, staged.Result.Cats[2].Publishable)
+	require.NoError(t, db.Model(&models.CampusCatSighting{}).Count(&count).Error)
+	require.Zero(t, count)
+	request(http.MethodGet, stagePath+"/crops/1", otherToken, nil, http.StatusNotFound)
+	preview := request(http.MethodGet, stagePath+"/crops/1", ownerToken, nil, http.StatusOK)
+	require.Equal(t, "no-store", preview.Header().Get("Cache-Control"))
+	request(http.MethodGet, stagePath+"/crops/2", ownerToken, nil, http.StatusNotFound)
+	observed := time.Now().UTC().AddDate(0, 0, -3).Truncate(time.Second)
+	payload := gin.H{"regions": []int{1}, "publish_photo": true, "observed_at": observed}
+	request(http.MethodPost, stagePath+"/publish", otherToken, payload, http.StatusNotFound)
+	request(http.MethodPost, stagePath+"/publish", ownerToken,
+		gin.H{"regions": []int{2}, "publish_photo": true, "observed_at": observed}, http.StatusBadRequest)
+	request(http.MethodPost, stagePath+"/publish", ownerToken, payload, http.StatusOK)
+	request(http.MethodPost, stagePath+"/publish", ownerToken, payload, http.StatusOK)
+	request(http.MethodGet, stagePath+"/crops/1", ownerToken, nil, http.StatusNotFound)
+	var stagedRows []models.CampusCatSighting
+	require.NoError(t, db.Find(&stagedRows).Error)
+	require.Len(t, stagedRows, 1)
+	row := stagedRows[0]
+	require.Equal(t, 1, row.Region)
+	require.Equal(t, awaitingReview, row.Status)
+	require.WithinDuration(t, observed, *row.ObservedAt, time.Microsecond)
+	require.Equal(t, preview.Body.Bytes(), row.Crop)
+	request(http.MethodGet, mediaURL("crop", row.ID), "", nil, http.StatusNotFound)
+	request(http.MethodPost, reviewPath(row.ID), adminToken, gin.H{"action": "reject"}, http.StatusBadRequest)
+	request(http.MethodPost, reviewPath(row.ID), adminToken,
+		gin.H{"action": "reject", "reason": "图片过暗，猫咪特征不清楚"}, http.StatusOK)
+	request(http.MethodGet, reviewPath(row.ID)+"/photo", adminToken, nil, http.StatusNotFound)
+	receipt := request(http.MethodGet, prefix+"/sightings?status=rejected&sort=recent", ownerToken, nil, http.StatusOK)
+	require.Contains(t, receipt.Body.String(), "图片过暗，猫咪特征不清楚")
+	require.NotContains(t, request(http.MethodGet, prefix+"/sightings", otherToken, nil, http.StatusOK).Body.String(), "图片过暗")
+	require.NoError(t, db.Take(&row, row.ID).Error)
+	require.Empty(t, row.Crop)
+	require.Empty(t, row.ReviewData)
+	require.NoError(t, db.Model(&models.AdminLog{}).Where("action = ?", "驳回校园猫投稿").Count(&count).Error)
+	require.EqualValues(t, 1, count)
+
+	catalog := make([]models.CampusCat, pageSize+1)
+	for i := range catalog {
+		catalog[i].Name = "长尾"
+	}
+	require.NoError(t, db.Create(&catalog).Error)
+	observations := make([]models.CampusCatSighting, len(catalog))
+	for i := range observations {
+		observations[i] = models.CampusCatSighting{
+			CatID: &catalog[i].ID, OwnerID: ownerID, Recognition: fmt.Sprintf("cats-%032x", 100+i),
+			Status: confirmed, ObservedAt: &observed,
+		}
+	}
+	require.NoError(t, db.Create(&observations).Error)
+	type atlasPage struct {
+		Cats     []catCard `json:"cats"`
+		Next     uint      `json:"next_after_id"`
+		NextSeen string    `json:"next_after_seen"`
+	}
+	var first, second atlasPage
+	search := "/cats/api/home?sort=recent&q=" + url.QueryEscape("长尾")
+	require.NoError(t, json.Unmarshal(request(http.MethodGet, search, "", nil, http.StatusOK).Body.Bytes(), &first))
+	require.Len(t, first.Cats, pageSize)
+	require.Equal(t, catalog[len(catalog)-1].ID, first.Cats[0].ID)
+	require.WithinDuration(t, observed, first.Cats[0].LastSeen, time.Microsecond)
+	page := fmt.Sprintf("%s&after_id=%d&after_seen=%s", search, first.Next, url.QueryEscape(first.NextSeen))
+	require.NoError(t, json.Unmarshal(request(http.MethodGet, page, "", nil, http.StatusOK).Body.Bytes(), &second))
+	require.Len(t, second.Cats, 1)
+	require.Equal(t, catalog[0].ID, second.Cats[0].ID)
+	require.Zero(t, second.Next)
+	matches := request(http.MethodGet, fmt.Sprintf("/cats/api/home?q=%%23%d", catalog[0].ID), "", nil, http.StatusOK)
+	require.NoError(t, json.Unmarshal(matches.Body.Bytes(), &second))
+	require.Len(t, second.Cats, 1)
+	require.Equal(t, catalog[0].ID, second.Cats[0].ID)
 }
 
 func campusCatsTestDB(t *testing.T) *gorm.DB {

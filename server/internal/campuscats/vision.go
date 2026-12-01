@@ -38,9 +38,10 @@ candidates 最多三条，只使用参考图标记的真实档案 ID。score 是
 var errInvalidPhoto = errors.New("照片无效")
 
 type candidate struct {
-	ID    uint    `json:"id"`
-	Score float64 `json:"score"`
-	Name  string  `json:"name,omitempty"`
+	ID           uint    `json:"id"`
+	Score        float64 `json:"score"`
+	Name         string  `json:"name,omitempty"`
+	ThumbnailURL string  `json:"thumbnail_url,omitempty"`
 }
 
 type region struct {
@@ -51,9 +52,10 @@ type region struct {
 }
 
 type reference struct {
-	ID    uint
-	Name  string
-	Thumb []byte
+	ID         uint
+	Name       string
+	Thumb      []byte
+	SightingID uint
 }
 
 func preparePhoto(data []byte) (image.Image, error) {
@@ -92,12 +94,12 @@ func recognize(ctx context.Context, provider *ai.OpenAICompatibleProvider, photo
 		return nil, err
 	}
 	images := []ai.LabeledImage{{Label: "query", DataURL: jpegURL(normalized)}}
-	names := make(map[uint]string, len(refs))
+	byID := make(map[uint]reference, len(refs))
 	for _, ref := range refs {
 		images = append(images, ai.LabeledImage{
 			Label: fmt.Sprintf("参考图，档案 ID %d", ref.ID), DataURL: jpegURL(ref.Thumb),
 		})
-		names[ref.ID] = ref.Name
+		byID[ref.ID] = ref
 	}
 	content, err := provider.ReviewImages(ctx, visionInstruction, images)
 	if err != nil {
@@ -120,12 +122,12 @@ func recognize(ctx context.Context, provider *ai.OpenAICompatibleProvider, photo
 		seen := make(map[uint]bool, len(cat.Candidates))
 		for j := range cat.Candidates {
 			match := &cat.Candidates[j]
-			name, exists := names[match.ID]
+			ref, exists := byID[match.ID]
 			if !exists || seen[match.ID] || !validScore(match.Score) {
 				return nil, errors.New("视觉模型返回了无效的参考档案")
 			}
 			seen[match.ID] = true
-			match.Name = name
+			match.Name, match.ThumbnailURL = ref.Name, mediaURL("thumb", ref.SightingID)
 		}
 		sort.SliceStable(cat.Candidates, func(i, j int) bool {
 			return cat.Candidates[i].Score > cat.Candidates[j].Score

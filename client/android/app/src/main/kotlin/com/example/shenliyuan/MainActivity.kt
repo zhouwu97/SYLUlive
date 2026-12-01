@@ -502,6 +502,20 @@ class MainActivity : FlutterActivity() {
         }
         dispatchNotificationOpen(NotificationOpenStore.peek(this))
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shenliyuan/app_permissions")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openSettings") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    result.success(true)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
+
         // 安装器桥接只接受 cache/app_updates 下已校验的 APK，路径校验同时在
         // Flutter 与原生侧执行，避免任意本地文件被 FileProvider 暴露出去。
         MethodChannel(

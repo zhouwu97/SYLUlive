@@ -68,6 +68,8 @@ import 'screens/edu_grade_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/feedback/feedback_detail_screen.dart';
 import 'screens/team/team_recruitment_detail_screen.dart';
+import 'screens/team/team_recruitment_center_screen.dart';
+import 'config/team_recruitment_availability.dart';
 import 'services/course_reminder_service.dart';
 import 'config/api_constants.dart';
 import 'config/private_chat_policy.dart';
@@ -1986,14 +1988,21 @@ class _WidgetDeepLinkHandlerState extends State<_WidgetDeepLinkHandler>
     final recruitmentId = TeamShareLink.parseRecruitmentId(uri);
     if (recruitmentId == null) return _DeepLinkHandlingResult.unhandled;
 
+    final navigator = appNavigatorKey.currentState;
+    if (navigator == null) return _DeepLinkHandlingResult.deferred;
+    if (!teamRecruitmentAvailable) {
+      navigator.push(MaterialPageRoute<void>(
+        builder: (_) => const TeamRecruitmentUnavailableScreen(),
+      ));
+      return _DeepLinkHandlingResult.handled;
+    }
+
     // 授权撤销或尚未登录时不得通过分享链接绕过会话门禁。
     final auth = context.read<AuthProvider>();
     if (!auth.isLoggedIn || !(auth.user?.legalConsentsActive ?? false)) {
       _pendingTeamDeepLink = uri;
       return _DeepLinkHandlingResult.deferred;
     }
-    final navigator = appNavigatorKey.currentState;
-    if (navigator == null) return _DeepLinkHandlingResult.deferred;
     navigator.push(
       MaterialPageRoute(
         builder: (_) =>

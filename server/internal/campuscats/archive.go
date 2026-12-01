@@ -2,6 +2,7 @@ package campuscats
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,9 +21,9 @@ type stagedSighting struct {
 	Thumb []byte
 }
 
-func (s *Service) archive(ctx context.Context, key taskKey, photos []stagedSighting, result *recognitionResult) error {
+func (s *Service) archive(ctx context.Context, key taskKey, photos []stagedSighting, result *recognitionResult, observedAt *time.Time) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 归档、结算和注销共用提交账号的行锁，使同一张照片的猫档案分配串行。
+		// 审核、投稿、结算和注销共用投稿人的行锁。
 		if err := checkAccount(tx, key.owner, true); err != nil {
 			return err
 		}
@@ -42,49 +43,24 @@ func (s *Service) archive(ctx context.Context, key taskKey, photos []stagedSight
 			return nil
 		}
 
-		used := make(map[uint]bool, len(photos))
 		for _, photo := range photos {
+			payload, err := json.Marshal(reviewEvidence{
+				Candidates: photo.Model.Candidates, NewScore: *photo.Model.NewScore,
+				ReferenceComplete: result.ReferenceComplete,
+			})
+			if err != nil {
+				return err
+			}
 			sighting := models.CampusCatSighting{
 				OwnerID: key.owner, Recognition: key.id, Region: photo.Index,
-				Status: confirmed, Crop: photo.Crop, Thumb: photo.Thumb,
-			}
-			options := availableCandidates(photo.Model.Candidates, used)
-			newScore := *photo.Model.NewScore
-			decision := "ballot"
-			switch {
-			case len(options) > 0 && len(photo.Model.Candidates) > 0 &&
-				options[0].ID == photo.Model.Candidates[0].ID && options[0].Score >= 0.70 && options[0].Score >= newScore:
-				sighting.CatID = &options[0].ID
-				decision = "attach"
-			case result.ReferenceComplete && newScore >= 0.80 &&
-				(len(photo.Model.Candidates) == 0 || newScore > photo.Model.Candidates[0].Score):
-				catID, err := createCat(tx)
-				if err != nil {
-					return err
-				}
-				sighting.CatID = &catID
-				decision = "new"
-			default:
-				expires := time.Now().UTC().Add(ballotLifetime)
-				sighting.Status, sighting.ExpiresAt = pending, &expires
+				Status: awaitingReview, Crop: photo.Crop, Thumb: photo.Thumb,
+				ObservedAt: observedAt, ReviewData: payload,
 			}
 			if err := tx.Create(&sighting).Error; err != nil {
 				return err
 			}
-			if sighting.Status == pending {
-				scored := make([]models.CampusCatOption, 0, len(options)+1)
-				for _, option := range options {
-					scored = append(scored, models.CampusCatOption{SightingID: sighting.ID, CatID: &option.ID, Score: option.Score})
-				}
-				scored = append(scored, models.CampusCatOption{SightingID: sighting.ID, Score: newScore})
-				if err := tx.Create(&scored).Error; err != nil {
-					return err
-				}
-			} else {
-				used[*sighting.CatID] = true
-			}
 			item := &result.Cats[photo.Index]
-			item.Decision, item.SightingID, item.CatID = decision, sighting.ID, sighting.CatID
+			item.Decision, item.SightingID = sighting.Status, sighting.ID
 		}
 		return nil
 	})
@@ -114,16 +90,34 @@ func (s *Service) ownSightings(c *gin.Context) {
 		return
 	}
 	type receipt struct {
-		ID        uint      `json:"id"`
-		CatID     *uint     `json:"cat_id"`
-		Status    string    `json:"status"`
-		CreatedAt time.Time `json:"created_at"`
+		ID         uint       `json:"id"`
+		CatID      *uint      `json:"cat_id"`
+		Status     string     `json:"status"`
+		CreatedAt  time.Time  `json:"created_at"`
+		ObservedAt time.Time  `json:"observed_at"`
+		ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+		Reason     string     `json:"review_reason,omitempty"`
 	}
 	items := make([]receipt, 0)
-	if err := s.db.WithContext(c.Request.Context()).Model(&models.CampusCatSighting{}).
-		Select("id", "cat_id", "status", "created_at").
-		Where("owner_id = ? AND id > ?", c.GetUint("user_id"), after).Order("id").
-		Limit(pageSize + 1).Scan(&items).Error; err != nil {
+	query := s.db.WithContext(c.Request.Context()).Model(&models.CampusCatSighting{}).
+		Select("id, cat_id, status, created_at, "+observedTime+" AS observed_at, expires_at, review_reason AS reason").
+		Where("owner_id = ?", c.GetUint("user_id"))
+	if status := c.Query("status"); status != "" {
+		if status != awaitingReview && status != pending && status != confirmed && status != rejected {
+			writeError(c, http.StatusBadRequest, "campus_cat_invalid_status", "投稿状态无效。")
+			return
+		}
+		query = query.Where("status = ?", status)
+	}
+	if c.Query("sort") == "recent" {
+		if after != 0 {
+			query = query.Where("id < ?", after)
+		}
+		query = query.Order("id DESC")
+	} else {
+		query = query.Where("id > ?", after).Order("id")
+	}
+	if err := query.Limit(pageSize + 1).Scan(&items).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}

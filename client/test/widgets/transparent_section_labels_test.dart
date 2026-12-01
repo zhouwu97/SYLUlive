@@ -49,6 +49,7 @@ void main() {
                     onCanteenTap: action,
                     onRateTap: action,
                     onTeamTap: action,
+                    onCatsTap: action,
                     onMapTap: action,
                     onCalendarTap: action)
               ),

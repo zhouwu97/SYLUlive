@@ -23,12 +23,13 @@ type ballotCard struct {
 }
 
 type ballotOption struct {
-	ID         uint    `json:"id"`
-	SightingID uint    `json:"-"`
-	CatID      *uint   `json:"cat_id"`
-	Name       string  `json:"name"`
-	Score      float64 `json:"score"`
-	Votes      int     `json:"votes"`
+	ID           uint    `json:"id"`
+	SightingID   uint    `json:"-"`
+	CatID        *uint   `json:"cat_id"`
+	Name         string  `json:"name"`
+	Score        float64 `json:"score"`
+	Votes        int     `json:"votes"`
+	ThumbnailURL string  `json:"thumbnail_url,omitempty" gorm:"-"`
 }
 
 func ballotOptions(db *gorm.DB) *gorm.DB {
@@ -46,11 +47,18 @@ func (s *Service) ballots(c *gin.Context) {
 	}
 	db := s.db.WithContext(c.Request.Context())
 	cards := make([]ballotCard, 0)
-	if err := db.Table("campus_cat_sightings AS item").
-		Select("item.id, item.expires_at, item.created_at AS observed, vote.option_id AS my_vote").
+	query := db.Table("campus_cat_sightings AS item").
+		Select("item.id, item.expires_at, COALESCE(item.observed_at, item.created_at) AS observed, vote.option_id AS my_vote").
 		Joins("LEFT JOIN campus_cat_votes AS vote ON vote.sighting_id = item.id AND vote.user_id = ?", c.GetUint("user_id")).
-		Where("item.status = ? AND item.expires_at > ? AND item.id > ?", pending, time.Now(), after).
-		Order("item.id").Limit(pageSize + 1).Scan(&cards).Error; err != nil {
+		Where("item.status = ? AND item.expires_at > ? AND item.id > ?", pending, time.Now(), after)
+	if raw := c.Query("id"); raw != "" {
+		id, ok := pathID(c, raw)
+		if !ok {
+			return
+		}
+		query = query.Where("item.id = ?", id)
+	}
+	if err := query.Order("item.id").Limit(pageSize + 1).Scan(&cards).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
@@ -69,8 +77,28 @@ func (s *Service) ballots(c *gin.Context) {
 			writeDBError(c, err)
 			return
 		}
+		catIDs := make([]uint, 0, len(options))
+		for _, option := range options {
+			if option.CatID != nil {
+				catIDs = append(catIDs, *option.CatID)
+			}
+		}
+		var covers []catCard
+		if len(catIDs) > 0 {
+			if err := overview(db).Select("cat.id, last.sighting_id").Where("cat.id IN ?", catIDs).Scan(&covers).Error; err != nil {
+				writeDBError(c, err)
+				return
+			}
+		}
+		catPhotos := make(map[uint]string, len(covers))
+		for _, cover := range covers {
+			catPhotos[cover.ID] = mediaURL("thumb", cover.SightingID)
+		}
 		byID := make(map[uint][]ballotOption, len(cards))
 		for _, option := range options {
+			if option.CatID != nil {
+				option.ThumbnailURL = catPhotos[*option.CatID]
+			}
 			byID[option.SightingID] = append(byID[option.SightingID], option)
 		}
 		visible := cards[:0]
@@ -154,7 +182,7 @@ func (s *Service) maintain(ctx context.Context) {
 		s.mu.Lock()
 		for key, job := range s.jobs {
 			if now.Sub(job.created) >= recognitionLifetime {
-				delete(s.jobs, key)
+				s.removeTask(key, job)
 			}
 		}
 		s.mu.Unlock()

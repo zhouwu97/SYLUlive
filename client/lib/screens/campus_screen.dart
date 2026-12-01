@@ -1,5 +1,6 @@
 import '../widgets/app_page_background.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
+import '../features/campus_cats/campus_cats_screen.dart';
 import '../theme/app_theme_tokens.dart';
 import 'dart:async';
 
@@ -431,6 +432,8 @@ class _CampusScreenState extends State<CampusScreen>
                         onRateTap: () => _openPage(const CampusRankingScreen()),
                         onTeamTap: () =>
                             _openPage(const TeamRecruitmentCenterScreen()),
+                        onCatsTap: () =>
+                            _openPage(CampusCatsScreen(dio: getSharedDio())),
                         onMapTap: () => _openPage(const CampusMapTabPage()),
                         onCalendarTap: () =>
                             _openPage(const CampusCalendarScreen()),

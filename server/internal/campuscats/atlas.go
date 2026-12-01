@@ -16,6 +16,7 @@ import (
 )
 
 const pageSize = 40
+const observedTime = "COALESCE(observed_at, created_at)"
 
 type catCard struct {
 	ID           uint      `json:"id"`
@@ -37,21 +38,29 @@ type publicSighting struct {
 func overview(db *gorm.DB) *gorm.DB {
 	// 同一个窗口查询选封面和总数，避免序列化时逐档案查库。
 	rows := db.Table("campus_cat_sightings").
-		Select("cat_id, id AS sighting_id, created_at AS last_seen, COUNT(*) OVER (PARTITION BY cat_id) AS sightings, ROW_NUMBER() OVER (PARTITION BY cat_id ORDER BY created_at DESC, id DESC) AS rank").
+		Select("cat_id, id AS sighting_id, "+observedTime+" AS last_seen, COUNT(*) OVER (PARTITION BY cat_id) AS sightings, ROW_NUMBER() OVER (PARTITION BY cat_id ORDER BY "+observedTime+" DESC, id DESC) AS rank").
 		Where("status = ?", confirmed)
 	return db.Table("(?) AS last", rows).
 		Select("cat.id, cat.name, last.last_seen, last.sightings, last.sighting_id").
 		Joins("JOIN campus_cats AS cat ON cat.id = last.cat_id").Where("last.rank = 1")
 }
 
-func (s *Service) references(ctx context.Context) ([]reference, bool, error) {
+func (s *Service) references(ctx context.Context, preferred uint) ([]reference, bool, error) {
 	db := s.db.WithContext(ctx)
+	order := func(id, seen string) clause.OrderBy {
+		return clause.OrderBy{Expression: clause.Expr{
+			SQL:  "CASE WHEN " + id + " = ? THEN 0 ELSE 1 END, " + seen + " DESC, " + id + " DESC",
+			Vars: []any{preferred},
+		}}
+	}
 	last := overview(db).Select("cat.id, cat.name, last.sighting_id, last.last_seen").
-		Order("last.last_seen DESC, cat.id DESC").Limit(maxReferences + 1)
+		Clauses(order("cat.id", "last.last_seen")).
+		Limit(maxReferences + 1)
 	var refs []reference
-	err := db.Table("(?) AS ref", last).Select("ref.id, ref.name, media.thumb").
+	err := db.Table("(?) AS ref", last).Select("ref.id, ref.name, ref.sighting_id, media.thumb").
 		Joins("JOIN campus_cat_sightings AS media ON media.id = ref.sighting_id").
-		Order("ref.last_seen DESC, ref.id DESC").Scan(&refs).Error
+		Clauses(order("ref.id", "ref.last_seen")).
+		Scan(&refs).Error
 	if len(refs) > maxReferences {
 		return refs[:maxReferences], false, err
 	}
@@ -64,16 +73,49 @@ func (s *Service) home(c *gin.Context) {
 		return
 	}
 	db := s.db.WithContext(c.Request.Context())
+	query := overview(db)
+	if term := strings.TrimSpace(c.Query("q")); term != "" {
+		number := strings.TrimPrefix(term, "#")
+		if id, err := strconv.ParseUint(number, 10, 63); err == nil && id != 0 {
+			query = query.Where("cat.id = ?", id)
+		} else {
+			query = query.Where("strpos(lower(cat.name), lower(?)) > 0", term)
+		}
+	}
+	if raw := c.Query("ids"); raw != "" {
+		values := strings.Split(raw, ",")
+		if len(values) > 200 {
+			writeError(c, http.StatusBadRequest, "campus_cat_invalid_id", "请分批读取收藏档案。")
+			return
+		}
+		ids := make([]uint, 0, len(values))
+		for _, value := range values {
+			id, valid := pathID(c, value)
+			if !valid {
+				return
+			}
+			ids = append(ids, id)
+		}
+		query = query.Where("cat.id IN ?", ids)
+	}
+	recent := c.Query("sort") == "recent"
+	query, ok = orderSightings(c, query, recent, after, "last.last_seen", "cat.id")
+	if !ok {
+		return
+	}
 	cats := make([]catCard, 0)
-	if err := overview(db).Where("cat.id > ?", after).Order("cat.id").
-		Limit(pageSize + 1).Scan(&cats).Error; err != nil {
+	if err := query.Limit(pageSize + 1).Scan(&cats).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
 	var next uint
+	var nextSeen *time.Time
 	if len(cats) > pageSize {
 		cats = cats[:pageSize]
 		next = cats[len(cats)-1].ID
+		if recent {
+			nextSeen = &cats[len(cats)-1].LastSeen
+		}
 	}
 	for i := range cats {
 		cats[i].setMedia()
@@ -85,7 +127,7 @@ func (s *Service) home(c *gin.Context) {
 		writeDBError(c, err)
 		return
 	}
-	if err := db.Model(&models.CampusCatSighting{}).Where("status = ? AND created_at > ?", confirmed, time.Now().Add(-30*24*time.Hour)).
+	if err := db.Model(&models.CampusCatSighting{}).Where("status = ? AND "+observedTime+" > ?", confirmed, time.Now().Add(-30*24*time.Hour)).
 		Distinct("cat_id").Count(&activityCount).Error; err != nil {
 		writeDBError(c, err)
 		return
@@ -96,7 +138,7 @@ func (s *Service) home(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"cats": cats, "next_after_id": next,
+		"cats": cats, "next_after_id": next, "next_after_seen": nextSeen,
 		"stats": gin.H{"cats": catCount, "active": activityCount, "pending": pendingCount},
 	})
 }
@@ -118,22 +160,47 @@ func (s *Service) detail(c *gin.Context) {
 	}
 	cat.setMedia()
 	sightings := make([]publicSighting, 0)
-	if err := db.Model(&models.CampusCatSighting{}).
-		Select("id, created_at AS observed_at").Where("cat_id = ? AND status = ? AND id > ?", id, confirmed, after).
-		Order("id").Limit(pageSize + 1).Scan(&sightings).Error; err != nil {
+	recent := c.Query("sort") == "recent"
+	query := db.Model(&models.CampusCatSighting{}).Select("id, "+observedTime+" AS observed_at").
+		Where("cat_id = ? AND status = ?", id, confirmed)
+	query, ok = orderSightings(c, query, recent, after, observedTime, "id")
+	if !ok {
+		return
+	}
+	if err := query.Limit(pageSize + 1).Scan(&sightings).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
 	var next uint
+	var nextSeen *time.Time
 	if len(sightings) > pageSize {
 		sightings = sightings[:pageSize]
 		next = sightings[len(sightings)-1].ID
+		if recent {
+			nextSeen = &sightings[len(sightings)-1].ObservedAt
+		}
 	}
 	for i := range sightings {
 		sightings[i].PhotoURL = mediaURL("crop", sightings[i].ID)
 		sightings[i].ThumbURL = mediaURL("thumb", sightings[i].ID)
 	}
-	c.JSON(http.StatusOK, gin.H{"cat": cat, "sightings": sightings, "next_after_id": next})
+	c.JSON(http.StatusOK, gin.H{"cat": cat, "sightings": sightings, "next_after_id": next, "next_after_seen": nextSeen})
+}
+
+// 最近目击用时间与编号共同分页，兼容等时记录和旧版的按编号分页。
+func orderSightings(c *gin.Context, db *gorm.DB, recent bool, after uint, timeColumn, idColumn string) (*gorm.DB, bool) {
+	if !recent {
+		return db.Where(idColumn+" > ?", after).Order(idColumn), true
+	}
+	if after != 0 || c.Query("after_seen") != "" {
+		seen, err := time.Parse(time.RFC3339Nano, c.Query("after_seen"))
+		if err != nil || after == 0 {
+			writeError(c, http.StatusBadRequest, "campus_cat_invalid_cursor", "分页位置已失效，请重新加载。")
+			return nil, false
+		}
+		db = db.Where("("+timeColumn+", "+idColumn+") < (?, ?)", seen, after)
+	}
+	return db.Order(timeColumn + " DESC, " + idColumn + " DESC"), true
 }
 
 func (card *catCard) setMedia() {

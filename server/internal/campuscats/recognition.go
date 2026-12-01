@@ -26,17 +26,23 @@ type taskKey struct {
 }
 
 type work struct {
-	key     taskKey
-	photo   []byte
-	publish bool
+	key         taskKey
+	photo       []byte
+	publish     bool
+	stage       bool
+	referenceID uint
 }
 
 type task struct {
-	ID      string             `json:"id"`
-	State   string             `json:"state"`
-	Code    string             `json:"code,omitempty"`
-	Result  *recognitionResult `json:"result,omitempty"`
-	created time.Time
+	ID         string             `json:"id"`
+	State      string             `json:"state"`
+	Code       string             `json:"code,omitempty"`
+	Result     *recognitionResult `json:"result,omitempty"`
+	Published  bool               `json:"published,omitempty"`
+	created    time.Time
+	crops      []stagedSighting
+	cropBytes  int
+	publishing bool
 }
 
 type recognitionResult struct {
@@ -46,11 +52,12 @@ type recognitionResult struct {
 }
 
 type regionResult struct {
-	Box        []float64   `json:"box"`
-	Candidates []candidate `json:"candidates"`
-	Decision   string      `json:"decision,omitempty"`
-	SightingID uint        `json:"sighting_id,omitempty"`
-	CatID      *uint       `json:"cat_id,omitempty"`
+	Box         []float64   `json:"box"`
+	Candidates  []candidate `json:"candidates"`
+	Decision    string      `json:"decision,omitempty"`
+	SightingID  uint        `json:"sighting_id,omitempty"`
+	CatID       *uint       `json:"cat_id,omitempty"`
+	Publishable bool        `json:"publishable,omitempty"`
 }
 
 func (s *Service) submit(c *gin.Context) {
@@ -83,9 +90,11 @@ func (s *Service) submit(c *gin.Context) {
 	}()
 
 	var input struct {
-		Photo   []byte `json:"photo"`
-		Cloud   bool   `json:"cloud_photo"`
-		Publish bool   `json:"publish_photo"`
+		Photo       []byte `json:"photo"`
+		Cloud       bool   `json:"cloud_photo"`
+		Publish     bool   `json:"publish_photo"`
+		Stage       bool   `json:"stage_publication"`
+		ReferenceID uint   `json:"reference_cat_id"`
 	}
 	data, err := io.ReadAll(c.Request.Body)
 	switch {
@@ -101,9 +110,15 @@ func (s *Service) submit(c *gin.Context) {
 	case !input.Cloud:
 		writeError(c, http.StatusBadRequest, "campus_cat_consent_required", "请先确认照片将由统一 AI 服务识别。")
 		return
+	case input.Stage && input.Publish:
+		writeError(c, http.StatusBadRequest, "campus_cat_invalid_publication", "请先识别，再确认公开投稿。")
+		return
 	}
 
-	reply, status, accepted := s.admit(key, input.Photo, input.Publish)
+	reply, status, accepted := s.admit(work{
+		key: key, photo: input.Photo, publish: input.Publish,
+		stage: input.Stage, referenceID: input.ReferenceID,
+	})
 	if status == http.StatusTooManyRequests {
 		writeError(c, status, "campus_cat_recognition_limit", "近期识别次数已达上限，请稍后重试。")
 		return
@@ -111,27 +126,38 @@ func (s *Service) submit(c *gin.Context) {
 	c.JSON(status, reply)
 }
 
-func (s *Service) admit(key taskKey, photo []byte, publish bool) (task, int, bool) {
+func (s *Service) admit(request work) (task, int, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	count := 0
 	for current, job := range s.jobs {
 		if now.Sub(job.created) >= recognitionLifetime {
-			delete(s.jobs, current)
-		} else if current == key {
+			s.removeTask(current, job)
+		} else if current == request.key {
 			return *job, http.StatusAccepted, false
-		} else if current.owner == key.owner {
+		} else if current.owner == request.key.owner {
 			count++
 		}
 	}
 	if count >= userTaskLimit {
 		return task{}, http.StatusTooManyRequests, false
 	}
-	job := &task{ID: key.id, State: "queued", created: now}
-	s.jobs[key] = job
-	s.queue <- work{key: key, photo: photo, publish: publish}
+	job := &task{ID: request.key.id, State: "queued", created: now}
+	s.jobs[request.key] = job
+	s.queue <- request
 	return *job, http.StatusAccepted, true
+}
+
+// 仅在持有识别任务锁时释放暂存图像。
+func (s *Service) releaseCrops(job *task) {
+	s.stagedBytes -= job.cropBytes
+	job.crops, job.cropBytes = nil, 0
+}
+
+func (s *Service) removeTask(key taskKey, job *task) {
+	s.releaseCrops(job)
+	delete(s.jobs, key)
 }
 
 func (s *Service) findTask(key taskKey, latest bool) (task, bool) {
@@ -186,8 +212,21 @@ func (s *Service) run(ctx context.Context) {
 			if job == nil {
 				continue
 			}
-			result, code := s.process(ctx, work)
+			result, crops, code := s.process(ctx, work)
+			size := 0
+			for _, crop := range crops {
+				size += len(crop.Crop) + len(crop.Thumb)
+			}
 			s.mu.Lock()
+			if s.jobs[work.key] != job {
+				s.mu.Unlock()
+				continue
+			}
+			if size > stagedCropLimit-s.stagedBytes {
+				result, crops, size, code = nil, nil, 0, "campus_cat_preview_busy"
+			}
+			job.crops, job.cropBytes = crops, size
+			s.stagedBytes += size
 			job.Result, job.Code = result, code
 			job.State = "done"
 			if code != "" {
@@ -198,21 +237,21 @@ func (s *Service) run(ctx context.Context) {
 	}
 }
 
-func (s *Service) process(ctx context.Context, job work) (*recognitionResult, string) {
+func (s *Service) process(ctx context.Context, job work) (*recognitionResult, []stagedSighting, string) {
 	if err := checkAccount(s.db.WithContext(ctx), job.key.owner, false); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, "campus_cat_account_unavailable"
+			return nil, nil, "campus_cat_account_unavailable"
 		}
-		return nil, "campus_cat_service_unavailable"
+		return nil, nil, "campus_cat_service_unavailable"
 	}
 	photo, err := preparePhoto(job.photo)
 	if err != nil {
-		return nil, "campus_cat_invalid_photo"
+		return nil, nil, "campus_cat_invalid_photo"
 	}
 
-	refs, complete, err := s.references(ctx)
+	refs, complete, err := s.references(ctx, job.referenceID)
 	if err != nil {
-		return nil, "campus_cat_service_unavailable"
+		return nil, nil, "campus_cat_service_unavailable"
 	}
 	detected, err := recognize(ctx, s.vision, photo, refs)
 	if err != nil {
@@ -226,7 +265,7 @@ func (s *Service) process(ctx context.Context, job work) (*recognitionResult, st
 			class = "transport_error"
 		}
 		log.Printf("校园猫视觉识别失败，类别=%s", class)
-		return nil, "campus_cat_vision_failed"
+		return nil, nil, "campus_cat_vision_failed"
 	}
 	result := &recognitionResult{
 		SceneStatus: "no_cat", ReferenceComplete: complete, Cats: make([]regionResult, len(detected)),
@@ -240,7 +279,7 @@ func (s *Service) process(ctx context.Context, job work) (*recognitionResult, st
 		result.Cats[i] = regionResult{
 			Box: []float64{box[0], box[1], box[2] - box[0], box[3] - box[1]}, Candidates: cat.Candidates,
 		}
-		if !job.publish {
+		if !job.publish && !job.stage {
 			continue
 		}
 		if !cat.Publishable {
@@ -249,14 +288,16 @@ func (s *Service) process(ctx context.Context, job work) (*recognitionResult, st
 		}
 		crop, thumb, err := prepareCrops(photo, cat.Box)
 		if err != nil {
-			return nil, "campus_cat_invalid_photo"
+			return nil, nil, "campus_cat_invalid_photo"
 		}
+		result.Cats[i].Publishable = job.stage
 		sightings = append(sightings, stagedSighting{Index: i, Model: cat, Crop: crop, Thumb: thumb})
 	}
-	if len(sightings) > 0 {
-		if err := s.archive(ctx, job.key, sightings, result); err != nil {
-			return nil, "campus_cat_archive_failed"
+	if job.publish && len(sightings) > 0 {
+		if err := s.archive(ctx, job.key, sightings, result, nil); err != nil {
+			return nil, nil, "campus_cat_archive_failed"
 		}
+		sightings = nil
 	}
-	return result, ""
+	return result, sightings, ""
 }

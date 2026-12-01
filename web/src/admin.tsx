@@ -11,6 +11,7 @@ import {IntegrationManagement} from './integration-management';
 import {AdminTickets} from './admin-tickets';
 import {AdminOverview,useAdminCounts} from './admin-overview';
 import {AdminCanteenModule} from './admin-canteen';
+import {AdminCampusCats} from './admin-campus-cats';
 import {AdminAcademicReviews,AdminAppealsAndRectification,AdminCompetitionsModule,AdminEmojiModeration,AdminFeaturedAndPins,AdminLotteryModule,AdminSecurityCenter,AdminTeamCollaboration} from './admin-governance';
 import {useMobile} from './mobile';
 import {ServerAvatar} from './server-avatar';
@@ -29,7 +30,7 @@ const superOnly=new Set(['awards','bots','users','releases','logs','lottery']);
 const groups:[string,[string,string,string][]][]=[
   ['',[['overview','工作台','dashboard']]],
   ['待处理',[['feedback','工单','feedback'],['reports','举报','info'],['appeals','法庭与复审','flag'],['security','安全中心','lock']]],
-  ['内容审核',[['canteens','食堂管理','canteen'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
+  ['内容审核',[['canteens','食堂管理','canteen'],['campus-cats','校园猫审核','image'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
   ['站点运营',[['notices','公告','bell'],['sections','水帖版块','community'],['competitions','竞赛管理','competition'],['team','管理员协作','admin'],['metrics','AI 指标','trending']]],
   ['集成',[['integrations','助手授权','monitor']]],
   ['超级管理员',[['users','用户管理','admin'],['bots','所属 AI','ai'],['lottery','抽奖管理','polls'],['releases','版本发布','phone'],['logs','操作日志','clock']]],
@@ -69,6 +70,7 @@ export function Admin(){
     :tab==='feedback'?(mobile?<Feedback admin/>:<AdminTickets/>)
     :!visible(tab)?<Empty icon="lock" title="此模块需要超级管理员权限"/>
     :tab==='canteens'?<AdminCanteenModule/>
+    :tab==='campus-cats'?<AdminCampusCats key={auth.user.id}/>
     :tab==='security'?<AdminSecurityCenter/>
     :tab==='appeals'?<AdminAppealsAndRectification/>
     :tab==='featured'?<AdminFeaturedAndPins/>

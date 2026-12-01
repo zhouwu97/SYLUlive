@@ -55,6 +55,8 @@ go run ./cmd
 
 回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
 
+管理员从网页管理中心的「内容审核 → 校园猫审核」检查投稿裁剪图。通过后由服务归档或开放待辨认投票，驳回需填写原因。服务启动时为旧表添加可空的目击时间和审核字段，旧档案按原提交时间显示。
+
 ### 社区 Agent 只读增量
 
 `AI_COMMUNITY_READ_ENABLED=false` 默认不注册新增社区工具。隔离开发环境显式启用后，已有 Go Runtime 可用 `community.list_feed`、`community.search_posts`、`community.get_post`、`community.list_replies`、`community.get_reply_context`、`community.list_stickers`。同时需要已有 AI 配置和支持工具调用的模型；若使用 Agent 能力白名单，也需放行相应工具。关闭开关并重启后，新请求无法使用这些工具。

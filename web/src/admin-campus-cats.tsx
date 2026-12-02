@@ -17,6 +17,9 @@ type CatCandidate = {
 };
 
 type CatReview = {
+  campus_verified: boolean;
+  lat_e3?: number;
+  lon_e3?: number;
   id: number;
   observation?: string;
   observed_at: string;
@@ -24,7 +27,7 @@ type CatReview = {
   candidates?: CatCandidate[];
   new_score?: number;
   reference_complete?: boolean;
-  suggested_outcome?: "confirm_existing" | "create_new" | "ballot";
+  suggested_outcome?: "confirm_existing" | "create_new" | "ballot" | "manual";
   suggested_cat_id?: number;
   suggested_cat_name?: string;
 };
@@ -76,7 +79,7 @@ type AdminSighting = {
   photo_url: string;
   thumbnail_url: string;
 };
-type AdminSightingPage = { items: AdminSighting[] };
+type AdminSightingPage = { items: AdminSighting[]; next_after_id: number; next_after_seen?: string };
 
 type SubTab = "reviews" | "suggestions" | "cats";
 
@@ -295,7 +298,7 @@ function ReviewCard({ item, onReviewed }: { item: CatReview; onReviewed: () => v
         ? "默认去向：自动新建档案"
         : item.suggested_outcome === "ballot"
           ? "默认去向：进入 24 小时待辨认投票"
-          : "";
+          : item.suggested_outcome === "manual" ? "候选档案已失效，请手动选择处理方式" : "";
 
   async function submit(action: "approve" | "reject", event?: FormEvent) {
     event?.preventDefault();
@@ -352,6 +355,8 @@ function ReviewCard({ item, onReviewed }: { item: CatReview; onReviewed: () => v
         目击时间 {time(item.observed_at)}
         {outcomeLabel ? ` · ${outcomeLabel}` : ""}
       </p>
+      <p className="admin-report-note">{item.campus_verified ? "上报地点已通过浑南校界校验；仍需核对照片场景，疑似校外请驳回。" : "没有校内核验记录，不能通过审核。"}</p>
+      {item.lat_e3 != null && item.lon_e3 != null && <p className="admin-report-note">目击地点（约）：{item.lat_e3 / 1000}°，{item.lon_e3 / 1000}°</p>}
       {item.observation && <p className="admin-report-note">投稿观察：{item.observation}</p>}
       {expanded ? (
         <>
@@ -477,7 +482,7 @@ function ReviewCard({ item, onReviewed }: { item: CatReview; onReviewed: () => v
               </button>
               <button
                 className="btn primary"
-                disabled={busy || handled || photoState !== "ready"}
+                disabled={busy || handled || !item.campus_verified || (item.suggested_outcome === "manual" && !overrideMode) || photoState !== "ready"}
                 onClick={() => void submit("approve")}
               >
                 {busy ? "正在提交…" : "审核通过"}
@@ -638,8 +643,9 @@ function AdminCatCard({ cat, onChanged }: { cat: AdminCat; onChanged: () => void
   const [takedownReason, setTakedownReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sightingPages, setSightingPages] = useState<{ after_id?: number; after_seen?: string }[]>([{}]);
   const catSightings = useApi<AdminSightingPage>(
-    mode === "takedown" ? `${catsPath}/${cat.id}/sightings` : null,
+    mode === "takedown" ? query(`${catsPath}/${cat.id}/sightings`, sightingPages.at(-1)!) : null,
   );
 
   async function saveProfile(event: FormEvent) {
@@ -745,7 +751,7 @@ function AdminCatCard({ cat, onChanged }: { cat: AdminCat; onChanged: () => void
           <button className="btn" onClick={() => { setError(""); setMode("merge"); }}>
             合并到其他档案
           </button>
-          <button className="btn danger" onClick={() => { setError(""); setTakedownTarget(null); setMode("takedown"); }}>
+          <button className="btn danger" onClick={() => { setError(""); setTakedownTarget(null); setSightingPages([{}]); setMode("takedown"); }}>
             管理目击 / 下架
           </button>
         </div>
@@ -869,6 +875,14 @@ function AdminCatCard({ cat, onChanged }: { cat: AdminCat; onChanged: () => void
               <Empty title="该档案暂无已公开目击" />
             )}
           </QueryState>
+          {(sightingPages.length > 1 || !!catSightings.data?.next_after_id) && (
+            <nav className="admin-cat-pages" aria-label="下架目击分页">
+              <button className="btn" disabled={busy || catSightings.isFetching || sightingPages.length === 1}
+                onClick={() => { setTakedownTarget(null); setSightingPages(p => p.slice(0, -1)); }}>上一页</button>
+              <button className="btn" disabled={busy || catSightings.isFetching || !catSightings.data?.next_after_id}
+                onClick={() => { setTakedownTarget(null); setSightingPages(p => [...p, { after_id: catSightings.data!.next_after_id, after_seen: catSightings.data!.next_after_seen }]); }}>下一页</button>
+            </nav>
+          )}
           {takedownTarget !== null ? (
             <form className="admin-cat-form" onSubmit={event => void takedownSighting(event)}>
               <label>

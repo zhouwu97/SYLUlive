@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -113,7 +114,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	var encoded bytes.Buffer
 	require.NoError(t, jpeg.Encode(&encoded, photo, nil))
 	input := func(cloud, publish bool) gin.H {
-		return gin.H{"photo": encoded.Bytes(), "cloud_photo": cloud, "publish_photo": publish}
+		return gin.H{"site": gin.H{"source": "photo", "lat_e3": 41727, "lon_e3": 123488}, "photo": encoded.Bytes(), "cloud_photo": cloud, "publish_photo": publish}
 	}
 
 	const prefix = "/api/campus-cats"
@@ -145,6 +146,11 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Contains(t, home.Body.String(), `"cats":[]`)
 	request(http.MethodPut, recognitionPath(1), "", input(true, true), http.StatusUnauthorized)
 	request(http.MethodPut, recognitionPath(1), ownerToken, input(false, true), http.StatusBadRequest)
+	for _, site := range []any{nil, gin.H{"source": "photo", "lat_e3": 41732, "lon_e3": 123481}, gin.H{"source": "camera", "lat_e3": 41727, "lon_e3": 123488}} {
+		upload := input(true, true)
+		upload["site"] = site
+		request(http.MethodPut, recognitionPath(9), ownerToken, upload, http.StatusUnprocessableEntity)
+	}
 	require.Zero(t, calls.Load())
 
 	const newCatReply = `{"cats":[{"box":[0.1,0.1,0.6,0.7],"publishable":true,"new_score":0.95,"candidates":[]}]}`
@@ -316,6 +322,9 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	payload := gin.H{"observation": strings.Repeat("猫", 121), "regions": []int{1}, "publish_photo": true, "observed_at": observed}
 	request(http.MethodPost, stagePath+"/publish", ownerToken, payload, http.StatusBadRequest)
 	payload["observation"] = "  在草地上打了一个滚。  "
+	payload["share_location"] = true
+	// 拒绝把公开地点替换成另一个坐标，服务只取本次任务核验过的地点。
+	payload["location"] = gin.H{"lat_e3": 0, "lon_e3": 0}
 	request(http.MethodPost, stagePath+"/publish", otherToken, payload, http.StatusNotFound)
 	request(http.MethodPost, stagePath+"/publish", ownerToken,
 		gin.H{"regions": []int{2}, "publish_photo": true, "observed_at": observed}, http.StatusBadRequest)
@@ -326,6 +335,25 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.NoError(t, db.Find(&stagedRows).Error)
 	require.Len(t, stagedRows, 1)
 	row := stagedRows[0]
+	require.Equal(t, 41727, *row.LatitudeE3)
+	checkMapped := func(ids ...uint) {
+		t.Helper()
+		resp := request(http.MethodGet, "/cats/api/feed?located=1", "", nil, 200)
+		require.Equal(t, "no-store", resp.Header().Get("Cache-Control"))
+		var page struct{ Sightings []publicSighting }
+		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &page))
+		got := make([]uint, 0, len(page.Sightings))
+		for _, p := range page.Sightings {
+			require.Equal(t, 41727, *p.LatitudeE3)
+			require.Equal(t, 123488, *p.LongitudeE3)
+			got = append(got, p.ID)
+		}
+		require.Len(t, got, len(ids))
+		for i := range ids {
+			require.Equal(t, ids[i], got[i])
+		}
+	}
+	checkMapped()
 	require.Equal(t, "在草地上打了一个滚。", row.Observation)
 	require.Contains(t, request(http.MethodGet, reviewsPath, adminToken, nil, http.StatusOK).Body.String(), row.Observation)
 	require.NotContains(t, request(http.MethodGet, "/cats/api/feed", "", nil, http.StatusOK).Body.String(), row.Observation)
@@ -345,8 +373,24 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.Empty(t, row.Crop)
 	require.Empty(t, row.ReviewData)
 	require.Empty(t, row.Observation)
+	require.Nil(t, row.LatitudeE3)
+	require.Nil(t, row.LongitudeE3)
 	require.NoError(t, db.Model(&models.AdminLog{}).Where("action = ?", "驳回校园猫投稿").Count(&count).Error)
 	require.EqualValues(t, 1, count)
+
+	replies <- newCatReply
+	another := recognitionPath(6)
+	request(http.MethodPut, another, ownerToken, stagedInput, http.StatusAccepted)
+	poll(another)
+	payload["regions"] = []int{0}
+	request(http.MethodPost, another+"/publish", ownerToken, payload, http.StatusOK)
+	var entry models.CampusCatSighting
+	require.NoError(t, db.Where("status = ?", awaitingReview).Take(&entry).Error)
+	checkMapped()
+	approve(entry.ID)
+	checkMapped(entry.ID)
+	request(http.MethodDelete, fmt.Sprintf("%s/sightings/%d", prefix, entry.ID), ownerToken, nil, 204)
+	checkMapped()
 
 	catalog := make([]models.CampusCat, pageSize+1)
 	for i := range catalog {
@@ -357,7 +401,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	for i := range observations {
 		observations[i] = models.CampusCatSighting{
 			CatID: &catalog[i].ID, OwnerID: ownerID, Recognition: fmt.Sprintf("cats-%032x", 100+i),
-			Status: confirmed, ObservedAt: &observed,
+			CampusVerified: true, Status: confirmed, ObservedAt: &observed,
 		}
 	}
 	require.NoError(t, db.Create(&observations).Error)
@@ -393,6 +437,66 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	require.NoError(t, json.Unmarshal(matches.Body.Bytes(), &second))
 	require.Len(t, second.Cats, 1)
 	require.Equal(t, catalog[0].ID, second.Cats[0].ID)
+	t.Run("合并保票并修正待审快照", func(t *testing.T) {
+		src, dst := catalog[0].ID, catalog[1].ID
+		ballot := models.CampusCatSighting{OwnerID: ownerID, Recognition: "merge-ballot", Status: pending, CampusVerified: true}
+		require.NoError(t, db.Create(&ballot).Error)
+		oa := models.CampusCatOption{SightingID: ballot.ID, CatID: &src}
+		ob := models.CampusCatOption{SightingID: ballot.ID, CatID: &dst}
+		require.NoError(t, db.Create(&oa).Error)
+		require.NoError(t, db.Create(&ob).Error)
+		require.NoError(t, db.Create(&models.CampusCatVote{SightingID: ballot.ID, UserID: otherID, OptionID: oa.ID}).Error)
+		snap, err := json.Marshal(reviewEvidence{Candidates: []candidate{{ID: src, Score: .95}, {ID: dst, Score: .8}}, NewScore: .1, ReferenceComplete: true})
+		require.NoError(t, err)
+		draft := models.CampusCatSighting{OwnerID: ownerID, Recognition: "merge-draft", Status: awaitingReview, CampusVerified: true, ReviewData: snap}
+		require.NoError(t, db.Create(&draft).Error)
+		request(http.MethodPost, fmt.Sprintf("/api/admin/campus-cats/cats/%d/merge", src), adminToken, gin.H{"target_cat_id": dst}, 200)
+		var vote models.CampusCatVote
+		require.NoError(t, db.Where("sighting_id = ? AND user_id = ?", ballot.ID, otherID).Take(&vote).Error)
+		require.Equal(t, ob.ID, vote.OptionID)
+		reply := request(http.MethodPost, reviewPath(draft.ID), adminToken, gin.H{"action": "approve"}, 200)
+		var assigned struct {
+			CatID uint `json:"cat_id"`
+		}
+		require.NoError(t, json.Unmarshal(reply.Body.Bytes(), &assigned))
+		require.Equal(t, dst, assigned.CatID)
+	})
+
+}
+
+type mapRoundTrip func(*http.Request) (*http.Response, error)
+
+func (f mapRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMapProxy(t *testing.T) {
+	const secret, key = "qa-private", "qa-public"
+	for _, path := range []string{"/v3/log/init", "/v3/assistant/coordinate/convert"} {
+		t.Run(path, func(t *testing.T) {
+			client := &http.Client{Transport: mapRoundTrip(func(r *http.Request) (*http.Response, error) {
+				require.Equal(t, "restapi.amap.com", r.URL.Host)
+				require.Equal(t, path, r.URL.Path)
+				require.Equal(t, secret, r.URL.Query().Get("jscode"))
+				require.Empty(t, r.Header.Get("Cookie"))
+				require.Empty(t, r.Header.Get("Authorization"))
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("cb({});"))}, nil
+			})}
+			r := gin.New()
+			r.GET("/_AMapService"+path, mapProxy(path, key, secret, client))
+			for _, tc := range []struct {
+				ref    string
+				status int
+			}{{"https://campus.test/cats/map", 200}, {"https://campus.test/not-the-map", 403}, {"https://other.test/cats/map", 403}} {
+				req := httptest.NewRequest("GET", "https://campus.test/_AMapService"+path+"?key=qa-public&callback=cb&jscode=ignore", nil)
+				req.Header.Set("Referer", tc.ref)
+				req.Header.Set("Cookie", "qa=ignored")
+				req.Header.Set("Authorization", "Bearer ignored")
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+				require.Equal(t, tc.status, w.Code)
+				require.NotContains(t, w.Body.String(), secret)
+			}
+		})
+	}
 }
 
 func TestCampusCatPureHelpers(t *testing.T) {

@@ -83,7 +83,7 @@ func (s *Service) createSuggestion(c *gin.Context) {
 		}
 		var visible int64
 		if err := tx.Model(&models.CampusCatSighting{}).
-			Where("cat_id = ? AND status = ?", catID, confirmed).Count(&visible).Error; err != nil {
+			Where("campus_verified AND cat_id = ? AND status = ?", catID, confirmed).Count(&visible).Error; err != nil {
 			return err
 		}
 		if visible == 0 {
@@ -366,18 +366,34 @@ func (s *Service) adminCatSightings(c *gin.Context) {
 		ThumbnailURL string    `json:"thumbnail_url" gorm:"-"`
 	}
 	items := make([]row, 0)
-	if err := s.db.WithContext(c.Request.Context()).Model(&models.CampusCatSighting{}).
+	after, ok := cursor(c)
+	if !ok {
+		return
+	}
+	q := s.db.WithContext(c.Request.Context()).Model(&models.CampusCatSighting{}).
 		Select("id, "+observedTime+" AS observed_at, created_at").
-		Where("cat_id = ? AND status = ?", catID, confirmed).
-		Order(observedTime + " DESC, id DESC").Limit(100).Scan(&items).Error; err != nil {
+		Where("campus_verified AND cat_id = ? AND status = ?", catID, confirmed)
+	q, ok = orderSightings(c, q, true, after, observedTime, "id")
+	if !ok {
+		return
+	}
+	if err := q.Limit(pageSize + 1).Scan(&items).Error; err != nil {
 		writeDBError(c, err)
 		return
+	}
+	var next uint
+	var seen *time.Time
+	if len(items) > pageSize {
+		items = items[:pageSize]
+		last := items[len(items)-1]
+		next = last.ID
+		seen = &last.ObservedAt
 	}
 	for i := range items {
 		items[i].PhotoURL = mediaURL("crop", items[i].ID)
 		items[i].ThumbnailURL = mediaURL("thumb", items[i].ID)
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{"items": items, "next_after_id": next, "next_after_seen": seen})
 }
 
 func (s *Service) adminUpdateCat(c *gin.Context) {
@@ -453,6 +469,9 @@ func (s *Service) adminMergeCat(c *gin.Context) {
 	}
 	adminID := c.GetUint("user_id")
 	err := s.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := lockCatIdentities(tx, true); err != nil {
+			return err
+		}
 		var admin models.User
 		if err := tx.Select("id", "role", "nickname").
 			Where("id = ? AND role IN ? AND (account_status = 'active' OR account_status = '') AND legal_consent_revoked_at IS NULL",
@@ -485,18 +504,15 @@ func (s *Service) adminMergeCat(c *gin.Context) {
 			Update("cat_id", input.TargetCatID).Error; err != nil {
 			return err
 		}
-		// 若某投票同时存在 source 与 target 选项，删除重复的 source 选项，其余改指向 target。
-		var dupOptionIDs []uint
-		if err := tx.Table("campus_cat_options AS src").
-			Select("src.id").
-			Joins("JOIN campus_cat_options AS dst ON dst.sighting_id = src.sighting_id AND dst.cat_id = ?", input.TargetCatID).
-			Where("src.cat_id = ?", sourceID).Pluck("src.id", &dupOptionIDs).Error; err != nil {
+		// 一人一票的主键不变，先迁移选票再删重复选项，避免外键级联丢票。
+		if err := tx.Exec(`UPDATE campus_cat_votes AS v SET option_id=dst.id
+            FROM campus_cat_options AS src JOIN campus_cat_options AS dst ON dst.sighting_id=src.sighting_id
+            WHERE v.option_id=src.id AND src.cat_id=? AND dst.cat_id=?`, sourceID, input.TargetCatID).Error; err != nil {
 			return err
 		}
-		if len(dupOptionIDs) > 0 {
-			if err := tx.Where("id IN ?", dupOptionIDs).Delete(&models.CampusCatOption{}).Error; err != nil {
-				return err
-			}
+		if err := tx.Exec(`DELETE FROM campus_cat_options AS src USING campus_cat_options AS dst
+            WHERE src.sighting_id=dst.sighting_id AND src.cat_id=? AND dst.cat_id=?`, sourceID, input.TargetCatID).Error; err != nil {
+			return err
 		}
 		if err := tx.Model(&models.CampusCatOption{}).Where("cat_id = ?", sourceID).
 			Update("cat_id", input.TargetCatID).Error; err != nil {
@@ -504,6 +520,12 @@ func (s *Service) adminMergeCat(c *gin.Context) {
 		}
 		if err := tx.Model(&models.CampusCatProfileSuggestion{}).Where("cat_id = ?", sourceID).
 			Update("cat_id", input.TargetCatID).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.CampusCatMerge{}).Where("target_id = ?", sourceID).Update("target_id", input.TargetCatID).Error; err != nil {
+			return err
+		}
+		if err := tx.Create(&models.CampusCatMerge{SourceID: sourceID, TargetID: input.TargetCatID}).Error; err != nil {
 			return err
 		}
 		if err := tx.Delete(&models.CampusCat{}, sourceID).Error; err != nil {
@@ -559,7 +581,7 @@ func (s *Service) adminDeleteSighting(c *gin.Context) {
 		}
 		if err := tx.Model(&item).Updates(map[string]any{
 			"status": rejected, "cat_id": nil, "expires_at": nil,
-			"review_reason": reason, "review_data": nil, "observation": "", "crop": nil, "thumb": nil,
+			"review_reason": reason, "review_data": nil, "observation": "", "latitude_e3": nil, "longitude_e3": nil, "crop": nil, "thumb": nil,
 		}).Error; err != nil {
 			return err
 		}

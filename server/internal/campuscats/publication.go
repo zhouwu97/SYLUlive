@@ -31,10 +31,11 @@ func (s *Service) recognitionCrop(c *gin.Context) {
 func (s *Service) publishRecognition(c *gin.Context) {
 	key := taskKey{owner: c.GetUint("user_id"), id: c.Param("id")}
 	var input struct {
-		Observation string    `json:"observation"`
-		Regions     []int     `json:"regions"`
-		ObservedAt  time.Time `json:"observed_at"`
-		Confirm     bool      `json:"publish_photo"`
+		ShareLocation bool      `json:"share_location"`
+		Observation   string    `json:"observation"`
+		Regions       []int     `json:"regions"`
+		ObservedAt    time.Time `json:"observed_at"`
+		Confirm       bool      `json:"publish_photo"`
 	}
 	now := time.Now()
 	if err := c.ShouldBindJSON(&input); err != nil || !input.Confirm ||
@@ -78,6 +79,9 @@ func (s *Service) publishRecognition(c *gin.Context) {
 	for _, crop := range job.crops {
 		if selected[crop.Index] {
 			crop.Observation = observation
+			if input.ShareLocation {
+				crop.LatitudeE3, crop.LongitudeE3 = &job.Site.Lat, &job.Site.Lon
+			}
 			crops = append(crops, crop)
 		}
 	}
@@ -88,6 +92,9 @@ func (s *Service) publishRecognition(c *gin.Context) {
 	}
 	result := *job.Result
 	result.Cats = append([]regionResult(nil), result.Cats...)
+	if job.Site.Source == "camera" && job.Site.CapturedAt != nil {
+		input.ObservedAt = *job.Site.CapturedAt
+	}
 	job.publishing = true
 	s.mu.Unlock()
 

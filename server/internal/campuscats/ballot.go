@@ -54,7 +54,7 @@ func (s *Service) ballots(c *gin.Context) {
 	query := db.Table("campus_cat_sightings AS item").
 		Select("item.id, item.expires_at, COALESCE(item.observed_at, item.created_at) AS observed, vote.option_id AS my_vote, (item.owner_id = ?) AS is_own", userID).
 		Joins("LEFT JOIN campus_cat_votes AS vote ON vote.sighting_id = item.id AND vote.user_id = ?", userID).
-		Where("item.status = ? AND item.expires_at > ? AND item.id > ?", pending, time.Now(), after)
+		Where("item.campus_verified AND item.status = ? AND item.expires_at > ? AND item.id > ?", pending, time.Now(), after)
 	if raw := c.Query("id"); raw != "" {
 		id, ok := pathID(c, raw)
 		if !ok {
@@ -148,7 +148,7 @@ func (s *Service) ballotPhoto(c *gin.Context) {
 	}
 	var sighting models.CampusCatSighting
 	if err := s.db.WithContext(c.Request.Context()).Select("crop").
-		Where("id = ? AND status = ? AND expires_at > ?", id, pending, time.Now()).Take(&sighting).Error; err != nil {
+		Where("campus_verified AND id = ? AND status = ? AND expires_at > ?", id, pending, time.Now()).Take(&sighting).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
@@ -172,6 +172,9 @@ func (s *Service) vote(c *gin.Context) {
 	userID := c.GetUint("user_id")
 	var chosenOptionID uint
 	err := s.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := lockCatIdentities(tx, false); err != nil {
+			return err
+		}
 		if err := checkAccount(tx, userID, true); err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return errAccountUnavailable
@@ -180,14 +183,14 @@ func (s *Service) vote(c *gin.Context) {
 		}
 		var ballot models.CampusCatSighting
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("owner_id", "recognition", "status", "expires_at").
+			Select("owner_id", "recognition", "status", "expires_at", "campus_verified").
 			Take(&ballot, id).Error; err != nil {
 			return err
 		}
 		if ballot.OwnerID == userID {
 			return errSelfVoteForbidden
 		}
-		if ballot.Status != pending || ballot.ExpiresAt == nil || !time.Now().Before(*ballot.ExpiresAt) {
+		if !ballot.CampusVerified || ballot.Status != pending || ballot.ExpiresAt == nil || !time.Now().Before(*ballot.ExpiresAt) {
 			return errBallotClosed
 		}
 		if input.OptionID != 0 {
@@ -204,7 +207,7 @@ func (s *Service) vote(c *gin.Context) {
 			// 仅允许补充当前仍在公开图鉴中的档案，且不能与同照片其他已定案区域重复。
 			var exists int64
 			if err := tx.Model(&models.CampusCatSighting{}).
-				Where("cat_id = ? AND status = ?", catID, confirmed).Count(&exists).Error; err != nil {
+				Where("campus_verified AND cat_id = ? AND status = ?", catID, confirmed).Count(&exists).Error; err != nil {
 				return err
 			}
 			if exists == 0 {
@@ -267,7 +270,7 @@ func (s *Service) maintain(ctx context.Context) {
 func (s *Service) settleDue(ctx context.Context, now time.Time) {
 	var expired []models.CampusCatSighting
 	if err := s.db.WithContext(ctx).Select("id", "owner_id").
-		Where("status = ? AND expires_at <= ?", pending, now).
+		Where("campus_verified AND status = ? AND expires_at <= ?", pending, now).
 		Order("expires_at, id").Limit(50).Find(&expired).Error; err != nil {
 		if ctx.Err() == nil {
 			log.Print("校园猫投票：读取待结算记录失败")
@@ -283,13 +286,16 @@ func (s *Service) settleDue(ctx context.Context, now time.Time) {
 
 func (s *Service) settle(ctx context.Context, id, owner uint, now time.Time) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockCatIdentities(tx, false); err != nil {
+			return err
+		}
 		var user models.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Take(&user, owner).Error; err != nil {
 			return ignoreMissing(err)
 		}
 		var sighting models.CampusCatSighting
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "owner_id", "recognition").
-			Where("id = ? AND status = ? AND expires_at <= ?", id, pending, now).Take(&sighting).Error; err != nil {
+			Where("campus_verified AND id = ? AND status = ? AND expires_at <= ?", id, pending, now).Take(&sighting).Error; err != nil {
 			return ignoreMissing(err)
 		}
 		used := tx.Model(&models.CampusCatSighting{}).Select("cat_id").Where(
@@ -312,7 +318,7 @@ func (s *Service) settle(ctx context.Context, id, owner uint, now time.Time) err
 		}
 		if unresolvedReason != "" {
 			if err := tx.Model(&sighting).Updates(map[string]any{
-				"status": unresolved, "review_reason": unresolvedReason, "observation": "", "crop": nil, "thumb": nil,
+				"status": unresolved, "review_reason": unresolvedReason, "observation": "", "latitude_e3": nil, "longitude_e3": nil, "crop": nil, "thumb": nil,
 			}).Error; err != nil {
 				return err
 			}

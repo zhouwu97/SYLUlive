@@ -34,6 +34,8 @@ type catCard struct {
 }
 
 type publicSighting struct {
+	LatitudeE3  *int      `json:"lat_e3,omitempty"`
+	LongitudeE3 *int      `json:"lon_e3,omitempty"`
 	CatID       uint      `json:"cat_id,omitempty"`
 	CatName     string    `json:"cat_name,omitempty"`
 	Observation string    `json:"observation,omitempty"`
@@ -47,7 +49,7 @@ func overview(db *gorm.DB) *gorm.DB {
 	// 同一个窗口查询选封面和总数，避免序列化时逐档案查库。
 	rows := db.Table("campus_cat_sightings").
 		Select("cat_id, id AS sighting_id, "+observedTime+" AS last_seen, COUNT(*) OVER (PARTITION BY cat_id) AS sightings, ROW_NUMBER() OVER (PARTITION BY cat_id ORDER BY "+observedTime+" DESC, id DESC) AS rank").
-		Where("status = ?", confirmed)
+		Where("campus_verified AND status = ?", confirmed)
 	return db.Table("(?) AS last", rows).
 		Select("cat.id, cat.name, cat.aliases, cat.coat, cat.area, cat.neutered, cat.summary, last.last_seen, last.sightings, last.sighting_id").
 		Joins("JOIN campus_cats AS cat ON cat.id = last.cat_id").Where("last.rank = 1")
@@ -136,17 +138,17 @@ func (s *Service) home(c *gin.Context) {
 	}
 
 	var catCount, activityCount, pendingCount int64
-	if err := db.Model(&models.CampusCatSighting{}).Where("status = ?", confirmed).
+	if err := db.Model(&models.CampusCatSighting{}).Where("campus_verified AND status = ?", confirmed).
 		Distinct("cat_id").Count(&catCount).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
-	if err := db.Model(&models.CampusCatSighting{}).Where("status = ? AND "+observedTime+" > ?", confirmed, time.Now().Add(-30*24*time.Hour)).
+	if err := db.Model(&models.CampusCatSighting{}).Where("campus_verified AND status = ? AND "+observedTime+" > ?", confirmed, time.Now().Add(-30*24*time.Hour)).
 		Distinct("cat_id").Count(&activityCount).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
-	if err := db.Model(&models.CampusCatSighting{}).Where("status = ? AND expires_at > ?", pending, time.Now()).
+	if err := db.Model(&models.CampusCatSighting{}).Where("campus_verified AND status = ? AND expires_at > ?", pending, time.Now()).
 		Count(&pendingCount).Error; err != nil {
 		writeDBError(c, err)
 		return
@@ -175,7 +177,7 @@ func (s *Service) detail(c *gin.Context) {
 	cat.setMedia()
 	recent := c.Query("sort") == "recent"
 	query := db.Model(&models.CampusCatSighting{}).Select("id, observation, "+observedTime+" AS observed_at").
-		Where("cat_id = ? AND status = ?", id, confirmed)
+		Where("campus_verified AND cat_id = ? AND status = ?", id, confirmed)
 	query, ok = orderSightings(c, query, recent, after, observedTime, "id")
 	if !ok {
 		return
@@ -192,7 +194,12 @@ func (s *Service) feed(c *gin.Context) {
 	query := s.db.WithContext(c.Request.Context()).Table("campus_cat_sightings AS item").
 		Select("item.id, item.cat_id, cat.name AS cat_name, item.observation, "+seen+" AS observed_at").
 		Joins("JOIN campus_cats AS cat ON cat.id = item.cat_id").
-		Where("item.status = ?", confirmed)
+		Where("item.campus_verified AND item.status = ?", confirmed)
+	if c.Query("located") == "1" {
+		query = query.Select("item.id, item.cat_id, cat.name AS cat_name, item.observation, item.latitude_e3, item.longitude_e3, " + seen + " AS observed_at").
+			Where("item.latitude_e3 IS NOT NULL AND item.longitude_e3 IS NOT NULL")
+		c.Header("Cache-Control", "no-store")
+	}
 	query, ok = orderSightings(c, query, true, after, seen, "item.id")
 	if ok {
 		writeSightings(c, query, true, gin.H{})
@@ -265,7 +272,7 @@ func (s *Service) publicPhoto(c *gin.Context) {
 	}
 	if err := db.Model(&models.CampusCatSighting{}).
 		Select("COALESCE(octet_length("+kind+"), 0) AS size").
-		Where("id = ? AND status = ?", id, confirmed).Take(&meta).Error; err != nil {
+		Where("campus_verified AND id = ? AND status = ?", id, confirmed).Take(&meta).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}
@@ -289,7 +296,7 @@ func (s *Service) publicPhoto(c *gin.Context) {
 	}
 	var sighting models.CampusCatSighting
 	if err := db.Select(kind).
-		Where("id = ? AND status = ?", id, confirmed).Take(&sighting).Error; err != nil {
+		Where("campus_verified AND id = ? AND status = ?", id, confirmed).Take(&sighting).Error; err != nil {
 		writeDBError(c, err)
 		return
 	}

@@ -17,6 +17,13 @@ type CampusCat struct {
 	UpdatedAt time.Time
 }
 
+// 再次合并时将旧编号一并改指最终目标，待审快照无需改写。
+type CampusCatMerge struct {
+	SourceID uint      `gorm:"primaryKey;autoIncrement:false"`
+	TargetID uint      `gorm:"not null;index"`
+	Target   CampusCat `gorm:"foreignKey:TargetID"`
+}
+
 // CampusCatProfileSuggestion 记录普通用户提交的猫咪命名与特征补充建议，经管理员审核后合并进档案。
 type CampusCatProfileSuggestion struct {
 	ID               uint      `gorm:"primaryKey"`
@@ -40,22 +47,25 @@ type CampusCatProfileSuggestion struct {
 
 // CampusCatSighting 按识别区域去重，同一张照片只允许一个区域归到同一档案。
 type CampusCatSighting struct {
-	ID           uint   `gorm:"primaryKey"`
-	OwnerID      uint   `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:1;uniqueIndex:uq_campus_cat_identity,priority:1"`
-	Owner        User   `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
-	Recognition  string `gorm:"not null;size:37;uniqueIndex:uq_campus_cat_region,priority:2;uniqueIndex:uq_campus_cat_identity,priority:2"`
-	Region       int    `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:3"`
-	CatID        *uint  `gorm:"index;uniqueIndex:uq_campus_cat_identity,priority:3"`
-	Cat          *CampusCat
-	Status       string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
-	ExpiresAt    *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
-	Observation  string     `gorm:"size:120;default:''"`
-	ObservedAt   *time.Time
-	CreatedAt    time.Time
-	Crop         []byte
-	Thumb        []byte
-	ReviewData   []byte
-	ReviewReason string `gorm:"size:300"`
+	ID             uint   `gorm:"primaryKey"`
+	OwnerID        uint   `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:1;uniqueIndex:uq_campus_cat_identity,priority:1"`
+	Owner          User   `gorm:"foreignKey:OwnerID;constraint:OnDelete:CASCADE"`
+	Recognition    string `gorm:"not null;size:37;uniqueIndex:uq_campus_cat_region,priority:2;uniqueIndex:uq_campus_cat_identity,priority:2"`
+	Region         int    `gorm:"not null;uniqueIndex:uq_campus_cat_region,priority:3"`
+	CatID          *uint  `gorm:"index;uniqueIndex:uq_campus_cat_identity,priority:3"`
+	Cat            *CampusCat
+	Status         string     `gorm:"not null;size:12;index:idx_campus_cat_ballot_due,priority:1"`
+	ExpiresAt      *time.Time `gorm:"index:idx_campus_cat_ballot_due,priority:2"`
+	Observation    string     `gorm:"size:120;default:''"`
+	CampusVerified bool       `gorm:"not null;default:false"`
+	LatitudeE3     *int
+	LongitudeE3    *int
+	ObservedAt     *time.Time
+	CreatedAt      time.Time
+	Crop           []byte
+	Thumb          []byte
+	ReviewData     []byte
+	ReviewReason   string `gorm:"size:300"`
 }
 
 type CampusCatOption struct {

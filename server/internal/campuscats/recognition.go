@@ -26,6 +26,7 @@ type taskKey struct {
 }
 
 type work struct {
+	site        sightingSite
 	key         taskKey
 	photo       []byte
 	publish     bool
@@ -34,6 +35,7 @@ type work struct {
 }
 
 type task struct {
+	Site       sightingSite       `json:"verified_site"`
 	ID         string             `json:"id"`
 	State      string             `json:"state"`
 	Code       string             `json:"code,omitempty"`
@@ -90,11 +92,12 @@ func (s *Service) submit(c *gin.Context) {
 	}()
 
 	var input struct {
-		Photo       []byte `json:"photo"`
-		Cloud       bool   `json:"cloud_photo"`
-		Publish     bool   `json:"publish_photo"`
-		Stage       bool   `json:"stage_publication"`
-		ReferenceID uint   `json:"reference_cat_id"`
+		Site        *sightingSite `json:"site"`
+		Photo       []byte        `json:"photo"`
+		Cloud       bool          `json:"cloud_photo"`
+		Publish     bool          `json:"publish_photo"`
+		Stage       bool          `json:"stage_publication"`
+		ReferenceID uint          `json:"reference_cat_id"`
 	}
 	data, err := io.ReadAll(c.Request.Body)
 	switch {
@@ -115,8 +118,15 @@ func (s *Service) submit(c *gin.Context) {
 		return
 	}
 
+	if code, msg := campusAdmission(input.Site, time.Now()); code != "" {
+		writeError(c, http.StatusUnprocessableEntity, code, msg)
+		return
+	}
+
+	input.Site.Capture = nil
 	reply, status, accepted := s.admit(work{
-		key: key, photo: input.Photo, publish: input.Publish,
+		site: *input.Site,
+		key:  key, photo: input.Photo, publish: input.Publish,
 		stage: input.Stage, referenceID: input.ReferenceID,
 	})
 	if status == http.StatusTooManyRequests {
@@ -143,7 +153,7 @@ func (s *Service) admit(request work) (task, int, bool) {
 	if count >= userTaskLimit {
 		return task{}, http.StatusTooManyRequests, false
 	}
-	job := &task{ID: request.key.id, State: "queued", created: now}
+	job := &task{Site: request.site, ID: request.key.id, State: "queued", created: now}
 	s.jobs[request.key] = job
 	s.queue <- request
 	return *job, http.StatusAccepted, true

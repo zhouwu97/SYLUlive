@@ -62,6 +62,7 @@ dependencies:
   tflite_flutter: ^0.12.1
   archive: 4.2.0
   material_color_utilities: any
+  geolocator: 14.0.2
 
 dev_dependencies:
   flutter_test:

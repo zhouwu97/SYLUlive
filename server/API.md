@@ -523,11 +523,12 @@ FEED-H1 加固：
 
 ### 校园猫图鉴、识猫与投票
 
-图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。公开投稿可带选填的 `observation`（去首尾空白后最多 120 个 Unicode 码点），一并用于所选裁剪区域；管理员需核对观察与照片。公开投稿按猫咪裁剪区域独立审核。待审核图只对管理员开放。
+图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。识别请求必须提供 `site: {"source":"photo","lat_e3":41727,"lon_e3":123488}`；数值是 WGS84 千分之一度整数。`source=camera` 只供本次现场拍摄，须附终点 `accuracy_m`、`captured_at` 和 `capture`：`start_lat_e3/start_lon_e3/start_accuracy_m/start_fix_at/opened_at/returned_at/end_fix_at`。时间为 RFC3339。相机前取点在打开前 15 秒内，返回后自动取点在 20 秒内（2 秒时钟容差），窗口最多 90 秒，收到请求距返回不超过五分钟。前后网格距离不得超过 150 米，两点及定位误差必须均可确认在校内。图片带有 GPSHPositioningError 时通过 `accuracy_m` 向上取整传入。无校内凭据、校外或靠近校界导致无法确认时返回 422，不送视觉网关。通过后 `verified_site` 只返回给任务所有者。公开投稿传 `share_location=true` 才使用已核验地点，发布端不能另传坐标覆盖；默认不公开地点。只有已归档且有点的目击进入地图，旧记录不补点。公开投稿可带选填的 `observation`（去首尾空白后最多 120 个 Unicode 码点），一并用于所选裁剪区域；管理员需核对观察与照片。公开投稿按猫咪裁剪区域独立审核。待审核图只对管理员开放。
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| `GET /cats/api/feed` | 公开的已归档目击，按目击时间、目击 ID 倒序；同时传回 `after_seen`、`after_id` 翻页。每项含档案编号、猫名、照片、目击时间及选填的 `observation`。 |
+| `GET /cats/map` | 目击地图；默认显示列表，主动打开高德底图才连接第三方。 |
+| `GET /cats/api/feed` | 加 `located=1` 只查有地点的记录，额外返回 `lat_e3`、`lon_e3`。 公开的已归档目击，按目击时间、目击 ID 倒序；同时传回 `after_seen`、`after_id` 翻页。每项含档案编号、猫名、照片、目击时间及选填的 `observation`。 |
 | `GET /cats/api/home` | 图鉴列表、最近 30 天活跃档案数和待投票数。`q` 按名称片段或编号查全库，`ids` 可传最多 200 个以逗号分隔的收藏 ID，`sort=recent` 按最后目击排序 |
 | `GET /cats/api/cats/{id}` | 档案和公开目击，包含目击时间、图像与缩略图地址 |
 | `GET /cats/media/{crop\|thumb}/{sighting_id}.jpg` | 已归档的公开区域图。待辨认、无有效结论或已撤回的图片返回 404 |
@@ -541,6 +542,7 @@ FEED-H1 加固：
 | `POST /api/campus-cats/ballots/{id}/vote` | 提交 `{"option_id":123}`，截止前可改选，截止后返回 409 |
 | `GET /api/campus-cats/sightings` | 本人投稿、目击时间、投票截止时间和驳回原因。`sort=recent` 按提交顺序倒排，`status` 可筛选 `review`、`pending`、`confirmed`、`rejected` |
 | `DELETE /api/campus-cats/sightings/{id}` | 撤回本人投稿并删除对应照片与开放投票，返回 204 |
+| `GET /api/admin/campus-cats/cats/{id}/sightings` | 下架管理分页，每页 40 条；下一页同时传回 `next_after_id`、`next_after_seen` 对应的 `after_id`、`after_seen`。 |
 | `GET /api/admin/campus-cats/reviews` | 管理员读取待审核队列 |
 | `GET /api/admin/campus-cats/reviews/{id}/photo` | 管理员查看待审核裁剪图 |
 | `POST /api/admin/campus-cats/reviews/{id}` | 管理员提交 `{"action":"approve"}` 或 `{"action":"reject","reason":"…"}`，驳回必须填写原因。重复审核返回 409 |

@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../platform/app_platform.dart';
+import '../../platform/contracts/external_navigator.dart';
 import '../../platform/contracts/preferences_store.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme_tokens.dart';
@@ -12,6 +15,7 @@ import 'cat_community.dart';
 import 'cat_layout.dart';
 import 'cat_diary_feed.dart';
 import 'cat_recognition.dart';
+import 'cat_sighting_map_screen.dart';
 
 class CampusCatsScreen extends StatefulWidget {
   const CampusCatsScreen({super.key, required this.dio});
@@ -303,6 +307,29 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     return CatScaffold(
       title: '校园猫',
       actions: [
+        if (_tabIndex == 0 && !_unavailable)
+          IconButton(
+              tooltip: '目击地图',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () async {
+                final url = Uri.parse(_api.publicUrl('/cats/map'));
+                if (AppPlatforms.current.isAndroid ||
+                    AppPlatforms.current.isIOS) {
+                  await showCatPage<void>(context,
+                      CatSightingMapScreen(api: _api, openCat: _openCat));
+                  return;
+                }
+                try {
+                  final opened = AppPlatforms.current.isOhos
+                      ? await ExternalNavigator.current().open(url)
+                      : await launchUrl(url,
+                          mode: LaunchMode.externalApplication);
+                  if (opened) return;
+                } on Exception {
+                  // 系统未提供可用浏览器时，保留当前图鉴与重试入口。
+                }
+                if (context.mounted) catMessage(context, '未能打开目击地图，请检查浏览器后重试');
+              }),
         IconButton(
             tooltip: '搜索图鉴',
             icon: const Icon(Icons.search),

@@ -13,10 +13,11 @@ import '../../platform/app_platform.dart';
 import '../../services/request_id.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'cat_api.dart';
+import 'cat_location.dart';
 import 'cat_layout.dart';
 import 'cat_community.dart' show CatReceipts;
 
-const _maximumPhotoBytes = 6 << 20;
+const _maximumPhotoBytes = 20 << 20;
 const _maxPollAttempts = 60;
 
 DateTime? _parseExifDateTime(image.Image decoded) {
@@ -44,8 +45,14 @@ DateTime? _parseExifDateTime(image.Image decoded) {
   return parsed;
 }
 
-({Uint8List bytes, int width, int height, DateTime? takenAt}) _prepareCatPhoto(
-    Uint8List original) {
+({
+  Uint8List bytes,
+  int width,
+  int height,
+  DateTime? takenAt,
+  CatPoint? point,
+  int? accuracy
+}) _prepareCatPhoto(Uint8List original) {
   final decoder = image.findDecoderForData(original);
   if (decoder is! image.JpegDecoder &&
       decoder is! image.PngDecoder &&
@@ -62,6 +69,7 @@ DateTime? _parseExifDateTime(image.Image decoded) {
   final decoded = decoder.decodeFrame(0);
   if (decoded == null) throw const FormatException('照片无法打开，请换一张');
   final takenAt = _parseExifDateTime(decoded);
+  final point = photoSightingPoint(decoded.exif);
   var normalized = image.bakeOrientation(decoded);
   if (math.max(normalized.width, normalized.height) > 1280) {
     normalized = normalized.width >= normalized.height
@@ -74,6 +82,8 @@ DateTime? _parseExifDateTime(image.Image decoded) {
     width: normalized.width,
     height: normalized.height,
     takenAt: takenAt,
+    point: point?.point,
+    accuracy: point?.accuracy,
   );
 }
 
@@ -99,6 +109,11 @@ class _CatRecognitionState extends State<CatRecognition> {
   Uint8List? _photo;
   Size? _photoSize;
   DateTime? _takenAt;
+  CatPoint? _photoPoint;
+  int? _siteAccuracy;
+  DateTime? _capturedAt;
+  CatJson? _cameraWindow;
+  static const _androidPhotos = MethodChannel("shenliyuan/cat_photo");
   String? _jobId;
   CatJob? _job;
   final _resumeCrops = <int, Future<Uint8List>>{};
@@ -158,26 +173,98 @@ class _CatRecognitionState extends State<CatRecognition> {
     setState(() {
       _draft = null;
       _photo = null;
+      _photoPoint = null;
+      _cameraWindow = null;
+      _capturedAt = null;
+      _siteAccuracy = null;
+      _takenAt = null;
       _job = null;
     });
   }
 
-  Future<void> _pick(ImageSource source) async {
-    if (_reading || _sending || !_active) return;
-    setState(() => _reading = true);
+  Future<void> _pick(ImageSource source, {bool originalFile = false}) async {
+    if (_reading || _sending || _checkingLast || !_active) return;
+    setState(() {
+      _reading = true;
+      _error = null;
+    });
     try {
-      final file = await _picker.pickImage(
-          source: source,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 90,
-          requestFullMetadata: false);
-      if (file == null || !_active) return;
-      if (await file.length() > _maximumPhotoBytes) {
-        throw const FormatException('照片超过 6 MiB，请换一张');
+      CatFix? before, after;
+      DateTime? opened, returned;
+      if (source == ImageSource.camera) {
+        final useFix = await showDialog<bool>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+                    title: const Text('现场拍摄地点核验'),
+                    content: const Text(
+                        '可在打开相机前、拍摄返回后各取一次前台位置，将两次测量与本次拍摄绑定。请在同一地点于 90 秒内拍完并确认；不会在相册补传时追加定位。'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('取消')),
+                      TextButton(
+                          onPressed: () => Navigator.pop(dialog, false),
+                          child: const Text('仅用照片自带 GPS')),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(dialog, true),
+                          child: const Text('定位并拍照'))
+                    ]));
+        if (!_active || useFix == null) return;
+        if (useFix) {
+          before = await currentSightingPoint();
+          if (!_active) return;
+          opened = DateTime.now().toUtc();
+          if (opened.difference(before.sampledAt).inMilliseconds > 15000 ||
+              before.sampledAt
+                  .isAfter(opened.add(const Duration(seconds: 2)))) {
+            throw const SightingLocationError('没有取得本次拍摄的新位置，请重新拍照。');
+          }
+        }
       }
-      final prepared =
-          await compute(_prepareCatPhoto, await file.readAsBytes());
+      final Uint8List original;
+      if (originalFile && AppPlatforms.current.isAndroid) {
+        final bytes =
+            await _androidPhotos.invokeMethod<Uint8List>('pickOriginal');
+        if (!_active || bytes == null) return;
+        original = bytes;
+      } else if (source == ImageSource.gallery && AppPlatforms.current.isOhos) {
+        final bytes = await const MethodChannel('shenliyuan/cat_location')
+            .invokeMethod<Uint8List>('pickPhoto', _maximumPhotoBytes);
+        if (!_active || bytes == null) return;
+        original = bytes;
+      } else {
+        final file =
+            await _picker.pickImage(source: source, requestFullMetadata: true);
+        if (file == null) return;
+        try {
+          if (!_active) return;
+          if (before != null) {
+            returned = DateTime.now().toUtc();
+            if (returned.difference(opened!) > const Duration(seconds: 90)) {
+              throw const SightingLocationError('拍摄确认已超时，请在目击现场重新拍照。');
+            }
+            // 返回相机的第一步就是采样，不等照片解码，也不允许事后点击补绑。
+            after = await currentSightingPoint();
+            if (!_active) return;
+            if (after.sampledAt
+                    .isBefore(returned.subtract(const Duration(seconds: 2))) ||
+                after.sampledAt
+                    .isAfter(returned.add(const Duration(seconds: 20)))) {
+              throw const SightingLocationError('没有取得拍摄返回时的新位置，请在现场重新拍照。');
+            }
+          }
+          if (await file.length() > _maximumPhotoBytes) {
+            throw const FormatException('原图超过 20 MiB，请换一张');
+          }
+          original = await file.readAsBytes();
+        } finally {
+          if (AppPlatforms.current.isAndroid) {
+            await _androidPhotos.invokeMethod<void>(
+                'releasePickerCopy', file.path);
+          }
+        }
+      }
+      final prepared = await compute(_prepareCatPhoto, original);
       if (!_active) return;
       _poll?.cancel();
       setState(() {
@@ -188,6 +275,29 @@ class _CatRecognitionState extends State<CatRecognition> {
           prepared.height.toDouble(),
         );
         _takenAt = prepared.takenAt;
+        _photoPoint = prepared.point ?? after?.point;
+        _siteAccuracy =
+            prepared.point != null ? prepared.accuracy : after?.accuracy;
+        _cameraWindow = null;
+        _capturedAt = null;
+        if (prepared.point == null && before != null && after != null) {
+          final exifTime = prepared.takenAt?.toUtc();
+          _capturedAt = (exifTime != null &&
+                  !exifTime
+                      .isBefore(opened!.subtract(const Duration(seconds: 1))) &&
+                  !exifTime.isAfter(returned!))
+              ? exifTime
+              : returned;
+          _cameraWindow = {
+            'start_lat_e3': before.point.lat,
+            'start_lon_e3': before.point.lon,
+            'start_accuracy_m': before.accuracy,
+            'start_fix_at': before.sampledAt.toIso8601String(),
+            'opened_at': opened!.toIso8601String(),
+            'returned_at': returned!.toIso8601String(),
+            'end_fix_at': after.sampledAt.toIso8601String()
+          };
+        }
         _job = null;
         _jobId = null;
         _resumeCrops.clear();
@@ -202,8 +312,16 @@ class _CatRecognitionState extends State<CatRecognition> {
         _cameraDenied = source == ImageSource.camera &&
             (error.code.contains('access') ||
                 error.code.contains('permission'));
-        _error = _cameraDenied ? '相机权限未开启，可从相册选图。' : '无法打开照片，请从相册重试。';
+        _error = error.code == 'CACHE_CLEANUP'
+            ? '未能清理本次临时照片，请重试。'
+            : error.code == 'TOO_LARGE'
+                ? '原图超过 20 MiB，请换一张'
+                : _cameraDenied
+                    ? '相机权限未开启，可从相册选图。'
+                    : '无法打开照片，请从相册重试。';
       });
+    } on SightingLocationError catch (error) {
+      if (_active) setState(() => _error = error.message);
     } on FormatException catch (error) {
       if (_active) setState(() => _error = error.message);
     } catch (_) {
@@ -214,7 +332,8 @@ class _CatRecognitionState extends State<CatRecognition> {
   }
 
   Future<void> _recognize() async {
-    if (!_active || _sending || _photo == null) return;
+    final point = _photoPoint;
+    if (!_active || _sending || _photo == null || point == null) return;
     if (_job?.state == 'failed') {
       _jobId = null;
       _job = null;
@@ -226,7 +345,15 @@ class _CatRecognitionState extends State<CatRecognition> {
     });
     try {
       final job =
-          await _account.recognize(id, _photo!, widget.reference?.id, _cancel);
+          await _account.recognize(id, _photo!, widget.reference?.id, _cancel, {
+        'lat_e3': point.lat,
+        'lon_e3': point.lon,
+        'source': _cameraWindow == null ? 'photo' : 'camera',
+        if (_cameraWindow != null) 'capture': _cameraWindow,
+        if (_siteAccuracy != null) 'accuracy_m': _siteAccuracy,
+        if (_cameraWindow != null)
+          'captured_at': _capturedAt!.toUtc().toIso8601String()
+      });
       _applyJob(job);
     } catch (error) {
       if (_active) setState(() => _error = catErrorText(error));
@@ -244,6 +371,12 @@ class _CatRecognitionState extends State<CatRecognition> {
       if (job == null || job.published) {
         catMessage(context, '暂无可继续的识别任务');
         return;
+      }
+      if (_jobId != job.id) {
+        _photo = null;
+        _photoPoint = null;
+        _takenAt = null;
+        _draft = null;
       }
       _jobId = job.id;
       _resumeCrops.clear();
@@ -297,8 +430,20 @@ class _CatRecognitionState extends State<CatRecognition> {
 
   Future<void> _publish() async {
     final job = _job!;
+    final site = job.site;
+    if (site == null) {
+      catMessage(context, '该任务没有校内校验，请重新选图识别。');
+      return;
+    }
     if (_draft?.jobId != job.id) {
-      _draft = _PublicationDraft(job.id, _takenAt ?? DateTime.now());
+      final camera = site['source'] == 'camera';
+      _draft = _PublicationDraft(
+          job.id,
+          camera
+              ? DateTime.parse(site['captured_at'] as String).toLocal()
+              : _takenAt ?? DateTime.now(),
+          (lat: site['lat_e3'] as int, lon: site['lon_e3'] as int),
+          !camera);
     }
     final draft = _draft!;
     final published = await showModalBottomSheet<bool>(
@@ -387,7 +532,7 @@ class _CatRecognitionState extends State<CatRecognition> {
       footer: photo == null
           ? null
           : FilledButton(
-              onPressed: _reading ? null : _recognize,
+              onPressed: _reading || _photoPoint == null ? null : _recognize,
               child: Text(_job?.state == 'failed' ? '重新识别' : '同意并识别'),
             ),
       body: ListView(
@@ -429,6 +574,20 @@ class _CatRecognitionState extends State<CatRecognition> {
               label: Text(photo == null ? '从相册选图' : '从相册换图'),
             )),
           ]),
+          if (AppPlatforms.current.isAndroid)
+            TextButton.icon(
+                onPressed: _reading
+                    ? null
+                    : () => _pick(ImageSource.gallery, originalFile: true),
+                icon: const Icon(Icons.folder_open),
+                label: const Text('从文件选择原图')),
+          const Text(
+              '仅收录沈阳理工大学浑南校区的猫。继续识别即同意向本站提交约百米的拍摄地点以核验校界；坐标不发给 AI，默认不公开。'),
+          if (photo != null && _photoPoint == null)
+            const Text('此照片没有可核验的拍摄地点。请选带 GPS 的原图，或在校内现场重新拍照。')
+          else if (photo != null)
+            Text(
+                '待核验：${_cameraWindow == null ? "照片拍摄地" : "现场位置"} · ${_photoPoint!.lat / 1000}°, ${_photoPoint!.lon / 1000}°'),
           if (_reading || _checkingLast) const LinearProgressIndicator(),
           if (_error != null) ...[
             const SizedBox(height: 10),
@@ -710,7 +869,10 @@ class _RegionsPhoto extends StatelessWidget {
 
 // 草稿只跟随当前账号的这一次识别，收起面板不丢选择，不写入本地存储。
 class _PublicationDraft {
-  _PublicationDraft(this.jobId, this.time);
+  _PublicationDraft(this.jobId, this.time, this.point, this.fromPhoto);
+  final bool fromPhoto;
+  CatPoint? point;
+  bool sharePoint = false;
   final String jobId;
   DateTime time;
   String observation = '';
@@ -770,6 +932,8 @@ class _CatPublicationState extends State<_CatPublication> {
     _cancel.cancel();
     setState(() {
       widget.draft.observation = '';
+      widget.draft.point = null;
+      widget.draft.sharePoint = false;
       _note.clear();
       _crops.clear();
       _selected.clear();
@@ -804,7 +968,8 @@ class _CatPublicationState extends State<_CatPublication> {
     });
     try {
       await _account.publish(widget.job.id, _selected, _time, _cancel,
-          observation: _note.text.trim());
+          observation: _note.text.trim(),
+          shareLocation: widget.draft.sharePoint);
       if (!mounted || !_account.active) return;
       Navigator.pop(context, true);
     } catch (error) {
@@ -909,6 +1074,20 @@ class _CatPublicationState extends State<_CatPublication> {
                                           const InputDecoration.collapsed(
                                                   hintText: '刚刚遇到了什么？（选填）')
                                               .copyWith(counterText: '')),
+                                  if (widget.draft.point case final point?)
+                                    SwitchListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(widget.draft.fromPhoto
+                                          ? '附上照片拍摄地'
+                                          : '附上本次取得的当前位置'),
+                                      subtitle: Text(
+                                          '约 ${point.lat / 1000}°, ${point.lon / 1000}°；开启后，归档时在地图公开。'),
+                                      value: widget.draft.sharePoint,
+                                      onChanged: _saving
+                                          ? null
+                                          : (v) => setState(() =>
+                                              widget.draft.sharePoint = v),
+                                    ),
                                   const SizedBox(height: 18),
                                   Row(children: [
                                     Icon(Icons.photo_library_outlined,
@@ -923,7 +1102,9 @@ class _CatPublicationState extends State<_CatPublication> {
                                   const Divider(height: 1),
                                   ListTile(
                                       contentPadding: EdgeInsets.zero,
-                                      onTap: _saving ? null : _changeTime,
+                                      onTap: _saving || !widget.draft.fromPhoto
+                                          ? null
+                                          : _changeTime,
                                       leading: const Icon(
                                           Icons.schedule_rounded,
                                           size: 19),

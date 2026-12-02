@@ -69,7 +69,9 @@ class CampusCat {
 
 class CatSighting {
   CatSighting(CatJson json)
-      : catId = json['cat_id'] as int?,
+      : latitudeE3 = json['lat_e3'] as int?,
+        longitudeE3 = json['lon_e3'] as int?,
+        catId = json['cat_id'] as int?,
         catName = json['cat_name'] as String? ?? '',
         observation = json['observation'] as String? ?? '',
         id = json['id'] as int,
@@ -78,7 +80,7 @@ class CatSighting {
         thumb = json['thumbnail_url'] as String;
   final int id;
   final DateTime time;
-  final int? catId;
+  final int? catId, latitudeE3, longitudeE3;
   final String photo, thumb, catName, observation;
 }
 
@@ -201,6 +203,7 @@ class CatJob {
       : id = json['id'] as String,
         state = json['state'] as String,
         code = json['code'] as String?,
+        site = json['verified_site'] as CatJson?,
         published = json['published'] == true,
         regions = ((json['result'] as CatJson?)?['cats'] as List?)
                 ?.cast<CatJson>()
@@ -209,6 +212,7 @@ class CatJob {
             [];
   final String id, state;
   final String? code;
+  final CatJson? site;
   final List<CatRegion> regions;
   final bool published;
 
@@ -258,10 +262,11 @@ class CatApi {
   }
 
   Future<CatPage<CatSighting>> feed(CancelToken cancel,
-          {int after = 0, String? afterSeen}) async =>
+          {int after = 0, String? afterSeen, bool located = false}) async =>
       CatPage.read(
           (await dio.get<CatJson>(publicUrl('/cats/api/feed'),
                   queryParameters: {
+                    if (located) 'located': '1',
                     if (after != 0) 'after_id': after,
                     if (afterSeen != null) 'after_seen': afterSeen
                   },
@@ -406,10 +411,11 @@ class CatAccount {
           CatSuggestion.new);
 
   Future<CatJob> recognize(String id, Uint8List photo, int? reference,
-          CancelToken cancel) async =>
+          CancelToken cancel, CatJson site) async =>
       CatJob((await api.dio.put<CatJson>(
         '$_accountPath/recognitions/$id',
         data: {
+          'site': site,
           'photo': base64Encode(photo),
           'cloud_photo': true,
           'stage_publication': true,
@@ -447,11 +453,12 @@ class CatAccount {
 
   Future<CatJob> publish(
           String id, Set<int> regions, DateTime observedAt, CancelToken cancel,
-          {String observation = ''}) async =>
+          {String observation = '', bool shareLocation = false}) async =>
       CatJob((await api.dio.post<CatJson>(
         '$_accountPath/recognitions/$id/publish',
         data: {
           if (observation.isNotEmpty) 'observation': observation,
+          'share_location': shareLocation,
           'regions': regions.toList()..sort(),
           'observed_at': observedAt.toUtc().toIso8601String(),
           'publish_photo': true,

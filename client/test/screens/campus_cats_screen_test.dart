@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -15,6 +16,7 @@ import 'package:shenliyuan/screens/campus_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_screen.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:shenliyuan/platform/app_platform.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 
 import '../helpers/emoji_flow_qa.dart';
@@ -50,6 +52,7 @@ class _Auth extends AuthProvider {
 class _Picker extends ImagePickerPlatform {
   _Picker(this.bytes);
   final Uint8List bytes;
+  bool allowCamera = false;
   Completer<XFile?>? pending;
 
   @override
@@ -57,7 +60,7 @@ class _Picker extends ImagePickerPlatform {
     required ImageSource source,
     ImagePickerOptions options = const ImagePickerOptions(),
   }) async {
-    if (source == ImageSource.camera) {
+    if (source == ImageSource.camera && !allowCamera) {
       throw PlatformException(code: 'camera_access_denied');
     }
     if (pending != null) return pending!.future;
@@ -110,15 +113,53 @@ void main() {
   setUpAll(loadEmojiQAFonts);
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
 
-  testWidgets('校园猫浏览、选图和逐只投稿，失败保留选择并显示审核状态', (tester) async {
+  Future<void> exercisePublication(
+      WidgetTester tester, bool gps, bool shareLocation) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final boundary = GlobalKey();
     final sample = Platform.environment['CAMPUS_CATS_QA_PHOTO'];
-    final photos = sample == null
-        ? image.encodeJpg(image.Image(width: 170, height: 112))
-        : File(sample).readAsBytesSync();
+    final photo = sample == null
+        ? image.Image(width: 170, height: 112)
+        : image.decodeJpg(File(sample).readAsBytesSync())!;
+    photo.exif.clear();
+    if (gps) {
+      final g = photo.exif.gpsIfd;
+      g[0x1f] = image.IfdValueRational(71, 10);
+      g[1] = image.IfdValueAscii('N');
+      g[3] = image.IfdValueAscii('E');
+      g[2] = image.IfdValueRational.list([
+        image.IfdValueRational(41, 1).toRational(),
+        image.IfdValueRational(43, 1).toRational(),
+        image.IfdValueRational(385, 10).toRational()
+      ]);
+      g[4] = image.IfdValueRational.list([
+        image.IfdValueRational(123, 1).toRational(),
+        image.IfdValueRational(29, 1).toRational(),
+        image.IfdValueRational(158, 10).toRational()
+      ]);
+    }
+    final photos = image.encodeJpg(photo);
+    var requests = 0;
+    const channel = MethodChannel('shenliyuan/cat_location');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const photoChannel = MethodChannel('shenliyuan/cat_photo');
+    messenger.setMockMethodCallHandler(photoChannel, (call) async {
+      expect(call.method, 'releasePickerCopy');
+      return null;
+    });
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'current');
+      if (++requests == 1) throw PlatformException(code: 'DENIED');
+      return [41.724, 123.485, 30.0, DateTime.now().millisecondsSinceEpoch];
+    });
+    addTearDown(() {
+      AppPlatforms.currentOverrides = null;
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(photoChannel, null);
+    });
     final pair = image.decodeJpg(photos)!;
     final left = image.encodeJpg(image.copyCrop(pair,
         x: 0, y: 0, width: pair.width ~/ 2, height: pair.height));
@@ -256,6 +297,14 @@ void main() {
         final stem = path.split('/')[4];
         final job = {
           'id': stem,
+          'verified_site': gps
+              ? {'source': 'photo', 'lat_e3': 41727, 'lon_e3': 123488}
+              : {
+                  'source': 'camera',
+                  'lat_e3': 41724,
+                  'lon_e3': 123485,
+                  'captured_at': now.toUtc().toIso8601String()
+                },
           'state': 'done',
           'result': {
             'cats': [
@@ -276,6 +325,12 @@ void main() {
         };
         if (options.method == 'PUT') {
           recognitions++;
+          expect(options.data.containsKey('location'), false);
+          expect(options.data['site']['accuracy_m'], gps ? 8 : 30);
+          expect(options.data['site'].containsKey('capture'), !gps);
+          final upload = image.decodeJpg(base64Decode(options.data['photo']))!;
+          expect(upload.exif.gpsIfd[2], isNull);
+          expect(upload.exif.gpsIfd[4], isNull);
           expect(options.data['cloud_photo'], true);
           expect(options.data['stage_publication'], true);
           expect(options.data['reference_cat_id'], 2);
@@ -375,10 +430,35 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('拍照'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('仅用照片自带 GPS'));
+    await tester.pumpAndSettle();
     expect(find.text('相机权限未开启，可从相册选图。'), findsOneWidget);
-    await tester.tap(find.text('从相册选图'));
+    if (!gps && shareLocation) {
+      picker.allowCamera = true;
+      AppPlatforms.currentOverrides = AppPlatform.ohos;
+      await tester.tap(find.text('拍照'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('定位并拍照'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未授权位置'), findsOneWidget);
+      await tester.tap(find.text('拍照'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('定位并拍照'));
+    } else {
+      await tester.tap(find.text('从相册选图'));
+    }
     await _awaitWidget(tester, find.text('同意并识别'));
+    AppPlatforms.currentOverrides = null;
     expect(recognitions, 0);
+    if (!gps && !shareLocation) {
+      expect(
+          tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '同意并识别'))
+              .onPressed,
+          isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      return;
+    }
     await tester.tap(find.text('同意并识别'));
     await _awaitWidget(tester, find.text('找到 2 只猫'));
     await tester.tap(find.text('猫咪 2'));
@@ -412,6 +492,16 @@ void main() {
     expect(
         tester.widget<TextField>(note).controller!.text.trim(), '在草地上打了一个滚。');
     expect(submit('投稿 · 1 张'), findsOneWidget);
+    final share = find.byType(SwitchListTile);
+    if (shareLocation) {
+      await tester.ensureVisible(share);
+      expect(tester.widget<SwitchListTile>(share).value, false);
+      await tester.tap(share);
+      await tester.pumpAndSettle();
+    }
+    expect(requests, gps ? 0 : 3);
+    await tester.ensureVisible(find.text('目击时间'));
+    await tester.pumpAndSettle();
     final footerGap =
         tester.getTopLeft(find.text('审核后照片可用于辨认投票，归档后照片与观察公开。')).dy -
             tester.getBottomLeft(find.widgetWithText(ListTile, '目击时间')).dy;
@@ -441,6 +531,8 @@ void main() {
       [1],
       [1]
     ]);
+    expect(publications.first['share_location'], shareLocation);
+    expect(publications.first.containsKey('location'), false);
     expect(publications.first['observation'], '在草地上打了一个滚。');
     expect(publications.first, publications.last);
     expect(find.text('猫咪日记'), findsOneWidget);
@@ -461,7 +553,17 @@ void main() {
     await _capture(tester, boundary, 'app-atlas');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
-  });
+  }
+
+  for (final (name, gps, share) in [
+    ('照片拍摄地', true, true),
+    ('可选当前位置', false, true),
+    ('相册无地点不受理', false, false),
+    ('校内不公开地点', true, false)
+  ]) {
+    testWidgets('校园猫浏览、选图和逐只投稿：$name',
+        (tester) => exercisePublication(tester, gps, share));
+  }
 
   testWidgets('320dp 大字号深色下待辨认照片和在途请求按会话隔离', (tester) async {
     tester.view.physicalSize = const Size(320, 760);

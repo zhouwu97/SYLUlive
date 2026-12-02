@@ -39,6 +39,7 @@ var (
 	errBallotClosed            = errors.New("投票已截止")
 	errInvalidOption           = errors.New("投票选项无效")
 	errSelfVoteForbidden       = errors.New("不能给自己的投稿投票")
+	errCandidateChanged        = errors.New("候选档案已变化")
 	errReviewClosed            = errors.New("投稿已处理")
 	errSuggestionClosed        = errors.New("资料建议已处理")
 	errPendingSuggestionExists = errors.New("已有待审核的资料建议")
@@ -62,7 +63,7 @@ func Migrate(db *gorm.DB) error {
 			return err
 		}
 		return tx.AutoMigrate(&models.CampusCat{}, &models.CampusCatSighting{},
-			&models.CampusCatOption{}, &models.CampusCatVote{}, &models.CampusCatProfileSuggestion{})
+			&models.CampusCatOption{}, &models.CampusCatVote{}, &models.CampusCatProfileSuggestion{}, &models.CampusCatMerge{})
 	})
 }
 
@@ -77,6 +78,7 @@ func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string,
 	go service.maintain(ctx)
 
 	public := r.Group("/cats")
+	registerMap(r, public)
 	public.GET("/api/home", service.home)
 	public.GET("/api/feed", service.feed)
 	public.GET("/api/cats/:id", service.detail)
@@ -111,6 +113,15 @@ func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string,
 	admin.DELETE("/sightings/:id", service.adminDeleteSighting)
 }
 
+// 合并独占身份变更；普通投票、审核、结算可并行，不能与搬票交错。
+func lockCatIdentities(tx *gorm.DB, merge bool) error {
+	const key = int64(2082116026)
+	if merge {
+		return tx.Exec("SELECT pg_advisory_xact_lock(?)", key).Error
+	}
+	return tx.Exec("SELECT pg_advisory_xact_lock_shared(?)", key).Error
+}
+
 func noStore(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Next()
@@ -132,6 +143,8 @@ func writeDBError(c *gin.Context, err error) {
 		writeError(c, http.StatusConflict, "campus_cat_ballot_closed", "投票已截止。")
 	case errors.Is(err, errInvalidOption):
 		writeError(c, http.StatusBadRequest, "campus_cat_invalid_option", "请选择当前投票中可用的选项。")
+	case errors.Is(err, errCandidateChanged):
+		writeError(c, http.StatusConflict, "campus_cat_candidate_changed", "候选档案已变化，请刷新后手动选择归档或投票。")
 	case errors.Is(err, errReviewClosed):
 		writeError(c, http.StatusConflict, "campus_cat_review_closed", "这条投稿已处理，请刷新列表。")
 	case errors.Is(err, errSuggestionClosed):

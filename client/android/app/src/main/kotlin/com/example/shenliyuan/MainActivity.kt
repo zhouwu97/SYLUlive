@@ -30,6 +30,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : FlutterActivity() {
+    private var catPhotoPicker: CatPhotoPicker? = null
     private var liquidGlassGravity: LiquidGlassGravityBridge? = null
 
     private var lastWidgetNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
@@ -78,6 +79,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (catPhotoPicker?.onResult(requestCode, resultCode, data) == true) return
         if (requestCode != THEME_DIRECTORY_REQUEST) return
         val result = themeDirectoryResult ?: return
         themeDirectoryResult = null
@@ -242,6 +244,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        catPhotoPicker?.dispose()
+        catPhotoPicker = null
         liquidGlassGravity?.dispose()
         liquidGlassGravity = null
         keepAliveHandler.removeCallbacksAndMessages(null)
@@ -391,6 +395,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        catPhotoPicker = CatPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "sylulive/cats/native_map", CatSightingMapFactory(flutterEngine.dartExecutor.binaryMessenger, lifecycle)
+        )
         liquidGlassGravity?.dispose()
         liquidGlassGravity = LiquidGlassGravityBridge(this, flutterEngine.dartExecutor.binaryMessenger)
 

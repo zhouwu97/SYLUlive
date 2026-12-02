@@ -98,6 +98,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:1.2.2")
 
     // WorkManager — 后台定时刷新

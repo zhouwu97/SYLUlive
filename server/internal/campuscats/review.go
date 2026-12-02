@@ -27,13 +27,18 @@ func (s *Service) reviews(c *gin.Context) {
 		return
 	}
 	type rawRow struct {
-		ID          uint
-		ObservedAt  time.Time
-		CreatedAt   time.Time
-		Observation string
-		ReviewData  []byte
+		CampusVerified          bool
+		ID                      uint
+		ObservedAt              time.Time
+		CreatedAt               time.Time
+		Observation             string
+		LatitudeE3, LongitudeE3 *int
+		ReviewData              []byte
 	}
 	type reviewRow struct {
+		CampusVerified    bool        `json:"campus_verified"`
+		LatitudeE3        *int        `json:"lat_e3,omitempty"`
+		LongitudeE3       *int        `json:"lon_e3,omitempty"`
 		Observation       string      `json:"observation,omitempty"`
 		ID                uint        `json:"id"`
 		ObservedAt        time.Time   `json:"observed_at"`
@@ -48,7 +53,7 @@ func (s *Service) reviews(c *gin.Context) {
 	db := s.db.WithContext(c.Request.Context())
 	rawRows := make([]rawRow, 0)
 	if err := db.Model(&models.CampusCatSighting{}).
-		Select("id, "+observedTime+" AS observed_at, created_at, review_data, observation").
+		Select("id, "+observedTime+" AS observed_at, created_at, review_data, observation, latitude_e3, longitude_e3, campus_verified").
 		Where("status = ? AND id > ?", awaitingReview, after).
 		Order("id").Limit(pageSize + 1).Scan(&rawRows).Error; err != nil {
 		writeDBError(c, err)
@@ -70,36 +75,22 @@ func (s *Service) reviews(c *gin.Context) {
 			}
 		}
 	}
-	catInfo := make(map[uint]catCard, len(catIDSet))
-	if len(catIDSet) > 0 {
-		ids := make([]uint, 0, len(catIDSet))
-		for id := range catIDSet {
-			ids = append(ids, id)
-		}
-		var covers []catCard
-		if err := overview(db).Select("cat.id, cat.name, last.sighting_id").Where("cat.id IN ?", ids).Scan(&covers).Error; err == nil {
-			for _, cover := range covers {
-				cover.setMedia()
-				catInfo[cover.ID] = cover
-			}
-		}
+	catalog, err := reviewCatalog(db, catIDSet)
+	if err != nil {
+		writeDBError(c, err)
+		return
 	}
 
 	items := make([]reviewRow, 0, len(rawRows))
 	for i, row := range rawRows {
 		ev := evidences[i]
-		cands := make([]candidate, 0, len(ev.Candidates))
-		for _, cand := range ev.Candidates {
-			if info, exists := catInfo[cand.ID]; exists {
-				cand.Name = info.Name
-				cand.ThumbnailURL = info.ThumbnailURL
-			}
-			cands = append(cands, cand)
-		}
+		cands, lost := currentCandidates(ev.Candidates, catalog)
 		outcome := "ballot"
 		var suggestedCatID *uint
 		var suggestedCatName string
 		switch {
+		case lost:
+			outcome = "manual"
 		case len(cands) > 0 && cands[0].Score >= 0.70 && cands[0].Score >= ev.NewScore:
 			outcome = "confirm_existing"
 			id := cands[0].ID
@@ -109,6 +100,8 @@ func (s *Service) reviews(c *gin.Context) {
 			outcome = "create_new"
 		}
 		items = append(items, reviewRow{
+			CampusVerified: row.CampusVerified,
+			LatitudeE3:     row.LatitudeE3, LongitudeE3: row.LongitudeE3,
 			Observation:       row.Observation,
 			ID:                row.ID,
 			ObservedAt:        row.ObservedAt,
@@ -169,6 +162,9 @@ func (s *Service) review(c *gin.Context) {
 	status := rejected
 	var assignedCatID *uint
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := lockCatIdentities(tx, false); err != nil {
+			return err
+		}
 		// 固定账号锁顺序，兼容两个管理员同时审核对方的投稿。
 		var users []models.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -190,10 +186,10 @@ func (s *Service) review(c *gin.Context) {
 		}
 		var item models.CampusCatSighting
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "owner_id", "recognition", "status", "review_data").Take(&item, id).Error; err != nil {
+			Select("id", "owner_id", "recognition", "status", "review_data", "campus_verified").Take(&item, id).Error; err != nil {
 			return err
 		}
-		if item.Status != awaitingReview {
+		if item.Status != awaitingReview || (input.Action == "approve" && !item.CampusVerified) {
 			return errReviewClosed
 		}
 		action := "驳回校园猫投稿"
@@ -230,7 +226,7 @@ func (s *Service) review(c *gin.Context) {
 			}
 		} else {
 			if err := tx.Model(&item).Updates(map[string]any{
-				"status": rejected, "review_reason": reason, "review_data": nil, "observation": "", "crop": nil, "thumb": nil,
+				"status": rejected, "review_reason": reason, "review_data": nil, "observation": "", "latitude_e3": nil, "longitude_e3": nil, "crop": nil, "thumb": nil,
 			}).Error; err != nil {
 				return err
 			}
@@ -255,10 +251,79 @@ func (s *Service) review(c *gin.Context) {
 	c.JSON(http.StatusOK, reply)
 }
 
+// 审核展示与事务提交共享编号解析，覆盖合并后才返回的旧识别结果。
+func reviewCatalog(db *gorm.DB, ids map[uint]bool) (map[uint]catCard, error) {
+	found := make(map[uint]catCard)
+	if len(ids) == 0 {
+		return found, nil
+	}
+	keys := make([]uint, 0, len(ids))
+	for id := range ids {
+		keys = append(keys, id)
+	}
+	var merges []models.CampusCatMerge
+	if err := db.Where("source_id IN ?", keys).Find(&merges).Error; err != nil {
+		return nil, err
+	}
+	for _, m := range merges {
+		keys = append(keys, m.TargetID)
+	}
+	var cards []catCard
+	if err := overview(db).Select("cat.id, cat.name, last.sighting_id").Where("cat.id IN ?", keys).Scan(&cards).Error; err != nil {
+		return nil, err
+	}
+	for _, c := range cards {
+		c.setMedia()
+		found[c.ID] = c
+	}
+	for _, m := range merges {
+		if c, ok := found[m.TargetID]; ok {
+			found[m.SourceID] = c
+		}
+	}
+	return found, nil
+}
+
+func currentCandidates(snapshot []candidate, catalog map[uint]catCard) ([]candidate, bool) {
+	out := make([]candidate, 0, len(snapshot))
+	seen := make(map[uint]bool)
+	lost := false
+	// 快照已按置信度降序。合并重合候选时保留最高分。
+	for _, p := range snapshot {
+		c, ok := catalog[p.ID]
+		if !ok {
+			lost = true
+			continue
+		}
+		if seen[c.ID] {
+			continue
+		}
+		seen[c.ID] = true
+		p.ID, p.Name, p.ThumbnailURL = c.ID, c.Name, c.ThumbnailURL
+		out = append(out, p)
+	}
+	return out, lost
+}
+
 func acceptSighting(tx *gorm.DB, item *models.CampusCatSighting, overrideMode string, overrideCatID *uint) error {
 	var evidence reviewEvidence
 	if err := json.Unmarshal(item.ReviewData, &evidence); err != nil {
 		return err
+	}
+	ids := make(map[uint]bool)
+	for _, p := range evidence.Candidates {
+		ids[p.ID] = true
+	}
+	if overrideMode == "assign" {
+		ids[*overrideCatID] = true
+	}
+	catalog, err := reviewCatalog(tx, ids)
+	if err != nil {
+		return err
+	}
+	candidates, lost := currentCandidates(evidence.Candidates, catalog)
+	if lost && overrideMode == "" {
+		return errCandidateChanged
 	}
 	var assigned []uint
 	if err := tx.Model(&models.CampusCatSighting{}).
@@ -270,15 +335,15 @@ func acceptSighting(tx *gorm.DB, item *models.CampusCatSighting, overrideMode st
 	for _, id := range assigned {
 		used[id] = true
 	}
-	options := availableCandidates(evidence.Candidates, used)
+	options := availableCandidates(candidates, used)
 	item.Status = confirmed
 	switch overrideMode {
 	case "assign":
-		catID := *overrideCatID
-		var target models.CampusCat
-		if err := tx.Select("id").Take(&target, catID).Error; err != nil {
-			return err
+		target, ok := catalog[*overrideCatID]
+		if !ok {
+			return errCandidateChanged
 		}
+		catID := target.ID
 		if used[catID] {
 			return errCatMergeConflict
 		}
@@ -294,11 +359,11 @@ func acceptSighting(tx *gorm.DB, item *models.CampusCatSighting, overrideMode st
 		item.Status, item.ExpiresAt = pending, &expires
 	default:
 		switch {
-		case len(options) > 0 && options[0].ID == evidence.Candidates[0].ID &&
+		case len(options) > 0 && options[0].ID == candidates[0].ID &&
 			options[0].Score >= 0.70 && options[0].Score >= evidence.NewScore:
 			item.CatID = &options[0].ID
 		case evidence.ReferenceComplete && evidence.NewScore >= 0.80 &&
-			(len(evidence.Candidates) == 0 || evidence.NewScore > evidence.Candidates[0].Score):
+			(len(candidates) == 0 || evidence.NewScore > candidates[0].Score):
 			catID, err := createCat(tx)
 			if err != nil {
 				return err

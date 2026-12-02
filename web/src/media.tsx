@@ -5,12 +5,14 @@ import {
   useState,
   type ChangeEvent,
   type DragEvent,
+  type ReactNode,
 } from "react";
-import { ApiError, asset, captureAuthSession, errorText, request, type Entity } from "./api";
+import { ApiError, asset, captureAuthSession, errorText, request, uploadVariantURL, type Entity } from "./api";
 import { Icon, useUI } from "./ui";
 import { rejectAttachmentFiles, ticketAttachmentLimits } from "./attachments";
 import "./media.css";
 import {ImageViewer} from "./image-viewer";
+import { useMobile } from "./mobile";
 
 export type MediaItem = {
   id?: number;
@@ -45,6 +47,24 @@ export function mediaURL(item: MediaItem | Entity | undefined, variant: "thumb" 
   if (!item) return undefined;
   const value = item[`${variant}_url`] || (variant === "origin" ? item.url : undefined) || item.file?.path || item.path || item.url;
   return asset(value);
+}
+
+/**
+ * 列表、卡片里的图片：先取缩略档，失败回退原图，原图也失败时显示 fallback。
+ * 外框加 `image-slot` 即可在加载前显示占位并在加载后淡入。
+ */
+export function ListImage({ src, variant = "thumb", alt = "", className, fallback = null }: {
+  src: unknown; variant?: "thumb" | "medium"; alt?: string; className?: string; fallback?: ReactNode;
+}) {
+  const origin = asset(src), preferred = uploadVariantURL(src, variant) || origin;
+  const [attempt, setAttempt] = useState({ origin, step: 0, loaded: false });
+  const current = attempt.origin === origin ? attempt : { origin, step: 0, loaded: false };
+  const url = current.step === 0 ? preferred : current.step === 1 ? origin : undefined;
+  if (!url) return <>{fallback}</>;
+  return <img key={url} className={className ? `list-image ${className}` : "list-image"} src={url} alt={alt} loading="lazy" decoding="async"
+    data-loaded={current.loaded || undefined}
+    onLoad={() => setAttempt({ ...current, loaded: true })}
+    onError={() => setAttempt({ origin, step: current.step === 0 && preferred !== origin ? 1 : 2, loaded: false })} />;
 }
 
 export function normalizeMedia(value: unknown): MediaItem {
@@ -123,30 +143,93 @@ export async function uploadIDs(form: FormData, limits = mediaLimits, options: {
   return [...new Set(files.map(file => cachedID(file)).filter((id): id is number => typeof id === 'number'))];
 }
 
-function MediaTile({ item, src, title, index, extra, onOpen }: { item: MediaItem; src: string; title: string; index: number; extra: number; onOpen: () => void }) {
+function MediaTile({ item, src, fallback, title, index, extra, onOpen }: { item: MediaItem; src: string; fallback?: string; title: string; index: number; extra: number; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  // 推导出的变体可能尚未生成：首次失败先换原图，原图也失败才显示重试。
+  const [useFallback, setUseFallback] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [long, setLong] = useState(Number(item.height) / Number(item.width) > 2.2);
-  return <button type="button" className={`media-tile ${long ? "media-tile--long" : ""}`} onClick={() => failed ? (setFailed(false), setRetry(value => value + 1)) : onOpen()} aria-label={`${title}第 ${index + 1} 张`}>
-    {!failed ? <img key={retry} src={src} alt={`${title}第 ${index + 1} 张`} loading="lazy" decoding="async" width={item.width || undefined} height={item.height || undefined} onLoad={event => setLong(event.currentTarget.naturalHeight / event.currentTarget.naturalWidth > 2.2)} onError={() => setFailed(true)} /> : <span className="media-state">图片加载失败 · 点击重试</span>}
+  const url = useFallback && fallback ? fallback : src;
+  return <button type="button" className={`media-tile image-slot ${long ? "media-tile--long" : ""}`} onClick={() => failed ? (setFailed(false), setRetry(value => value + 1)) : onOpen()} aria-label={`${title}第 ${index + 1} 张`}>
+    {!failed ? <img key={`${retry}:${url}`} className="list-image" data-loaded={loaded || undefined} src={url} alt={`${title}第 ${index + 1} 张`} loading="lazy" decoding="async" width={item.width || undefined} height={item.height || undefined}
+      onLoad={event => { setLoaded(true); setLong(event.currentTarget.naturalHeight / event.currentTarget.naturalWidth > 2.2); }}
+      onError={() => { setLoaded(false); if (fallback && !useFallback && fallback !== src) setUseFallback(true); else setFailed(true); }} /> : <span className="media-state">图片加载失败 · 点击重试</span>}
     {long && !failed && <span className="media-long-label">长图 · 点击查看</span>}
     {extra > 0 && <span className="media-more">+{extra}</span>}
   </button>;
 }
 
+/** 帖子图片在不同位置的取图：显示尺寸较小时取 medium，单张大图详情取 viewer；没有服务端变体字段的旧数据按命名规则推导。 */
+function tileSource(item: MediaItem, large: boolean) {
+  const origin = mediaURL(item, "origin");
+  const explicit = (large ? asset(item.viewer_url) : undefined) || asset(item.medium_url);
+  // 接口明确给出的变体失败时显示重试；只有按命名规则推导的变体（可能尚未生成）才回退原图。
+  if (explicit) return { src: explicit, fallback: undefined };
+  return { src: uploadVariantURL(origin, "medium") || origin, fallback: origin };
+}
+
+function openViewer(ui: ReturnType<typeof useUI>, media: MediaItem[], index: number, title: string) {
+  ui.open("图片预览", <ImageViewer images={media.map(item => ({src:mediaURL(item, "viewer") || mediaURL(item, "origin")!, original:mediaURL(item, "origin"), thumb:mediaURL(item, "thumb")}))} initial={index} title={title}/>, "media");
+}
+
 export function MediaGallery({ items, title = "图片", className = "", maxVisible = 3, variant = "preview" }: { items?: unknown[]; title?: string; className?: string; maxVisible?: number; variant?: "preview" | "detail" }) {
-  const ui = useUI();
+  const ui = useUI(), mobile = useMobile();
   const media = useMemo(() => (items || []).map(normalizeMedia).filter((item) => mediaURL(item, "origin")), [items]);
   if (!media.length) return null;
   const visible = media.slice(0, maxVisible);
-  const open = (index: number) => ui.open("图片预览", <ImageViewer images={media.map(item => ({src:mediaURL(item, "viewer") || mediaURL(item, "origin")!, original:mediaURL(item, "origin"), thumb:mediaURL(item, "thumb")}))} initial={index} title={title}/>, "media");
   return <div className={`media-gallery media-gallery-${Math.min(visible.length, 3)} media-gallery-${variant} ${className}`}>
     {visible.map((item, index) => {
-      // 缩略图可能已经裁切；阅读区优先使用服务端等比 medium，详情使用 viewer。
-      const src = (variant === "detail" ? asset(item.viewer_url) : undefined) || asset(item.medium_url) || mediaURL(item, "origin") || mediaURL(item, "thumb");
+      // 多图网格每格只有两三百像素，用 medium 即可；只有桌面详情的单张大图使用 viewer，手机屏宽用 medium 足够。
+      const { src, fallback } = tileSource(item, !mobile && variant === "detail" && visible.length === 1);
       const extra = media.length - visible.length;
-      return src ? <MediaTile key={`${item.id || item.file_id || index}:${src}`} item={item} src={src} title={title} index={index} extra={index === visible.length - 1 ? extra : 0} onOpen={() => open(index)} /> : null;
+      return src ? <MediaTile key={`${item.id || item.file_id || index}:${src}`} item={item} src={src} fallback={fallback} title={title} index={index} extra={index === visible.length - 1 ? extra : 0} onOpen={() => openViewer(ui, media, index, title)} /> : null;
     })}
+  </div>;
+}
+
+/** 手机集市详情顶部的整宽轮播：左右滑动切换（scroll-snap），点按打开大图，右下角显示序号。 */
+export function MediaCarousel({ items, title = "图片" }: { items?: unknown[]; title?: string }) {
+  const ui = useUI();
+  const media = useMemo(() => (items || []).map(normalizeMedia).filter((item) => mediaURL(item, "origin")), [items]);
+  const [index, setIndex] = useState(0);
+  if (!media.length) return null;
+  return <div className="media-carousel">
+    <div className="media-carousel-track" onScroll={event => {
+      const track = event.currentTarget;
+      setIndex(Math.round(track.scrollLeft / Math.max(1, track.clientWidth)));
+    }}>
+      {media.map((item, i) => <button type="button" key={`${item.id || item.file_id || i}`} className="media-carousel-slide image-slot" onClick={() => openViewer(ui, media, i, title)} aria-label={`查看${title}第 ${i + 1} 张大图`}>
+        <ListImage src={mediaURL(item, "origin")} variant="medium" alt={`${title}第 ${i + 1} 张`} fallback={<span className="media-state">图片暂不可用</span>} />
+      </button>)}
+    </div>
+    {media.length > 1 && <span className="media-carousel-count" aria-live="polite">{Math.min(index, media.length - 1) + 1} / {media.length}</span>}
+  </div>;
+}
+
+/** 集市详情的图片橱窗：一张等比主图，下方缩略图切换；点主图打开大图查看器，左右方向键切换。 */
+export function MediaShowcase({ items, title = "图片" }: { items?: unknown[]; title?: string }) {
+  const ui = useUI();
+  const media = useMemo(() => (items || []).map(normalizeMedia).filter((item) => mediaURL(item, "origin")), [items]);
+  const [active, setActive] = useState(0);
+  if (!media.length) return null;
+  const index = Math.min(active, media.length - 1);
+  const current = media[index];
+  const move = (step: number) => setActive((index + step + media.length) % media.length);
+  return <div className="media-showcase" onKeyDown={event => {
+    if (media.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault(); move(event.key === "ArrowLeft" ? -1 : 1);
+  }}>
+    <button type="button" className="media-showcase-stage image-slot" onClick={() => openViewer(ui, media, index, title)} aria-label={`查看${title}第 ${index + 1} 张大图`}>
+      <ListImage key={mediaURL(current, "origin")} src={mediaURL(current, "origin")} variant="medium" alt={`${title}第 ${index + 1} 张`} fallback={<span className="media-state">图片暂不可用</span>} />
+      {media.length > 1 && <span className="media-showcase-count" aria-hidden="true">{index + 1} / {media.length}</span>}
+      <span className="media-showcase-zoom" aria-hidden="true"><Icon name="search" size={15} />查看大图</span>
+    </button>
+    {media.length > 1 && <div className="media-showcase-thumbs" role="group" aria-label="切换图片">
+      {media.map((item, i) => <button type="button" key={`${item.id || item.file_id || i}`} className={`image-slot ${i === index ? "active" : ""}`} aria-label={`第 ${i + 1} 张`} aria-pressed={i === index} onClick={() => setActive(i)}>
+        <ListImage src={mediaURL(item, "origin")} />
+      </button>)}
+    </div>}
   </div>;
 }
 

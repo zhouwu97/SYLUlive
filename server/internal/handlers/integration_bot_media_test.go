@@ -52,7 +52,7 @@ func TestIntegrationBotMediaActualMultipartAndPostLinkedImage(t *testing.T) {
 	require.NoError(t, err)
 	c, err := h.auth.LookupConsent(context.Background(), owner, d.UserCode)
 	require.NoError(t, err)
-	b, err := h.auth.DecideConsent(context.Background(), owner, c.ID, services.IntegrationConsentDecision{Allow: true, Scopes: c.RequestedScopes, Nonce: c.Nonce})
+	b, err := h.auth.DecideConsent(context.Background(), owner, c.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Scopes: c.RequestedScopes, Nonce: c.Nonce})
 	require.NoError(t, err)
 	h.auth.Now = func() time.Time { return time.Now().Add(6 * time.Second) }
 	tokens, err := h.auth.ExchangeDevice(context.Background(), d.DeviceCode)

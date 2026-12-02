@@ -425,6 +425,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
   @override
   Widget build(BuildContext context) {
     return AppCardSurface(
+      followCardOpacity: false,
       height: MediaQuery.of(context).size.height * 0.72,
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).surface,

@@ -746,6 +746,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
       ),
       bottomNavigationBar: AppCardSurface(
           key: const ValueKey('poll-publish-bottom-surface'),
+          followCardOpacity: false,
           decoration: BoxDecoration(
               color: isDark ? CampusTheme.darkCard : CampusTheme.card,
               borderRadius: BorderRadius.zero),

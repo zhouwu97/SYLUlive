@@ -1395,9 +1395,23 @@ func main() {
 		}()
 	}
 	knowledgeHandler := handlers.NewAIKnowledgeHandler(db, ragClient)
+	var scheduleImporter *ai.ScheduleImporter
+	if cfg.AIScheduleImportEnabled {
+		importer, err := ai.NewScheduleImporter(cfg.AIScheduleImportBaseURL, cfg.AIScheduleImportAPIKey, cfg.AIScheduleImportModel, &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		})
+		if err != nil {
+			log.Println("课表 AI 导入配置无效，请核对模型地址、密钥和模型名称")
+		} else {
+			scheduleImporter = importer
+		}
+	}
+
 	aiCapabilitiesHandler := handlers.NewAICapabilitiesHandler(
 		cfg.AIEnabled,
 		handlers.AICapabilitiesOptions{
+			CompetitionExplanationConfigured: cfg.CompetitionCandidateEngineV2Enabled && cfg.CompetitionAIExplanationEnabled,
+			IntegrationsEnabled:              integrationHandler != nil, ScheduleImportReady: scheduleImporter != nil,
 			Runtime: aiRuntime, PolicyRAGEnabled: cfg.AIPolicyRAGEnabled && aiRuntime != nil,
 			HourlyLimit:           cfg.AIHourlyMessageLimit,
 			MaxMessageChars:       cfg.AIMaxMessageChars,
@@ -2866,23 +2880,12 @@ func main() {
 		adminAIHandler.ReviewRegressionCandidate(c)
 	})
 
-	var scheduleImporter *ai.ScheduleImporter
-	if cfg.AIScheduleImportEnabled {
-		importer, err := ai.NewScheduleImporter(cfg.AIScheduleImportBaseURL, cfg.AIScheduleImportAPIKey, cfg.AIScheduleImportModel, &http.Client{
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		})
-		if err != nil {
-			log.Println("课表 AI 导入配置无效，请核对模型地址、密钥和模型名称")
-		} else {
-			scheduleImporter = importer
-		}
-	}
-
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 	aiCapabilities := r.Group("/api/ai")
 	aiCapabilities.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
+		aiCapabilities.GET("/permissions/overview", aiUserPermissionHandler.Overview(aiCapabilitiesHandler, competitionHandler))
 		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
 		aiCapabilities.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)

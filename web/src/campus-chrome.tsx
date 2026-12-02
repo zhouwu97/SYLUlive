@@ -145,7 +145,7 @@ export function MarketRail() {
   return <section className="rail-card market-rail-card" aria-label="集市新上架">
     <div className="rail-title"><b><span className="rail-heading-icon"><Icon name="market" size={16} /></span>集市新上架</b><Link to="/market">去逛逛</Link></div>
     <RailStatus pending={market.isPending} error={!!market.error} empty={!items.length} retry={() => market.refetch()} />
-    {!market.error && items.length > 0 && <div className="market-rail">{items.map(post => { const image = post.images[0]; const tag = formatMarketRailLabel(post); return <Link key={post.id} to={`/post/${post.id}`} className="market-rail-item"><span className="market-rail-thumb"><img src={asset(image.medium_url || image.viewer_url || image.file?.path)} alt="" loading="lazy" /></span><span className="market-rail-copy"><b>{post.title || post.content || "闲置物品"}</b><span className={`market-rail-price${tag.isNote ? " is-note" : ""}`}>{tag.text}</span></span></Link>; })}</div>}
+    {!market.error && items.length > 0 && <div className="market-rail">{items.map(post => { const image = post.images[0]; const tag = formatMarketRailLabel(post); return <Link key={post.id} to={`/post/${post.id}`} className="market-rail-item"><span className="market-rail-thumb"><img src={asset(image.thumb_url || image.medium_url || image.file?.path)} alt="" loading="lazy" /></span><span className="market-rail-copy"><b>{post.title || post.content || "闲置物品"}</b><span className={`market-rail-price${tag.isNote ? " is-note" : ""}`}>{tag.text}</span></span></Link>; })}</div>}
   </section>;
 }
 

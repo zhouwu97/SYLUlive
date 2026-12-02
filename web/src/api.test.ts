@@ -7,6 +7,7 @@ import {
   request,
   requestBlob,
   setAuthSession,
+  uploadVariantURL,
   write,
 } from "./api";
 
@@ -281,4 +282,28 @@ describe("受保护附件读取", () => {
     await expect(pending).rejects.toBeInstanceOf(Error);
     expect(abortSignal?.aborted).toBe(true);
   });
+});
+
+it.each([
+  ["/uploads/ab/hash.jpg", "thumb", "/uploads/ab/hash_v1_thumb.jpg"],
+  ["/uploads/ab/hash.jpeg", "medium", "/uploads/ab/hash_v1_medium.jpg"],
+  ["/uploads/ab/hash.PNG", "thumb", "/uploads/ab/hash_v1_thumb.png"],
+  // GIF 只有静态 PNG 预览，使用 v2 配方。
+  ["/uploads/ab/hash.gif", "thumb", "/uploads/ab/hash_v2_thumb.png"],
+  // 头像地址带缓存参数，变体文件名不含参数。
+  ["/uploads/ab/hash.jpg?v=12", "thumb", "/uploads/ab/hash_v1_thumb.jpg"],
+  ["https://sylulive.online/uploads/ab/hash.jpg", "thumb", "/uploads/ab/hash_v1_thumb.jpg"],
+  // 已经是变体、不支持的格式和非上传地址都不再推导。
+  ["/uploads/ab/hash_v1_thumb.jpg", "medium", undefined],
+  ["/uploads/ab/hash.webp", "thumb", undefined],
+  ["/api/themes/x/preview/light", "thumb", undefined],
+  ["https://example.com/a.jpg", "thumb", undefined],
+  [undefined, "thumb", undefined],
+] as const)("上传图片 %s 的 %s 变体地址", (value, variant, expected) => {
+  vi.stubGlobal("location", { origin: "http://127.0.0.1:5173" });
+  try {
+    expect(uploadVariantURL(value, variant)).toBe(expected);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

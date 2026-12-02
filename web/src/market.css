@@ -34,6 +34,10 @@
 :is(.market-page, .profile-page, .public-user-mobile) .market-sold .market-status { color: var(--text-2); background: var(--surface-3); }
 :is(.market-page, .profile-page, .public-user-mobile) .market-sold .price { color: var(--text-2); }
 .market-card:focus-visible, .market-types button:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 3px; }
+/* 桌面卡片右上角显示交易状态，价格行只放价格或简短说明，避免「待认领」被当成价格。 */
+.market-cover .market-state { position: absolute; top: 8px; right: 8px; z-index: 1; display: inline-flex; height: auto; padding: 2px 7px; border: 0; border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 600; color: #fff; }
+.market-cover .market-state.is-open { background: color-mix(in srgb, var(--color-success, #15803d) 88%, transparent); }
+.market-cover .market-state.is-done { background: rgb(17 17 20 / .62); }
 @media (hover: hover) and (pointer: fine) {
   .market-page .market-card:hover { transform: none; box-shadow: none; border-color: var(--brand); }
   .market-types button:hover { background: var(--surface-2); }

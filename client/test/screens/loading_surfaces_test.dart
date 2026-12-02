@@ -277,8 +277,9 @@ void main() {
               original.width, inInclusiveRange(minimumWidth, availableWidth));
           expect(original.center.dx, viewport.width / 2);
         }
+        final isModalDialog = scene == 'course-fetch';
         expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-            findsOneWidget);
+            isModalDialog ? findsNothing : findsOneWidget);
         await _capture(tester, '$scene-loading-${profile.$1}');
         for (final glass in [false, true]) {
           await appearance.setFrostedGlass(glass);
@@ -286,7 +287,7 @@ void main() {
           expect(tester.getRect(surface), original);
           expect(
               find.descendant(of: surface, matching: activeBackdropFilters()),
-              glass ? findsOneWidget : findsNothing);
+              !isModalDialog && glass ? findsOneWidget : findsNothing);
         }
         await appearance.setFrostedGlassStrength(0);
         await tester.pump();

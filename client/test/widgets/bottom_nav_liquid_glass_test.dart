@@ -147,7 +147,7 @@ void main() {
   });
   for (final axis in Axis.values) {
     for (final held in [false, true]) {
-      testWidgets('$axis 点击其他入口边缘先展开再移动，松手收回 held=$held', (tester) async {
+      testWidgets('$axis 按下即移向手指实际位置，松手吸附并收回 held=$held', (tester) async {
         final h = await pumpNav(tester,
             axis: axis,
             viewport: axis == Axis.vertical
@@ -156,11 +156,12 @@ void main() {
         final entry =
             tester.getRect(find.byKey(const ValueKey('bottom-nav-item-1')));
         final point = axis == Axis.horizontal
-            ? Offset(entry.left + 4, entry.center.dy)
-            : Offset(entry.center.dx, entry.top + 4);
+            ? Offset(entry.right - 4, entry.center.dy)
+            : Offset(entry.center.dx, entry.bottom - 4);
+        final itemWidth = axis == Axis.horizontal ? entry.width : entry.height;
         final press = await tester.startGesture(point);
         await tester.pump(const Duration(milliseconds: 16));
-        expect(h.position.value, closeTo(0, .01), reason: '先在原位展开');
+        expect(h.position.value, greaterThan(.04), reason: '沿用 v1.7.10，按下即移动');
         expect(h.commits, 0);
         if (held) {
           await press.moveBy(axis == Axis.horizontal
@@ -171,25 +172,30 @@ void main() {
           }
           final optics = tester
               .widget<LiquidGlassRenderer>(find.byType(LiquidGlassRenderer));
-          expect(h.position.value, closeTo(1, .01));
+          expect(h.position.value, closeTo(1.5 - 3 / itemWidth, .001),
+              reason: '包括不足拖动阈值的移动，透镜目标都跟随手指，不能量化到入口中心');
           expect(optics.press, greaterThan(.9), reason: '仍按住时不得收回');
           expect(h.commits, 0);
           expect(h.selected.value, 0);
         }
         await press.up();
         expect(h.commits, 1);
-        var expandedDuringTravel = false;
-        for (var frame = 0; frame < 100; frame++) {
+        final pressureOnRelease = tester
+            .widget<LiquidGlassRenderer>(find.byType(LiquidGlassRenderer))
+            .press;
+        if (held) {
+          for (var frame = 0; frame < 8; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(
+              tester
+                  .widget<LiquidGlassRenderer>(find.byType(LiquidGlassRenderer))
+                  .press,
+              lessThan(pressureOnRelease * .5),
+              reason: '松手立即收回，不继续播放点击行程');
+        } else {
           await tester.pump(const Duration(milliseconds: 16));
-          final optics = tester
-              .widget<LiquidGlassRenderer>(find.byType(LiquidGlassRenderer));
-          expandedDuringTravel |= h.position.value > .05 &&
-              h.position.value < .95 &&
-              optics.press > .8;
-        }
-        if (!held) {
-          expect(expandedDuringTravel, isTrue,
-              reason: '短按也必须展开后移动，不能抬手就中断按压动画');
+          expect(h.position.value, greaterThan(.1), reason: '短按松手后继续吸附，无原地等待');
         }
         await tester.pumpAndSettle();
         expect(h.selected.value, 1);
@@ -211,7 +217,7 @@ void main() {
     final drag = await tester.startGesture(target);
     expect(h.position.value, 0, reason: '按下不得瞬移');
     await tester.pump(const Duration(milliseconds: 16));
-    expect(h.position.value, closeTo(0, .01), reason: '先在原端鼓起再移动');
+    expect(h.position.value, greaterThan(.04), reason: '按下后同时展开和移动');
     expect(
         tester
             .widget<LiquidGlassRenderer>(find.byType(LiquidGlassRenderer))
@@ -222,7 +228,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
     expect(h.position.value, greaterThan(.5));
-    expect(h.position.value, lessThan(2), reason: '液态按压途中应仍在行进');
+    expect(h.position.value, lessThan(2.1), reason: '沿用旧版弹簧，允许连续运动中的轻微过冲');
     expect(h.selected.value, 0);
     expect(h.commits, 0);
     expect(
@@ -431,35 +437,36 @@ void main() {
   });
 
   for (final axis in Axis.values) {
-    testWidgets('$axis 滑行途中再次按下不刹停，拖动接管保留可见位置', (tester) async {
+    testWidgets('$axis 滑行途中重新抓取以按下位置为锚点，跨过拖动阈值不跳位', (tester) async {
       final h = await pumpNav(tester,
           axis: axis,
           viewport: axis == Axis.vertical
               ? GoldenViewports.tabletLandscape1280x800
               : GoldenViewports.phone390x844);
       await tester.tap(find.byKey(const ValueKey('bottom-nav-item-4')));
-      for (var frame = 0; frame < 12; frame++) {
+      for (var frame = 0; frame < 5; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
       final before = h.position.value;
-      expect(before, greaterThan(.05), reason: '原端展开结束后，在滑行阶段重新按下');
+      expect(before, greaterThan(.05), reason: '在透镜已经移动后重新抓取');
+      expect(before, lessThan(3), reason: '在抵达末端前重新抓取，避开轨道边界');
       final lens =
           tester.getCenter(find.byKey(const ValueKey('bottom-nav-selection')));
       final held = await tester.startGesture(lens);
       await held.moveBy(
           axis == Axis.horizontal ? const Offset(1, 0) : const Offset(0, 1));
-      for (var frame = 0; frame < 7; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(h.position.value, greaterThan(before + .8),
-          reason: '再次按下及轻微抖动不能把现有吸附目标改成按下位置');
+      await tester.pumpAndSettle();
+      final entry =
+          tester.getRect(find.byKey(const ValueKey('bottom-nav-item-0')));
+      final itemWidth = axis == Axis.horizontal ? entry.width : entry.height;
+      expect(h.position.value, closeTo(before + 1 / itemWidth, .001),
+          reason: '沿用旧版，重新抓取转向按下锚点，微小移动也更新目标');
       expect(h.commits, 1);
-      final takeover = h.position.value;
       await held.moveBy(
           axis == Axis.horizontal ? const Offset(8, 0) : const Offset(0, 8));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(h.position.value, greaterThanOrEqualTo(takeover),
-          reason: '接管拖动应从当前画面继续，不能回跳到按下时的位置');
+      await tester.pumpAndSettle();
+      expect(h.position.value, closeTo(before + 9 / itemWidth, .001),
+          reason: '超过阈值继续使用按下时的抓取偏移，不能重设锚点');
       await held.cancel();
       await tester.pumpAndSettle();
       expect(h.selected.value, 4);

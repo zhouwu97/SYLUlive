@@ -872,8 +872,9 @@ void main() {
         physicalSize: const Size(1280, 800), appearanceProvider: theme,
         seededCourses: [
       {
-        'id': 1,
+        'id': -1,
         'name': '今日测试课程',
+        'course_code': 'CUSTOM',
         'weekday': DateTime.now().weekday,
         'start_section': 1,
         'end_section': 2,
@@ -898,6 +899,41 @@ void main() {
     }
     final course = find.descendant(of: overview, matching: find.text('今日测试课程'));
     expect(tester.widget<Text>(course).style!.color, Colors.white);
+    // 课程格子本身不再重复叠加 ThemeCardArt 水印，只在平板外层概览和网格容器绘制。
+    final courseCell = find.byKey(ValueKey('-1_${DateTime.now().weekday}_1'));
+    expect(
+      find.descendant(of: courseCell, matching: find.byType(ThemeCardArt)),
+      findsNothing,
+    );
+    // 平板今日概览课程卡片支持点击查看详情，与手机网格交互一致。
+    await tester.tap(course);
+    await tester.pumpAndSettle();
+    expect(find.text('编辑课程'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // 840px 窗口扣除 104px 侧栏后仅剩 736px，不强行双栏挤压周网格。
+    tester.view.physicalSize = const Size(840, 1024);
+    await tester.pumpWidget(MaterialApp(
+      theme: theme.buildAppTheme(Brightness.light),
+      home: MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: page.auth),
+          ChangeNotifierProvider<EduProvider>.value(value: page.eduProvider),
+          ChangeNotifierProvider<CourseScheduleProvider>.value(
+              value: page.scheduleProvider),
+          ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+        ],
+        child: const Row(
+          children: [
+            SizedBox(width: 104),
+            Expanded(child: CourseScheduleScreen()),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('schedule-tablet-overview')), findsNothing);
     expect(tester.takeException(), isNull);
     await _disposeCourse(tester, page);
   });

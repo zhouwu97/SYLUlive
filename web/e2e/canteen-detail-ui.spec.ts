@@ -61,7 +61,8 @@ test('食堂详情错误重试，缺图、无评分和空评价保留可理解�
 test('封面加载失败可以点击重试，不留空白占位',async({page})=>{
   await setup(page);
   let broken=true;
-  await page.route('**/uploads/store.jpg',route=>route.fulfill(broken?{status:404,body:''}:{contentType:'image/svg+xml',body:image}));
+  // 封面先取 medium 变体再回退原图，两个地址同时损坏才显示重试。
+  await page.route(/\/uploads\/store(_v1_medium)?\.jpg$/,route=>route.fulfill(broken?{status:404,body:''}:{contentType:'image/svg+xml',body:image}));
   await page.goto('canteen/34');
   await expect(page.locator('.canteen-detail-cover').getByText('图片加载失败 · 点击重试',{exact:true})).toBeVisible();
   broken=false;

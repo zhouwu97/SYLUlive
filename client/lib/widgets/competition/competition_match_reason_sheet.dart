@@ -46,6 +46,7 @@ class CompetitionMatchReasonSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: AppCardSurface(
+        followCardOpacity: false,
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * .84,
         ),

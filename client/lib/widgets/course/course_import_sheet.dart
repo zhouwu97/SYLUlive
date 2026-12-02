@@ -260,6 +260,7 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
         context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
 
     return AppCardSurface(
+      followCardOpacity: false,
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).background,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),

@@ -309,11 +309,17 @@ class BotRuntimeManager:
             if state == "loading" and delay <= 0:
                 delay = worker.agent.interval()
             delay = max(0, min(86400, delay))
-            result = await worker.client.call("POST", "/bot/runtime", payload={
+            payload = {
                 "session_id": worker.session, "sequence": worker.sequence, "revision": worker.bot["revision"],
                 "state": state, "error_code": worker.error, "round_id": worker.round_id,
                 "read_count": worker.read_count, "next_run_in_seconds": delay,
-            })
+            }
+            if (worker.agent.publisher.controls or {}).get("publication_controls_supported") is True:
+                payload["publication_controls"] = {
+                    "comment": self.config.get("community_auto_comment") is True,
+                    "post": self.config.get("community_auto_post") is True,
+                }
+            result = await worker.client.call("POST", "/bot/runtime", payload=payload)
             if result.get("accepted") is not True:
                 raise IntegrationProblem("runtime_unavailable")
             worker.leased = state != "stopped"

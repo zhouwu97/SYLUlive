@@ -66,7 +66,7 @@ func TestIntegrationAnonymousPublicAndPrivateCheckInHTTP(t *testing.T) {
 	require.NoError(t, err)
 	consent, err := h.auth.LookupConsent(ctx, 1, device.UserCode)
 	require.NoError(t, err)
-	binding, err := h.auth.DecideConsent(ctx, 1, consent.ID, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+	binding, err := h.auth.DecideConsent(ctx, 1, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	const token = "sa_synthetic_daily_http"
 	require.NoError(t, db.Create(&models.IntegrationCredential{ID: uuid.NewString(), BindingID: binding.ID, TokenHash: services.IntegrationSecretHash(token), Kind: "access", Epoch: binding.Epoch, ExpiresAt: time.Now().Add(time.Hour)}).Error)

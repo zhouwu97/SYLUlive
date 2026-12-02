@@ -32,8 +32,13 @@ class SharedPageBackground extends InheritedWidget {
 
 class GlobalBackgroundWrapper extends StatefulWidget {
   final Widget child;
+  final String? wallpaperSlot;
 
-  const GlobalBackgroundWrapper({super.key, required this.child});
+  const GlobalBackgroundWrapper({
+    super.key,
+    required this.child,
+    this.wallpaperSlot,
+  });
 
   @override
   State<GlobalBackgroundWrapper> createState() => BackgroundWrapperState();
@@ -53,7 +58,7 @@ class BackgroundWrapperState extends State<GlobalBackgroundWrapper> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        const CustomBackgroundLayer(),
+        CustomBackgroundLayer(wallpaperSlot: widget.wallpaperSlot),
         // 页面里的卡片毛玻璃共用一次背景采样；弹窗、底部弹层是独立路由，不在组内。
         BackdropGroup(child: widget.child),
       ],
@@ -70,11 +75,13 @@ class CustomBackgroundLayer extends StatelessWidget {
     super.key,
     this.canvasSize,
     this.scheduleLeftInset = 0,
+    this.wallpaperSlot,
   });
 
   /// 首页在 Scaffold 调整键盘避让前传入窗口尺寸，壁纸不随内容区收缩重裁切。
   final Size? canvasSize;
   final double scheduleLeftInset;
+  final String? wallpaperSlot;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +91,8 @@ class CustomBackgroundLayer extends StatelessWidget {
     final wallpaper = themeProvider.usesThemeWallpapers
         ? ThemedWallpaperLayer(
             settings: themeProvider.themeWallpaperFor(
-                secondary: ModalRoute.of(context)?.isFirst == false),
+                secondary: ModalRoute.of(context)?.isFirst == false,
+                slotOverride: wallpaperSlot),
             backdrop: themeProvider.themeBackdrop)
         : themeProvider.shouldShowCustomBackground
         ? _buildBackgroundImageLayer(context, themeProvider, isDark)

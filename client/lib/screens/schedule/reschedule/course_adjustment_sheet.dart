@@ -191,6 +191,7 @@ class _CourseAdjustmentSheetState extends State<CourseAdjustmentSheet> {
     if (_baseMeeting == null) {
       return SafeArea(
         child: AppCardSurface(
+          followCardOpacity: false,
           surfaceOpacity: appTextSheetSurfaceOpacity(context),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,

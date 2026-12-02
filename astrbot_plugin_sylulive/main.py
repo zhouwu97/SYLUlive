@@ -16,7 +16,7 @@ from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 from astrbot.core.agent.message import TextPart
 
-from .client import MAP_PATH, BusinessClient, IntegrationProblem, checked_origin
+from .client import FEATURE_ERRORS, MAP_PATH, BusinessClient, IntegrationProblem, checked_origin
 from .credential_store import CredentialStore
 from .public_canteen import followup_intent, image_delivery_forbidden, recommendation
 from .public_canteen import summary as canteen_summary
@@ -1479,7 +1479,7 @@ class SYLUlivePlugin(Star):
             "local_binding_unavailable": "本机绑定信息暂时无法读取或保存，请联系维护者检查文件权限；未创建替代授权或借用他人连接。",
             "academic_sync_required": "尚无可查询的数据。请先在 SYLUlive App 或官网同步本人成绩／二课，再从机器人获准的会话查询；绑定不等于已同步学校数据。",
             "personal_data_disabled": "你已在隐私设置关闭该类数据，机器人不能读取；请本人在官网检查设置。",
-            "personal_queries_disabled": "服务端尚未开放成绩和二课查询，请维护者核对服务开关；公开查询和已有签到不受影响。",
+            **FEATURE_ERRORS,
             "personal_data_unavailable": "个人数据暂时不可用，请先在 App 或官网检查和重新同步，未使用其他人的数据。",
             "insufficient_scope": "当前连接没有此项权限。请本人在官网当前连接里点「修改权限」勾选后保存，无需重新连接。",
             "network_unavailable": "无法连接 SYLUlive 服务。请检查插件 server_origin、网络及后端是否已启动；本次操作未取得服务端确认。",

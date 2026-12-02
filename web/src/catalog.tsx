@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { formatScore } from './canteen/canteen-data';
 import { CanteenDetailPage } from './canteen/canteen-detail';
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -5,6 +6,7 @@ import { entity, query, rows, useApi, write, asset } from "./api";
 import { Empty, Form, Head, Pagination, QueryState, Tabs, useUI } from "./ui";
 import { useAuth } from "./auth";
 import { useMobile } from "./mobile";
+import "./catalog.css";
 const detailPaths = {
   campus: "/api/campus/articles",
   competition: "/api/competitions/events",
@@ -58,33 +60,29 @@ export function RatingsList() {
         <button className="btn">搜索</button>
       </form>
       <QueryState query={q}>
-        <div className="panel">
-          {data.map((x) => (
-            <Link
-              className="list-row"
-              key={x.id}
-              to={`/ratings/${x.id}${majors ? "?tab=majors" : ""}`}
-            >
-              <div className="author-avatar">
-                {(x.name || x.title || title).slice(0, 2)}
-              </div>
-              <div className="list-main">
-                <b>{x.name || x.title}</b>
-                <p>
-                  {x.course ||
-                    x.description ||
-                    x.summary ||
-                    x.author_department ||
-                    ""}
-                </p>
-              </div>
-              <span className="tag">
-                {x.average_star
-                  ? `${Number(x.average_star).toFixed(1)} 分`
-                  : x.level || x.category || "详情"}
-              </span>
-            </Link>
-          ))}
+        <div className="panel catalog-list">
+          {data.map((x) => {
+            const count = Number(x.rating_count) || 0, star = Math.max(0, Math.min(5, Number(x.average_star) || 0));
+            const subtitle = x.course || x.level || x.description || x.summary || x.author_department || "";
+            // 分数分三档着色，读者扫一眼就能分出好评与差评；没人评价时不显示 0 分。
+            const tone = star >= 4 ? "is-good" : star >= 3 ? "is-mid" : "is-low";
+            return (
+              <Link className="list-row catalog-row" key={x.id} to={`/ratings/${x.id}${majors ? "?tab=majors" : ""}`}>
+                <div className="author-avatar">{(x.name || x.title || title).slice(0, 2)}</div>
+                <div className="list-main">
+                  <b>{x.name || x.title}</b>
+                  {subtitle && <p>{subtitle}</p>}
+                </div>
+                {count > 0 ? (
+                  <span className={`catalog-score ${tone}`} aria-label={`${star.toFixed(1)} 分，${count} 人评价`}>
+                    <b>{star.toFixed(1)}</b>
+                    <span className="catalog-stars" style={{ "--fill": `${(star / 5) * 100}%` } as CSSProperties} aria-hidden="true" />
+                    <small>{count} 人评价</small>
+                  </span>
+                ) : <span className="catalog-score is-empty">暂无评价</span>}
+              </Link>
+            );
+          })}
         </div>
         {!data.length && <Empty />}
         <Pagination

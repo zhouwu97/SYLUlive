@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 export type Entity = Record<string, any>;
 export interface User extends Entity {
@@ -185,11 +186,26 @@ export const write = <T = Entity>(
     method,
     body: body instanceof FormData ? body : JSON.stringify(body),
   });
+// 会话身份（游客或某个账号）确定前，只放行 profile 请求；其余读取等身份确定后再发，
+// 避免首屏每个接口先按「未知身份」请求一次、身份确定后又被作废重发。
+const PROFILE_PATH = "/api/user/profile";
+let sessionKnown = false;
+const sessionListeners = new Set<() => void>();
+export function setSessionKnown(value: boolean) {
+  if (sessionKnown === value) return;
+  sessionKnown = value;
+  for (const listener of sessionListeners) listener();
+}
+function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => { sessionListeners.delete(listener); };
+}
 export function useApi<T = Entity>(path: string | null) {
+  const known = useSyncExternalStore(subscribeSession, () => sessionKnown);
   return useQuery<T, Error>({
     queryKey: ["api", path],
     queryFn: ({ signal }) => request<T>(path!, { signal }),
-    enabled: !!path,
+    enabled: !!path && (known || path === PROFILE_PATH),
     retry: false,
   });
 }
@@ -240,6 +256,22 @@ export function asset(value: unknown): string | undefined {
     return undefined;
   }
 }
+/**
+ * 按服务端 ImageVariantPath 的命名规则推导公开上传图片的缩略档：
+ * JPEG/PNG 为 `_v1_{档}.jpg|png`，GIF 为静态 `_v2_{档}.png`。只有已公开的上传图才有变体，
+ * 因此调用方必须在加载失败时回退原图（见 media.tsx 的 ListImage）。
+ */
+export function uploadVariantURL(value: unknown, variant: "thumb" | "medium") {
+  const url = asset(value);
+  if (!url?.startsWith("/uploads/")) return undefined;
+  const path = url.split(/[?#]/)[0];
+  if (/_v\d+_(thumb|medium|viewer)\.(jpg|png)$/i.test(path)) return undefined;
+  const match = path.match(/^(.+)\.(jpe?g|png|gif)$/i);
+  if (!match) return undefined;
+  const ext = match[2].toLowerCase();
+  return ext === "gif" ? `${match[1]}_v2_${variant}.png` : `${match[1]}_v1_${variant}.${ext === "png" ? "png" : "jpg"}`;
+}
+
 export async function upload(file: File): Promise<string> {
   const body = new FormData();
   body.append("file", file);
@@ -262,7 +294,12 @@ export const isNetworkError = (error: unknown) =>
   error instanceof Error && error.name === "TypeError" && /^(Failed to fetch|Load failed|Network request failed|NetworkError when attempting to fetch resource\.?)$/i.test(error.message);
 export const errorText = (error: unknown) =>
   isNetworkError(error) ? "暂时无法连接服务器，请检查网络后重试。" : error instanceof Error ? error.message : "操作未完成，请重试";
-export const time = (s: unknown) =>
-  typeof s === "string" && Number.isFinite(Date.parse(s))
-    ? new Date(s).toLocaleString("zh-CN", { hour12: false })
-    : "";
+// 面向用户的时间精确到分钟；今年的省略年份。管理后台的审计时间另见 admin-time.ts。
+export const time = (s: unknown) => {
+  if (typeof s !== "string" || !Number.isFinite(Date.parse(s))) return "";
+  const date = new Date(s);
+  return date.toLocaleString("zh-CN", {
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+};

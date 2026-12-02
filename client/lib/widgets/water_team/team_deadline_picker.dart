@@ -173,6 +173,7 @@ class _TeamDeadlinePickerContentState
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return AppCardSurface(
+      followCardOpacity: false,
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),

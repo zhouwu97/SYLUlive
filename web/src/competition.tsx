@@ -3,6 +3,7 @@ import {useAuth} from './auth';
 import {query,rows,useApi,write,type Entity} from './api';
 import {Empty,Form,Head,Pagination,QueryState,Stats,Tabs,useUI} from './ui';
 import {Plans,Awards} from './competition-personal';
+import './competition.css';
 
 const goals:Record<string,string>={resume:'丰富履历',ability:'提升能力',exploration:'探索方向',postgraduate:'升学准备',graduation_gap:'补足毕业条件'};
 const roles:Record<string,string>={developer:'开发',modeler:'建模',hardware:'硬件',designer:'设计',writer:'写作',presenter:'答辩',organizer:'组织',any:'不限'};
@@ -30,7 +31,7 @@ function Events({recommended}:{recommended:boolean}){
     <form className="filter-row competition-search" onSubmit={event=>{event.preventDefault();update('q',String(new FormData(event.currentTarget).get('q')||''))}}>
       <input name="q" aria-label="搜索竞赛" placeholder="搜索竞赛名称、组织单位" defaultValue={params.get('q')||''}/>
       <select aria-label="竞赛分类" value={params.get('category')||''} onChange={e=>update('category',e.target.value)}><option value="">全部分类</option>{rows(categories.data,'categories').map(c=><option key={c.id} value={c.slug}>{c.name}</option>)}</select><button className="btn">搜索</button>
-    </form><QueryState query={q}><div className="panel competition-list">{rows(q.data).map(item=>{const event=item.event||item;return <Link className="comp-row" key={event.id} to={`/competition/${event.id}`}><div className="comp-logo" aria-hidden="true">{competitionMonogram(event.title)}</div><div className="list-main"><b>{event.title}</b><p>{[event.organizer,competitionLevelLabel(event.competition_level)||event.primary_category?.name].filter(Boolean).join(' · ')}</p>{Array.isArray(item.reasons)&&<p>{item.reasons.filter((r:unknown)=>typeof r==='string').join(' · ')}</p>}</div><span className="tag">{timeStatusLabel(event.time_status)}</span></Link>})}</div>
+    </form><QueryState query={q}><div className="panel competition-list">{rows(q.data).map(item=>{const event=item.event||item;return <Link className="comp-row" key={event.id} to={`/competition/${event.id}`}><div className="comp-logo" aria-hidden="true">{competitionMonogram(event.title)}</div><div className="list-main"><b>{event.title}</b><p>{[competitionLevelLabel(event.competition_level),event.primary_category?.name,event.organizer].filter(Boolean).join(' · ')}</p>{competitionTags(event).length>0&&<span className="comp-tags">{competitionTags(event).map(tag=><span key={tag}>{tag}</span>)}</span>}{Array.isArray(item.reasons)&&<p>{item.reasons.filter((r:unknown)=>typeof r==='string').join(' · ')}</p>}</div><RegistrationStatus event={event}/></Link>})}</div>
       {!rows(q.data).length&&<Empty title="暂无符合条件的赛事"/>}<Pagination page={page} hasMore={q.data?.total!==undefined?page*20<q.data.total:rows(q.data).length===20} onChange={n=>update('page',String(n))}/>
     </QueryState>{recommended&&auth.user&&<div className="section two-col"><Capability compact/><section className="panel panel-pad"><h3>我的参赛计划</h3><Plans/></section></div>}
   </>;
@@ -65,5 +66,22 @@ function Capability({compact=false}:{compact?:boolean}){
 const competitionLevels:Record<string,string>={international:'国际级',national:'国家级',provincial:'省级',school:'校级',college:'院级'};
 function competitionLevelLabel(value:unknown){const key=String(value||'').trim();return key&&!['unknown','not_recorded'].includes(key)?competitionLevels[key]||key:''}
 function timeStatusLabel(value:unknown){return ({confirmed:'已确认',estimated:'预计时间',historical:'往年参考'} as Record<string,string>)[String(value||'')]||(value?'时间待核实':'查看详情')}
+// 列表右侧显示报名截止信息；没有可靠日期时才退回时间状态（预计 / 往年参考）。
+function RegistrationStatus({event}:{event:Entity}){
+  const end=Date.parse(String(event.registration_end||''));
+  if(Number.isFinite(end)){
+    const days=Math.ceil((end-Date.now())/86400000),date=new Date(end).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
+    if(days<0)return <span className="comp-status is-closed">报名已截止<small>{date}</small></span>;
+    return <span className={`comp-status is-open${days<=7?' is-soon':''}`}>{days===0?'今天截止':days<=14?`还剩 ${days} 天`:'报名中'}<small>{date} 截止</small></span>;
+  }
+  const status=String(event.time_status||'');
+  if(status==='estimated'||status==='historical')return <span className="comp-status is-muted">{timeStatusLabel(status)}</span>;
+  return <span className="comp-status is-muted">时间待公布</span>;
+}
+// 标签去掉与级别重复的项，最多三个。
+function competitionTags(event:Entity):string[]{
+  const level=competitionLevelLabel(event.competition_level);
+  return (Array.isArray(event.tags)?event.tags:[]).filter((tag:unknown):tag is string=>typeof tag==='string'&&!!tag.trim()&&tag!==level&&tag!==event.primary_category?.name).slice(0,3);
+}
 // 标题常以引号或书名号开头，取前两个文字作为图标字。
 function competitionMonogram(title:unknown){return (String(title||'').match(/[\p{L}\p{N}]/gu)||[]).slice(0,2).join('')}

@@ -136,8 +136,15 @@ class ShuitieScreen extends StatefulWidget {
   final FeedSessionService? feedSessionService;
   final FeedEventService? feedEventService;
 
-  const ShuitieScreen(
-      {super.key, this.feedSessionService, this.feedEventService});
+  /// 平板侧栏模式下的首页发布入口，由外层主壳统一打开与手机一致的发布选择弹层。
+  final VoidCallback? onPublish;
+
+  const ShuitieScreen({
+    super.key,
+    this.feedSessionService,
+    this.feedEventService,
+    this.onPublish,
+  });
 
   @override
   State<ShuitieScreen> createState() => _ShuitieScreenState();
@@ -1343,11 +1350,52 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                   ),
                 ),
               ),
-              child: ThemeHeroPane(
-                slot: 'home',
-                child: Builder(
-                  builder: (paneContext) => _buildMobileLayout(isDark, paneContext),
-                ),
+              child: Stack(
+                children: [
+                  ThemeHeroPane(
+                    slot: 'home',
+                    child: Builder(
+                      builder: (paneContext) =>
+                          _buildMobileLayout(isDark, paneContext),
+                    ),
+                  ),
+                  if (widget.onPublish != null &&
+                      ResponsiveUtil.useSideNavigation(context))
+                    Positioned(
+                      right: 16,
+                      bottom: MediaQuery.paddingOf(context).bottom + 20,
+                      child: Theme(
+                        data: Theme.of(context).copyWith(
+                          floatingActionButtonTheme: Theme.of(context)
+                              .floatingActionButtonTheme
+                              .copyWith(
+                                sizeConstraints: const BoxConstraints.tightFor(
+                                  width: 52,
+                                  height: 52,
+                                ),
+                              ),
+                        ),
+                        child: ThemeOrnamented(
+                          slot: 'fab',
+                          child: FloatingActionButton(
+                            key: const ValueKey('home-tablet-publish-fab'),
+                            heroTag: null,
+                            tooltip: '发布',
+                            onPressed: widget.onPublish,
+                            backgroundColor:
+                                AppThemeTokens.of(context).primary,
+                            elevation: 2,
+                            shape: const CircleBorder(),
+                            child: Icon(
+                              Icons.edit_rounded,
+                              color: AppThemeTokens.of(context).onPrimary,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -1359,32 +1407,17 @@ class _ShuitieScreenState extends State<ShuitieScreen>
           right: 0,
           child: Offstage(
             offstage: !_useSplitLayout && !hasDetail,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: NotificationListener<NavigationNotification>(
-                    onNotification: (notification) {
-                      // 局部详情先返回个人主页，不能同时关闭外层信息流详情。
-                      _detailHandlesBack = notification.canHandlePop;
-                      return false;
-                    },
-                    child: SharedPageBackground(
-                      child: hasDetail
-                          ? _buildRightDetailContainer(isDark)
-                          : _buildEmptyDetailState(isDark),
-                    ),
-                  ),
-                ),
-                if (!_useSplitLayout && hasDetail && _selectedUserId == null)
-                  Positioned(
-                    top: 0,
-                    left: 8,
-                    child: SafeArea(
-                      bottom: false,
-                      child: BackButton(onPressed: _closeNarrowDetail),
-                    ),
-                  ),
-              ],
+            child: NotificationListener<NavigationNotification>(
+              onNotification: (notification) {
+                // 局部详情先返回个人主页，不能同时关闭外层信息流详情。
+                _detailHandlesBack = notification.canHandlePop;
+                return false;
+              },
+              child: SharedPageBackground(
+                child: hasDetail
+                    ? _buildRightDetailContainer(isDark)
+                    : _buildEmptyDetailState(isDark),
+              ),
             ),
           ),
         ),
@@ -1403,7 +1436,7 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   Widget _buildRightDetailContainer(bool isDark) {
     final detailBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true
+        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
             ? Colors.transparent
             : AppThemeTokens.of(context).surfaceElevated;
     final selectedUserId = _selectedUserId;
@@ -1425,7 +1458,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
               pollId: _selectedPost!.pollMeta!.id,
               initialPost: _selectedPost,
               isDesktopSplitMode: true,
-              hideBackButton: true,
+              hideBackButton: _useSplitLayout,
+              onBack: _useSplitLayout ? null : _closeNarrowDetail,
+              onDeleted: _closeNarrowDetail,
               onAuthorTap: _openUserInSplit,
             )
           : PostDetailScreen(
@@ -1434,7 +1469,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
               isMarket: false,
               initialPost: _selectedPost,
               isDesktopSplitMode: true,
-              hideBackButton: true,
+              hideBackButton: _useSplitLayout,
+              onBack: _useSplitLayout ? null : _closeNarrowDetail,
+              onDeleted: _closeNarrowDetail,
               scrollToReplies: _selectedScrollToReplies,
               onAuthorTap: _openUserInSplit,
             ),
@@ -2834,11 +2871,15 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   double _feedBottomInset(BuildContext context) {
     final themeProvider = context.read<ThemeProvider>();
     final hasBottomNav = !ResponsiveUtil.useSideNavigation(context);
-    if (!hasBottomNav) return AppSpacing.xxl;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    if (!hasBottomNav) {
+      return widget.onPublish != null
+          ? bottomSafe + 52 + AppSpacing.xxl
+          : AppSpacing.xxl;
+    }
 
     // 标准底栏约 64，悬浮 Dock 为 64 高加 8 的底部留白。
     final bottomNavHeight = themeProvider.floatingNavBar ? 72.0 : 64.0;
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
     return bottomNavHeight + bottomSafe + 52 + AppSpacing.xl;
   }
 

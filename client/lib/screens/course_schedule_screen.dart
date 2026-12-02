@@ -693,30 +693,38 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
         Expanded(child: _buildCourseGrid(sc)),
       ],
     );
-    if (ResponsiveUtil.isDesktop(context)) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildTodayOverview(sc),
-          Expanded(
-            child: AppCardSurface(
-              key: const ValueKey('schedule-tablet-grid'),
-              margin: const EdgeInsets.fromLTRB(8, 28, 32, 28),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppThemeTokens.of(context).cardBorder),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 扣除侧栏后按实际可用宽度决定是否双栏，避免 840–940px 窗口挤扁周网格。
+        if (constraints.maxWidth >= ResponsiveUtil.tabletMaxWidth) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTodayOverview(sc),
+              Expanded(
+                child: AppCardSurface(
+                  key: const ValueKey('schedule-tablet-grid'),
+                  margin: const EdgeInsets.fromLTRB(8, 28, 32, 28),
+                  decoration: BoxDecoration(
+                    borderRadius:
+                        BorderRadius.circular(AppShape.of(context).sheet),
+                    border:
+                        Border.all(color: AppThemeTokens.of(context).cardBorder),
+                  ),
+                  child: mainContent,
+                ),
               ),
-              child: mainContent,
-            ),
-          ),
-        ],
-      );
-    }
-    return mainContent;
+            ],
+          );
+        }
+        return mainContent;
+      },
+    );
   }
 
   Widget _buildTodayOverview(CourseScheduleProvider sc) {
     final tokens = AppThemeTokens.of(context);
+    final shape = AppShape.of(context);
     final today = DateTime.now();
     final academicWeek = sc.getAcademicWeek(_weekStart) ?? 1;
     final targetDate = _weekStart.add(Duration(days: today.weekday - 1));
@@ -731,15 +739,17 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     }).toList()
       ..sort((a, b) => a.startSection.compareTo(b.startSection));
 
+    final textColor = _effectiveScheduleTextColor.color ?? tokens.courseCardText;
+
     return AppCardSurface(
       key: const ValueKey('schedule-tablet-overview'),
       width: 320,
       margin: const EdgeInsets.fromLTRB(32, 28, 24, 28),
       decoration: BoxDecoration(
         color: tokens.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(shape.sheet),
         border: Border.all(
-          color: AppThemeTokens.of(context).cardBorder,
+          color: tokens.cardBorder,
           width: 1,
         ),
       ),
@@ -753,10 +763,12 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
               children: [
                 Text(
                   isRealToday ? '今日概览' : '周${_wd[today.weekday - 1]}概览',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    color: AppThemeTokens.of(context).textPrimary,
+                  style: AppThemeStyle.of(context).title(
+                    TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: tokens.textPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -764,7 +776,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                   '${targetDate.month}月${targetDate.day}日 周${_wd[today.weekday - 1]}',
                   style: TextStyle(
                     fontSize: 14,
-                    color: AppThemeTokens.of(context).textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
               ],
@@ -776,16 +788,19 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.coffee,
-                          size: 48,
-                          color: AppThemeTokens.of(context).textTertiary,
+                        ThemeStateArt(
+                          size: 88,
+                          fallback: Icon(
+                            Icons.coffee,
+                            size: 48,
+                            color: tokens.textTertiary,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Text(
                           '今日无课，好好休息',
                           style: TextStyle(
-                            color: AppThemeTokens.of(context).textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ],
@@ -799,113 +814,120 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                       final startIndex = _sectionIndex(c.startSection);
                       final endIndex = _sectionIndex(c.endSection);
                       final providerPeriodLabel = _providerPeriodLabel(c);
-                      final color = getCourseColor(
-                        c.name,
-                        palette: tokens.coursePalette,
-                        courseCode: c.courseCode,
-                        location: c.location,
-                      ).withValues(alpha: 1.0);
+                      final color = _effectiveScheduleCourseColor.color ??
+                          getCourseColor(
+                            c.name,
+                            palette: tokens.coursePalette,
+                            courseCode: c.courseCode,
+                            location: c.location,
+                          ).withValues(alpha: 1.0);
 
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: color.withValues(alpha: 0.3)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: tokens.courseCardText.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    providerPeriodLabel ??
-                                        '${_starts[startIndex]} - ${_ends[endIndex]}',
-                                    style: TextStyle(
-                                      color: tokens.courseCardText,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
+                      return GestureDetector(
+                        onTap: () => _showDetail(c),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(shape.lg),
+                            border:
+                                Border.all(color: color.withValues(alpha: 0.3)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: textColor.withValues(alpha: 0.16),
+                                      borderRadius:
+                                          BorderRadius.circular(shape.sm),
+                                    ),
+                                    child: Text(
+                                      providerPeriodLabel ??
+                                          '${_starts[startIndex]} - ${_ends[endIndex]}',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12 * _scheduleFontScale,
+                                      ),
                                     ),
                                   ),
+                                  const Spacer(),
+                                  if (providerPeriodLabel == null)
+                                    Text(
+                                      '第${c.startSection}-${c.endSection}节',
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: 12 * _scheduleFontScale,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                c.name,
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16 * _scheduleFontScale,
+                                  height: 1.2,
                                 ),
-                                const Spacer(),
-                                if (providerPeriodLabel == null)
-                                  Text(
-                                    '第${c.startSection}-${c.endSection}节',
-                                    style: TextStyle(
-                                      color: tokens.courseCardText,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                              ),
+                              const SizedBox(height: 12),
+                              if (c.location != null &&
+                                  c.location!.isNotEmpty) ...[
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.location_on,
+                                      size: 14,
+                                      color: textColor,
                                     ),
-                                  ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        c.location!,
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontSize: 13 * _scheduleFontScale,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              c.name,
-                              style: TextStyle(
-                                color: tokens.courseCardText,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            if (c.location != null &&
-                                c.location!.isNotEmpty) ...[
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.location_on,
-                                    size: 14,
-                                    color: tokens.courseCardText,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      c.location!,
-                                      style: TextStyle(
-                                        color: tokens.courseCardText,
-                                        fontSize: 13,
+                              if (c.teacher != null &&
+                                  c.teacher!.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.person,
+                                      size: 14,
+                                      color: textColor,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        c.teacher!,
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontSize: 13 * _scheduleFontScale,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                              ],
                             ],
-                            if (c.teacher != null && c.teacher!.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.person,
-                                    size: 14,
-                                    color: tokens.courseCardText,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      c.teacher!,
-                                      style: TextStyle(
-                                        color: tokens.courseCardText,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
                       );
                     },
@@ -1209,10 +1231,15 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
   // ====== 未登录引导 ======
 
   Widget _buildLoginPrompt(BuildContext context, bool isDark) {
-    return CourseEmptyStateCard(
-      type: CourseEmptyStateType.unlogged,
-      isDark: isDark,
-      onMainAction: () => Navigator.pushNamed(context, '/login'),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: CourseEmptyStateCard(
+          type: CourseEmptyStateType.unlogged,
+          isDark: isDark,
+          onMainAction: () => Navigator.pushNamed(context, '/login'),
+        ),
+      ),
     );
   }
 
@@ -1222,11 +1249,16 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     CourseScheduleProvider sc,
     bool isDark,
   ) {
-    return CourseEmptyStateCard(
-      type: CourseEmptyStateType.unbound,
-      isDark: isDark,
-      onMainAction: () => _showBindDialog(context, edu, sc),
-      onSecondaryAction: () => _openEduManage(context),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: CourseEmptyStateCard(
+          type: CourseEmptyStateType.unbound,
+          isDark: isDark,
+          onMainAction: () => _showBindDialog(context, edu, sc),
+          onSecondaryAction: () => _openEduManage(context),
+        ),
+      ),
     );
   }
 
@@ -4280,12 +4312,14 @@ $classFilterRule
         onTap: () => _showConflictCoursesSheet(courses),
         child: AppCardSurface(
           surfaceOpacity: 0.90,
+          applyCardStyle: false,
+          themeArt: false,
           alignment: Alignment.topLeft,
           padding: EdgeInsets.all(paddingVal),
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
             color: const Color(0xFFE65100), // theme: fixed 调课状态识别色
-            borderRadius: BorderRadius.circular(6.0),
+            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.6),
               width: 0.8,
@@ -4484,12 +4518,14 @@ $classFilterRule
         onTap: () => _showDetail(c),
         child: AppCardSurface(
           surfaceOpacity: cardOpacity,
+          applyCardStyle: false,
+          themeArt: false,
           alignment: Alignment.topLeft,
           padding: EdgeInsets.all(paddingVal),
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
             color: base,
-            borderRadius: BorderRadius.circular(6.0),
+            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.35),
               width: 0.5,

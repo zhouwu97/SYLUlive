@@ -77,8 +77,8 @@ void main() {
           expect(
               find.descendant(
                   of: bottom, matching: activeBackdropFilters()),
-              clean ? findsNothing : findsNWidgets(2),
-              reason: '底部栏与独立发布按钮各有一个底面，前景文字不参与透明合成');
+              findsNothing,
+              reason: '发布底部固定操作栏独立于卡片透明度与毛玻璃，始终保持实色底面');
           // 材质包住 SafeArea，手势区不会露出另一层不透明底色。
           expect(tester.getRect(bottom).bottom, closeTo(844, .1));
           final bottomSurface = tester.widget<AppCardSurface>(bottom);

@@ -14,39 +14,54 @@ import (
 
 const BotRuntimeLease = 2 * time.Minute
 
+// These optional worker settings are diagnostic only and cannot grant publication.
+type BotPublicationControls struct {
+	Comment bool `json:"comment"`
+	Post    bool `json:"post"`
+}
+
+type BotPublicationCondition struct {
+	Action  string `json:"action"`
+	Reason  string `json:"reason"`
+	Message string `json:"message"`
+}
+
 type BotRuntimeHeartbeat struct {
-	SessionID        string `json:"session_id"`
-	Sequence         uint64 `json:"sequence"`
-	Revision         uint64 `json:"revision"`
-	State            string `json:"state"`
-	ErrorCode        string `json:"error_code"`
-	RoundID          string `json:"round_id"`
-	ReadCount        int    `json:"read_count"`
-	NextRunInSeconds int    `json:"next_run_in_seconds"`
+	PublicationControls *BotPublicationControls `json:"publication_controls,omitempty"`
+	SessionID           string                  `json:"session_id"`
+	Sequence            uint64                  `json:"sequence"`
+	Revision            uint64                  `json:"revision"`
+	State               string                  `json:"state"`
+	ErrorCode           string                  `json:"error_code"`
+	RoundID             string                  `json:"round_id"`
+	ReadCount           int                     `json:"read_count"`
+	NextRunInSeconds    int                     `json:"next_run_in_seconds"`
 }
 
 // Only operational metadata is retained; credentials and model/community text never enter this record.
 type botRuntimeRecord struct {
-	BindingID    string     `json:"binding_id"`
-	BindingEpoch uint       `json:"binding_epoch"`
-	SessionID    string     `json:"session_id"`
-	Sequence     uint64     `json:"sequence"`
-	Revision     uint64     `json:"revision"`
-	State        string     `json:"state"`
-	ErrorCode    string     `json:"error_code,omitempty"`
-	RoundID      string     `json:"round_id,omitempty"`
-	LastSeenAt   time.Time  `json:"last_seen_at"`
-	LastReadAt   *time.Time `json:"last_read_at,omitempty"`
-	NextRunAt    *time.Time `json:"next_run_at,omitempty"`
+	PublicationControls *BotPublicationControls `json:"publication_controls,omitempty"`
+	BindingID           string                  `json:"binding_id"`
+	BindingEpoch        uint                    `json:"binding_epoch"`
+	SessionID           string                  `json:"session_id"`
+	Sequence            uint64                  `json:"sequence"`
+	Revision            uint64                  `json:"revision"`
+	State               string                  `json:"state"`
+	ErrorCode           string                  `json:"error_code,omitempty"`
+	RoundID             string                  `json:"round_id,omitempty"`
+	LastSeenAt          time.Time               `json:"last_seen_at"`
+	LastReadAt          *time.Time              `json:"last_read_at,omitempty"`
+	NextRunAt           *time.Time              `json:"next_run_at,omitempty"`
 }
 
 type BotRuntimeStatus struct {
-	State      string            `json:"state"`
-	ErrorCode  string            `json:"error_code,omitempty"`
-	LastSeenAt *time.Time        `json:"last_seen_at,omitempty"`
-	LastReadAt *time.Time        `json:"last_read_at,omitempty"`
-	NextRunAt  *time.Time        `json:"next_run_at,omitempty"`
-	LastAction *BotRuntimeAction `json:"last_action,omitempty"`
+	Publication []BotPublicationCondition `json:"publication,omitempty"`
+	State       string                    `json:"state"`
+	ErrorCode   string                    `json:"error_code,omitempty"`
+	LastSeenAt  *time.Time                `json:"last_seen_at,omitempty"`
+	LastReadAt  *time.Time                `json:"last_read_at,omitempty"`
+	NextRunAt   *time.Time                `json:"next_run_at,omitempty"`
+	LastAction  *BotRuntimeAction         `json:"last_action,omitempty"`
 }
 
 type BotRuntimeAction struct {
@@ -108,7 +123,7 @@ func (s *IntegrationActionService) RecordBotRuntime(ctx context.Context, expecte
 			lastRead = &now
 		}
 		next := now.Add(time.Duration(report.NextRunInSeconds) * time.Second)
-		record := botRuntimeRecord{BindingID: binding.ID, BindingEpoch: binding.Epoch, SessionID: report.SessionID, Sequence: report.Sequence, Revision: report.Revision, State: report.State, ErrorCode: report.ErrorCode, RoundID: report.RoundID, LastSeenAt: now, LastReadAt: lastRead, NextRunAt: &next}
+		record := botRuntimeRecord{PublicationControls: report.PublicationControls, BindingID: binding.ID, BindingEpoch: binding.Epoch, SessionID: report.SessionID, Sequence: report.Sequence, Revision: report.Revision, State: report.State, ErrorCode: report.ErrorCode, RoundID: report.RoundID, LastSeenAt: now, LastReadAt: lastRead, NextRunAt: &next}
 		if report.State == "stopped" {
 			record.SessionID, record.NextRunAt = "", nil
 		}
@@ -140,7 +155,7 @@ func (s *IntegrationActionService) checkBotRuntime(tx *gorm.DB, binding models.I
 	return nil
 }
 
-func (s *IntegrationActionService) BotRuntimeStatus(ctx context.Context, owner uint) (BotRuntimeStatus, error) {
+func (s *IntegrationActionService) BotRuntimeStatus(ctx context.Context, owner uint, features IntegrationFeatures) (BotRuntimeStatus, error) {
 	status := BotRuntimeStatus{State: "not_created"}
 	db := s.Auth.DB.WithContext(ctx)
 	var bot models.ManagedBot
@@ -162,37 +177,88 @@ func (s *IntegrationActionService) BotRuntimeStatus(ctx context.Context, owner u
 	if latest.CompletedAt != nil {
 		status.LastAction = &latest
 	}
-	if !bot.Enabled {
-		status.State = "paused"
-		return status, nil
-	}
-	if policy := ManagedBotPolicy(bot); !policy.PublicReadEnabled || len(policy.AllowedPostTypes) == 0 {
-		status.State = "read_disabled"
-		return status, nil
-	}
+	policy := ManagedBotPolicy(bot)
 	var binding models.IntegrationBinding
-	err := db.Where("owner_id = ? AND state = ?", owner, "active").Take(&binding).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return status, err
+	var controls *BotPublicationControls
+	switch {
+	case !bot.Enabled:
+		status.State = "paused"
+	case !policy.PublicReadEnabled || len(policy.AllowedPostTypes) == 0:
+		status.State = "read_disabled"
+	default:
+		err := db.Where("owner_id = ? AND state = ?", owner, "active").Take(&binding).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return status, err
+		}
+		switch {
+		case err != nil || !IntegrationHasScope(binding, IntegrationReadScope) || s.Auth.CheckBinding(ctx, binding) != nil:
+			status.State = "scope_required"
+		case record.BindingID != binding.ID || record.BindingEpoch != binding.Epoch:
+			status.State = "offline"
+		default:
+			if !record.LastSeenAt.IsZero() {
+				status.LastSeenAt = &record.LastSeenAt
+			}
+			switch {
+			case record.SessionID == "" || !record.LastSeenAt.Add(BotRuntimeLease).After(s.Auth.Now()):
+				status.State = "offline"
+			case record.Revision != bot.Revision:
+				status.State = "syncing"
+			default:
+				status.State, status.ErrorCode, status.NextRunAt = record.State, record.ErrorCode, record.NextRunAt
+				controls = record.PublicationControls
+			}
+		}
 	}
-	if err != nil || !IntegrationHasScope(binding, IntegrationReadScope) || s.Auth.CheckBinding(ctx, binding) != nil {
-		status.State = "scope_required"
-		return status, nil
+	for _, scope := range []string{IntegrationAutoReplyScope, IntegrationAutoPostScope} {
+		ruleEnabled := policy.ReplyEnabled || policy.StickerEnabled
+		workerEnabled := controls != nil && controls.Comment
+		if scope == IntegrationAutoPostScope {
+			ruleEnabled = policy.PostEnabled
+			workerEnabled = controls != nil && controls.Post
+		}
+		reason, message := status.publicationReason(features, scope, binding, ruleEnabled, controls != nil, workerEnabled)
+		status.Publication = append(status.Publication, BotPublicationCondition{Action: scope, Reason: reason, Message: message})
 	}
-	status.State = "offline"
-	if record.BindingID != binding.ID || record.BindingEpoch != binding.Epoch {
-		return status, nil
-	}
-	if !record.LastSeenAt.IsZero() {
-		status.LastSeenAt = &record.LastSeenAt
-	}
-	if record.SessionID == "" || !record.LastSeenAt.Add(BotRuntimeLease).After(s.Auth.Now()) {
-		return status, nil
-	}
-	if record.Revision != bot.Revision {
-		status.State = "syncing"
-		return status, nil
-	}
-	status.State, status.ErrorCode, status.NextRunAt = record.State, record.ErrorCode, record.NextRunAt
 	return status, nil
+}
+
+func (status BotRuntimeStatus) publicationReason(features IntegrationFeatures, scope string, binding models.IntegrationBinding, ruleEnabled, reported, workerEnabled bool) (string, string) {
+	if !features[integrationPermissions.Scopes[scope].Feature] {
+		return "site_disabled", "站点未开放这项自动发言服务"
+	}
+	switch status.State {
+	case "paused":
+		return "paused", "机器人已暂停"
+	case "read_disabled":
+		return "read_disabled", "请开启公开浏览并选择允许的板块"
+	case "scope_required":
+		return "scope_required", "请核对连接并授予公开浏览权限"
+	}
+	if !IntegrationHasScope(binding, scope) {
+		return "grant_required", "请在当前连接中批准这项发言权限"
+	}
+	if !ruleEnabled {
+		return "policy_disabled", "请在机器人社区权限中开启这项发言能力"
+	}
+	switch status.State {
+	case "offline", "stopped":
+		return "offline", "执行端离线或尚未连接"
+	case "disabled":
+		return "worker_disabled", "执行端未开启自动浏览"
+	case "syncing":
+		return "syncing", "执行端正在同步新规则"
+	case "error":
+		if status.ErrorCode == "provider_required" {
+			return "provider_required", "执行端尚未配置浏览模型"
+		}
+		return "worker_error", "执行端本轮运行失败"
+	}
+	if !reported {
+		return "worker_unknown", "站内条件已满足，执行端尚未报告这项开关"
+	}
+	if !workerEnabled {
+		return "worker_disabled", "执行端关闭了这项自动发言功能"
+	}
+	return "configured", "已配置；发布时仍核验内容、来源和额度"
 }

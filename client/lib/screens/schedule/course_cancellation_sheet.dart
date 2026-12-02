@@ -96,6 +96,7 @@ class _CourseCancellationSheetState extends State<CourseCancellationSheet> {
     if (_base == null) {
       return SafeArea(
           child: AppCardSurface(
+        followCardOpacity: false,
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('无法定位该课程的教务原始安排，请先重新同步课表后再删除。'),
@@ -197,6 +198,7 @@ class _CancelledCoursesSheetState extends State<CancelledCoursesSheet> {
         child: SafeArea(
           top: false,
           child: AppCardSurface(
+            followCardOpacity: false,
             surfaceOpacity: appTextSheetSurfaceOpacity(context),
             decoration: BoxDecoration(
                 color: tokens.surface,

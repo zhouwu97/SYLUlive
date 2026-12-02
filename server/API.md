@@ -509,13 +509,25 @@ FEED-H1 加固：
 
 ## 8. 公共服务 (Public & AI)
 
+### 本人 AI 权限总览
+
+| 方法 | 路径 | 结果 |
+| --- | --- | --- |
+| GET | `/api/ai/permissions/overview` | 需登录，`Cache-Control: no-store`。返回 `services`（服务 ID、名称、站点配置状态、说明）、`policies`（可选策略）、`permissions`（当前用户每项 scope、策略、名称、说明和可编辑状态）、`competition_profile_enabled`。 |
+| PUT | `/api/ai/personal-data-access` | 用 `scope` 和 `policy` 更新本账号的单项偏好，策略为 `ask`、`always` 或 `never`。 |
+| PUT | `/api/user/competition-capability-profile/ai-access` | 用 `enabled` 更新本账号的竞赛画像 AI 解释授权。 |
+
+`GET /api/ai/capabilities` 同时返回 `services` 和总览路径。连接范围仍由本人连接接口管理。机器人 runtime 新增 `publication`，每项含 `action`、`reason`、`message`。插件仅在 `/bot/policy` 包含 `publication_controls_supported: true` 时在心跳附加本机评论与发帖开关。详见[统一权限契约](../docs/design/adr/006-ai-permission-management.md)。
+
+### 其他公共服务
+
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/upload` | 上传单张图片/文件 |
 | `POST` | `/api/upload_multiple` | 逐项返回结果的图片批量上传，1–9 张 |
 | `GET` | `/api/announcements/active` | 获取活跃系统公告 |
 | `POST` | `/api/feedback` | 提交产品功能建议或Bug |
-| `POST` | `/api/v1/question/solve` | 触发大模型 AI 解答题目接口 |
+| `POST` | `/api/ai/schedule-import` | 已登录用户提交课表通知，返回待核对的预览，详见上文「课表 AI 导入」。 |
 
 > **注**: 以上仅为摘要级接口列表。请求载荷 (Body) 和返回体结构请参考对应处理器 (Handlers) 的 Go 源码定义。
 
@@ -682,7 +694,7 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 | `GET /api/themes` | 公开 | 查询参数：`sort`（`latest`/`popular`/`official`）、`tag`、`q`、`ids`（最多 50 个，批量检查更新）、`cursor`；每页 20 条，支持 `ETag` / `304` |
 | `GET /api/themes/:familyId` | 公开 | 已上架主题详情及规范化 `manifest`，支持 `ETag` / `304` |
 | `GET /api/themes/:familyId/versions/:version/package` | 公开 | 指定版本规范包，支持 `Range`、`ETag`（规范包 SHA-256）、`Cache-Control: public, no-cache`；仅版本为 `approved`/`superseded` 且根记录非 `removed`/`withdrawn` 时可下载，无 `Range` 或 `Range: bytes=0-*` 时根记录 `downloads` 加 1 |
-| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，访问条件同上 |
+| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，访问条件同上；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），其他取值返回原图 |
 | `GET /api/users/:id/themes` | 公开 | 指定作者已上架的主题列表 |
 | `POST /api/themes/submissions` | 登录 | `multipart/form-data`（上限 49MB）：`package`（`.sltheme`）、`idempotencyKey`，可选 `familyId`、`source`（仅管理员可指定 `official`）及元数据覆盖；配额为待审不超过 3 个、24 小时不超过 5 个（超限返回 `429 theme_quota`） |
 | `GET /api/themes/submissions` | 登录 | 本人投稿列表（`Cache-Control: private, no-store`） |

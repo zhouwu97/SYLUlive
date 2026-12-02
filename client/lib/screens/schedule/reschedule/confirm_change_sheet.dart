@@ -82,6 +82,7 @@ class ConfirmChangeSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: AppCardSurface(
+        followCardOpacity: false,
         surfaceOpacity: appTextSheetSurfaceOpacity(context),
         padding: EdgeInsets.fromLTRB(
             20, 16, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),

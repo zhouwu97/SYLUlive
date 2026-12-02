@@ -81,7 +81,7 @@ class CourseDetailSheet extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: AppCardSurface(
-            // 详情承载文字和操作：模糊生效时保留玻璃观感，关闭模糊时遮住底层课表。
+            followCardOpacity: false,
             surfaceOpacity: appTextSheetSurfaceOpacity(context),
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(

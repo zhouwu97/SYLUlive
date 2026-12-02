@@ -43,8 +43,6 @@ import { MobileHeader, MobileNavigation } from "./mobile-chrome";
 import "./mobile-app.css";
 import "./auth.css";
 import "./desktop-refresh.css";
-import "./motion.css";
-import "./component-finish.css";
 import { LoadingBar, PageLoading } from "./loading-bar";
 import { AppearanceButton, applyAppearance, readAppearance } from "./appearance";
 import { mountCollapsedTooltips, mountSlidingIndicator, revealTheme } from "./desktop-motion";
@@ -281,7 +279,7 @@ function Shell() {
     </NavLink>
   ); };
   return (
-    <div data-mobile-page={active} data-has-mobile-wallpaper={mobile && mobileTheme.wallpaper ? "1" : undefined} data-zone={zoneOf(section)} className={`app-shell social-shell ${composing ? 'compose-shell' : ''} ${section === "market" ? "market-shell" : ""} ${standaloneProfile ? "profile-shell" : ""} ${adminConsole ? "admin-shell" : ""} ${navigationMotion ? "" : "navigation-instant"}`}>
+    <div data-mobile-page={active} data-has-mobile-wallpaper={mobile && mobileTheme.wallpaper ? "1" : undefined} data-zone={zoneOf(section)} className={`app-shell social-shell ${composing ? 'compose-shell' : ''} ${standaloneProfile ? "profile-shell" : ""} ${adminConsole ? "admin-shell" : ""} ${navigationMotion ? "" : "navigation-instant"}`}>
       {mobile && <MobileThemeBackdrop />}
       <a className="skip-link" href="#mainContent">
         跳到主要内容

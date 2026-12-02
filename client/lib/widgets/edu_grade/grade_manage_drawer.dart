@@ -95,6 +95,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         ),
       ),
       child: AppCardSurface(
+        followCardOpacity: false,
         decoration: BoxDecoration(color: isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4),
           borderRadius: const BorderRadius.horizontal(left: Radius.circular(24))),
         child: SafeArea(

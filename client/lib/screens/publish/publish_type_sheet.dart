@@ -36,6 +36,7 @@ class _PublishTypeSheetState extends State<PublishTypeSheet> {
     final isDark = theme.brightness == Brightness.dark;
 
     return AppCardSurface(
+      followCardOpacity: false,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E2226) : Colors.white,

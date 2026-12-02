@@ -120,7 +120,8 @@ class AppComposerBar extends StatelessWidget {
 
     return AppCardSurface(
       key: composerKey,
-      blur: decorate ? 10 : 0,
+      followCardOpacity: false,
+      blur: 0,
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: decorate
           ? BoxDecoration(

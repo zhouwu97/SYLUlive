@@ -82,7 +82,7 @@ func TestIntegrationPublishAndDeleteActualHandlerLockOrder(t *testing.T) {
 			require.NoError(t, err)
 			consent, err := auth.LookupConsent(ctx, 1, device.UserCode)
 			require.NoError(t, err)
-			binding, err := auth.DecideConsent(ctx, 1, consent.ID, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+			binding, err := auth.DecideConsent(ctx, 1, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 			require.NoError(t, err)
 			agent := &services.IntegrationActionService{Auth: auth}
 			action, err := agent.Propose(ctx, binding, services.IntegrationProposal{OperationID: uuid.NewString(), Kind: "reply", PostID: post.ID, SourceVersion: community.PostDTO(post, 10000).SourceVersion, ReplyToReplyID: target.ID, ReplySourceVersion: community.ReplyDTO(target).SourceVersion, Content: "并发合成回复"})

@@ -159,8 +159,9 @@ void main() {
         for (final opacity in [.2, .5, .75, .95]) {
           await appearance.setComponentOpacity(.75 + .25 * opacity);
           await tester.pumpAndSettle();
-          final expected =
-              Color.alphaBlend(
+          final expected = detail
+              ? surface
+              : Color.alphaBlend(
                   surface.withValues(alpha: .75 + .25 * opacity), _backdrop);
           for (final pixel
               in await _pixels(tester, capture, points, '$label-$opacity')) {
@@ -192,8 +193,9 @@ void main() {
 
         await appearance.setFrostedGlass(true);
         await tester.pumpAndSettle();
-        final expected =
-            Color.alphaBlend(surface.withValues(alpha: .9875), _backdrop);
+        final expected = detail
+            ? surface
+            : Color.alphaBlend(surface.withValues(alpha: .9875), _backdrop);
         for (final pixel
             in await _pixels(tester, capture, points, '$label-glass')) {
           _expectColor(pixel, expected);

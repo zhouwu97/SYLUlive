@@ -519,7 +519,12 @@ func (h *ThemePackHandler) ServePublicPreview(c *gin.Context) {
 		return
 	}
 
+	// size=thumb 供商城卡片使用；其他取值一律返回原图，旧客户端不受影响。
+	thumb := c.Query("size") == "thumb"
 	etag := fmt.Sprintf(`"%s-%s"`, pack.PackageSHA256, mode)
+	if thumb {
+		etag = fmt.Sprintf(`"%s-%s-thumb"`, pack.PackageSHA256, mode)
+	}
 	c.Header("Cache-Control", "public, no-cache")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Type", "image/jpeg")
@@ -529,7 +534,11 @@ func (h *ThemePackHandler) ServePublicPreview(c *gin.Context) {
 		return
 	}
 
-	filePath := filepath.Join(h.service.PackDir(pack.ID), "preview_"+mode+".jpg")
+	filePath, err := h.service.ThemePreviewFile(pack.ID, mode, thumb)
+	if err != nil {
+		writeThemeError(c, gorm.ErrRecordNotFound)
+		return
+	}
 	file, err := os.Open(filePath)
 	if err != nil {
 		writeThemeError(c, gorm.ErrRecordNotFound)

@@ -11,7 +11,21 @@ import 'frosted_glass.dart';
 import 'app_surface_transition.dart';
 import 'liquid_glass/liquid_glass_scene.dart';
 
-/// 卡片及系统弹层共用的最终底色，透明度只应用一次。
+/// 标记子树属于功能组件或覆盖层（弹窗、弹层、菜单、输入栏、评论区等），
+/// 不跟随「卡片不透明度」与毛玻璃设置，保持 100% 实色底面。
+class AppSolidSurfaceScope extends InheritedWidget {
+  const AppSolidSurfaceScope({super.key, required super.child});
+
+  static bool isActive(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppSolidSurfaceScope>() !=
+          null ||
+      ModalRoute.of(context) is PopupRoute;
+
+  @override
+  bool updateShouldNotify(covariant AppSolidSurfaceScope oldWidget) => false;
+}
+
+/// 卡片共用的最终底色，透明度只应用一次。
 Color appGlassSurfaceColor(BuildContext context, Color? color, double opacity) {
   final base = AppThemeTokens.of(context).card;
   // 语义色的浅色底（如 warning.withValues(alpha: .08)）仍保持原来的色调，
@@ -21,13 +35,13 @@ Color appGlassSurfaceColor(BuildContext context, Color? color, double opacity) {
 
 /// 壁纸上的说明文字使用实色语义前景，简洁模式保留原配色。
 Color appContentSecondaryColor(BuildContext context, Color fallback) =>
-    context.watch<ThemeProvider?>()?.canCustomizeCardMaterial == true
+    !AppSolidSurfaceScope.isActive(context) &&
+            context.watch<ThemeProvider?>()?.canCustomizeCardMaterial == true
         ? Theme.of(context).colorScheme.onSurfaceVariant
         : fallback;
 
-/// 文字弹层与普通卡片使用同一底色强度区间。
-double appTextSheetSurfaceOpacity(BuildContext context) =>
-    context.watch<ThemeProvider?>()?.effectiveComponentOpacity ?? 1;
+/// 文字弹层独立于卡片不透明度，始终保持实色底面。
+double appTextSheetSurfaceOpacity(BuildContext context) => 1.0;
 
 Gradient _glassGradient(
     BuildContext context, Gradient gradient, double opacity) {
@@ -74,7 +88,8 @@ Gradient _glassGradient(
 
 /// 自绘操作栏的装饰线与 AppCardDivider 使用同一材质策略，保留边宽占位。
 Color appCardDividerColor(BuildContext context, Color color) =>
-    context.watch<ThemeProvider?>()?.frostedGlass == true
+    !AppSolidSurfaceScope.isActive(context) &&
+            context.watch<ThemeProvider?>()?.frostedGlass == true
         ? Colors.transparent
         : color;
 
@@ -95,7 +110,8 @@ class AppCardDivider extends Divider {
 
   @override
   Widget build(BuildContext context) {
-    if (context.watch<ThemeProvider?>()?.frostedGlass == true) {
+    if (!AppSolidSurfaceScope.isActive(context) &&
+        context.watch<ThemeProvider?>()?.frostedGlass == true) {
       return SizedBox(height: height ?? DividerTheme.of(context).space ?? 16);
     }
     return super.build(context);
@@ -126,13 +142,15 @@ class AppContentSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appearance = context.watch<ThemeProvider?>();
+    final solid = AppSolidSurfaceScope.isActive(context);
     final insideSurface =
         context.findAncestorWidgetOfExactType<AppContentSurface>() != null ||
             context.findAncestorWidgetOfExactType<AppCardSurface>() != null ||
             context.findAncestorWidgetOfExactType<AppCardMaterial>() != null ||
             context.findAncestorWidgetOfExactType<AppCard>() != null;
-    final paint =
-        appearance?.canCustomizeCardMaterial == true && !insideSurface;
+    final paint = !solid &&
+        appearance?.canCustomizeCardMaterial == true &&
+        !insideSurface;
     final color = AppThemeTokens.of(context).card;
     if (_reading) {
       // 背景与前景分开绘制：圆角不会裁切首尾文字，开关也不改变内容宽度。
@@ -194,6 +212,10 @@ class AppCardSurface extends Container {
 
   /// 是否画主题卡片淡底图；输入栏等工具条传 false。
   final bool themeArt;
+
+  /// 是否跟随全局「卡片不透明度」与毛玻璃设置；
+  /// 功能组件、评论底板与覆盖层传 false，固定为 100% 实色并隔离其子树。
+  final bool followCardOpacity;
   AppCardSurface({
     super.key,
     super.alignment,
@@ -213,6 +235,7 @@ class AppCardSurface extends Container {
     this.surfaceOpacity,
     this.applyCardStyle,
     this.themeArt = true,
+    this.followCardOpacity = true,
     this.glassSource,
   });
 
@@ -261,16 +284,19 @@ class AppCardSurface extends Container {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<ThemeProvider?>();
-    final glass = settings?.frostedGlass == true && blur > 0;
+    final inheritedSolid = AppSolidSurfaceScope.isActive(context);
+    final solid = !followCardOpacity || inheritedSolid;
+    final glass = !solid && settings?.frostedGlass == true && blur > 0;
     final progress = glass ? AppSurfaceTransition.progressOf(context) : 1.0;
-    final custom = settings?.canCustomizeCardMaterial == true;
+    final custom = !solid && settings?.canCustomizeCardMaterial == true;
     final box =
         decoration is BoxDecoration ? decoration! as BoxDecoration : null;
     final extCardStyle = AppCardStyle.of(context);
-    final cardStyle =
-        _shouldApplyCardStyle(context, box) && extCardStyle.hasOverrides
-            ? extCardStyle
-            : null;
+    final cardStyle = !solid &&
+            _shouldApplyCardStyle(context, box) &&
+            extCardStyle.hasOverrides
+        ? extCardStyle
+        : null;
     final tokens = AppThemeTokens.of(context);
     final resolvedBorder = cardStyle?.resolveBoxBorder(tokens.cardBorder);
     final outerShadows = cardStyle?.resolveBoxShadows(
@@ -281,9 +307,13 @@ class AppCardSurface extends Container {
     final surface = cardStyle?.tinted == true && baseSurface == tokens.card
         ? Color.lerp(tokens.card, tokens.primaryContainer, 0.32)!
         : baseSurface;
-    final alpha =
-        (surfaceOpacity ?? settings?.effectiveComponentOpacity ?? 1.0) *
+    final alpha = solid
+        ? (surfaceOpacity ?? 1.0)
+        : (surfaceOpacity ?? settings?.effectiveComponentOpacity ?? 1.0) *
             progress;
+    final scopedChild = child != null && !followCardOpacity && !inheritedSolid
+        ? AppSolidSurfaceScope(child: child!)
+        : child;
     final radius = box?.borderRadius ?? BorderRadius.zero;
     final plain = box == null
         ? BoxDecoration(color: surface)
@@ -351,22 +381,33 @@ class AppCardSurface extends Container {
           child: glassSource == null
               ? DecoratedBox(
                   decoration: material,
-                  child: _withArt(
-                    context,
-                    box,
-                    Container(
-                      alignment: alignment,
-                      padding: decoration?.padding == null
-                          ? padding
-                          : decoration!.padding.add(padding ?? EdgeInsets.zero),
-                      foregroundDecoration: foregroundDecoration,
-                      child: AppSurfaceTransition.foreground(
-                        context,
-                        progress: progress,
-                        child: child,
-                      ),
-                    ),
-                  ),
+                  child: solid
+                      ? Container(
+                          alignment: alignment,
+                          padding: decoration?.padding == null
+                              ? padding
+                              : decoration!.padding
+                                  .add(padding ?? EdgeInsets.zero),
+                          foregroundDecoration: foregroundDecoration,
+                          child: scopedChild,
+                        )
+                      : _withArt(
+                          context,
+                          box,
+                          Container(
+                            alignment: alignment,
+                            padding: decoration?.padding == null
+                                ? padding
+                                : decoration!.padding
+                                    .add(padding ?? EdgeInsets.zero),
+                            foregroundDecoration: foregroundDecoration,
+                            child: AppSurfaceTransition.foreground(
+                              context,
+                              progress: progress,
+                              child: scopedChild,
+                            ),
+                          ),
+                        ),
                 )
               : Stack(
                   fit: StackFit.passthrough,
@@ -376,8 +417,10 @@ class AppCardSurface extends Container {
                       source: glassSource,
                       child: DecoratedBox(
                           decoration: material,
-                          child:
-                              _withArt(context, box, const SizedBox.expand())),
+                          child: solid
+                              ? const SizedBox.expand()
+                              : _withArt(
+                                  context, box, const SizedBox.expand())),
                     )),
                     Container(
                       alignment: alignment,
@@ -386,7 +429,7 @@ class AppCardSurface extends Container {
                           : decoration!.padding.add(padding ?? EdgeInsets.zero),
                       foregroundDecoration: foregroundDecoration,
                       child: AppSurfaceTransition.foreground(context,
-                          progress: progress, child: child),
+                          progress: progress, child: scopedChild),
                     ),
                   ],
                 ),
@@ -420,11 +463,12 @@ class AppCard extends Card {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<ThemeProvider?>();
-    final glass = settings?.frostedGlass == true;
+    final solid = AppSolidSurfaceScope.isActive(context);
+    final glass = !solid && settings?.frostedGlass == true;
     final progress = glass ? AppSurfaceTransition.progressOf(context) : 1.0;
     final theme = Theme.of(context);
     final cardTheme = CardTheme.of(context);
-    final alpha = settings?.effectiveComponentOpacity ?? 1.0;
+    final alpha = solid ? 1.0 : (settings?.effectiveComponentOpacity ?? 1.0);
     final fill = color ??
         cardTheme.color ??
         (theme.useMaterial3
@@ -437,7 +481,8 @@ class AppCard extends Card {
                 Theme.of(context).useMaterial3 ? AppRadius.md : 4));
     final extCardStyle =
         theme.extension<AppCardStyle>() ?? const AppCardStyle();
-    final cardStyle = (applyCardStyle ??
+    final cardStyle = !solid &&
+            (applyCardStyle ??
                 context.findAncestorWidgetOfExactType<Dialog>() == null) &&
             extCardStyle.hasOverrides
         ? extCardStyle
@@ -471,7 +516,7 @@ class AppCard extends Card {
           margin: EdgeInsets.zero,
           color: glass
               ? appGlassSurfaceColor(context, surface, alpha * progress)
-              : settings?.canCustomizeCardMaterial == true
+              : !solid && settings?.canCustomizeCardMaterial == true
                   ? appGlassSurfaceColor(context, surface, alpha)
                   : alpha == 1
                       ? surface != baseSurface
@@ -518,6 +563,10 @@ class AppCardMaterial extends Material {
   final double? surfaceOpacity;
   final double blur;
 
+  /// 是否跟随全局「卡片不透明度」与毛玻璃设置；
+  /// 表情面板、弹窗、弹层、菜单等功能表面传 false。
+  final bool followCardOpacity;
+
   const AppCardMaterial({
     super.key,
     super.type,
@@ -534,6 +583,7 @@ class AppCardMaterial extends Material {
     super.child,
     this.surfaceOpacity,
     this.blur = 10,
+    this.followCardOpacity = true,
   });
 
   @override
@@ -545,8 +595,11 @@ class _AppCardMaterialState extends State<Material> {
   Widget build(BuildContext context) {
     final material = widget as AppCardMaterial;
     final settings = context.watch<ThemeProvider?>();
-    final glass = settings?.frostedGlass == true;
+    final inheritedSolid = AppSolidSurfaceScope.isActive(context);
+    final solid = !material.followCardOpacity || inheritedSolid;
+    final glass = !solid && settings?.frostedGlass == true && material.blur > 0;
     final progress = glass ? AppSurfaceTransition.progressOf(context) : 1.0;
+    final custom = !solid && settings?.canCustomizeCardMaterial == true;
     final originalShape = widget.shape ??
         (widget.type == MaterialType.circle
             ? const CircleBorder()
@@ -557,25 +610,31 @@ class _AppCardMaterialState extends State<Material> {
         ? originalShape.copyWith(side: BorderSide.none)
         : originalShape;
     final surface = widget.color ?? AppThemeTokens.of(context).card;
-    final alpha =
-        material.surfaceOpacity ?? settings?.effectiveComponentOpacity ?? 1.0;
+    final alpha = solid
+        ? (material.surfaceOpacity ?? 1.0)
+        : (material.surfaceOpacity ??
+            settings?.effectiveComponentOpacity ??
+            1.0);
     final plainColor = widget.color ??
         switch (widget.type) {
           MaterialType.canvas => Theme.of(context).canvasColor,
           MaterialType.card => Theme.of(context).cardColor,
           _ => null,
         };
+    final scopedChild =
+        widget.child != null && !material.followCardOpacity && !inheritedSolid
+            ? AppSolidSurfaceScope(child: widget.child!)
+            : widget.child;
     final content = Material(
       type: widget.type,
       elevation: glass ? 0 : widget.elevation,
       color: glass
           ? appGlassSurfaceColor(context, surface, progress * alpha)
           : alpha == 1 || widget.type == MaterialType.transparency
-              ? settings?.canCustomizeCardMaterial == true &&
-                      widget.type != MaterialType.transparency
+              ? custom && widget.type != MaterialType.transparency
                   ? appGlassSurfaceColor(context, surface, alpha)
                   : widget.color
-              : settings?.canCustomizeCardMaterial == true
+              : custom
                   ? appGlassSurfaceColor(context, surface, alpha)
                   : plainColor?.withValues(alpha: plainColor.a * alpha),
       shadowColor: widget.shadowColor,
@@ -589,7 +648,7 @@ class _AppCardMaterialState extends State<Material> {
       child: AppSurfaceTransition.foreground(
         context,
         progress: progress,
-        child: widget.child,
+        child: scopedChild,
       ),
     );
     return ClipPath(

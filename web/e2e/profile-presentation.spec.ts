@@ -44,6 +44,9 @@ test('已保存的头像立即显示，昵称失败只重试昵称', async ({ pa
     route.fulfill({contentType: 'image/gif', body: gif}));
   await page.route(url => url.pathname === '/uploads/committed-avatar.png', route =>
     route.fulfill({contentType: 'image/png', body: png}));
+  // 刚保存的头像还没有生成缩略图：先请求的 thumb 失败后要立即回退到原图。
+  await page.route(url => url.pathname === '/uploads/committed-avatar_v1_thumb.png', route =>
+    route.fulfill({status: 404, body: ''}));
   await page.goto('profile');
   await page.getByRole('button', {name: '编辑资料与图片'}).click();
   const dialog = page.getByRole('dialog', {name: '编辑资料'});

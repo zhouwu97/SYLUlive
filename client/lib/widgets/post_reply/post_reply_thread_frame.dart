@@ -91,6 +91,7 @@ class _PostReplyThreadFrameState extends State<PostReplyThreadFrame> {
             expand: false,
             builder: (context, scrollController) => AppCardSurface(
               key: const ValueKey('reply-thread-surface'),
+              followCardOpacity: false,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF171B24) : Colors.white,
                 borderRadius: const BorderRadius.vertical(

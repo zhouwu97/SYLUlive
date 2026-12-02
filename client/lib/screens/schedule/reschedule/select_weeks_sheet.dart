@@ -126,6 +126,7 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
     return SafeArea(
       top: false,
       child: AppCardSurface(
+        followCardOpacity: false,
         surfaceOpacity: appTextSheetSurfaceOpacity(context),
         padding: EdgeInsets.only(
           left: 20,

@@ -125,6 +125,7 @@ class _AiInputComposerState extends State<AiInputComposer> {
                 ),
               ),
             AppCardSurface(
+              followCardOpacity: false,
               height: 48,
               applyCardStyle: false,
               padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),

@@ -292,13 +292,12 @@ void main() {
         if (kind == 'drawer') {
           expect(tester.getSize(find.byType(CustomBackgroundLayer)).width, 390);
           expect(find.byType(AppCardDivider), findsNWidgets(4));
-          for (final divider in find.byType(AppCardDivider).evaluate()) {
-            expect(
-                find.descendant(
-                    of: find.byWidget(divider.widget),
-                    matching: find.byType(DecoratedBox)),
-                findsNothing);
-          }
+          expect(
+              find.descendant(
+                  of: find.byType(AppCardDivider),
+                  matching: find.byType(DecoratedBox)),
+              findsNWidgets(4),
+              reason: '抽屉内固定实色表面保留分割线绘制');
           await tester.tap(find.text('成绩查询'));
           expect(gradeTaps, 1);
         }

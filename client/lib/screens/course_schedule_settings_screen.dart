@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/app_card.dart';
+import '../widgets/responsive_content.dart';
 import '../models/schedule_color_option.dart';
 export '../models/schedule_color_option.dart';
 
@@ -316,61 +319,62 @@ class _CourseScheduleSettingsScreenState
             ),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          physics: const BouncingScrollPhysics(),
-          children: [
-            _CourseSettingsHeaderCard(snapshot: _snapshot),
-            const SizedBox(height: 18),
-            _CourseSettingsSection(
-              title: '课表数据',
-              children: [
-                _CourseSettingsTile(
-                  icon: Icons.cloud_download_outlined,
-                  title: '从教务刷新课表',
-                  subtitle: '拉取最新数据并覆盖当前课表',
-                  onTap: () => _runAndRefresh(widget.callbacks.refreshCourses),
-                ),
-                _CourseSettingsTile(
-                  icon: Icons.collections_bookmark_outlined,
-                  title: '课表存档',
-                  subtitle: '保存、切换、导入本地课表存档',
-                  onTap: () => _runAndRefresh(widget.callbacks.openArchive),
-                ),
-                _CourseSettingsTile(
-                  icon: Icons.event_outlined,
-                  title: '设置开学第一周',
-                  subtitle: _snapshot.semesterStartText,
-                  onTap: () =>
-                      _runAndRefresh(widget.callbacks.pickSemesterStart),
-                ),
-                if (widget.callbacks.scanToWeb case final scanToWeb?)
+        body: ResponsiveContent(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _CourseSettingsHeaderCard(snapshot: _snapshot),
+              const SizedBox(height: 18),
+              _CourseSettingsSection(
+                title: '课表数据',
+                children: [
                   _CourseSettingsTile(
-                    icon: Icons.qr_code_scanner_outlined,
-                    title: '扫码同步到网页',
-                    subtitle: '扫描电脑网页上的二维码，同步课表、成绩、二课、体测',
-                    onTap: () => _runAndRefresh(scanToWeb),
+                    icon: Icons.cloud_download_outlined,
+                    title: '从教务刷新课表',
+                    subtitle: '拉取最新数据并覆盖当前课表',
+                    onTap: () => _runAndRefresh(widget.callbacks.refreshCourses),
                   ),
-                _CourseSettingsTile(
-                  icon: Icons.ios_share_outlined,
-                  title: '分享本周课表',
-                  subtitle: '生成文字版课表并分享',
-                  onTap: () => _runAndRefresh(widget.callbacks.shareSchedule),
-                ),
-              ],
-            ),
-            _CourseSettingsSection(
-              title: '课程提醒',
-              children: [
-                SwitchListTile(
-                  secondary: Icon(
-                    _snapshot.reminderEnabled
-                        ? Icons.notifications_active_outlined
-                        : Icons.notifications_none_outlined,
-                    color: _snapshot.reminderEnabled
-                        ? CampusTheme.primary
-                        : CampusTheme.subText,
+                  _CourseSettingsTile(
+                    icon: Icons.collections_bookmark_outlined,
+                    title: '课表存档',
+                    subtitle: '保存、切换、导入本地课表存档',
+                    onTap: () => _runAndRefresh(widget.callbacks.openArchive),
                   ),
+                  _CourseSettingsTile(
+                    icon: Icons.event_outlined,
+                    title: '设置开学第一周',
+                    subtitle: _snapshot.semesterStartText,
+                    onTap: () =>
+                        _runAndRefresh(widget.callbacks.pickSemesterStart),
+                  ),
+                  if (widget.callbacks.scanToWeb case final scanToWeb?)
+                    _CourseSettingsTile(
+                      icon: Icons.qr_code_scanner_outlined,
+                      title: '扫码同步到网页',
+                      subtitle: '扫描电脑网页上的二维码，同步课表、成绩、二课、体测',
+                      onTap: () => _runAndRefresh(scanToWeb),
+                    ),
+                  _CourseSettingsTile(
+                    icon: Icons.ios_share_outlined,
+                    title: '分享本周课表',
+                    subtitle: '生成文字版课表并分享',
+                    onTap: () => _runAndRefresh(widget.callbacks.shareSchedule),
+                  ),
+                ],
+              ),
+              _CourseSettingsSection(
+                title: '课程提醒',
+                children: [
+                  SwitchListTile(
+                    secondary: Icon(
+                      _snapshot.reminderEnabled
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_none_outlined,
+                      color: _snapshot.reminderEnabled
+                          ? AppThemeTokens.of(context).primary
+                          : AppThemeTokens.of(context).textSecondary,
+                    ),
                   title: const Text('课程提醒'),
                   subtitle: Text(
                     _snapshot.reminderEnabled
@@ -513,6 +517,7 @@ class _CourseScheduleSettingsScreenState
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -553,19 +558,20 @@ class _CourseSettingsHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    const primary = CampusTheme.primary;
+    final tokens = AppThemeTokens.of(context);
+    final shape = AppShape.of(context);
+    final primary = tokens.primary;
     return AppCardSurface(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: primary.withValues(alpha: isDark ? 0.16 : 0.08),
-        borderRadius: BorderRadius.circular(18),
+        color: primary.withValues(alpha: tokens.isDark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(shape.lg),
         border: Border.all(color: primary.withValues(alpha: 0.18)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             '课表管理与显示',
             style: TextStyle(
               color: primary,
@@ -601,14 +607,17 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-        borderRadius: BorderRadius.circular(12),
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(AppShape.of(context).md),
       ),
-      child: Text(label, style: const TextStyle(fontSize: 13)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 13, color: tokens.textPrimary),
+      ),
     );
   }
 }
@@ -624,7 +633,7 @@ class _CourseSettingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Column(
@@ -634,15 +643,19 @@ class _CourseSettingsSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Text(
               title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: tokens.textPrimary,
+              ),
             ),
           ),
           AppCardSurface(
             decoration: BoxDecoration(
-              color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-              borderRadius: BorderRadius.circular(16),
+              color: tokens.card,
+              borderRadius: BorderRadius.circular(AppShape.of(context).lg),
               border: Border.all(
-                color: isDark ? Colors.white10 : CampusTheme.border,
+                color: tokens.cardBorder,
               ),
             ),
             child: Column(children: children),

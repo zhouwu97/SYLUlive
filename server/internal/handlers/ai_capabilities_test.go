@@ -14,8 +14,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/stretchr/testify/require"
 	"shenliyuan/internal/ai"
 	"shenliyuan/internal/models"
+	"shenliyuan/internal/services"
 )
 
 type capabilitiesEmptyPolicyRetriever struct{}
@@ -210,5 +212,47 @@ func TestAICapabilitiesReturnsUnlimitedQuotaForVerifiedStudent(t *testing.T) {
 	quota, ok := body["quota"].(map[string]interface{})
 	if !ok || quota["unlimited"] != true || quota["remaining"] != float64(3) {
 		t.Fatalf("unexpected unlimited quota: %#v", body["quota"])
+	}
+}
+
+func TestAICapabilitiesOverviewUsesCurrentOwnerStores(t *testing.T) {
+	db := newCompetitionTestDB(t)
+	competitions := NewCompetitionHandler(db)
+	createCapabilityAuthorizationUsers(t, competitions)
+	require.NoError(t, db.AutoMigrate(&models.AIUserPermission{}))
+	policies := NewAIUserPermissionHandler(services.NewAIUserPermissionService(db))
+	overview := policies.Overview(NewAICapabilitiesHandler(false, AICapabilitiesOptions{ScheduleImportReady: true}), competitions)
+	require.Equal(t, 200, capabilityAuthorizationRequest(t, policies.Update, "PUT", `{"scope":"academic_cloud_storage","policy":"never"}`, 81).Code)
+	require.Equal(t, 200, capabilityAuthorizationRequest(t, competitions.PutCompetitionCapabilityAIAccess, "PUT", `{"enabled":true}`, 81).Code)
+	for _, owner := range []uint{81, 82} {
+		result := capabilityAuthorizationRequest(t, overview, "GET", "", owner)
+		require.Equal(t, 200, result.Code)
+		require.Equal(t, "no-store", result.Header().Get("Cache-Control"))
+		var view struct {
+			Permissions []struct {
+				Scope, Policy, Title string
+				Editable             bool
+			}
+			Services []struct {
+				ID      string
+				Enabled bool
+			}
+			Competition bool `json:"competition_profile_enabled"`
+		}
+		require.NoError(t, json.Unmarshal(result.Body.Bytes(), &view))
+		require.Equal(t, owner == 81, view.Competition)
+		require.Len(t, view.Permissions, 6)
+		for _, row := range view.Permissions {
+			require.NotEmpty(t, row.Title)
+			require.Equal(t, row.Scope != "ai_remote_edu_refresh", row.Editable)
+			if row.Scope == "academic_cloud_storage" && owner == 81 {
+				require.Equal(t, "never", row.Policy)
+			} else {
+				require.Equal(t, "ask", row.Policy)
+			}
+		}
+		for _, service := range view.Services {
+			require.Equal(t, service.ID == "schedule_import", service.Enabled)
+		}
 	}
 }

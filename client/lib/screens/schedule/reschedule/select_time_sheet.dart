@@ -154,6 +154,7 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
     return SafeArea(
       top: false,
       child: AppCardSurface(
+        followCardOpacity: false,
         surfaceOpacity: appTextSheetSurfaceOpacity(context),
         padding: EdgeInsets.only(
           left: 20,

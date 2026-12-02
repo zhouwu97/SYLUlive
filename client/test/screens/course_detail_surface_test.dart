@@ -91,12 +91,10 @@ void main() {
                   .descendant(of: surface, matching: find.byType(DecoratedBox))
                   .first)
               .decoration as BoxDecoration;
-          final expectedAlpha = opacity;
-          expect(paint.color!.a, closeTo(expectedAlpha, 0.005),
-              reason: '模糊启停时详情底面均跟随实际不透明度');
-          expect(activeBackdropFilters(),
-              glass ? findsOneWidget : findsNothing,
-              reason: '毛玻璃开启时详情必须真实模糊背后内容');
+          expect(paint.color!.a, closeTo(1.0, 0.005),
+              reason: '课程详情弹层独立于卡片不透明度，始终保持实色底面');
+          expect(activeBackdropFilters(), findsNothing,
+              reason: '课程详情弹层不套用卡片毛玻璃');
           expect(find.text('测试教师'), findsOneWidget);
           expect(find.text('A-211'), findsOneWidget);
           expect(find.text('周一 第3-4节'), findsOneWidget);

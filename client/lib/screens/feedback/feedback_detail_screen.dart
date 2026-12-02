@@ -1552,6 +1552,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     final isClosed = _ticket?.status == 'closed';
     if (isClosed && !widget.isAdmin) {
       return AppCardSurface(
+        followCardOpacity: false,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         color: isDark ? const Color(0xFF1E2226) : Colors.white,
         child: Row(
@@ -1574,6 +1575,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     }
     if (isClosed && widget.isAdmin && !_adminInternalNote) {
       return AppCardSurface(
+        followCardOpacity: false,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         color: isDark ? const Color(0xFF1E2226) : Colors.white,
         child: Row(
@@ -1596,6 +1598,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     }
 
     return AppCardSurface(
+      followCardOpacity: false,
       padding: EdgeInsets.fromLTRB(
         12,
         8,

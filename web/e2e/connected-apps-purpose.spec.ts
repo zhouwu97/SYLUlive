@@ -112,8 +112,10 @@ for (const width of [390, 1440]) {
     await entry.click();
     const navigation = page.getByRole("navigation", { name: "管理分类" });
     await expect(navigation.getByRole("link")).toHaveCount(2);
-    await expect(navigation.getByText("用 QQ 助手签到、查自己的成绩和二课")).toBeVisible();
-    await expect(navigation.getByText("设置自己的 AstrBot，管理社区互动和运行")).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "绑定我的 QQ", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(navigation.getByRole("link", { name: "管理社区机器人", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "助手管理分区" })
+      .getByRole("button", { name: "AI 服务与资料权限", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath("assistant-management.png") });
   });

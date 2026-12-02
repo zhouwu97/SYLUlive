@@ -60,6 +60,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python scripts/sync-ai-permissions.py --check
       - name: Install fixed AstrBot SDK and plugin test dependencies
         run: >-
           python -m pip install astrbot==${{ matrix.sdk }}

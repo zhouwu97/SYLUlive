@@ -23,6 +23,7 @@ class PublishBottomBar extends StatelessWidget {
 
     return AppCardSurface(
       key: const ValueKey('market-publish-bottom-surface'),
+      followCardOpacity: false,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.zero,
         color: isDark ? const Color(0xFF1E2226) : Colors.white,

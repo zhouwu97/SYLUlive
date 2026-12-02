@@ -1,0 +1,106 @@
+{
+  "features": {
+    "proposals_enabled": {
+      "denied": "proposals_disabled",
+      "requiresConfirmed": false,
+      "message": "服务端尚未开放草稿提案，请先选择已开放的权限。"
+    },
+    "auto_reply_enabled": {
+      "denied": "bot_reply_disabled",
+      "requiresConfirmed": false,
+      "message": "服务端尚未开放机器人自动评论，请先选择已开放的权限。"
+    },
+    "auto_post_enabled": {
+      "denied": "bot_post_disabled",
+      "requiresConfirmed": false,
+      "message": "服务端尚未开放机器人自动发帖，请先选择已开放的权限。"
+    },
+    "personal_data_enabled": {
+      "denied": "personal_queries_disabled",
+      "requiresConfirmed": true,
+      "message": "服务端尚未开放成绩和二课查询，请先选择已开放的权限。"
+    }
+  },
+  "scopes": {
+    "profile:read_minimal": {
+      "title": "账号编号与昵称",
+      "label": "账号编号与昵称",
+      "group": "identity",
+      "explicit": false,
+      "chatAction": "private_review"
+    },
+    "community:read": {
+      "title": "公开社区浏览",
+      "label": "公开帖子与评论、作者昵称、互动统计、公开图片和表情目录",
+      "group": "public",
+      "explicit": false
+    },
+    "content:read_own_public": {
+      "title": "本人公开帖子",
+      "label": "本人公开帖子",
+      "group": "public",
+      "explicit": false
+    },
+    "actions:read_own": {
+      "title": "草稿与发布结果",
+      "label": "本授权创建的草稿与发布结果",
+      "group": "public",
+      "explicit": false
+    },
+    "community:propose": {
+      "title": "创建待确认草稿",
+      "label": "创建待本人确认的帖子或评论草稿",
+      "group": "participation",
+      "explicit": true,
+      "feature": "proposals_enabled",
+      "requires": [
+        "community:read",
+        "actions:read_own"
+      ],
+      "chatAction": "proposals"
+    },
+    "community:bot_reply": {
+      "title": "机器人自动评论",
+      "label": "以本人管理的独立AI机器人自动评论/发表情：按本人设置，平台每24小时最多100条、至少间隔1分钟，不重复回复同一目标；不再逐条确认，不代表本人发言",
+      "group": "participation",
+      "explicit": true,
+      "feature": "auto_reply_enabled",
+      "requires": [
+        "community:propose"
+      ]
+    },
+    "community:bot_post": {
+      "title": "机器人自动发帖",
+      "label": "以独立AI机器人自动发帖及上传已审核公开配图：每24小时最多1帖，无需逐条确认，不代表本人发言",
+      "group": "participation",
+      "explicit": true,
+      "feature": "auto_post_enabled",
+      "requires": [
+        "community:propose"
+      ]
+    },
+    "checkin:write": {
+      "title": "本人签到",
+      "label": "查看本人签到状态，并按本人指令每日签到（不含补签）",
+      "group": "personal",
+      "explicit": true,
+      "chatAction": "checkin"
+    },
+    "academic:grades:read": {
+      "title": "本人已同步成绩",
+      "label": "读取本人主动同步的成绩（非学校实时查询）",
+      "group": "personal",
+      "explicit": true,
+      "feature": "personal_data_enabled",
+      "chatAction": "grades"
+    },
+    "academic:erke:read": {
+      "title": "本人已同步二课摘要",
+      "label": "读取本人主动同步的二课摘要（非完整活动记录）",
+      "group": "personal",
+      "explicit": true,
+      "feature": "personal_data_enabled",
+      "chatAction": "erke"
+    }
+  }
+}

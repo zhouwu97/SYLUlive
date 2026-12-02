@@ -139,6 +139,7 @@ class _PickerContentState extends State<_PickerContent> {
     final height = MediaQuery.of(context).size.height * 0.75;
 
     return AppCardSurface(
+      followCardOpacity: false,
       height: height,
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).card,

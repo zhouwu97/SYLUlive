@@ -67,8 +67,10 @@ void main() {
           });
         }
 
-        expect(activeBackdropFilters(), clean ? findsNothing : findsWidgets,
-            reason: '简洁模式保留内容底面并暂停模糊，自定义背景启用玻璃');
+        expect(
+            activeBackdropFilters(),
+            clean || scene == 'panel' ? findsNothing : findsWidgets,
+            reason: '简洁模式与表情输入面板固定实色；官方/管理页内容卡片在自定义背景启用玻璃');
         expect(find.byType(AppCardMaterial), findsWidgets);
         if (scene != 'panel') {
           final card = find.byType(EmojiContentCard).first;
@@ -100,11 +102,11 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('emoji-tab-favorite')));
           await tester.pumpAndSettle();
           expect(find.text('暂无收藏的表情'), findsOneWidget);
-          // 内容和工具栏共用一个底面，不能再叠加白色工具栏。
+          // 表情面板独立于卡片透明度与毛玻璃，始终保持实色底面。
           final surface = find.byKey(const ValueKey('emoji-panel-surface'));
           expect(
               find.descendant(of: surface, matching: activeBackdropFilters()),
-              clean ? findsNothing : findsOneWidget);
+              findsNothing);
         } else {
           expect(find.text('本地官方表情'), findsOneWidget);
         }

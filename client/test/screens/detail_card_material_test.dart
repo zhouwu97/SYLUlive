@@ -154,16 +154,12 @@ void main() {
         await theme.setComponentOpacity(.9);
         await tester.pumpAndSettle();
         final translucent = await _frame(tester, capture, null);
-        _expectColor(
-            _pixel(translucent, fill),
-            profile == 'clean'
-                ? base
-                : Color.alphaBlend(
-                    base.withValues(alpha: .9), _pixel(background, fill)));
+        // 评论区底板独立于卡片不透明度，调节卡片透明度后仍保持实色。
+        _expectColor(_pixel(translucent, fill), base);
         await theme.setFrostedGlass(true);
         await tester.pumpAndSettle();
         expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-            profile == 'clean' ? findsNothing : findsOneWidget);
+            findsNothing);
         expect(tester.getRect(surface), rect);
         final glass = await _frame(tester, capture, '$scene-$profile-glass');
         for (final corner in corners) {

@@ -258,8 +258,8 @@ void main() {
       expect(
           find.descendant(
               of: find.byType(AppDialog), matching: activeBackdropFilters()),
-          findsWidgets,
-          reason: '应用弹窗应持续平滑模糊，不能依赖原生淡入的暂停采样兜底');
+          findsNothing,
+          reason: '弹窗覆盖层固定实色，不套用卡片毛玻璃');
     }
     await tester.pumpAndSettle();
     expect(find.text('案件 #1 · 已结案'), findsOneWidget);
@@ -394,6 +394,7 @@ void main() {
                   return AppPopupMenuButton<int>(
                     tooltip: '打开',
                     color: Colors.white,
+                    elevation: 0,
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 1, child: Text('选择')),
                       PopupMenuItem(value: 2, child: Text('第二项')),
@@ -419,11 +420,17 @@ void main() {
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         final rect = kind == 'menu'
-            ? tester.getRect(find.byType(AppCardMaterial).last)
+            ? tester.getRect(find
+                .ancestor(
+                    of: find.text('选择'), matching: find.byType(Material))
+                .first)
             : tester.getRect(find.byType(BottomSheet));
         await _frame(tester, capture, '$kind-forward-$frame',
-            inside: Offset(rect.right - 12, rect.top + 12),
+            inside: kind == 'menu'
+                ? Offset(rect.right - 8, rect.bottom - 8)
+                : Offset(rect.right - 12, rect.top + 12),
             outside: Offset(12, rect.top + 12));
+        expect(activeBackdropFilters(), findsNothing);
         _expectNoFilterUnderFade();
       }
       await tester.pumpAndSettle();

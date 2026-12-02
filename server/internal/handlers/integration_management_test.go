@@ -74,7 +74,7 @@ func TestIntegrationManagementHTTPRoleIsolationRestrictionAndNoPrivateBypass(t *
 	require.NoError(t, err)
 	consent, err := h.auth.LookupConsent(context.Background(), 61001, device.UserCode)
 	require.NoError(t, err)
-	binding, err := h.auth.DecideConsent(context.Background(), 61001, consent.ID, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+	binding, err := h.auth.DecideConsent(context.Background(), 61001, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	h.auth.Now = func() time.Time { return time.Now().Add(10 * time.Second) }
 	tokens, err := h.auth.ExchangeDevice(context.Background(), device.DeviceCode)

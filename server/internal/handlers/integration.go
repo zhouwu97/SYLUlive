@@ -304,33 +304,7 @@ func (h *IntegrationHandler) Decide(c *gin.Context) {
 		writeIntegrationError(c, &services.IntegrationError{Code: "invalid_request", Status: 422}, false)
 		return
 	}
-	for _, scope := range input.Scopes {
-		if input.Allow && scope == services.IntegrationAutoPostScope && !h.options.AutoPostEnabled {
-			writeIntegrationError(c, &services.IntegrationError{Code: "bot_post_disabled", Status: 403}, false)
-			return
-		}
-		if scope == services.IntegrationAutoReplyScope && !h.options.AutoReplyEnabled {
-			writeIntegrationError(c, &services.IntegrationError{Code: "bot_reply_disabled", Status: 403}, false)
-			return
-		}
-	}
-	if !h.options.ProposalsEnabled {
-		for _, scope := range input.Scopes {
-			if scope == services.IntegrationProposeScope {
-				writeIntegrationError(c, &services.IntegrationError{Code: "proposals_disabled", Status: 403}, false)
-				return
-			}
-		}
-	}
-	if input.Allow && !h.options.PersonalDataEnabled {
-		for _, scope := range input.Scopes {
-			if scope == services.IntegrationGradesScope || scope == services.IntegrationErkeScope {
-				writeIntegrationError(c, &services.IntegrationError{Code: "personal_queries_disabled", Status: 403}, false)
-				return
-			}
-		}
-	}
-	result, err := h.auth.DecideConsent(c.Request.Context(), c.GetUint("user_id"), c.Param("id"), input)
+	result, err := h.auth.DecideConsent(c.Request.Context(), c.GetUint("user_id"), c.Param("id"), h.scopeFeatures(), input)
 	if err != nil {
 		writeIntegrationError(c, err, false)
 		return
@@ -352,8 +326,20 @@ func (h *IntegrationHandler) List(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	// 站点开关随列表下发，供修改权限时置灰未开放项；最终仍由 UpdateScopes/Decide 校验。
-	c.JSON(200, gin.H{"bindings": rows, "personal_data_enabled": h.options.PersonalDataEnabled,
-		"proposals_enabled": h.options.ProposalsEnabled, "auto_reply_enabled": h.options.AutoReplyEnabled, "auto_post_enabled": h.options.AutoPostEnabled})
+	result := gin.H{"bindings": rows}
+	for feature, enabled := range h.scopeFeatures() {
+		result[feature] = enabled
+	}
+	c.JSON(200, result)
+}
+
+func (h *IntegrationHandler) scopeFeatures() services.IntegrationFeatures {
+	return services.IntegrationFeatures{
+		"personal_data_enabled": h.options.PersonalDataEnabled,
+		"proposals_enabled":     h.options.ProposalsEnabled,
+		"auto_reply_enabled":    h.options.AutoReplyEnabled,
+		"auto_post_enabled":     h.options.AutoPostEnabled,
+	}
 }
 
 // UpdateScopes 本人直接增减当前连接的权限；只对新增 scope 校验站点开关，
@@ -364,37 +350,7 @@ func (h *IntegrationHandler) UpdateScopes(c *gin.Context) {
 		writeIntegrationError(c, &services.IntegrationError{Code: "invalid_request", Status: 422}, false)
 		return
 	}
-	current := map[string]bool{}
-	if rows, err := h.auth.ListBindings(c.Request.Context(), c.GetUint("user_id")); err == nil {
-		for _, row := range rows {
-			if row.ID == c.Param("id") {
-				for _, scope := range strings.Fields(row.Scopes) {
-					current[scope] = true
-				}
-			}
-		}
-	}
-	for _, scope := range input.Scopes {
-		if current[scope] {
-			continue
-		}
-		code := ""
-		switch {
-		case scope == services.IntegrationAutoPostScope && !h.options.AutoPostEnabled:
-			code = "bot_post_disabled"
-		case scope == services.IntegrationAutoReplyScope && !h.options.AutoReplyEnabled:
-			code = "bot_reply_disabled"
-		case scope == services.IntegrationProposeScope && !h.options.ProposalsEnabled:
-			code = "proposals_disabled"
-		case (scope == services.IntegrationGradesScope || scope == services.IntegrationErkeScope) && !h.options.PersonalDataEnabled:
-			code = "personal_queries_disabled"
-		}
-		if code != "" {
-			writeIntegrationError(c, &services.IntegrationError{Code: code, Status: 403}, false)
-			return
-		}
-	}
-	result, err := h.auth.UpdateScopes(c.Request.Context(), c.GetUint("user_id"), c.Param("id"), input)
+	result, err := h.auth.UpdateScopes(c.Request.Context(), c.GetUint("user_id"), c.Param("id"), h.scopeFeatures(), input)
 	if err != nil {
 		writeIntegrationError(c, err, false)
 		return

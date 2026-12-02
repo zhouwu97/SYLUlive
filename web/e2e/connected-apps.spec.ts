@@ -475,6 +475,7 @@ test("机器人新建头像权限编辑启用暂停完整链路，自动评论�
   await expect(page.getByText("机器人 #2001 · 已暂停")).toBeVisible();
   expect(writes.filter(w => w.path.endsWith("/bot")).at(-1)!.body).toEqual({enabled:false});
   await expect(page.getByLabel("机器人名称")).toHaveValue("尚未保存的名字");
+  await page.getByText("记忆与隐私", { exact: true }).click();
   await expect(page.getByText("群聊只保留短期上下文，不写长期记忆。", {exact: true})).toBeVisible();
   await page.getByRole("button", { name: "下一步：连接 AstrBot", exact: true }).click();
   await page.getByRole("button", {name: "查看授权请求"}).click();
@@ -633,13 +634,13 @@ async function renderedBotContrast(page: Page) {
     };
     // 从实际栅格化截图采样文字旁的底色，验证共享主题下的实际卡片和控件底色。
     // 原生checkbox不绘制文字，单独核对选中态；正文对比不把其勾号当作input文字。
-    return Array.from(document.querySelectorAll<HTMLElement>(".bot-panel .integration-description, .bot-panel .integration-hint, .bot-panel dt, .bot-panel dd, .bot-panel .bot-account-state, .bot-panel .bot-owner, .bot-panel h2, .bot-panel h3, .bot-panel h4, .bot-panel legend, .bot-panel strong, .bot-panel small, .bot-panel .bot-privacy p, .bot-panel .btn, .bot-panel input:not([type=checkbox]):not([hidden]), .bot-panel textarea, .bot-panel select, .bot-panel .integration-feedback p")).map(el => {
+    return Array.from(document.querySelectorAll<HTMLElement>(".bot-panel .integration-description, .bot-panel .integration-hint, .bot-panel dt, .bot-panel dd, .bot-panel .bot-account-state, .bot-panel .bot-owner, .bot-panel h2, .bot-panel h3, .bot-panel h4, .bot-panel legend, .bot-panel strong, .bot-panel small, .bot-panel .bot-privacy p, .bot-panel .btn, .bot-panel input:not([type=checkbox]):not([hidden]), .bot-panel textarea, .bot-panel select, .bot-panel .integration-feedback p")).filter(el => el.getClientRects().length > 0).map(el => {
       const rect = el.getBoundingClientRect(), panel = el.closest(".integration-panel")!.getBoundingClientRect();
       const control = el.matches("button,input,textarea,select");
       const x = Math.round((control ? rect.left + 6 : Math.min(rect.right + 2, panel.right - 6)) + scrollX);
       // 胶囊按钮的左上角属于外部背景；在左侧中线采样实际控件底色。
       const y = Math.round(rect.top + (control ? rect.height / 2 : 2) + scrollY);
-      if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) throw new Error("对比度采样越出截图范围");
+      if (x < 0 || y < 0 || x >= shot.width || y >= shot.height) throw new Error(`对比度采样越出截图范围 ${el.tagName} ${el.textContent?.trim().slice(0, 30)} (${x}, ${y}) / (${shot.width}, ${shot.height})`);
       ink.clearRect(0, 0, 1, 1);
       ink.fillStyle = getComputedStyle(el).color; ink.fillRect(0, 0, 1, 1);
       const a = luminance(ink.getImageData(0, 0, 1, 1).data), b = luminance(pixels.getImageData(x, y, 1, 1).data);
@@ -672,6 +673,7 @@ for (const theme of ["light", "dark"]) for (const width of [375, 1440]) {
     });
     expect(palette.actualSurface).toBe(palette.surface);
     expect(palette.actualAccent).toBe(palette.accent);
+    await page.getByText("记忆与隐私", { exact: true }).click();
     expect((await renderedBotContrast(page)).filter(item => item.ratio < 4.5)).toEqual([]);
     await page.getByLabel("机器人名称").fill("");
     await expect(create).toBeDisabled();

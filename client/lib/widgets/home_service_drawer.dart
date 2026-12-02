@@ -78,50 +78,52 @@ class HomeServiceDrawer extends StatelessWidget {
                 ? AppThemeTokens.of(context).background.withValues(alpha: 0.96)
                 : AppThemeTokens.of(context).background;
 
-    final drawer = Container(
-      width: drawerWidth,
-      decoration: BoxDecoration(
-        color: drawerBg,
-        borderRadius: const BorderRadius.only(
-          topRight: Radius.circular(28),
-          bottomRight: Radius.circular(28),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.08),
-            blurRadius: 24,
-            offset: const Offset(8, 0),
+    final drawer = AppSolidSurfaceScope(
+      child: Container(
+        width: drawerWidth,
+        decoration: BoxDecoration(
+          color: drawerBg,
+          borderRadius: const BorderRadius.only(
+            topRight: Radius.circular(28),
+            bottomRight: Radius.circular(28),
           ),
-        ],
-      ),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(context, isDark),
-            const SizedBox(height: 16),
-            Expanded(
-              child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildAnnouncementSection(context, isDark),
-                    const SizedBox(height: 16),
-                    _buildQuickEntries(context, isDark),
-                    const SizedBox(height: 16),
-                    _buildWaterCategorySection(context, isDark),
-                    const SizedBox(height: 20),
-                    _buildCommunityGovernance(context, isDark),
-                    const SizedBox(height: 20),
-                    _buildMoreServices(context, isDark),
-                    const SizedBox(height: 32),
-                  ],
-                ),
-              ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.08),
+              blurRadius: 24,
+              offset: const Offset(8, 0),
             ),
           ],
+        ),
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(context, isDark),
+              const SizedBox(height: 16),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildAnnouncementSection(context, isDark),
+                      const SizedBox(height: 16),
+                      _buildQuickEntries(context, isDark),
+                      const SizedBox(height: 16),
+                      _buildWaterCategorySection(context, isDark),
+                      const SizedBox(height: 20),
+                      _buildCommunityGovernance(context, isDark),
+                      const SizedBox(height: 20),
+                      _buildMoreServices(context, isDark),
+                      const SizedBox(height: 32),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

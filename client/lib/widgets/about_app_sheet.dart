@@ -60,6 +60,7 @@ class _AboutAppSheetState extends State<AboutAppSheet> {
     return FractionallySizedBox(
       heightFactor: 0.72,
       child: AppCardSurface(
+        followCardOpacity: false,
         applyCardStyle: false,
         decoration: BoxDecoration(
           color: colors.background,

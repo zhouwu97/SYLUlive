@@ -39,16 +39,21 @@ class PollDetailScreen extends StatefulWidget {
   final int? targetReplyId;
   final bool isDesktopSplitMode;
   final bool hideBackButton;
+  final VoidCallback? onBack;
+  final VoidCallback? onDeleted;
   final ValueChanged<int>? onAuthorTap;
 
-  const PollDetailScreen(
-      {super.key,
-      required this.pollId,
-      this.initialPost,
-      this.targetReplyId,
-      this.isDesktopSplitMode = false,
-      this.hideBackButton = false,
-      this.onAuthorTap});
+  const PollDetailScreen({
+    super.key,
+    required this.pollId,
+    this.initialPost,
+    this.targetReplyId,
+    this.isDesktopSplitMode = false,
+    this.hideBackButton = false,
+    this.onBack,
+    this.onDeleted,
+    this.onAuthorTap,
+  });
 
   @override
   State<PollDetailScreen> createState() => _PollDetailScreenState();
@@ -687,7 +692,11 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
 
     if (!mounted) return;
     if (deleted) {
-      Navigator.pop(context, true);
+      if (widget.onDeleted != null) {
+        widget.onDeleted!();
+      } else {
+        Navigator.pop(context, true);
+      }
     }
   }
 
@@ -701,20 +710,23 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
+    final transparentBackground = widget.isDesktopSplitMode ||
+        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true;
     final post = _post;
     if (post == null) {
       return Scaffold(
-        backgroundColor: customBackground ? Colors.transparent : null,
-        appBar: widget.hideBackButton
-            ? null
-            : AppBar(
-                title: const Text('投票详情'),
-                backgroundColor: customBackground ? Colors.transparent : null,
-                surfaceTintColor: Colors.transparent,
-                scrolledUnderElevation: 0,
-              ),
+        backgroundColor: transparentBackground ? Colors.transparent : null,
+        appBar: AppBar(
+          automaticallyImplyLeading: !widget.hideBackButton,
+          leading: widget.hideBackButton
+              ? null
+              : BackButton(onPressed: widget.onBack),
+          titleSpacing: widget.hideBackButton ? 16 : 0,
+          title: const Text('投票详情'),
+          backgroundColor: transparentBackground ? Colors.transparent : null,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
         body: SafeArea(
           child: PostStatusSurface(
             isLoading: _loading || (!_pollNotFound && _pollError == null),
@@ -727,17 +739,19 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       );
     }
     return Scaffold(
-      backgroundColor: customBackground ? Colors.transparent : null,
+      backgroundColor: transparentBackground ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
-      appBar: widget.hideBackButton
-          ? null
-          : AppBar(
-              title: const Text('投票详情'),
-              backgroundColor: customBackground ? Colors.transparent : null,
-              surfaceTintColor: Colors.transparent,
-              scrolledUnderElevation: 0,
-              actions: [_buildMoreMenu(post)],
-            ),
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.hideBackButton,
+        leading:
+            widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
+        titleSpacing: widget.hideBackButton ? 16 : 0,
+        title: const Text('投票详情'),
+        backgroundColor: transparentBackground ? Colors.transparent : null,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        actions: [_buildMoreMenu(post)],
+      ),
       body: _buildKeyboardAwareDetail(
         child: Column(
           children: [
@@ -792,6 +806,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     AppCardSurface(
                       key: const ValueKey('poll-comments-surface'),
+                      followCardOpacity: false,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: Theme.of(context).brightness == Brightness.dark

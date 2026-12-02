@@ -24,9 +24,12 @@ func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
 	s.Auth.Now = func() time.Time { return now }
 	report := BotRuntimeHeartbeat{SessionID: uuid.NewString(), Sequence: 1, Revision: bot.Revision, State: "loading", NextRunInSeconds: 1800}
 	require.NoError(t, s.RecordBotRuntime(ctx, binding, report))
-	status, err := s.BotRuntimeStatus(ctx, 1)
+	status, err := s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, "loading", status.State)
+	require.Equal(t, "worker_unknown", status.Publication[0].Reason)
+	require.Equal(t, "grant_required", status.Publication[1].Reason)
+	report.PublicationControls = &BotPublicationControls{Comment: true}
 	require.Nil(t, status.LastAction)
 	other := report
 	other.SessionID = uuid.NewString()
@@ -41,22 +44,29 @@ func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
 	report.Sequence++
 	report.State, report.RoundID, report.ReadCount = "completed", uuid.NewString(), 1
 	require.NoError(t, s.RecordBotRuntime(ctx, binding, report))
-	status, err = s.BotRuntimeStatus(ctx, 1)
+	status, err = s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, action.ReplyID, status.LastAction.ReplyID)
+	require.Equal(t, "configured", status.Publication[0].Reason)
 	require.WithinDuration(t, now, *status.LastReadAt, time.Second)
+	closed, err := s.BotRuntimeStatus(ctx, 1, IntegrationFeatures{})
+	require.NoError(t, err)
+	require.Equal(t, "site_disabled", closed.Publication[0].Reason)
+	require.Equal(t, "site_disabled", closed.Publication[1].Reason)
+	report.PublicationControls = &BotPublicationControls{Comment: false}
 	readAt := *status.LastReadAt
 	now = now.Add(time.Minute)
 	report.Sequence++
 	require.NoError(t, s.RecordBotRuntime(ctx, binding, report))
-	status, err = s.BotRuntimeStatus(ctx, 1)
+	status, err = s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
+	require.Equal(t, "worker_disabled", status.Publication[0].Reason)
 	require.Equal(t, readAt, *status.LastReadAt, "heartbeats cannot pretend a new browse happened")
 
 	bot, err = s.UpdateManagedBot(ctx, 1, ManagedBotUpdate{Enabled: false})
 	require.NoError(t, err)
 	require.EqualError(t, s.RecordBotRuntime(ctx, binding, report), "bot_policy_changed")
-	status, err = s.BotRuntimeStatus(ctx, 1)
+	status, err = s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, "paused", status.State)
 	bot, err = s.ManageBot(ctx, 1, "", true)
@@ -64,9 +74,10 @@ func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
 	report.Revision, report.State, report.Sequence = bot.Revision, "loading", report.Sequence+1
 	require.NoError(t, s.RecordBotRuntime(ctx, binding, report))
 	now = now.Add(BotRuntimeLease + time.Second)
-	status, err = s.BotRuntimeStatus(ctx, 1)
+	status, err = s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, "offline", status.State)
+	require.Equal(t, "offline", status.Publication[0].Reason)
 	other.Revision = bot.Revision
 	require.NoError(t, s.RecordBotRuntime(ctx, binding, other))
 	p.OperationID = uuid.NewString()
@@ -79,7 +90,7 @@ func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
 	require.NoError(t, s.Auth.Revoke(ctx, 1, binding.ID))
 	other.Sequence++
 	require.Error(t, s.RecordBotRuntime(ctx, binding, other))
-	status, err = s.BotRuntimeStatus(ctx, 1)
+	status, err = s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, "scope_required", status.State)
 }
@@ -108,9 +119,9 @@ func TestIntegrationBotRuntimeTwoOwnersAndConcurrentLease(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.UpdateManagedBot(ctx, 1, ManagedBotUpdate{Enabled: false})
 	require.NoError(t, err)
-	stateA, err := s.BotRuntimeStatus(ctx, 1)
+	stateA, err := s.BotRuntimeStatus(ctx, 1, fixtureGrantFeatures)
 	require.NoError(t, err)
-	stateB, err := s.BotRuntimeStatus(ctx, 100)
+	stateB, err := s.BotRuntimeStatus(ctx, 100, fixtureGrantFeatures)
 	require.NoError(t, err)
 	require.Equal(t, "paused", stateA.State)
 	require.Equal(t, "loading", stateB.State)

@@ -331,7 +331,9 @@ void main() {
             .runAsync(() => precacheImage(wallpaper, capture.currentContext!));
         await tester.pumpAndSettle();
         expect(find.byType(CustomBackgroundLayer), findsWidgets);
-        expect(activeBackdropFilters(), findsWidgets);
+        expect(
+            activeBackdropFilters(),
+            page == 'drawer' ? findsNothing : findsWidgets);
         expect(tester.takeException(), isNull);
         await _capture(tester, capture, '$page-$profile-glass');
 
@@ -354,8 +356,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.widget<TextField>(search).controller!.text, '自行车');
         } else if (page == 'drawer') {
-          // 社区版块各自一层材质，分组不能再套第二层底面。
-          expect(activeBackdropFilters(), findsNWidgets(8));
+          // 侧边抽屉内部卡片固定实色，不随卡片透明度或毛玻璃变化。
+          expect(activeBackdropFilters(), findsNothing);
           final grid = find.byKey(const ValueKey('drawer-section-grid'));
           expect(tester.widget<Container>(grid).decoration, isNull);
           for (final tile in find
@@ -365,7 +367,7 @@ void main() {
             expect(find.ancestor(of: card, matching: find.byType(AppCardSurface)),
                 findsNothing);
             expect(find.descendant(of: card, matching: activeBackdropFilters()),
-                findsOneWidget);
+                findsNothing);
           }
           await tester.tap(find.text('工具箱'));
           expect(toolboxTaps, 1);

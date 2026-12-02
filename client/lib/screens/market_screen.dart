@@ -833,10 +833,12 @@ class _MarketScreenState extends State<MarketScreen> {
               if (marketPosts.isNotEmpty)
                 Positioned(
                   right: 0,
-                  bottom: AppLayout.floatingNavHeight +
-                      AppLayout.floatingNavBottomMargin +
-                      AppLayout.fabNavGap +
-                      16,
+                  bottom: ResponsiveUtil.useSideNavigation(context)
+                      ? MediaQuery.paddingOf(context).bottom + 20
+                      : AppLayout.floatingNavHeight +
+                          AppLayout.floatingNavBottomMargin +
+                          AppLayout.fabNavGap +
+                          16,
                   child: Padding(
                     padding: const EdgeInsets.only(right: 16),
                     child: SizedBox(

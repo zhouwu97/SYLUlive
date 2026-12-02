@@ -9,7 +9,6 @@ import '../config/api_constants.dart';
 import '../controllers/post_reply_composer_controller.dart';
 import '../models/reply.dart';
 import '../providers/auth_provider.dart';
-import '../providers/theme_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
@@ -414,23 +413,25 @@ class _PostReplyComposerState extends State<PostReplyComposer>
     required Widget child,
   }) {
     return AppCardSurface(
+      followCardOpacity: false,
       themeArt: false,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.zero,
-        color: widget.embedded ? Colors.transparent : isDark
-            ? AppColors.composerSurfaceDark
-            : AppColors.composerSurfaceLight,
+        color: widget.embedded
+            ? Colors.transparent
+            : isDark
+                ? AppColors.composerSurfaceDark
+                : AppColors.composerSurfaceLight,
         border: Border(
           top: BorderSide(
-            color: widget.embedded && context.watch<ThemeProvider?>()?.frostedGlass == true
-                ? Colors.transparent : isDark
+            color: isDark
                 ? AppColors.composerDividerDark
                 : AppColors.composerDividerLight,
             width: 1.0,
           ),
         ),
       ),
-      blur: widget.embedded ? 0 : 10,
+      blur: 0,
       // 固定输入区父子结构，避免键盘高度变化时重建编辑器。
       child: SafeArea(
         top: false,

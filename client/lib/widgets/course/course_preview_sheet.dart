@@ -72,6 +72,7 @@ class CoursePreviewSheet extends StatelessWidget {
     final weekNames = ['一', '二', '三', '四', '五', '六', '日'];
 
     return AppCardSurface(
+      followCardOpacity: false,
       height: MediaQuery.of(context).size.height * 0.85,
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).background,

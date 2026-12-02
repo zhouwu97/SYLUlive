@@ -2,6 +2,7 @@
 
 2026-11-06 按维护者要求撤下旧版全局前端设计规范、专用设计 skill 和一次性视觉验收记录；旧品牌 ADR 的冻结约束已明确撤销。此目录不再约束全局配色、圆角、排版、布局或动效数值，具体设计以当前任务要求为准。
 
+- [AI 能力与权限管理](./adr/006-ai-permission-management.md)
 - [Emoji 资源契约](./emoji-resource-contract.md)
 - [Web 图文发帖与草稿契约](./post-composer-contract.md)
 - [正式版更新与 Beta 下载通道契约](./app-update-channels.md)

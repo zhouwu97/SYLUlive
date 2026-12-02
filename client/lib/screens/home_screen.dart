@@ -904,6 +904,7 @@ class _HomeScreenState extends State<HomeScreen>
             vertical: 24,
           ),
           child: AppCardSurface(
+            followCardOpacity: false,
             constraints: const BoxConstraints(maxWidth: 520),
             decoration: BoxDecoration(
               color: AppThemeTokens.of(context).surfaceElevated,
@@ -1312,7 +1313,9 @@ class _HomeScreenState extends State<HomeScreen>
     return _tabPages.putIfAbsent(index, () {
       switch (index) {
         case 0:
-          return const ShuitieScreen();
+          return ShuitieScreen(
+            onPublish: () => _showPublishTypeSheet(context),
+          );
         case 1:
           return const MarketScreen();
         case 2:
@@ -1538,6 +1541,23 @@ class _HomeScreenState extends State<HomeScreen>
               bottom: 0,
               width: sideWidth,
               child: _buildNavigation(authProvider, Axis.vertical),
+            ),
+          if (useSideRail)
+            Positioned(
+              left: sideWidth,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom + 12,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ThemeStoreSetupHint(
+                      eligible: !_restoringInitialDeepPage &&
+                          !_announcementDialogOpen),
+                  BottomNavSetupHint(
+                      eligible: !_restoringInitialDeepPage &&
+                          !_announcementDialogOpen),
+                ],
+              ),
             ),
         ],
       ),

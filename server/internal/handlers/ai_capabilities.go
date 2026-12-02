@@ -21,18 +21,21 @@ const (
 )
 
 // AICapabilitiesHandler 返回当前账号可见的 AI 能力。
-// P0 仅开放入口与状态验证，不暴露 Provider 配置，也不提供真实对话能力。
+// 服务配置、账号资料授权与执行端实时状态分别读取。
 type AICapabilitiesHandler struct {
-	enabled               bool
-	runtime               *ai.Runtime
-	policyRAGEnabled      bool
-	hourlyLimit           int
-	maxMessageChars       int
-	quotaExemptUserIDs    map[uint]struct{}
-	externalMCPConfigured bool
-	externalMCPHealth     externalMCPHealthReader
-	toolRegistry          *ai.ToolRegistry
-	capabilityRegistry    *ai.AgentCapabilityRegistry
+	competitionExplanationConfigured bool
+	integrationsEnabled              bool
+	scheduleImportReady              bool
+	enabled                          bool
+	runtime                          *ai.Runtime
+	policyRAGEnabled                 bool
+	hourlyLimit                      int
+	maxMessageChars                  int
+	quotaExemptUserIDs               map[uint]struct{}
+	externalMCPConfigured            bool
+	externalMCPHealth                externalMCPHealthReader
+	toolRegistry                     *ai.ToolRegistry
+	capabilityRegistry               *ai.AgentCapabilityRegistry
 }
 
 type externalMCPHealthReader interface {
@@ -40,15 +43,18 @@ type externalMCPHealthReader interface {
 }
 
 type AICapabilitiesOptions struct {
-	Runtime               *ai.Runtime
-	PolicyRAGEnabled      bool
-	HourlyLimit           int
-	MaxMessageChars       int
-	QuotaExemptUserIDs    []uint
-	ExternalMCPConfigured bool
-	ExternalMCPHealth     externalMCPHealthReader
-	ToolRegistry          *ai.ToolRegistry
-	CapabilityRegistry    *ai.AgentCapabilityRegistry
+	CompetitionExplanationConfigured bool
+	IntegrationsEnabled              bool
+	ScheduleImportReady              bool
+	Runtime                          *ai.Runtime
+	PolicyRAGEnabled                 bool
+	HourlyLimit                      int
+	MaxMessageChars                  int
+	QuotaExemptUserIDs               []uint
+	ExternalMCPConfigured            bool
+	ExternalMCPHealth                externalMCPHealthReader
+	ToolRegistry                     *ai.ToolRegistry
+	CapabilityRegistry               *ai.AgentCapabilityRegistry
 }
 
 func NewAICapabilitiesHandler(enabled bool, options ...AICapabilitiesOptions) *AICapabilitiesHandler {
@@ -58,6 +64,9 @@ func NewAICapabilitiesHandler(enabled bool, options ...AICapabilitiesOptions) *A
 		maxMessageChars: aiMaxMessageChars,
 	}
 	if len(options) > 0 {
+		handler.competitionExplanationConfigured = options[0].CompetitionExplanationConfigured
+		handler.integrationsEnabled = options[0].IntegrationsEnabled
+		handler.scheduleImportReady = options[0].ScheduleImportReady
 		handler.runtime = options[0].Runtime
 		handler.policyRAGEnabled = options[0].PolicyRAGEnabled
 		if options[0].HourlyLimit > 0 {
@@ -120,11 +129,13 @@ func (h *AICapabilitiesHandler) Get(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"enabled":            h.enabled,
-		"access_allowed":     accessAllowed,
-		"internal_test_only": false, // 保留旧客户端协议字段，访问限制已永久停用。
-		"phase":              phase,
-		"chat_enabled":       chatEnabled,
+		"enabled":             h.enabled,
+		"permission_overview": "/api/ai/permissions/overview",
+		"services":            h.serviceStates(),
+		"access_allowed":      accessAllowed,
+		"internal_test_only":  false, // 保留旧客户端协议字段，访问限制已永久停用。
+		"phase":               phase,
+		"chat_enabled":        chatEnabled,
 		"features": gin.H{
 			"policy_rag":                accessAllowed && h.policyRAGEnabled,
 			"schedule_windows":          false,
@@ -145,4 +156,13 @@ func (h *AICapabilitiesHandler) Get(c *gin.Context) {
 		"max_message_chars": h.maxMessageChars,
 		"capabilities":      capabilities,
 	})
+}
+
+func (h *AICapabilitiesHandler) serviceStates() []gin.H {
+	return []gin.H{
+		{"id": "astrbot", "title": "QQ 本人查询与社区机器人", "enabled": h.integrationsEnabled, "detail": "本人签到、已同步成绩和二课按连接授权。暂停只停止机器人的后台任务。断开连接会撤销该连接的全部权限。食堂等匿名公开查询另由 QQ 执行端控制。"},
+		{"id": "schedule_import", "title": "课表通知识别", "enabled": h.scheduleImportReady, "detail": "在 App 课表中主动提交所选图片或文字；确认预览后写入课表。"},
+		{"id": "competition_explanation", "title": "AI 竞赛匹配解释", "enabled": h.competitionExplanationConfigured && h.toolRegistry != nil && h.toolRegistry.HasTool("hy3_decision.explain_competition_candidates"), "detail": "外部模型解释与本人竞赛画像授权分别控制。当前 App 内测版本保留规则匹配。"},
+		{"id": "campus_agent", "title": "校园 Agent", "enabled": h.enabled && h.runtime != nil && h.policyRAGEnabled, "detail": "App 和 Web 已撤下问答入口。下方偏好控制服务器对个人资料的使用。"},
+	}
 }

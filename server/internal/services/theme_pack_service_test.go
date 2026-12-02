@@ -899,6 +899,20 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 	require.False(t, bytes.Contains(lightPreviewBytes, []byte("Exif")))
 	require.False(t, bytes.Contains(lightPreviewBytes, []byte("http://ns.adobe.com/xap")))
 
+	// 商城卡片缩略图按需生成并缓存，宽度固定、比例不变。
+	thumbPath, err := svc.ThemePreviewFile(pack.ID, "light", true)
+	require.NoError(t, err)
+	thumbFile, err := os.Open(thumbPath)
+	require.NoError(t, err)
+	thumbConfig, err := jpeg.DecodeConfig(thumbFile)
+	_ = thumbFile.Close()
+	require.NoError(t, err)
+	require.Equal(t, 360, thumbConfig.Width)
+	require.Equal(t, 780, thumbConfig.Height)
+	again, err := svc.ThemePreviewFile(pack.ID, "light", true)
+	require.NoError(t, err)
+	require.Equal(t, thumbPath, again)
+
 	zr, err := zip.NewReader(bytes.NewReader(pkgBytes), int64(len(pkgBytes)))
 	require.NoError(t, err)
 	entryBytes := map[string][]byte{}

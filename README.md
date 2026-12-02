@@ -193,7 +193,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8001
 
 ## 贡献与许可证
 
-开发环境、测试命令和提交规范见 [贡献指南](./CONTRIBUTING.md)。项目采用 [MIT License](./LICENSE)。
+开发环境、测试命令和提交规范见 [贡献指南](./CONTRIBUTING.md)。项目源代码采用 [MIT License](./LICENSE)。App 图标使用的「明风」形象经原作者授权仅供本项目非商业使用，不随 MIT 许可转授，Fork 或二次分发请替换图标，详见 [图标授权说明](./ICON_LICENSE.md)。
 
 ## 致谢
 

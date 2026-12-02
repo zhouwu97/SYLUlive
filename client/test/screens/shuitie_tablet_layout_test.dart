@@ -144,6 +144,7 @@ Future<_FeedTestPage> _pumpFeed(
   bool dark = false,
   bool authorSucceeds = false,
   bool authorCover = true,
+  VoidCallback? onPublish,
 }) async {
   AppPreferencesStore.setMockInitialValues({});
   tester.view.devicePixelRatio = 1;
@@ -182,7 +183,7 @@ Future<_FeedTestPage> _pumpFeed(
                   extendBody: true,
                   body: Row(children: [
                     if (auditFeedRail) const SizedBox(width: 104),
-                    const Expanded(child: ShuitieScreen())
+                    Expanded(child: ShuitieScreen(onPublish: onPublish))
                   ]),
                   bottomNavigationBar: auditFeedRail
                       ? null
@@ -524,6 +525,41 @@ void main() {
     expect(find.byType(PostDetailScreen), findsNothing);
     expect(find.text('平板测试帖 100'), findsOneWidget);
     expect(find.text('最新'), findsOneWidget);
+    await _dispose(tester, page);
+  });
+
+  testWidgets('平板侧栏首页保留发帖按钮，分栏详情保留顶栏更多菜单', (tester) async {
+    auditFeedRail = true;
+    auditFeedSize = GoldenViewports.tabletLandscape1280x800;
+    var publishTaps = 0;
+    final page = await _pumpFeed(
+      tester,
+      onPublish: () => publishTaps++,
+      timePosts: [_post(100, '平板测试帖 100', DateTime(2026, 10, 8))],
+    );
+    final fab = find.byKey(const ValueKey('home-tablet-publish-fab'));
+    expect(fab, findsOneWidget);
+    expect(tester.getRect(fab).right, lessThanOrEqualTo(104 + 380));
+    await tester.tap(fab);
+    await tester.pump();
+    expect(publishTaps, 1);
+
+    await tester.tap(find.text('最新').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('平板测试帖 100').first);
+    await tester.pumpAndSettle();
+    final detail = find.byType(PostDetailScreen);
+    final more = find.descendant(
+      of: detail,
+      matching: find.byIcon(Icons.more_horiz_rounded),
+    );
+    expect(more, findsOneWidget);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('复制正文'), findsOneWidget);
+    expect(find.text('编辑帖子'), findsOneWidget);
+    expect(find.text('删除帖子'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await _dispose(tester, page);
   });
 }

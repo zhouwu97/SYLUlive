@@ -84,6 +84,7 @@ class _ChangeRoomSheetState extends State<ChangeRoomSheet> {
     return SafeArea(
       top: false,
       child: AppCardSurface(
+        followCardOpacity: false,
         surfaceOpacity: appTextSheetSurfaceOpacity(context),
         padding: EdgeInsets.only(
           left: 20,

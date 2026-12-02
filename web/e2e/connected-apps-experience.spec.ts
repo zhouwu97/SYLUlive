@@ -53,6 +53,7 @@ test("连接新执行端才展开代码，并解释它是短期核对码", async
   await page.getByRole("button", { name: "连接新的 AstrBot", exact: true }).click();
   const code = page.getByRole("textbox", { name: "一次性连接码", exact: true });
   await expect(code).toBeVisible();
+  await expect(page.getByRole("heading", { name: "核对连接请求", exact: true })).toBeFocused();
   await expect(page.locator("#new-astrbot-connection")).toContainText("它是一次性的短期核对码（旧称设备代码），不是电脑编号、登录密码或绑定状态。");
   await code.fill("ABCD-1234");
   await page.getByRole("button", { name: "收起新连接表单", exact: true }).click();
@@ -269,3 +270,61 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
     await page.screenshot({ path: test.info().outputPath(`guide-${theme}.png`), fullPage: true });
   });
 }
+
+
+test("AI 权限总览可独立重试，保存后回读本人资料策略", async ({ page }) => {
+  await fixture(page);
+  let reads = 0, ready = false, competition = false, policy = "ask";
+  const payloads: unknown[] = [];
+  await page.route("**/api/ai/permissions/overview", route => {
+    reads++;
+    if (!ready) return route.fulfill({json:{services:[],permissions:[],policies:[],competition_profile_enabled:false}});
+    return route.fulfill({json:{
+      services:[{id:"schedule_import",title:"课表通知识别",enabled:true,detail:"确认后写入课表。"}],
+      policies:[{value:"ask",label:"每次询问"},{value:"never",label:"永不允许"}],
+      permissions:[{scope:"academic_cloud_storage",title:"使用云端学业快照",detail:"也影响 QQ 查询。",editable:true,policy}],
+      competition_profile_enabled:competition,
+    }});
+  });
+  await page.route("**/api/ai/personal-data-access", async route => {
+    expect(route.request().method()).toBe("PUT");
+    const body = route.request().postDataJSON();
+    payloads.push(body);
+    policy = body.policy;
+    await route.fulfill({json:{permission:body}});
+  });
+  await page.route("**/api/user/competition-capability-profile/ai-access", route => {
+    expect(route.request().method()).toBe("PUT");
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({enabled:true});
+    competition = body.enabled;
+    return route.fulfill({json:{enabled:competition}});
+  });
+  await page.goto("./connected-apps");
+  const permissionsTab = page.getByRole("button", { name: "AI 服务与资料权限", exact: true });
+  await expect(permissionsTab).toBeVisible();
+  await permissionsTab.click();
+  await expect(permissionsTab).toHaveAttribute("aria-pressed", "true");
+  const retry = page.getByRole("button",{name:"重新读取权限"});
+  await expect(retry).toBeVisible();
+  const failedReads = reads;
+  ready = true;
+  await retry.click();
+  const select = page.getByRole("combobox",{name:"使用云端学业快照"});
+  await expect(select).toHaveValue("ask");
+  await select.selectOption("never");
+  await expect(select).toHaveValue("never");
+  expect(reads).toBe(failedReads + 2);
+  expect(payloads).toEqual([{scope:"academic_cloud_storage",policy:"never"}]);
+  const profile = page.getByRole("checkbox", {name:"允许 AI 使用竞赛画像解释匹配"});
+  await expect(profile).not.toBeChecked();
+  await profile.click();
+  await expect(profile).toBeChecked();
+  await expect.poll(() => reads).toBe(failedReads + 3);
+  await select.scrollIntoViewIfNeeded();
+  await page.screenshot({path:test.info().outputPath("ai-permissions.png")});
+  await page.setViewportSize({width:390,height:844});
+  await profile.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({path:test.info().outputPath("ai-permissions-mobile.png")});
+});

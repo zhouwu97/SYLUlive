@@ -18,6 +18,8 @@ import '../widgets/cached_avatar.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/security_session_guard.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
+import '../models/integration_permissions.g.dart';
+import '../widgets/ai/ai_permissions_overview.dart';
 import 'managed_bot_connections_screen.dart';
 
 /// 账号、公开参与策略由服务端管理；私聊记忆仍只在本机 AstrBot 保存。
@@ -414,6 +416,11 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 icon: const Icon(Icons.refresh))
           ],
           children: [
+            if (_session != null)
+              AiPermissionsOverview(
+                  key: ValueKey(
+                      (_session!.accountId, _session!.accountSessionEpoch)),
+                  session: _session!),
             // 读取失败只表示状态未知，不能把已有机器人当作尚未创建。
             if (_data == null)
               _unavailable(context)
@@ -1141,6 +1148,12 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           icon: state == 'loading' ? Icons.sync : Icons.smart_toy_outlined,
           text: '后台运行：$label'),
       if (supported && verified) ...[
+        if (state == runtime['state'] && runtime['publication'] is List)
+          for (final row in (runtime['publication'] as List).whereType<Map>())
+            if (integrationScopeTitles.containsKey(row['action']) &&
+                row['message'] is String)
+              Text(
+                  '${integrationScopeTitles[row['action']]}：${row['message']}'),
         if (state == 'scope_required')
           const Text(
               '绑定只建立连接，后台浏览还需要你批准「公开社区浏览」；已有的「本人公开帖子」是另一项权限，不能代替它。在「AstrBot 连接与授权」的当前连接点「修改权限」，勾选公开浏览并保存即可；无需重新连接，也不需要成绩、二课或签到权限。'),

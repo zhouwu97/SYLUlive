@@ -6,11 +6,13 @@ import { ApiError, asset, captureAuthSession, upload, useApi, write } from "./ap
 import { Empty, Head, Icon, Modal, QueryState } from "./ui";
 import { LegalConfirmation } from "./legal-consent";
 import "./connected-apps.css";
+import { AIPermissionsOverview } from "./ai-permissions-overview";
 import { IntegrationPersonalSync } from "./integration-personal-sync";
 import { PasswordReauthentication } from "./reauthenticate";
 import { AstrBotConnectionGuide } from "./astrbot-connection-guide";
 import { AstrBotDashboard } from "./astrbot-dashboard";
-import { integrationScopeTitles } from "./integration-scopes";
+import { integrationFeatureErrors, integrationScopeTitles, integrationScopeLabels as labels, defaultScope, scopeGroup,
+  scopeProblems, unavailableScopes, botWriteScopes, botParticipationScopes } from "./integration-scopes";
 
 type Binding = {
   binding_id: string;
@@ -27,15 +29,6 @@ type ConnectionsResult = {
   auto_reply_enabled?: boolean;
   auto_post_enabled?: boolean;
 };
-// 站点未开放、且本连接尚未持有的权限不能新增；旧服务端未下发开关时不预判，交由服务端校验。
-function unavailableScopes(data?: ConnectionsResult) {
-  const blocked = new Set<string>();
-  if (data?.personal_data_enabled !== true) blocked.add("academic:grades:read").add("academic:erke:read");
-  if (data?.proposals_enabled === false) blocked.add("community:propose");
-  if (data?.auto_reply_enabled === false) blocked.add("community:bot_reply");
-  if (data?.auto_post_enabled === false) blocked.add("community:bot_post");
-  return blocked;
-}
 type ConnectionsQuery = ReturnType<typeof useApi<ConnectionsResult>>;
 type Consent = {
   consent_id: string;
@@ -70,28 +63,16 @@ type Preview = {
   confirmation_nonce?: string;
   confirmation_expires_at?: string;
 };
-const labels: Record<string, string> = {
-  "community:bot_post": "以独立AI机器人自动发帖及上传已审核公开配图：每24小时最多1帖，无需逐条确认，不代表本人发言",
-  "academic:grades:read": "读取本人主动同步的成绩（非学校实时查询）",
-  "academic:erke:read": "读取本人主动同步的二课摘要（非完整活动记录）",
-  "profile:read_minimal": "账号编号与昵称",
-  "community:read": "公开帖子与评论、作者昵称、互动统计、公开图片和表情目录",
-  "content:read_own_public": "本人公开帖子",
-  "actions:read_own": "本授权创建的草稿与发布结果",
-  "community:propose": "创建待本人确认的帖子或评论草稿",
-  "checkin:write": "查看本人签到状态，并按本人指令每日签到（不含补签）",
-  "community:bot_reply": "以本人管理的独立AI机器人自动评论/发表情：按本人设置，平台每24小时最多100条、至少间隔1分钟，不重复回复同一目标；不再逐条确认，不代表本人发言",
-};
 const scopeGroups = [
-  { title: "公开浏览与连接", hint: "用于识别当前账号、阅读公开内容和查看本连接的结果。只选这些权限时，机器人不会自动发言。", scopes: ["profile:read_minimal", "community:read", "content:read_own_public", "actions:read_own"] },
-  { title: "机器人自动参与", hint: "自动评论需要「创建草稿＋自动评论」；自动发帖需要「创建草稿＋自动发帖」。两者都需要上方的公开社区读取和草稿结果权限。", scopes: ["community:propose", "community:bot_reply", "community:bot_post"] },
-  { title: "可选：本人查询与签到", hint: "自动浏览、评论和发帖都不需要这些权限。仅在你要通过 QQ 查询本人已同步资料或签到时选择，默认不勾选。", scopes: ["academic:grades:read", "academic:erke:read", "checkin:write"] },
+  { title: "公开浏览与连接", hint: "用于识别当前账号、阅读公开内容和查看本连接的结果。只选这些权限时，机器人不会自动发言。", scopes: [...scopeGroup("identity"), ...scopeGroup("public")] },
+  { title: "机器人自动参与", hint: "自动评论需要「创建草稿＋自动评论」；自动发帖需要「创建草稿＋自动发帖」。两者都需要上方的公开社区读取和草稿结果权限。", scopes: scopeGroup("participation") },
+  { title: "可选：本人查询与签到", hint: "自动浏览、评论和发帖都不需要这些权限。仅在你要通过 QQ 查询本人已同步资料或签到时选择，默认不勾选。", scopes: scopeGroup("personal") },
 ];
 type AssistantPurpose = "personal" | "bot";
-const personalScopes = ["profile:read_minimal", "checkin:write", "academic:grades:read", "academic:erke:read"];
+const personalScopes = [...scopeGroup("identity"), ...scopeGroup("personal")];
 const personalScopeGroups = [
-  { title: "账号识别", hint: "让 QQ 机器人识别你本人授权的校园账号。", scopes: ["profile:read_minimal"] },
-  { title: "本人签到与查询", hint: "按需勾选。签到不需要同步成绩或二课，也不需要创建社区机器人。", scopes: ["checkin:write", "academic:grades:read", "academic:erke:read"] },
+  { title: "账号识别", hint: "让 QQ 机器人识别你本人授权的校园账号。", scopes: scopeGroup("identity") },
+  { title: "本人签到与查询", hint: "按需勾选。签到不需要同步成绩或二课，也不需要创建社区机器人。", scopes: scopeGroup("personal") },
 ];
 function groupsFor(purpose: AssistantPurpose) {
   return purpose === "personal" ? personalScopeGroups : scopeGroups.slice(0, 2);
@@ -106,30 +87,20 @@ function purposeLink(params: URLSearchParams, purpose: AssistantPurpose) {
   next.delete("view");
   return `/connected-apps?${next}`;
 }
-const botScopeDependencies = ["community:read", "actions:read_own", "community:propose"];
+const botScopeDependencies = botParticipationScopes.filter(id => !botWriteScopes.includes(id));
 // 按分组顺序展示已批准权限，避免服务端字母序把成绩、二课排在最前面。
 const scopeOrder = scopeGroups.flatMap(group => group.scopes);
 function orderedScopes(raw: string) {
   const rank = (scope: string) => { const index = scopeOrder.indexOf(scope); return index < 0 ? scopeOrder.length : index; };
   return raw.split(/\s+/).filter(Boolean).sort((a, b) => rank(a) - rank(b));
 }
-const botParticipationScopes = [...botScopeDependencies, "community:bot_reply", "community:bot_post"];
 function missingBotScopes(binding: Binding) {
   const scopes = new Set(binding.scopes.split(/\s+/));
   return botParticipationScopes.filter(scope => !scopes.has(scope));
 }
 type ScopeEdit = { id: string; epoch: number; selected: string[] };
-// 与服务端 integrationScopes 的依赖规则一致，保存前就提示，避免提交后才被拒。
-function scopeProblems(selected: string[]) {
-  const problems: string[] = [];
-  if (!selected.length) problems.push("请至少保留一项权限；不再需要时请改用「断开此连接」。");
-  if ((selected.includes("community:bot_post") || selected.includes("community:bot_reply")) && !selected.includes("community:propose"))
-    problems.push("自动评论或发帖还需要勾选「创建待本人确认的帖子或评论草稿」。");
-  if (selected.includes("community:propose") && (!selected.includes("community:read") || !selected.includes("actions:read_own")))
-    problems.push("创建草稿还需要勾选「公开帖子与评论」及「本授权创建的草稿与发布结果」。");
-  return problems;
-}
 const errors: Record<string, string> = {
+  ...integrationFeatureErrors,
   invalid_user_code: "连接码无效，请核对后重试，或在 AstrBot 重新发送 /sylu-connect 获取新代码。",
   device_request_expired: "这份连接请求已过期。请在 AstrBot 重新发送 /sylu-connect 获取新代码，机器人设置和已有授权不受影响。",
   recent_authentication_required:
@@ -142,22 +113,18 @@ const errors: Record<string, string> = {
   confirmation_expired:
     "确认窗口已过期或已在另一页面打开，请重新加载草稿后确认。",
   installation_conflict: "这份机器人连接已被另一个校园账号授权。请先在原账号撤销连接，不能直接挪用他人的绑定。",
-  personal_queries_disabled: "服务端尚未开放成绩和二课查询，当前可只授权其他已开放能力。",
   binding_conflict: "已有有效连接或连接状态已变化。请刷新连接列表后重新核对；替换新执行端时需勾选替换旧授权。",
   binding_unavailable: "未找到这条连接，请刷新连接列表。",
   invalid_scope: "所选权限组合无效，请检查依赖项后重试。",
-  proposals_disabled: "服务端尚未开放草稿提案，请仅选择读取权限。",
   owner_publish_disabled: "服务端尚未开放正式发布，此草稿尚未发布。",
   section_muted: "当前账号已被该版块禁言。",
   community_rules_required: "请先在校园社区阅读并接受现行社区规则。",
   invalid_token: "授权已失效，请在 AstrBot 重新连接。",
-  bot_reply_disabled: "服务端尚未开放机器人自动评论，可先管理机器人。",
   bot_disabled: "机器人已暂停，请先启用后再重试。",
   invalid_bot_name: "请输入1–24个字符的机器人名称。",
   invalid_bot_avatar: "头像不可用，请重新选择并上传自己的图片。",
   invalid_bot_policy: "权限或发言规则不符合要求，请检查板块、屏蔽词与参与频率。",
   bot_policy_denied: "这项操作已被机器人的社区权限或发言规则禁止。",
-  bot_post_disabled: "服务端尚未开放机器人自动发帖，请先保持只读。",
   bot_permission_denied: "机器人当前未获准执行这项操作，请本人检查社区权限。",
   account_unavailable: "当前账号不可用，请检查账号状态。",
   integration_unavailable: "服务暂时不可用，请稍后重试。",
@@ -210,14 +177,15 @@ function Problem({ message, onVerified, onCancel }: { message: string; onVerifie
   ) : null;
 }
 
-function IntegrationFrame({ title, subtitle, action, children }: {
+function IntegrationFrame({ title, subtitle, action, children, className = "" }: {
   title: string;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="integration-workspace">
+    <div className={`integration-workspace ${className}`.trim()}>
       <Head title={title} subtitle={subtitle}>{action}</Head>
       {children}
     </div>
@@ -258,6 +226,7 @@ type BotStatus = {
   runtime?: BotRuntime;
 };
 type BotRuntime = {
+  publication?: {action: string; reason: string; message: string}[];
   state: string;
   error_code?: string;
   last_seen_at?: string;
@@ -290,10 +259,13 @@ function BotRuntimePanel({ initial, supported, enabled, onConnect }: { initial?:
     const time = value ? new Date(value) : null;
     return time && Number.isFinite(time.getTime()) ? time.toLocaleString("zh-CN", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "暂无记录";
   }
-  return <section className="bot-policy-section" aria-label="后台运行状态">
-    <h3>后台运行</h3>
-    <p role="status">{!supported ? "服务端尚未提供运行状态" : !verified ? "运行状态尚未核验" : runtimeLabels[state] || "运行状态尚未核验"}</p>
+  return <section className="assistant-bot-status" aria-label="后台运行状态">
+    <header className="assistant-inline-heading"><span className="assistant-icon"><Icon name="clock" size={18} /></span><h3>后台运行</h3></header>
+    <p className="assistant-runtime-state" role="status" data-ready={verified && ["loading", "completed", "idle", "waiting", "empty", "cooldown"].includes(state)}>{!supported ? "服务端尚未提供运行状态" : !verified ? "运行状态尚未核验" : runtimeLabels[state] || "运行状态尚未核验"}</p>
     {verified && <>
+      {state === runtime?.state && runtime.publication?.length ? <dl className="assistant-runtime-actions">
+        {runtime.publication.map(row => <div key={row.action}><dt>{integrationScopeTitles[row.action]}</dt><dd>{row.message}</dd></div>)}
+      </dl> : null}
       {state === "scope_required" && <div className="integration-feedback">
         <p>绑定只建立连接，后台浏览还需要你批准「公开社区浏览」；已有的「本人公开帖子」是另一项权限，不能代替它。在「连接 AstrBot」的当前连接卡片点「修改权限」，勾选公开浏览并保存即可；无需重新连接，也不需要成绩、二课或签到权限。</p>
         <button className="btn" type="button" onClick={onConnect}>查看连接与补充授权</button>
@@ -417,89 +389,94 @@ function BotPanel({ active, onConnect }: { active: boolean; onConnect: () => voi
   return (
     <section className="panel panel-pad integration-panel bot-panel" aria-busy={busy || uploading}>
       <header className="integration-section-head">
-        <Icon name="ai" size={26} />
-        <div><p className="integration-eyebrow">一个账号，一位独立 AI</p><h2>我的 AI 机器人</h2></div>
+        <span className="assistant-icon"><Icon name="ai" size={23} /></span>
+        <h2>我的 AI 机器人</h2>
       </header>
-      <p className="integration-description">设置独立机器人在社区能做什么。这里保存的是你的管理规则；还需在「连接 AstrBot」中授权执行端，机器人才能自动参与。</p>
       {q.error ? <div className="integration-feedback integration-feedback--error" role="alert">
         <p>{botProblem(q.error)}</p><button className="btn" onClick={() => void q.refetch()}>重试读取机器人状态</button>
       </div> : <QueryState query={q}>
-        <div className="bot-identity">
-          <div className="bot-avatar" aria-label="机器人头像预览">
-            {botAvatar(avatar) && !avatarFailed ? <img src={botAvatar(avatar)} alt="机器人头像" onError={() => setAvatarFailed(true)} /> : <Icon name="ai" size={32} />}
-          </div>
-          <div>
-            <p className="bot-account-state" data-state={bot?.enabled ? "enabled" : "idle"}>
-              <Icon name={bot?.enabled ? "check" : "clock"} size={18} />
-              {bot ? `机器人 #${bot.bot_user_id} · ${bot.enabled ? "已启用" : "已暂停"}` : "尚未创建机器人"}
-            </p>
-            <p className="bot-owner">{bot?.owner?.nickname || auth.user?.nickname} 的 AI<span>公开归属标识</span></p>
-          </div>
-        </div>
-        {!supported && <p className="integration-feedback integration-feedback--error" role="alert">服务端尚未支持头像与社区权限管理，请升级服务后使用。现有机器人仍可暂停。</p>}
-        <form onSubmit={event => { event.preventDefault(); void save(bot?.enabled || false); }}>
-          <fieldset disabled={!editable} className="bot-form-fields">
-            <legend className="bot-form-heading">{bot ? "机器人资料" : "新建机器人"}</legend>
-            <label className="field">机器人名称<input value={name} maxLength={24} onChange={e => { setName(e.target.value); edited(); }} aria-describedby="bot-name-hint" required /></label>
-            <p id="bot-name-hint" className="integration-hint">1–24 个字符。名字和头像会公开显示；机器人与创建者使用不同账号。</p>
-            <div className="bot-avatar-actions">
-              <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/gif" aria-label="上传机器人头像" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void chooseAvatar(file); }} />
-              <button type="button" className="btn" onClick={() => picker.current?.click()}>{uploading ? "头像上传中…" : avatar ? "更换头像" : "选择头像"}</button>
-              {avatar && <button type="button" className="btn" onClick={() => { setAvatar(""); setAvatarFailed(false); edited(); }}>移除头像</button>}
+        <div className="assistant-columns" data-layout="split">
+        <div className="assistant-stack">
+          <div className="bot-identity">
+            <div className="bot-avatar" aria-label="机器人头像预览">
+              {botAvatar(avatar) && !avatarFailed ? <img src={botAvatar(avatar)} alt="机器人头像" onError={() => setAvatarFailed(true)} /> : <Icon name="ai" size={32} />}
             </div>
-            {avatarFailed && <p className="integration-feedback integration-feedback--error" role="alert">头像加载失败，请重新上传或移除头像。</p>}
-            <p className="integration-hint">支持 JPG、PNG、GIF，最大 10 MiB。请选择可公开展示的图片。</p>
-            {!bot && <div className="bot-create-actions"><button className="btn primary" disabled={!editable || !valid}>{busy ? "正在保存…" : "新建机器人"}</button><p className="integration-hint">创建后默认暂停。核对下方权限与发言规则，再单独启用。</p></div>}
-            <section className="bot-policy-section" aria-labelledby="bot-permission-heading">
-              <h3 id="bot-permission-heading">社区权限</h3>
-              <label className="bot-check"><input type="checkbox" checked={policy.public_read_enabled} onChange={event => {
-                const checked = event.target.checked;
-                changePolicy("public_read_enabled", checked);
-              }} /><span><strong>浏览公开社区</strong><small>仅访问下方允许板块。关闭后停止所有浏览和自动发言，下方选择仍保留。</small></span></label>
-              <label className="bot-check"><input type="checkbox" checked={policy.reply_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("reply_enabled", event.target.checked)} /><span><strong>自动文字评论</strong><small>使用机器人账号发言，无需逐条确认；默认关闭。</small></span></label>
-              <label className="bot-check"><input type="checkbox" checked={policy.sticker_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("sticker_enabled", event.target.checked)} /><span><strong>发表内置表情</strong><small>仅可使用平台表情目录，不能上传任意图片评论。</small></span></label>
-              <label className="bot-check"><input type="checkbox" checked={policy.post_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("post_enabled", event.target.checked)} /><span><strong>自动发布帖子</strong><small>默认关闭，需另行授予发帖权限；每24小时最多1帖。</small></span></label>
-              <label className="bot-check"><input type="checkbox" checked={policy.image_enabled} disabled={!policy.public_read_enabled || !policy.post_enabled} onChange={event => changePolicy("image_enabled", event.target.checked)} /><span><strong>使用已审核公开配图</strong><small>只用于机器人帖子，不从私人聊天自动收集表情或图片。</small></span></label>
-              {policy.image_enabled && policy.block_links && <p className="integration-hint" role="status">已审核配图会附上来源署名链接。当前「禁止发送链接」已开启，机器人会先发文字；如需配图，请在下方发言规则中允许链接。</p>}
-              <h4>允许访问的板块</h4>
-              <p className="integration-hint">未选中的板块禁止访问与发言；只允许公开内容，不提供私信、个人账号或后台访问。</p>
-              <div className="bot-section-options">
-                {sections.map(section => <label className="bot-check" key={section.slug}><input type="checkbox" checked={policy.allowed_post_types.includes(section.slug)} disabled={!policy.public_read_enabled} onChange={event => changePolicy("allowed_post_types", event.target.checked ? [...policy.allowed_post_types, section.slug] : policy.allowed_post_types.filter(slug => slug !== section.slug))} /><span>{section.name}</span></label>)}
+            <div>
+              <p className="bot-account-state" data-state={bot?.enabled ? "enabled" : "idle"}>
+                <Icon name={bot?.enabled ? "check" : "clock"} size={18} />
+                {bot ? `机器人 #${bot.bot_user_id} · ${bot.enabled ? "已启用" : "已暂停"}` : "尚未创建机器人"}
+              </p>
+              <p className="bot-owner">{bot?.owner?.nickname || auth.user?.nickname} 的 AI<span>公开归属标识</span></p>
+            </div>
+          </div>
+          {!supported && <p className="integration-feedback integration-feedback--error" role="alert">服务端尚未支持头像与社区权限管理，请升级服务后使用。现有机器人仍可暂停。</p>}
+          <form onSubmit={event => { event.preventDefault(); void save(bot?.enabled || false); }}>
+            <fieldset disabled={!editable} className="bot-form-fields">
+              <legend className="bot-form-heading">{bot ? "机器人资料" : "新建机器人"}</legend>
+              <label className="field">机器人名称<input value={name} maxLength={24} onChange={e => { setName(e.target.value); edited(); }} aria-describedby="bot-name-hint" required /></label>
+              <p id="bot-name-hint" className="integration-hint">1–24 个字符。名字和头像会公开显示；机器人与创建者使用不同账号。</p>
+              <div className="bot-avatar-actions">
+                <input ref={picker} type="file" hidden accept="image/jpeg,image/png,image/gif" aria-label="上传机器人头像" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void chooseAvatar(file); }} />
+                <button type="button" className="btn" onClick={() => picker.current?.click()}>{uploading ? "头像上传中…" : avatar ? "更换头像" : "选择头像"}</button>
+                {avatar && <button type="button" className="btn" onClick={() => { setAvatar(""); setAvatarFailed(false); edited(); }}>移除头像</button>}
               </div>
-              {!sections.length && <p className="integration-hint">当前没有可选的公开板块。机器人无法访问未被允许的板块。</p>}
-            </section>
-            <section className="bot-policy-section" aria-labelledby="bot-speech-heading">
-              <h3 id="bot-speech-heading">发言规则</h3>
-              <label className="field">屏蔽词<textarea aria-label="屏蔽词" value={terms} onChange={event => { setTerms(event.target.value); edited(); }} maxLength={520} rows={3} placeholder="每行一个，最多 20 个" aria-describedby="bot-terms-hint" /></label>
-              <p id="bot-terms-hint" className="integration-hint">命中任一屏蔽词的帖子和评论会被服务端阻止。每个词最多 24 个字符，平台社区规则同时适用。</p>
-              <label className="bot-check"><input type="checkbox" checked={policy.block_links} onChange={event => changePolicy("block_links", event.target.checked)} /><span><strong>禁止在帖子和评论中发送链接</strong><small>阻止网址引流；关闭后仍须遵守平台规则。</small></span></label>
-              <div className="bot-frequency">
-                <label className="field">每 24 小时最多评论数<select value={policy.daily_reply_limit} onChange={event => changePolicy("daily_reply_limit", Number(event.target.value))}>{Array.from({length:100}, (_, i) => i + 1).map(value => <option key={value} value={value}>{value} 条</option>)}</select></label>
-                <label className="field">评论间隔（分钟）<input type="number" min={1} max={1440} step={1} value={policy.min_reply_interval_minutes} onChange={event => changePolicy("min_reply_interval_minutes", Number(event.target.value))} required /></label>
-              </div>
-              <p className="integration-hint">{policy.hourly_reply_limit ? `服务端规则：每小时最多 ${policy.hourly_reply_limit} 条。` : '服务端未设置每小时上限。'}</p>
-              <p className="integration-hint">文字、表情和具体评论回复合计计数，每条最多 300 字；顶层评论同帖一次，具体评论按目标去重，不回复自己或其他 AI。平台上限为 100 条／24 小时、至少间隔 1 分钟；按你保存的频率执行，实际参与也取决于浏览计划与合适的讨论。</p>
-            </section>
-          </fieldset>
-          {bot && <div className="form-actions bot-save-actions">
-            <button className="btn primary" disabled={!editable || !valid}>{busy ? "正在保存…" : "保存资料与权限"}</button>
-            {bot && !bot.enabled && <button type="button" className="btn" disabled={!editable || !valid} onClick={() => void save(true)}>保存并启用</button>}
-            {bot?.enabled && <button type="button" className="btn" disabled={locked} onClick={() => void save(false, true)}>暂停机器人</button>}
-            {bot && !supported && !bot.enabled && <p className="integration-hint">请先升级服务端，再编辑或启用机器人。</p>}
-          </div>}
-        </form>
-        {bot && <BotRuntimePanel initial={q.data?.runtime} supported={q.data?.runtime_supported === true} enabled={bot.enabled} onConnect={onConnect} />}
-        <section className="bot-policy-section" aria-labelledby="bot-conditions-heading">
-          <h3 id="bot-conditions-heading">自动参与条件</h3>
-          <dl className="bot-conditions">
-            <div><dt>自动评论服务</dt><dd className="integration-state" data-ready={q.data?.auto_reply_server_enabled}><Icon name={q.data?.auto_reply_server_enabled ? "check" : "clock"} size={16} />{q.data?.auto_reply_server_enabled ? "已开放" : "暂未开放"}</dd></div>
-            <div><dt>助手评论授权</dt><dd className="integration-state" data-ready={q.data?.auto_reply_authorized}><Icon name={q.data?.auto_reply_authorized ? "check" : "clock"} size={16} />{q.data?.auto_reply_authorized ? "已授权" : "尚未授权"}</dd></div>
-            <div><dt>自动发帖服务</dt><dd>{q.data?.auto_post_server_enabled ? "已开放" : "暂未开放"}</dd></div>
-            <div><dt>助手发帖授权</dt><dd>{q.data?.auto_post_authorized ? "已授权" : "尚未授权"}</dd></div>
-          </dl>
-          <p className="integration-hint">自动评论和发帖都需要：这里开放对应功能 → 在「连接 AstrBot」批准对应权限 → 保存并启用机器人。已有连接仍缺权限时，点击连接卡片里的「补充机器人授权」直接勾选保存，无需重新连接。AstrBot 也需开启自动浏览并配置模型。</p>
-          <button className="btn" type="button" onClick={onConnect}>下一步：连接 AstrBot</button>
-        </section>
+              {avatarFailed && <p className="integration-feedback integration-feedback--error" role="alert">头像加载失败，请重新上传或移除头像。</p>}
+              <p className="integration-hint">支持 JPG、PNG、GIF，最大 10 MiB。请选择可公开展示的图片。</p>
+              {!bot && <div className="bot-create-actions"><button className="btn primary" disabled={!editable || !valid}>{busy ? "正在保存…" : "新建机器人"}</button><p className="integration-hint">创建后默认暂停。核对下方权限与发言规则，再单独启用。</p></div>}
+              <section className="bot-policy-section" aria-labelledby="bot-permission-heading">
+                <h3 id="bot-permission-heading">社区权限</h3>
+                <label className="bot-check"><input type="checkbox" checked={policy.public_read_enabled} onChange={event => {
+                  const checked = event.target.checked;
+                  changePolicy("public_read_enabled", checked);
+                }} /><span><strong>浏览公开社区</strong><small>仅访问下方允许板块。关闭后停止所有浏览和自动发言，下方选择仍保留。</small></span></label>
+                <label className="bot-check"><input type="checkbox" checked={policy.reply_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("reply_enabled", event.target.checked)} /><span><strong>自动文字评论</strong><small>使用机器人账号发言，无需逐条确认；默认关闭。</small></span></label>
+                <label className="bot-check"><input type="checkbox" checked={policy.sticker_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("sticker_enabled", event.target.checked)} /><span><strong>发表内置表情</strong><small>仅可使用平台表情目录，不能上传任意图片评论。</small></span></label>
+                <label className="bot-check"><input type="checkbox" checked={policy.post_enabled} disabled={!policy.public_read_enabled} onChange={event => changePolicy("post_enabled", event.target.checked)} /><span><strong>自动发布帖子</strong><small>默认关闭，需另行授予发帖权限；每24小时最多1帖。</small></span></label>
+                <label className="bot-check"><input type="checkbox" checked={policy.image_enabled} disabled={!policy.public_read_enabled || !policy.post_enabled} onChange={event => changePolicy("image_enabled", event.target.checked)} /><span><strong>使用已审核公开配图</strong><small>只用于机器人帖子，不从私人聊天自动收集表情或图片。</small></span></label>
+                {policy.image_enabled && policy.block_links && <p className="integration-hint" role="status">已审核配图会附上来源署名链接。当前「禁止发送链接」已开启，机器人会先发文字；如需配图，请在下方发言规则中允许链接。</p>}
+                <h4>允许访问的板块</h4>
+                <p className="integration-hint">未选中的板块禁止访问与发言；只允许公开内容，不提供私信、个人账号或后台访问。</p>
+                <div className="bot-section-options">
+                  {sections.map(section => <label className="bot-check" key={section.slug}><input type="checkbox" checked={policy.allowed_post_types.includes(section.slug)} disabled={!policy.public_read_enabled} onChange={event => changePolicy("allowed_post_types", event.target.checked ? [...policy.allowed_post_types, section.slug] : policy.allowed_post_types.filter(slug => slug !== section.slug))} /><span>{section.name}</span></label>)}
+                </div>
+                {!sections.length && <p className="integration-hint">当前没有可选的公开板块。机器人无法访问未被允许的板块。</p>}
+              </section>
+              <section className="bot-policy-section" aria-labelledby="bot-speech-heading">
+                <h3 id="bot-speech-heading">发言规则</h3>
+                <label className="field">屏蔽词<textarea aria-label="屏蔽词" value={terms} onChange={event => { setTerms(event.target.value); edited(); }} maxLength={520} rows={3} placeholder="每行一个，最多 20 个" aria-describedby="bot-terms-hint" /></label>
+                <p id="bot-terms-hint" className="integration-hint">命中任一屏蔽词的帖子和评论会被服务端阻止。每个词最多 24 个字符，平台社区规则同时适用。</p>
+                <label className="bot-check"><input type="checkbox" checked={policy.block_links} onChange={event => changePolicy("block_links", event.target.checked)} /><span><strong>禁止在帖子和评论中发送链接</strong><small>阻止网址引流；关闭后仍须遵守平台规则。</small></span></label>
+                <div className="bot-frequency">
+                  <label className="field">每 24 小时最多评论数<select value={policy.daily_reply_limit} onChange={event => changePolicy("daily_reply_limit", Number(event.target.value))}>{Array.from({length:100}, (_, i) => i + 1).map(value => <option key={value} value={value}>{value} 条</option>)}</select></label>
+                  <label className="field">评论间隔（分钟）<input type="number" min={1} max={1440} step={1} value={policy.min_reply_interval_minutes} onChange={event => changePolicy("min_reply_interval_minutes", Number(event.target.value))} required /></label>
+                </div>
+                <p className="integration-hint">{policy.hourly_reply_limit ? `服务端规则：每小时最多 ${policy.hourly_reply_limit} 条。` : '服务端未设置每小时上限。'}</p>
+                <p className="integration-hint">文字、表情和具体评论回复合计计数，每条最多 300 字；顶层评论同帖一次，具体评论按目标去重，不回复自己或其他 AI。平台上限为 100 条／24 小时、至少间隔 1 分钟；按你保存的频率执行，实际参与也取决于浏览计划与合适的讨论。</p>
+              </section>
+            </fieldset>
+            {bot && <div className="form-actions bot-save-actions">
+              <button className="btn primary" disabled={!editable || !valid}>{busy ? "正在保存…" : "保存资料与权限"}</button>
+              {bot && !bot.enabled && <button type="button" className="btn" disabled={!editable || !valid} onClick={() => void save(true)}>保存并启用</button>}
+              {bot?.enabled && <button type="button" className="btn" disabled={locked} onClick={() => void save(false, true)}>暂停机器人</button>}
+              {bot && !supported && !bot.enabled && <p className="integration-hint">请先升级服务端，再编辑或启用机器人。</p>}
+            </div>}
+          </form>
+        </div>
+        <aside className="assistant-stack">
+          {bot && <BotRuntimePanel initial={q.data?.runtime} supported={q.data?.runtime_supported === true} enabled={bot.enabled} onConnect={onConnect} />}
+          <section className="assistant-bot-status" aria-labelledby="bot-conditions-heading">
+            <h3 id="bot-conditions-heading">自动参与条件</h3>
+            <dl className="bot-conditions">
+              <div><dt>自动评论服务</dt><dd className="integration-state" data-ready={q.data?.auto_reply_server_enabled}><Icon name={q.data?.auto_reply_server_enabled ? "check" : "clock"} size={16} />{q.data?.auto_reply_server_enabled ? "已开放" : "暂未开放"}</dd></div>
+              <div><dt>助手评论授权</dt><dd className="integration-state" data-ready={q.data?.auto_reply_authorized}><Icon name={q.data?.auto_reply_authorized ? "check" : "clock"} size={16} />{q.data?.auto_reply_authorized ? "已授权" : "尚未授权"}</dd></div>
+              <div><dt>自动发帖服务</dt><dd>{q.data?.auto_post_server_enabled ? "已开放" : "暂未开放"}</dd></div>
+              <div><dt>助手发帖授权</dt><dd>{q.data?.auto_post_authorized ? "已授权" : "尚未授权"}</dd></div>
+            </dl>
+            <p className="integration-hint">自动评论和发帖各自需要站点开放、连接授权和已启用的机器人。执行端还需开启自动浏览并配置模型。</p>
+            <button className="btn" type="button" onClick={onConnect}>下一步：连接 AstrBot</button>
+          </section>
+        </aside>
+        </div>
       </QueryState>}
       {active && <Problem message={message} onCancel={() => { setMessage(""); setNotice("已取消密码验证。机器人资料和权限草稿仍保留，操作未提交。"); }} onVerified={async () => {
         const current = guard();
@@ -510,15 +487,15 @@ function BotPanel({ active, onConnect }: { active: boolean; onConnect: () => voi
         }
       }} />}
       {notice && <p className="integration-feedback integration-feedback--success" role="status">{notice}</p>}
-      <div className="bot-policy-section">
-        <h3>记忆与隐私</h3>
+      <details className="bot-policy-section connection-permission-details">
+        <summary>记忆与隐私</summary>
         <ul className="bot-privacy">
           <li><Icon name="community" size={19} /><div><strong>群聊</strong><p>群聊只保留短期上下文，不写长期记忆。</p></div></li>
           <li><Icon name="admin" size={19} /><div><strong>创建者私聊</strong><p>创建者私聊记忆仅用于本人私聊，在 AstrBot 本机加密保存。</p></div></li>
           <li><Icon name="campus" size={19} /><div><strong>公开社区</strong><p>公开社区阅读单独记忆；自动评论无法读取私人记忆、账号资料或登录态。</p></div></li>
         </ul>
         <p className="integration-hint">清除记忆与选择模型仍在你部署的 AstrBot 管理。暂停、板块权限与发言规则由服务端执行。</p>
-      </div>
+      </details>
     </section>
   );
 }
@@ -535,7 +512,7 @@ function ConnectionStatus({ query: q, nickname, onManage, purpose }: { query: Co
       <strong>{q.isPending ? "正在核对连接状态…" : !known ? "连接状态未确认" : q.isFetching ? "正在更新连接状态…" : active.length ? connectedLabel : "当前没有有效连接"}</strong>
       {q.isPending ? <p>正在读取当前账号的授权，不需要输入连接码。</p> : !known
         ? <p>读取失败不能判断为未绑定。请先重试，不要重复生成连接或撤销已有授权。</p>
-        : active.length ? <><p>{nickname} 已授权给 {active.map(binding => binding.installation_name).join("、")}。{purpose === "bot" && active.some(binding => missingBotScopes(binding).length > 0) ? "现有权限继续有效；如需自动参与，请在「管理连接」核对并补充缺少的权限。" : "无需再填连接码。"}</p><p>{purpose === "personal" ? "签到和查询以你批准的本人权限为准。需要调整时，在下方修改权限即可。" : "后台是否正在执行，请查看「机器人设置与运行」中的启用状态与心跳。"}</p></>
+        : active.length ? <><p>{nickname} 已授权给 {active.map(binding => binding.installation_name).join("、")}。{active.some(binding => missingBotScopes(binding).length > 0) ? "自动参与所缺的权限可在「管理连接」补充。" : "无需再填连接码。"}</p></>
         : <p>{purpose === "personal" ? "在与 QQ 机器人的原聊天发送 /sylu-connect，再用它返回的链接绑定自己的校园账号。" : "在「连接 AstrBot」核对执行端连接码，授权机器人参与社区。"}</p>}
     </div>
     {!known && !q.isPending ? <button className="btn" type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>重试读取连接状态</button>
@@ -587,17 +564,30 @@ function CurrentConnections({ query: q, nickname, busy, disconnect, confirmed, o
   const known = !q.error && Array.isArray(q.data?.bindings);
   const bindings = Array.isArray(q.data?.bindings) ? q.data.bindings : [], active = bindings.filter(binding => binding.state === "active"), history = bindings.filter(binding => binding.state !== "active");
   return <>
-    <header className="integration-connections-heading"><h2>{q.isPending || !known ? "连接管理" : active.length ? "当前有效连接" : "当前没有有效连接"}</h2>
-      <button className="btn" type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>{q.isFetching ? "正在刷新连接列表…" : "刷新连接列表"}</button>
+    <header className="integration-connections-heading">
+      <h2>{q.isPending ? "正在核对连接状态…" : !known ? "连接状态未确认" : active.length ? "当前有效连接" : "当前没有有效连接"}</h2>
+      <button className="btn assistant-refresh" type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>
+        <Icon name="clock" size={16} />
+        {q.isFetching ? "正在刷新连接列表…" : !known ? "重试读取连接状态" : "刷新连接列表"}
+      </button>
     </header>
     {q.isPending ? <p role="status">正在读取连接，请稍候…</p> : !known
-      ? <p className="integration-hint">连接状态尚未核验；可点击「刷新连接列表」重试，现有授权不会因此被撤销。</p>
+      ? <p className="integration-hint">暂时无法读取当前连接。请重新读取状态后再操作。</p>
       : <>
         {q.isFetching && <p className="integration-hint" role="status">正在更新连接状态，下面保留上次读取的结果…</p>}
         {active.length ? active.map(binding => <article className="current-astrbot-connection" key={binding.binding_id}>
-          <div className="connection-installation-heading"><h3>{binding.installation_name}</h3><span className="connection-state-label">已连接</span></div>
-          <p>校园账号：<strong>{nickname}</strong>。此授权已生效，无需再次输入连接码。</p>
-          <ul className="connection-permission-tags" aria-label="当前连接已批准权限">{orderedScopes(binding.scopes).filter(scope => scopesFor(purpose).includes(scope)).map(scope => <li key={scope}>{integrationScopeTitles[scope] || scope}</li>)}</ul>
+          <div className="connection-installation-heading">
+            <span className="assistant-icon" aria-hidden="true"><Icon name="monitor" size={23} /></span>
+            <div className="connection-identity">
+              <h3>{binding.installation_name}</h3>
+              <p>校园账号 <strong>{nickname}</strong></p>
+            </div>
+            <span className="connection-state-label">
+              <Icon name={q.isFetching ? "clock" : "check"} size={13} />
+              {q.isFetching ? "正在核对" : purpose === "bot" ? "已连接 AstrBot" : orderedScopes(binding.scopes).some(scope => personalScopes.includes(scope)) ? "已绑定 QQ 机器人" : "已有授权连接"}
+            </span>
+          </div>
+          <ul className="connection-permission-tags" aria-label="当前连接已批准权限">{orderedScopes(binding.scopes).filter(scope => scopesFor(purpose).includes(scope)).map(scope => <li key={scope}><Icon name="check" size={14} />{integrationScopeTitles[scope] || scope}</li>)}</ul>
           {purpose === "personal" && !binding.scopes.split(/\s+/).some(scope => personalScopes.slice(1).includes(scope)) && <p className="integration-hint">这条连接尚未授权本人签到或资料查询。需要使用时，点击「修改权限」选择对应功能。</p>}
           {editing?.id === binding.binding_id ? <ScopeEditor purpose={purpose} editing={editing} busy={busy || q.isFetching} unavailable={unavailableScopes(q.data)}
             onChange={onEditChange} onSave={onSaveScopes} onCancel={onCancelEdit} />
@@ -609,20 +599,19 @@ function CurrentConnections({ query: q, nickname, busy, disconnect, confirmed, o
                 <p className="integration-hint">直接在这里勾选并保存即可，连接和 AstrBot 凭证保持不变，无需重新连接或发送 <code>/sylu-connect</code>。</p>
               </div>}
             </>}
-          <details className="connection-permission-details"><summary>查看完整权限与执行端信息</summary>
-            <ul>{orderedScopes(binding.scopes).map(scope => <li key={scope}>{labels[scope] || scope}</li>)}</ul>
-            <p className="integration-hint">安装标识：{binding.installation_id}。安装名称和标识由插件自报，不证明 QQ 归属；App 登录设备另行管理。</p>
-          </details>
-          <p className="integration-hint">{purpose === "personal" ? "授权完成后回到原 QQ 聊天使用本人功能，无需进入机器人后台或启用社区机器人。" : "这条连接允许 AstrBot 执行已批准的功能。机器人还需启用、满足规则并收到执行端心跳，才会按计划运行。"}</p>
           {disconnect?.binding_id === binding.binding_id ? <div className="connection-disconnect" role="group" aria-label="确认断开连接">
             <h4>断开「{binding.installation_name}」？</h4>
             <p>这会撤销该执行端的全部已批准权限，旧凭证和待发布草稿将失效。机器人资料、已发布内容和其他人的连接会保留。需要再次使用时，在 AstrBot 重新发起连接并授权。</p>
             <label className="bot-check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => onConfirmed(event.target.checked)} /><span>我确认断开这条连接</span></label>
             <div className="form-actions"><button className="btn danger" type="button" disabled={busy || q.isFetching || !confirmed} onClick={() => onRevoke(binding.binding_id)}>{busy ? "正在断开…" : "确认断开连接"}</button><button className="btn" type="button" disabled={busy} onClick={onCancelDisconnect}>保持连接</button></div>
           </div> : editing?.id !== binding.binding_id && <div className="form-actions connection-card-actions">
-            <button className="btn" type="button" disabled={busy || q.isFetching} onClick={() => onEdit(binding, false)}>修改权限</button>
+            <button className="btn primary" type="button" disabled={busy || q.isFetching} onClick={() => onEdit(binding, false)}><Icon name="lock" size={16} />修改权限</button>
             <button className="btn" type="button" disabled={busy || q.isFetching} onClick={() => onDisconnect(binding)}>断开此连接</button>
           </div>}
+          <details className="connection-permission-details"><summary>查看完整权限与执行端信息</summary>
+            <ul>{orderedScopes(binding.scopes).map(scope => <li key={scope}>{labels[scope] || scope}</li>)}</ul>
+            <p className="integration-hint">安装标识：{binding.installation_id}。安装名称和标识由插件自报，不证明 QQ 归属；App 登录设备另行管理。</p>
+          </details>
         </article>) : <p className="integration-description">{purpose === "personal" ? "当前校园账号尚未绑定 QQ 机器人。在原 QQ 聊天发送 /sylu-connect，打开返回的本人链接，或点击「绑定我的 QQ 账号」填写连接码。" : "当前账号没有有效的 AstrBot 授权。下方历史记录不代表仍在连接；在原聊天取得新请求后，可点击「连接新的 AstrBot」。"}</p>}
         {history.length > 0 && <details className="connection-history"><summary>历史连接（{history.length}）</summary>
           <p className="integration-hint">这里只保留旧授权记录，不会继续执行，也不需要再次撤销。</p>
@@ -637,17 +626,20 @@ export function ConnectedApps() {
   const [params] = useSearchParams();
   const purpose: AssistantPurpose = params.get("purpose") === "bot" || (params.get("purpose") !== "personal" && params.get("guide") === "astrbot") ? "bot" : "personal";
   return (
-    <IntegrationFrame title="QQ 助手与社区机器人">
+    <IntegrationFrame title="QQ 助手与社区机器人" className="assistant-console">
+      <div className="assistant-navigation" data-session={auth.user ? "signed-in" : undefined}>
       <nav className="integration-purposes" aria-label="管理分类">
         <Link to={purposeLink(params, "personal")} aria-current={purpose === "personal" ? "true" : undefined}>
-          <Icon name="profile" size={22} />
-          <span><strong id="assistant-category-personal">绑定我的 QQ</strong><small>用 QQ 助手签到、查自己的成绩和二课</small></span>
+          <Icon name="messages" size={18} />
+          <strong id="assistant-category-personal">绑定我的 QQ</strong>
         </Link>
         <Link to={purposeLink(params, "bot")} aria-current={purpose === "bot" ? "true" : undefined}>
-          <Icon name="ai" size={22} />
-          <span><strong id="assistant-category-bot">管理社区机器人</strong><small>设置自己的 AstrBot，管理社区互动和运行</small></span>
+          <Icon name="ai" size={18} />
+          <strong id="assistant-category-bot">管理社区机器人</strong>
         </Link>
       </nav>
+      {auth.user && <span className="assistant-session integration-current-account"><Icon name="profile" size={16} /><span>当前校园账号：<strong>{auth.user.nickname}</strong></span></span>}
+      </div>
       <section aria-labelledby={`assistant-category-${purpose}`}>
         {auth.loading ? <p className="integration-description" role="status">正在核对校园账号…</p>
           : auth.user ? <AssistantWorkspace key={`${auth.user.id}-${purpose}`} purpose={purpose} nickname={auth.user.nickname} />
@@ -658,7 +650,11 @@ export function ConnectedApps() {
     </IntegrationFrame>
   );
 }
-type AssistantView = "bot" | "connection" | "data" | "guide";
+type AssistantView = "bot" | "connection" | "data" | "guide" | "permissions";
+
+const assistantViewIcons: Record<AssistantView, string> = {
+  bot: "dashboard", connection: "link", data: "file", guide: "info", permissions: "lock",
+};
 function PersonalGuide() {
   return <section className="panel panel-pad integration-panel" aria-label="QQ 签到查询使用说明">
     <h2>在 QQ 使用自己的签到与查询</h2>
@@ -674,7 +670,9 @@ function PersonalGuide() {
 function AssistantWorkspace({ nickname, purpose }: { nickname: string; purpose: AssistantPurpose }) {
   const [params] = useSearchParams();
   const dataEntry = purpose === "personal" && params.get("view") === "data";
-  const [view, setView] = useState<AssistantView>(params.get("user_code") ? "connection" : dataEntry ? "data" : purpose === "personal" ? "connection" : params.get("guide") === "astrbot" ? "guide" : "bot");
+  const [view, setView] = useState<AssistantView>(
+    params.get("user_code") ? "connection" : dataEntry ? "data" : purpose === "personal" ? "connection" : params.get("guide") === "astrbot" ? "guide" : "bot",
+  );
   const urlCode = params.get("user_code") || "", urlGuide = params.get("guide") || "";
   const previousEntry = useRef({ code: urlCode, guide: urlGuide, data: dataEntry });
   useEffect(() => {
@@ -684,25 +682,45 @@ function AssistantWorkspace({ nickname, purpose }: { nickname: string; purpose: 
     previousEntry.current = { code: urlCode, guide: urlGuide, data: dataEntry };
   }, [urlCode, urlGuide, dataEntry]);
   const connections = useApi<ConnectionsResult>("/api/connected-apps");
+  const views: [AssistantView, string][] = purpose === "bot"
+    ? [["bot", "机器人设置与运行"], ["connection", "连接 AstrBot"], ["permissions", "AI 服务与资料权限"], ["guide", "接入教程"]]
+    : [["connection", "账号绑定与权限"], ["data", "个人资料同步"], ["permissions", "AI 服务与资料权限"], ["guide", "使用说明"]];
   return <>
-    <p className="integration-current-account">当前校园账号：<strong>{nickname}</strong>。请核对是你本人，勿替他人授权。</p>
-    {!(purpose === "personal" && urlCode && view === "connection") && <ConnectionStatus purpose={purpose} query={connections} nickname={nickname} onManage={() => setView("connection")} />}
-    {purpose === "bot" && !urlCode && <section className="integration-guide" aria-label="机器人启用步骤">
-      <h2>让机器人自动参与社区</h2>
-      <ol><li><strong>1. 设置机器人</strong><span>选择允许的板块、评论、发帖与配图。</span></li><li><strong>2. 连接并核对权限</strong><span>已有连接先看已批准权限；缺少浏览、评论或发帖权限时补充授权。</span></li><li><strong>3. 启用并检查</strong><span>所需权限齐全后，回到机器人设置启用，查看浏览与发言记录。</span></li></ol>
-      <p>登录后可直接管理当前连接和机器人。成绩、二课和签到都是可选功能，自动发帖不需要它们。</p>
-    </section>}
     <nav className="integration-views" aria-label="助手管理分区">
-      {(purpose === "bot" ? [["bot", "机器人设置与运行"], ["connection", "连接 AstrBot"], ["guide", "接入教程"]] as const : [["connection", "账号绑定与权限"], ["data", "个人资料同步"], ["guide", "使用说明"]] as const).map(([key, title]) => <button key={key} className="btn" type="button" aria-pressed={view === key} aria-controls={`assistant-${key}`} onClick={() => setView(key)}>{title}</button>)}
+      {views.map(([key, title]) => <button key={key} className="btn" type="button" aria-pressed={view === key} aria-controls={`assistant-${key}`} onClick={() => setView(key)}>
+        <Icon name={assistantViewIcons[key]} size={17} />{title}
+      </button>)}
     </nav>
-    {purpose === "bot" && <div id="assistant-bot" hidden={view !== "bot"}><BotPanel active={view === "bot"} onConnect={() => setView("connection")} /></div>}
-    <ConnectionPanel purpose={purpose} nickname={nickname} view={view} query={connections} onBot={() => setView("bot")} onGuide={() => setView("guide")} />
+    {purpose === "bot" && <div id="assistant-bot" hidden={view !== "bot"}>
+      {view === "bot" && <ConnectionStatus purpose={purpose} query={connections} nickname={nickname} onManage={() => setView("connection")} />}
+      <BotPanel active={view === "bot"} onConnect={() => setView("connection")} />
+    </div>}
+    <ConnectionPanel purpose={purpose} nickname={nickname} view={view} query={connections} onBot={() => setView("bot")} onGuide={() => setView("guide")} onData={() => setView("data")} />
+    <div id="assistant-permissions" hidden={view !== "permissions"}><AIPermissionsOverview active={view === "permissions"} /></div>
     <div id="assistant-guide" hidden={view !== "guide"}>{purpose === "personal" ? <PersonalGuide /> : <><AstrBotConnectionGuide onConnect={() => setView("connection")} onBot={() => setView("bot")} />{view === "guide" && <details className="integration-deployer-tools"><summary>部署者工具与后台</summary><AstrBotDashboard /></details>}</>}</div>
   </>;
 }
-function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: { nickname: string; view: AssistantView; query: ConnectionsQuery; onBot: () => void; onGuide: () => void; purpose: AssistantPurpose }) {
+function QQCommands({ onData }: { onData: () => void }) {
+  return <aside className="panel panel-pad integration-panel integration-personal-commands" aria-label="QQ 本人功能命令">
+    <header className="integration-section-head">
+      <span className="assistant-icon" aria-hidden="true"><Icon name="messages" size={20} /></span>
+      <h2>回到原 QQ 聊天使用</h2>
+    </header>
+    <dl>
+      <div><dt>本人签到</dt><dd><code>/sylu-checkin</code></dd></div>
+      <div><dt>签到状态</dt><dd><code>/sylu-checkin-status</code></dd></div>
+      <div><dt>查询成绩</dt><dd><code>/sylu-grades</code></dd></div>
+      <div><dt>查询二课</dt><dd><code>/sylu-erke</code></dd></div>
+    </dl>
+    <p className="integration-hint">命令需由部署者开放，并由你授权。绑定后，签到仍由你主动发起。</p>
+    <button type="button" className="btn" onClick={onData}>同步成绩与二课<Icon name="chevron" size={16} /></button>
+  </aside>;
+}
+
+function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, onData, purpose }: { nickname: string; view: AssistantView; query: ConnectionsQuery; onBot: () => void; onGuide: () => void; onData: () => void; purpose: AssistantPurpose }) {
   const queryClient = useQueryClient();
   const requestHeading = useRef<HTMLHeadingElement>(null);
+  const focusRequest = useRef(false);
   const lookupVersion = useRef(0);
   const consumedUrlCode = useRef("");
   const [params, setParams] = useSearchParams(),
@@ -720,6 +738,12 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
     [success, setSuccess] = useState("");
   const [legalRequired, setLegalRequired] = useState(false);
   const guard = useGuard();
+  useEffect(() => {
+    if (requestOpen && view === "connection" && focusRequest.current) {
+      requestHeading.current?.focus();
+      focusRequest.current = false;
+    }
+  }, [requestOpen, view]);
   function showProblem(error: unknown) {
     if (error instanceof ApiError && error.code === "legal_consent_required") {
       setLegalRequired(true);
@@ -739,7 +763,7 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
   const connectionsKnown = !q.error && !q.isFetching && Array.isArray(q.data?.bindings);
   const participationReady = connectionsKnown && q.data?.bindings.some(binding => binding.state === "active" &&
     botScopeDependencies.every(scope => binding.scopes.split(/\s+/).includes(scope)) &&
-    ["community:bot_reply", "community:bot_post"].some(scope => binding.scopes.split(/\s+/).includes(scope)));
+    botWriteScopes.some(scope => binding.scopes.split(/\s+/).includes(scope)));
   const urlCode = params.get("user_code") || "";
   const previousUrlCode = useRef(urlCode);
   useEffect(() => {
@@ -753,14 +777,13 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
   }, [urlCode]);
   const personalSelected = selected.some(scope => scope === "academic:grades:read" || scope === "academic:erke:read");
   const personalBlocked = personalSelected && (!!q.error || q.isFetching || q.data?.personal_data_enabled !== true);
-  const canSelectBotScopes = purpose === "bot" && !!consent && [...botScopeDependencies, "community:bot_reply", "community:bot_post"].every(scope => consent.requested_scopes.includes(scope));
+  const canSelectBotScopes = purpose === "bot" && !!consent && botParticipationScopes.every(scope => consent.requested_scopes.includes(scope));
   const authorizationProblems: string[] = [];
   if (!checked) authorizationProblems.push("请先核对连接码与当前账号，并勾选外发范围确认。");
   if (!selected.length) authorizationProblems.push("请至少选择一项本次请求的权限。");
-  if ((selected.includes("community:bot_post") || selected.includes("community:bot_reply")) && !selected.includes("community:propose"))
-    authorizationProblems.push("自主评论或发帖还需要单独勾选「创建待本人确认的帖子或评论草稿」。");
-  if (selected.includes("community:propose") && (!selected.includes("community:read") || !selected.includes("actions:read_own")))
-    authorizationProblems.push("创建草稿还需要勾选「公开帖子与评论」及「本授权创建的草稿与发布结果」。");
+  if (selected.length) authorizationProblems.push(...scopeProblems(selected));
+  if (selected.some(id => unavailableScopes(q.data).has(id)) && !personalBlocked)
+    authorizationProblems.push("站点已关闭所选功能，请取消对应权限后再批准。");
   if (personalBlocked) authorizationProblems.push("成绩或二课的服务状态尚未确认，或服务未开放。请重新检查授权条件；也可取消成绩、二课权限，仅授权其他功能。");
   if (consent?.existing_binding && !replace) authorizationProblems.push("已有有效连接，请核对并勾选替换旧授权。");
   async function lookup(preserveSelection = false) {
@@ -786,7 +809,7 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
         setSelected(sameRequest
           ? previousSelection.filter(scope => result.requested_scopes.includes(scope))
           : result.requested_scopes.filter(
-            (s) => scopesFor(purpose).includes(s) && !["community:propose", "checkin:write", "community:bot_reply", "community:bot_post", "academic:grades:read", "academic:erke:read"].includes(s),
+            (s) => scopesFor(purpose).includes(s) && defaultScope(s),
           ),
         );
       }
@@ -799,14 +822,12 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
   function selectBotScopes() {
     if (!canSelectBotScopes) return;
     const blocked = unavailableScopes(q.data);
-    setSelected(previous => [...new Set([...previous, ...[...botScopeDependencies, "community:bot_reply", "community:bot_post"].filter(scope => !blocked.has(scope))])]);
+    setSelected(previous => [...new Set([...previous, ...botParticipationScopes.filter(scope => !blocked.has(scope))])]);
   }
   async function decide(allow: boolean) {
     if (!consent) return;
     lastOperation.current = "consent";
-    if (allow && (q.error || q.isFetching || q.data?.personal_data_enabled !== true) && selected.some(s => s === "academic:grades:read" || s === "academic:erke:read")) {
-      setMessage("个人查询尚未开放或状态未确认，请先重新检查服务状态，或取消选择成绩、二课权限。"); return;
-    }
+    if (allow && authorizationProblems.length) { setMessage(authorizationProblems[0]); return; }
     const sessionCurrent = guard(), version = lookupVersion.current;
     const current = () => sessionCurrent() && version === lookupVersion.current;
     setBusy(true);
@@ -994,7 +1015,7 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
                   <input
                     type="checkbox"
                     checked={selected.includes(scope)}
-                    disabled={unavailableScopes(q.data).has(scope)}
+                    disabled={unavailableScopes(q.data).has(scope) && !selected.includes(scope)}
                     onChange={(e) =>
                       setSelected((v) =>
                         e.target.checked
@@ -1072,40 +1093,51 @@ function ConnectionPanel({ nickname, view, query: q, onBot, onGuide, purpose }: 
           </div>
         )}
       </section>}
-      <section className="panel panel-pad integration-panel" aria-label={purpose === "personal" ? "QQ 账号绑定管理" : "AstrBot 连接管理"}>
-        <CurrentConnections purpose={purpose} query={q} nickname={nickname} busy={busy} disconnect={disconnect} confirmed={disconnectConfirmed}
-          onDisconnect={binding => { setDisconnect(binding); setDisconnectConfirmed(false); setMessage(""); }}
-          onCancelDisconnect={() => { setDisconnect(null); setDisconnectConfirmed(false); }}
-          onConfirmed={setDisconnectConfirmed} onRevoke={id => void revoke(id)}
-          editing={editing} onEdit={startEdit} onEditChange={selected => setEditing(value => value && { ...value, selected })}
-          onSaveScopes={() => void saveScopes()} onCancelEdit={() => setEditing(null)} />
-        {lastOperation.current !== "consent" && problem}
-        {success && <p className="integration-feedback integration-feedback--success" role="status">{success}</p>}
-        {success.startsWith("已授权。") && purpose === "bot" && <>
-          <p className="integration-hint">{!connectionsKnown ? "请先刷新连接列表核对已批准权限，再启用自动参与。" : participationReady
-            ? "已批准的自动参与功能可在机器人设置中启用；其他功能仍以连接卡片列出的权限为准。"
-            : "本次授权尚不足以自动评论或发帖。请在上方连接卡片点「补充机器人授权」勾选所需权限并保存，再启用自动参与。"}</p>
-          <button className={`btn${participationReady ? " primary" : ""}`} type="button" onClick={onBot}>{participationReady ? "去启用机器人并检查运行" : "返回机器人设置"}</button>
-        </>}
-        {success.startsWith("已授权。") && <p className="integration-hint">网站授权已生效。回到原聊天发送 /sylu-status 核对执行端是否取得授权；连接码无需重复填写。</p>}
-        {purpose === "personal" && <div className="integration-personal-commands" aria-label="QQ 本人功能命令">
-          <h3>回到原 QQ 聊天使用</h3>
-          <dl><div><dt>本人签到</dt><dd><code>/sylu-checkin</code></dd></div><div><dt>签到状态</dt><dd><code>/sylu-checkin-status</code></dd></div><div><dt>查询成绩</dt><dd><code>/sylu-grades</code></dd></div><div><dt>查询二课</dt><dd><code>/sylu-erke</code></dd></div></dl>
-          <p className="integration-hint">仅可使用部署者已开放且你已授权的功能。成绩与二课还需先在「个人资料同步」同步摘要。绑定不会开启每日自动签到。</p>
-        </div>}
-        <div className="connection-next-actions">
-          <button className="btn" type="button" disabled={busy} aria-expanded={requestOpen} aria-controls="new-astrbot-connection"
-            onClick={() => { if (requestOpen) { lookupVersion.current++; setConsent(null); setBusy(false); } setRequestOpen(!requestOpen); }}>
-            {purpose === "personal" ? requestOpen ? "收起绑定表单" : "绑定我的 QQ 账号" : requestOpen ? "收起新连接表单" : "连接新的 AstrBot"}
-          </button>
-          <button className="btn" type="button" onClick={onGuide}>{purpose === "personal" ? "查看使用说明" : "查看接入教程"}</button>
-          <p className="integration-hint">保留现有连接时不用重新绑定；增减权限直接在连接卡片点「修改权限」。只有更换执行端时，才需从 AstrBot 发起新请求。</p>
-        </div>
-      </section>
+      <div className="assistant-columns" data-layout={purpose === "personal" ? "split" : undefined}>
+      <div className="assistant-stack">
+        <section className="panel panel-pad integration-panel" aria-label={purpose === "personal" ? "QQ 账号绑定管理" : "AstrBot 连接管理"}>
+          <section aria-label="当前连接状态" aria-busy={q.isFetching}>
+          <CurrentConnections purpose={purpose} query={q} nickname={nickname} busy={busy} disconnect={disconnect} confirmed={disconnectConfirmed}
+            onDisconnect={binding => { setDisconnect(binding); setDisconnectConfirmed(false); setMessage(""); }}
+            onCancelDisconnect={() => { setDisconnect(null); setDisconnectConfirmed(false); }}
+            onConfirmed={setDisconnectConfirmed} onRevoke={id => void revoke(id)}
+            editing={editing} onEdit={startEdit} onEditChange={selected => setEditing(value => value && { ...value, selected })}
+            onSaveScopes={() => void saveScopes()} onCancelEdit={() => setEditing(null)} />
+          </section>
+          {lastOperation.current !== "consent" && problem}
+          {success && <p className="integration-feedback integration-feedback--success" role="status">{success}</p>}
+          {success.startsWith("已授权。") && purpose === "bot" && <>
+            <p className="integration-hint">{!connectionsKnown ? "请先刷新连接列表核对已批准权限，再启用自动参与。" : participationReady
+              ? "已批准的自动参与功能可在机器人设置中启用；其他功能仍以连接卡片列出的权限为准。"
+              : "本次授权尚不足以自动评论或发帖。请在上方连接卡片点「补充机器人授权」勾选所需权限并保存，再启用自动参与。"}</p>
+            <button className={`btn${participationReady ? " primary" : ""}`} type="button" onClick={onBot}>{participationReady ? "去启用机器人并检查运行" : "返回机器人设置"}</button>
+          </>}
+          {success.startsWith("已授权。") && <p className="integration-hint">网站授权已生效。回到原聊天发送 /sylu-status 核对执行端是否取得授权；连接码无需重复填写。</p>}
+        </section>
+        <section className="panel panel-pad integration-panel connection-next-actions" aria-labelledby="assistant-new-connection">
+          <span className="assistant-icon" aria-hidden="true"><Icon name="link" size={19} /></span>
+          <div>
+            <h3 id="assistant-new-connection">连接新的执行端</h3>
+            <p>在原聊天发送 <code>/sylu-connect</code> 获取连接码。</p>
+          </div>
+          <div className="connection-next-buttons">
+            <button className="btn" type="button" disabled={busy} aria-expanded={requestOpen} aria-controls="new-astrbot-connection"
+              onClick={() => {
+                if (requestOpen) { lookupVersion.current++; setConsent(null); setBusy(false); }
+                else focusRequest.current = true;
+                setRequestOpen(!requestOpen);
+              }}>
+              {purpose === "personal" ? requestOpen ? "收起绑定表单" : "绑定我的 QQ 账号" : requestOpen ? "收起新连接表单" : "连接新的 AstrBot"}
+            </button>
+            <button className="btn" type="button" onClick={onGuide}>{purpose === "personal" ? "查看使用说明" : "查看接入教程"}</button>
+          </div>
+        </section>
       </div>
-      {purpose === "personal" && <div id="assistant-data" hidden={view !== "data"}>
-        <p className="integration-data-hint">这里供本人 QQ 查询使用，和机器人自动发帖分开。仅需自动参与社区时，无需同步成绩或二课。</p>
-        <button className="btn" type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>{q.isFetching ? "正在刷新个人查询状态…" : "刷新个人查询状态"}</button>
+      {purpose === "personal" && <QQCommands onData={onData} />}
+      </div>
+      </div>
+      {purpose === "personal" && <div id="assistant-data" className="assistant-stack" hidden={view !== "data"}>
+        <div className="assistant-data-tools"><button className="btn" type="button" disabled={q.isFetching} onClick={() => void q.refetch()}>{q.isFetching ? "正在刷新个人查询状态…" : "刷新个人查询状态"}</button></div>
         <IntegrationPersonalSync enabled={q.error || q.isFetching ? undefined : q.data?.personal_data_enabled} refreshing={q.isFetching} onRefresh={() => void q.refetch()} />
       </div>}
       {legalRequired && <Modal title="确认协议后继续授权" close={() => {

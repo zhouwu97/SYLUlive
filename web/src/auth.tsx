@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { beginAuthTransition, entity, setAuthSession, useApi, write, type User } from "./api";
+import { beginAuthTransition, entity, setAuthSession, setSessionKnown, useApi, write, type User } from "./api";
 import { Form, useUI } from "./ui";
 import { bridge } from './bridge';
 import { providers } from '@sylulive/academic-contracts';
@@ -32,7 +32,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cancelled = qc.cancelQueries(reads);
     setAuthSession(next);
     setSessionUserId(next);
-    void cancelled.then(() => qc.invalidateQueries(reads));
+    // 先作废身份确定前发出的读取，再放行等待中的查询，避免同一接口被请求两次。
+    void cancelled.then(() => {
+      void qc.invalidateQueries(reads);
+      setSessionKnown(true);
+    });
   }, [user?.id, reloading, q.isPending, sessionUserId, qc]);
   useEffect(() => {
     const channel = new BroadcastChannel('sylulive-auth');
@@ -41,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reloadInProgress.current = true;
       setReloading(true);
       setSessionUserId(undefined);
+      setSessionKnown(false);
       beginAuthTransition();
       setAuthSession(null);
       qc.clear();

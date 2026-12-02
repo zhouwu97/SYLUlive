@@ -22,7 +22,10 @@ class AppNavigation {
   /// Material 背景上。
   static Widget buildTimetablePage() {
     return const PredictiveBackGate(
-      child: GlobalBackgroundWrapper(child: CourseScheduleScreen()),
+      child: GlobalBackgroundWrapper(
+        wallpaperSlot: 'schedule',
+        child: CourseScheduleScreen(),
+      ),
     );
   }
 

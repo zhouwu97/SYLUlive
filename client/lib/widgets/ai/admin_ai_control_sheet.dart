@@ -82,6 +82,7 @@ class _AdminAiControlSheetState extends State<AdminAiControlSheet> {
   @override
   Widget build(BuildContext context) {
     return AppCardSurface(
+      followCardOpacity: false,
       constraints: const BoxConstraints(maxHeight: 760),
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).card,

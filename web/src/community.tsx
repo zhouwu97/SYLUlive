@@ -43,7 +43,7 @@ import {
   Tabs,
   useUI,
 } from "./ui";
-import { MediaGallery, MediaUploadPicker, mediaURL, uploadImageFiles, uploadIDs } from "./media";
+import { MediaCarousel, MediaGallery, MediaShowcase, MediaUploadPicker, mediaURL, uploadImageFiles, uploadIDs } from "./media";
 import { EmojiSelectionPreview, StickerPicker, StickerRenderer, favoritePublicImage, type StickerPayload } from "./emoji";
 import { messageEmojiFields } from "./emoji-selection";
 import { truncateGraphemes } from "./emoji-text";
@@ -69,8 +69,9 @@ function PostTime({ value }: { value: unknown }) {
 function PostThumbnail({ post, className }: { post: Entity; className: string }) {
   const [failed, setFailed] = useState<string>();
   const src = mediaURL(post.images?.[0], "thumb") || mediaURL(post.images?.[0], "origin");
-  return <span className={className}>
-    {src && src !== failed ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : <span className="post-thumbnail-empty"><Icon name="market" size={28} />{className === "market-img" && <span>{src ? "图片暂不可用" : "暂无图片"}</span>}</span>}
+  const [loaded, setLoaded] = useState<string>();
+  return <span className={`${className} image-slot`}>
+    {src && src !== failed ? <img className="list-image" src={src} alt="" loading="lazy" decoding="async" data-loaded={loaded === src || undefined} onLoad={() => setLoaded(src)} onError={() => setFailed(src)} /> : <span className="post-thumbnail-empty"><Icon name="market" size={28} />{className === "market-img" && <span>{src ? "图片暂不可用" : "暂无图片"}</span>}</span>}
   </span>;
 }
 
@@ -197,13 +198,8 @@ export function PostCard({
       <Link className={`market-card ${post.status === "sold" ? "market-sold" : ""}`} to={`/post/${post.id}`} state={back}>
         <div className="market-cover">
           <PostThumbnail key={post.id} post={post} className="market-img" />
-          <span className="tag market-status">
-            {mobile ? marketLabel : post.status === "sold"
-              ? "已售出"
-              : post.status === "closed"
-                ? "已结束"
-                : marketLabel}
-          </span>
+          <span className="tag market-status">{marketLabel}</span>
+          {!mobile && marketStateLabel && <span className={`tag market-state ${post.status === "normal" ? "is-open" : "is-done"}`}>{marketStateLabel}</span>}
         </div>
         <div className="market-info">
           <h3><EmojiText text={post.title || post.content || ""} /></h3>
@@ -637,29 +633,22 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
                   {dedupedTags.map((tag: string) => <span className="post-market-tag" key={tag}>{tag}</span>)}
                 </div>
               ) : null;
+              const copyContact = async () => {
+                try {
+                  await navigator.clipboard.writeText(String(p.contact));
+                  ui.notify("已复制联系方式");
+                } catch {
+                  ui.notify("请直接选中复制联系方式");
+                }
+              };
               const marketContactNode = p.board_id === 2 ? (
-                mobile ? (
-                  <div className="info-box">
-                    <p>{p.contact ? `${contactLabel ? `${contactLabel}：` : ""}${p.contact}` : "请通过评论联系"}</p>
-                  </div>
-                ) : p.contact ? (
+                p.contact ? (
                   <div className="post-contact-card">
                     <div className="post-contact-copy">
                       <small>联系方式</small>
                       <b>{contactLabel ? `${contactLabel}：` : ""}{p.contact}</b>
                     </div>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(String(p.contact));
-                          ui.notify("已复制联系方式");
-                        } catch {
-                          ui.notify("请直接选中复制联系方式");
-                        }
-                      }}
-                    >
+                    <button type="button" className="btn" onClick={copyContact}>
                       复制联系方式
                     </button>
                   </div>
@@ -676,12 +665,44 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
                 )
               ) : null;
 
+              if (mobile && p.board_id === 2 && !p.poll_meta) {
+                // 手机端对照 App：整宽轮播图在上，内容卡片上移叠在图片上；卖家与联系方式合成一行。
+                const sellerName = displayName(authorInfo?.nickname, "卖家");
+                const sellerHref = userHref(authorInfo?.id ?? p.author_id, auth.user?.id);
+                return (
+                  <article className={`post-full post-market-mobile ${hasImages ? "has-media" : ""}`}>
+                    {hasImages && <MediaCarousel items={p.images} title={p.title || "闲置图片"} />}
+                    <div className="post-market-sheet">
+                      {p.title && <h1><EmojiText text={p.title} /></h1>}
+                      <div className="post-market-price-line">
+                        {renderMarketPrice(detailType, p.price, "post-market-price")}
+                        <span className={`post-market-state ${p.status === "normal" ? "is-open" : ""}`}>{p.status === "sold" ? "已售出" : p.status === "closed" ? "已结束" : ["lost", "found", "proxy", "exposure"].includes(detailType) ? (marketTypeLabel || "进行中") : "交易中"}</span>
+                      </div>
+                      {dedupedTags.length > 0 && <div className="post-market-tags">{dedupedTags.map((tag: string) => <span key={tag}>{tag}</span>)}</div>}
+                      {content && <div className="post-body details-text"><EmojiText text={content} /></div>}
+                      <div className="post-market-seller">
+                        <PostAvatar author={authorInfo} href={sellerHref} name={sellerName} />
+                        <span className="post-market-seller-copy">
+                          {sellerHref ? <Link to={sellerHref}><b>{sellerName}</b></Link> : <b>{sellerName}</b>}
+                          <small>信用分 {authorInfo?.credit_score ?? 100} · <PostTime value={p.created_at} />{Number(p.view_count) > 0 ? ` · ${Number(p.view_count).toLocaleString("zh-CN")} 次浏览` : ""}</small>
+                        </span>
+                        {p.contact
+                          ? <button type="button" className="post-market-copy" onClick={copyContact} aria-label={`复制${contactLabel || "联系方式"}：${p.contact}`}><Icon name={String(p.contact_type).toLowerCase() === "phone" ? "phone" : "messages"} size={15} />{contactLabel || "联系方式"} · 复制</button>
+                          : <button type="button" className="post-market-copy" onClick={focusComments}><Icon name="community" size={15} />去留言</button>}
+                      </div>
+                      {p.contact && <p className="post-market-contact-line">{contactLabel ? `${contactLabel}：` : "联系方式："}<span>{p.contact}</span></p>}
+                      <PostActions key={`actions:${p.id}:${auth.user?.id}`} post={p} onComment={focusComments} />
+                    </div>
+                  </article>
+                );
+              }
+
               if (isDesktopMarket) {
                 return (
                   <article className={`panel post-full post-full-market ${hasImages ? "has-media" : ""}`}>
                     {hasImages && (
                       <div className="post-market-showcase">
-                        <MediaGallery items={p.images} title={p.title || "帖子图片"} className="post-detail-gallery" maxVisible={9} variant="detail" />
+                        <MediaShowcase items={p.images} title={p.title || "闲置图片"} />
                       </div>
                     )}
                     <div className="post-market-body">

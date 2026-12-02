@@ -1,0 +1,8 @@
+/* 竞赛列表：标签行与右侧报名状态。临近截止（7 天内）用强调色，已截止置灰。 */
+.comp-row .comp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.comp-row .comp-tags > span { padding: 1px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-size: 12px; line-height: 20px; }
+.comp-status { display: grid; justify-items: end; gap: 2px; flex: none; margin-left: auto; padding-left: 12px; color: var(--text-2); font-size: 13px; font-weight: 600; text-align: right; white-space: nowrap; }
+.comp-status > small { color: var(--text-3); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.comp-status.is-open { color: var(--color-success, #15803d); }
+.comp-status.is-soon { color: var(--color-price, #c2410c); }
+.comp-status.is-closed, .comp-status.is-muted { color: var(--text-3); font-weight: 500; }

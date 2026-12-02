@@ -1854,4 +1854,84 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
+
+  test('独立课表路由显式读取 schedule 壁纸槽位而不回退 secondary', () async {
+    final wallDir = Directory(path.join(temp.path, 'wallpaper'));
+    await wallDir.create(recursive: true);
+    await File(path.join(wallDir.path, 'schedule.png'))
+        .writeAsBytes(themeImage(64, 64));
+    await File(path.join(wallDir.path, 'secondary.png'))
+        .writeAsBytes(themeImage(64, 64));
+    final manifest = themeFixture();
+    for (final mode in ['light', 'dark']) {
+      manifest[mode]['wallpapers'] = {
+        'schedule': {'portrait': 'wallpaper/schedule.png', 'fit': 'cover'},
+        'secondary': {'portrait': 'wallpaper/secondary.png', 'fit': 'cover'},
+      };
+    }
+    final parsed = ThemeManifest.parse(manifest, appVersion: '9.0.0');
+    final installed =
+        InstalledTheme(parsed, temp.path, '2026-01-01T00:00:00Z');
+    await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
+    expect(
+      provider.themeWallpaperFor(secondary: true)?['portrait'],
+      endsWith('secondary.png'),
+    );
+    expect(
+      provider.themeWallpaperFor(
+        secondary: true,
+        slotOverride: 'schedule',
+      )?['portrait'],
+      endsWith('schedule.png'),
+    );
+  });
+
+  test('应用或试用主题后调节背景高斯模糊不触发类型强转异常', () async {
+    final wallDir = Directory(path.join(temp.path, 'wallpaper'));
+    await wallDir.create(recursive: true);
+    await File(path.join(wallDir.path, 'global.png'))
+        .writeAsBytes(themeImage(64, 64));
+    final manifest = themeFixture();
+    for (final mode in ['light', 'dark']) {
+      manifest[mode]['wallpapers'] = {
+        'global': {'portrait': 'wallpaper/global.png', 'fit': 'cover'},
+      };
+    }
+    final parsed = ThemeManifest.parse(manifest, appVersion: '9.0.0');
+    final installed =
+        InstalledTheme(parsed, temp.path, '2026-01-01T00:00:00Z');
+
+    // 试用主题时调节模糊
+    await provider.startTrial(
+        installed: installed, groups: {ThemeGroup.wallpapers});
+    await provider.setBackgroundBlur(8.0);
+    expect(provider.backgroundBlur, 8.0);
+    expect(provider.themeWallpaper?['blur'], 8.0);
+    expect(provider.themeWallpaperSlots, isNotEmpty);
+    await provider.endTrial();
+
+    // 正式应用主题时调节模糊
+    await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
+    await provider.setBackgroundBlur(12.0);
+    expect(provider.backgroundBlur, 12.0);
+    expect(provider.themeWallpaper?['blur'], 12.0);
+    expect(provider.themeWallpaperSlots, isNotEmpty);
+
+    // legacy 壁纸快照分支同样保持 Map<String, dynamic>
+    final legacy = const ThemeAppearance({
+      'wallpapers': {
+        'source': null,
+        'legacy': {'mode': 'custom', 'portrait': 'morenbeijing.jpeg', 'blur': 0.0},
+      },
+    }).patchWallpaperBlur(Brightness.light, 0, 6.0);
+    expect(
+      legacy.group(ThemeGroup.wallpapers)?['legacy'],
+      isA<Map<String, dynamic>>(),
+    );
+    expect(
+      (legacy.group(ThemeGroup.wallpapers)!['legacy']
+          as Map<String, dynamic>)['blur'],
+      6.0,
+    );
+  });
 }

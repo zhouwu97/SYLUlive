@@ -205,6 +205,7 @@ void main() {
               tester.getRect(find.byType(GlassContainer)).left + 4, point.dy),
           _ => Offset(rect.left - 4, point.dy),
         };
+        final isSolidOverlay = scene != 'exam' && scene != 'ai';
         Color? previous;
         for (final alpha in [0.0, 1.0]) {
           await appearance.setComponentOpacityLevel(alpha);
@@ -214,11 +215,17 @@ void main() {
           if (scene != 'ai') {
             expect(
                 _difference(pixels[0], pixels[1]), lessThanOrEqualTo(4 / 255),
-                reason: '内层空白区域应与周围同属一块卡片底面');
+                reason: '内层空白区域应与周围同属一块底面');
           }
           if (previous != null) {
-            expect(_difference(pixels[0], previous), greaterThan(8 / 255),
-                reason: '调节不透明度时不能留下固定实色块');
+            if (isSolidOverlay) {
+              expect(_difference(pixels[0], previous),
+                  lessThanOrEqualTo(2 / 255),
+                  reason: '弹窗、弹层与表情面板固定实色，不随卡片不透明度变化');
+            } else {
+              expect(_difference(pixels[0], previous), greaterThan(8 / 255),
+                  reason: '页面内控件继续跟随卡片不透明度变化');
+            }
           }
           previous = pixels[0];
         }

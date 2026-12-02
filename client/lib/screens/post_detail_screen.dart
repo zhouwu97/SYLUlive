@@ -63,6 +63,7 @@ import 'image_viewer_screen.dart';
 import 'water_category_feed_route.dart';
 import 'team/team_recruitment_detail_screen.dart';
 
+import '../theme/app_theme_tokens.dart';
 import '../utils/app_navigation.dart';
 import '../widgets/app_card.dart';
 
@@ -75,6 +76,8 @@ class PostDetailScreen extends StatefulWidget {
   final int? targetReplyId;
   final bool isDesktopSplitMode;
   final bool hideBackButton;
+  final VoidCallback? onBack;
+  final VoidCallback? onDeleted;
   final bool focusReplyComposer;
   final bool scrollToReplies;
   final ValueChanged<int>? onAuthorTap;
@@ -87,6 +90,8 @@ class PostDetailScreen extends StatefulWidget {
     this.targetReplyId,
     this.isDesktopSplitMode = false,
     this.hideBackButton = false,
+    this.onBack,
+    this.onDeleted,
     this.focusReplyComposer = false,
     this.scrollToReplies = false,
     this.onAuthorTap,
@@ -992,7 +997,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     if (!mounted) return;
     if (result.success) {
       AppFeedback.showSnackBar(context, '帖子已删除');
-      Navigator.pop(context, true);
+      if (widget.onDeleted != null) {
+        widget.onDeleted!();
+      } else {
+        Navigator.pop(context, true);
+      }
     } else {
       AppFeedback.showSnackBar(
         context,
@@ -2085,12 +2094,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
         targetReplyId: widget.targetReplyId,
         isDesktopSplitMode: widget.isDesktopSplitMode,
         hideBackButton: widget.hideBackButton,
+        onBack: widget.onBack,
+        onDeleted: widget.onDeleted,
         onAuthorTap: widget.onAuthorTap,
       );
     }
     final backgroundSettings = context.watch<ThemeProvider?>();
     final customBackground =
-        backgroundSettings?.shouldShowCustomBackground == true;
+        backgroundSettings?.hasSeeThroughBackground == true;
     final currentUser = context.watch<AuthProvider>().user;
     final canDelete = _post != null &&
         currentUser != null &&
@@ -2105,9 +2116,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
       systemNavigationBarColor: Colors.transparent,
     );
 
-    // 桌面分栏模式：保持透明背景
-    final bool transparentMode =
-        widget.isDesktopSplitMode && widget.hideBackButton;
+    // 桌面分栏模式：复用外层共享背景，同时保留顶栏分类入口与更多菜单。
+    final bool transparentMode = widget.isDesktopSplitMode;
 
     final page = PopScope(
       canPop: true,
@@ -2117,26 +2127,24 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
           resizeToAvoidBottomInset: false,
           backgroundColor: transparentMode || customBackground
               ? Colors.transparent
-              : (isDark ? const Color(0xFF131720) : kCleanWarmBackgroundLight),
-          appBar: transparentMode
-              ? AppBar(
-                  backgroundColor: Colors.transparent,
-                  elevation: 0,
-                  automaticallyImplyLeading: false,
+              : AppThemeTokens.of(context).background,
+          appBar: widget.isMarket
+              ? _buildMarketAppBar(
+                  isDark,
+                  canEdit: canEdit,
+                  canDelete: canDelete,
+                  isOwn: isOwn,
+                  isAdmin: isAdmin,
+                  transparentBackground: transparentMode,
                 )
-              : widget.isMarket
-                  ? _buildMarketAppBar(
-                      isDark,
-                      canEdit: canEdit,
-                      canDelete: canDelete,
-                      isOwn: isOwn,
-                      isAdmin: isAdmin,
-                    )
-                  : _buildWaterAppBar(isDark,
-                      canEdit: canEdit,
-                      canDelete: canDelete,
-                      isOwn: isOwn,
-                      isAdmin: isAdmin),
+              : _buildWaterAppBar(
+                  isDark,
+                  canEdit: canEdit,
+                  canDelete: canDelete,
+                  isOwn: isOwn,
+                  isAdmin: isAdmin,
+                  transparentBackground: transparentMode,
+                ),
           body: Stack(
             children: [
               if (_isLoading || _errorMessage != null || _post == null)
@@ -2290,19 +2298,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     required bool canDelete,
     required bool isOwn,
     required bool isAdmin,
+    bool transparentBackground = false,
   }) {
     return AppBar(
-      backgroundColor:
-          context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true
-              ? Colors.transparent
-              : isDark
-                  ? const Color(0xFF131720)
-                  : Colors.white,
+      backgroundColor: transparentBackground ||
+              context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
+          ? Colors.transparent
+          : AppThemeTokens.of(context).background,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
       automaticallyImplyLeading: !widget.hideBackButton,
-      leading: widget.hideBackButton ? null : const BackButton(),
+      leading:
+          widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
       titleSpacing: widget.hideBackButton ? 16 : 0,
       title: Text(
         _marketTypeTitle(_post?.postType ?? ''),
@@ -2361,20 +2369,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     required bool canDelete,
     required bool isOwn,
     required bool isAdmin,
+    bool transparentBackground = false,
   }) {
     return AppBar(
-      backgroundColor:
-          context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true
-              ? Colors.transparent
-              : isDark
-                  ? const Color(0xFF131720)
-                  : Colors.white,
+      backgroundColor: transparentBackground ||
+              context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
+          ? Colors.transparent
+          : AppThemeTokens.of(context).background,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
       automaticallyImplyLeading: !widget.hideBackButton,
       leadingWidth: widget.hideBackButton ? null : 56,
-      leading: widget.hideBackButton ? null : const BackButton(),
+      leading:
+          widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
       titleSpacing: widget.hideBackButton ? 16 : 0,
       title: _buildWaterAppBarCategoryChip(isDark),
       centerTitle: false,
@@ -3143,13 +3151,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        // 输入栏独立占位，评论材质延伸到接缝及过滚区域；底部留白放在材质内。
-        // 沿用共享透明度和圆角，不能在外层叠实色底板遮住壁纸。
+        // 评论区底板与评论输入栏、表情面板、楼中楼抽屉统一固定实色，不随卡片透明度透底。
         SliverFillRemaining(
           hasScrollBody: false,
           fillOverscroll: true,
           child: AppCardSurface(
             key: _commentsSectionKey,
+            followCardOpacity: false,
             decoration: BoxDecoration(
               color: isDark
                   ? AppColors.surfaceSecondaryDark

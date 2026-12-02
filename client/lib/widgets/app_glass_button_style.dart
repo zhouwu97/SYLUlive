@@ -8,7 +8,10 @@ import 'app_card.dart';
 ButtonStyle appGlassButtonStyle(BuildContext context, ButtonStyle style,
     {Color? fallbackBackground}) {
   final appearance = context.watch<ThemeProvider?>();
-  if (appearance?.frostedGlass != true) return style;
+  if (AppSolidSurfaceScope.isActive(context) ||
+      appearance?.frostedGlass != true) {
+    return style;
+  }
   final theme = Theme.of(context);
   Color surface(Set<WidgetState> states) =>
       style.backgroundColor?.resolve(states) ??

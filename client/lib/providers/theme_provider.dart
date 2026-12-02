@@ -1509,18 +1509,22 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     return themeWallpaperFor();
   }
 
-  Map<String, dynamic>? themeWallpaperFor({bool secondary = false}) {
+  Map<String, dynamic>? themeWallpaperFor({
+    bool secondary = false,
+    String? slotOverride,
+  }) {
     if (!usesThemeWallpapers) return null;
     final slots = _wallpaperGroup![_appearanceMode] as Map;
-    // 二级页面优先用 secondary 槽位，主壳页签按页签取槽位；都没有时回退到 global。
-    final slot = secondary
-        ? 'secondary'
-        : switch (currentHomeTabIndex.value) {
-            0 => 'home',
-            2 => 'schedule',
-            4 => 'me',
-            _ => 'global'
-          };
+    // 显式槽位（如独立路由打开课表）优先；其次二级页面取 secondary，主壳按页签取槽位，均回退 global。
+    final slot = slotOverride ??
+        (secondary
+            ? 'secondary'
+            : switch (currentHomeTabIndex.value) {
+                0 => 'home',
+                2 => 'schedule',
+                4 => 'me',
+                _ => 'global'
+              });
     return (slots[slot] ?? slots['global']) as Map<String, dynamic>?;
   }
 

@@ -23,6 +23,7 @@ class Client:
             "allowed_post_types": ["campus_life"]}}
         self.binding, self.calls, self.published = str(uuid.uuid4()), [], []
         self.supported, self.busy = True, False
+        self.publication_controls_supported = False
         self.reply_service = True
         self.reply_targets, self.reply_context = [], {}
 
@@ -37,6 +38,8 @@ class Client:
         self.calls.append((method, path, copy.deepcopy(kwargs)))
         if path == "/bot/policy":
             result = {"runtime_supported": self.supported, "bot": copy.deepcopy(self.bot), "binding": {"binding_id": self.binding, "epoch": 1}, "auto_reply_server_enabled": self.reply_service, "auto_reply_authorized": True}
+            if self.publication_controls_supported:
+                result["publication_controls_supported"] = True
             if kwargs.get("params") == {"reply_targets": "1"}:
                 result["reply_targets"] = self.reply_targets
                 result["mention_name"] = "测试鱼"
@@ -475,3 +478,24 @@ async def test_scheduler_restores_on_start_and_discovers_newly_bound_accounts(tm
     finally:
         await manager.close()
     assert manager.task.done() and all(task.done() for task in tasks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supported", [True, False])
+async def test_worker_discloses_local_publication_switches_only_to_supporting_server(tmp_path, supported):
+    client = Client(10)
+    client.publication_controls_supported = supported
+    manager = runtime(tmp_path, [client])
+    try:
+        await manager.discover(start_workers=False)
+        worker = next(iter(manager.workers.values()))
+        await manager.sync(worker, schedule=False)
+        payloads = [opts["payload"] for _, path, opts in client.calls if path == "/bot/runtime"]
+        assert payloads
+        for payload in payloads:
+            if supported:
+                assert payload["publication_controls"] == {"comment": True, "post": False}
+            else:
+                assert "publication_controls" not in payload
+    finally:
+        await manager.close()

@@ -72,13 +72,16 @@ export function MobileThemeBackdrop() {
   );
 }
 
-function ThemeArtwork({ src, alt }: { src?: string; alt: string }) {
+/** 商城卡片传 thumb，取服务端约 360 宽的预览缩略图；详情页仍用原图。 */
+function ThemeArtwork({ src, alt, thumb = false }: { src?: string; alt: string; thumb?: boolean }) {
   const [failed, setFailed] = useState<string>();
+  const [loaded, setLoaded] = useState<string>();
+  const url = src && thumb ? `${src}${src.includes("?") ? "&" : "?"}size=thumb` : src;
   return (
-    <div className="theme-artwork">
+    <div className="theme-artwork image-slot">
       <Icon name="palette" size={28} />
-      {src && src !== failed && (
-        <img src={src} alt={alt} loading="lazy" onError={() => setFailed(src)} />
+      {url && url !== failed && (
+        <img className="list-image" src={url} alt={alt} loading="lazy" decoding="async" data-loaded={loaded === url || undefined} onLoad={() => setLoaded(url)} onError={() => setFailed(url)} />
       )}
     </div>
   );
@@ -317,6 +320,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
                     <ThemeArtwork
                       src={dark ? item.previewDark || item.previewLight : item.previewLight || item.previewDark}
                       alt=""
+                      thumb
                     />
                     {isCurrent ? (
                       <span className="mobile-theme-badge">使用中</span>

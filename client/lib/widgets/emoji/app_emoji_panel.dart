@@ -679,6 +679,7 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
     }
     return AppCardMaterial(
       key: const ValueKey('emoji-panel-surface'),
+      followCardOpacity: false,
       color: surface,
       borderRadius: BorderRadius.zero,
       clipBehavior: Clip.hardEdge,

@@ -22,6 +22,7 @@ import 'features/workspaces/workspace.dart';
 import 'glass/scene.dart';
 import 'glass_dock.dart';
 import 'ios.dart';
+import 'periods_page.dart';
 import 'platform/projection.dart';
 import 'settings_tab.dart';
 
@@ -212,93 +213,10 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
-  Future<void> periods(int stamp) async {
-    var count = term.weeks.toString();
-    var hours = [
-      for (var i = 0; i < term.starts.length; i++)
-        '${term.starts[i]}-${term.ends[i]}',
-    ].join('\n');
-    String? error;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, updateDialog) => AlertDialog(
-          title: const Text('教学周与作息'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  initialValue: count,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '教学周数'),
-                  onChanged: (v) => count = v,
-                ),
-                TextFormField(
-                  initialValue: hours,
-                  minLines: 4,
-                  maxLines: 9,
-                  decoration: const InputDecoration(
-                    labelText: '每行一节，格式 08:00-08:45',
-                  ),
-                  onChanged: (v) => hours = v,
-                ),
-                if (error != null)
-                  Text(
-                    error!,
-                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final weeks = int.tryParse(count.trim()),
-                    slots = hours
-                        .trim()
-                        .split('\n')
-                        .map((s) => s.trim().split('-'))
-                        .toList();
-                if (weeks == null ||
-                    weeks < 1 ||
-                    weeks > 60 ||
-                    slots.any((s) => s.length != 2)) {
-                  updateDialog(() => error = '请输入 1–60 周以及每节的起止时间');
-                  return;
-                }
-                final starts = slots.map((s) => s.first.trim()).toList(),
-                    ends = slots.map((s) => s.last.trim()).toList();
-                if (!validPeriods(starts, ends)) {
-                  updateDialog(() => error = '请检查时间格式、先后顺序和节次重叠');
-                  return;
-                }
-                try {
-                  await edit((t) {
-                    t.weeks = weeks;
-                    t.starts = starts;
-                    t.ends = ends;
-                    t.datedPeriods = [];
-                    t.periodPlanName = '';
-                  }, expected: stamp);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (_) {
-                  if (ctx.mounted) {
-                    updateDialog(() => error = '课表已变化或保存失败，请重新打开');
-                  }
-                }
-              },
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Future<void> periods() => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => PeriodsPage(store: widget.store)),
+  );
 
   Future<void> manage() async {
     final list = widget.store.book.tables, stamp = revision;
@@ -520,8 +438,7 @@ class _SchedulePageState extends State<SchedulePage>
     );
     if (!mounted || pick == null) return;
     if (pick == '删除存档文件') {
-      if (await choose('删除「${a.file}」？文件删除后无法恢复', ['取消', '确认删除']) !=
-          '确认删除') {
+      if (await choose('删除「${a.file}」？文件删除后无法恢复', ['取消', '确认删除']) != '确认删除') {
         return;
       }
       await deleteArchive(a.uri);
@@ -1295,7 +1212,7 @@ class _SchedulePageState extends State<SchedulePage>
                               testReminder: testReminder,
                               reminderSetup: reminderSetup,
                               widgets: widgets,
-                              periods: () => periods(revision),
+                              periods: periods,
                               background: background,
                               disconnect: disconnect,
                               licenses: licenses,

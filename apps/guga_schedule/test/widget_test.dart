@@ -14,6 +14,7 @@ import 'package:guga_schedule/features/workspaces/transfer.dart';
 import 'package:guga_schedule/features/workspaces/workspace.dart';
 import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
+import 'package:guga_schedule/periods_page.dart';
 import 'package:guga_schedule/settings_tab.dart';
 import 'package:timetable/timetable.dart';
 
@@ -895,5 +896,120 @@ void main() {
     await tester.pumpAndSettle();
     expect(value, isTrue);
     expect(haptics, 3);
+  });
+
+  test('快速排课：从现有作息反推参数，按时长、课间和大课间重排三段', () {
+    final plan = PeriodPlan.from(
+      scheduleSectionStarts.map(clockMinutes).toList(),
+      scheduleSectionEnds.map(clockMinutes).toList(),
+    );
+    expect((plan.length, plan.gap, plan.bigGap), (45, 10, 20));
+    expect(plan.counts, [4, 6, 2]);
+    for (final (length, gap, big, firsts, counts, expected) in [
+      (
+        45,
+        10,
+        20,
+        [480, 840, 1140],
+        [4, 4, 2],
+        [
+          '08:00-08:45',
+          '08:55-09:40',
+          '10:00-10:45',
+          '10:55-11:40',
+          '14:00-14:45',
+          '14:55-15:40',
+          '15:50-16:35',
+          '16:45-17:30',
+          '19:00-19:45',
+          '19:55-20:40',
+        ],
+      ),
+      (
+        40,
+        5,
+        0,
+        [490, 870, 0],
+        [2, 1, 0],
+        ['08:10-08:50', '08:55-09:35', '14:30-15:10'],
+      ),
+    ]) {
+      final built = PeriodPlan(
+        length: length,
+        gap: gap,
+        bigGap: big,
+        firsts: firsts,
+        counts: counts,
+      ).build();
+      expect([
+        for (final (s, e) in built) '${minutesClock(s)}-${minutesClock(e)}',
+      ], expected);
+    }
+  });
+
+  testWidgets('作息页：删最后一节受课程限制，保存后写入并清掉学校分季作息', (tester) async {
+    await tester.runAsync(
+      () => store.change((b) {
+        b.active.saveManual((
+          name: '晚课',
+          weekday: 1,
+          startSection: 10,
+          endSection: 11,
+          weeks: [1],
+          teacher: null,
+          location: null,
+          note: null,
+        ));
+        b.active.datedPeriods = [
+          DatedPeriods.read({
+            'name': '夏令时',
+            'startDate': '2026-05-01',
+            'endDate': '2026-10-07',
+            'timeSlots': [
+              for (var i = 0; i < 12; i++)
+                {
+                  'startTime': scheduleSectionStarts[i],
+                  'endTime': scheduleSectionEnds[i],
+                },
+            ],
+          }),
+        ];
+      }),
+    );
+    await tester.pumpWidget(MaterialApp(home: PeriodsPage(store: store)));
+    expect(find.text('08:00 上课 · 21:10 放学 · 共 12 节'), findsOneWidget);
+    final save = find.widgetWithText(IosTextButton, '保存');
+    expect(
+      tester
+          .widget<TextButton>(
+            find.descendant(of: save, matching: find.byType(TextButton)),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    final delete = find.widgetWithText(IosRow, '删除最后一节');
+    await tester.scrollUntilVisible(delete, 300);
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pump();
+    expect(find.text('第 11 节排着课，先调整课程再删除'), findsOneWidget);
+    expect(tester.widget<IosRow>(delete).enabled, isFalse);
+    await tester.scrollUntilVisible(find.text('夏令时'), 300);
+    expect(find.text('已修改节次，保存后改用上面的统一作息。'), findsOneWidget);
+
+    final before = store.revision;
+    await tester.tap(save);
+    for (var i = 0; i < 40 && store.revision == before; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(store.book.active.starts.length, 11);
+    expect(store.book.active.ends.last, '20:15');
+    expect(store.book.active.datedPeriods, isEmpty);
   });
 }

@@ -1091,20 +1091,55 @@ void main() {
     expect(find.byType(DayView), findsOneWidget);
     expect(find.textContaining('日 周五'), findsOneWidget);
     expect(find.text('周五课程'), findsOneWidget);
+    expect(find.text('第 1 周'), findsOneWidget);
     final page = find.descendant(
       of: find.byType(DayView),
       matching: find.byType(PageView),
     );
-    for (final day in ['六', '日', '一']) {
+    for (final (day, week) in [('六', 1), ('日', 1), ('一', 2)]) {
       await tester.drag(page, const Offset(-395, 0));
       await tester.pumpAndSettle();
       expect(find.textContaining('日 周$day'), findsOneWidget);
+      expect(find.text('第 $week 周'), findsOneWidget);
       expect(find.text('这天没课'), findsOneWidget);
+      expect(find.textContaining(RegExp('共 0 节课|今天还有 0 节课')), findsNothing);
     }
     await tester.tap(find.text('‹ 本周'));
     await tester.pumpAndSettle();
     expect(find.byType(DayView), findsNothing);
     expect(find.text('第 2 周'), findsOneWidget);
+  });
+
+  testWidgets('单日视图滑出学期后显示非教学周', (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final term = store.book.active;
+    final first = timetableWeekStartForPage(term.start, 0);
+    final last = first.add(Duration(days: term.weeks * 7 - 1));
+    for (final (day, swipe, week) in [
+      (first, const Offset(395, 0), 1),
+      (last, const Offset(-395, 0), term.weeks),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DayView(
+            key: ValueKey(day),
+            store: store,
+            initialDay: day,
+            onCourseTap: (_, _) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('第 $week 周'), findsOneWidget);
+      await tester.drag(find.byType(PageView), swipe);
+      await tester.pumpAndSettle();
+      expect(find.text('不在教学周内'), findsOneWidget);
+      expect(find.text('这天没课'), findsOneWidget);
+      expect(find.textContaining(RegExp('共 0 节课|今天还有 0 节课')), findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {

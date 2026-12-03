@@ -1933,14 +1933,13 @@ func (h *PostHandler) GetOne(c *gin.Context) {
 			Order("created_at DESC").First(&pendingReview).Error; err == nil {
 			hasPendingRectification = true
 		}
-		if err := h.db.Where("post_id = ? AND status = ?", post.ID, models.AppealStatusPending).
+		if err := h.db.Where("post_id = ? AND status IN (?, ?)", post.ID, models.AppealStatusPending, models.AppealStatusReview).
 			Order("created_at DESC").First(&pendingAppeal).Error; err == nil {
 			hasPendingAppeal = true
 			latestAppealID = pendingAppeal.ID
 		}
 		if !hasPendingAppeal {
-			// 申诉结案通知现在挂在帖子维度上，作者点进来后要有路回到公众法庭；
-			// 没有未决案件时回看最近一次已结案的案件。
+			// 兼容旧客户端只读查看最近一次已结案的记录。
 			var closedAppeal models.Appeal
 			if err := h.db.Select("id").
 				Where("post_id = ? AND status IN ?", post.ID,
@@ -1958,7 +1957,6 @@ func (h *PostHandler) GetOne(c *gin.Context) {
 		CanComment:              isPublic,
 		CanLike:                 isPublic,
 		CanShare:                isPublic,
-		CanAppeal:               isOwner && post.Status == models.PostStatusModeratedHidden && !hasPendingAppeal,
 		CanSubmitRectification:  isOwner && post.Status == models.PostStatusModeratedHidden && !hasPendingRectification,
 		CanRestore:              isAdmin && post.Status == models.PostStatusModeratedHidden,
 		HasPendingRectification: hasPendingRectification,

@@ -57,7 +57,6 @@ import '../widgets/post_reply_composer.dart';
 import '../widgets/post_status_surface.dart';
 import '../widgets/emoji/sticker_catalog.dart';
 import 'create_post_screen.dart';
-import 'court_screen.dart';
 import 'poll/poll_detail_screen.dart';
 import 'image_viewer_screen.dart';
 import 'water_category_feed_route.dart';
@@ -1004,33 +1003,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     }
   }
 
-  Future<void> _submitModerationAppeal() async {
-    final reason = await showAppDialog<String>(
-      context: context,
-      builder: (context) => const _PremiumInputDialog(
-        title: '提交申诉',
-        hint: '请说明你认为原处理不正确的原因',
-        confirmText: '提交申诉',
-      ),
-    );
-    if (reason == null || reason.trim().isEmpty || !mounted) return;
-    try {
-      await _dio.post('/posts/${widget.postId}/appeal', data: {
-        'appellant_reason': reason.trim(),
-      });
-      if (!mounted) return;
-      AppFeedback.success('申诉已提交，帖子仍处于限制展示状态', context: context);
-      await _loadPost();
-    } on DioException catch (error) {
-      if (!mounted) return;
-      AppFeedback.showSnackBar(
-        context,
-        AppFeedback.dioErrorMessage(error, fallback: '提交申诉失败'),
-        isError: true,
-      );
-    }
-  }
-
   Future<void> _submitRectificationReview() async {
     try {
       await _dio.post('/posts/${widget.postId}/rectification-review');
@@ -1088,7 +1060,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
 
     final hasPendingRectification =
         permissions?.hasPendingRectification == true;
-    final hasPendingAppeal = permissions?.hasPendingAppeal == true;
     final hasEdited = post.revision > 1;
 
     return AppCardSurface(
@@ -1195,34 +1166,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                 ],
               ),
             ),
-          ] else if (hasPendingAppeal) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.purple.withValues(alpha: isDark ? 0.18 : 0.08),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.purple.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.gavel_outlined,
-                      color: Colors.purple, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '申诉复核处理中，结果将通过系统通知告知。',
-                      style: TextStyle(
-                          color:
-                              isDark ? Colors.purple[200] : Colors.purple[900],
-                          fontSize: 12,
-                          height: 1.35),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ] else if (hasEdited &&
               (permissions?.canSubmitRectification ?? isOwner)) ...[
             const SizedBox(height: 10),
@@ -1270,23 +1213,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                   icon: const Icon(Icons.fact_check_outlined, size: 18),
                   label: const Text('提交整改复审'),
                 ),
-              if ((permissions?.canAppeal ?? isOwner) &&
-                  !hasPendingAppeal &&
-                  !hasPendingRectification)
-                TextButton.icon(
-                  onPressed: _submitModerationAppeal,
-                  icon: const Icon(Icons.gavel_outlined, size: 18),
-                  label: const Text('提交申诉'),
-                ),
-              // 申诉结案通知现在落在帖子维度上，点进来必须能回到公众法庭看案件详情。
-              if ((permissions?.latestAppealId ?? 0) > 0)
-                TextButton.icon(
-                  onPressed: _openAppealDetail,
-                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                  label: Text(
-                    hasPendingAppeal ? '查看申诉进度' : '查看申诉详情',
-                  ),
-                ),
               if (isAdmin)
                 FilledButton.icon(
                   onPressed: _adminRestorePost,
@@ -1306,21 +1232,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     final local = value.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
     return '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
-  }
-
-  /// 打开该帖子关联的公众法庭案件详情。
-  ///
-  /// 申诉结案通知挂在帖子维度（post_id）上，作者落到帖子后必须能继续看到案件本身。
-  Future<void> _openAppealDetail() async {
-    final appealId = _post?.viewerPermissions?.latestAppealId ?? 0;
-    if (appealId <= 0) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CourtScreen(appealId: appealId),
-      ),
-    );
-    if (mounted) await _loadPost();
   }
 
   Future<void> _editPost() async {

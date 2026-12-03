@@ -192,18 +192,3 @@ type AppealVoteResponse struct {
 	CreatedAt time.Time                `json:"created_at"`
 	Voter     PublicAppealUserResponse `json:"voter"`
 }
-
-// PublicAppealResponse 结案公示 DTO，不包含当事人、管理员或陪审员身份。
-type PublicAppealResponse struct {
-	ID               uint         `json:"id"`
-	PostTitle        string       `json:"post_title"`
-	Status           AppealStatus `json:"status"`
-	Result           string       `json:"result"`
-	ResolutionSource string       `json:"resolution_source"`
-	ClosedReason     string       `json:"closed_reason"`
-	EscalationReason string       `json:"escalation_reason,omitempty"`
-	ClosedAt         *time.Time   `json:"closed_at"`
-	CreatedAt        time.Time    `json:"created_at"`
-	SupportCount     int          `json:"support_count"`
-	OpposeCount      int          `json:"oppose_count"`
-}

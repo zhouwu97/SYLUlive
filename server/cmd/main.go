@@ -1435,7 +1435,6 @@ func main() {
 		services.StartImageVariantWorkers(appCtx, db, cfg.UploadDir, 1)
 	}
 	lotteryCron := tasks.StartLotteryCron(appCtx, db)
-	appealFinalizerCron := tasks.StartAppealFinalizerCron(appCtx, db)
 	go tasks.CleanupFeedSnapshots(appCtx, db)
 	feedMetricsCron := tasks.StartFeedMetricsCron(appCtx, services.NewFeedMetricsService(db))
 	var examPaperStorageCron *tasks.ExamPaperStorageCron
@@ -2016,7 +2015,7 @@ func main() {
 
 		registerPostBookmarkWriteRoutes(postsAuth, postHandler)
 
-		postsAuth.POST("/:id/appeal", appealHandler.Create)
+		postsAuth.POST("/:id/appeal", handlers.RetiredCourt)
 		postsAuth.POST("/:id/rectification-review", postGovernanceHandler.SubmitRectification)
 
 		postsAuth.GET("/:id/notifications/unread", notificationHandler.GetPostUnreadReplyNotifications)
@@ -2165,25 +2164,17 @@ func main() {
 		rectificationAdmin.POST("/:id/:decision", postGovernanceHandler.ResolveRectification)
 	}
 
-	// 申诉路由
-
-	appeals := r.Group("/api/appeals")
-	r.GET("/api/appeals/public", appealHandler.GetPublicList)
-
-	appeals.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
-
+	// 公众法庭已退役；只保留历史记录的鉴权读取和管理员收尾。
+	r.GET("/api/appeals/public", handlers.RetiredCourt)
+	appeals := r.Group("/api/appeals", middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-
-		appeals.POST("/post/:id", appealHandler.Create)
-		appeals.POST("/report/:id", appealHandler.CreateByReport)
-
+		appeals.POST("/post/:id", handlers.RetiredCourt)
+		appeals.POST("/report/:id", handlers.RetiredCourt)
+		appeals.POST("/:id/vote", handlers.RetiredCourt)
+		appeals.POST("/:id/recuse", handlers.RetiredCourt)
 		appeals.GET("", appealHandler.GetList)
 		appeals.GET("/:id/evidence/files/:file_id", appealHandler.GetEvidenceFile)
 		appeals.GET("/:id", appealHandler.GetOne)
-
-		appeals.POST("/:id/vote", appealHandler.Vote)
-		appeals.POST("/:id/recuse", appealHandler.Recuse)
-
 	}
 
 	// 试卷库路由：统一登录校验，普通用户由处理器继续校验教务认证。
@@ -3023,9 +3014,6 @@ func main() {
 	}
 	if feedMetricsCron != nil {
 		feedMetricsCron.Wait()
-	}
-	if appealFinalizerCron != nil {
-		appealFinalizerCron.Wait()
 	}
 	if lotteryCron != nil {
 		lotteryCron.Wait()

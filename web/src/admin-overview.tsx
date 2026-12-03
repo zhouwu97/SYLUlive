@@ -120,7 +120,7 @@ export function AdminOverview({ open }: { open: (tab: string, extra?: Record<str
         {([
           ["canteens", "食堂管理", "档口审核、标签、菜品与实拍", "canteen"],
           ["campus-cats", "校园猫审核", "投稿审核、命名建议与档案管理", "image"],
-          ["appeals", "法庭与复审", "申诉终审裁决与隐藏帖整改", "flag"],
+          ["appeals", "申诉与整改复审", "历史申诉收尾与隐藏帖整改", "flag"],
           ["featured", "精华与置顶", "加精审核、全站置顶与版块图标", "bookmark"],
           ["teachers", "教评与资料", "教师、专业、课评与重名归并", "profile"],
           ["emoji", "表情审核", "表情包上架与创作者资质", "palette"],

@@ -119,6 +119,8 @@ void main() {
     await _pumpHome(tester);
     await _openPanel(tester);
 
+    expect(find.text('公众法庭'), findsNothing);
+
     // 未登录时成绩查询进入登录页，无网络依赖，适合验证路由栈行为。
     await tester.tap(find.text('成绩查询'));
     await tester.pumpAndSettle();

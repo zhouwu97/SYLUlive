@@ -142,12 +142,15 @@ void main() {
               findsOneWidget);
           expect(tester.takeException(), isNull);
         }
-        for (final label in ['管理员', '社区参与', '教务', '我的内容', '服务与支持', '设置']) {
+        for (final label in ['管理员', '教务', '我的内容', '服务与支持', '设置']) {
           final title = find.byKey(ValueKey('profile-section-$label'));
           await tester.scrollUntilVisible(find.text(label).last, 220,
               scrollable: find.byType(Scrollable).first);
           await tester.pumpAndSettle();
           expect(title, findsOneWidget);
+          expect(find.text('社区参与'), findsNothing);
+          expect(find.text('我的陪审'), findsNothing);
+          expect(find.text('我的申诉'), findsNothing);
           // 标题由 ThemeSectionTitle 包一层主题标记，文字本身在其内部。
           final text = find.descendant(of: title, matching: find.byType(Text));
           expect(text, findsOneWidget);

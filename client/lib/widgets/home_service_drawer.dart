@@ -29,7 +29,6 @@ class HomeServiceDrawer extends StatelessWidget {
   final VoidCallback onOpenGrades;
   final VoidCallback onOpenExamSchedule;
   final VoidCallback onOpenFeedback;
-  final VoidCallback? onOpenCourt;
   final VoidCallback onOpenWaterSectionDirectory;
   final ValueChanged<WaterPostCategory>? onOpenWaterCategory;
   final ValueChanged<WaterSection>? onOpenWaterSection;
@@ -53,7 +52,6 @@ class HomeServiceDrawer extends StatelessWidget {
     required this.onOpenGrades,
     required this.onOpenExamSchedule,
     required this.onOpenFeedback,
-    this.onOpenCourt,
     required this.onOpenWaterSectionDirectory,
     this.onOpenWaterCategory,
     this.onOpenWaterSection,
@@ -498,25 +496,6 @@ class HomeServiceDrawer extends StatelessWidget {
             fontSize: 15,
             fontWeight: FontWeight.w800,
             color: AppThemeTokens.of(context).textPrimary,
-          ),
-        ),
-        const SizedBox(height: 10),
-        AppCardSurface(
-          decoration: BoxDecoration(
-            color: AppThemeTokens.of(context).card,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: AppThemeTokens.of(context).cardBorder,
-            ),
-          ),
-          child: _ServiceRow(
-            icon: Icons.gavel_rounded,
-            color:
-                const Color(0xFF147C72), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-            title: '公众法庭',
-            subtitle: '查看陪审任务与社区治理结果',
-            isDark: isDark,
-            onTap: onOpenCourt ?? () {},
           ),
         ),
       ],

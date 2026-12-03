@@ -21,7 +21,6 @@ import '../services/reply_notification_state.dart';
 import '../services/publish_session_scope.dart';
 import 'my_content_screen.dart';
 import 'post_detail_screen.dart';
-import 'court_screen.dart';
 import 'lottery_screen.dart';
 import 'feedback/feedback_detail_screen.dart';
 import '../features/theme_pack/admin_theme_review_screen.dart';
@@ -652,14 +651,10 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       actionText = '申诉未通过';
     } else if (type == 'appeal_created') {
       actionText = '申诉已创建';
-    } else if (type == 'appeal_jury_assigned') {
-      actionText = '公众法庭陪审邀请';
-    } else if (type == 'appeal_deadline') {
-      actionText = '公众法庭即将截止';
     } else if (type == 'appeal_review_required') {
-      actionText = '公众法庭转人工复核';
+      actionText = '历史申诉待人工复核';
     } else if (type == 'appeal_result') {
-      actionText = '公众法庭结案结果';
+      actionText = '历史申诉复核结果';
     } else if (type == 'feedback_update') {
       actionText = '反馈工单有新回复';
     } else if (type == 'feedback_admin_update') {
@@ -751,19 +746,6 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               context,
               MaterialPageRoute(
                 builder: (_) => PostDetailScreen(postId: postId),
-              ),
-            );
-          } else if ((type == 'appeal_jury_assigned' ||
-                  type == 'appeal_created' ||
-                  type == 'appeal_deadline' ||
-                  type == 'appeal_review_required' ||
-                  type == 'appeal_result') &&
-              relatedId != null) {
-            if (!mounted) return;
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CourtScreen(appealId: relatedId),
               ),
             );
           } else if (type == 'theme_pending' || type == 'theme_review') {

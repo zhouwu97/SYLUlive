@@ -1,15 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:shenliyuan/app_bootstrap.dart' show getSharedDio;
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
-import 'package:shenliyuan/screens/court_hub_screen.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -218,62 +215,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-
-  testWidgets('结案公示真实入口的弹窗中间帧没有整层淡入黑块', (tester) async {
-    await setGoldenViewport(tester, GoldenViewports.phone390x844);
-    final theme = ThemeProvider(loadOnStart: false);
-    addTearDown(theme.dispose);
-    await theme.setBackgroundImage('morenbeijing.jpeg');
-    await theme.setComponentOpacity(.25);
-    await theme.setFrostedGlass(true);
-    final interceptor = InterceptorsWrapper(onRequest: (options, handler) {
-      handler.resolve(Response(requestOptions: options, statusCode: 200, data: [
-        if (options.path == '/appeals/public')
-          {
-            'id': 1,
-            'status': 'reject',
-            'result': '维持原处理',
-            'resolution_source': 'manual_review',
-            'escalation_reason': 'insufficient_jury',
-          }
-      ]));
-    });
-    getSharedDio().interceptors.insert(0, interceptor);
-    addTearDown(() => getSharedDio().interceptors.remove(interceptor));
-    final capture = GlobalKey();
-    await tester.pumpWidget(ChangeNotifierProvider.value(
-      value: theme,
-      child: RepaintBoundary(
-        key: capture,
-        child: const GoldenTestApp(home: CourtHubScreen(initialTab: 3)),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('案件 #1 · 维持处理'));
-    await tester.pump();
-    for (var frame = 0; frame < 16; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      await _frame(tester, capture, 'court-forward-$frame');
-      _expectNoFilterUnderFade();
-      expect(
-          find.descendant(
-              of: find.byType(AppDialog), matching: activeBackdropFilters()),
-          findsWidgets,
-          reason: '应用弹窗应持续平滑模糊，不能依赖原生淡入的暂停采样兜底');
-    }
-    await tester.pumpAndSettle();
-    expect(find.text('案件 #1 · 已结案'), findsOneWidget);
-    await tester.tap(find.text('知道了'));
-    await tester.pump();
-    for (var frame = 0; frame < 12; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      await _frame(tester, capture, 'court-reverse-$frame');
-      _expectNoFilterUnderFade();
-    }
-    await tester.pumpAndSettle();
-    expect(find.byType(AppAlertDialog), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
 
   for (final profile in ['light', 'dark', 'large', 'opaque', 'off', 'clean']) {
     for (final kind in ['container', 'material', 'card']) {

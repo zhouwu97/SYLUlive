@@ -29,7 +29,7 @@ const superOnly=new Set(['awards','bots','users','releases','logs','lottery']);
 // 桌面端分组导航：[分组名, [模块 id, 名称, 图标]]；对照 App 管理处与超级管理员完整能力矩阵。
 const groups:[string,[string,string,string][]][]=[
   ['',[['overview','工作台','dashboard']]],
-  ['待处理',[['feedback','工单','feedback'],['reports','举报','info'],['appeals','法庭与复审','flag'],['security','安全中心','lock']]],
+  ['待处理',[['feedback','工单','feedback'],['reports','举报','info'],['appeals','申诉与整改复审','flag'],['security','安全中心','lock']]],
   ['内容审核',[['canteens','食堂管理','canteen'],['campus-cats','校园猫审核','image'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
   ['站点运营',[['notices','公告','bell'],['sections','水帖版块','community'],['competitions','竞赛管理','competition'],['team','管理员协作','admin'],['metrics','AI 指标','trending']]],
   ['集成',[['integrations','助手授权','monitor']]],

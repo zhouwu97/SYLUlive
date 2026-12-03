@@ -252,7 +252,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         _AdminActionPill(
                           icon: Icons.balance_outlined,
                           iconColor: Colors.blueGrey,
-                          title: '公众法庭复核',
+                          title: '历史申诉复核',
                           subtitle: '处理平票与人数不足案件',
                           isDark: isDark,
                           onTap: () => Navigator.push(
@@ -647,7 +647,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   .then((_) => _loadCounts()),
             ),
             _AdminMetricPill(
-              title: '法庭复核',
+              title: '历史申诉',
               count: _courtReviewCount,
               isLoading: _isLoading,
               isDark: isDark,

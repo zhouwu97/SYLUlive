@@ -81,6 +81,7 @@ func (h *NotificationHandler) GetUnreadCount(c *gin.Context) {
 	if err := h.db.Model(&models.Notification{}).
 		Where("user_id = ? AND is_read = ?", uid, false).
 		Where("type NOT IN ?", models.RetiredNotificationTypes).
+		Where("type NOT IN ?", []string{models.NotificationTypeAppealJury, models.NotificationTypeAppealDeadline}).
 		Where("type NOT IN ?", models.FeedbackNotificationTypes).
 		Count(&count).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取未读数量失败"})
@@ -138,6 +139,7 @@ func (h *NotificationHandler) GetNotifications(c *gin.Context) {
 	var notifications []models.Notification
 	query := h.db.Where("user_id = ?", uid).
 		Where("type NOT IN ?", models.RetiredNotificationTypes).
+		Where("type NOT IN ?", []string{models.NotificationTypeAppealJury, models.NotificationTypeAppealDeadline}).
 		Where("type NOT IN ?", models.FeedbackNotificationTypes)
 	if c.Query("cursor") != "" {
 		query = query.Where(
@@ -470,7 +472,7 @@ func CreateReplyNotification(db *gorm.DB, toUserID, fromUserID, replyID, postID 
 	return err
 }
 
-// CreateAppealNotification 写入公众法庭业务通知，dedupKey 保证定时任务重试不会重复提醒。
+// CreateAppealNotification 写入历史申诉通知；复核事务重试不重复提醒。
 func CreateAppealNotification(db *gorm.DB, toUserID, appealID uint, notificationType, content, dedupKey string) error {
 	if toUserID == 0 || appealID == 0 {
 		return nil

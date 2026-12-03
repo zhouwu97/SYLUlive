@@ -722,3 +722,11 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 | `GET /api/admin/themes?status=` | 管理员 | 审核队列（默认 `pending`），每项附带规范 `manifest` 与同版本族当前 `currentApproved` 摘要 |
 | `POST /api/admin/themes/:id/review` | 管理员 | JSON `{approve, reasonCode, note}`；禁止自审，根记录加锁保证单 `approved` 且版本号只进不退 |
 | `POST /api/admin/themes/:familyId/remove` | 管理员 | JSON `{reasonCode, note}`；下架整个版本族 |
+
+## 公众法庭退役
+
+不再受理新的社区治理申诉，不再派发陪审、投票、回避或公开公示。旧版的 `POST /api/posts/:id/appeal`、`POST /api/appeals/post/:id`、`POST /api/appeals/report/:id`、`POST /api/appeals/:id/vote`、`POST /api/appeals/:id/recuse` 和 `GET /api/appeals/public` 返回 `410 public_court_retired`（原需登录的接口继续先鉴权）。
+
+历史数据不删除、不迁移。未结案记录进入既有管理员人工复核待办，原处理人及申诉人不能裁决本案。旧客户端的鉴权读取继续供当事人和有权管理员回看，原陪审身份不再单独授予读取权限。普通举报、编辑整改和整改复审照常保留。
+
+回退使用上一版服务端与客户端代码，无反向迁移；已完成的人工复核决定不撤回。禁止在同一数据库同时运行新旧治理服务，以免旧实例继续自动陪审结案。

@@ -209,6 +209,35 @@ String _icsText(String value) => value
     .replaceAll('\n', r'\n')
     .replaceAll(',', '\\,')
     .replaceAll(';', '\\;');
+
+typedef CourseOccurrence = ({
+  CourseBlock course,
+  DateTime day,
+  int week,
+  String start,
+  String end,
+});
+
+Iterable<CourseOccurrence> courseOccurrences(LocalTerm term) sync* {
+  for (final course in term.blocks) {
+    final custom = term.customClock(course);
+    if (course.endSection > term.ends.length && custom == null) {
+      throw const FormatException('请先补齐课表的末节作息');
+    }
+    for (final week in course.weeks) {
+      final day = _day(term, week, course.weekday);
+      final periods = term.periodsOn(day);
+      yield (
+        course: course,
+        day: day,
+        week: week,
+        start: custom?.$1 ?? periods.starts[course.startSection - 1],
+        end: custom?.$2 ?? periods.ends[course.endSection - 1],
+      );
+    }
+  }
+}
+
 String icsSchedule(LocalTerm t) {
   final lines = [
     'BEGIN:VCALENDAR',
@@ -218,24 +247,18 @@ String icsSchedule(LocalTerm t) {
   ];
   final stamp =
       '${DateTime.now().toUtc().toIso8601String().split('.').first.replaceAll(RegExp('[-:]'), '')}Z';
-  for (final c in t.blocks) {
-    if (c.endSection > t.ends.length && t.customClock(c) == null) {
-      throw const FormatException('导出日历前请补齐末节作息');
-    }
-    for (final w in c.weeks) {
-      final day = _day(t, w, c.weekday);
-      final periods = t.periodsOn(day), custom = t.customClock(c);
-      lines.addAll([
-        'BEGIN:VEVENT',
-        'UID:${t.id}-${deterministicStringHash(c.meetingKey ?? c.name)}-$w-${c.startSection}-${c.weekday}@guga',
-        'DTSTAMP:$stamp',
-        'DTSTART;TZID=Asia/Shanghai:${_clockStamp(day, custom?.$1 ?? periods.starts[c.startSection - 1])}',
-        'DTEND;TZID=Asia/Shanghai:${_clockStamp(day, custom?.$2 ?? periods.ends[c.endSection - 1])}',
-        'SUMMARY:${_icsText(c.name)}',
-        'LOCATION:${_icsText(c.location ?? "")}',
-        'END:VEVENT',
-      ]);
-    }
+  for (final (:course, :day, :week, :start, :end) in courseOccurrences(t)) {
+    final c = course;
+    lines.addAll([
+      'BEGIN:VEVENT',
+      'UID:${t.id}-${deterministicStringHash(c.meetingKey ?? c.name)}-$week-${c.startSection}-${c.weekday}@guga',
+      'DTSTAMP:$stamp',
+      'DTSTART;TZID=Asia/Shanghai:${_clockStamp(day, start)}',
+      'DTEND;TZID=Asia/Shanghai:${_clockStamp(day, end)}',
+      'SUMMARY:${_icsText(c.name)}',
+      'LOCATION:${_icsText(c.location ?? "")}',
+      'END:VEVENT',
+    ]);
   }
   return [...lines, 'END:VCALENDAR', ''].join('\r\n');
 }

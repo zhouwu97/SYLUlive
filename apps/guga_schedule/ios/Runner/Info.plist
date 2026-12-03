@@ -84,6 +84,10 @@
 	</array>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>咕嘎课程表需要日历权限，用于更新应用创建的本地课表日历。</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>咕嘎课程表需要日历权限，用于更新应用创建的本地课表日历。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>

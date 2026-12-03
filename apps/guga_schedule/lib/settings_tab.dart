@@ -16,6 +16,7 @@ class SettingsActions {
     required this.share,
     required this.removed,
     required this.toggleReminder,
+    this.toggleCalendar,
     required this.testReminder,
     required this.reminderSetup,
     required this.widgets,
@@ -28,6 +29,7 @@ class SettingsActions {
   final Future<void> Function() periods, background, disconnect, licenses;
   final Future<void> Function() testReminder, reminderSetup;
   final Future<void> Function(bool) toggleReminder;
+  final Future<void> Function(bool)? toggleCalendar;
 }
 
 /// 「设置」标签：iOS 设置的分组写法，顶部一张学期概览卡。
@@ -236,6 +238,18 @@ class SettingsTab extends StatelessWidget {
                 title: '分享课表',
                 chevron: true,
                 onTap: () => guard(actions.share),
+              ),
+              IosRow(
+                icon: Icons.calendar_month_rounded,
+                tint: const Color(0xFFFF453A),
+                title: '同步到系统日历',
+                trailing: IosSwitch(
+                  key: const ValueKey('guga-calendar-switch'),
+                  value: store.book.calendarEnabled,
+                  onChanged: actions.toggleCalendar == null
+                      ? null
+                      : (value) => guard(() => actions.toggleCalendar!(value)),
+                ),
               ),
               IosRow(
                 icon: Icons.restore_rounded,

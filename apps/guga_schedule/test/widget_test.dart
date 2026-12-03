@@ -16,6 +16,7 @@ import 'package:guga_schedule/features/workspaces/workspace.dart';
 import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
 import 'package:guga_schedule/periods_page.dart';
+import 'package:guga_schedule/platform/calendar_sync.dart';
 import 'package:guga_schedule/settings_tab.dart';
 import 'package:timetable/timetable.dart';
 
@@ -593,6 +594,39 @@ void main() {
     ]) {
       expect(calendar, contains(stamp));
     }
+  });
+
+  test('系统日历按实际课次比较新增、改动与停课', () {
+    final term = store.book.active..start = DateTime(2026, 9, 7);
+    draft([row('合成日历课程', classId: 'A')]).reconcileInto(term);
+    final course = term.blocks.single;
+    final id = '${course.courseKey}|${course.meetingKey}|';
+    final before = calendarEvents(term);
+    final first = before['${id}2026-09-07']!;
+    expect(first.start, DateTime.utc(2026, 9, 7).millisecondsSinceEpoch);
+    expect(first.hasAlarm, isFalse);
+
+    term.renameCourse(course.courseKey!, '修改后课程');
+    term.adjust(course, ScheduleOverrideType.cancel, {3});
+    final after = calendarEvents(term);
+    for (final (old, current, upserts, deletes) in [
+      (<String, CalendarEvent>{}, before, before.keys.toList(), <String>[]),
+      (before, before, <String>[], <String>[]),
+      (before, after, ['${id}2026-09-07'], ['${id}2026-09-21']),
+    ]) {
+      final delta = calendarDelta(old, current);
+      expect(delta.upsert.keys, upserts);
+      expect(delta.delete, deletes);
+    }
+    term.adjust(
+      course,
+      ScheduleOverrideType.reschedule,
+      {1},
+      target: (weekday: 2, startSection: 3, endSection: 4, newRoom: null),
+    );
+    final moved = calendarDelta(after, calendarEvents(term));
+    expect(moved.delete, ['${id}2026-09-07']);
+    expect(moved.upsert.keys, ['${id}2026-09-08']);
   });
 
   test('WakeUp 文件按内容识别并预览有效排课与跳过原因', () {

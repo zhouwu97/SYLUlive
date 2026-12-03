@@ -531,6 +531,8 @@ class Workbook {
   /// 深浅色：system 跟随手机，light / dark 为手动指定。全局生效。
   String theme = 'system';
   final List<Json> customSchools = [];
+  bool calendarEnabled = false;
+  String? calendarId;
   LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
   factory Workbook.initial() {
     final first = LocalTerm.create('我的课表');
@@ -542,6 +544,8 @@ class Workbook {
     'accent': accent,
     'theme': theme,
     if (customSchools.isNotEmpty) 'customSchools': customSchools,
+    if (calendarEnabled) 'calendarEnabled': true,
+    if (calendarId != null) 'calendarId': calendarId,
     'tables': tables.map((v) => v.toJson()).toList(),
   };
   factory Workbook.read(Json data) {
@@ -556,7 +560,9 @@ class Workbook {
               : 'blue'
           ..theme = const ['light', 'dark'].contains(data['theme'])
               ? data['theme'] as String
-              : 'system';
+              : 'system'
+          ..calendarEnabled = data['calendarEnabled'] == true
+          ..calendarId = data['calendarId'] as String?;
     book.customSchools.addAll(
       (data['customSchools'] as List? ?? const []).cast<Json>().map(Json.of),
     );

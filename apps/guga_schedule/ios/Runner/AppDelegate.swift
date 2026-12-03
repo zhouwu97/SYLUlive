@@ -1,4 +1,5 @@
 import Flutter
+import EventKit
 import UIKit
 import WebKit
 import UserNotifications
@@ -8,6 +9,7 @@ import WidgetKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
     var navigation: FlutterMethodChannel?
     private let reminderDelegate = ReminderNotificationDelegate()
+    private let calendar = CalendarSync()
 
     func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
         GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
@@ -20,10 +22,12 @@ import WidgetKit
         navigation = FlutterMethodChannel(name: "guga/navigation", binaryMessenger: messenger)
         registrar.register(SchoolViewFactory(messenger), withId: "guga/school")
         FlutterMethodChannel(name: "guga/platform", binaryMessenger: messenger)
-            .setMethodCallHandler { call, result in
+            .setMethodCallHandler { [calendar = self.calendar] call, result in
                 let center = UNUserNotificationCenter.current()
                 func finish(_ value: Any?) { DispatchQueue.main.async { result(value) } }
                 switch call.method {
+                case "calendarSync":
+                    calendar.handle(call.arguments as? [String: Any] ?? [:], finish)
                 case "permission":
                     center.getNotificationSettings { finish([.authorized, .provisional].contains($0.authorizationStatus)) }
                 case "requestPermission":
@@ -71,6 +75,131 @@ import WidgetKit
                 default: result(FlutterMethodNotImplemented)
                 }
             }
+    }
+}
+
+private final class CalendarSync {
+    private struct Registry: Codable {
+        let calendar: String
+        var events: [String: String]
+    }
+
+    private let store = EKEventStore()
+    private var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("guga-calendar-events.json")
+    }
+
+    private var allowed: Bool {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(iOS 17.0, *) { return status == .fullAccess }
+        return status == .authorized
+    }
+
+    func handle(_ args: [String: Any], _ finish: @escaping (Any?) -> Void) {
+        let action = args["action"] as? String
+        if action == "permission" {
+            if allowed { finish(true); return }
+            if #available(iOS 17.0, *) {
+                store.requestFullAccessToEvents { granted, _ in finish(granted) }
+            } else {
+                store.requestAccess(to: .event) { granted, _ in finish(granted) }
+            }
+            return
+        }
+        guard allowed else {
+            finish(FlutterError(code: "calendar_permission", message: "日历权限已关闭", details: nil))
+            return
+        }
+        do {
+            let reg = FileManager.default.fileExists(atPath: file.path)
+                ? try JSONDecoder().decode(Registry.self, from: Data(contentsOf: file))
+                : nil
+            let id = args["id"] as? String
+            let owned = reg?.calendar == id ? id.flatMap { store.calendar(withIdentifier: $0) } : nil
+            switch action {
+            case "snapshot":
+                let fields = owned.map { calendar in
+                    (reg?.events ?? [:]).compactMapValues { identifier -> [String: Any]? in
+                        guard let event = store.event(withIdentifier: identifier),
+                              event.calendar.calendarIdentifier == calendar.calendarIdentifier else { return nil }
+                        return [
+                            "title": event.title ?? "",
+                            "location": event.location ?? "",
+                            "teacher": event.notes ?? "",
+                            "start": Int64((event.startDate.timeIntervalSince1970 * 1000).rounded()),
+                            "end": Int64((event.endDate.timeIntervalSince1970 * 1000).rounded()),
+                            "hasAlarm": event.hasAlarms,
+                        ]
+                    }
+                } ?? [:]
+                finish(["id": owned?.calendarIdentifier as Any? ?? NSNull(), "events": fields])
+            case "apply":
+                let calendar: EKCalendar
+                if let owned = owned {
+                    calendar = owned
+                } else {
+                    guard let local = store.sources.first(where: { $0.sourceType == .local }) else {
+                        finish(FlutterError(code: "calendar_local", message: "系统没有本地日历账户", details: nil))
+                        return
+                    }
+                    calendar = EKCalendar(for: .event, eventStore: store)
+                    calendar.title = "咕嘎课程表"
+                    calendar.source = local
+                    calendar.cgColor = UIColor.systemBlue.cgColor
+                    try store.saveCalendar(calendar, commit: true)
+                }
+                do {
+                    try apply(args, to: calendar, known: owned == nil ? [:] : reg?.events ?? [:])
+                } catch {
+                    store.reset()
+                    if owned == nil { try? store.removeCalendar(calendar, commit: true) }
+                    throw error
+                }
+                finish(calendar.calendarIdentifier)
+            case "remove":
+                if let owned = owned { try store.removeCalendar(owned, commit: true) }
+                if let reg = reg, reg.calendar == id { try FileManager.default.removeItem(at: file) }
+                finish(nil)
+            default: finish(FlutterMethodNotImplemented)
+            }
+        } catch {
+            finish(FlutterError(
+                code: allowed ? "calendar" : "calendar_permission", message: "系统日历同步失败", details: nil
+            ))
+        }
+    }
+
+    private func apply(_ args: [String: Any], to calendar: EKCalendar, known: [String: String]) throws {
+        var registry = Registry(calendar: calendar.calendarIdentifier, events: known)
+        func event(_ key: String) -> EKEvent? {
+            guard let identifier = known[key], let event = store.event(withIdentifier: identifier),
+                  event.calendar.calendarIdentifier == calendar.calendarIdentifier else { return nil }
+            return event
+        }
+        for key in args["delete"] as? [String] ?? [] {
+            if let old = event(key) { try store.remove(old, span: .thisEvent, commit: false) }
+            registry.events.removeValue(forKey: key)
+        }
+        var updated: [String: EKEvent] = [:]
+        for (key, data) in args["upsert"] as? [String: [String: Any]] ?? [:] {
+            guard let start = data["start"] as? NSNumber, let end = data["end"] as? NSNumber else { continue }
+            let item = event(key) ?? EKEvent(eventStore: store)
+            item.calendar = calendar
+            item.title = data["title"] as? String
+            item.location = data["location"] as? String
+            item.notes = data["teacher"] as? String
+            item.timeZone = TimeZone(identifier: "Asia/Shanghai")
+            item.startDate = Date(timeIntervalSince1970: start.doubleValue / 1000)
+            item.endDate = Date(timeIntervalSince1970: end.doubleValue / 1000)
+            item.alarms = nil
+            try store.save(item, span: .thisEvent, commit: false)
+            updated[key] = item
+        }
+        try store.commit()
+        for (key, item) in updated { registry.events[key] = item.eventIdentifier }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(registry).write(to: file, options: .atomic)
     }
 }
 

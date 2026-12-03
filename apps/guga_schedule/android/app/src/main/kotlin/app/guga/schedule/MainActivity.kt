@@ -20,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var permission: MethodChannel.Result? = null
     private var archive: MethodChannel.Result? = null
+    private var calendarPermission: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -28,6 +29,28 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "guga/platform").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "calendarSync" -> {
+                        val action = call.argument<String>("action")
+                        if (action == "permission") {
+                            if (CalendarSync.allowed(this)) result.success(true)
+                            else if (calendarPermission != null) result.error("busy", "日历权限对话框已打开", null)
+                            else {
+                                calendarPermission = result
+                                requestPermissions(CalendarSync.permissions, 727)
+                            }
+                        } else if (!CalendarSync.allowed(this)) {
+                            result.error("calendar_permission", "日历权限已关闭", null)
+                        } else {
+                            val args = call.arguments as Map<*, *>
+                            try {
+                                result.success(CalendarSync(this).handle(action, args))
+                            } catch (_: SecurityException) {
+                                result.error("calendar_permission", "日历权限已关闭", null)
+                            } catch (_: Exception) {
+                                result.error("calendar", "系统日历同步失败", null)
+                            }
+                        }
+                    }
                     "project" -> {
                         ScheduleSystem.update(this, call.arguments as String)
                         result.success(null)
@@ -134,6 +157,10 @@ class MainActivity : FlutterActivity() {
         if (requestCode == 725) {
             archive?.success(Archives.granted(this))
             archive = null
+        }
+        if (requestCode == 727) {
+            calendarPermission?.success(CalendarSync.allowed(this))
+            calendarPermission = null
         }
     }
 

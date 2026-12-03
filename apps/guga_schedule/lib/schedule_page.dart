@@ -23,6 +23,7 @@ import 'glass/scene.dart';
 import 'glass_dock.dart';
 import 'ios.dart';
 import 'periods_page.dart';
+import 'platform/calendar_sync.dart';
 import 'platform/projection.dart';
 import 'settings_tab.dart';
 
@@ -65,6 +66,7 @@ class _SchedulePageState extends State<SchedulePage>
   /// 导入、设置首次切到时才构建，之后保留滚动位置。
   final visited = {0};
   Future<void> platformWrite = Future.value();
+  bool calendarBusy = false;
   Timer? clock;
 
   @override
@@ -109,7 +111,78 @@ class _SchedulePageState extends State<SchedulePage>
       } on MissingPluginException {
         /* Widget 测试无原生引擎。 */
       }
+      if (mounted && stamp == revision && widget.store.book.calendarEnabled) {
+        await guarded(() => syncCalendar(stamp));
+      }
     });
+  }
+
+  Future<void> syncCalendar(int stamp) async {
+    final book = widget.store.book;
+    try {
+      final id = await syncSystemCalendar(
+        book.calendarId,
+        book.active,
+        () => mounted && stamp == revision,
+      );
+      if (id == null || id == book.calendarId) return;
+      var recorded = false;
+      try {
+        if (!mounted || stamp != revision) return;
+        await widget.store.change((b) => b.calendarId = id, expected: stamp);
+        recorded = true;
+      } finally {
+        if (!recorded) await removeSystemCalendar(id);
+      }
+    } on PlatformException catch (error) {
+      if (!mounted || stamp != revision) return;
+      if (error.code == 'calendar_permission') {
+        await widget.store.change(
+          (b) => b.calendarEnabled = false,
+          expected: stamp,
+        );
+        if (mounted) message('系统日历权限已关闭，已停止同步');
+      } else {
+        message(error.message ?? '系统日历同步失败，返回课表可重试');
+      }
+    }
+  }
+
+  Future<void> toggleCalendar(bool enabled) async {
+    if (calendarBusy) return;
+    setState(() => calendarBusy = true);
+    try {
+      if (enabled && !await requestCalendarPermission()) {
+        if (mounted) message('未获得系统日历权限');
+        return;
+      }
+      if (!mounted) return;
+      final pending = platformWrite.then((_) async {
+        if (!mounted) return;
+        final id = widget.store.book.calendarId;
+        var removed = false;
+        if (!enabled && id != null) {
+          try {
+            await removeSystemCalendar(id);
+            removed = true;
+          } on PlatformException catch (error) {
+            if (error.code != 'calendar_permission') rethrow;
+            if (mounted) message('请恢复日历权限后重新开关同步，以删除旧日历');
+          }
+        }
+        await widget.store.change((book) {
+          book.calendarEnabled = enabled;
+          if (removed) book.calendarId = null;
+        });
+      });
+      platformWrite = pending.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {},
+      );
+      await pending;
+    } finally {
+      if (mounted) setState(() => calendarBusy = false);
+    }
   }
 
   void changed() {
@@ -1290,6 +1363,9 @@ class _SchedulePageState extends State<SchedulePage>
                               share: share,
                               removed: removed,
                               toggleReminder: toggle,
+                              toggleCalendar: calendarBusy
+                                  ? null
+                                  : toggleCalendar,
                               testReminder: testReminder,
                               reminderSetup: reminderSetup,
                               widgets: widgets,

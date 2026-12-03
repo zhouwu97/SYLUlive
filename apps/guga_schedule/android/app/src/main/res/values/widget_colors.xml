@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小组件配色，数值照沈理校园浅色主题；深色在 values-night。 -->
+<resources>
+    <color name="widget_primary">#111827</color>
+    <color name="widget_secondary">#4B5563</color>
+    <color name="widget_muted">#9CA3AF</color>
+</resources>

@@ -124,6 +124,21 @@ class LocalTerm {
     return semester == null ? term : '${year.substring(2)} $semester';
   }
 
+  /// 设置页用的完整写法，如「2026–2027 学年 · 第一学期」；认不出时用原名。
+  String get fullTerm {
+    final value = sourceTerm ?? term;
+    final semester = headerTerm.split(' ').last;
+    final span = RegExp(r'(\d{4})\D{1,3}(\d{4})').firstMatch(value);
+    final year = int.tryParse(RegExp(r'^\d{4}').stringMatch(value) ?? '');
+    if (!semester.endsWith('学期') || year == null) return term;
+    final from = span != null
+        ? int.parse(span.group(1)!)
+        : semester == '第一学期'
+        ? year
+        : year - 1;
+    return '$from–${from + 1} 学年 · $semester';
+  }
+
   List<ResolvedMeeting> get resolved => const ScheduleResolver().resolve(
     baseSchedule: courses,
     overrides: overrides,

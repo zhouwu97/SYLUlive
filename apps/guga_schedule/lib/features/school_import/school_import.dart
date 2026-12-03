@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable_core.dart'
     show scheduleSectionStarts, scheduleSectionEnds;
@@ -48,11 +50,8 @@ Future<void> forgetSchool(LocalTerm term, {String? entry}) async {
   }
 }
 
-const _schoolStatuses = {
-  'synthetic': '已合成验证',
-  'script': '有适配脚本·待实测',
-  'unsupported': '暂不支持',
-};
+/// 列表排序：已验证、有脚本、暂不支持。
+const _statusOrder = ['synthetic', 'script', 'unsupported'];
 
 class SchoolDirectory extends StatefulWidget {
   const SchoolDirectory(
@@ -78,10 +77,9 @@ class _DirectoryState extends State<SchoolDirectory> {
       .then(
         (s) => (jsonDecode(s) as List).cast<Json>()
           ..sort((a, b) {
-            final order = _schoolStatuses.keys.toList();
-            final status = order
+            final status = _statusOrder
                 .indexOf(a['status'])
-                .compareTo(order.indexOf(b['status']));
+                .compareTo(_statusOrder.indexOf(b['status']));
             return status != 0
                 ? status
                 : (a['title'] as String).compareTo(b['title']);
@@ -230,8 +228,8 @@ class _SchoolRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ios = IosColors.of(context), enabled = r['status'] != 'unsupported';
     const radius = Radius.circular(iosCellRadius);
-    final status = _schoolStatuses[r['status']]!;
-    final family = r['family'] as String?;
+    final school = r['school'] as String, family = r['family'] as String?;
+    final system = (r['title'] as String).replaceFirst(school, '').trim();
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       clipBehavior: Clip.antiAlias,
@@ -246,32 +244,138 @@ class _SchoolRow extends StatelessWidget {
         children: [
           if (!first)
             Padding(
-              padding: const EdgeInsets.only(left: 16),
+              padding: const EdgeInsets.only(left: 66),
               child: Divider(height: .5, thickness: .5, color: ios.separator),
             ),
           IosRow(
-            title: r['title'] as String,
-            subtitleWidget: Text.rich(
-              TextSpan(
-                children: [
-                  if (r['status'] == 'synthetic')
-                    TextSpan(
-                      text: '● $status',
-                      style: const TextStyle(color: Color(0xFF2BA84A)),
-                    )
-                  else
-                    TextSpan(
-                      text: enabled ? status : '$status · ${r['reason']}',
+            leading: _SchoolBadge(school, r['url'] as String),
+            title: school,
+            subtitle: [
+              if (!enabled) '暂不支持 · ${r['reason']}',
+              system.isEmpty ? '教务系统' : system,
+              ?family,
+            ].join(' · '),
+            trailing: r['status'] == 'synthetic'
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
                     ),
-                  if (family != null) TextSpan(text: ' · $family'),
-                ],
-              ),
-            ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF34C759).withValues(alpha: .14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      '已验证',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF24A148),
+                      ),
+                    ),
+                  )
+                : null,
             chevron: enabled,
             enabled: enabled && !busy,
             onTap: onTap,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 学校官网图标（多数是校徽），按域名缓存在本机缓存目录；空文件表示官网没有。
+final _badges = <String, Future<Uint8List?>>{};
+
+Future<Uint8List?> _schoolBadge(String domain) => _badges[domain] ??= () async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+  try {
+    final dir = await getApplicationCacheDirectory();
+    final file = File('${dir.path}/badges/$domain');
+    if (!await file.exists()) {
+      final response = await (await client.getUrl(
+        Uri.https('www.$domain', '/favicon.ico'),
+      )).close();
+      final bytes = response.statusCode == 200
+          ? await consolidateHttpClientResponseBytes(response)
+          : Uint8List(0);
+      await file.create(recursive: true);
+      await file.writeAsBytes(bytes);
+    }
+    final bytes = await file.readAsBytes();
+    return bytes.isEmpty ? null : bytes;
+  } catch (_) {
+    // 断网等临时失败不记缓存，下次再取。
+    _badges.remove(domain);
+    return null;
+  } finally {
+    client.close();
+  }
+}();
+
+/// 圆形校徽；取不到时用学校首字做成圆形印章。
+class _SchoolBadge extends StatelessWidget {
+  const _SchoolBadge(this.school, this.url);
+  final String school, url;
+
+  static const _inks = [
+    Color(0xFF1F4E8C),
+    Color(0xFF5B2C83),
+    Color(0xFFA3262A),
+    Color(0xFF1E5E9E),
+    Color(0xFF7A1F2B),
+    Color(0xFF1E6B4A),
+    Color(0xFF24457A),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    final labels = Uri.parse(url).host.split('.');
+    final keep = labels.length > 2 && labels.last == 'cn' ? 3 : 2;
+    final domain = labels.skip(labels.length - keep).join('.');
+    final ink = _inks[school.codeUnits.fold(0, (a, b) => a + b) % _inks.length];
+    final seal = Container(
+      margin: const EdgeInsets.all(3),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: ink, width: .8),
+      ),
+      child: Text(
+        school.characters.first,
+        style: TextStyle(
+          fontFamily: 'serif',
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: ink,
+          height: 1.1,
+        ),
+      ),
+    );
+    return Container(
+      width: 38,
+      height: 38,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: ios.separator, width: .5),
+      ),
+      child: FutureBuilder(
+        future: _schoolBadge(domain),
+        builder: (context, snapshot) => snapshot.data == null
+            ? seal
+            : Padding(
+                padding: const EdgeInsets.all(4),
+                child: Image.memory(
+                  snapshot.data!,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, _, _) => seal,
+                ),
+              ),
       ),
     );
   }

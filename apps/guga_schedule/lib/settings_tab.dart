@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
 import 'accent.dart';
+import 'background_page.dart';
 import 'features/workspaces/workspace.dart';
 import 'ios.dart';
 
@@ -15,8 +16,13 @@ class SettingsActions {
     required this.removed,
     required this.toggleReminder,
     required this.widgets,
+    required this.periods,
+    required this.background,
+    required this.disconnect,
+    required this.licenses,
   });
   final Future<void> Function() manage, startDate, share, removed, widgets;
+  final Future<void> Function() periods, background, disconnect, licenses;
   final Future<void> Function(bool) toggleReminder;
 }
 
@@ -26,12 +32,16 @@ class SettingsTab extends StatelessWidget {
     super.key,
     required this.store,
     required this.currentWeek,
+    required this.today,
     required this.actions,
     required this.guard,
     required this.bottomInset,
   });
   final WorkspaceStore store;
   final int currentWeek;
+
+  /// 「今天还有 N 节课」等，不在学期内时为空。
+  final String today;
   final SettingsActions actions;
   final Future<void> Function(Future<void> Function()) guard;
   final double bottomInset;
@@ -100,39 +110,76 @@ class SettingsTab extends StatelessWidget {
                 key: const ValueKey('guga-settings-term'),
                 onTap: () => guard(actions.manage),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
                     children: [
-                      const _MiniTimetable(),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Row(
+                        children: [
+                          _WeekBadge(currentWeek),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  term.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  term.fullTerm,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: ios.secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const IosChevron(),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: currentWeek / term.weeks,
+                          minHeight: 6,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.primary.withValues(alpha: .12),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      DefaultTextStyle.merge(
+                        style: TextStyle(fontSize: 13, color: ios.secondary),
+                        child: Row(
                           children: [
-                            Text(
-                              term.headerTerm,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
+                            Expanded(
+                              child: Text(
+                                [
+                                  '${term.courses.length} 门课',
+                                  if (today.isNotEmpty) today,
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(height: 3),
                             Text(
-                              '${term.courses.length} 门课 · 第 $currentWeek 周 · '
-                              '提醒${term.reminders ? '已开启' : '未开启'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: ios.secondary,
-                              ),
+                              currentWeek < term.weeks
+                                  ? '还剩 ${term.weeks - currentWeek} 周'
+                                  : '最后一周',
                             ),
                           ],
                         ),
                       ),
-                      const IosChevron(),
                     ],
                   ),
                 ),
@@ -157,6 +204,14 @@ class SettingsTab extends StatelessWidget {
                 value: '${term.start.month}月${term.start.day}日',
                 chevron: true,
                 onTap: () => guard(actions.startDate),
+              ),
+              IosRow(
+                icon: Icons.schedule_rounded,
+                tint: const Color(0xFFFF9F0A),
+                title: '教学周与作息',
+                value: '${term.weeks} 周 · ${term.starts.length} 节',
+                chevron: true,
+                onTap: () => guard(actions.periods),
               ),
               IosRow(
                 icon: Icons.ios_share_rounded,
@@ -189,7 +244,7 @@ class SettingsTab extends StatelessWidget {
                 ),
               ),
               IosRow(
-                icon: Icons.schedule_rounded,
+                icon: Icons.alarm_rounded,
                 tint: const Color(0xFFAF52DE),
                 title: '提醒时间',
                 value: '提前 ${term.advance} 分钟',
@@ -199,7 +254,7 @@ class SettingsTab extends StatelessWidget {
             ],
           ),
           IosGroup(
-            header: '显示',
+            header: '外观',
             children: [
               IosRow(
                 icon: Icons.palette_rounded,
@@ -235,6 +290,19 @@ class SettingsTab extends StatelessWidget {
                   ],
                 ),
               ),
+              IosRow(
+                key: const ValueKey('guga-settings-background'),
+                icon: Icons.wallpaper_rounded,
+                tint: const Color(0xFF32ADE6),
+                title: '课表背景',
+                value: switch (term.appearance['background']) {
+                  '图片' when term.appearance['image'] != null => '图片',
+                  final String n when scheduleBackgrounds.containsKey(n) => n,
+                  _ => '默认',
+                },
+                chevron: true,
+                onTap: () => guard(actions.background),
+              ),
               IosSliderRow(
                 title: '课表字体大小',
                 value: value('font', 1),
@@ -255,15 +323,6 @@ class SettingsTab extends StatelessWidget {
                 value: colorLabel('color'),
                 chevron: true,
                 onTap: () => pickColor(context, 'color'),
-              ),
-              IosSliderRow(
-                title: '课程块透明度',
-                value: value('opacity', .55),
-                min: .1,
-                max: 1,
-                divisions: 18,
-                label: (v) => '${(v * 100).round()}%',
-                onChangeEnd: (v) => edit((t) => t.appearance['opacity'] = v),
               ),
               IosSliderRow(
                 title: '每节课高度',
@@ -296,6 +355,26 @@ class SettingsTab extends StatelessWidget {
                 title: '添加到桌面',
                 chevron: true,
                 onTap: () => guard(actions.widgets),
+              ),
+            ],
+          ),
+          IosGroup(
+            header: '关于',
+            children: [
+              if (term.school != null)
+                IosRow(
+                  icon: Icons.link_off_rounded,
+                  tint: const Color(0xFFFF453A),
+                  title: '断开学校连接',
+                  chevron: true,
+                  onTap: () => guard(actions.disconnect),
+                ),
+              IosRow(
+                icon: Icons.description_rounded,
+                tint: const Color(0xFF8E8E93),
+                title: '第三方许可',
+                chevron: true,
+                onTap: () => guard(actions.licenses),
               ),
             ],
           ),
@@ -334,13 +413,19 @@ class _Swatch extends StatelessWidget {
   );
 }
 
-/// 学期卡的图标：一张迷你课表——顶部星期条，下面几块彩色课程，有的占两节。
-class _MiniTimetable extends StatelessWidget {
-  const _MiniTimetable();
+/// 学期卡左侧的「第 N 周」数字块，用界面主色。
+class _WeekBadge extends StatelessWidget {
+  const _WeekBadge(this.week);
+  final int week;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
+    const small = TextStyle(
+      fontSize: 10.5,
+      height: 1.15,
+      color: Color(0xD9FFFFFF),
+    );
     return Container(
       width: 56,
       height: 56,
@@ -349,79 +434,28 @@ class _MiniTimetable extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: dark
-              ? const [Color(0xFF3A3A3C), Color(0xFF2C2C2E)]
-              : const [Colors.white, Color(0xFFF1F4FA)],
+          colors: [Color.lerp(primary, Colors.white, .2)!, primary],
         ),
-        border: Border.all(
-          color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
-          width: .5,
+        border: const Border(
+          top: BorderSide(color: Color(0x59FFFFFF), width: .5),
         ),
       ),
-      child: CustomPaint(painter: _MiniTimetablePainter(dark)),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text('第', style: small),
+          Text(
+            '$week',
+            style: const TextStyle(
+              fontSize: 23,
+              height: 1.05,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const Text('周', style: small),
+        ],
+      ),
     );
   }
-}
-
-class _MiniTimetablePainter extends CustomPainter {
-  const _MiniTimetablePainter(this.dark);
-  final bool dark;
-
-  static const _colors = [
-    Color(0xFF5B8DEF),
-    Color(0xFFF2994A),
-    Color(0xFF4CC38A),
-    Color(0xFFB07CEB),
-    Color(0xFFEF6A8A),
-    Color(0xFF2CB5C9),
-  ];
-
-  /// (列, 起始节, 占几节, 颜色)
-  static const _blocks = [
-    (0, 0, 2, 0),
-    (1, 1, 2, 1),
-    (2, 0, 1, 2),
-    (3, 2, 2, 3),
-    (0, 3, 1, 4),
-    (2, 2, 2, 5),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const pad = 9.0, gap = 2.2, head = 3.0;
-    final w = (size.width - pad * 2 - gap * 3) / 4;
-    const top = pad + head + gap;
-    final h = (size.height - pad - top - gap * 3) / 4;
-    final paint = Paint();
-    for (var c = 0; c < 4; c++) {
-      paint.color = dark ? const Color(0xFF5A5A5E) : const Color(0xFFC9D2E0);
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          pad + c * (w + gap),
-          pad,
-          pad + c * (w + gap) + w,
-          pad + head,
-          const Radius.circular(1.5),
-        ),
-        paint,
-      );
-    }
-    for (final (c, r, span, i) in _blocks) {
-      paint.color = _colors[i];
-      final x = pad + c * (w + gap), y = top + r * (h + gap);
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          x,
-          y,
-          x + w,
-          y + h * span + gap * (span - 1),
-          const Radius.circular(2.5),
-        ),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_MiniTimetablePainter old) => old.dark != dark;
 }

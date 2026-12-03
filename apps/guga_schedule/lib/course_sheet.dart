@@ -67,12 +67,15 @@ class _CourseSheetState extends State<_CourseSheet> {
   String? error;
 
   Set<int> get all => {for (var w = 1; w <= widget.maxWeek; w++) w};
-  int get pattern {
-    if (setEquals(weeks, all)) return 0;
-    if (setEquals(weeks, all.where((w) => w.isOdd).toSet())) return 1;
-    if (setEquals(weeks, all.where((w) => w.isEven).toSet())) return 2;
-    return 3;
-  }
+
+  /// 每周 / 单周 / 双周 / 自定义。单独记住，选「自定义」时保留已勾的周。
+  late int pattern = setEquals(weeks, all)
+      ? 0
+      : setEquals(weeks, all.where((w) => w.isOdd).toSet())
+      ? 1
+      : setEquals(weeks, all.where((w) => w.isEven).toSet())
+      ? 2
+      : 3;
 
   bool get ready => name.text.trim().isNotEmpty && weeks.isNotEmpty && !saving;
 
@@ -340,6 +343,7 @@ class _CourseSheetState extends State<_CourseSheet> {
                                       ),
                                   },
                                   onValueChanged: (v) => setState(() {
+                                    pattern = v ?? pattern;
                                     if (v == 0) weeks = all;
                                     if (v == 1) {
                                       weeks = all.where((w) => w.isOdd).toSet();
@@ -367,6 +371,7 @@ class _CourseSheetState extends State<_CourseSheet> {
                                       week: w,
                                       on: weeks.contains(w),
                                       onTap: () => setState(() {
+                                        pattern = 3;
                                         weeks = {...weeks};
                                         if (!weeks.remove(w)) weeks.add(w);
                                       }),

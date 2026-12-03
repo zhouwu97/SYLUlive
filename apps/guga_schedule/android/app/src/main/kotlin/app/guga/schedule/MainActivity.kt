@@ -55,7 +55,8 @@ class MainActivity : FlutterActivity() {
                     "pinWidget" -> {
                         val manager = getSystemService(AppWidgetManager::class.java)
                         result.success(Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported &&
-                            manager.requestPinAppWidget(ComponentName(this, CourseWidget::class.java),null,null))
+                            manager.requestPinAppWidget(ComponentName(this,
+                                if (call.arguments == "small") CourseWidgetSmall::class.java else CourseWidget::class.java),null,null))
                     }
                     "forgetProfile" -> {
                         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {

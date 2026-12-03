@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:timetable/timetable.dart';
+import '../accent.dart';
 import '../features/workspaces/workspace.dart';
 
 const schedulePlatform = MethodChannel('guga/platform');
 
+/// 把当前课表交给系统：桌面小组件按天读课程，系统闹钟按 reminders 提醒。
 Future<int> projectSchedule(LocalTerm term) async {
-  final days = <String, List<String>>{};
+  final days = <String, List<Map<String, String>>>{};
   final blocks = term.blocks
     ..sort((a, b) => a.startSection.compareTo(b.startSection));
   final monday = DateTime.utc(
@@ -18,15 +20,26 @@ Future<int> projectSchedule(LocalTerm term) async {
   for (final b in blocks) {
     for (final week in b.weeks) {
       final d = monday.add(Duration(days: (week - 1) * 7 + b.weekday - 1));
-      final starts = term.periodsOn(d).starts;
-      final time =
-          term.customClock(b)?.$1 ??
-          (b.startSection <= starts.length
-              ? starts[b.startSection - 1]
-              : '第${b.startSection}节');
-      (days[calendarDate(d)] ??= []).add(
-        '$time  ${b.name}  ${b.location ?? ""}',
-      );
+      final (:starts, :ends) = term.periodsOn(d);
+      final custom = term.customClock(b);
+      (days[calendarDate(d)] ??= []).add({
+        'name': b.name,
+        'start':
+            custom?.$1 ??
+            (b.startSection <= starts.length
+                ? starts[b.startSection - 1]
+                : '第${b.startSection}节'),
+        // 没有下课时间时，小组件按上课时间判断这节课是否已结束。
+        'end':
+            custom?.$2 ??
+            (b.endSection <= ends.length ? ends[b.endSection - 1] : ''),
+        'location': b.location ?? '',
+        'teacher': b.teacher ?? '',
+        'color': _hex(
+          gugaCoursePalette[(term.colors[b.name] ?? 0) %
+              gugaCoursePalette.length],
+        ),
+      });
     }
   }
   final now = DateTime.now().toUtc().add(const Duration(hours: 8));
@@ -86,7 +99,16 @@ Future<int> projectSchedule(LocalTerm term) async {
   ];
   await schedulePlatform.invokeMethod(
     'project',
-    jsonEncode({'name': term.title, 'days': days, 'reminders': reminders}),
+    jsonEncode({
+      // 第一周的周一和总周数，小组件据此显示「第 N 周」。
+      'monday': calendarDate(monday),
+      'weeks': term.weeks,
+      'days': days,
+      'reminders': reminders,
+    }),
   );
   return reminders.length;
 }
+
+String _hex(Color c) =>
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';

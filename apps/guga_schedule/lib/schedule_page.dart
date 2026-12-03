@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable.dart';
 
+import 'background_page.dart';
 import 'course_sheet.dart';
 import 'features/school_import/preview.dart';
 import 'features/school_import/school_import.dart';
@@ -283,11 +284,27 @@ class _SchedulePageState extends State<SchedulePage>
 
   Future<void> manage() async {
     final list = widget.store.book.tables, stamp = revision;
+    final ios = IosColors.of(context);
+    Widget icon(bool current) => Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: current
+            ? Theme.of(context).colorScheme.primary.withValues(alpha: .12)
+            : ios.separator.withValues(alpha: .35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(
+        current ? Icons.calendar_view_week_rounded : Icons.inventory_2_rounded,
+        size: 21,
+        color: current ? Theme.of(context).colorScheme.primary : ios.secondary,
+      ),
+    );
     final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: IosColors.of(context).page,
+      backgroundColor: ios.page,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
@@ -296,14 +313,34 @@ class _SchedulePageState extends State<SchedulePage>
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            const IosLargeTitle('课表存档'),
+            Row(
+              children: [
+                const Expanded(child: IosLargeTitle('课表存档')),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8, top: 6),
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text(
+                      '完成',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             IosGroup(
-              header: '课表与学期',
+              header: '课表',
               children: [
                 for (final t in list)
                   IosRow(
+                    leading: icon(t.id == term.id),
                     title: t.name,
-                    subtitle: t.headerTerm,
+                    subtitle:
+                        '${t.fullTerm.replaceFirst(' 学年 ·', '')} · '
+                        '${t.courses.length} 门课',
                     trailing: t.id == term.id
                         ? Icon(
                             Icons.check_rounded,
@@ -315,25 +352,40 @@ class _SchedulePageState extends State<SchedulePage>
               ],
             ),
             IosGroup(
-              header: '存档与管理',
+              header: '新建',
               children: [
-                for (final a in [
-                  '新建课表',
-                  '为当前课表新建学期',
-                  '存档当前课表',
-                  '删除当前学期',
-                  '教学周与作息',
-                  '背景颜色',
-                  '断开学校连接',
-                  '第三方许可',
+                for (final (a, i, c) in const [
+                  ('新建课表', Icons.add_rounded, Color(0xFF3478F6)),
+                  ('为当前课表新建学期', Icons.event_rounded, Color(0xFF30C15B)),
+                  ('存档当前课表', Icons.inventory_2_rounded, Color(0xFFFF9F0A)),
                 ])
                   IosRow(
+                    icon: i,
+                    tint: c,
                     title: a,
-                    titleColor: a == '删除当前学期'
-                        ? Theme.of(ctx).colorScheme.error
-                        : null,
+                    chevron: true,
                     onTap: () => Navigator.pop(ctx, a),
                   ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            IosGroup(
+              children: [
+                IosPressable(
+                  onTap: () => Navigator.pop(ctx, '删除当前学期'),
+                  child: SizedBox(
+                    height: 50,
+                    child: Center(
+                      child: Text(
+                        '删除当前学期',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ],
@@ -343,49 +395,6 @@ class _SchedulePageState extends State<SchedulePage>
     if (!mounted || action == null || stamp != revision) return;
     if (list.any((t) => t.id == action)) {
       await widget.store.change((b) => b.activeId = action, expected: stamp);
-      return;
-    }
-    if (action == '教学周与作息') {
-      await periods(stamp);
-      return;
-    }
-    if (action == '背景颜色') {
-      final color = await choose(action, ['跟随系统', '米白', '薄荷', '浅蓝']);
-      if (color != null) {
-        await edit((t) => t.appearance['background'] = color, expected: stamp);
-      }
-      return;
-    }
-    if (action == '断开学校连接') {
-      await forgetSchool(term);
-      await edit((t) => t.school = null, expected: stamp);
-      if (mounted) message('本课表的学校会话已清除');
-      return;
-    }
-    if (action == '第三方许可') {
-      final texts = await Future.wait(
-        [
-          'warehouse-MIT.txt',
-          'nju-Apache-2.0.txt',
-          'icon.txt',
-          'AndroidLiquidGlass-Apache-2.0.txt',
-          'design-systems-MIT.txt',
-        ].map((p) => rootBundle.loadString('assets/licenses/$p')),
-      );
-      if (mounted) {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => Scaffold(
-              appBar: AppBar(title: const Text('第三方许可')),
-              body: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [SelectableText(texts.join('\n\n'))],
-              ),
-            ),
-          ),
-        );
-      }
       return;
     }
     if (action == '删除当前学期') {
@@ -428,6 +437,86 @@ class _SchedulePageState extends State<SchedulePage>
       b.activeId = t.id;
     }, expected: stamp);
   }
+
+  Future<void> disconnect() async {
+    final stamp = revision;
+    await forgetSchool(term);
+    await edit((t) => t.school = null, expected: stamp);
+    if (mounted) message('本课表的学校会话已清除');
+  }
+
+  Future<void> licenses() async {
+    final texts = await Future.wait(
+      [
+        'warehouse-MIT.txt',
+        'nju-Apache-2.0.txt',
+        'icon.txt',
+        'AndroidLiquidGlass-Apache-2.0.txt',
+        'design-systems-MIT.txt',
+      ].map((p) => rootBundle.loadString('assets/licenses/$p')),
+    );
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) {
+          final ios = IosColors.of(context);
+          return Scaffold(
+            backgroundColor: ios.page,
+            appBar: AppBar(
+              title: const Text('第三方许可'),
+              backgroundColor: ios.page,
+              scrolledUnderElevation: 0,
+            ),
+            body: ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                MediaQuery.paddingOf(context).bottom + 24,
+              ),
+              children: [
+                for (final text in texts)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: ios.cell,
+                      borderRadius: BorderRadius.circular(iosCellRadius),
+                    ),
+                    child: SelectableText(
+                      // 英文许可证按 80 列硬换行，在手机上会断得参差不齐；
+                      // 只合并段内换行，缩进行、列表和中文保持原样。
+                      text.trim().replaceAll(
+                        RegExp(r'(?<=[\x21-\x7E])\n(?=[A-Za-z0-9"(])'),
+                        ' ',
+                      ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: ios.secondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> background() => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => BackgroundPage(
+        store: widget.store,
+        guard: guarded,
+        timetable: (controller, opacity) =>
+            timetable(controller, opacity: opacity, preview: true),
+      ),
+    ),
+  );
 
   Future<void> share() async {
     final kind = await choose('分享课表', [
@@ -660,9 +749,14 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   Future<void> widgets() async {
-    if (Platform.isAndroid &&
-        await schedulePlatform.invokeMethod<bool>('pinWidget') == true) {
-      return;
+    if (Platform.isAndroid) {
+      const sizes = {'小号 2×2': 'small', '大号 4×2': 'large'};
+      final size = await choose('选择小组件大小', sizes.keys.toList());
+      if (size == null) return;
+      if (await schedulePlatform.invokeMethod<bool>('pinWidget', sizes[size]) ==
+          true) {
+        return;
+      }
     }
     if (mounted) message('长按主屏幕，在小组件列表中选择咕嘎课程表');
   }
@@ -725,22 +819,28 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   String todayLine() {
-    final now = DateTime.now(), today = schoolToday();
+    final today = schoolToday(), status = todayStatus();
     const names = ['一', '二', '三', '四', '五', '六', '日'];
     final head = '周${names[today.weekday - 1]} ${today.month}/${today.day}';
+    return status.isEmpty ? head : '$head · $status';
+  }
+
+  /// 「今天还有 N 节课」等；不在学期内时为空。
+  String todayStatus() {
+    final now = DateTime.now(), today = schoolToday();
     final start = timetableWeekStartForPage(term.start, 0);
     final days = DateTime.utc(
       today.year,
       today.month,
       today.day,
     ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
-    if (days < 0 || days >= term.weeks * 7) return head;
+    if (days < 0 || days >= term.weeks * 7) return '';
     final todays = term.blocks
         .where(
           (c) => c.weekday == today.weekday && c.isActiveInWeek(days ~/ 7 + 1),
         )
         .toList();
-    if (todays.isEmpty) return '$head · 今天没课';
+    if (todays.isEmpty) return '今天没课';
     final ends = term.periodsOn(today).ends;
     String two(int v) => v.toString().padLeft(2, '0');
     final clockNow = '${two(now.hour)}:${two(now.minute)}';
@@ -750,7 +850,7 @@ class _SchedulePageState extends State<SchedulePage>
           (c.endSection <= ends.length ? ends[c.endSection - 1] : '23:59');
       return end.compareTo(clockNow) > 0;
     }).length;
-    return left == 0 ? '$head · 今天的课已上完' : '$head · 今天还有 $left 节课';
+    return left == 0 ? '今天的课已上完' : '今天还有 $left 节课';
   }
 
   Widget titleBar(BuildContext context) {
@@ -826,23 +926,78 @@ class _SchedulePageState extends State<SchedulePage>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// 课表本体（不含背景）。背景页的实时预览用自己的翻页控制器、不响应点按。
+  Widget timetable(
+    PageController controller, {
+    double? opacity,
+    bool preview = false,
+  }) {
     final d = timetableWeekStartForPage(term.start, week - 1),
         blocks = term.blocks;
-    final bg = {
-      '米白': const Color(0xfffbf6ed),
-      '薄荷': const Color(0xffe6f1e9),
-      '浅蓝': const Color(0xffe9f1fc),
-    }[term.appearance['background']];
-    final background = Theme.of(context).brightness == Brightness.dark
-        ? null
-        : bg;
     final slots = blocks.fold(
       term.starts.length,
       (v, c) => v > c.endSection ? v : c.endSection,
     );
     final header = titleBar(context);
+    if (blocks.isEmpty && term.courses.isEmpty) {
+      return Column(
+        children: [
+          header,
+          TimetableWeekdayHeader(d, withTimeGutter: true),
+          Expanded(
+            child: CampusStateCard(
+              icon: Icons.calendar_view_week_rounded,
+              title: '暂无课表',
+              message: '导入或添加课程后，即可按周查看。',
+              actions: [
+                FilledButton(
+                  onPressed: () => select(1),
+                  child: const Text('从学校导入'),
+                ),
+                OutlinedButton(
+                  onPressed: () => guarded(importFile),
+                  child: const Text('从文件导入'),
+                ),
+                TextButton(
+                  onPressed: () => guarded(editor),
+                  child: const Text('手动添加课程'),
+                ),
+              ],
+            ),
+          ),
+          if (!preview) const SizedBox(height: GugaDock.height + 24),
+        ],
+      );
+    }
+    return TimetableWeekView(
+      header: header,
+      courses: blocks,
+      weekStart: d,
+      academicWeek: week,
+      semesterStart: term.start,
+      maxWeek: term.weeks,
+      slotCount: slots,
+      controller: controller,
+      onWeekSettled: () {
+        if (!preview && pages.hasClients) {
+          final page = (pages.page ?? 0).round() + 1;
+          if (week != page) setState(() => week = page);
+        }
+      },
+      canDragWeek: !preview,
+      onCourseTap: (c) => guarded(() => detail(c)),
+      starts: term.periodsOn(d).starts,
+      ends: term.periodsOn(d).ends,
+      fontScale: value('font', 1),
+      cardOpacity: opacity ?? value('opacity', .55),
+      slotHeight: value('height', defaultSlotHeight),
+      textColor: color('text').color,
+      courseColor: color('color').color,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final ios = IosColors.of(context);
     // 键盘弹起时底栏留在键盘下面不跟着上移，列表底部改为让出键盘高度。
     final dock = MediaQuery.paddingOf(context).bottom + 12 + GugaDock.height,
@@ -850,86 +1005,18 @@ class _SchedulePageState extends State<SchedulePage>
         inset = keyboard > dock ? keyboard : dock;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: tab == 0 ? background : ios.page,
+      backgroundColor: ios.page,
       body: LiquidGlassScene(
         background: IndexedStack(
           index: tab,
           children:
               [
-                    SafeArea(
-                      child: RepaintBoundary(
-                        key: picture,
-                        child: ColoredBox(
-                          color:
-                              background ??
-                              Theme.of(context).scaffoldBackgroundColor,
-                          child: blocks.isEmpty && term.courses.isEmpty
-                              ? Column(
-                                  children: [
-                                    header,
-                                    TimetableWeekdayHeader(
-                                      d,
-                                      withTimeGutter: true,
-                                    ),
-                                    Expanded(
-                                      child: CampusStateCard(
-                                        icon: Icons.calendar_view_week_rounded,
-                                        title: '暂无课表',
-                                        message: '导入或添加课程后，即可按周查看。',
-                                        actions: [
-                                          FilledButton(
-                                            onPressed: () => select(1),
-                                            child: const Text('从学校导入'),
-                                          ),
-                                          OutlinedButton(
-                                            onPressed: () =>
-                                                guarded(importFile),
-                                            child: const Text('从文件导入'),
-                                          ),
-                                          TextButton(
-                                            onPressed: () => guarded(editor),
-                                            child: const Text('手动添加课程'),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      height: GugaDock.height + 24,
-                                    ),
-                                  ],
-                                )
-                              : TimetableWeekView(
-                                  header: header,
-                                  courses: blocks,
-                                  weekStart: d,
-                                  academicWeek: week,
-                                  semesterStart: term.start,
-                                  maxWeek: term.weeks,
-                                  slotCount: slots,
-                                  controller: pages,
-                                  onWeekSettled: () {
-                                    if (pages.hasClients) {
-                                      final page =
-                                          (pages.page ?? 0).round() + 1;
-                                      if (week != page) {
-                                        setState(() => week = page);
-                                      }
-                                    }
-                                  },
-                                  canDragWeek: true,
-                                  onCourseTap: (c) => guarded(() => detail(c)),
-                                  starts: term.periodsOn(d).starts,
-                                  ends: term.periodsOn(d).ends,
-                                  fontScale: value('font', 1),
-                                  cardOpacity: value('opacity', .55),
-                                  slotHeight: value(
-                                    'height',
-                                    defaultSlotHeight,
-                                  ),
-                                  textColor: color('text').color,
-                                  courseColor: color('color').color,
-                                ),
-                        ),
+                    RepaintBoundary(
+                      key: picture,
+                      child: ScheduleBackdrop(
+                        store: widget.store,
+                        term: term,
+                        child: SafeArea(child: timetable(pages)),
                       ),
                     ),
                     if (visited.contains(1))
@@ -955,6 +1042,7 @@ class _SchedulePageState extends State<SchedulePage>
                           child: SettingsTab(
                             store: widget.store,
                             currentWeek: currentWeek,
+                            today: todayStatus(),
                             guard: guarded,
                             bottomInset: inset,
                             actions: SettingsActions(
@@ -964,6 +1052,10 @@ class _SchedulePageState extends State<SchedulePage>
                               removed: removed,
                               toggleReminder: toggle,
                               widgets: widgets,
+                              periods: () => periods(revision),
+                              background: background,
+                              disconnect: disconnect,
+                              licenses: licenses,
                             ),
                           ),
                         ),

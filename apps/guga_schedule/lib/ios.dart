@@ -8,7 +8,8 @@ class IosColors {
   static IosColors of(BuildContext context) =>
       IosColors._(Theme.of(context).brightness == Brightness.dark);
 
-  Color get page => dark ? const Color(0xFF0E0F10) : const Color(0xFFF6F2EB);
+  /// iOS 分组页底色（systemGroupedBackground）；课表页用主题底色，不受影响。
+  Color get page => dark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
   Color get cell => dark ? const Color(0xFF1C1D1F) : Colors.white;
   Color get separator =>
       dark ? const Color(0x80545458) : const Color(0x243C3C43);
@@ -151,10 +152,8 @@ class IosGroup extends StatelessWidget {
                 if (i > 0)
                   Padding(
                     padding: EdgeInsets.only(
-                      left:
-                          children[i] is IosRow &&
-                              (children[i] as IosRow).icon != null
-                          ? 58
+                      left: children[i] is IosRow
+                          ? (children[i] as IosRow).inset
                           : 16,
                     ),
                     child: Divider(
@@ -227,6 +226,7 @@ class IosRow extends StatelessWidget {
     super.key,
     this.icon,
     this.tint,
+    this.leading,
     required this.title,
     this.subtitle,
     this.subtitleWidget,
@@ -239,6 +239,9 @@ class IosRow extends StatelessWidget {
   });
   final IconData? icon;
   final Color? tint;
+
+  /// 代替 [icon] 的 38 宽自定义图标，如校徽、课表图标。
+  final Widget? leading;
   final String title;
   final String? subtitle, value;
 
@@ -249,6 +252,13 @@ class IosRow extends StatelessWidget {
   final bool? chevron;
   final Color? titleColor;
   final bool enabled;
+
+  /// 分组里上方分隔线的左缩进，从文字处开始。
+  double get inset => icon != null
+      ? 58
+      : leading != null
+      ? 66
+      : 16;
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +276,9 @@ class IosRow extends StatelessWidget {
             children: [
               if (icon != null) ...[
                 IosTile(icon!, tint ?? Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 12),
+              ] else if (leading != null) ...[
+                SizedBox(width: 38, child: leading),
                 const SizedBox(width: 12),
               ],
               Expanded(
@@ -330,12 +343,18 @@ class IosSliderRow extends StatefulWidget {
     required this.label,
     required this.onChangeEnd,
     this.divisions,
+    this.onChanged,
   });
   final String title;
   final double value, min, max;
   final int? divisions;
   final String Function(double) label;
-  final ValueChanged<double> onChangeEnd;
+
+  /// 保存新值；完成前滑块停在松手位置，避免先弹回旧值再动画到新值。
+  final Future<void> Function(double) onChangeEnd;
+
+  /// 拖动中的值，用于实时预览；不保存。
+  final ValueChanged<double>? onChanged;
 
   @override
   State<IosSliderRow> createState() => _IosSliderRowState();
@@ -375,10 +394,17 @@ class _IosSliderRowState extends State<IosSliderRow> {
               max: widget.max,
               divisions: widget.divisions,
               activeColor: Theme.of(context).colorScheme.primary,
-              onChanged: (x) => setState(() => dragging = x),
-              onChangeEnd: (x) {
-                widget.onChangeEnd(x);
-                setState(() => dragging = null);
+              onChanged: (x) {
+                setState(() => dragging = x);
+                widget.onChanged?.call(x);
+              },
+              onChangeEnd: (x) async {
+                setState(() => dragging = x);
+                try {
+                  await widget.onChangeEnd(x);
+                } finally {
+                  if (mounted) setState(() => dragging = null);
+                }
               },
             ),
           ),

@@ -473,6 +473,7 @@ void main() {
       'id': 'sample',
       'school': '合成院校',
       'title': '合成院校',
+      'url': 'https://jw.example.edu.cn/',
       'family': '拾光',
       'status': 'unsupported',
       'reason': '缺少学校页面组件',
@@ -487,17 +488,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final sample in [
-      ('sg/WENHUA_01', '已合成验证'),
-      ('sg/BBGU_01', '有适配脚本·待实测'),
-      ('沈阳理工', '已合成验证'),
-      ('沈理', '已合成验证'),
-      ('SYLU', '已合成验证'),
+      ('sg/WENHUA_01', '已验证'),
+      ('sg/BBGU_01', null),
+      ('沈阳理工', '已验证'),
+      ('沈理', '已验证'),
+      ('SYLU', '已验证'),
       ('sample', '暂不支持'),
     ]) {
       await tester.enterText(find.byType(CupertinoSearchTextField), sample.$1);
       await tester.pumpAndSettle();
       expect(find.byType(IosRow), findsOneWidget);
-      expect(find.textContaining(sample.$2), findsOneWidget);
+      if (sample.$2 case final label?) {
+        expect(find.textContaining(label), findsOneWidget);
+      } else {
+        expect(find.text('已验证'), findsNothing);
+      }
       expect(
         tester.widget<IosRow>(find.byType(IosRow)).enabled,
         sample.$1 != 'sample',

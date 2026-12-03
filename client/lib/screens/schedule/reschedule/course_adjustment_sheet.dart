@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../widgets/app_card.dart';
+import 'package:timetable/timetable_sheets.dart' as shared;
+
+import '../../../models/schedule/meeting.dart';
 import '../../../models/schedule/schedule_override.dart';
 import '../../../providers/course_schedule_provider.dart';
-import '../../../models/schedule/meeting.dart';
-import '../../../services/schedule/schedule_conflict_service.dart';
-import 'select_weeks_sheet.dart';
-import 'select_time_sheet.dart';
-import 'confirm_change_sheet.dart';
+import '../../../widgets/course/client_timetable_theme.dart';
 
-/// 调课唯一入口：一个 BottomSheet 内维护三步草稿，避免多个 Route 之间丢状态。
 class CourseAdjustmentSheet extends StatefulWidget {
   const CourseAdjustmentSheet({
     super.key,
@@ -49,239 +46,95 @@ class CourseAdjustmentSheet extends StatefulWidget {
 }
 
 class _CourseAdjustmentSheetState extends State<CourseAdjustmentSheet> {
-  int _step = 1;
-  Set<int>? _affectedWeeks;
-  ({int weekday, int startSection, int endSection, String? newRoom})? _target;
-  ScheduleConflictCheckResult? _conflict;
-  bool _saving = false;
-  int _weekOffset = 0;
-  bool _replaceSameCourse = false;
-  String? _saveError;
-  late final String _scope;
-  late final Meeting? _baseMeeting = _findBaseMeeting();
+  CourseScheduleProvider get _provider => widget.provider;
 
-  @override
-  void initState() {
-    super.initState();
-    _scope = '${widget.provider.contextGeneration}:${widget.provider.sessionKey}:${widget.provider.currentTerm.id}';
-    _weekOffset = widget.existingOverride?.weekOffset ?? 0;
-    _replaceSameCourse = widget.existingOverride?.replaceSameCourse ?? false;
-  }
-
-  Meeting? _findBaseMeeting() {
-    final courseKey = widget.course.courseKey;
-    final meetingKey = widget.course.meetingKey;
-    if (courseKey == null || meetingKey == null) return null;
-    for (final course in widget.provider.baseSchedule) {
-      if (course.courseKey != courseKey) continue;
-      for (final meeting in course.meetings) {
-        if (meeting.meetingKey == meetingKey) return meeting;
-      }
-    }
-    return null;
-  }
-
-  void _goConfirm(
-      ({
-        int weekday,
-        int startSection,
-        int endSection,
-        String? newRoom
-      }) target) {
-    try {
-      final conflict = widget.provider.previewReschedule(
-        courseKey: widget.course.courseKey ?? '',
-        meetingKey: widget.course.meetingKey ?? '',
-        toWeekday: target.weekday,
-        toStartSection: target.startSection,
-        toEndSection: target.endSection,
-        affectedWeeks: _affectedWeeks ?? const <int>{},
-        weekOffset: _weekOffset,
-        overrideId: widget.existingOverride?.id ?? widget.course.overrideId,
+  (int, String?, String) get _currentScope => (
+        _provider.contextGeneration,
+        _provider.sessionKey,
+        _provider.currentTerm.id
       );
-      setState(() {
-        _target = target;
-        _conflict = conflict;
-        _saveError = null;
-        _step = 3;
-      });
-    } catch (error) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$error')));
-    }
-  }
 
-  Future<void> _save() async {
-    if (_saving) return;
-    if (_scope !=
-        '${widget.provider.contextGeneration}:${widget.provider.sessionKey}:${widget.provider.currentTerm.id}') {
-      setState(() => _saveError = '账号或学期已切换，请关闭后重新打开课表');
-      return;
-    }
-    final target = _target;
-    final weeks = _affectedWeeks;
-    if (target == null || weeks == null || weeks.isEmpty) return;
-    setState(() {
-      _saving = true;
-      _saveError = null;
-    });
+  late final _scope = _currentScope;
+  late final _totalTeachingWeeks = _provider.currentTerm.maxWeek;
+  late final Meeting? _base = _provider.baseSchedule
+      .where((course) => course.courseKey == widget.course.courseKey)
+      .expand((course) => course.meetings)
+      .where((meeting) => meeting.meetingKey == widget.course.meetingKey)
+      .firstOrNull;
+
+  Future<void> _save(
+    shared.CourseAdjustmentDraft draft,
+    bool timeChanged,
+    bool roomChanged,
+    bool replaceSameCourse,
+    bool allowConflict,
+  ) async {
+    final base = _base!;
     final course = widget.course;
-    final base = _baseMeeting!;
+    final overrideId = widget.existingOverride?.id ?? course.overrideId;
+    final courseKey = course.courseKey ?? 'edu:course:${course.name}';
+    final meetingKey =
+        course.meetingKey ?? 'm_${course.weekday}_${course.startSection}';
     final snapshot = widget.existingOverride?.sourceSnapshotHash ??
         base.computeSnapshotHash();
-    final normalizedRoom = target.newRoom?.trim() ?? '';
-    final timeChanged = _weekOffset != 0 ||
-        target.weekday != base.weekday ||
-        target.startSection != base.startSection ||
-        target.endSection != base.endSection;
-    final roomChanged = normalizedRoom != (base.room?.trim() ?? '');
-    if (!timeChanged && !roomChanged) {
-      setState(() => _saving = false);
-      setState(() => _saveError = '未检测到任何修改；恢复课程请使用“恢复原安排”');
-      return;
-    }
-    try {
-      if (timeChanged) {
-        await widget.provider.createRescheduleOverride(
-          overrideId: widget.existingOverride?.id ?? course.overrideId,
-          courseKey: course.courseKey ?? 'edu:course:${course.name}',
-          meetingKey:
-              course.meetingKey ?? 'm_${course.weekday}_${course.startSection}',
-          affectedWeeks: weeks,
-          weekOffset: _weekOffset,
-          replaceSameCourse: _replaceSameCourse,
-          toWeekday: target.weekday,
-          toStartSection: target.startSection,
-          toEndSection: target.endSection,
-          toRoom: roomChanged ? normalizedRoom : null,
-          sourceSnapshotHash: snapshot,
-          fromWeekday: base.weekday,
-          fromStartSection: base.startSection,
-          fromEndSection: base.endSection,
-          fromRoom: base.room,
-          allowConflict: _conflict?.conflicts
-                  .any((c) => !_replaceSameCourse || !c.canReplaceSameCourse) ??
-              false,
-        );
-      } else {
-        await widget.provider.createChangeRoomOverride(
-          overrideId: widget.existingOverride?.id ?? course.overrideId,
-          courseKey: course.courseKey ?? 'edu:course:${course.name}',
-          meetingKey:
-              course.meetingKey ?? 'm_${course.weekday}_${course.startSection}',
-          affectedWeeks: weeks,
-          toRoom: normalizedRoom,
-          sourceSnapshotHash: snapshot,
-          fromRoom: base.room,
-        );
-      }
-      if (mounted) Navigator.pop(context, true);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _saveError =
-            '保存调整失败，请重试：${error.toString().replaceFirst('Bad state: ', '')}');
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
+    final room = draft.target.newRoom?.trim() ?? '';
+
+    if (timeChanged) {
+      await _provider.createRescheduleOverride(
+        overrideId: overrideId,
+        courseKey: courseKey,
+        meetingKey: meetingKey,
+        affectedWeeks: draft.affectedWeeks,
+        weekOffset: draft.weekOffset,
+        replaceSameCourse: replaceSameCourse,
+        toWeekday: draft.target.weekday,
+        toStartSection: draft.target.startSection,
+        toEndSection: draft.target.endSection,
+        toRoom: roomChanged ? room : null,
+        sourceSnapshotHash: snapshot,
+        fromWeekday: base.weekday,
+        fromStartSection: base.startSection,
+        fromEndSection: base.endSection,
+        fromRoom: base.room,
+        allowConflict: allowConflict,
+      );
+    } else {
+      await _provider.createChangeRoomOverride(
+        overrideId: overrideId,
+        courseKey: courseKey,
+        meetingKey: meetingKey,
+        affectedWeeks: draft.affectedWeeks,
+        toRoom: room,
+        sourceSnapshotHash: snapshot,
+        fromRoom: base.room,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_baseMeeting == null) {
-      return SafeArea(
-        child: AppCardSurface(
-          followCardOpacity: false,
-          surfaceOpacity: appTextSheetSurfaceOpacity(context),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('无法定位该课程的教务原始安排，请先重新同步课表后再调整。'),
-            const SizedBox(height: 16),
-            FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('关闭')),
-          ]),
+    final scope = _scope;
+    final course = widget.course;
+    return ClientTimetableTheme(
+      child: shared.CourseAdjustmentSheet(
+        course: course,
+        currentAcademicWeek: widget.currentAcademicWeek,
+        existingOverride: widget.existingOverride,
+        baseMeeting: _base,
+        totalTeachingWeeks: _totalTeachingWeeks,
+        isCurrent: () => _currentScope == scope,
+        preview: (draft) => _provider.previewReschedule(
+          courseKey: course.courseKey ?? '',
+          meetingKey: course.meetingKey ?? '',
+          toWeekday: draft.target.weekday,
+          toStartSection: draft.target.startSection,
+          toEndSection: draft.target.endSection,
+          affectedWeeks: draft.affectedWeeks,
+          weekOffset: draft.weekOffset,
+          overrideId: widget.existingOverride?.id ?? course.overrideId,
         ),
-      );
-    }
-    final base = _baseMeeting!;
-    return PopScope(
-      canPop: !_saving && _step == 1,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_saving && _step > 1) setState(() => _step--);
-      },
-      child: switch (_step) {
-        1 => SelectWeeksSheet(
-            course: widget.course,
-            currentAcademicWeek: widget.currentAcademicWeek,
-            totalTeachingWeeks: widget.provider.currentTerm.maxWeek,
-            sourceWeeks: widget.existingOverride != null || widget.course.weeks.isEmpty
-                ? base.weeks : widget.course.weeks.toSet(),
-            initialAffectedWeeks:
-                _affectedWeeks ?? widget.existingOverride?.affectedWeeks,
-            onBack: () => Navigator.pop(context),
-            onClose: () => Navigator.pop(context),
-            onNext: (weeks) => setState(() {
-              _affectedWeeks = weeks;
-              _step = 2;
-            }),
-          ),
-        2 => SelectTimeSheet(
-            course: widget.course,
-            affectedWeeks: _affectedWeeks ?? const <int>{},
-            initialWeekOffset: _weekOffset,
-            totalTeachingWeeks: widget.provider.currentTerm.maxWeek,
-            initialWeekday: _target?.weekday ??
-                widget.existingOverride?.toWeekday ??
-                base.weekday,
-            initialStartSection: _target?.startSection ??
-                widget.existingOverride?.toStartSection ??
-                base.startSection,
-            initialEndSection: _target?.endSection ??
-                widget.existingOverride?.toEndSection ??
-                base.endSection,
-            initialRoom: _target?.newRoom ??
-                widget.existingOverride?.toRoom ??
-                base.room,
-            onBack: () => setState(() => _step = 1),
-            onClose: () => Navigator.pop(context),
-            onNext: (weekday, start, end, room, offset) {
-              _weekOffset = offset;
-              _goConfirm((
-                weekday: weekday,
-                startSection: start,
-                endSection: end,
-                newRoom: room,
-              ));
-            },
-          ),
-        _ => ConfirmChangeSheet(
-            course: widget.course,
-            affectedWeeks: _affectedWeeks ?? const <int>{},
-            weekOffset: _weekOffset,
-            fromWeekday: base.weekday,
-            fromStartSection: base.startSection,
-            fromEndSection: base.endSection,
-            saving: _saving,
-            saveError: _saveError,
-            replaceSameCourse: _replaceSameCourse,
-            onReplacementChanged: (value) =>
-                setState(() => _replaceSameCourse = value),
-            toWeekday: _target!.weekday,
-            toStartSection: _target!.startSection,
-            toEndSection: _target!.endSection,
-            toRoom: _target!.newRoom,
-            conflictResult: _conflict!,
-            onBackToEdit: () => setState(() => _step = 2),
-            onBack: () => setState(() => _step = 2),
-            onClose: () => Navigator.pop(context),
-            onConfirm: _saving ? null : _save,
-          ),
-      },
+        onSave: _save,
+      ),
     );
   }
 }

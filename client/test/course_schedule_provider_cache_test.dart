@@ -491,7 +491,7 @@ void main() {
   });
 
   test('旧缓存缺少来源快照时保留展示并提示重新同步', () async {
-    final term = CourseTerm.inferCurrentTerm();
+    final term = CourseTermCatalog.inferCurrentTerm();
     final store = ScheduleCacheStore(
       appUserId: '1001',
       sourceAccountId: 'G-LEGACY',

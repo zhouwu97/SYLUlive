@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:timetable/timetable_theme.dart' show defaultCoursePalette;
 
 import 'app_radius.dart';
 
@@ -168,13 +169,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     courseCardText: Color(0xFFFFFFFF),
     timetableGrid: Color(0x0D000000),
     timetableToday: Color(0x00000000),
-    coursePalette: [
-      Color(0xFF448AFF),
-      Color(0xFF00C853),
-      Color(0xFF9C27B0),
-      Color(0xFFFF5252),
-      Color(0xFFFF9800),
-    ],
+    coursePalette: defaultCoursePalette,
   );
 
   static const _dark = AppPalette(
@@ -214,13 +209,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     courseCardText: Color(0xFFFFFFFF),
     timetableGrid: Color(0x33FFFFFF),
     timetableToday: Color(0x00000000),
-    coursePalette: [
-      Color(0xFF448AFF),
-      Color(0xFF00C853),
-      Color(0xFF9C27B0),
-      Color(0xFFFF5252),
-      Color(0xFFFF9800),
-    ],
+    coursePalette: defaultCoursePalette,
   );
 
   /// manifest 的类型与范围由导入边界校验，这里只转换已校验的值。

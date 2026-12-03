@@ -1,0 +1,14 @@
+咕嘎课程表 · 随包学校适配资源
+
+拾光 shiguang_warehouse，MIT
+https://github.com/ShiGuangSchedule/shiguang_warehouse/tree/30a1a156cb7bc26d2693da5a4c89150ac48ef892
+309 个目录入口引用 resources/ 下 298 个不同路径。完整许可见 warehouse-MIT.txt。
+
+南哪 NJU-Class-Shedule-Flutter，Apache-2.0
+https://github.com/WheretoSleepinNJU/NJU-Class-Shedule-Flutter/tree/03ae14ef2799089248b930d8797e72869f8f9639
+13 个目录入口取自 api/schoolList.json 各行的 extractJSfileAndroid，引用 api/tools/ 下 13 个不同路径。完整许可见 nju-Apache-2.0.txt。
+
+每个入口在 assets/schools.json 中记录 id、source、path 和 script。拾光原文件位置为 resources/<path>，南哪原文件位置为 <path>。固定版本的学校登录与目标地址、校历和作息随应用提供。
+
+2026-12-03 本地修改
+将返回值、异步入口和输入校验绑定到本次确认草稿。26 份拾光脚本补齐内层异步调用、定时器或页面就绪回调的返回。福信智慧教务保留五分钟本人登录等待。大连海事的节次表达式按数字运算解析，13 份树维脚本以数据方式读取学期对象字面量。五个原代表适配保留学期标识、周次与解析错误处理。南哪脚本显式返回结果，部分页面增加登录判断、异常与合法空表区分。研究生选课兼容双层编码与单节课。校园会话、课程和调试输出由宿主隔离。

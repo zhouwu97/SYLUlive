@@ -4,6 +4,14 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:jiaowu_dart_poc/jiaowu_dart.dart' hide CourseSource;
+import 'package:timetable/timetable_core.dart'
+    show
+        CourseArchive,
+        CourseBlock,
+        CustomCourseDraft,
+        buildCourseGrid,
+        scheduleSectionStarts,
+        teachingWeekFor;
 import '../features/academic/application/academic_session_controller.dart';
 import '../features/academic/domain/academic_failure.dart';
 import '../features/academic/domain/academic_provider.dart';
@@ -25,212 +33,8 @@ import '../services/schedule/meeting_reconciler.dart';
 import '../services/schedule/schedule_conflict_service.dart';
 import '../repositories/schedule_override_repository.dart';
 
-typedef CustomCourseDraft = ({
-  String name,
-  int weekday,
-  int startSection,
-  int endSection,
-  List<int> weeks,
-  String? teacher,
-  String? location,
-  String? note,
-});
-
-/// 单个课程块，用于课表网格展示
-class CourseBlock {
-  final int id;
-  final String courseCode;
-  final String name;
-  final String? teacher;
-  final String? location;
-  final String color;
-  final int weekday;
-  final int startSection;
-  final int endSection;
-  final List<int> weeks;
-  final String? note;
-
-  /// Provider 原始排课行序和标签；本科课程没有这组字段。
-  final int? periodOrder;
-  final String? periodLabel;
-
-  /// 课程块覆盖的 Provider 原始节次标签。
-  ///
-  /// 研究生相邻节次归并后仍保留每一行的原标签，供详情展示与数据回溯使用。
-  final List<String> periodLabels;
-
-  final bool isOverridden;
-  final String? overrideId;
-  final Set<int> conflictWeeks;
-  final bool? _legacyHasConflict;
-
-  bool hasConflictAtWeek(int week) => conflictWeeks.contains(week);
-  bool get hasConflict => _legacyHasConflict ?? conflictWeeks.isNotEmpty;
-  final String? courseKey;
-  final String? meetingKey;
-  final String? teachingClassId;
-  final String? source;
-
-  const CourseBlock({
-    required this.id,
-    required this.courseCode,
-    required this.name,
-    this.teacher,
-    this.location,
-    required this.color,
-    required this.weekday,
-    required this.startSection,
-    required this.endSection,
-    required this.weeks,
-    this.note,
-    this.periodOrder,
-    this.periodLabel,
-    this.periodLabels = const <String>[],
-    this.isOverridden = false,
-    this.overrideId,
-    this.conflictWeeks = const <int>{},
-    bool? hasConflict,
-    this.courseKey,
-    this.meetingKey,
-    this.teachingClassId,
-    this.source,
-  }) : _legacyHasConflict = hasConflict;
-
-  int get span => endSection - startSection + 1;
-
-  Map<String, dynamic> toJson() {
-    final json = <String, dynamic>{
-      'id': id,
-      'course_code': courseCode,
-      'name': name,
-      'teacher': teacher,
-      'location': location,
-      'color': color,
-      'weekday': weekday,
-      'start_section': startSection,
-      'end_section': endSection,
-      'weeks': weeks,
-      'note': note,
-    };
-    if (periodOrder != null) json['period_order'] = periodOrder;
-    final label = periodLabel?.trim();
-    if (label != null && label.isNotEmpty) json['period_label'] = label;
-    if (periodLabels.isNotEmpty) {
-      json['period_labels'] = periodLabels;
-    }
-    if (isOverridden) json['is_overridden'] = true;
-    if (overrideId != null) json['override_id'] = overrideId;
-    if (hasConflict) json['has_conflict'] = true;
-    if (conflictWeeks.isNotEmpty) {
-      json['conflict_weeks'] = conflictWeeks.toList()..sort();
-    }
-    if (courseKey != null) json['course_key'] = courseKey;
-    if (meetingKey != null) json['meeting_key'] = meetingKey;
-    if (teachingClassId != null) json['teaching_class_id'] = teachingClassId;
-    if (source != null) json['source'] = source;
-    return json;
-  }
-
-  factory CourseBlock.fromJson(Map<String, dynamic> json) {
-    final rawPeriodOrder = json['period_order'] ?? json['periodOrder'];
-    final periodOrder = switch (rawPeriodOrder) {
-      num value => value.toInt(),
-      _ => int.tryParse(rawPeriodOrder?.toString().trim() ?? ''),
-    };
-    final rawPeriodLabel =
-        (json['period_label'] ?? json['periodLabel'])?.toString().trim();
-    final parsedPeriodLabels =
-        switch (json['period_labels'] ?? json['periodLabels']) {
-      final List<dynamic> values => values
-          .map((value) => value.toString().trim())
-          .where((value) => value.isNotEmpty)
-          .toList(growable: false),
-      _ => <String>[],
-    };
-    final periodLabels = parsedPeriodLabels.isNotEmpty
-        ? parsedPeriodLabels
-        : rawPeriodLabel != null && rawPeriodLabel.isNotEmpty
-            ? <String>[rawPeriodLabel]
-            : const <String>[];
-    final isOverridden = json['is_overridden'] == true;
-    final overrideId = json['override_id']?.toString();
-    final rawConflictWeeks = (json['conflict_weeks'] as List<dynamic>?)
-            ?.map((e) => int.tryParse(e.toString()) ?? 0)
-            .where((e) => e > 0)
-            .toSet() ??
-        const <int>{};
-    final hasConflict = json['has_conflict'] == true;
-    final courseKey = json['course_key']?.toString();
-    final meetingKey = json['meeting_key']?.toString();
-    final teachingClassId = json['teaching_class_id']?.toString();
-    final source = json['source']?.toString();
-
-    return CourseBlock(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      courseCode: json['course_code']?.toString() ?? '',
-      name: (json['custom_name']?.toString() ??
-          json['original_name']?.toString() ??
-          json['name']?.toString() ??
-          ''),
-      teacher: json['teacher']?.toString(),
-      location: json['location']?.toString(),
-      color: json['color']?.toString() ?? '#6366F1',
-      weekday: (json['weekday'] as num?)?.toInt() ?? 1,
-      startSection: (json['start_section'] as num?)?.toInt() ?? 1,
-      endSection: (json['end_section'] as num?)?.toInt() ?? 1,
-      weeks: (json['weeks'] as List<dynamic>?)
-              ?.map((e) => int.tryParse(e.toString()) ?? 0)
-              .where((e) => e > 0)
-              .toList() ??
-          [],
-      note: json['note']?.toString(),
-      periodOrder: periodOrder,
-      periodLabel: rawPeriodLabel == null || rawPeriodLabel.isEmpty
-          ? null
-          : rawPeriodLabel,
-      periodLabels: periodLabels,
-      isOverridden: isOverridden,
-      overrideId: overrideId,
-      conflictWeeks: rawConflictWeeks,
-      hasConflict: hasConflict,
-      courseKey: courseKey,
-      meetingKey: meetingKey,
-      teachingClassId: teachingClassId,
-      source: source,
-    );
-  }
-}
-
-/// 课表存档
-class CourseArchive {
-  final String id;
-  final String name;
-  final DateTime createdAt;
-  final int courseCount;
-
-  const CourseArchive({
-    required this.id,
-    required this.name,
-    required this.createdAt,
-    required this.courseCount,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'created_at': createdAt.toIso8601String(),
-        'course_count': courseCount,
-      };
-
-  factory CourseArchive.fromJson(Map<String, dynamic> json) {
-    return CourseArchive(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      createdAt: DateTime.parse(json['created_at'] as String),
-      courseCount: (json['course_count'] as num?)?.toInt() ?? 0,
-    );
-  }
-}
+export 'package:timetable/timetable_core.dart'
+    show CourseArchive, CourseBlock, CustomCourseDraft;
 
 /// 单次课表异步操作绑定的会话快照。
 ///
@@ -319,7 +123,7 @@ class CourseScheduleProvider extends ChangeNotifier {
   // 学期管理
   CourseTerm? _currentTerm;
 
-  CourseTerm get currentTerm => _currentTerm ?? CourseTerm.inferCurrentTerm();
+  CourseTerm get currentTerm => _currentTerm ?? CourseTermCatalog.inferCurrentTerm();
 
   // 兼容旧的 getters
   String get selectedYear => currentTerm.year;
@@ -388,7 +192,7 @@ class CourseScheduleProvider extends ChangeNotifier {
   /// 返回课表网格需要的行数。本科保持历史 12 节；研究生按原始行序扩展，
   /// 支持稀疏节次和超过 12 行的学校课表。
   int get periodSlotCount {
-    if (!usesProviderPeriodLayout) return 12;
+    if (!usesProviderPeriodLayout) return scheduleSectionStarts.length;
     var maxOrder = -1;
     var maxSection = 0;
     for (final course in _courses) {
@@ -428,7 +232,7 @@ class CourseScheduleProvider extends ChangeNotifier {
   }
 
   void _initDefaults() {
-    _currentTerm = CourseTerm.inferCurrentTerm();
+    _currentTerm = CourseTermCatalog.inferCurrentTerm();
   }
 
   /// 兼容旧调用方：同一用户保留已确认的教务来源账号；新用户必须等待
@@ -483,7 +287,7 @@ class CourseScheduleProvider extends ChangeNotifier {
     _userId = normalizedUserId;
     _sourceAccountId = normalizedSourceAccountId;
     _identityNamespace = normalizedIdentityNamespace;
-    _currentTerm = CourseTerm.inferCurrentTerm();
+    _currentTerm = CourseTermCatalog.inferCurrentTerm();
 
     _scheduleStore = normalizedSourceAccountId.isEmpty
         ? null
@@ -1901,48 +1705,7 @@ class CourseScheduleProvider extends ChangeNotifier {
     );
     _resolvedMeetings = resolved;
 
-    _courses = resolved.map((r) {
-      final isManual = r.source == CourseSource.manual;
-      final int id = isManual
-          ? -(r.courseKey.hashCode.abs() % 100000000 + 1000)
-          : (r.sourceCourseId != null && r.sourceCourseId != 0
-              ? r.sourceCourseId!
-              : deterministicCourseId(
-                  courseCode: r.courseCode ?? '',
-                  name: r.courseName,
-                  teacher: r.teacher,
-                  location: r.room,
-                  weekday: r.weekday,
-                  startSection: r.startSection,
-                  endSection: r.endSection,
-                  weeks: r.weeks,
-                ));
-
-      return CourseBlock(
-        id: id,
-        courseCode: r.courseCode ?? '',
-        name: r.courseName,
-        teacher: r.teacher,
-        location: r.room,
-        color: r.color,
-        weekday: r.weekday,
-        startSection: r.startSection,
-        endSection: r.endSection,
-        weeks: r.weeks.toList()..sort(),
-        note: r.note,
-        periodOrder: r.periodOrder,
-        periodLabel: r.periodLabel,
-        periodLabels: r.periodLabels,
-        isOverridden: r.isOverridden,
-        overrideId: r.overrideId,
-        conflictWeeks: r.conflictWeeks,
-        hasConflict: r.hasConflict,
-        courseKey: r.courseKey,
-        meetingKey: r.meetingKey,
-        teachingClassId: r.teachingClassId,
-        source: r.source.name,
-      );
-    }).toList();
+    _courses = resolved.map(CourseBlock.fromResolvedMeeting).toList();
 
     _buildGrid();
     _syncWidget();
@@ -2559,18 +2322,7 @@ class CourseScheduleProvider extends ChangeNotifier {
     await _clearOperationCourses(operation);
   }
 
-  /// 将课程列表组织成网格：weekday -> section -> courses
-  void _buildGrid() {
-    _gridData = {};
-    for (final course in _courses) {
-      final wd = course.weekday;
-      _gridData.putIfAbsent(wd, () => {});
-      for (int s = course.startSection; s <= course.endSection; s++) {
-        _gridData[wd]!.putIfAbsent(s, () => []);
-        _gridData[wd]![s]!.add(course);
-      }
-    }
-  }
+  void _buildGrid() => _gridData = buildCourseGrid(_courses);
 
   List<CourseBlock> getCoursesAt(int weekday, int section) {
     return _gridData[weekday]?[section] ?? [];
@@ -2628,17 +2380,11 @@ class CourseScheduleProvider extends ChangeNotifier {
     _syncWidget();
   }
 
-  /// 计算给定日期对应的教学周号（1-based），未设置则返回 null
-  int? getAcademicWeek(DateTime date) {
-    if (semesterStart == null) return null;
-    final diff = date.difference(semesterStart!).inDays;
-    if (diff < 0) return null;
-    return (diff / 7).floor() + 1;
-  }
+  int? getAcademicWeek(DateTime date) =>
+      teachingWeekFor(date, semesterStart: semesterStart);
 
-  bool isCourseActive(CourseBlock course, int academicWeek) {
-    return course.weeks.isEmpty || course.weeks.contains(academicWeek);
-  }
+  bool isCourseActive(CourseBlock course, int academicWeek) =>
+      course.isActiveInWeek(academicWeek);
 
   /// 添加自定义课程到本地缓存
   Future<CourseBlock> addCustomCourse({
@@ -2896,7 +2642,7 @@ class CourseScheduleProvider extends ChangeNotifier {
   }
 
   CourseTerm buildTerm(String year, int semester) {
-    final inferred = CourseTerm.inferCurrentTerm();
+    final inferred = CourseTermCatalog.inferCurrentTerm();
     final id = '${year}_$semester';
     return CourseTerm(
       id: id,

@@ -1,0 +1,24 @@
+# 共享课表
+
+这个本地 Flutter 包提供课程、排课、视图和设置。沈理校园从 `../packages/timetable` 引用它。Dart 版本范围跟随客户端的 `>=3.0.0 <4.0.0`。该目录只使用 Pub。
+
+| 入口 | 职责 |
+| --- | --- |
+| `lib/timetable.dart` | Flutter 宿主的统一入口 |
+| `lib/timetable_core.dart` | 纯 Dart 模型、来源对账、Resolver、冲突与调课、作息、教学周、展示和提醒投影 |
+| `lib/timetable_week.dart` | 周分页、今日概览、菜单、冲突列表、自定义课程表单 |
+| `lib/timetable_sheets.dart` | 课程详情、调整与删除恢复、预览、学期及开学日期选择 |
+| `lib/timetable_settings.dart`、`lib/timetable_theme.dart` | 设置快照和回调、颜色选项、课表材质与宿主主题映射 |
+
+宿主提供已解析的 `CourseBlock`、当前学期、作息和可用操作。设置、详情和编辑通过回调调用宿主。未传入扫码同步或课程评价回调时，界面隐藏对应入口。账号、读写课表、事务与会话归属、提醒调度、Widget 原生通道归各壳管理。
+
+运行依赖为 Flutter SDK、用于集合比较的 `collection`、用于既有身份和快照计算的 `crypto`。周网格和材质按 Flutter 组件绘制，字体与背景继承宿主。共享包自带展示资源为 0 项。
+
+在本目录验证共享实现，宿主装配验证见[客户端说明](../../client/README.md#课表与考试存档)。
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter pub deps --style=compact
+```

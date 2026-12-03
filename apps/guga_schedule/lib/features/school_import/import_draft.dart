@@ -1,0 +1,334 @@
+import 'dart:convert';
+import 'package:timetable/timetable.dart';
+import '../workspaces/workspace.dart';
+
+class ImportDraft {
+  ImportDraft(
+    this.courses, {
+    required this.source,
+    this.school,
+    this.sourceTerm,
+    this.start,
+    this.weeks,
+    this.starts,
+    this.ends,
+    this.datedPeriods = const [],
+    this.periodPlanName = '',
+    this.schoolConfig = const {},
+    this.issues = const [],
+    this.restored,
+  });
+  final List<Course> courses;
+  final String source;
+  final String? school;
+  final String? sourceTerm;
+  final DateTime? start;
+  final int? weeks;
+  final List<String>? starts;
+  final List<String>? ends;
+  final List<DatedPeriods> datedPeriods;
+  final String periodPlanName;
+  final Json schoolConfig;
+  final List<String> issues;
+  final LocalTerm? restored;
+  int get meetingCount => courses.fold(0, (n, c) => n + c.meetings.length);
+
+  factory ImportDraft.capture(
+    Json raw,
+    LocalTerm target,
+    String source, {
+    String? school,
+  }) {
+    if (raw['error'] != null) throw FormatException(raw['error'].toString());
+    final rows = raw['rows'];
+    if (rows is! List || rows.length > 10000) {
+      throw const FormatException('教务页面未返回有效的课表');
+    }
+    final groups = <String, Course>{};
+    final issues = <String>[];
+    var maxWeek = 0;
+    int? integer(Object? n) => int.tryParse(n?.toString() ?? '');
+    String? optional(Object? s) =>
+        s is String && s.trim().isNotEmpty ? s.trim() : null;
+    final slots = raw['slots'] as List? ?? [];
+    List<String>? starts, ends;
+    if (slots.isNotEmpty) {
+      final ordered = slots.whereType<Json>().toList()
+        ..sort(
+          (a, b) =>
+              (integer(a['number']) ?? 0).compareTo(integer(b['number']) ?? 0),
+        );
+      final ss = ordered.map((s) => s['startTime'].toString()).toList(),
+          es = ordered.map((s) => s['endTime'].toString()).toList();
+      if (ordered.length == slots.length &&
+          List.generate(
+            ordered.length,
+            (i) => integer(ordered[i]['number']) == i + 1,
+          ).every((v) => v) &&
+          validPeriods(ss, es)) {
+        starts = ss;
+        ends = es;
+      } else {
+        issues.add('作息数据不连续或时间无效，保留目标表作息');
+      }
+    }
+    final combo = raw['combo'] as Json?;
+    final templates = ((combo?['publicSchedules'] as List?) ?? [])
+        .cast<Json>()
+        .map(DatedPeriods.read)
+        .toList();
+    if (templates.any((t) => t.periods.starts.length != starts?.length)) {
+      throw const FormatException('组合作息与基础节次数不一致');
+    }
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      if (row is! Json) {
+        issues.add('第 ${i + 1} 行缺少课程字段');
+        continue;
+      }
+      final name = optional(row['name']);
+      final day = integer(row['day'] ?? row['week_time']);
+      var first = integer(row['startSection'] ?? row['start_time']);
+      var last =
+          integer(row['endSection']) ??
+          ((first ?? 0) + (integer(row['time_count']) ?? 0));
+      String? customTime;
+      if (row['isCustomTime'] == true) {
+        final from = optional(row['customStartTime']),
+            to = optional(row['customEndTime']);
+        if (from == null || to == null || !validPeriods([from], [to])) {
+          issues.add('第 ${i + 1} 行的自定义起止钟点无效');
+          continue;
+        }
+        final ss = starts ?? target.starts, es = ends ?? target.ends;
+        final overlapping = [
+          for (var j = 0; j < ss.length; j++)
+            if (ss[j].compareTo(to) < 0 && es[j].compareTo(from) > 0) j + 1,
+        ];
+        final following = ss.indexWhere((s) => s.compareTo(from) >= 0);
+        first = overlapping.isEmpty
+            ? (following < 0 ? ss.length : following + 1)
+            : overlapping.first;
+        last = overlapping.isEmpty ? first : overlapping.last;
+        customTime = '$from–$to';
+      }
+      final weekList = row['weeks'];
+      final weeks = weekList is List
+          ? weekList.map(integer).whereType<int>().toSet()
+          : <int>{};
+      if (name == null ||
+          day == null ||
+          day < 1 ||
+          day > 7 ||
+          first == null ||
+          first < 1 ||
+          last < first ||
+          last > 48 ||
+          weekList is! List ||
+          school != null && weeks.isEmpty ||
+          weeks.any((w) => w < 1 || w > 60) ||
+          weekList.any((w) => integer(w) == null)) {
+        issues.add('第 ${i + 1} 行「${name ?? "未命名"}」缺少有效的星期、周次或节次');
+        continue;
+      }
+      for (final w in weeks) {
+        if (w > maxWeek) maxWeek = w;
+      }
+      final teacher = optional(row['teacher']);
+      final room = optional(row['position'] ?? row['classroom']);
+      final code = optional(row['courseCode'] ?? row['class_number']);
+      final teachingClass = optional(row['teachingClassId']);
+      // 无教学班标识的来源保留每个原始安排，避免按名称合并同名班。
+      final identity = jsonEncode([
+        school ?? source,
+        teachingClass,
+        code,
+        name,
+        teacher,
+        if (teachingClass == null) ...[day, first, last, room],
+      ]);
+      final key = 'edu:$identity';
+      final current = groups[key];
+      final meetingKey = jsonEncode([
+        key,
+        day,
+        first,
+        last,
+        room,
+        if (customTime != null) customTime,
+        (weeks.toList()..sort()),
+      ]);
+      final prior = current?.meetings ?? [];
+      if (prior.any((m) => m.meetingKey == meetingKey)) continue;
+      final m = Meeting(
+        meetingKey: meetingKey,
+        periodLabel: customTime,
+        weekday: day,
+        startSection: first,
+        endSection: last,
+        weeks: weeks,
+        room: room,
+        teacher: teacher,
+      );
+      groups[key] = Course(
+        courseKey: key,
+        semesterId: target.id,
+        source: CourseSource.edu,
+        name: name,
+        courseCode: code,
+        teachingClassId: teachingClass ?? identity,
+        teacher: teacher,
+        meetings: [...prior, m],
+      );
+    }
+    if (rows.isNotEmpty && groups.isEmpty) {
+      throw FormatException('没有可导入的排课。${issues.first}');
+    }
+    final cfg = raw['config'] as Json? ?? {};
+    final skipped = integer(cfg['skippedRows']) ?? 0;
+    if (skipped > 0) issues.add('来源有 $skipped 行未形成独立排课，请核对预览');
+    final supplied = integer(cfg['semesterTotalWeeks']);
+    if (supplied != null &&
+        supplied >= maxWeek &&
+        supplied > 0 &&
+        supplied <= 60) {
+      maxWeek = supplied;
+    } else if (maxWeek < target.weeks) {
+      maxWeek = target.weeks;
+    }
+    for (final course in target.courses.where(
+      (c) => c.source == CourseSource.manual,
+    )) {
+      for (final w in course.meetings.expand((m) => m.weeks)) {
+        if (w > maxWeek) maxWeek = w;
+      }
+    }
+    final date = optional(cfg['semesterStartDate']);
+    final parsedDate = date == null ? null : DateTime.tryParse(date);
+    final dateOk =
+        parsedDate != null &&
+        parsedDate.year >= 2000 &&
+        parsedDate.year <= 2100;
+    if (date != null && !dateOk) issues.add('来源开学日期无效，请在预览中核对日期');
+    return ImportDraft(
+      groups.values.toList(),
+      source: source,
+      school: school,
+      sourceTerm: optional(raw['term']),
+      start: dateOk ? parsedDate : null,
+      weeks: maxWeek == 0 ? null : maxWeek,
+      starts: starts,
+      ends: ends,
+      datedPeriods: templates,
+      periodPlanName: combo?['name']?.toString() ?? '',
+      schoolConfig: {
+        for (final key in [
+          'defaultClassDuration',
+          'defaultBreakDuration',
+          'firstDayOfWeek',
+        ])
+          if (cfg[key] is num) key: cfg[key],
+      },
+      issues: issues,
+    );
+  }
+
+  List<ScheduleOverride> reconcileInto(LocalTerm target) {
+    final sourceCourses = courses
+        .map((c) => c.copyWith(semesterId: target.id))
+        .toList();
+    final local = target.courses
+        .where((c) => c.source == CourseSource.manual)
+        .toList();
+    final localKeys = local.map((c) => c.courseKey).toSet();
+    final existing = {for (final c in target.courses) c.courseKey: c};
+    final prior = <String, List<ScheduleOverride>>{};
+    for (final rule in target.overrides) {
+      (prior[rule.courseKey] ??= []).add(rule);
+    }
+    final changes = <ScheduleOverride>[];
+    final fresh = <Course>[];
+    final retained = <ScheduleOverride>[];
+    for (final course in sourceCourses) {
+      final old = existing[course.courseKey];
+      final result = const MeetingReconciler().reconcile(
+        oldBaseSchedule: old == null ? [] : [old],
+        newEduCourses: [course],
+        existingOverrides: prior.remove(course.courseKey) ?? [],
+        semesterId: target.id,
+      );
+      fresh.addAll(result.reconciledCourses);
+      retained.addAll(result.updatedOverrides);
+      changes.addAll([
+        ...result.orphanedOverrides,
+        ...result.needsReviewOverrides,
+      ]);
+    }
+    for (final rules in prior.entries) {
+      if (localKeys.contains(rules.key)) {
+        retained.addAll(rules.value);
+        continue;
+      }
+      final orphans = rules.value
+          .map((r) => r.copyWith(status: ScheduleOverrideStatus.orphaned))
+          .toList();
+      retained.addAll(orphans);
+      changes.addAll(orphans);
+    }
+    target.overrides = retained;
+    target.courses = [...local, ...fresh];
+    target.sourceTerm = sourceTerm;
+    target.school = school ?? target.school;
+    target.start = start ?? target.start;
+    target.weeks = weeks ?? target.weeks;
+    target.starts = starts ?? target.starts;
+    target.ends = ends ?? target.ends;
+    if (starts != null) {
+      target.datedPeriods = datedPeriods;
+      target.periodPlanName = periodPlanName;
+    }
+    if (school != null) target.schoolConfig.addAll(schoolConfig);
+    return changes;
+  }
+
+  Future<void> commit(
+    WorkspaceStore store,
+    int revision, {
+    required bool newTable,
+    required DateTime startDate,
+  }) => store.change((book) {
+    if (restored != null) {
+      final id = localId();
+      final data = restored!.toJson()
+        ..['id'] = id
+        ..['workspace'] = localId()
+        ..['school'] = null
+        ..['reminders'] = false;
+      for (final c in data['courses'] as List) {
+        c['semester_id'] = id;
+      }
+      for (final o in data['overrides'] as List) {
+        o['semester_id'] = id;
+      }
+      final t = LocalTerm.read(data)..start = startDate;
+      book.tables.add(t);
+      book.activeId = t.id;
+    } else {
+      final current = book.active;
+      final target = newTable
+          ? (LocalTerm.create(source, term: sourceTerm ?? current.term)
+              ..starts = [...current.starts]
+              ..ends = [...current.ends]
+              ..datedPeriods = [...current.datedPeriods]
+              ..periodPlanName = current.periodPlanName
+              ..weeks = current.weeks)
+          : current;
+      reconcileInto(target);
+      target.start = startDate;
+      if (newTable) {
+        book.tables.add(target);
+        book.activeId = target.id;
+      }
+    }
+  }, expected: revision);
+}

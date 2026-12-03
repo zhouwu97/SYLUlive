@@ -130,8 +130,8 @@ void _expectOpaqueSheet(WidgetTester tester) {
           .descendant(of: surface, matching: find.byType(DecoratedBox))
           .first)
       .decoration as BoxDecoration;
-  expect(paint.color!.a, closeTo(0.75, 0.005),
-      reason: '调课和删除弹窗保留显式设置的 75% 底色');
+  expect(paint.color!.a, 1,
+      reason: '文字弹层独立于卡片透明度并使用实色底面');
 }
 
 Future<void> _toConfirmation(WidgetTester tester, {String? captureName}) async {

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shenliyuan/utils/deterministic_course_id.dart';
+import 'package:timetable/timetable_core.dart';
 
 void main() {
   test('课表 ID 使用跨运行时稳定的 SHA-256 结果', () {

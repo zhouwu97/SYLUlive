@@ -1,0 +1,6507 @@
+[
+ {
+  "id": "sg/BBGU_01",
+  "school": "北部湾大学",
+  "title": "北部湾大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zhjw.bbgu.edu.cn/workspace/home",
+  "source": "warehouse",
+  "path": "BBGU/bbgu.js",
+  "script": "sg-bbgu--bbgu.js",
+  "status": "script",
+  "origins": [
+   "https://zhjw.bbgu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://zhjw.bbgu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/BUPT_01",
+  "school": "北京邮电大学",
+  "title": "北京邮电大学本科教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.bupt.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "BUPT/bupt_01.js",
+  "script": "sg-bupt--bupt_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.bupt.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.bupt.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQU",
+  "school": "重庆大学",
+  "title": "重庆大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://my.cqu.edu.cn/",
+  "source": "warehouse",
+  "path": "CQU/cqu.js",
+  "script": "sg-cqu--cqu.js",
+  "status": "script",
+  "origins": [
+   "https://my.cqu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://my.cqu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQJTU",
+  "school": "重庆交通大学",
+  "title": "重庆交通大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgln.cqjtu.edu.cn/jsxsd/sso.jsp",
+  "source": "warehouse",
+  "path": "CQJTU/cqjtu.js",
+  "script": "sg-cqjtu--cqjtu.js",
+  "status": "script",
+  "origins": [
+   "https://jwgln.cqjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgln.cqjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQCST_01",
+  "school": "重庆城市科技学院",
+  "title": "重庆城市科技学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.cqcst.edu.cn/cqdxcskjxy_jsxsd/",
+  "source": "warehouse",
+  "path": "CQCST/cqcst_01.js",
+  "script": "sg-cqcst--cqcst_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.cqcst.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.cqcst.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/CQUT",
+  "school": "重庆理工大学",
+  "title": "重庆理工大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://timetable-cfc.cqut.edu.cn/",
+  "source": "warehouse",
+  "path": "CQUT/cqut_01.js",
+  "script": "sg-cqut--cqut_01.js",
+  "status": "script",
+  "origins": [
+   "https://timetable-cfc.cqut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://timetable-cfc.cqut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQUST_01",
+  "school": "重庆科技大学",
+  "title": "重庆科技大学本科教务 (WebVPN/推荐)",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://web.cqust.edu.cn/",
+  "source": "warehouse",
+  "path": "CQUST/cqust_01.js",
+  "script": "sg-cqust--cqust_01.js",
+  "status": "script",
+  "origins": [
+   "https://web.cqust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://web.cqust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQUST_02",
+  "school": "重庆科技大学",
+  "title": "重庆科技大学本科教务 (IPv6)",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwnew.cqust.edu.ex2.http.80.ipv6.cqust.edu.cn/eams/login.action",
+  "source": "warehouse",
+  "path": "CQUST/cqust_01.js",
+  "script": "sg-cqust--cqust_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwnew.cqust.edu.ex2.http.80.ipv6.cqust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwnew.cqust.edu.ex2.http.80.ipv6.cqust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQUST_03",
+  "school": "重庆科技大学",
+  "title": "重庆科技大学本科教务 (IPv4/校园网)",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwnew.cqust.edu.cn/eams/login.action",
+  "source": "warehouse",
+  "path": "CQUST/cqust_01.js",
+  "script": "sg-cqust--cqust_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwnew.cqust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwnew.cqust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQTBI_01",
+  "school": "重庆工商职业学院",
+  "title": "重庆工商职业学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://szxy.cqtbi.edu.cn/cqdddt/index.html?v=0.3672285490800563",
+  "source": "warehouse",
+  "path": "CQTBI/cqtbi.js",
+  "script": "sg-cqtbi--cqtbi.js",
+  "status": "script",
+  "origins": [
+   "http://szxy.cqtbi.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://szxy.cqtbi.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUST_01",
+  "school": "长春理工大学",
+  "title": "长春理工大学融合课表（朝阳校区·本科）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://kbpro.cust.edu.cn/Schedule/",
+  "source": "warehouse",
+  "path": "CUST/cust_chaoyang.js",
+  "script": "sg-cust--cust_chaoyang.js",
+  "status": "script",
+  "origins": [
+   "https://kbpro.cust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://kbpro.cust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUST_02",
+  "school": "长春理工大学",
+  "title": "长春理工大学融合课表（朝阳校区·研究生）",
+  "category": "POSTGRADUATE",
+  "url": "https://kbpro.cust.edu.cn/Schedule/",
+  "source": "warehouse",
+  "path": "CUST/cust_chaoyang.js",
+  "script": "sg-cust--cust_chaoyang.js",
+  "status": "script",
+  "origins": [
+   "https://kbpro.cust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://kbpro.cust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUIT_01",
+  "school": "成都信息工程大学",
+  "title": "成都信息工程大学本科实践教学平台",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ywtb.cuit.edu.cn/",
+  "source": "warehouse",
+  "path": "CUIT/cuit_bk_new.js",
+  "script": "sg-cuit--cuit_bk_new.js",
+  "status": "script",
+  "origins": [
+   "https://sjjx.cuit.edu.cn:56443",
+   "https://ywtb.cuit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://sjjx.cuit.edu.cn:56443",
+   "https://ywtb.cuit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUIT_02",
+  "school": "成都信息工程大学",
+  "title": "成都信息工程大学教务管理系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.cuit.edu.cn/",
+  "source": "warehouse",
+  "path": "CUIT/cuit_bk_old.js",
+  "script": "sg-cuit--cuit_bk_old.js",
+  "status": "synthetic",
+  "origins": [
+   "http://jwgl.cuit.edu.cn",
+   "https://jwc.cuit.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.cuit.edu.cn",
+   "https://jwc.cuit.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/CDUTCM_01",
+  "school": "成都中医药大学",
+  "title": "成都中医药大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwweb.cdutcm.edu.cn/",
+  "source": "warehouse",
+  "path": "CDUTCM/cdutcm_01.js",
+  "script": "sg-cdutcm--cdutcm_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwweb.cdutcm.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwweb.cdutcm.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SHZQ_01",
+  "school": "上海中侨职业技术大学",
+  "title": "上海中侨职业技术大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.shzq.edu.cn/cas/login?service=https://jw.shzq.edu.cn/sso/ddlogin",
+  "source": "warehouse",
+  "path": "SHZQ/shzq.js",
+  "script": "sg-shzq--shzq.js",
+  "status": "script",
+  "origins": [
+   "https://cas.shzq.edu.cn",
+   "https://jw.shzq.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.shzq.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SANYEDU",
+  "school": "湖南三一工业职业技术学院",
+  "title": "湖南三一工业职业技术学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ehall.sanyedu.com/new/index.html",
+  "source": "warehouse",
+  "path": "SANYEDU/sany.js",
+  "script": "sg-sanyedu--sany.js",
+  "status": "script",
+  "origins": [
+   "https://ehall.sanyedu.com"
+  ],
+  "captureOrigins": [
+   "https://ehall.sanyedu.com"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNZY_01",
+  "school": "河南职业技术学院",
+  "title": "河南职业技术学院课表",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://one.hnzj.edu.cn/common-service/kcb-pc/personage/personage",
+  "source": "warehouse",
+  "path": "HNZY/hnzy.js",
+  "script": "sg-hnzy--hnzy.js",
+  "status": "script",
+  "origins": [
+   "https://one.hnzj.edu.cn",
+   "https://we.hnzj.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://one.hnzj.edu.cn",
+   "https://we.hnzj.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JYVTC_01",
+  "school": "济源职业技术学院",
+  "title": "济源职业技术学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.jyvtc.edu.cn/jyvtcjw/",
+  "source": "warehouse",
+  "path": "JYVTC/jyvtc.js",
+  "script": "sg-jyvtc--jyvtc.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.jyvtc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.jyvtc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/YNUFE_01",
+  "school": "云南财经大学",
+  "title": "云南财经大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xjwis.ynufe.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "YNUFE/ynufe.js",
+  "script": "sg-ynufe--ynufe.js",
+  "status": "script",
+  "origins": [
+   "https://xjwis.ynufe.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xjwis.ynufe.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/KUST_01",
+  "school": "昆明理工大学",
+  "title": "昆明理工大学（呈贡校区）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwctsp.kust.edu.cn/integration/for-std/course-table",
+  "source": "warehouse",
+  "path": "KUST/kust.js",
+  "script": "sg-kust--kust.js",
+  "status": "script",
+  "origins": [
+   "https://cityjw.kust.edu.cn",
+   "https://jwctsp.kust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://cityjw.kust.edu.cn",
+   "https://jwctsp.kust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/KUST_02",
+  "school": "昆明理工大学",
+  "title": "昆明理工大学（迎新校区）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cityjw.kust.edu.cn/integration/for-std/course-table",
+  "source": "warehouse",
+  "path": "KUST/kust.js",
+  "script": "sg-kust--kust.js",
+  "status": "script",
+  "origins": [
+   "https://cityjw.kust.edu.cn",
+   "https://jwctsp.kust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://cityjw.kust.edu.cn",
+   "https://jwctsp.kust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNSF_01",
+  "school": "河南师范大学",
+  "title": "河南师范大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.htu.edu.cn/",
+  "source": "warehouse",
+  "path": "HNSF/hnsf_01.js",
+  "script": "sg-hnsf--hnsf_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.htu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.htu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNSF_02",
+  "school": "河南师范大学",
+  "title": "河南师范大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.htu.edu.cn/",
+  "source": "warehouse",
+  "path": "HNSF/hnsf_02.js",
+  "script": "sg-hnsf--hnsf_02.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.htu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.htu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HIST_01",
+  "school": "河南科技学院",
+  "title": "河南科技学院适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.hist.edu.cn/cas/login.action",
+  "source": "warehouse",
+  "path": "HIST/hist_01.js",
+  "script": "sg-hist--hist_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.hist.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.hist.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNNU_01",
+  "school": "淮南师范学院",
+  "title": "淮南师范学院库表图门户",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xxmh.hnnu.edu.cn/zhxy/",
+  "source": "warehouse",
+  "path": "HNNU/hnnu_01.js",
+  "script": "sg-hnnu--hnnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://xxmh.hnnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xxmh.hnnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/TARU_01",
+  "school": "塔里木大学",
+  "title": "塔里木大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://auth.taru.edu.cn/cas/login?service=https%3A%2F%2Fhall.taru.edu.cn%2FserviceHall",
+  "source": "warehouse",
+  "path": "TARU/taru_01.js",
+  "script": "sg-taru--taru_01.js",
+  "status": "script",
+  "origins": [
+   "https://auth.taru.edu.cn",
+   "https://hall.taru.edu.cn",
+   "https://jwgl.taru.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://auth.taru.edu.cn",
+   "https://hall.taru.edu.cn",
+   "https://jwgl.taru.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/MASU_01",
+  "school": "马鞍山学院",
+  "title": "马鞍山学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.masu.edu.cn/",
+  "source": "warehouse",
+  "path": "MASU/masu.js",
+  "script": "masu.js",
+  "family": "青果",
+  "status": "synthetic",
+  "origins": [
+   "https://jwxt.masu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.masu.edu.cn"
+  ]
+ },
+ {
+  "id": "sg/MMPT",
+  "school": "茂名职业技术学院",
+  "title": "茂名职业技术学院课表",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.mmpt.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "MMPT/mmpt.js",
+  "script": "sg-mmpt--mmpt.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.mmpt.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.mmpt.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/MYSY",
+  "school": "绵阳师范学院",
+  "title": "绵阳师范学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.mtc.edu.cn/",
+  "source": "warehouse",
+  "path": "MYSY/mysy.js",
+  "script": "sg-mysy--mysy.js",
+  "status": "script",
+  "origins": [
+   "http://jw.mtc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.mtc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/MKU_01",
+  "school": "闽南科技学院",
+  "title": "闽南科技学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.mku.edu.cn/",
+  "source": "warehouse",
+  "path": "MKU/mku.js",
+  "script": "sg-mku--mku.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.mku.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.mku.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SWJTU_01",
+  "school": "西南交通大学",
+  "title": "西南交通大学扬华学堂",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://yhxt.swjtu.edu.cn/study/teach/course/stu-course-list",
+  "source": "warehouse",
+  "path": "SWJTU/swjtu_yhxt.js",
+  "script": "sg-swjtu--swjtu_yhxt.js",
+  "status": "script",
+  "origins": [
+   "https://yhxt.swjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yhxt.swjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SXGCXY_01",
+  "school": "山西工程职业学院",
+  "title": "山西工程职业学院超星教务适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sxevc.jw.chaoxing.com/admin/login",
+  "source": "warehouse",
+  "path": "SXGCXY/sxgcxy_01.js",
+  "script": "sg-sxgcxy--sxgcxy_01.js",
+  "status": "script",
+  "origins": [
+   "https://sxevc.jw.chaoxing.com"
+  ],
+  "captureOrigins": [
+   "https://sxevc.jw.chaoxing.com"
+  ],
+  "family": "超星"
+ },
+ {
+  "id": "sg/XAWL_01",
+  "school": "西安文理学院",
+  "title": "西安文理学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.xawl.edu.cn/jwglxt/",
+  "source": "warehouse",
+  "path": "XAWL/xawl_01.js",
+  "script": "sg-xawl--xawl_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.xawl.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.xawl.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HNVCC_01",
+  "school": "湖南商务职业技术学院",
+  "title": "湖南商务职业技术学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.hnvcc.edu.cn/",
+  "source": "warehouse",
+  "path": "HNVCC/HNVCC_01.js",
+  "script": "sg-hnvcc--hnvcc_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.hnvcc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.hnvcc.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/HNPTC_01",
+  "school": "湖南邮电职业技术学院",
+  "title": "湘邮教学管理平台",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jx.hnxyjf.com:10081/jsxsd/",
+  "source": "warehouse",
+  "path": "HNPTC/hnptc_01.js",
+  "script": "sg-hnptc--hnptc_01.js",
+  "status": "script",
+  "origins": [
+   "http://jx.hnxyjf.com:10081",
+   "https://jwc.hnptc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jx.hnxyjf.com:10081",
+   "https://jwc.hnptc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/IMUT_01",
+  "school": "内蒙古工业大学",
+  "title": "内蒙古工业大学教务处适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.imut.edu.cn/academic/login/imut/loginIds6Valid.jsp",
+  "source": "warehouse",
+  "path": "IMUT/IMUT_01.js",
+  "script": "sg-imut--imut_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.imut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.imut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/KSU_01",
+  "school": "喀什大学",
+  "title": "喀什大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.ksu.edu.cn/cas/login?service=https://jwnet.ksu.edu.cn/sso/ddlogin",
+  "source": "warehouse",
+  "path": "KSU/ksu_01.js",
+  "script": "sg-ksu--ksu_01.js",
+  "status": "script",
+  "origins": [
+   "https://cas.ksu.edu.cn",
+   "https://jwnet.ksu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwnet.ksu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/WHCB_1",
+  "school": "武汉船舶职业技术学院",
+  "title": "武汉船舶职业技术学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.wspc.edu.cn/jwapp/sys/wdkb/*default/index.do?EMAP_LANG=zh#/xskcb",
+  "source": "warehouse",
+  "path": "WHCB/WHCB.js",
+  "script": "sg-whcb--whcb.js",
+  "status": "script",
+  "origins": [
+   "http://jw.wspc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.wspc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CTGU",
+  "school": "三峡大学",
+  "title": "三峡大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.ctgu.edu.cn/jwapp/sys/yjsrzfwapp/dbLogin/main.do",
+  "source": "warehouse",
+  "path": "CTGU/ctgu.js",
+  "script": "sg-ctgu--ctgu.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.ctgu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.ctgu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JXUST",
+  "school": "江西理工大学",
+  "title": "江西理工大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.jxust.edu.cn/authserver/login?service=https://jw.jxust.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "JXUST/jxust.js",
+  "script": "sg-jxust--jxust.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.jxust.edu.cn",
+   "https://jw.jxust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.jxust.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GZST",
+  "school": "广州松田职业学院",
+  "title": "广州松田职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.educationgroup.cn/gzstzyxy_jsxsd/",
+  "source": "warehouse",
+  "path": "GZST/gzst.js",
+  "script": "sg-gzst--gzst.js",
+  "status": "script",
+  "origins": [
+   "https://jw.educationgroup.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.educationgroup.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZIST_01",
+  "school": "广州理工学院",
+  "title": "广州理工学院（统一身份认证）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ids.gzist.edu.cn/lyuapServer/login?service=http%3A%2F%2Fjw.gzist.edu.cn%2Fsso%2Flyiotlogin",
+  "source": "warehouse",
+  "path": "GZIST/gzist_01.js",
+  "script": "sg-gzist--gzist_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.gzist.edu.cn",
+   "https://ids.gzist.edu.cn",
+   "https://webvpn.gzist.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.gzist.edu.cn",
+   "https://webvpn.gzist.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZIST_02",
+  "school": "广州理工学院",
+  "title": "广州理工学院（WebVPN 校外）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.gzist.edu.cn/login",
+  "source": "warehouse",
+  "path": "GZIST/gzist_01.js",
+  "script": "sg-gzist--gzist_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.gzist.edu.cn",
+   "https://webvpn.gzist.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.gzist.edu.cn",
+   "https://webvpn.gzist.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FJCPC",
+  "school": "福建船政交通职业学院",
+  "title": "福建船政交通职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.fjcpc.edu.cn/",
+  "source": "warehouse",
+  "path": "FJCPC/fjcpc.js",
+  "script": "sg-fjcpc--fjcpc.js",
+  "status": "script",
+  "origins": [
+   "https://211-80-233-108.webvpn.fjcpc.edu.cn",
+   "https://webvpn.fjcpc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://211-80-233-108.webvpn.fjcpc.edu.cn",
+   "https://webvpn.fjcpc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FAFU_01",
+  "school": "福建农林大学",
+  "title": "福建农林大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.fafu.edu.cn/",
+  "source": "warehouse",
+  "path": "FAFU/FAFU.js",
+  "script": "sg-fafu--fafu.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.fafu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.fafu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FJPIT_01",
+  "school": "福建信息职业技术学院",
+  "title": "福建信息职业技术学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.fjpit.com/#/auth/login",
+  "source": "warehouse",
+  "path": "FJPIT/fjpit_01.js",
+  "script": "sg-fjpit--fjpit_01.js",
+  "status": "synthetic",
+  "origins": [
+   "https://jw-api.fjpit.com",
+   "https://jw.fjpit.com"
+  ],
+  "captureOrigins": [
+   "https://jw-api.fjpit.com",
+   "https://jw.fjpit.com"
+  ],
+  "family": "福信智慧教务"
+ },
+ {
+  "id": "sg/FVTI_01",
+  "school": "福州职业技术大学",
+  "title": "福州职业技术大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.webvpn.fvti.cn/Framework/lyssoNew/login.php",
+  "source": "warehouse",
+  "path": "FVTI/fvti_01.js",
+  "script": "sg-fvti--fvti_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.webvpn.fvti.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.webvpn.fvti.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FZACC_01",
+  "school": "福州英华职业学院",
+  "title": "福州英华职业学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.fzacc.com/fzyhjw/",
+  "source": "warehouse",
+  "path": "FZACC/fzacc_01.js",
+  "script": "sg-fzacc--fzacc_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.fzacc.com"
+  ],
+  "captureOrigins": [
+   "https://jwxt.fzacc.com"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FOSU_01",
+  "school": "佛山大学",
+  "title": "佛山大学强智教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://100.fosu.edu.cn/",
+  "source": "warehouse",
+  "path": "FOSU/fosu_01.js",
+  "script": "sg-fosu--fosu_01.js",
+  "status": "script",
+  "origins": [
+   "https://100.fosu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://100.fosu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/SDDFVC",
+  "school": "山东药品食品职业学院",
+  "title": "山东药品食品职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.sddfvc.edu.cn/login?type=usernamepassword&service=http%3A%2F%2Ffazhan.sddfvc.edu.cn%2Fjs%2Ffzzx%2Flogin",
+  "source": "warehouse",
+  "path": "SDDFVC/sddfvc.js",
+  "script": "sg-sddfvc--sddfvc.js",
+  "status": "script",
+  "origins": [
+   "http://fazhan.sddfvc.edu.cn",
+   "https://cas.sddfvc.edu.cn",
+   "https://jwxt.sddfvc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://fazhan.sddfvc.edu.cn",
+   "https://jwxt.sddfvc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SDLIVC",
+  "school": "山东轻工职业学院",
+  "title": "山东轻工职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://crp.sdlivc.cn/xsgl/xs/login/login.aspx",
+  "source": "warehouse",
+  "path": "SDLIVC/sdlivc.js",
+  "script": "sg-sdlivc--sdlivc.js",
+  "status": "script",
+  "origins": [
+   "https://crp.sdlivc.cn"
+  ],
+  "captureOrigins": [
+   "https://crp.sdlivc.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQCIVC",
+  "school": "重庆化工职业学院",
+  "title": "重庆化工职业学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://dc.cqcivc.cn/cas/login?service=http://jwxt.cqcivc.edu.cn/sso/zllogin",
+  "source": "warehouse",
+  "path": "CQCIVC/cqcivc.js",
+  "script": "sg-cqcivc--cqcivc.js",
+  "status": "script",
+  "origins": [
+   "http://dc.cqcivc.cn",
+   "http://jwxt.cqcivc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://dc.cqcivc.cn",
+   "http://jwxt.cqcivc.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/NEU_1",
+  "school": "东北大学",
+  "title": "东北大学金智教育教务适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.neu.edu.cn/",
+  "source": "warehouse",
+  "path": "NEU/neu.js",
+  "script": "sg-neu--neu.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.neu.edu.cn",
+   "https://jwxt.neu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.neu.edu.cn",
+   "https://jwxt.neu.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/NEU_2",
+  "school": "东北大学",
+  "title": "东北大学研究生金智教育教务适配",
+  "category": "POSTGRADUATE",
+  "url": "https://yjs.neu.edu.cn/",
+  "source": "warehouse",
+  "path": "NEU/neuyjs.js",
+  "script": "sg-neu--neuyjs.js",
+  "status": "script",
+  "origins": [
+   "https://yjs.neu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjs.neu.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/NJNU",
+  "school": "南京师范大学",
+  "title": "南京师范大学金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.nnu.edu.cn/authserver/login?service=https://hsnnu.nnu.edu.cn/login",
+  "source": "warehouse",
+  "path": "NJNU/njnu.js",
+  "script": "sg-njnu--njnu.js",
+  "status": "script",
+  "origins": [
+   "http://ehallapp.nnu.edu.cn",
+   "https://authserver.nnu.edu.cn",
+   "https://hsnnu.nnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://ehallapp.nnu.edu.cn",
+   "https://hsnnu.nnu.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/NJUPT_01",
+  "school": "南京邮电大学",
+  "title": "南京邮电大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://i.njupt.edu.cn/",
+  "source": "warehouse",
+  "path": "NJUPT/njupt_01.js",
+  "script": "sg-njupt--njupt_01.js",
+  "status": "script",
+  "origins": [
+   "https://i.njupt.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://i.njupt.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/NUAA_01",
+  "school": "南京航空航天大学",
+  "title": "南京航空航天大学树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://aao-eas.nuaa.edu.cn/eams/login.action",
+  "source": "warehouse",
+  "path": "NUAA/nuaa_01.js",
+  "script": "sg-nuaa--nuaa_01.js",
+  "status": "script",
+  "origins": [
+   "https://aao-eas.nuaa.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://aao-eas.nuaa.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/USC_01",
+  "school": "南华大学",
+  "title": "南华大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwzx.usc.edu.cn:8924",
+  "source": "warehouse",
+  "path": "USC/usc_01.js",
+  "script": "sg-usc--usc_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwzx.usc.edu.cn:8924"
+  ],
+  "captureOrigins": [
+   "http://jwzx.usc.edu.cn:8924"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/XMCU_01",
+  "school": "厦门城市职业学院",
+  "title": "厦门城市职业学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://eone-443.webvpn.xmcu.edu.cn/",
+  "source": "warehouse",
+  "path": "XMCU/xmcu_01.js",
+  "script": "sg-xmcu--xmcu_01.js",
+  "status": "script",
+  "origins": [
+   "https://eone-443.webvpn.xmcu.edu.cn",
+   "https://jws-443.webvpn.xmcu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://eone-443.webvpn.xmcu.edu.cn",
+   "https://jws-443.webvpn.xmcu.edu.cn"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/XZIT_01",
+  "school": "徐州工程学院",
+  "title": "徐州工程学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwglxt.xzit.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "XZIT/xzit_01.js",
+  "script": "sg-xzit--xzit_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwglxt.xzit.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwglxt.xzit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HBLGXY_01",
+  "school": "淮北理工学院",
+  "title": "淮北理工学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://a.hblgxy.edu.cn:5111/jsxsd/",
+  "source": "warehouse",
+  "path": "HBLGXY/hblgxy_01.js",
+  "script": "sg-hblgxy--hblgxy_01.js",
+  "status": "script",
+  "origins": [
+   "https://a.hblgxy.edu.cn:5111"
+  ],
+  "captureOrigins": [
+   "https://a.hblgxy.edu.cn:5111"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/XJIE_01",
+  "school": "新疆工程学院",
+  "title": "新疆工程学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.xjie.edu.cn/authserver/login?service=https%3A%2F%2Fjwxt.xjie.edu.cn%2Fjsxsd%2F",
+  "source": "warehouse",
+  "path": "XJIE/xjie_01.js",
+  "script": "sg-xjie--xjie_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.xjie.edu.cn",
+   "https://jwxt.xjie.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.xjie.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GDPU_01",
+  "school": "广东药科大学",
+  "title": "广东药科大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.gdpu.edu.cn/lyuapServer/login?service=https%3A%2F%2Fjwsys.gdpu.edu.cn%2Fsso%2Flyiotlogin",
+  "source": "warehouse",
+  "path": "GDPU/gdpu_01.js",
+  "script": "sg-gdpu--gdpu_01.js",
+  "status": "script",
+  "origins": [
+   "https://cas.gdpu.edu.cn",
+   "https://jwsys.gdpu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwsys.gdpu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/GDUT_01",
+  "school": "广东工业大学",
+  "title": "广东工业大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.gdut.edu.cn/authserver/login?service=https%3A%2F%2Fjxfw.gdut.edu.cn%2Fnew%2FssoLogin",
+  "source": "warehouse",
+  "path": "GDUT/gdut.js",
+  "script": "sg-gdut--gdut.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.gdut.edu.cn",
+   "https://jxfw.gdut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jxfw.gdut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNUST_01",
+  "school": "湖南科技大学",
+  "title": "湖南科技大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://kdjw.hnust.edu.cn/",
+  "source": "warehouse",
+  "path": "HNUST/HNUST_01.js",
+  "script": "sg-hnust--hnust_01.js",
+  "status": "script",
+  "origins": [
+   "https://kdjw.hnust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://kdjw.hnust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUSE",
+  "school": "湖南科技学院",
+  "title": "湖南科技学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.huse.cn/jsxsd",
+  "source": "warehouse",
+  "path": "HUSE/HUSE.js",
+  "script": "sg-huse--huse.js",
+  "status": "script",
+  "origins": [
+   "http://jw.huse.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.huse.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUST_01",
+  "school": "华中科技大学",
+  "title": "华中科技大学 HUB 系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://mhub.hust.edu.cn",
+  "source": "warehouse",
+  "path": "HUST/hust.js",
+  "script": "sg-hust--hust.js",
+  "status": "script",
+  "origins": [
+   "http://mhub.hust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://mhub.hust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JSNU_01",
+  "school": "江苏师范大学",
+  "title": "江苏师范大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://i.jsnu.edu.cn/home",
+  "source": "warehouse",
+  "path": "JSNU/JSNU_01.js",
+  "script": "sg-jsnu--jsnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://i.jsnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://i.jsnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JXFU_01",
+  "school": "江西飞行学院",
+  "title": "江西飞行学院适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.jxfu.edu.cn/",
+  "source": "warehouse",
+  "path": "JXFU/JXFU_01.js",
+  "script": "sg-jxfu--jxfu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.jxfu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.jxfu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NEAU_01",
+  "school": "东北农业大学",
+  "title": "东北农业大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.neau.edu.cn/",
+  "source": "warehouse",
+  "path": "NEAU/NEAU_01.js",
+  "script": "sg-neau--neau_01.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.neau.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.neau.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SUDA_01",
+  "school": "苏州大学",
+  "title": "苏州大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://xk.suda.edu.cn/",
+  "source": "warehouse",
+  "path": "SUDA/suda.js",
+  "script": "sg-suda--suda.js",
+  "status": "script",
+  "origins": [
+   "http://xk.suda.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://xk.suda.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQRK_01",
+  "school": "重庆人文科技学院",
+  "title": "重庆人文科技学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://https-auth-cqrk-edu-cn-443.webvpn.cqrk.edu.cn:8480/cas/login?service=http%3A%2F%2Fportal.cqrk.edu.cn&rewrite=1",
+  "source": "warehouse",
+  "path": "CQRK/cqrk_01.js",
+  "script": "sg-cqrk--cqrk_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.cqrk.edu.cn:18080",
+   "http://portal.cqrk.edu.cn",
+   "https://https-auth-cqrk-edu-cn-443.webvpn.cqrk.edu.cn:8480"
+  ],
+  "captureOrigins": [
+   "http://jwxt.cqrk.edu.cn:18080",
+   "http://portal.cqrk.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/WBU_02",
+  "school": "武汉商学院",
+  "title": "武汉商学院-校园网访问",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.wbu.edu.cn/",
+  "source": "warehouse",
+  "path": "WBU/wbu_02.js",
+  "script": "sg-wbu--wbu_02.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.wbu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.wbu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WBU_03",
+  "school": "武汉商学院",
+  "title": "武汉商学院-WebVPN访问",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.wbu.edu.cn/",
+  "source": "warehouse",
+  "path": "WBU/wbu_02.js",
+  "script": "sg-wbu--wbu_02.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.wbu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.wbu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NENU_01",
+  "school": "东北师范大学",
+  "title": "东北师范大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://bkjx.nenu.edu.cn/",
+  "source": "warehouse",
+  "path": "NENU/NENU_01.js",
+  "script": "sg-nenu--nenu_01.js",
+  "status": "script",
+  "origins": [
+   "https://bkjx.nenu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://bkjx.nenu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HAUT_01",
+  "school": "河南工业大学",
+  "title": "河南工业大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwglxt.haut.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HAUT/haut_01.js",
+  "script": "sg-haut--haut_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwglxt.haut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwglxt.haut.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/AHSZU_01",
+  "school": "宿州学院",
+  "title": "宿州学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://211.86.128.194/suzxyjw/cas/login.action",
+  "source": "warehouse",
+  "path": "AHSZU/ahszu_01.js",
+  "script": "sg-ahszu--ahszu_01.js",
+  "status": "script",
+  "origins": [
+   "http://211.86.128.194"
+  ],
+  "captureOrigins": [
+   "http://211.86.128.194"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/XAUT_01",
+  "school": "西安理工大学",
+  "title": "西安理工大学适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.xaut.edu.cn/",
+  "source": "warehouse",
+  "path": "XAUT/XAUT_01.js",
+  "script": "sg-xaut--xaut_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.xaut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.xaut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUAT",
+  "school": "湖北汽车工业学院",
+  "title": "湖北汽车工业学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.huat.edu.cn/authserver/login?service=http%3A%2F%2Fneweas.huat.edu.cn%2Flogin",
+  "source": "warehouse",
+  "path": "HUAT/HUAT.js",
+  "script": "sg-huat--huat.js",
+  "status": "script",
+  "origins": [
+   "http://neweas.huat.edu.cn",
+   "https://cas.huat.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://neweas.huat.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUP_01",
+  "school": "中国石油大学(北京)",
+  "title": "中国石油大学(北京)本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://bk.cup.edu.cn/student/",
+  "source": "warehouse",
+  "path": "CUP/cup_01.js",
+  "script": "sg-cup--cup_01.js",
+  "status": "script",
+  "origins": [
+   "https://bk.cup.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://bk.cup.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUP_02",
+  "school": "中国石油大学(北京)",
+  "title": "中国石油大学(北京)研究生教务系统",
+  "category": "POSTGRADUATE",
+  "url": "https://gmis.cup.edu.cn/gmis/student/default/index",
+  "source": "warehouse",
+  "path": "CUP/cup_02.js",
+  "script": "sg-cup--cup_02.js",
+  "status": "script",
+  "origins": [
+   "https://gmis.cup.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://gmis.cup.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/ZHKU_00",
+  "school": "仲恺农业工程学院",
+  "title": "强智教务 - 学期理论课表",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://edu-admin.zhku.edu.cn/",
+  "source": "warehouse",
+  "path": "ZHKU/zhku_lc6464.js",
+  "script": "sg-zhku--zhku_lc6464.js",
+  "status": "script",
+  "origins": [
+   "https://edu-admin.zhku.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://edu-admin.zhku.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GXDLXY_01",
+  "school": "广西电力职业技术学院",
+  "title": "广西电力职业技术学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gxdlxy.com/jsxsd/framework/xsMain.jsp",
+  "source": "warehouse",
+  "path": "GXDLXY/gxdlxy_01.js",
+  "script": "sg-gxdlxy--gxdlxy_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gxdlxy.com",
+   "https://jw.vpn.gxdlxy.com"
+  ],
+  "captureOrigins": [
+   "https://jw.gxdlxy.com",
+   "https://jw.vpn.gxdlxy.com"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/YU_01",
+  "school": "长江大学",
+  "title": "长江大学教务系统适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas-yangtzeu-edu-cn.atrust.yangtzeu.edu.cn/authserver/login?service=https%3A%2F%2Fatrust.yangtzeu.edu.cn%3A4443%2Fpassport%2Fv1%2Fauth%2Fcas%3FsfDomain%3DCAS",
+  "source": "warehouse",
+  "path": "YANGTZEU/yu.js",
+  "script": "sg-yangtzeu--yu.js",
+  "status": "script",
+  "origins": [
+   "https://atrust.yangtzeu.edu.cn:4443",
+   "https://cas-yangtzeu-edu-cn.atrust.yangtzeu.edu.cn",
+   "https://jwc3-yangtzeu-edu-cn-s.atrust.yangtzeu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://atrust.yangtzeu.edu.cn:4443",
+   "https://jwc3-yangtzeu-edu-cn-s.atrust.yangtzeu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CAPU",
+  "school": "成都航空职业技术大学",
+  "title": "成都航空职业技术大学金智新教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.cap.edu.cn/jwapp/sys/homeapp/home/index.html?av=&contextPath=/jwapp#/",
+  "source": "warehouse",
+  "path": "CAPU/capadap.js",
+  "script": "sg-capu--capadap.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.cap.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.cap.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/GSMC_01",
+  "school": "甘肃医学院",
+  "title": "甘肃医学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gsmc.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "GSMC/gsmc_01.js",
+  "script": "sg-gsmc--gsmc_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gsmc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gsmc.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/TCU_01",
+  "school": "天津城建大学",
+  "title": "天津城建大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.tcu.edu.cn/authserver/login?service=https%3A%2F%2Fjwxs.tcu.edu.cn%2Flogin",
+  "source": "warehouse",
+  "path": "TCU/tcu_01.js",
+  "script": "sg-tcu--tcu_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.tcu.edu.cn",
+   "https://jwxs.tcu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxs.tcu.edu.cn"
+  ],
+  "family": "URP"
+ },
+ {
+  "id": "sg/TUST_01",
+  "school": "天津科技大学",
+  "title": "天津科技大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://id.tust.edu.cn/authserver/login?service=http://jwxtxs.tust.edu.cn:46110/j_spring_cas_security_check",
+  "source": "warehouse",
+  "path": "TUST/tust_01.js",
+  "script": "sg-tust--tust_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxtxs.tust.edu.cn:46110",
+   "https://id.tust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxtxs.tust.edu.cn:46110"
+  ],
+  "family": "URP"
+ },
+ {
+  "id": "sg/SCUT_01",
+  "school": "华南理工大学",
+  "title": "华南理工大学webvpn适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xsjw2018-jw.webvpn.scut.edu.cn/",
+  "source": "warehouse",
+  "path": "SCUT/SCUT_01.js",
+  "script": "sg-scut--scut_01.js",
+  "status": "script",
+  "origins": [
+   "https://xsjw2018-jw.webvpn.scut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xsjw2018-jw.webvpn.scut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SCUT_02",
+  "school": "华南理工大学",
+  "title": "华南理工大学内网适配教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://xsjw2018.jw.scut.edu.cn/",
+  "source": "warehouse",
+  "path": "SCUT/SCUT_01.js",
+  "script": "sg-scut--scut_01.js",
+  "status": "script",
+  "origins": [
+   "http://xsjw2018.jw.scut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://xsjw2018.jw.scut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HYNU_01",
+  "school": "衡阳师范学院",
+  "title": "衡阳师范学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://hysfjw.hynu.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "HYNU/hynu_01.js",
+  "script": "hynu_01.js",
+  "family": "强智",
+  "status": "synthetic",
+  "origins": [
+   "https://hysfjw.hynu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://hysfjw.hynu.edu.cn"
+  ]
+ },
+ {
+  "id": "sg/JNU_01",
+  "school": "暨南大学",
+  "title": "暨南大学金智教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.jnu.edu.cn",
+  "source": "warehouse",
+  "path": "JNU/jnu_01.js",
+  "script": "sg-jnu--jnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.jnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.jnu.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/HQU",
+  "school": "华侨大学",
+  "title": "华侨大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://atrust.hqu.edu.cn/portal/?redirectid=0.6668972084789097#/login",
+  "source": "warehouse",
+  "path": "HQU/hquadap.js",
+  "script": "sg-hqu--hquadap.js",
+  "status": "script",
+  "origins": [
+   "https://atrust.hqu.edu.cn",
+   "https://jwapp-hqu-edu-cn-s.atrust.hqu.edu.cn:9443"
+  ],
+  "captureOrigins": [
+   "https://atrust.hqu.edu.cn",
+   "https://jwapp-hqu-edu-cn-s.atrust.hqu.edu.cn:9443"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/UJN_01",
+  "school": "济南大学",
+  "title": "济南大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sso.ujn.edu.cn/tpass/login?service=http%3A%2F%2Fjwgl.ujn.edu.cn%2Fsso%2Fdriotlogin",
+  "source": "warehouse",
+  "path": "UJN/school.js",
+  "script": "sg-ujn--school.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.ujn.edu.cn",
+   "https://sso.ujn.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.ujn.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JNMC_01",
+  "school": "济宁医学院",
+  "title": "济宁医学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://210.44.16.13/",
+  "source": "warehouse",
+  "path": "JNMC/jnmc.js",
+  "script": "sg-jnmc--jnmc.js",
+  "status": "script",
+  "origins": [
+   "http://210.44.16.13"
+  ],
+  "captureOrigins": [
+   "http://210.44.16.13"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HBGUHX",
+  "school": "河北地质大学华信学院",
+  "title": "河北地质大学华信学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://61.182.88.214:8090",
+  "source": "warehouse",
+  "path": "HBGUHX/hbguhx_01.js",
+  "script": "sg-hbguhx--hbguhx_01.js",
+  "status": "script",
+  "origins": [
+   "http://61.182.88.214:8090"
+  ],
+  "captureOrigins": [
+   "http://61.182.88.214:8090"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/YXHMC",
+  "school": "成都银杏酒店管理学院",
+  "title": "成都银杏酒店管理学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://zfjw.gingkoc.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "YXHMC/yxhmc.js",
+  "script": "sg-yxhmc--yxhmc.js",
+  "status": "script",
+  "origins": [
+   "http://zfjw.gingkoc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://zfjw.gingkoc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNIU_01",
+  "school": "湖南信息职业技术学院",
+  "title": "湖南信息职业技术学院强智适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.hniu.cn/authserver/login?service=https%3A%2F%2Fehall.hniu.cn%3A443%2Flogin%3Fservice%3Dhttps%3A%2F%2Fehall.hniu.cn%2Fnew%2Findex.html%3Fbrowser%3Dno%25EF%25BC%2589#StudentAffairsA",
+  "source": "warehouse",
+  "path": "HNIU/hniu_01.js",
+  "script": "sg-hniu--hniu_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.hniu.cn",
+   "https://ehall.hniu.cn",
+   "https://jw.hniu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.hniu.cn",
+   "https://jw.hniu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/HUEL_01",
+  "school": "河南财经政法大学",
+  "title": "河南财经政法大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xk.huel.edu.cn",
+  "source": "warehouse",
+  "path": "HUEL/huel_01.js",
+  "script": "sg-huel--huel_01.js",
+  "status": "script",
+  "origins": [
+   "https://xk.huel.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xk.huel.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GLMU_01",
+  "school": "桂林医科大学",
+  "title": "桂林医科大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ejwc.glmu.edu.cn/",
+  "source": "warehouse",
+  "path": "GLMU/glmu.js",
+  "script": "sg-glmu--glmu.js",
+  "status": "script",
+  "origins": [
+   "https://ejwc.glmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ejwc.glmu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GXMU_01",
+  "school": "广西医科大学",
+  "title": "广西医科大学智慧教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.gxmu.edu.cn/lyuapServer/login",
+  "source": "warehouse",
+  "path": "GXMU/gxmu.js",
+  "script": "sg-gxmu--gxmu.js",
+  "status": "script",
+  "origins": [
+   "https://cas.gxmu.edu.cn",
+   "https://jwxt.gxmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.gxmu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NJFU_01",
+  "school": "南京林业大学",
+  "title": "南京林业大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.njfu.edu.cn/sso.jsp",
+  "source": "warehouse",
+  "path": "NJFU/njfu_01.js",
+  "script": "sg-njfu--njfu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.njfu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.njfu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GUIT_01",
+  "school": "桂林信息科技学院",
+  "title": "桂林信息科技学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://172-16-18-132.webvpn.guit.edu.cn",
+  "source": "warehouse",
+  "path": "GUIT/guit_01.js",
+  "script": "sg-guit--guit_01.js",
+  "status": "script",
+  "origins": [
+   "https://172-16-18-132.webvpn.guit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://172-16-18-132.webvpn.guit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DLMU_01",
+  "school": "大连海事大学",
+  "title": "大连海事大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.xpaas.dlmu.edu.cn/eams",
+  "source": "warehouse",
+  "path": "DLMU/dlmu_01.js",
+  "script": "sg-dlmu--dlmu_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.xpaas.dlmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.xpaas.dlmu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HIIT_01",
+  "school": "河南信息科技学院",
+  "title": "河南信息科技学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://39.164.230.243:9527/#/authserver/login?redirect_uri=aHR0cDovLzM5LjE2NC4yMzAuMjQzOjkxL2VhbXMvbG9naW4uYWN0aW9u",
+  "source": "warehouse",
+  "path": "HIIT/hiit_01.js",
+  "script": "sg-hiit--hiit_01.js",
+  "status": "script",
+  "origins": [
+   "http://39.164.230.243:91",
+   "http://39.164.230.243:9527"
+  ],
+  "captureOrigins": [
+   "http://39.164.230.243:91"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NEUQ",
+  "school": "东北大学秦皇岛分校",
+  "title": "东北大学秦皇岛分校树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.neuq.edu.cn",
+  "source": "warehouse",
+  "path": "NEUQ/neuq.js",
+  "script": "sg-neuq--neuq.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.neuq.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.neuq.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/UJS_01",
+  "school": "江苏大学",
+  "title": "江苏大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.ujs.edu.cn/sso/jziotlogin",
+  "source": "warehouse",
+  "path": "UJS/ujs_zhengfang_v9.0.js",
+  "script": "sg-ujs--ujs_zhengfang_v9.0.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.ujs.edu.cn",
+   "https://jwc.ujs.edu.cn",
+   "https://jwxt.ujs.edu.cn",
+   "https://webvpn.ujs.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.ujs.edu.cn",
+   "https://jwc.ujs.edu.cn",
+   "https://jwxt.ujs.edu.cn",
+   "https://webvpn.ujs.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/UJS_02",
+  "school": "江苏大学",
+  "title": "江苏大学研究生管理系统",
+  "category": "POSTGRADUATE",
+  "url": "http://yjsgll.ujs.edu.cn/pyxx/",
+  "source": "warehouse",
+  "path": "UJS/ujs_yjs_v1.0.js",
+  "script": "sg-ujs--ujs_yjs_v1.0.js",
+  "status": "script",
+  "origins": [
+   "http://yjsgll.ujs.edu.cn",
+   "https://pass.ujs.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://yjsgll.ujs.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQUET_01",
+  "school": "重庆电子科技职业大学",
+  "title": "强智",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cquet.edu.cn/",
+  "source": "warehouse",
+  "path": "CQUET/cquet_01.js",
+  "script": "sg-cquet--cquet_01.js",
+  "status": "script",
+  "origins": [
+   "https://cquet.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://cquet.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/YIBINU_01",
+  "school": "宜宾学院",
+  "title": "宜宾学院教务系统适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.yibinu.edu.cn/authserver/login?service=https://ehall.yibinu.edu.cn:443/login?service=https://ehall.yibinu.edu.cn/new/index.html",
+  "source": "warehouse",
+  "path": "YIBINU/yibinu_01.js",
+  "script": "sg-yibinu--yibinu_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.yibinu.edu.cn",
+   "https://ehall.yibinu.edu.cn",
+   "https://scjx2.yibinu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.yibinu.edu.cn",
+   "https://scjx2.yibinu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DLU_01",
+  "school": "大连大学",
+  "title": "大连大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.dlu.edu.cn/login",
+  "source": "warehouse",
+  "path": "DLU/dlu.js",
+  "script": "sg-dlu--dlu.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.dlu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.dlu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DLNU_01",
+  "school": "大连民族大学",
+  "title": "大连民族大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwyd.dlnu.edu.cn/sjd/#/login",
+  "source": "warehouse",
+  "path": "DLNU/dlnu.js",
+  "script": "sg-dlnu--dlnu.js",
+  "status": "script",
+  "origins": [
+   "http://jwyd.dlnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwyd.dlnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DJTU_01",
+  "school": "大连交通大学",
+  "title": "大连交通大学综合教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.djtu.edu.cn/academic/common/security/affairLogin.jsp",
+  "source": "warehouse",
+  "path": "DJTU/djtu_01.js",
+  "script": "sg-djtu--djtu_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.djtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.djtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HBMU_01",
+  "school": "湖北医药学院",
+  "title": "湖北医药学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.hbmu.edu.cn/",
+  "source": "warehouse",
+  "path": "HBMU/hbmu.js",
+  "script": "sg-hbmu--hbmu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.hbmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.hbmu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HBMZU",
+  "school": "湖北民族大学",
+  "title": "湖北民族大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.hbmzu.edu.cn/edu/",
+  "source": "warehouse",
+  "path": "HBMZU/hbmzu.js",
+  "script": "sg-hbmzu--hbmzu.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.hbmzu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.hbmzu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HBUAS_01",
+  "school": "湖北文理学院",
+  "title": "湖北文理学院超星教务适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://hbuas.jw.chaoxing.com/admin/login",
+  "source": "warehouse",
+  "path": "HBUAS/hbuas_01.js",
+  "script": "sg-hbuas--hbuas_01.js",
+  "status": "script",
+  "origins": [
+   "https://hbuas.jw.chaoxing.com"
+  ],
+  "captureOrigins": [
+   "https://hbuas.jw.chaoxing.com"
+  ],
+  "family": "超星"
+ },
+ {
+  "id": "sg/TONGJI_01",
+  "school": "同济大学",
+  "title": "同济大学 1 系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://1.tongji.edu.cn/",
+  "source": "warehouse",
+  "path": "TONGJI/tongji_01.js",
+  "script": "sg-tongji--tongji_01.js",
+  "status": "script",
+  "origins": [
+   "https://1.tongji.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://1.tongji.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SDNU",
+  "school": "山东师范大学",
+  "title": "山东师范大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.sdnu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "SDNU/sdnu.js",
+  "script": "sg-sdnu--sdnu.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.sdnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.sdnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUPK_01",
+  "school": "中国石油大学（北京）克拉玛依校区",
+  "title": "中国石油大学(北京)克拉玛依校区本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://eams.cupk.edu.cn/student/",
+  "source": "warehouse",
+  "path": "CUPK/cupk_01.js",
+  "script": "sg-cupk--cupk_01.js",
+  "status": "script",
+  "origins": [
+   "https://eams.cupk.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://eams.cupk.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NBUT_01",
+  "school": "宁波工程学院",
+  "title": "宁波工程学院教务系统适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.nbut.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "NBUT/nbut.js",
+  "script": "sg-nbut--nbut.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.nbut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.nbut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUAYU_01",
+  "school": "山东华宇工学院",
+  "title": "山东华宇工学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.huayu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HUAYU/huayu.js",
+  "script": "sg-huayu--huayu.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.huayu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.huayu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/TSU_01",
+  "school": "泰山学院",
+  "title": "泰山学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.tsu.edu.cn",
+  "source": "warehouse",
+  "path": "TSU/tsu_01.js",
+  "script": "sg-tsu--tsu_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.tsu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.tsu.edu.cn"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/GDIPU_01",
+  "school": "广东轻工职业技术大学",
+  "title": "广东轻工职业技术大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gdipu.edu.cn",
+  "source": "warehouse",
+  "path": "GDIPU/gdipu.js",
+  "script": "sg-gdipu--gdipu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdipu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdipu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SCUEC",
+  "school": "中南民族大学",
+  "title": "中南民族大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.scuec.edu.cn/",
+  "source": "warehouse",
+  "path": "SCUEC/scuec.js",
+  "script": "sg-scuec--scuec.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.scuec.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.scuec.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/UZZ_01",
+  "school": "枣庄学院",
+  "title": "枣庄学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://iam.uzz.edu.cn/esc-sso/login/page",
+  "source": "warehouse",
+  "path": "UZZ/uzz_01.js",
+  "script": "sg-uzz--uzz_01.js",
+  "status": "script",
+  "origins": [
+   "https://iam.uzz.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://iam.uzz.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/CMC_01",
+  "school": "成都医学院",
+  "title": "成都医学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwweb.cmc.edu.cn/",
+  "source": "warehouse",
+  "path": "CMC/cmc_01.js",
+  "script": "sg-cmc--cmc_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwweb.cmc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwweb.cmc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SDIPCT",
+  "school": "山东石油化工学院",
+  "title": "山东石油化工学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.sdipct.edu.cn/https/77726476706e69737468656265737421fae0598869236c596e0b9de29d51367bd943/",
+  "source": "warehouse",
+  "path": "SDIPCT/sdipct.js",
+  "script": "sg-sdipct--sdipct.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.sdipct.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.sdipct.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDUST",
+  "school": "广东科技学院",
+  "title": "广东科技学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.gdust.edu.cn/https/77726476706e69737468656265737421f3f652d220347d436a468ca88d1b203b/cas/?service=https%3A%2F%2Fwebvpn.gdust.edu.cn%2Flogin%3Fcas_login%3Dtrue",
+  "source": "warehouse",
+  "path": "GDUST/gdust.js",
+  "script": "sg-gdust--gdust.js",
+  "status": "script",
+  "origins": [
+   "http://172.16.254.1",
+   "https://webvpn.gdust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://172.16.254.1",
+   "https://webvpn.gdust.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/UPC",
+  "school": "中国石油大学(华东)",
+  "title": "中国石油大学(华东)教务适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.upc.edu.cn/users/sign_in",
+  "source": "warehouse",
+  "path": "UPC/upc.js",
+  "script": "sg-upc--upc.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt-443.webvpn.upc.edu.cn",
+   "https://webvpn.upc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt-443.webvpn.upc.edu.cn",
+   "https://webvpn.upc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/UPC_GRAD",
+  "school": "中国石油大学(华东)",
+  "title": "中国石油大学(华东)研究生综合管理系统",
+  "category": "POSTGRADUATE",
+  "url": "https://degrees.upc.edu.cn/",
+  "source": "warehouse",
+  "path": "UPC/upc_graduate.js",
+  "script": "sg-upc--upc_graduate.js",
+  "status": "script",
+  "origins": [
+   "https://degrees.upc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://degrees.upc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/TJAU",
+  "school": "天津农学院",
+  "title": "天津农学院树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.tjau.edu.cn/eams/homeExt.action",
+  "source": "warehouse",
+  "path": "TJAU/tjau.js",
+  "script": "sg-tjau--tjau.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.tjau.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.tjau.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/CCIT",
+  "school": "长春工程学院",
+  "title": "长春工程学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.ccit.edu.cn/auth/login",
+  "source": "warehouse",
+  "path": "CCIT/ccit.js",
+  "script": "sg-ccit--ccit.js",
+  "status": "script",
+  "origins": [
+   "https://http-10-198-47-148-8080.webvpn.ccit.edu.cn",
+   "https://webvpn.ccit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://http-10-198-47-148-8080.webvpn.ccit.edu.cn",
+   "https://webvpn.ccit.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/IMNC_01",
+  "school": "呼和浩特民族学院",
+  "title": "通过 WebVPN 登录",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.imnc.edu.cn",
+  "source": "warehouse",
+  "path": "IMNC/imnc_01.js",
+  "script": "sg-imnc--imnc_01.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.imnc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.imnc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/IMNC_02",
+  "school": "呼和浩特民族学院",
+  "title": "已连接校园网？",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://211.82.176.48/academic/login/imnc/loginIds6.jsp",
+  "source": "warehouse",
+  "path": "IMNC/imnc_01.js",
+  "script": "sg-imnc--imnc_01.js",
+  "status": "script",
+  "origins": [
+   "http://211.82.176.48"
+  ],
+  "captureOrigins": [
+   "http://211.82.176.48"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NCUT_01",
+  "school": "北方工业大学",
+  "title": "北方工业大学-教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxtbk.ncut.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "NCUT/ncut_01.js",
+  "script": "sg-ncut--ncut_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxtbk.ncut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxtbk.ncut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JXNU",
+  "school": "江西师范大学",
+  "title": "江西师大教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.jxnu.edu.cn/",
+  "source": "warehouse",
+  "path": "JXNU/JXNU.js",
+  "script": "sg-jxnu--jxnu.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.jxnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.jxnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/STCNCHU",
+  "school": "南昌航空大学科技学院",
+  "title": "南昌航空大学科技学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://qzjwxt.stcnchu.edu.cn:800/jsxsd/",
+  "source": "warehouse",
+  "path": "STCNCHU/stcnchu.js",
+  "script": "sg-stcnchu--stcnchu.js",
+  "status": "script",
+  "origins": [
+   "http://qzjwxt.stcnchu.edu.cn:800"
+  ],
+  "captureOrigins": [
+   "http://qzjwxt.stcnchu.edu.cn:800"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/CFEC_01",
+  "school": "重庆财经学院",
+  "title": "重庆财经学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwmis.cfec.edu.cn/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default",
+  "source": "warehouse",
+  "path": "CFEC/CFEC.js",
+  "script": "sg-cfec--cfec.js",
+  "status": "script",
+  "origins": [
+   "http://jwmis.cfec.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwmis.cfec.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/AHZYYGZ_01",
+  "school": "安徽中医药高等专科学校",
+  "title": "安徽中医药高等专科学校",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.ahzyygz.edu.cn/authserver/login?service=http://jwxt.ahzyygz.edu.cn/ahzyygzjw/caslogin",
+  "source": "warehouse",
+  "path": "AHZYYGZ/AHZYYGZ.js",
+  "script": "sg-ahzyygz--ahzyygz.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.ahzyygz.edu.cn",
+   "https://authserver.ahzyygz.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.ahzyygz.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XATU_01",
+  "school": "西安工业大学",
+  "title": "西安工业大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl2018.xatu.edu.cn",
+  "source": "warehouse",
+  "path": "XATU/myschool.js",
+  "script": "sg-xatu--myschool.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl2018.xatu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl2018.xatu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NWPU_01",
+  "school": "西北工业大学",
+  "title": "西北工业大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ecampus.nwpu.edu.cn/",
+  "source": "warehouse",
+  "path": "NWPU/nwpu_01.js",
+  "script": "sg-nwpu--nwpu_01.js",
+  "status": "script",
+  "origins": [
+   "https://ecampus.nwpu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ecampus.nwpu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NJTECH",
+  "school": "南京工业大学",
+  "title": "南京工业大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.njtech.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "NJTECH/njtech.js",
+  "script": "sg-njtech--njtech.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.njtech.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.njtech.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/NUIST_01",
+  "school": "南京信息工程大学",
+  "title": "南京信息工程大学教务课表",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.nuist.edu.cn/",
+  "source": "warehouse",
+  "path": "NUIST/nuist.js",
+  "script": "sg-nuist--nuist.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.nuist.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.nuist.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CAUC",
+  "school": "中国民航大学",
+  "title": "中国民航大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://http-jwgl-cauc-edu-cn-80.webvpn.cauc.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "CAUC/cauc.js",
+  "script": "sg-cauc--cauc.js",
+  "status": "script",
+  "origins": [
+   "https://http-jwgl-cauc-edu-cn-80.webvpn.cauc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://http-jwgl-cauc-edu-cn-80.webvpn.cauc.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/DLUTCI_01",
+  "school": "大连工程学院",
+  "title": "大连工程学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.dlutci.edu.cn",
+  "source": "warehouse",
+  "path": "DLUTCI/dlutci.js",
+  "script": "sg-dlutci--dlutci.js",
+  "status": "script",
+  "origins": [
+   "https://jw.dlutci.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.dlutci.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DZU_01",
+  "school": "德州学院",
+  "title": "德州学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://211.64.47.165/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "DZU/dzu_deep.js",
+  "script": "sg-dzu--dzu_deep.js",
+  "status": "script",
+  "origins": [
+   "http://211.64.47.165"
+  ],
+  "captureOrigins": [
+   "http://211.64.47.165"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/ECJTU_01",
+  "school": "华东交通大学",
+  "title": "华东交通大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.ecjtu.edu.cn/index.action",
+  "source": "warehouse",
+  "path": "ECJTU/ecjtu_01.js",
+  "script": "sg-ecjtu--ecjtu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.ecjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.ecjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WENHUA_01",
+  "school": "文华学院",
+  "title": "文华学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw1.hustwenhua.net/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "WENHUA/wenhua_01.js",
+  "script": "wenhua_01.js",
+  "family": "正方",
+  "status": "synthetic",
+  "origins": [
+   "https://jw1.hustwenhua.net"
+  ],
+  "captureOrigins": [
+   "https://jw1.hustwenhua.net"
+  ]
+ },
+ {
+  "id": "sg/XYAFU_01",
+  "school": "信阳农林学院",
+  "title": "信阳农林学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sso.xyafu.edu.cn/sso/login?service=https%3A%2F%2Fjwgl.xyafu.edu.cn%2Fcaslogin",
+  "source": "warehouse",
+  "path": "XYAFU/xyafu_01.js",
+  "script": "sg-xyafu--xyafu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.xyafu.edu.cn",
+   "https://sso.xyafu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.xyafu.edu.cn"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/XJZFU_01",
+  "school": "新疆政法学院",
+  "title": "新疆政法学院新教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.xjzfu.edu.cn/jwapp/sys/homeapp/home/index.html",
+  "source": "warehouse",
+  "path": "XJZFU/xjzfu.js",
+  "script": "sg-xjzfu--xjzfu.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.xjzfu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.xjzfu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/ZJUT_01",
+  "school": "浙江工业大学",
+  "title": "浙江工业大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://www.gdjw.zjut.edu.cn/jwglxt/xtgl/login_slogin.html?kickout=1",
+  "source": "warehouse",
+  "path": "ZJUT/zjut_01.js",
+  "script": "sg-zjut--zjut_01.js",
+  "status": "script",
+  "origins": [
+   "http://www.gdjw.zjut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://www.gdjw.zjut.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HFNU_01",
+  "school": "合肥师范学院",
+  "title": "合肥师范学院树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.hfnu.edu.cn/eams/loginExt.action",
+  "source": "warehouse",
+  "path": "HFNU/hfnu.js",
+  "script": "sg-hfnu--hfnu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.hfnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.hfnu.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/ZUA_01",
+  "school": "郑州航空工业管理学院",
+  "title": "郑州航空工业管理学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwglxt.zua.edu.cn/eams/loginExt.action",
+  "source": "warehouse",
+  "path": "ZUA/zua.js",
+  "script": "sg-zua--zua.js",
+  "status": "script",
+  "origins": [
+   "http://jwglxt.zua.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwglxt.zua.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JHZYEDU_01",
+  "school": "江西航空职业技术学院",
+  "title": "正方教务-江西航空职业技术学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.jhzyedu.cn/xtgl/login_slogin.html?ydType=0",
+  "source": "warehouse",
+  "path": "JHZYEDU/zhengfang.js",
+  "script": "sg-jhzyedu--zhengfang.js",
+  "status": "script",
+  "origins": [
+   "https://jw.jhzyedu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.jhzyedu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/QQHRIT",
+  "school": "齐齐哈尔工程学院",
+  "title": "齐齐哈尔工程学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://tysf.qqhrit.com:20261/cas/login",
+  "source": "warehouse",
+  "path": "QQHRIT/qqhrit.js",
+  "script": "sg-qqhrit--qqhrit.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.qqhrit.com:20266",
+   "http://tysf.qqhrit.com:20261"
+  ],
+  "captureOrigins": [
+   "http://jwxt.qqhrit.com:20266"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/IMU_01",
+  "school": "内蒙古大学",
+  "title": "内蒙古大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.imu.edu.cn/login",
+  "source": "warehouse",
+  "path": "IMU/imu_01.js",
+  "script": "imu_01.js",
+  "family": "URP",
+  "status": "synthetic",
+  "origins": [
+   "https://jwxt.imu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.imu.edu.cn"
+  ]
+ },
+ {
+  "id": "sg/QQHRU",
+  "school": "齐齐哈尔大学",
+  "title": "齐齐哈尔大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.qqhru.edu.cn/users/sign_in",
+  "source": "warehouse",
+  "path": "QQHRU/qqhru.js",
+  "script": "sg-qqhru--qqhru.js",
+  "status": "script",
+  "origins": [
+   "https://172-20-139-153-7700.webvpn.qqhru.edu.cn",
+   "https://webvpn.qqhru.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://172-20-139-153-7700.webvpn.qqhru.edu.cn",
+   "https://webvpn.qqhru.edu.cn"
+  ],
+  "family": "URP"
+ },
+ {
+  "id": "sg/SICNU_01",
+  "school": "四川师范大学",
+  "title": "四川师范大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://202.115.194.60/",
+  "source": "warehouse",
+  "path": "SICNU/school.js",
+  "script": "sg-sicnu--school.js",
+  "status": "script",
+  "origins": [
+   "http://202.115.194.60"
+  ],
+  "captureOrigins": [
+   "http://202.115.194.60"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZTRC",
+  "school": "铜仁学院",
+  "title": "铜仁学院联奕教务（新版教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://gztrc.edu.cn:17232/",
+  "source": "warehouse",
+  "path": "GZTRC/gztrc.js",
+  "script": "sg-gztrc--gztrc.js",
+  "status": "script",
+  "origins": [
+   "https://gztrc.edu.cn:17232"
+  ],
+  "captureOrigins": [
+   "https://gztrc.edu.cn:17232"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZTRC_OLD",
+  "school": "铜仁学院",
+  "title": "铜仁学院移动教务（旧版教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://gztrc.edu.cn:17230/yjw/pages/login/login.html",
+  "source": "warehouse",
+  "path": "GZTRC/gztrc_old.js",
+  "script": "sg-gztrc--gztrc_old.js",
+  "status": "script",
+  "origins": [
+   "https://gztrc.edu.cn:17230"
+  ],
+  "captureOrigins": [
+   "https://gztrc.edu.cn:17230"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZU",
+  "school": "贵州大学",
+  "title": "贵州大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zhjw.gzu.edu.cn/jwglxt/xtgl/",
+  "source": "warehouse",
+  "path": "GZU/gzu.js",
+  "script": "sg-gzu--gzu.js",
+  "status": "script",
+  "origins": [
+   "https://zhjw.gzu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://zhjw.gzu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/ZCMU",
+  "school": "浙江中医药大学",
+  "title": "浙江中医药大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwmk.zcmu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "ZCMU/zcmu.js",
+  "script": "sg-zcmu--zcmu.js",
+  "status": "script",
+  "origins": [
+   "https://jwmk.zcmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwmk.zcmu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/QAU_01",
+  "school": "青岛农业大学",
+  "title": "青岛农业大学综合教务管理系统（强智科技）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwglxt.qau.edu.cn/",
+  "source": "warehouse",
+  "path": "QAU/qau_01.js",
+  "script": "sg-qau--qau_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwglxt.qau.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwglxt.qau.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/HUNNU",
+  "school": "湖南师范大学",
+  "title": "湖南师范大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwglnew.hunnu.edu.cn/eams/courseTableForStd.action",
+  "source": "warehouse",
+  "path": "HUNNU/hunnu.js",
+  "script": "sg-hunnu--hunnu.js",
+  "status": "script",
+  "origins": [
+   "https://jwglnew.hunnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwglnew.hunnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WHUT_01",
+  "school": "武汉理工大学",
+  "title": "武汉理工大学金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.whut.edu.cn/",
+  "source": "warehouse",
+  "path": "WHUT/whut_01.js",
+  "script": "sg-whut--whut_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.whut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.whut.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/CJLU",
+  "school": "中国计量大学",
+  "title": "中国计量大学（正方教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.cjlu.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "CJLU/cjlu.js",
+  "script": "sg-cjlu--cjlu.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.cjlu.edu.cn",
+   "https://jwxt.cjlu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.cjlu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/CZIMT_01",
+  "school": "常州机电职业技术学院",
+  "title": "常州机电职业技术学院-正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webapp.czimt.edu.cn",
+  "source": "warehouse",
+  "path": "CZIMT/czimt.js",
+  "script": "sg-czimt--czimt.js",
+  "status": "script",
+  "origins": [
+   "http://jwc.czmec.cn",
+   "https://webapp.czimt.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwc.czmec.cn",
+   "https://webapp.czimt.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/GSCMXY_01",
+  "school": "甘肃财贸职业学院",
+  "title": "甘肃财贸职业学院-金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.gscmxy.edu.cn/",
+  "source": "warehouse",
+  "path": "GSCMXY/gscmxy.js",
+  "script": "sg-gscmxy--gscmxy.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.gscmxy.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.gscmxy.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/QUT",
+  "school": "青岛理工大学",
+  "title": "青岛理工大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jxgl.qut.edu.cn/jwglxt/xtgl/index_initMenu.html",
+  "source": "warehouse",
+  "path": "QUT/qut.js",
+  "script": "sg-qut--qut.js",
+  "status": "script",
+  "origins": [
+   "https://jxgl.qut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jxgl.qut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CSUFT_QZ_01",
+  "school": "中南林业科技大学",
+  "title": "中南林业科技大学（强智教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.csuft.edu.cn/",
+  "source": "warehouse",
+  "path": "CSUFT/csuft.js",
+  "script": "sg-csuft--csuft.js",
+  "status": "script",
+  "origins": [
+   "https://http-jwxt-csuft-edu-cn-80.webvpn.csuft.edu.cn",
+   "https://https-jwxt-csuft-edu-cn-443.webvpn.csuft.edu.cn",
+   "https://webvpn.csuft.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://http-jwxt-csuft-edu-cn-80.webvpn.csuft.edu.cn",
+   "https://https-jwxt-csuft-edu-cn-443.webvpn.csuft.edu.cn",
+   "https://webvpn.csuft.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/CSU_01",
+  "school": "中南大学",
+  "title": "中南大学（强智教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ca.csu.edu.cn/authserver/login?service=http%3A%2F%2Fcsujwc.its.csu.edu.cn%2Fsso.jsp",
+  "source": "warehouse",
+  "path": "CSU/csu.js",
+  "script": "sg-csu--csu.js",
+  "status": "script",
+  "origins": [
+   "http://csujwc.its.csu.edu.cn",
+   "https://ca.csu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://csujwc.its.csu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/JLU_01",
+  "school": "吉林大学",
+  "title": "吉林大学（新）教务管理系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://iedu.jlu.edu.cn/",
+  "source": "warehouse",
+  "path": "JLU/JLU_01.js",
+  "script": "sg-jlu--jlu_01.js",
+  "status": "script",
+  "origins": [
+   "https://iedu.jlu.edu.cn",
+   "https://vpn.jlu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://iedu.jlu.edu.cn",
+   "https://vpn.jlu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JLU_02",
+  "school": "吉林大学",
+  "title": "吉林大学（新）教务管理系统 (WebVPN)",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://vpn.jlu.edu.cn/login",
+  "source": "warehouse",
+  "path": "JLU/JLU_01.js",
+  "script": "sg-jlu--jlu_01.js",
+  "status": "script",
+  "origins": [
+   "https://iedu.jlu.edu.cn",
+   "https://vpn.jlu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://iedu.jlu.edu.cn",
+   "https://vpn.jlu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/USTC",
+  "school": "中国科学技术大学",
+  "title": "中国科学技术大学本科教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://id.ustc.edu.cn/cas/login?service=https%3A%2F%2Fjw.ustc.edu.cn%2Fucas-sso%2Flogin",
+  "source": "warehouse",
+  "path": "USTC/ustc.js",
+  "script": "sg-ustc--ustc.js",
+  "status": "script",
+  "origins": [
+   "https://id.ustc.edu.cn",
+   "https://jw.ustc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.ustc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/USTC_01",
+  "school": "中国科学技术大学",
+  "title": "中国科学技术大学研究生教务",
+  "category": "POSTGRADUATE",
+  "url": "https://yjs1.ustc.edu.cn/gsapp/sys/yjsrzfwapp/dbLogin/main.do",
+  "source": "warehouse",
+  "path": "USTC/ustc_01.js",
+  "script": "sg-ustc--ustc_01.js",
+  "status": "script",
+  "origins": [
+   "https://yjs1.ustc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjs1.ustc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/UESTC_01",
+  "school": "电子科技大学",
+  "title": "电子科技大学 EAMS 教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://eams.uestc.edu.cn/eams",
+  "source": "warehouse",
+  "path": "UESTC/uestc.js",
+  "script": "sg-uestc--uestc.js",
+  "status": "script",
+  "origins": [
+   "https://eams.uestc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://eams.uestc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SDJTU",
+  "school": "山东交通学院",
+  "title": "山东交通学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://wwebvpn.sdjtu.edu.cn",
+  "source": "warehouse",
+  "path": "SDJTU/sdjtu.js",
+  "script": "sg-sdjtu--sdjtu.js",
+  "status": "script",
+  "origins": [
+   "https://wwebvpn.sdjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://wwebvpn.sdjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDOU_01",
+  "school": "广东海洋大学",
+  "title": "广东海洋大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gdou.edu.cn/",
+  "source": "warehouse",
+  "path": "GDOU/gdou.js",
+  "script": "sg-gdou--gdou.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdou.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdou.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDOU_02",
+  "school": "广东海洋大学",
+  "title": "广东海洋大学教务（校外通道）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://wfw.gdou.edu.cn/https://jw.gdou.edu.cn/",
+  "source": "warehouse",
+  "path": "GDOU/gdou2.js",
+  "script": "sg-gdou--gdou2.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdou.edu.cn",
+   "https://wfw.gdou.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdou.edu.cn",
+   "https://wfw.gdou.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDOUYJ_01",
+  "school": "广东海洋大学",
+  "title": "广东海洋大学阳江校区教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://wfw.gdou.edu.cn/https://jw.gdou.edu.cn/",
+  "source": "warehouse",
+  "path": "GDOU/gdouyj.js",
+  "script": "sg-gdou--gdouyj.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdou.edu.cn",
+   "https://wfw.gdou.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdou.edu.cn",
+   "https://wfw.gdou.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDOUYJ_02",
+  "school": "广东海洋大学",
+  "title": "广东海洋大学阳江校区教务（备用通道）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jxpj.gdou.edu.cn/wx/?universitycode=10566",
+  "source": "warehouse",
+  "path": "GDOU/gdouyj2.js",
+  "script": "sg-gdou--gdouyj2.js",
+  "status": "script",
+  "origins": [
+   "https://jxpj.gdou.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jxpj.gdou.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDIT_01",
+  "school": "广东科学技术职业学院",
+  "title": "广东科学技术职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ids.gdit.edu.cn/authserver/login?service=https://wbdt.gdit.edu.cn/shiro-cas",
+  "source": "warehouse",
+  "path": "GDIT/gdit.js",
+  "script": "sg-gdit--gdit.js",
+  "status": "script",
+  "origins": [
+   "https://ids.gdit.edu.cn",
+   "https://wbdt.gdit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://wbdt.gdit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GUC",
+  "school": "吉利学院",
+  "title": "吉利学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.guc.edu.cn/yethan/UserAction?setAction=userLogin",
+  "source": "warehouse",
+  "path": "GUC/guc.js",
+  "script": "sg-guc--guc.js",
+  "status": "script",
+  "origins": [
+   "https://jw.guc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.guc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NIIT",
+  "school": "南京工业职业技术大学",
+  "title": "南京工业职业技术大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.niit.edu.cn/",
+  "source": "warehouse",
+  "path": "NIIT/niit.js",
+  "script": "sg-niit--niit.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.niit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.niit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HHTC_01",
+  "school": "怀化学院",
+  "title": "怀化学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwmis.hhtc.edu.cn/",
+  "source": "warehouse",
+  "path": "HHTC/hhtc.js",
+  "script": "sg-hhtc--hhtc.js",
+  "status": "script",
+  "origins": [
+   "https://jwmis.hhtc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwmis.hhtc.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/HHVTC",
+  "school": "怀化职业技术学院",
+  "title": "怀化职业技术学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.hhvtc.com.cn/",
+  "source": "warehouse",
+  "path": "HHVTC/hhvt.js",
+  "script": "sg-hhvtc--hhvt.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.hhvtc.com.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.hhvtc.com.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CWXU_01",
+  "school": "无锡学院",
+  "title": "无锡学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.cwxu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "CWXU/cwxu_01.js",
+  "script": "sg-cwxu--cwxu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.cwxu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.cwxu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HLJU",
+  "school": "黑龙江大学",
+  "title": "黑龙江大学研究生教育综合管理系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjsglxt.hlju.edu.cn/",
+  "source": "warehouse",
+  "path": "HLJU/hlju.js",
+  "script": "sg-hlju--hlju.js",
+  "status": "script",
+  "origins": [
+   "https://yjsglxt.hlju.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjsglxt.hlju.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HLJU_BACHELOR",
+  "school": "黑龙江大学",
+  "title": "黑龙江大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://xsxk.hlju.edu.cn/",
+  "source": "warehouse",
+  "path": "HLJU/hlju_bachelor.js",
+  "script": "sg-hlju--hlju_bachelor.js",
+  "status": "script",
+  "origins": [
+   "http://xsxk.hlju.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://xsxk.hlju.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SHUFEZJ",
+  "school": "上海财经大学浙江学院",
+  "title": "上海财经大学浙江学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.shufe-zj.edu.cn/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default",
+  "source": "warehouse",
+  "path": "SHUFEZJ/shufezj.js",
+  "script": "sg-shufezj--shufezj.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.shufe-zj.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.shufe-zj.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/YZU_01",
+  "school": "扬州大学",
+  "title": "扬州大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.yzu.edu.cn/login",
+  "source": "warehouse",
+  "path": "YZU/yzu.js",
+  "script": "sg-yzu--yzu.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.yzu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.yzu.edu.cn"
+  ],
+  "family": "URP"
+ },
+ {
+  "id": "sg/XUST_01",
+  "school": "西安科技大学",
+  "title": "西安科技大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwsso.xust.edu.cn/frontend/center_portal/home/index.html#/",
+  "source": "warehouse",
+  "path": "XUST/xust_01.js",
+  "script": "sg-xust--xust_01.js",
+  "status": "script",
+  "origins": [
+   "http://59.74.174.150",
+   "http://jwsso.xust.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://59.74.174.150"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/JSTC_01",
+  "school": "江苏旅游职业学院",
+  "title": "江苏旅游职业学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.jstc.edu.cn/authserver/login?service=https%3A%2F%2Fjwxt.jstc.edu.cn%2Fstudent%2Fsso%2Flogin",
+  "source": "warehouse",
+  "path": "JSTC/jstc_01.js",
+  "script": "sg-jstc--jstc_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.jstc.edu.cn",
+   "https://jwxt.jstc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.jstc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GPNU_01",
+  "school": "广东技术师范大学",
+  "title": "广师大教务管理系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwglxt.gpnu.edu.cn/sso/lyiotlogin",
+  "source": "warehouse",
+  "path": "GPNU/gpnu_01.js",
+  "script": "sg-gpnu--gpnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwglxt.gpnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwglxt.gpnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SYIST_01",
+  "school": "沈阳科技学院",
+  "title": "沈阳科技学院金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.syist.edu.cn:30334/jwapp/sys/emaphome/portal/index.do",
+  "source": "warehouse",
+  "path": "SYIST/syist_01.js",
+  "script": "sg-syist--syist_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.syist.edu.cn:30334"
+  ],
+  "captureOrigins": [
+   "http://jwxt.syist.edu.cn:30334"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/QDHHC",
+  "school": "青岛黄海学院",
+  "title": "青岛黄海学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.qdhhc.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "QDHHC/qdhhc.js",
+  "script": "sg-qdhhc--qdhhc.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.qdhhc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.qdhhc.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/NTU",
+  "school": "南通大学",
+  "title": "南通大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://tdjw.ntu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "NTU/ntu.js",
+  "script": "sg-ntu--ntu.js",
+  "status": "script",
+  "origins": [
+   "https://tdjw.ntu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://tdjw.ntu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/USTL",
+  "school": "辽宁科技大学",
+  "title": "辽宁科技大学综合教务管理系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ustl.jw.chaoxing.com/admin/login",
+  "source": "warehouse",
+  "path": "USTL/ustl.js",
+  "script": "sg-ustl--ustl.js",
+  "status": "script",
+  "origins": [
+   "https://ustl.jw.chaoxing.com"
+  ],
+  "captureOrigins": [
+   "https://ustl.jw.chaoxing.com"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/LUT",
+  "school": "兰州理工大学",
+  "title": "兰州理工大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.lut.edu.cn/",
+  "source": "warehouse",
+  "path": "LUT/LUT.js",
+  "script": "sg-lut--lut.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.lut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.lut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/LZU_01",
+  "school": "兰州大学",
+  "title": "兰州大学本科生教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwk.lzu.edu.cn/academic/common/security/login.jsp",
+  "source": "warehouse",
+  "path": "LZU/lzu.js",
+  "script": "sg-lzu--lzu.js",
+  "status": "script",
+  "origins": [
+   "http://jwk.lzu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwk.lzu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SYSU",
+  "school": "中山大学",
+  "title": "中山大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.sysu.edu.cn/",
+  "source": "warehouse",
+  "path": "SYSU/sysu.js",
+  "script": "sg-sysu--sysu.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.sysu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.sysu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SYSU_01",
+  "school": "中山大学",
+  "title": "中山大学研究生教务课表导入",
+  "category": "POSTGRADUATE",
+  "url": "https://cms.sysu.edu.cn/",
+  "source": "warehouse",
+  "path": "SYSU/sysu_01.js",
+  "script": "sg-sysu--sysu_01.js",
+  "status": "script",
+  "origins": [
+   "https://cms.sysu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://cms.sysu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SXDZKJ",
+  "school": "山西电子科技学院",
+  "title": "山西电子科技学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sso.sxdzkj.edu.cn/sso-auth/#/login?service=https://jwxt.sxdzkj.edu.cn/caslogin",
+  "source": "warehouse",
+  "path": "SXDZKJ/sxdzkj.js",
+  "script": "sg-sxdzkj--sxdzkj.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.sxdzkj.edu.cn",
+   "https://sso.sxdzkj.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.sxdzkj.edu.cn"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/zzvcae_01",
+  "school": "郑州汽车工程职业学院",
+  "title": "郑州汽车工程职业学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.zzvcae.edu.cn/cas/login",
+  "source": "warehouse",
+  "path": "ZZVCAE/zzvcae.js",
+  "script": "sg-zzvcae--zzvcae.js",
+  "status": "script",
+  "origins": [
+   "https://cas.zzvcae.edu.cn",
+   "https://jw.zzvcae.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.zzvcae.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/LNU_01",
+  "school": "辽宁大学",
+  "title": "辽宁大学URP教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwstudent.lnu.edu.cn/",
+  "source": "warehouse",
+  "path": "LNU/LNU_01.js",
+  "script": "sg-lnu--lnu_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwstudent.lnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwstudent.lnu.edu.cn"
+  ],
+  "family": "URP"
+ },
+ {
+  "id": "sg/hnie_01",
+  "school": "湖南工程学院",
+  "title": "湖南工程学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwcmis.hnie.edu.cn",
+  "source": "warehouse",
+  "path": "HNIE/hnie_01.js",
+  "script": "sg-hnie--hnie_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwcmis.hnie.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwcmis.hnie.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQIE_01",
+  "school": "重庆工程学院",
+  "title": "重庆工程学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://i.cqie.edu.cn/",
+  "source": "warehouse",
+  "path": "CQIE/cqie_01.js",
+  "script": "sg-cqie--cqie_01.js",
+  "status": "script",
+  "origins": [
+   "https://i.cqie.edu.cn",
+   "https://njw.cqie.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://i.cqie.edu.cn",
+   "https://njw.cqie.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/AUFE_01",
+  "school": "安徽财经大学",
+  "title": "安徽财经大学校内入口",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://all.aufe.edu.cn",
+  "source": "warehouse",
+  "path": "AUFE/aufe_01.js",
+  "script": "sg-aufe--aufe_01.js",
+  "status": "script",
+  "origins": [
+   "http://all.aufe.edu.cn",
+   "http://jwcxk2-aufe-edu-cn.vpn2.aufe.edu.cn:8118"
+  ],
+  "captureOrigins": [
+   "http://all.aufe.edu.cn",
+   "http://jwcxk2-aufe-edu-cn.vpn2.aufe.edu.cn:8118"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/AUFE_02",
+  "school": "安徽财经大学",
+  "title": "安徽财经大学Webvpn入口",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://vpn.aufe.edu.cn",
+  "source": "warehouse",
+  "path": "AUFE/aufe_01.js",
+  "script": "sg-aufe--aufe_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwcxk2-aufe-edu-cn.vpn2.aufe.edu.cn:8118",
+   "http://vpn.aufe.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwcxk2-aufe-edu-cn.vpn2.aufe.edu.cn:8118",
+   "http://vpn.aufe.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZMTU_01",
+  "school": "广州航海学院",
+  "title": "广州航海学院本科教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwx.gzmtu.edu.cn/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default",
+  "source": "warehouse",
+  "path": "GZMTU/gzmtu.js",
+  "script": "sg-gzmtu--gzmtu.js",
+  "status": "script",
+  "origins": [
+   "http://jwx.gzmtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwx.gzmtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SWU_01",
+  "school": "西南大学",
+  "title": "西南大学教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://i.swu.edu.cn/",
+  "source": "warehouse",
+  "path": "SWU/swu.js",
+  "script": "sg-swu--swu.js",
+  "status": "script",
+  "origins": [
+   "https://i.swu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://i.swu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/ZZU_01",
+  "school": "郑州大学",
+  "title": "郑州大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.s.zzu.edu.cn/cas/a/login?service=https%3A%2F%2Fjwxt.zzu.edu.cn%2Fstudent%2Fsso%2Flogin",
+  "source": "warehouse",
+  "path": "ZZU/zzu.js",
+  "script": "sg-zzu--zzu.js",
+  "status": "script",
+  "origins": [
+   "https://cas.s.zzu.edu.cn",
+   "https://jwxt.zzu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.zzu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CCZU",
+  "school": "常州大学",
+  "title": "常州大学教务管理信息系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zmvpn.cczu.edu.cn/http/webvpndc2d086cb5b297c15e661687e73c1549/web_jxrw/cx_kb_xsgrkb.aspx",
+  "source": "warehouse",
+  "path": "CCZU/cczu.js",
+  "script": "sg-cczu--cczu.js",
+  "status": "script",
+  "origins": [
+   "https://zmvpn.cczu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://zmvpn.cczu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FIT",
+  "school": "福州理工学院",
+  "title": "福州理工学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://oaa.fitedu.net/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "FIT/fit.js",
+  "script": "sg-fit--fit.js",
+  "status": "script",
+  "origins": [
+   "http://oaa.fitedu.net"
+  ],
+  "captureOrigins": [
+   "http://oaa.fitedu.net"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/GXCME",
+  "school": "广西机电职业技术学院",
+  "title": "广西机电职业技术学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sso.gxcme.edu.cn/login?service=https://nportal.gxcme.edu.cn/login",
+  "source": "warehouse",
+  "path": "GXCME/gxcme.js",
+  "script": "sg-gxcme--gxcme.js",
+  "status": "script",
+  "origins": [
+   "https://nportal.gxcme.edu.cn",
+   "https://sso.gxcme.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://nportal.gxcme.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HAUST",
+  "school": "河南科技大学",
+  "title": "河南科技大学树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://vpn.haust.edu.cn",
+  "source": "warehouse",
+  "path": "HAUST/haust.js",
+  "script": "sg-haust--haust.js",
+  "status": "script",
+  "origins": [
+   "https://vpn.haust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://vpn.haust.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/HRBEU",
+  "school": "哈尔滨工程大学",
+  "title": "哈尔滨工程大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.hrbeu.edu.cn/jwapp/sys/emaphome/portal/index.do",
+  "source": "warehouse",
+  "path": "HRBEU/hrbeu.js",
+  "script": "sg-hrbeu--hrbeu.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.hrbeu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.hrbeu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HRBEU_YJS",
+  "school": "哈尔滨工程大学",
+  "title": "哈尔滨工程大学研究生系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjs.hrbeu.edu.cn/",
+  "source": "warehouse",
+  "path": "HRBEU/hrbeu_yjs.js",
+  "script": "sg-hrbeu--hrbeu_yjs.js",
+  "status": "script",
+  "origins": [
+   "https://yjs.hrbeu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjs.hrbeu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HIT",
+  "school": "哈尔滨工业大学",
+  "title": "哈尔滨工业大学研究生系统",
+  "category": "POSTGRADUATE",
+  "url": "http://yjsgl-hit-edu-cn.ivpn.hit.edu.cn:1080/xs/index",
+  "source": "warehouse",
+  "path": "HIT/hit.js",
+  "script": "sg-hit--hit.js",
+  "status": "script",
+  "origins": [
+   "http://yjsgl-hit-edu-cn.ivpn.hit.edu.cn:1080"
+  ],
+  "captureOrigins": [
+   "http://yjsgl-hit-edu-cn.ivpn.hit.edu.cn:1080"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUEB",
+  "school": "河北经贸大学",
+  "title": "河北经贸大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://202-206-194-100.vpn.hueb.edu.cn:8118/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HUEB/hueb.js",
+  "script": "sg-hueb--hueb.js",
+  "status": "script",
+  "origins": [
+   "https://202-206-194-100.vpn.hueb.edu.cn:8118"
+  ],
+  "captureOrigins": [
+   "https://202-206-194-100.vpn.hueb.edu.cn:8118"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/LCUDCC",
+  "school": "聊城大学东昌学院",
+  "title": "聊城大学东昌学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.lcudcc.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "LCUDCC/lcudcc.js",
+  "script": "sg-lcudcc--lcudcc.js",
+  "status": "script",
+  "origins": [
+   "https://jw.lcudcc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.lcudcc.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/LYU",
+  "school": "临沂大学",
+  "title": "临沂大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sdp.lyu.edu.cn/https/webvpn3146b55e2aeee09087ebc4ebe6dbd770/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "LYU/lyu.js",
+  "script": "sg-lyu--lyu.js",
+  "status": "script",
+  "origins": [
+   "https://sdp.lyu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://sdp.lyu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/SHXY",
+  "school": "绥化学院",
+  "title": "绥化学院乘方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwgl.shxy.edu.cn/",
+  "source": "warehouse",
+  "path": "SHXY/shxy.js",
+  "script": "sg-shxy--shxy.js",
+  "status": "script",
+  "origins": [
+   "http://jwgl.shxy.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwgl.shxy.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SMXY",
+  "school": "三明学院",
+  "title": "三明学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://one.fjsmu.edu.cn/tp_up/view?m=up",
+  "source": "warehouse",
+  "path": "SMXY/smxy.js",
+  "script": "sg-smxy--smxy.js",
+  "status": "script",
+  "origins": [
+   "https://one.fjsmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://one.fjsmu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/THDM_01",
+  "school": "南昌科技职业大学",
+  "title": "南昌科技职业大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.tellhowedu.com:19995/",
+  "source": "warehouse",
+  "path": "THDM/THDM_01.js",
+  "script": "sg-thdm--thdm_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.tellhowedu.com:19995"
+  ],
+  "captureOrigins": [
+   "http://jw.tellhowedu.com:19995"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XJTU_01",
+  "school": "西安交通大学",
+  "title": "西安交通大学-本科教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ehall.xjtu.edu.cn",
+  "source": "warehouse",
+  "path": "XJTU/xjtu.js",
+  "script": "sg-xjtu--xjtu.js",
+  "status": "script",
+  "origins": [
+   "https://ehall.xjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.xjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/QHNU_01",
+  "school": "青海师范大学",
+  "title": "青海师范大学研究生课表导入",
+  "category": "POSTGRADUATE",
+  "url": "http://one.qhnu.edu.cn/default/portal/index.jsp",
+  "source": "warehouse",
+  "path": "QHNU/qhnu_01.js",
+  "script": "sg-qhnu--qhnu_01.js",
+  "status": "script",
+  "origins": [
+   "http://one.qhnu.edu.cn",
+   "https://yjsxt.qhnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://one.qhnu.edu.cn",
+   "https://yjsxt.qhnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WUST_01",
+  "school": "武汉科技大学",
+  "title": "武汉科技大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://bkjx.wust.edu.cn/jsxsd/framework/xsMain.jsp",
+  "source": "warehouse",
+  "path": "WUST/wust.js",
+  "script": "sg-wust--wust.js",
+  "status": "script",
+  "origins": [
+   "https://bkjx.wust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://bkjx.wust.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NYNU_01",
+  "school": "南阳师范学院",
+  "title": "南阳师范学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://vpn.nynu.edu.cn/",
+  "source": "warehouse",
+  "path": "NYNU/nynu.js",
+  "script": "sg-nynu--nynu.js",
+  "status": "script",
+  "origins": [
+   "https://vpn.nynu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://vpn.nynu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NYIST_01",
+  "school": "南阳理工学院",
+  "title": "南阳理工学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.nyist.edu.cn/cas/login?service=https%3A%2F%2Fngjw.nyist.edu.cn%2Fadmin%2Fcaslogin",
+  "source": "warehouse",
+  "path": "NYIST/nyist.js",
+  "script": "sg-nyist--nyist.js",
+  "status": "script",
+  "origins": [
+   "https://cas.nyist.edu.cn",
+   "https://ngjw.nyist.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ngjw.nyist.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NCHU_01",
+  "school": "南昌航空大学",
+  "title": "南昌航空大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwc-publish2.jwc.nchu.edu.cn/",
+  "source": "warehouse",
+  "path": "NCHU/nchu.js",
+  "script": "sg-nchu--nchu.js",
+  "status": "script",
+  "origins": [
+   "http://jwc-publish2.jwc.nchu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwc-publish2.jwc.nchu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HPU_01",
+  "school": "河南理工大学",
+  "title": "河南理工大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zhjw.hpu.edu.cn/eams/login.action",
+  "source": "warehouse",
+  "path": "HPU/hpu.js",
+  "script": "sg-hpu--hpu.js",
+  "status": "script",
+  "origins": [
+   "https://zhjw.hpu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://zhjw.hpu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CQEPC_01",
+  "school": "重庆航天职业技术学院",
+  "title": "重庆航天职业技术学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.cqepc.cn/",
+  "source": "warehouse",
+  "path": "CQEPC/cqepc.js",
+  "script": "sg-cqepc--cqepc.js",
+  "status": "script",
+  "origins": [
+   "http://jw.cqepc.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.cqepc.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/BTBU",
+  "school": "北京工商大学",
+  "title": "北京工商大学本科教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.btbu.edu.cn/",
+  "source": "warehouse",
+  "path": "BTBU/btbu.js",
+  "script": "sg-btbu--btbu.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.btbu.edu.cn",
+   "https://vpn.btbu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.btbu.edu.cn",
+   "https://vpn.btbu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SCNU_01",
+  "school": "华南师范大学",
+  "title": "华南师范大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.scnu.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "SCNU/scnu.js",
+  "script": "sg-scnu--scnu.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.scnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.scnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/LIT_01",
+  "school": "洛阳理工学院",
+  "title": "洛阳理工学院乘方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://lljw.lit.edu.cn/",
+  "source": "warehouse",
+  "path": "LIT/lit_01.js",
+  "script": "sg-lit--lit_01.js",
+  "status": "script",
+  "origins": [
+   "https://lljw.lit.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://lljw.lit.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/AEPU_01",
+  "school": "安徽电气工程职业技术学院",
+  "title": "安徽电气工程职业技术学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zt.aepu.com.cn/http/webvpnae4cfe98f83bc8811cc5963452fd80627ab088b1bddf3f753580a56a75a714e9/ywtb-portal/official/index.html#/hall",
+  "source": "warehouse",
+  "path": "AEPU/aepu.js",
+  "script": "sg-aepu--aepu.js",
+  "status": "script",
+  "origins": [
+   "https://zt.aepu.com.cn"
+  ],
+  "captureOrigins": [
+   "https://zt.aepu.com.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SUSTECH",
+  "school": "南方科技大学",
+  "title": "南方科技大学教学管理与服务平台",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.sustech.edu.cn/cas/login?service=https%3A%2F%2Ftis.sustech.edu.cn%2Fcas",
+  "source": "warehouse",
+  "path": "SUSTECH/sustech.js",
+  "script": "sg-sustech--sustech.js",
+  "status": "script",
+  "origins": [
+   "https://cas.sustech.edu.cn",
+   "https://tis.sustech.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://tis.sustech.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/CUG_01",
+  "school": "中国地质大学(武汉)",
+  "title": "中国地质大学（武汉）正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sfrz.cug.edu.cn/authserver/login?service=https%3A%2F%2Fi.cug.edu.cn%2Fweb%2F%3FCASLOGIN%3DCASLOGIN",
+  "source": "warehouse",
+  "path": "CUG/cug.js",
+  "script": "sg-cug--cug.js",
+  "status": "script",
+  "origins": [
+   "https://i.cug.edu.cn",
+   "https://sfrz.cug.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://i.cug.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/CUG_02",
+  "school": "中国地质大学(武汉)",
+  "title": "中国地质大学（武汉）研究生教务",
+  "category": "POSTGRADUATE",
+  "url": "https://epo.cug.edu.cn",
+  "source": "warehouse",
+  "path": "CUG/cug_postgraduate.js",
+  "script": "sg-cug--cug_postgraduate.js",
+  "status": "script",
+  "origins": [
+   "https://epo.cug.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://epo.cug.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HUALIXY_01",
+  "school": "广州华立学院",
+  "title": "广州华立学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.hualixy.edu.cn/sso/ddlogin",
+  "source": "warehouse",
+  "path": "HUALIXY/hualixy.js",
+  "script": "sg-hualixy--hualixy.js",
+  "status": "script",
+  "origins": [
+   "https://jw.hualixy.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.hualixy.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/XAUAT_01",
+  "school": "西安建筑科技大学",
+  "title": "西安建筑科技大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://swjw.xauat.edu.cn/student/login/",
+  "source": "warehouse",
+  "path": "XAUAT/xauat.js",
+  "script": "sg-xauat--xauat.js",
+  "status": "script",
+  "origins": [
+   "https://swjw.xauat.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://swjw.xauat.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XZHMU_01",
+  "school": "徐州医科大学",
+  "title": "徐州医科大学研究生教务",
+  "category": "POSTGRADUATE",
+  "url": "https://authserver.xzhmu.edu.cn/authserver/login?service=https%3A%2F%2Fehall.xzhmu.edu.cn%2Flogin",
+  "source": "warehouse",
+  "path": "XZHMU/xzhmu_01.js",
+  "script": "sg-xzhmu--xzhmu_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.xzhmu.edu.cn",
+   "https://ehall.xzhmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.xzhmu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WZZY_01",
+  "school": "梧州职业学院",
+  "title": "梧州职业学院青果教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://222.217.195.24:805/wzzyjw/cas/login.action",
+  "source": "warehouse",
+  "path": "WZZY/wzzy_01.js",
+  "script": "sg-wzzy--wzzy_01.js",
+  "status": "script",
+  "origins": [
+   "http://222.217.195.24:805"
+  ],
+  "captureOrigins": [
+   "http://222.217.195.24:805"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "sg/ZJSRU_01",
+  "school": "浙江树人学院",
+  "title": "浙江树人学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://xk.jwc.zjsru.edu.cn/",
+  "source": "warehouse",
+  "path": "ZJSRU/zjsru_01.js",
+  "script": "sg-zjsru--zjsru_01.js",
+  "status": "script",
+  "origins": [
+   "http://xk.jwc.zjsru.edu.cn",
+   "https://www.zjsru.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://xk.jwc.zjsru.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/JSEI_01",
+  "school": "江苏电子信息职业学院",
+  "title": "江苏电子信息职业学院（webvpn）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.jsei.edu.cn/",
+  "source": "warehouse",
+  "path": "JSEI/jsei_01.js",
+  "script": "sg-jsei--jsei_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwpd-443.webvpn.jsei.edu.cn",
+   "https://jwpd.jsei.edu.cn",
+   "https://webvpn.jsei.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwpd-443.webvpn.jsei.edu.cn",
+   "https://jwpd.jsei.edu.cn",
+   "https://webvpn.jsei.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JSEI_02",
+  "school": "江苏电子信息职业学院",
+  "title": "江苏电子信息职业学院（校园网）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ehall.jsei.edu.cn/new/index.html",
+  "source": "warehouse",
+  "path": "JSEI/jsei_01.js",
+  "script": "sg-jsei--jsei_01.js",
+  "status": "script",
+  "origins": [
+   "https://ehall.jsei.edu.cn",
+   "https://jwpd-443.webvpn.jsei.edu.cn",
+   "https://jwpd.jsei.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.jsei.edu.cn",
+   "https://jwpd-443.webvpn.jsei.edu.cn",
+   "https://jwpd.jsei.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JUST",
+  "school": "江苏科技大学",
+  "title": "江苏科技大学正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://my.just.edu.cn/",
+  "source": "warehouse",
+  "path": "JUST/just.js",
+  "script": "sg-just--just.js",
+  "status": "script",
+  "origins": [
+   "https://client.v.just.edu.cn",
+   "https://my.just.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://client.v.just.edu.cn",
+   "https://my.just.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HUUC_01",
+  "school": "河南城建学院",
+  "title": "河南城建学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwglxt.huuc.edu.cn:8061/admin/login",
+  "source": "warehouse",
+  "path": "HUUC/huuc_01.js",
+  "script": "sg-huuc--huuc_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwglxt.huuc.edu.cn:8061"
+  ],
+  "captureOrigins": [
+   "http://jwglxt.huuc.edu.cn:8061"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NANKAI",
+  "school": "南开大学",
+  "title": "南开大学研究生教育综合管理系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjs.nankai.edu.cn/py/page/student/grkcb.htm",
+  "source": "warehouse",
+  "path": "NANKAI/nankai.js",
+  "script": "sg-nankai--nankai.js",
+  "status": "script",
+  "origins": [
+   "https://yjs.nankai.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjs.nankai.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/DLUT_01",
+  "school": "大连理工大学",
+  "title": "大连理工大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jxgl.dlut.edu.cn/student/for-std/course-table",
+  "source": "warehouse",
+  "path": "DLUT/dlut_01.js",
+  "script": "sg-dlut--dlut_01.js",
+  "status": "script",
+  "origins": [
+   "http://jxgl.dlut.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jxgl.dlut.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/QFNU_01",
+  "school": "曲阜师范大学",
+  "title": "曲阜师范大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://zhjw.qfnu.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "QFNU/qfnu_01.js",
+  "script": "sg-qfnu--qfnu_01.js",
+  "status": "script",
+  "origins": [
+   "http://zhjw.qfnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://zhjw.qfnu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/QJNU_01",
+  "school": "曲靖师范学院",
+  "title": "曲靖师范学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.qjnu.edu.cn/jwapp/sys/emaphome/portal/index.do",
+  "source": "warehouse",
+  "path": "QJNU/qjnu.js",
+  "script": "sg-qjnu--qjnu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.qjnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.qjnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/WYNU_01",
+  "school": "滇西科技师范学院",
+  "title": "滇西科技师范学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ciap.wynu.edu.cn/authserver/login?service=https%3A%2F%2Fehall.wynu.edu.cn%2Flogin%3Fservice%3Dhttps%3A%2F%2Fehall.wynu.edu.cn%2Fnew%2Findex.html",
+  "source": "warehouse",
+  "path": "WYNU/wynu.js",
+  "script": "sg-wynu--wynu.js",
+  "status": "script",
+  "origins": [
+   "https://ciap.wynu.edu.cn",
+   "https://ehall.wynu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.wynu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SCEMI_01",
+  "school": "四川机电职业技术学院",
+  "title": "四川机电职业技术学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://192.168.73.155/personal-center",
+  "source": "warehouse",
+  "path": "SCEMI/scemi_01.js",
+  "script": "sg-scemi--scemi_01.js",
+  "status": "script",
+  "origins": [
+   "http://192.168.73.155",
+   "http://192.168.73.166"
+  ],
+  "captureOrigins": [
+   "http://192.168.73.155",
+   "http://192.168.73.166"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FJNU_01",
+  "school": "福建师范大学",
+  "title": "福建师范大学研究生教务系统",
+  "category": "POSTGRADUATE",
+  "url": "https://gedu.fjnu.edu.cn/cas/login?service=https%3A%2F%2Fgedu.fjnu.edu.cn%2Findex",
+  "source": "warehouse",
+  "path": "FJNU/fjnu_01.js",
+  "script": "sg-fjnu--fjnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://gedu.fjnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://gedu.fjnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HAUE_01",
+  "school": "河南工程学院",
+  "title": "河南工程学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://106.system.haue.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HAUE/haue_01.js",
+  "script": "sg-haue--haue_01.js",
+  "status": "script",
+  "origins": [
+   "http://106.system.haue.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://106.system.haue.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XCU_01",
+  "school": "许昌学院",
+  "title": "许昌学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwglxt.xcu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "XCU/xcu_01.js",
+  "script": "sg-xcu--xcu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwglxt.xcu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwglxt.xcu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDKM",
+  "school": "广东科贸职业学院",
+  "title": "广东科贸职业学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://aic.gdkm.edu.cn/cas_server/login",
+  "source": "warehouse",
+  "path": "GDKM/GDKM.js",
+  "script": "sg-gdkm--gdkm.js",
+  "status": "script",
+  "origins": [
+   "https://aic.gdkm.edu.cn",
+   "https://jw.gdkm.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://aic.gdkm.edu.cn",
+   "https://jw.gdkm.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/SHIEP_01",
+  "school": "上海电力大学",
+  "title": "上海电力大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.shiep.edu.cn/eams/index.action",
+  "source": "warehouse",
+  "path": "SHIEP/SHIEP.js",
+  "script": "sg-shiep--shiep.js",
+  "status": "script",
+  "origins": [
+   "https://jw.shiep.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.shiep.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SHNU_01",
+  "school": "上海师范大学",
+  "title": "上海师范大学树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://course.shnu.edu.cn/",
+  "source": "warehouse",
+  "path": "SHNU/shnu.js",
+  "script": "shnu.js",
+  "family": "树维",
+  "status": "synthetic",
+  "origins": [
+   "https://cas.shnu.edu.cn",
+   "https://course.shnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://course.shnu.edu.cn"
+  ]
+ },
+ {
+  "id": "sg/NEFU_01",
+  "school": "东北林业大学",
+  "title": "东北林业大学本部本科生院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt-443.webvpn.nefu.edu.cn/",
+  "source": "warehouse",
+  "path": "NEFU/nefu.js",
+  "script": "sg-nefu--nefu.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt-443.webvpn.nefu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt-443.webvpn.nefu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SCETOP_01",
+  "school": "四川托普信息技术职业学院",
+  "title": "四川托普信息技术职业学院-正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://zf.scetop.com/default2.aspx",
+  "source": "warehouse",
+  "path": "SCETOP/scetop_zf_legacy.js",
+  "script": "sg-scetop--scetop_zf_legacy.js",
+  "status": "script",
+  "origins": [
+   "http://zf.scetop.com"
+  ],
+  "captureOrigins": [
+   "http://zf.scetop.com"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HUNAU_01",
+  "school": "湖南农业大学",
+  "title": "湖南农业大学（强智教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.hunau.edu.cn/login?cas_login=true",
+  "source": "warehouse",
+  "path": "HUNAU/hunau_01.js",
+  "script": "sg-hunau--hunau_01.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.hunau.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.hunau.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/YSSDUFE_01",
+  "school": "山东财经大学燕山学院",
+  "title": "山东财经大学燕山学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ysjw.sdufe.edu.cn:8081/jsxsd/",
+  "source": "warehouse",
+  "path": "YSSDUFE/yssdufe_01.js",
+  "script": "sg-yssdufe--yssdufe_01.js",
+  "status": "script",
+  "origins": [
+   "https://ysjw.sdufe.edu.cn:8081"
+  ],
+  "captureOrigins": [
+   "https://ysjw.sdufe.edu.cn:8081"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/NJCIT",
+  "school": "南京信息职业技术学院",
+  "title": "南京信息职业技术学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.njcit.cn/sso/lyiotlogin",
+  "source": "warehouse",
+  "path": "NJCIT/njcit.js",
+  "script": "sg-njcit--njcit.js",
+  "status": "script",
+  "origins": [
+   "https://jw.njcit.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.njcit.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/QVTU",
+  "school": "泉州职业技术大学",
+  "title": "泉州职业技术大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.qvtu.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "QVTU/qvtu.js",
+  "script": "sg-qvtu--qvtu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.qvtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.qvtu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/ZJBTI_01",
+  "school": "浙江工商职业技术学院",
+  "title": "浙江工商职业技术学院教务管理",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.zjbti.net.cn",
+  "source": "warehouse",
+  "path": "ZJBTI/zjbti.js",
+  "script": "sg-zjbti--zjbti.js",
+  "status": "script",
+  "origins": [
+   "https://webvpn.zjbti.net.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.zjbti.net.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XHSYSU_01",
+  "school": "广州新华学院",
+  "title": "广州新华学院教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xhcas.xhsysu.edu.cn/lyuapServer/login?service=https%3A%2F%2Fjw.xhsysu.edu.cn%2Fsso%2Flyiotlogin",
+  "source": "warehouse",
+  "path": "XHSYSU/xhsysu.js",
+  "script": "sg-xhsysu--xhsysu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.xhsysu.edu.cn",
+   "https://xhcas.xhsysu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.xhsysu.edu.cn",
+   "https://xhcas.xhsysu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/QDU_01",
+  "school": "青岛大学",
+  "title": "青岛大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xjw.qdu.edu.cn/",
+  "source": "warehouse",
+  "path": "QDU/qdu_01.js",
+  "script": "sg-qdu--qdu_01.js",
+  "status": "script",
+  "origins": [
+   "https://xjw.qdu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xjw.qdu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/ZQU_01",
+  "school": "肇庆学院",
+  "title": "肇庆学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.zqu.edu.cn/",
+  "source": "warehouse",
+  "path": "ZQU/zqu_01.js",
+  "script": "sg-zqu--zqu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.zqu.edu.cn",
+   "https://webvpn.zqu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.zqu.edu.cn",
+   "https://webvpn.zqu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HZU",
+  "school": "菏泽学院",
+  "title": "菏泽学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://222.206.176.102/jsxsd/",
+  "source": "warehouse",
+  "path": "HZU/hzu.js",
+  "script": "sg-hzu--hzu.js",
+  "status": "synthetic",
+  "origins": [
+   "https://222.206.176.102"
+  ],
+  "captureOrigins": [
+   "https://222.206.176.102"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/YSU_YJS",
+  "school": "燕山大学",
+  "title": "燕山大学研究生管理系统",
+  "category": "POSTGRADUATE",
+  "url": "https://cer.ysu.edu.cn/authserver/login?service=https%3A%2F%2Fyjsxt.ysu.edu.cn%2Fapi%2FcasLogin%2Fysu",
+  "source": "warehouse",
+  "path": "YSU/ysu_yjs.js",
+  "script": "sg-ysu--ysu_yjs.js",
+  "status": "script",
+  "origins": [
+   "https://cer.ysu.edu.cn",
+   "https://yjsxt.ysu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjsxt.ysu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/XHKJZYXY_01",
+  "school": "宣化科技职业学院",
+  "title": "宣化科技职业学院正方适配",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xhkjzyxy.edu.cn:18088/cas/login?service=https%3A%2F%2Fxhkjzyxy.edu.cn%3A8387%2Fsso%2Fjziotlogin",
+  "source": "warehouse",
+  "path": "XHKJZYXY/xhkjzyxy_01.js",
+  "script": "sg-xhkjzyxy--xhkjzyxy_01.js",
+  "status": "script",
+  "origins": [
+   "https://xhkjzyxy.edu.cn:18088",
+   "https://xhkjzyxy.edu.cn:8387"
+  ],
+  "captureOrigins": [
+   "https://xhkjzyxy.edu.cn:8387"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HEBAU",
+  "school": "河北农业大学",
+  "title": "河北农业大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://urp.hebau.edu.cn:1009/jwapp/sys/homeapp/home/index.html#/",
+  "source": "warehouse",
+  "path": "HEBAU/hebau.js",
+  "script": "sg-hebau--hebau.js",
+  "status": "script",
+  "origins": [
+   "http://urp.hebau.edu.cn:1009"
+  ],
+  "captureOrigins": [
+   "http://urp.hebau.edu.cn:1009"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/BNUZH_01",
+  "school": "北京师范大学珠海校区",
+  "title": "北京师范大学珠海校区金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.bnuzh.edu.cn/caslogin",
+  "source": "warehouse",
+  "path": "BNUZH/school.js",
+  "script": "sg-bnuzh--school.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.bnuzh.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.bnuzh.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/SCTBC_01",
+  "school": "四川工商职业技术学院",
+  "title": "四川工商职业技术学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.sctbc.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "SCTBC/sctbc.js",
+  "script": "sg-sctbc--sctbc.js",
+  "status": "script",
+  "origins": [
+   "http://jw.sctbc.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.sctbc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/HNU_01",
+  "school": "湖南大学",
+  "title": "湖南大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://hdjw.hnu.edu.cn/jsxsd/sso.jsp",
+  "source": "warehouse",
+  "path": "HNU/hnu_01.js",
+  "script": "sg-hnu--hnu_01.js",
+  "status": "script",
+  "origins": [
+   "http://hdjw.hnu.edu.cn",
+   "https://hdjw.hnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://hdjw.hnu.edu.cn",
+   "https://hdjw.hnu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/SDUFE_01",
+  "school": "山东财经大学",
+  "title": "山东财经大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.sdufe.edu.cn/",
+  "source": "warehouse",
+  "path": "SDUFE/sdufe_01.js",
+  "script": "sg-sdufe--sdufe_01.js",
+  "status": "script",
+  "origins": [
+   "http://jw.sdufe.edu.cn",
+   "https://www.sdufe.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.sdufe.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/CCSUT_01",
+  "school": "长沙工业学院",
+  "title": "长沙工业学院超星教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://auth.ccsut.cn/backstage/cas/login?service=https%3A%2F%2Fehall.ccsut.cn%2Fbackstage%2Fcas-proxy%2Fapp%2Fredirect%3FserverName%3Dhttps%253A%252F%252Fehall.ccsut.cn%26wechatBindFlag%3D1",
+  "source": "warehouse",
+  "path": "CCSUT/ccsut_01.js",
+  "script": "sg-ccsut--ccsut_01.js",
+  "status": "script",
+  "origins": [
+   "https://auth.ccsut.cn",
+   "https://ehall.ccsut.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.ccsut.cn"
+  ],
+  "family": "超星"
+ },
+ {
+  "id": "sg/JDZVUA",
+  "school": "景德镇艺术职业大学",
+  "title": "景德镇艺术职业大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwc.jdzvua.edu.cn/",
+  "source": "warehouse",
+  "path": "JDZVUA/jdzvua.js",
+  "script": "sg-jdzvua--jdzvua.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.jdzvua.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.jdzvua.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/ZWU_01",
+  "school": "浙江万里学院",
+  "title": "浙江万里学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ehall.zwu.edu.cn/_layouts/15/ZWUWSBS/BSDT/HomePage.aspx#",
+  "source": "warehouse",
+  "path": "ZWU/zwu_01.js",
+  "script": "sg-zwu--zwu_01.js",
+  "status": "script",
+  "origins": [
+   "https://ehall.zwu.edu.cn",
+   "https://jw.zwu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.zwu.edu.cn",
+   "https://jw.zwu.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/HEBEU_01",
+  "school": "河北工程大学",
+  "title": "河北工程大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwglxxfwpt.hebeu.edu.cn/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HEBEU/hebeu.js",
+  "script": "sg-hebeu--hebeu.js",
+  "status": "script",
+  "origins": [
+   "https://jwglxxfwpt.hebeu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwglxxfwpt.hebeu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/LIDAPOLY",
+  "school": "上海立达学院",
+  "title": "上海立达学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jw.lidapoly.edu.cn/shldzyjsxy_jsxsd",
+  "source": "warehouse",
+  "path": "LIDAPOLY/lidapoly.js",
+  "script": "sg-lidapoly--lidapoly.js",
+  "status": "script",
+  "origins": [
+   "http://jw.lidapoly.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jw.lidapoly.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SWFU",
+  "school": "西南林业大学",
+  "title": "西南林业大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.swfu.edu.cn/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "SWFU/swfu.js",
+  "script": "sg-swfu--swfu.js",
+  "status": "script",
+  "origins": [
+   "https://jw.swfu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.swfu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/BJTU",
+  "school": "北京交通大学",
+  "title": "北京交通大学教学支撑平台",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://mis.bjtu.edu.cn/home/",
+  "source": "warehouse",
+  "path": "BJTU/bjtu.js",
+  "script": "sg-bjtu--bjtu.js",
+  "status": "script",
+  "origins": [
+   "https://mis.bjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://mis.bjtu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/NWAFU_01",
+  "school": "西北农林科技大学",
+  "title": "西北农林科技大学",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://newehall.nwafu.edu.cn/",
+  "source": "warehouse",
+  "path": "NWAFU/nwafu.js",
+  "script": "sg-nwafu--nwafu.js",
+  "status": "script",
+  "origins": [
+   "https://newehall.nwafu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://newehall.nwafu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GDCP_01",
+  "school": "广东交通职业技术学院",
+  "title": "广东交通职业技术学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://cas.gdcp.edu.cn/",
+  "source": "warehouse",
+  "path": "GDCP/gdcp_01.js",
+  "script": "sg-gdcp--gdcp_01.js",
+  "status": "script",
+  "origins": [
+   "https://cas.gdcp.edu.cn",
+   "https://jw.gdcp.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdcp.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GDCP_02",
+  "school": "广东交通职业技术学院",
+  "title": "广东交通职业技术学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gdcp.edu.cn/",
+  "source": "warehouse",
+  "path": "GDCP/gdcp_02.js",
+  "script": "sg-gdcp--gdcp_02.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdcp.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdcp.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GDCP_03",
+  "school": "广东交通职业技术学院",
+  "title": "广东交通职业技术学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gdcp.edu.cn/",
+  "source": "warehouse",
+  "path": "GDCP/gdcp_03.js",
+  "script": "sg-gdcp--gdcp_03.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gdcp.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gdcp.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/OUC_01",
+  "school": "中国海洋大学",
+  "title": "中国海洋大学本科教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://id.ouc.edu.cn/sso/login?service=https%3A%2F%2Fjwgl2024.ouc.edu.cn%2F",
+  "source": "warehouse",
+  "path": "OUC/ouc_01.js",
+  "script": "sg-ouc--ouc_01.js",
+  "status": "script",
+  "origins": [
+   "https://id.ouc.edu.cn",
+   "https://jwgl2024.ouc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl2024.ouc.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/SDWCVC_01",
+  "school": "山东水利职业学院",
+  "title": "山东水利职业学院树维教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://sso.sdwcvc.cn/",
+  "source": "warehouse",
+  "path": "SDWCVC/sdwcvc_01.js",
+  "script": "sg-sdwcvc--sdwcvc_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.sdwcvc.edu.cn",
+   "https://sso.sdwcvc.cn",
+   "https://www.sdwcvc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.sdwcvc.edu.cn"
+  ],
+  "family": "树维"
+ },
+ {
+  "id": "sg/HBDFXY_01",
+  "school": "河北东方学院",
+  "title": "强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://219.148.95.56:10000/jsxsd/",
+  "source": "warehouse",
+  "path": "HBDFXY/hbdfxy_01.js",
+  "script": "sg-hbdfxy--hbdfxy_01.js",
+  "status": "script",
+  "origins": [
+   "http://219.148.95.56:10000"
+  ],
+  "captureOrigins": [
+   "http://219.148.95.56:10000"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/ZUST_01",
+  "school": "浙江科技大学",
+  "title": "浙江科技大学（正方教务）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://https-authserver-zust-edu-cn-443.webvpn.zust.edu.cn/authserver/login?appid=https://https-authserver-zust-edu-cn-443.webvpn.zust.edu.cn/authserver/logout?service=${redirect_url}&service=https://webvpn.zust.edu.cn/callback/cas/TKBCDGsz",
+  "source": "warehouse",
+  "path": "ZUST/zust_01.js",
+  "script": "sg-zust--zust_01.js",
+  "status": "script",
+  "origins": [
+   "https://https-authserver-zust-edu-cn-443.webvpn.zust.edu.cn",
+   "https://webvpn.zust.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.zust.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/GZTCME",
+  "school": "贵州机电职业技术学院",
+  "title": "贵州机电职业技术学院",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.gztcme.cn/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default",
+  "source": "warehouse",
+  "path": "GZTCME/gztcme.js",
+  "script": "sg-gztcme--gztcme.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.gztcme.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.gztcme.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/GZHMU_01",
+  "school": "广州医科大学",
+  "title": "广州医科大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://webvpn.gzhmu.edu.cn/",
+  "source": "warehouse",
+  "path": "GZHMU/gzhmu_01.js",
+  "script": "sg-gzhmu--gzhmu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwc.gzhmu.edu.cn",
+   "https://webvpn.gzhmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwc.gzhmu.edu.cn",
+   "https://webvpn.gzhmu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/XSYU_01",
+  "school": "西安石油大学",
+  "title": "西安石油大学超星教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jiaowu.xsyu.edu.cn/admin/login",
+  "source": "warehouse",
+  "path": "XSYU/xsyu_01.js",
+  "script": "sg-xsyu--xsyu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jiaowu.xsyu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jiaowu.xsyu.edu.cn"
+  ],
+  "family": "超星"
+ },
+ {
+  "id": "sg/SMU",
+  "school": "南方医科大学",
+  "title": "南方医科大学乘方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://zhjw.smu.edu.cn",
+  "source": "warehouse",
+  "path": "SMU/smu_01.js",
+  "script": "sg-smu--smu_01.js",
+  "status": "script",
+  "origins": [
+   "https://zhjw.smu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://zhjw.smu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/JNGCXY_01",
+  "school": "济南工程职业技术学院",
+  "title": "济南工程职业技术学院正方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://uap.jngcxy.edu.cn/lyuapServer/login",
+  "source": "warehouse",
+  "path": "JNGCXY/jngcxy.js",
+  "script": "sg-jngcxy--jngcxy.js",
+  "status": "script",
+  "origins": [
+   "http://vpnxt.jngcxy.edu.cn",
+   "https://uap.jngcxy.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://vpnxt.jngcxy.edu.cn"
+  ],
+  "family": "正方"
+ },
+ {
+  "id": "sg/ZSC_01",
+  "school": "电子科技大学中山学院",
+  "title": "电子科技大学中山学院强智教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgln.zsc.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "ZSC/zsc_01.js",
+  "script": "sg-zsc--zsc_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgln.zsc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgln.zsc.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/WIT_01",
+  "school": "武汉工程大学",
+  "title": "武汉工程大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://jwxt.wit.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "WIT/wit_01.js",
+  "script": "sg-wit--wit_01.js",
+  "status": "script",
+  "origins": [
+   "http://jwxt.wit.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://jwxt.wit.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GXSTNU_01",
+  "school": "广西科技师范学院",
+  "title": "广西科技师范学院强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.gxstnu.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "GXSTNU/gxstnu_01.js",
+  "script": "sg-gxstnu--gxstnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://jw.gxstnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jw.gxstnu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/HUWAI",
+  "school": "湖南外国语职业学院",
+  "title": "湖南外国语职业学院教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jw.huwai.edu.cn:8010/jwglxt/xtgl/login_slogin.html",
+  "source": "warehouse",
+  "path": "HUWAI/huwai.js",
+  "script": "sg-huwai--huwai.js",
+  "status": "script",
+  "origins": [
+   "https://jw.huwai.edu.cn:8010"
+  ],
+  "captureOrigins": [
+   "https://jw.huwai.edu.cn:8010"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/FSPT_01",
+  "school": "佛山职业技术学院",
+  "title": "佛山职业技术学院综合教务（强智）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwgl.fspt.edu.cn/",
+  "source": "warehouse",
+  "path": "FSPT/fspt_01.js",
+  "script": "sg-fspt--fspt_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwgl.fspt.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.fspt.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/JLUCT_01",
+  "school": "吉林化工大学",
+  "title": "吉林化工大学乘方教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.jluct.edu.cn/",
+  "source": "warehouse",
+  "path": "JLUCT/jluct_01.js",
+  "script": "sg-jluct--jluct_01.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.jluct.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.jluct.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/TJUT_01",
+  "school": "天津理工大学",
+  "title": "天津理工大学金智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.tjut.edu.cn/authserver/login?service=https%3A%2F%2Fjwxt.tjut.edu.cn%2Fjwapp%2Fsys%2Fhomeapp%2Fhome%2Findex.html",
+  "source": "warehouse",
+  "path": "TJUT/tjut_01.js",
+  "script": "sg-tjut--tjut_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.tjut.edu.cn",
+   "https://jwxt.tjut.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.tjut.edu.cn"
+  ],
+  "family": "金智"
+ },
+ {
+  "id": "sg/CWNU",
+  "school": "西华师范大学",
+  "title": "西华师范大学教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.cwnu.edu.cn/student/sso/login?service=https%3A%2F%2Fjwxt.cwnu.edu.cn%2Fstudent%2Ffor-std%2Fcourse-table",
+  "source": "warehouse",
+  "path": "CWNU/cwnu.js",
+  "script": "sg-cwnu--cwnu.js",
+  "status": "script",
+  "origins": [
+   "https://jwxt.cwnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.cwnu.edu.cn"
+  ],
+  "family": "拾光"
+ },
+ {
+  "id": "sg/YLNU_01",
+  "school": "伊犁师范大学",
+  "title": "伊犁师范大学强智教务",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.ylnu.edu.cn/authserver/login?service=https%3A%2F%2Fjwgl.ylnu.edu.cn%2Fjsxsd%2F",
+  "source": "warehouse",
+  "path": "YLNU/ylnu_01.js",
+  "script": "sg-ylnu--ylnu_01.js",
+  "status": "script",
+  "origins": [
+   "https://authserver.ylnu.edu.cn",
+   "https://jwgl.ylnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwgl.ylnu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "nju/0",
+  "school": "南京大学本科生教务系统",
+  "title": "南京大学本科生教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.nju.edu.cn/authserver/login?service=https%3A%2F%2Fehallapp.nju.edu.cn%2Fjwapp%2Fsys%2Fwdkb%2F*default%2Findex.do%23%2Fxskcb",
+  "source": "nju",
+  "path": "api/tools/njubksjw2.js",
+  "script": "njubksjw2.js",
+  "family": "南哪",
+  "status": "synthetic",
+  "targetUrl": "https://ehallapp.nju.edu.cn/jwapp/sys/wdkb/*default/index.do#/xskcb",
+  "delayMs": 3000,
+  "origins": [
+   "https://authserver.nju.edu.cn",
+   "https://ehall.nju.edu.cn",
+   "https://ehallapp.nju.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehallapp.nju.edu.cn"
+  ]
+ },
+ {
+  "id": "nju/1",
+  "school": "南京大学本科生选课系统",
+  "title": "南京大学本科生选课系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://xk.nju.edu.cn",
+  "source": "nju",
+  "path": "api/tools/njubksxk.js",
+  "script": "nju-njubksxk.js",
+  "status": "script",
+  "targetUrl": "https://xk.nju.edu.cn/xsxkapp/sys/xsxkapp/*default/grablessons.do",
+  "prepareSelection": true,
+  "delayMs": 3000,
+  "origins": [
+   "https://xk.nju.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://xk.nju.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/2",
+  "school": "南京大学研究生教务系统",
+  "title": "南京大学研究生教务系统",
+  "category": "POSTGRADUATE",
+  "url": "https://authserver.nju.edu.cn/authserver/login?service=https%3A%2F%2Fehallapp.nju.edu.cn%2Fgsapp%2Fsys%2Fwdkbapp%2F*default%2Findex.do%23%2Fxskcb",
+  "source": "nju",
+  "path": "api/tools/njuyjsjw.js",
+  "script": "nju-njuyjsjw.js",
+  "status": "script",
+  "targetUrl": "https://ehallapp.nju.edu.cn/gsapp/sys/wdkbapp/*default/index.do#/xskcb",
+  "delayMs": 3000,
+  "origins": [
+   "https://authserver.nju.edu.cn",
+   "https://ehallapp.nju.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehallapp.nju.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/3",
+  "school": "南京大学研究生选课系统",
+  "title": "南京大学研究生选课系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjsxk.nju.edu.cn/yjsxkapp/sys/xsxkapp/index_nju.html",
+  "source": "nju",
+  "path": "api/tools/njuyjsxk.js",
+  "script": "nju-njuyjsxk.js",
+  "status": "synthetic",
+  "targetUrl": "https://yjsxk.nju.edu.cn/yjsxkapp/sys/xsxkapp/xsxkCourse/loadStdCourseInfo.do",
+  "redirectUrl": "https://yjsxk.nju.edu.cn/yjsxkapp/sys/xsxkapp/course_nju.html",
+  "delayMs": 3000,
+  "origins": [
+   "https://yjsxk.nju.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjsxk.nju.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/4",
+  "school": "北京航空航天大学本科生教务系统",
+  "title": "北京航空航天大学本科生教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://byxt-443.e1.buaa.edu.cn/",
+  "source": "nju",
+  "path": "api/tools/buaabksjw.js",
+  "script": "nju-buaabksjw.js",
+  "status": "script",
+  "targetUrl": "https://byxt-443.e1.buaa.edu.cn/jwapp/sys/homeapp/home/index.html",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:50",
+    "09:35"
+   ],
+   [
+    "09:50",
+    "10:35"
+   ],
+   [
+    "10:40",
+    "11:25"
+   ],
+   [
+    "11:30",
+    "12:15"
+   ],
+   [
+    "14:00",
+    "14:45"
+   ],
+   [
+    "14:50",
+    "15:35"
+   ],
+   [
+    "15:50",
+    "16:35"
+   ],
+   [
+    "16:40",
+    "17:25"
+   ],
+   [
+    "17:30",
+    "18:15"
+   ],
+   [
+    "19:00",
+    "19:45"
+   ],
+   [
+    "19:50",
+    "20:35"
+   ],
+   [
+    "20:40",
+    "21:25"
+   ],
+   [
+    "21:30",
+    "22:15"
+   ]
+  ],
+  "semesterStart": "2026-09-07",
+  "weekCount": 19,
+  "delayMs": 3000,
+  "origins": [
+   "https://byxt-443.e1.buaa.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://byxt-443.e1.buaa.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/5",
+  "school": "东南大学本研课表",
+  "title": "东南大学本研课表",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://ehall.seu.edu.cn/appShow?appId=5761129385495325",
+  "source": "nju",
+  "path": "api/tools/seubksjw.js",
+  "script": "nju-seubksjw.js",
+  "status": "script",
+  "targetUrl": "https://ehall.seu.edu.cn/jwapp/sys/bykb/*default/index.do",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:50",
+    "09:35"
+   ],
+   [
+    "09:50",
+    "10:35"
+   ],
+   [
+    "10:40",
+    "11:25"
+   ],
+   [
+    "11:30",
+    "12:15"
+   ],
+   [
+    "14:00",
+    "14:45"
+   ],
+   [
+    "14:50",
+    "15:35"
+   ],
+   [
+    "15:50",
+    "16:35"
+   ],
+   [
+    "16:40",
+    "17:25"
+   ],
+   [
+    "17:30",
+    "18:15"
+   ],
+   [
+    "19:00",
+    "19:45"
+   ],
+   [
+    "19:50",
+    "20:35"
+   ],
+   [
+    "20:40",
+    "21:25"
+   ]
+  ],
+  "semesterStart": "2026-09-21",
+  "delayMs": 3000,
+  "origins": [
+   "http://ehall.seu.edu.cn",
+   "https://ehall.seu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehall.seu.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/6",
+  "school": "上海交通大学研究生选课系统",
+  "title": "上海交通大学研究生选课系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjsxk.sjtu.edu.cn/yjsxkapp/sys/xsxkapp/index.html",
+  "source": "nju",
+  "path": "api/tools/sjtuyjsxk.js",
+  "script": "nju-sjtuyjsxk.js",
+  "status": "synthetic",
+  "targetUrl": "https://yjsxk.sjtu.edu.cn/yjsxkapp/sys/xsxkapp/xsxkCourse/loadStdCourseInfo.do",
+  "redirectUrl": "https://yjsxk.sjtu.edu.cn/yjsxkapp/sys/xsxkapp/course.html",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:55",
+    "09:40"
+   ],
+   [
+    "10:00",
+    "10:45"
+   ],
+   [
+    "10:55",
+    "11:40"
+   ],
+   [
+    "12:00",
+    "12:45"
+   ],
+   [
+    "12:55",
+    "13:40"
+   ],
+   [
+    "14:00",
+    "14:45"
+   ],
+   [
+    "14:55",
+    "15:40"
+   ],
+   [
+    "16:00",
+    "16:45"
+   ],
+   [
+    "16:55",
+    "17:40"
+   ],
+   [
+    "18:00",
+    "18:45"
+   ],
+   [
+    "18:55",
+    "19:40"
+   ],
+   [
+    "19:40",
+    "20:20"
+   ],
+   [
+    "20:25",
+    "21:10"
+   ],
+   [
+    "21:15",
+    "22:00"
+   ]
+  ],
+  "semesterStart": "2026-09-14",
+  "delayMs": 3000,
+  "origins": [
+   "https://yjsxk.sjtu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjsxk.sjtu.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/7",
+  "school": "西北农林科技大学本科生教务系统",
+  "title": "西北农林科技大学本科生教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://authserver.nwafu.edu.cn/authserver/login?service=https%3A%2F%2Fnewehall.nwafu.edu.cn%2Fjwapp%2Fsys%2Fwdkbby%2F*default%2Findex.do%23%2Fxskcb",
+  "source": "nju",
+  "path": "api/tools/nwafubksjw.js",
+  "script": "nju-nwafubksjw.js",
+  "status": "script",
+  "targetUrl": "https://newehall.nwafu.edu.cn/jwapp/sys/wdkbby/*default/index.do#/xskcb",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:55",
+    "09:40"
+   ],
+   [
+    "10:10",
+    "10:55"
+   ],
+   [
+    "11:05",
+    "11:50"
+   ],
+   [
+    "14:30",
+    "15:15"
+   ],
+   [
+    "15:25",
+    "16:10"
+   ],
+   [
+    "16:30",
+    "17:15"
+   ],
+   [
+    "17:25",
+    "18:10"
+   ],
+   [
+    "19:30",
+    "20:15"
+   ],
+   [
+    "20:20",
+    "21:05"
+   ],
+   [
+    "21:10",
+    "21:55"
+   ]
+  ],
+  "semesterStart": "2026-09-07",
+  "delayMs": 3000,
+  "origins": [
+   "https://authserver.nwafu.edu.cn",
+   "https://newehall.nwafu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://newehall.nwafu.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/8",
+  "school": "中国人民大学研究生教育信息系统",
+  "title": "中国人民大学研究生教育信息系统",
+  "category": "POSTGRADUATE",
+  "url": "https://yjs2.ruc.edu.cn",
+  "source": "nju",
+  "path": "api/tools/rucyjsjw.js",
+  "script": "nju-rucyjsjw.js",
+  "status": "script",
+  "targetUrl": "https://yjs2.ruc.edu.cn/gsapp/sys/wdkbapp/*default/index.do",
+  "redirectUrl": "https://yjs2.ruc.edu.cn/gsapp/sys/yjsemaphome/portal/index.do",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:50",
+    "09:30"
+   ],
+   [
+    "10:00",
+    "10:45"
+   ],
+   [
+    "10:46",
+    "11:30"
+   ],
+   [
+    "12:00",
+    "12:45"
+   ],
+   [
+    "12:46",
+    "13:30"
+   ],
+   [
+    "14:00",
+    "14:45"
+   ],
+   [
+    "14:46",
+    "15:30"
+   ],
+   [
+    "16:00",
+    "16:45"
+   ],
+   [
+    "16:46",
+    "17:30"
+   ],
+   [
+    "18:00",
+    "18:45"
+   ],
+   [
+    "18:46",
+    "19:30"
+   ],
+   [
+    "19:40",
+    "20:25"
+   ],
+   [
+    "20:26",
+    "21:10"
+   ],
+   [
+    "21:15",
+    "22:00"
+   ]
+  ],
+  "semesterStart": "2026-09-07",
+  "delayMs": 3000,
+  "origins": [
+   "https://yjs2.ruc.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://yjs2.ruc.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/9",
+  "school": "清华大学研究生信息门户",
+  "title": "清华大学研究生信息门户",
+  "category": "POSTGRADUATE",
+  "url": "https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421f9f9479369247b59700f81b9991b2631506205de/f/info/gxfw_fg/common/index",
+  "source": "nju",
+  "path": "api/tools/thuyjsjw.js",
+  "script": "nju-thuyjsjw.js",
+  "status": "script",
+  "targetUrl": "https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421f9f9479369247b59700f81b9991b2631506205de/f/info_mobile/",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:50",
+    "09:35"
+   ],
+   [
+    "09:50",
+    "10:35"
+   ],
+   [
+    "10:40",
+    "11:25"
+   ],
+   [
+    "11:30",
+    "12:15"
+   ],
+   [
+    "13:30",
+    "14:15"
+   ],
+   [
+    "14:20",
+    "15:05"
+   ],
+   [
+    "15:20",
+    "16:05"
+   ],
+   [
+    "16:10",
+    "16:55"
+   ],
+   [
+    "17:05",
+    "17:50"
+   ],
+   [
+    "17:55",
+    "18:40"
+   ],
+   [
+    "19:20",
+    "20:05"
+   ],
+   [
+    "20:10",
+    "20:55"
+   ],
+   [
+    "21:00",
+    "21:45"
+   ]
+  ],
+  "semesterStart": "2026-09-14",
+  "weekCount": 16,
+  "prepareUrl": "https://webvpn.tsinghua.edu.cn/https/77726476706e69737468656265737421f9f9479369247b59700f81b9991b2631506205de/f/info/gxfw_fg/common/cardRoaming/JXRL_YJS#nju-schedule=2026-09-14,16",
+  "delayMs": 8000,
+  "origins": [
+   "https://webvpn.tsinghua.edu.cn",
+   "https://zhjw.cic.tsinghua.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://webvpn.tsinghua.edu.cn",
+   "https://zhjw.cic.tsinghua.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/10",
+  "school": "中国科学院大学研究生课表",
+  "title": "中国科学院大学研究生课表",
+  "category": "POSTGRADUATE",
+  "url": "https://sep.ucas.ac.cn/d_index/Z2tkenhfbG9jYWw=/",
+  "source": "nju",
+  "path": "api/tools/ucasyjsxk.js",
+  "script": "nju-ucasyjsxk.js",
+  "status": "script",
+  "targetUrl": "https://kb.mooc.ucas.edu.cn/res/pc/curriculum/schedule.html",
+  "redirectUrl": "http://mooc.ucas.edu.cn/portal",
+  "periods": [
+   [
+    "08:30",
+    "09:15"
+   ],
+   [
+    "09:20",
+    "10:05"
+   ],
+   [
+    "10:25",
+    "11:10"
+   ],
+   [
+    "11:15",
+    "12:00"
+   ],
+   [
+    "13:30",
+    "14:15"
+   ],
+   [
+    "14:20",
+    "15:05"
+   ],
+   [
+    "15:25",
+    "16:10"
+   ],
+   [
+    "16:15",
+    "17:00"
+   ],
+   [
+    "17:05",
+    "17:50"
+   ],
+   [
+    "18:30",
+    "19:15"
+   ],
+   [
+    "19:20",
+    "20:05"
+   ],
+   [
+    "20:15",
+    "21:00"
+   ],
+   [
+    "21:05",
+    "21:50"
+   ]
+  ],
+  "semesterStart": "2026-08-31",
+  "delayMs": 3000,
+  "origins": [
+   "http://mooc.ucas.edu.cn",
+   "https://kb.mooc.ucas.edu.cn",
+   "https://sep.ucas.ac.cn"
+  ],
+  "captureOrigins": [
+   "https://kb.mooc.ucas.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/11",
+  "school": "南京师范大学本科生教务系统",
+  "title": "南京师范大学本科生教务系统",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://ehallapp.nnu.edu.cn/jwapp/sys/syxkjg/*default/index.do",
+  "source": "nju",
+  "path": "api/tools/nnubksjw.js",
+  "script": "nju-nnubksjw.js",
+  "status": "script",
+  "targetUrl": "https://ehallapp.nnu.edu.cn/jwapp/sys/syxkjg/*default/index.do#/wdkb",
+  "periods": [
+   [
+    "08:00",
+    "08:40"
+   ],
+   [
+    "08:45",
+    "09:25"
+   ],
+   [
+    "09:40",
+    "10:20"
+   ],
+   [
+    "10:35",
+    "11:15"
+   ],
+   [
+    "11:20",
+    "12:00"
+   ],
+   [
+    "13:30",
+    "14:10"
+   ],
+   [
+    "14:15",
+    "14:55"
+   ],
+   [
+    "15:10",
+    "15:50"
+   ],
+   [
+    "15:55",
+    "16:35"
+   ],
+   [
+    "18:30",
+    "19:10"
+   ],
+   [
+    "19:20",
+    "20:00"
+   ],
+   [
+    "20:10",
+    "20:50"
+   ]
+  ],
+  "semesterStart": "2026-08-31",
+  "delayMs": 3000,
+  "origins": [
+   "https://ehallapp.nnu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://ehallapp.nnu.edu.cn"
+  ],
+  "family": "南哪"
+ },
+ {
+  "id": "nju/12",
+  "school": "复旦大学研究生选课系统",
+  "title": "复旦大学研究生选课系统",
+  "category": "POSTGRADUATE",
+  "url": "http://yjsxk.fudan.edu.cn/yjsxkapp/sys/xsxkappfudan/*default/index.do",
+  "source": "nju",
+  "path": "api/tools/fduyjsxk.js",
+  "script": "nju-fduyjsxk.js",
+  "status": "script",
+  "targetUrl": "http://yjsxk.fudan.edu.cn/yjsxkapp/sys/xsxkappfudan/xsxkHome/gotoChooseCourse.do",
+  "periods": [
+   [
+    "08:00",
+    "08:45"
+   ],
+   [
+    "08:55",
+    "09:40"
+   ],
+   [
+    "09:55",
+    "10:40"
+   ],
+   [
+    "10:50",
+    "11:35"
+   ],
+   [
+    "11:45",
+    "12:30"
+   ],
+   [
+    "13:30",
+    "14:15"
+   ],
+   [
+    "14:25",
+    "15:10"
+   ],
+   [
+    "15:25",
+    "16:10"
+   ],
+   [
+    "16:20",
+    "17:05"
+   ],
+   [
+    "17:15",
+    "18:00"
+   ],
+   [
+    "18:30",
+    "19:15"
+   ],
+   [
+    "19:25",
+    "20:10"
+   ],
+   [
+    "20:20",
+    "21:05"
+   ]
+  ],
+  "delayMs": 0,
+  "origins": [
+   "http://yjsxk.fudan.edu.cn"
+  ],
+  "captureOrigins": [
+   "http://yjsxk.fudan.edu.cn"
+  ],
+  "family": "南哪"
+ }
+]

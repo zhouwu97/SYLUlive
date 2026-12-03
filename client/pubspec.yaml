@@ -7,6 +7,8 @@ environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
+  timetable:
+    path: ../packages/timetable
   flutter:
     sdk: flutter
   flutter_localizations:

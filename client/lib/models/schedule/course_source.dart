@@ -1,4 +1,1 @@
-enum CourseSource {
-  edu,
-  manual,
-}
+export 'package:timetable/timetable_core.dart' show CourseSource;

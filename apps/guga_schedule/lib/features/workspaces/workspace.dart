@@ -1,0 +1,390 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:timetable/timetable.dart';
+import 'package:uuid/uuid.dart';
+
+typedef Json = Map<String, dynamic>;
+
+String localId() => const Uuid().v4();
+String calendarDate(DateTime date) => date.toIso8601String().split('T').first;
+DateTime schoolToday([DateTime? instant]) {
+  final china = (instant ?? DateTime.now()).toUtc().add(
+    const Duration(hours: 8),
+  );
+  return DateTime(china.year, china.month, china.day);
+}
+
+typedef SchoolPeriods = ({List<String> starts, List<String> ends});
+
+/// A template contains the complete effective periods after the bridge merges the school's overrides.
+class DatedPeriods {
+  DatedPeriods._(this.data, this.periods);
+  final Json data;
+  final SchoolPeriods periods;
+  String get name => data['name']?.toString() ?? '';
+  String get first => data['startDate'] as String;
+  String get last => data['endDate'] as String;
+
+  factory DatedPeriods.read(Json value) {
+    final slots = (value['timeSlots'] as List).cast<Json>();
+    final starts = [for (final slot in slots) slot['startTime'] as String];
+    final ends = [for (final slot in slots) slot['endTime'] as String];
+    bool iso(String d) {
+      final parsed = DateTime.tryParse(d);
+      return parsed != null && calendarDate(parsed) == d;
+    }
+
+    final first = value['startDate'] as String,
+        last = value['endDate'] as String;
+    if (!iso(first) ||
+        !iso(last) ||
+        first.compareTo(last) > 0 ||
+        !validPeriods(starts, ends)) {
+      throw const FormatException('组合作息日期或钟点无效');
+    }
+    return DatedPeriods._(value, (starts: starts, ends: ends));
+  }
+}
+
+class LocalTerm {
+  LocalTerm(this.workspace, this.id, this.name, this.term, this.start);
+  factory LocalTerm.create(String name, {String? workspace, String? term}) {
+    final today = schoolToday();
+    return LocalTerm(
+      workspace ?? localId(),
+      localId(),
+      name,
+      term ?? '${today.year} · ${today.month < 8 ? "春季" : "秋季"}',
+      today.subtract(Duration(days: today.weekday - 1)),
+    );
+  }
+
+  final String workspace;
+  final String id;
+  String name;
+  String term;
+  DateTime start;
+  int weeks = 20;
+  List<String> starts = [...scheduleSectionStarts];
+  List<String> ends = [...scheduleSectionEnds];
+  List<DatedPeriods> datedPeriods = [];
+  String periodPlanName = '';
+  Json schoolConfig = {};
+  List<Course> courses = [];
+
+  SchoolPeriods periodsOn(DateTime date) {
+    final day = calendarDate(date);
+    for (final template in datedPeriods) {
+      if (day.compareTo(template.first) >= 0 &&
+          day.compareTo(template.last) <= 0) {
+        return template.periods;
+      }
+    }
+    return (starts: starts, ends: ends);
+  }
+
+  (String, String)? customClock(CourseBlock block) {
+    if (block.isOverridden) return null;
+    final label = block.periodLabel?.split('–');
+    if (label == null ||
+        label.length != 2 ||
+        !validPeriods([label.first], [label.last])) {
+      return null;
+    }
+    return (label.first, label.last);
+  }
+
+  List<ScheduleOverride> overrides = [];
+  Json appearance = {};
+  String? school;
+  String? sourceTerm;
+  bool reminders = false;
+  int advance = 10;
+
+  String get title => '$name · $term';
+  List<ResolvedMeeting> get resolved => const ScheduleResolver().resolve(
+    baseSchedule: courses,
+    overrides: overrides,
+    totalTeachingWeeks: weeks,
+  );
+  List<CourseBlock> get blocks =>
+      resolved.map(CourseBlock.fromResolvedMeeting).toList();
+  Meeting meeting(String key) =>
+      courses.expand((c) => c.meetings).firstWhere((m) => m.meetingKey == key);
+
+  Json toJson() => {
+    'id': id,
+    'workspace': workspace,
+    'name': name,
+    'term': term,
+    'start': calendarDate(start),
+    'weeks': weeks,
+    'starts': starts,
+    'ends': ends,
+    if (datedPeriods.isNotEmpty)
+      'combo': {
+        'name': periodPlanName,
+        'publicSchedules': [for (final p in datedPeriods) p.data],
+      },
+    if (schoolConfig.isNotEmpty) 'schoolConfig': schoolConfig,
+    'courses': courses.map((c) => c.toJson()).toList(),
+    'overrides': overrides.map((o) => o.toJson()).toList(),
+    'appearance': appearance,
+    'school': school,
+    'sourceTerm': sourceTerm,
+    'reminders': reminders,
+    'advance': advance,
+  };
+
+  factory LocalTerm.read(Json json) {
+    final term =
+        LocalTerm(
+            json['workspace'] as String,
+            json['id'] as String,
+            json['name'] as String,
+            json['term'] as String,
+            DateTime.parse(json['start'] as String),
+          )
+          ..weeks = json['weeks'] as int
+          ..starts = List<String>.from(json['starts'])
+          ..ends = List<String>.from(json['ends'])
+          ..schoolConfig = (json['schoolConfig'] as Json?) ?? {}
+          ..periodPlanName = json['combo']?['name'] as String? ?? ''
+          ..datedPeriods = ((json['combo']?['publicSchedules'] as List?) ?? [])
+              .cast<Json>()
+              .map(DatedPeriods.read)
+              .toList()
+          ..courses = (json['courses'] as List)
+              .cast<Json>()
+              .map(Course.fromJson)
+              .toList()
+          ..overrides = (json['overrides'] as List)
+              .cast<Json>()
+              .map(ScheduleOverride.fromJson)
+              .toList()
+          ..appearance = Map<String, dynamic>.of(json['appearance'] as Json)
+          ..school = json['school'] as String?
+          ..sourceTerm = json['sourceTerm'] as String?
+          ..reminders = json['reminders'] as bool
+          ..advance = json['advance'] as int;
+    bool validSetting(String key, double min, double max) {
+      final value = term.appearance[key];
+      return value == null ||
+          (value is num && value.isFinite && value >= min && value <= max);
+    }
+
+    if (term.start.year < 2000 ||
+        term.start.year > 2100 ||
+        term.id.isEmpty ||
+        term.workspace.isEmpty ||
+        !validSetting('opacity', 0.1, 1) ||
+        !validSetting('font', 0.8, 1.5) ||
+        !validSetting('height', 55, 120) ||
+        ['text', 'color', 'background'].any(
+          (k) => term.appearance[k] != null && term.appearance[k] is! String,
+        ) ||
+        term.advance < 0 ||
+        term.advance > 1440 ||
+        term.courses.map((c) => c.courseKey).toSet().length !=
+            term.courses.length ||
+        term.name.trim().isEmpty ||
+        term.term.trim().isEmpty ||
+        term.weeks < 1 ||
+        term.weeks > 60 ||
+        !validPeriods(term.starts, term.ends) ||
+        term.datedPeriods.any(
+          (t) => t.periods.starts.length != term.starts.length,
+        ) ||
+        term.courses.any(
+          (c) =>
+              c.name.trim().isEmpty ||
+              c.semesterId != term.id ||
+              c.meetings.any(
+                (m) =>
+                    m.weekday < 1 ||
+                    m.weekday > 7 ||
+                    m.startSection < 1 ||
+                    m.endSection < m.startSection ||
+                    m.endSection > 48 ||
+                    m.weeks.any((w) => w < 1 || w > 60),
+              ),
+        )) {
+      throw const FormatException('课表日期、作息或排课格式无效');
+    }
+    return term;
+  }
+
+  void saveManual(
+    CustomCourseDraft draft, {
+    String? courseKey,
+    String? meetingKey,
+  }) {
+    final key = courseKey ?? localId();
+    final meeting = Meeting(
+      meetingKey: meetingKey ?? localId(),
+      weekday: draft.weekday,
+      startSection: draft.startSection,
+      endSection: draft.endSection,
+      weeks: draft.weeks.toSet(),
+      room: draft.location,
+      teacher: draft.teacher,
+      note: draft.note,
+    );
+    final index = courses.indexWhere((c) => c.courseKey == key);
+    final meetings = index < 0
+        ? [meeting]
+        : [
+            for (final m in courses[index].meetings)
+              m.meetingKey == meeting.meetingKey ? meeting : m,
+          ];
+    final course = Course(
+      courseKey: key,
+      semesterId: id,
+      source: CourseSource.manual,
+      name: draft.name,
+      teacher: draft.teacher,
+      meetings: meetings,
+    );
+    if (index < 0) {
+      courses.add(course);
+    } else {
+      courses[index] = course;
+    }
+  }
+
+  void adjust(
+    CourseBlock block,
+    ScheduleOverrideType type,
+    Set<int> affected, {
+    CourseAdjustmentTarget? target,
+    int offset = 0,
+    bool replace = false,
+    String? editing,
+  }) {
+    final base = meeting(block.meetingKey!);
+    final now = DateTime.now();
+    final rules = <ScheduleOverride>[];
+    for (final old in overrides) {
+      if (old.id == editing) continue;
+      if (old.meetingKey == base.meetingKey &&
+          old.status == ScheduleOverrideStatus.active) {
+        final rest = old.affectedWeeks.difference(affected);
+        if (rest.isNotEmpty) rules.add(old.copyWith(affectedWeeks: rest));
+      } else {
+        rules.add(old);
+      }
+    }
+    rules.add(
+      ScheduleOverride(
+        id: editing ?? localId(),
+        semesterId: id,
+        courseKey: block.courseKey!,
+        meetingKey: base.meetingKey,
+        type: type,
+        affectedWeeks: affected,
+        weekOffset: offset,
+        replaceSameCourse: replace,
+        toWeekday: target?.weekday,
+        toStartSection: target?.startSection,
+        toEndSection: target?.endSection,
+        toRoom: target?.newRoom,
+        fromWeekday: base.weekday,
+        fromStartSection: base.startSection,
+        fromEndSection: base.endSection,
+        fromRoom: base.room,
+        sourceSnapshotHash: base.computeSnapshotHash(),
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    overrides = rules;
+  }
+}
+
+bool validPeriods(List<String> starts, List<String> ends) {
+  final clock = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
+  return starts.isNotEmpty &&
+      starts.length <= 48 &&
+      starts.length == ends.length &&
+      List.generate(
+        starts.length,
+        (i) =>
+            clock.hasMatch(starts[i]) &&
+            clock.hasMatch(ends[i]) &&
+            starts[i].compareTo(ends[i]) < 0 &&
+            (i == 0 || ends[i - 1].compareTo(starts[i]) <= 0),
+      ).every((ok) => ok);
+}
+
+class Workbook {
+  Workbook(this.activeId, this.tables);
+  String activeId;
+  final List<LocalTerm> tables;
+  LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
+  factory Workbook.initial() {
+    final first = LocalTerm.create('我的课表');
+    return Workbook(first.id, [first]);
+  }
+  Json toJson() => {
+    'schema': 1,
+    'active': activeId,
+    'tables': tables.map((v) => v.toJson()).toList(),
+  };
+  factory Workbook.read(Json data) {
+    if (data['schema'] != 1) throw const FormatException('不支持此课表文件版本');
+    final book = Workbook(
+      data['active'] as String,
+      (data['tables'] as List).cast<Json>().map(LocalTerm.read).toList(),
+    );
+    if (book.tables.where((t) => t.id == book.activeId).length != 1 ||
+        book.tables.map((t) => t.id).toSet().length != book.tables.length) {
+      throw const FormatException('课表索引损坏');
+    }
+    return book;
+  }
+}
+
+class WorkspaceStore extends ChangeNotifier {
+  WorkspaceStore(this.file);
+  final File file;
+  late Workbook book;
+  int revision = 0;
+  bool _writing = false;
+  static Future<WorkspaceStore> open() async {
+    final dir = await getApplicationSupportDirectory();
+    final store = WorkspaceStore(File('${dir.path}/guga-workspaces-v1.json'));
+    await store.load();
+    return store;
+  }
+
+  Future<void> load() async {
+    if (await file.exists()) {
+      book = Workbook.read(jsonDecode(await file.readAsString()) as Json);
+    } else {
+      book = Workbook.initial();
+      await change((_) {});
+    }
+  }
+
+  Future<void> change(void Function(Workbook) update, {int? expected}) async {
+    if (_writing || expected != null && expected != revision) {
+      throw StateError('课表已变化，请重新打开');
+    }
+    _writing = true;
+    try {
+      final next = Workbook.read(book.toJson());
+      update(next);
+      final pending = File('${file.path}.tmp');
+      await pending.writeAsString(jsonEncode(next.toJson()), flush: true);
+      await pending.rename(file.path);
+      book = next;
+      revision++;
+      notifyListeners();
+    } finally {
+      _writing = false;
+    }
+  }
+}

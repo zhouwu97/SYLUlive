@@ -26,8 +26,11 @@ import '../features/ai_runtime/skills/schedule_skill_models.dart'
 import '../services/course_reminder_service.dart';
 import '../services/app_resume_coordinator.dart';
 import '../utils/app_feedback.dart';
-import '../utils/app_navigator.dart' show appNavigatorKey, currentHomeTabIndex;
-import '../utils/responsive_util.dart';
+import '../utils/app_navigator.dart' show currentHomeTabIndex;
+import 'package:timetable/timetable_week.dart' hide CourseActionMenu;
+import '../widgets/course/course_action_menu.dart' show CourseActionMenu;
+import '../widgets/course/client_timetable_theme.dart';
+import '../widgets/course/legacy_course_json_panel.dart';
 import 'course_schedule_settings_screen.dart';
 import 'academic_transfer/academic_transfer_screen.dart';
 import 'home_widget_settings_screen.dart';
@@ -36,7 +39,6 @@ import '../services/home_widget_service.dart';
 import '../models/course_term.dart';
 import '../widgets/course/course_empty_state_card.dart';
 import '../widgets/course/course_fetch_progress_dialog.dart';
-import '../widgets/course/course_action_menu.dart';
 import '../widgets/course/course_import_sheet.dart';
 import '../widgets/course/course_notice_import_sheet.dart';
 import '../widgets/course/course_term_switch_sheet.dart';
@@ -48,54 +50,12 @@ import 'schedule/course_detail_sheet.dart';
 import 'schedule/course_cancellation_sheet.dart';
 import '../theme/app_theme_tokens.dart';
 import '../theme/app_theme_style.dart';
-import '../theme/app_palette.dart';
-import '../features/theme_pack/theme_contrast.dart';
 import '../widgets/app_card.dart';
 
-/// 每节课槽的默认高度
-const double defaultSlotHeight = 75.0;
+export 'package:timetable/timetable_week.dart'
+    show defaultSlotHeight, timeColumnWidth, getCourseColorIndex, getCourseColor;
 
-/// 左侧时间轴宽度（必须与表头左侧留空一致）
-const double timeColumnWidth = 35.0;
-
-/// 根据课程名哈希计算颜色索引（不同课程不同颜色，非随机）
-/// 空名称使用课程代码和地点区分。
-int getCourseColorIndex(String name,
-    {required int paletteLength, String? courseCode, String? location}) {
-  String input = name;
-  if (name.isEmpty) {
-    input = '${courseCode ?? ''}_${location ?? ''}';
-  }
-  if (input.isEmpty) return 0;
-  int hash = 0;
-  for (int i = 0; i < input.length; i++) {
-    hash += input.codeUnitAt(i);
-  }
-  return hash % paletteLength;
-}
-
-/// 获取课程卡片颜色
-Color getCourseColor(
-  String name, {
-  required List<Color> palette,
-  bool isActive = true,
-  String? courseCode,
-  String? location,
-}) {
-  final idx = getCourseColorIndex(
-    name,
-    paletteLength: palette.length,
-    courseCode: courseCode,
-    location: location,
-  );
-  final base = palette[idx];
-  return isActive
-      ? base.withValues(alpha: 0.45)
-      : Colors.grey.withValues(alpha: 0.4);
-}
-
-/// 星期标签
-const _wd = ['一', '二', '三', '四', '五', '六', '日'];
+const _wd = timetableWeekdayNames;
 
 const _starts = scheduleSectionStarts;
 const _ends = scheduleSectionEnds;
@@ -424,7 +384,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
   DateTime _weekStartForPage(CourseScheduleProvider sc, int page) {
     final semesterStart = sc.semesterStart;
     if (semesterStart == null) return _mondayOf(DateTime.now());
-    return _mondayOf(semesterStart).add(Duration(days: page * 7));
+    return timetableWeekStartForPage(semesterStart, page);
   }
 
   bool _canDragWeek(CourseScheduleProvider sc) {
@@ -465,7 +425,9 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ClientTimetableTheme(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final background = AppThemeTokens.of(context).background;
     final lightBackground =
@@ -543,7 +505,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                       return Column(
                         children: [
                           _buildDateHeader(sc),
-                          _buildWeekdayHeader(_weekStart, withTimeGutter: true),
+                          TimetableWeekdayHeader(_weekStart, withTimeGutter: true),
                           Expanded(
                             child: _buildSemesterStartRequiredState(
                               context,
@@ -627,7 +589,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     return Column(
       children: [
         _buildDateHeader(sc),
-        _buildWeekdayHeader(_weekStart, withTimeGutter: true),
+        TimetableWeekdayHeader(_weekStart, withTimeGutter: true),
         Expanded(child: _buildNoScheduleState(context, isDark)),
       ],
     );
@@ -645,7 +607,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       key: const ValueKey('schedule-session-restoring'),
       children: [
         _buildDateHeader(sc),
-        _buildWeekdayHeader(_weekStart, withTimeGutter: true),
+        TimetableWeekdayHeader(_weekStart, withTimeGutter: true),
         Expanded(
           child: Center(
             child: AcademicRestoreStatus(
@@ -678,7 +640,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     return Column(
       children: [
         _buildDateHeader(sc),
-        _buildWeekdayHeader(_weekStart, withTimeGutter: true),
+        TimetableWeekdayHeader(_weekStart, withTimeGutter: true),
         Expanded(
           child: _buildSemesterStartRequiredState(context, sc, isDark),
         ),
@@ -687,253 +649,28 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
   }
 
   Widget _buildStableCourseSurface(CourseScheduleProvider sc) {
-    final mainContent = Column(
-      children: [
-        _buildDateHeader(sc),
-        Expanded(child: _buildCourseGrid(sc)),
-      ],
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // 扣除侧栏后按实际可用宽度决定是否双栏，避免 840–940px 窗口挤扁周网格。
-        if (constraints.maxWidth >= ResponsiveUtil.tabletMaxWidth) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTodayOverview(sc),
-              Expanded(
-                child: AppCardSurface(
-                  key: const ValueKey('schedule-tablet-grid'),
-                  margin: const EdgeInsets.fromLTRB(8, 28, 32, 28),
-                  decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(AppShape.of(context).sheet),
-                    border:
-                        Border.all(color: AppThemeTokens.of(context).cardBorder),
-                  ),
-                  child: mainContent,
-                ),
-              ),
-            ],
-          );
-        }
-        return mainContent;
-      },
-    );
-  }
-
-  Widget _buildTodayOverview(CourseScheduleProvider sc) {
-    final tokens = AppThemeTokens.of(context);
-    final shape = AppShape.of(context);
-    final today = DateTime.now();
-    final academicWeek = sc.getAcademicWeek(_weekStart) ?? 1;
-    final targetDate = _weekStart.add(Duration(days: today.weekday - 1));
-    final isRealToday = targetDate.year == today.year &&
-        targetDate.month == today.month &&
-        targetDate.day == today.day;
-
-    final todayCourses = sc.courses.where((c) {
-      if (c.weekday != today.weekday) return false;
-      if (c.weeks.isNotEmpty && !c.weeks.contains(academicWeek)) return false;
-      return true;
-    }).toList()
-      ..sort((a, b) => a.startSection.compareTo(b.startSection));
-
-    final textColor = _effectiveScheduleTextColor.color ?? tokens.courseCardText;
-
-    return AppCardSurface(
-      key: const ValueKey('schedule-tablet-overview'),
-      width: 320,
-      margin: const EdgeInsets.fromLTRB(32, 28, 24, 28),
-      decoration: BoxDecoration(
-        color: tokens.card,
-        borderRadius: BorderRadius.circular(shape.sheet),
-        border: Border.all(
-          color: tokens.cardBorder,
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isRealToday ? '今日概览' : '周${_wd[today.weekday - 1]}概览',
-                  style: AppThemeStyle.of(context).title(
-                    TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: tokens.textPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${targetDate.month}月${targetDate.day}日 周${_wd[today.weekday - 1]}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: tokens.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: todayCourses.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ThemeStateArt(
-                          size: 88,
-                          fallback: Icon(
-                            Icons.coffee,
-                            size: 48,
-                            color: tokens.textTertiary,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          '今日无课，好好休息',
-                          style: TextStyle(
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    itemCount: todayCourses.length,
-                    itemBuilder: (context, index) {
-                      final c = todayCourses[index];
-                      final startIndex = _sectionIndex(c.startSection);
-                      final endIndex = _sectionIndex(c.endSection);
-                      final providerPeriodLabel = _providerPeriodLabel(c);
-                      final color = _effectiveScheduleCourseColor.color ??
-                          getCourseColor(
-                            c.name,
-                            palette: tokens.coursePalette,
-                            courseCode: c.courseCode,
-                            location: c.location,
-                          ).withValues(alpha: 1.0);
-
-                      return GestureDetector(
-                        onTap: () => _showDetail(c),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: BorderRadius.circular(shape.lg),
-                            border:
-                                Border.all(color: color.withValues(alpha: 0.3)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: textColor.withValues(alpha: 0.16),
-                                      borderRadius:
-                                          BorderRadius.circular(shape.sm),
-                                    ),
-                                    child: Text(
-                                      providerPeriodLabel ??
-                                          '${_starts[startIndex]} - ${_ends[endIndex]}',
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12 * _scheduleFontScale,
-                                      ),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  if (providerPeriodLabel == null)
-                                    Text(
-                                      '第${c.startSection}-${c.endSection}节',
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontSize: 12 * _scheduleFontScale,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                c.name,
-                                style: TextStyle(
-                                  color: textColor,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16 * _scheduleFontScale,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              if (c.location != null &&
-                                  c.location!.isNotEmpty) ...[
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.location_on,
-                                      size: 14,
-                                      color: textColor,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        c.location!,
-                                        style: TextStyle(
-                                          color: textColor,
-                                          fontSize: 13 * _scheduleFontScale,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              if (c.teacher != null &&
-                                  c.teacher!.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.person,
-                                      size: 14,
-                                      color: textColor,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        c.teacher!,
-                                        style: TextStyle(
-                                          color: textColor,
-                                          fontSize: 13 * _scheduleFontScale,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+    return TimetableWeekView(
+      header: _buildDateHeader(sc),
+      courses: sc.courses,
+      weekStart: _weekStart,
+      academicWeek: sc.getAcademicWeek(_weekStart) ?? 1,
+      semesterStart: sc.semesterStart!,
+      maxWeek: sc.currentTerm.maxWeek,
+      slotCount: sc.periodSlotCount,
+      controller: _weekPageController,
+      canDragWeek: _canDragWeek(sc),
+      onWeekSettled: () => _syncWeekStartAfterPageScroll(sc),
+      onCourseTap: _showDetail,
+      fontScale: _scheduleFontScale,
+      slotHeight: _scheduleSlotHeight,
+      cardOpacity: _scheduleCardOpacity,
+      textColor: _effectiveScheduleTextColor.color,
+      courseColor: _effectiveScheduleCourseColor.color,
+      titleStyle: AppThemeStyle.of(context).title,
+      emptyArt: ThemeStateArt(
+        size: 88,
+        fallback: Icon(Icons.coffee,
+            size: 48, color: AppThemeTokens.of(context).textTertiary),
       ),
     );
   }
@@ -995,236 +732,58 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     });
   }
 
-  Widget _buildBackToCurrentWeekButton() {
-    final primary = AppThemeTokens.of(context).primary;
-    return Tooltip(
-      message: '回到本周',
-      child: IconButton(
-        key: const ValueKey('schedule-back-to-current-week'),
-        tooltip: '回到本周',
-        onPressed: _goBackToCurrentWeek,
-        color: primary,
-        icon: const Icon(Icons.today_rounded),
-      ),
-    );
-  }
-
-  // ====== 顶部表头 ======
   Widget _buildDateHeader(CourseScheduleProvider sc) {
-    final academicWeek = sc.getAcademicWeek(_weekStart);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tokens = AppThemeTokens.of(context);
-    final titleColor = tokens.textPrimary;
-    final secondaryColor = appContentSecondaryColor(
-      context,
-      tokens.textSecondary,
-    );
-    final weekEnd = _weekStart.add(const Duration(days: 6));
+    return TimetableDateHeader(
+      weekStart: _weekStart,
+      academicWeek: sc.getAcademicWeek(_weekStart),
+      termTitle: sc.currentTerm.title,
+      titleStyle: AppThemeStyle.of(context).title,
+      syncLabel: _lastSyncedAt == null
+          ? null
+          : _syncStatusLabel(_lastSyncedAt!, DateTime.now()),
+      onPickSemesterStart: () => _pickSemesterStart(context),
+      onSelectTerm: () => _openTermSwitchSheet(context),
+      onBackToCurrentWeek: _isShowingCurrentWeek ? null : _goBackToCurrentWeek,
+      addKey: const ValueKey('schedule-ai-import'),
+      addTooltip: 'AI 导入课表',
+      onAdd: !sc.isSessionReady ||
+              sc.isLoading ||
+              _initializing ||
+              _isFetchingCourses ||
+              _isImportingCourses
+          ? null
+          : () => _openNoticeImport(sc),
+      menu: CourseActionMenu(
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          onSelected: (action) {
+            switch (action) {
+              case CourseMenuAction.syncFromEdu:
+                _openCoursePullSheet(context);
+                break;
+              case CourseMenuAction.switchTerm:
+                _openTermSwitchSheet(context);
+                break;
 
-    return Container(
-      color: Colors.transparent,
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: GestureDetector(
-                    onTap: () => _pickSemesterStart(context),
-                    child: Text(
-                      academicWeek != null ? '第 $academicWeek 周' : '课表',
-                      style: AppThemeStyle.of(context).title(
-                        TextStyle(
-                          color: titleColor,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (!_isShowingCurrentWeek) _buildBackToCurrentWeekButton(),
-              SizedBox.square(
-                dimension: 48,
-                child: IconButton(
-                  key: const ValueKey('schedule-ai-import'),
-                  tooltip: 'AI 导入课表',
-                  onPressed: !sc.isSessionReady ||
-                          sc.isLoading ||
-                          _initializing ||
-                          _isFetchingCourses ||
-                          _isImportingCourses
-                      ? null
-                      : () => _openNoticeImport(sc),
-                  icon: const Icon(Icons.add_rounded, size: 20),
-                  color: titleColor,
-                ),
-              ),
-              SizedBox.square(
-                dimension: 48,
-                child: CourseActionMenu(
-                  isDark: isDark,
-                  onSelected: (action) {
-                    switch (action) {
-                      case CourseMenuAction.syncFromEdu:
-                        _openCoursePullSheet(context);
-                        break;
-                      case CourseMenuAction.switchTerm:
-                        _openTermSwitchSheet(context);
-                        break;
-
-                      case CourseMenuAction.archives:
-                        _showArchiveSheet(context, sc);
-                        break;
-                      case CourseMenuAction.cancelledCourses:
-                        unawaited(_showCancelledCourses(sc));
-                        break;
-                      case CourseMenuAction.addCustomCourse:
-                        unawaited(_showAddCourseDialog(context));
-                        break;
-                      case CourseMenuAction.share:
-                        _shareSchedule(sc);
-                        break;
-                      case CourseMenuAction.settings:
-                        _openCourseSettings(context, sc);
-                        break;
-                      case CourseMenuAction.setSemesterStart:
-                        unawaited(_pickSemesterStart(context));
-                        break;
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton(
-                onPressed: () => _openTermSwitchSheet(context),
-                style: TextButton.styleFrom(
-                  backgroundColor: tokens.tagBackground,
-                  foregroundColor: tokens.tagText,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: Text(sc.currentTerm.title)),
-                    const Icon(Icons.expand_more, size: 16),
-                  ],
-                ),
-              ),
-              Text(
-                '${_weekStart.month}/${_weekStart.day} – ${weekEnd.month}/${weekEnd.day}',
-                style: TextStyle(fontSize: 13, color: secondaryColor),
-              ),
-            ],
-          ),
-          if (_lastSyncedAt case final syncedAt?)
-            Text(
-              _syncStatusLabel(syncedAt, DateTime.now()),
-              style: TextStyle(fontSize: 12, color: secondaryColor),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ====== 星期表头（随分页页一起横向移动；时间轴上方留出同高空位） ======
-  /// 表头高度随系统字号缩放，保证大字体下不溢出。日期用 FittedBox 防换行，
-  /// 内容高度因此有上界；时间轴顶部留出同高空位即可与网格行对齐。
-  double _weekHeaderHeightOf(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    return (16 * scale) * 1.5 + 4 + (12 * scale) * 1.5 + 14;
-  }
-
-  Widget _buildWeekdayHeader(
-    DateTime weekStart, {
-    bool withTimeGutter = false,
-  }) {
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final tokens = AppThemeTokens.of(context);
-    final todayFill = tokens.timetableToday.a == 0
-        ? tokens.primaryContainer
-        : Color.alphaBlend(tokens.timetableToday, tokens.background);
-    final todayText =
-        ThemeContrast.ratio(tokens.onPrimaryContainer, todayFill) >= 4.5
-        ? tokens.onPrimaryContainer
-        : ThemeContrast.ratio(Colors.white, todayFill) >= 4.5
-        ? Colors.white
-        : Colors.black;
-    final titleColor = tokens.textPrimary;
-    final secondaryColor = appContentSecondaryColor(
-      context,
-      tokens.textSecondary,
-    );
-
-    return SizedBox(
-      height: _weekHeaderHeightOf(context),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              if (withTimeGutter) const SizedBox(width: timeColumnWidth),
-              ...List.generate(7, (i) {
-                final d = weekStart.add(Duration(days: i));
-                final isToday = d == todayDate;
-                return Expanded(
-                  child: Semantics(
-                    selected: isToday,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      decoration: isToday
-                          ? BoxDecoration(
-                              color: todayFill,
-                              borderRadius: BorderRadius.circular(
-                                AppShape.of(context).sm,
-                              ),
-                            )
-                          : null,
-                      child: Column(
-                        children: [
-                          Text(
-                            _wd[i],
-                            style: TextStyle(
-                              color: isToday ? todayText : titleColor,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${d.month}/${d.day}',
-                              style: TextStyle(
-                                color: isToday ? todayText : secondaryColor,
-                                fontSize: 12,
-                                fontWeight: isToday
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
+              case CourseMenuAction.archives:
+                _showArchiveSheet(context, sc);
+                break;
+              case CourseMenuAction.cancelledCourses:
+                unawaited(_showCancelledCourses(sc));
+                break;
+              case CourseMenuAction.addCustomCourse:
+                unawaited(_showAddCourseDialog(context));
+                break;
+              case CourseMenuAction.share:
+                _shareSchedule(sc);
+                break;
+              case CourseMenuAction.settings:
+                _openCourseSettings(context, sc);
+                break;
+              case CourseMenuAction.setSemesterStart:
+                unawaited(_pickSemesterStart(context));
+                break;
+            }
+          }),
     );
   }
 
@@ -1312,7 +871,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
             isDark: isDark,
             recommendedTerm: isCurrentTerm
                 ? sc.currentTerm
-                : CourseTerm.inferCurrentTerm(),
+                : CourseTermCatalog.inferCurrentTerm(),
             onMainAction: () => _openCoursePullSheet(context),
             onSecondaryAction: () => _openTermSwitchSheet(context),
           ),
@@ -1868,7 +1427,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       final startIndex = _sectionIndex(course.startSection);
       final endIndex = _sectionIndex(course.endSection);
       final parts = <String>[
-        _providerPeriodLabel(course) ??
+        coursePeriodLabel(course) ??
             '${_starts[startIndex]}-${_ends[endIndex]}',
         course.name.isEmpty ? '课程' : course.name,
       ];
@@ -1891,28 +1450,9 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     return section - 1;
   }
 
-  String? _providerPeriodLabel(CourseBlock course) {
-    final label = course.periodLabel?.trim();
-    return label == null || label.isEmpty ? null : label;
-  }
-
   String _courseSectionLabel(CourseBlock course) {
-    return _providerPeriodLabel(course) ??
+    return coursePeriodLabel(course) ??
         '第${course.startSection}-${course.endSection}节';
-  }
-
-  int _scheduleSlotCount(CourseScheduleProvider sc) {
-    return sc.periodSlotCount;
-  }
-
-  double _effectiveSlotHeight() => _scheduleSlotHeight;
-
-  String _slotDisplayLabel(int slot) {
-    final section = slot + 1;
-    // 研究生课表也沿用本科时间轴，避免空行显示“时段”、有课行显示
-    // “上午/下午”的混合语义。超出已知作息范围时仅展示稳定的节次编号。
-    if (slot >= _starts.length || slot >= _ends.length) return '$section';
-    return '$section\n${_starts[slot]}\n${_ends[slot]}';
   }
 
   String _ymd(DateTime d) => '${d.year}/${d.month}/${d.day}';
@@ -2105,7 +1645,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       backgroundKeepAliveSupported: _backgroundKeepAliveStatus.supported,
       backgroundKeepAliveBusy: _backgroundKeepAliveBusy,
       scheduleCardOpacity: _scheduleCardOpacity,
-      scheduleSlotHeight: _effectiveSlotHeight(),
+      scheduleSlotHeight: _scheduleSlotHeight,
       scheduleFontScale: _scheduleFontScale,
       scheduleTextColor: _effectiveScheduleTextColor,
       scheduleCourseColor: _effectiveScheduleCourseColor,
@@ -3271,529 +2811,68 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   // ====== 自定义课程 ======
 
-  Future<void> _showAddCourseDialog(
-    BuildContext context, {
-    CourseBlock? editCourse,
-  }) {
-    // 原有的手动添加状态
-    final nameCtrl = TextEditingController(text: editCourse?.name ?? '');
-    final teacherCtrl = TextEditingController(text: editCourse?.teacher ?? '');
-    final locationCtrl = TextEditingController(
-      text: editCourse?.location ?? '',
-    );
-    final noteCtrl = TextEditingController(text: editCourse?.note ?? '');
-    int weekday = editCourse?.weekday ?? DateTime.now().weekday;
-    int startSection = editCourse?.startSection ?? 1;
-    int endSection = editCourse?.endSection ?? 2;
+  Future<void> _showAddCourseDialog(BuildContext context,
+      {CourseBlock? editCourse}) async {
     final sc = context.read<CourseScheduleProvider>();
-    final maxSection = sc.periodSlotCount < 12 ? 12 : sc.periodSlotCount;
-    final wn = sc.getAcademicWeek(_weekStart) ?? 1;
-    final maxWeek = sc.currentTerm.maxWeek;
-    final dialogScope = '${sc.sessionKey}:${sc.currentTerm.id}';
-    bool manualSaving = false;
-    String? manualError;
-    int startWeek =
-        (editCourse?.weeks.isNotEmpty == true ? editCourse!.weeks.first : wn)
-            .clamp(1, maxWeek);
-    int endWeek = editCourse?.weeks.isNotEmpty == true
-        ? editCourse!.weeks.last
-        : (startWeek + 15).clamp(startWeek, maxWeek);
-
-    // AI 导入模式状态
-    bool isAiMode = false;
-    final TextEditingController jsonController = TextEditingController();
-
-    final classController = TextEditingController();
-    const classFilterRule =
-        '7. 班级过滤 (Class Filtering)：如果我提供了我的班级号，并且图片中包含班级信息，请严格对比后只提取属于我的课程行。';
-
-    String aiPromptTemplate =
-        """你现在是一个专业的“教务数据提取引擎”。请读取我提供的教学日历/课表图片或文字说明，提取其中的课程安排，并严格按照以下 JSON 格式输出数据。
-
-【数据提取规则】
-1. 操作类型 (action)：默认为 "add"。如果我额外说明了是删除，请改为 "delete"。
-2. 周次处理 (weeks) [极度重要]：请将所有上课的周次展开，提取为一个包含纯数字的数组。例如：“1-4周, 6周”应转换为 [1, 2, 3, 4, 6]；“1-9单周”应转换为 [1, 3, 5, 7, 9]。
-3. 数据类型：所有的星期、节次必须转化为纯数字 (int)。例如：“周三”转换为 3，“第5-6节”转换为 startNode: 5, endNode: 6。
-4. 处理缺失值：如果图片或文字中缺少关键信息（如未写明教师或教室），请先向我提问确认。如果我回复确实没有，对应的 teacher 或 location 字段再填入空字符串 ""，绝对不要生造数据。
-5. 拆分原则：如果一门课跨越了不同的星期或节次，请将其拆分为多个独立的 JSON 对象放入数组中。
-6. 输出格式：请务必将 JSON 放在标准的 Markdown 代码块中（```json ... ```）。在输出 JSON 之后，请用中文简短地为我总结一下提取出的结果（“何时、何地、上什么课”），方便我进行核对。
-$classFilterRule
-
-【JSON 结构模板】
-```json
-{
-  "action": "add",
-  "courses": [
-    {
-      "name": "大学物理",
-      "weeks": [1, 3, 5, 7, 9],
-      "dayOfWeek": 3,
-      "startNode": 5,
-      "endNode": 6,
-      "teacher": "张三",
-      "location": "A-101"
-    }
-  ]
-}
-
-```""";
-
-    final courseDialog = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return PopScope(
-              canPop: !manualSaving,
-              child: AppAlertDialog(
-                title: Text(editCourse == null ? '添加自定义课程' : '编辑自定义课程'),
-                content: AbsorbPointer(
-                    absorbing: manualSaving,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (editCourse == null) ...[
-                            SegmentedButton<bool>(
-                              segments: const [
-                                ButtonSegment(
-                                    value: false, label: Text('手动添加')),
-                                ButtonSegment(
-                                    value: true, label: Text('粘贴 JSON')),
-                              ],
-                              selected: {isAiMode},
-                              onSelectionChanged: (Set<bool> newSelection) {
-                                setDialogState(() {
-                                  isAiMode = newSelection.first;
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 20),
-                          ],
-                          if (!isAiMode) ...[
-                            // 手动添加视图
-                            TextField(
-                              controller: nameCtrl,
-                              decoration: const InputDecoration(
-                                labelText: '课程名称',
-                                hintText: '如：高等数学',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            // 星期几
-                            DropdownButtonFormField<int>(
-                              initialValue: weekday,
-                              decoration:
-                                  const InputDecoration(labelText: '星期'),
-                              items: List.generate(7, (i) => i + 1)
-                                  .map(
-                                    (d) => DropdownMenuItem(
-                                      value: d,
-                                      child: Text('周${_wd[d - 1]}'),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) =>
-                                  setDialogState(() => weekday = v ?? 1),
-                            ),
-                            const SizedBox(height: 12),
-                            // 节次
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: DropdownButtonFormField<int>(
-                                    initialValue: startSection,
-                                    decoration: const InputDecoration(
-                                        labelText: '开始节次'),
-                                    items: List.generate(maxSection, (i) => i + 1)
-                                        .map(
-                                          (s) => DropdownMenuItem(
-                                            value: s,
-                                            child: Text('第$s节'),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (v) {
-                                      setDialogState(() {
-                                        startSection = v ?? 1;
-                                        if (endSection < startSection) {
-                                          endSection = startSection;
-                                        }
-                                      });
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: DropdownButtonFormField<int>(
-                                    initialValue: endSection,
-                                    decoration: const InputDecoration(
-                                        labelText: '结束节次'),
-                                    items: List.generate(maxSection, (i) => i + 1)
-                                        .where((s) => s >= startSection)
-                                        .map(
-                                          (s) => DropdownMenuItem(
-                                            value: s,
-                                            child: Text('第$s节'),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (v) => setDialogState(
-                                      () => endSection = v ?? startSection,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            // 周次范围
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: DropdownButtonFormField<int>(
-                                    initialValue: startWeek.clamp(1, maxWeek),
-                                    decoration:
-                                        const InputDecoration(labelText: '开始周'),
-                                    items: List.generate(maxWeek, (i) => i + 1)
-                                        .map((w) {
-                                      return DropdownMenuItem(
-                                        value: w,
-                                        child: Text('第$w周'),
-                                      );
-                                    }).toList(),
-                                    onChanged: (v) {
-                                      setDialogState(() {
-                                        startWeek = v ?? 1;
-                                        if (endWeek < startWeek) {
-                                          endWeek = startWeek;
-                                        }
-                                      });
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: DropdownButtonFormField<int>(
-                                    initialValue: endWeek.clamp(startWeek, maxWeek),
-                                    decoration:
-                                        const InputDecoration(labelText: '结束周'),
-                                    items: List.generate(maxWeek, (i) => i + 1)
-                                        .where((w) => w >= startWeek)
-                                        .map(
-                                          (w) => DropdownMenuItem(
-                                            value: w,
-                                            child: Text('第$w周'),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (v) => setDialogState(
-                                        () => endWeek = v ?? startWeek),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: teacherCtrl,
-                              decoration: const InputDecoration(
-                                labelText: '教师（可选）',
-                                hintText: '如：张老师',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: locationCtrl,
-                              decoration: const InputDecoration(
-                                labelText: '教室（可选）',
-                                hintText: '如：综A101',
-                              ),
-                            ),
-                            if (editCourse != null) ...[
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: noteCtrl,
-                                maxLines: 3,
-                                decoration:
-                                    const InputDecoration(labelText: '备注'),
-                              ),
-                            ],
-                          ] else ...[
-                            // AI 导入视图
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Theme.of(
-                                  context,
-                                )
-                                    .colorScheme
-                                    .secondaryContainer
-                                    .withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.lightbulb_outline,
-                                        size: 16,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondary,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '使用步骤',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .secondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    '1. 点击下方按钮复制提示词；',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  Text(
-                                    '2. 发送提示词与课表(图/文)给 AI，建议关闭 AI 的“快速/极速模式”；',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  Text(
-                                    '3. 粘贴 AI 的全部回复。请务必利用 AI 的中文总结核对时间地点。',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  TextField(
-                                    controller: classController,
-                                    maxLength: 64,
-                                    decoration: const InputDecoration(
-                                      labelText: '当前班级（选填）',
-                                      counterText: '',
-                                    ),
-                                  ),
-                                  Text(
-                                    'AI 识别结果可能存在遗漏或错误。导入前请逐项核对课程名称、周次、时间、地点和班级范围，并以学校官方课表为准。未经用户确认的结果不会自动写入正式课表。',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color:
-                                          Theme.of(context).colorScheme.outline,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton.icon(
-                              icon: const Icon(Icons.copy, size: 18),
-                              label: const Text('一键复制 AI 提示词'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.primaryContainer,
-                                foregroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.onPrimaryContainer,
-                              ),
-                              onPressed: () {
-                                final classLabel = classController.text.trim();
-                                final prompt = classLabel.isNotEmpty
-                                        ? aiPromptTemplate.replaceFirst(
-                                            classFilterRule,
-                                            '7. 当前班级是 ${jsonEncode(classLabel)}。请提取该班及全体通用的课程。',
-                                          )
-                                        : aiPromptTemplate;
-                                Clipboard.setData(ClipboardData(text: prompt));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      '提示词已复制。请前往你选择的外部 AI 服务提交，处理规则由对应服务商决定。',
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            TextField(
-                              controller: jsonController,
-                              maxLines: 8,
-                              minLines: 5,
-                              decoration: InputDecoration(
-                                hintText: '在此粘贴 AI 生成的 JSON 代码...',
-                                border: const OutlineInputBorder(),
-                                filled: true,
-                                fillColor: Theme.of(
-                                  context,
-                                )
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.3),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '请确保粘贴的内容包含完整的 { } 结构',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.outline,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    )),
-                actions: [
-                  if (manualError != null)
-                    SizedBox(
-                        width: double.infinity,
-                        child: Semantics(
-                            liveRegion: true,
-                            child: Text(manualError!,
-                                style: Theme.of(ctx)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                        color:
-                                            Theme.of(ctx).colorScheme.error)))),
-                  TextButton(
-                    onPressed:
-                        manualSaving ? null : () => Navigator.pop(dialogCtx),
-                    child: const Text('取消'),
-                  ),
-                  if (!isAiMode)
-                    FilledButton(
-                      onPressed: manualSaving
-                          ? null
-                          : () async {
-                              if (dialogScope !=
-                                  '${sc.sessionKey}:${sc.currentTerm.id}') {
-                                setDialogState(
-                                    () => manualError = '账号或学期已切换，请关闭后重新打开课表');
-                                return;
-                              }
-                              if (nameCtrl.text.trim().isEmpty) {
-                                setDialogState(() => manualError = '请输入课程名称');
-                                return;
-                              }
-                              setDialogState(() {
-                                manualSaving = true;
-                                manualError = null;
-                              });
-                              try {
-                                if (editCourse == null) {
-                                  await sc.addCustomCourse(
-                                    name: nameCtrl.text.trim(),
-                                    weekday: weekday,
-                                    startSection: startSection,
-                                    endSection: endSection,
-                                    startWeek: startWeek,
-                                    endWeek: endWeek,
-                                    teacher: teacherCtrl.text.trim().isEmpty
-                                        ? null
-                                        : teacherCtrl.text.trim(),
-                                    location: locationCtrl.text.trim().isEmpty
-                                        ? null
-                                        : locationCtrl.text.trim(),
-                                  );
-                                } else {
-                                  await sc.editCustomCourse(
-                                    id: editCourse.id,
-                                    name: nameCtrl.text.trim(),
-                                    weekday: weekday,
-                                    startSection: startSection,
-                                    endSection: endSection,
-                                    startWeek: startWeek,
-                                    endWeek: endWeek,
-                                    teacher: teacherCtrl.text.trim().isEmpty
-                                        ? null
-                                        : teacherCtrl.text.trim(),
-                                    location: locationCtrl.text.trim().isEmpty
-                                        ? null
-                                        : locationCtrl.text.trim(),
-                                    note: noteCtrl.text.trim(),
-                                  );
-                                }
-                                if (!dialogCtx.mounted) return;
-                                if (dialogScope !=
-                                    '${sc.sessionKey}:${sc.currentTerm.id}') {
-                                  throw StateError('账号或学期已切换，请重新打开课表');
-                                }
-                                Navigator.pop(dialogCtx);
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(editCourse == null
-                                          ? '课程已添加'
-                                          : '课程已更新'),
-                                    ),
-                                  );
-                                  // 课表已保存，提醒权限和平台服务不阻塞关闭表单。
-                                  unawaited(_syncCourseReminders(sc)
-                                      .catchError((Object _) {}));
-                                  if (mounted) setState(() => _hasCache = true);
-                                }
-                              } catch (e) {
-                                if (dialogCtx.mounted) {
-                                  setDialogState(() => manualError =
-                                      '保存失败，请重试：${e.toString().replaceAll('Bad state: ', '')}');
-                                }
-                              } finally {
-                                if (dialogCtx.mounted) {
-                                  setDialogState(() => manualSaving = false);
-                                }
-                              }
-                            },
-                      child: Text(manualSaving
-                          ? '正在保存…'
-                          : editCourse == null
-                              ? '添加'
-                              : '保存'),
-                    ),
-                  if (isAiMode)
-                    FilledButton(
-                      onPressed: () {
-                        _handleAiImport(dialogCtx, jsonController.text);
-                      },
-                      child: const Text('解析并导入'),
-                    ),
-                ],
-              ));
+    final generation = sc.contextGeneration;
+    final termId = sc.currentTerm.id;
+    final json = TextEditingController();
+    final classLabel = TextEditingController();
+    try {
+      await showTimetableCourseEditor(
+        context,
+        editCourse: editCourse,
+        currentWeek: sc.getAcademicWeek(_weekStart) ?? 1,
+        maxWeek: sc.currentTerm.maxWeek,
+        maxSection: sc.periodSlotCount < 12 ? 12 : sc.periodSlotCount,
+        isCurrent: () =>
+            mounted &&
+            generation == sc.contextGeneration &&
+            termId == sc.currentTerm.id,
+        scopeChangedMessage: '账号或学期已切换，请关闭后重新打开课表',
+        dialogBuilder: AppAlertDialog.new,
+        onSave: (draft) async {
+          if (editCourse == null) {
+            await sc.addCustomCourse(
+                name: draft.name,
+                weekday: draft.weekday,
+                startSection: draft.startSection,
+                endSection: draft.endSection,
+                startWeek: draft.weeks.first,
+                endWeek: draft.weeks.last,
+                teacher: draft.teacher,
+                location: draft.location);
+          } else {
+            await sc.editCustomCourse(
+                id: editCourse.id,
+                name: draft.name,
+                weekday: draft.weekday,
+                startSection: draft.startSection,
+                endSection: draft.endSection,
+                startWeek: draft.weeks.first,
+                endWeek: draft.weeks.last,
+                teacher: draft.teacher,
+                location: draft.location,
+                note: draft.note);
+          }
         },
-      ),
-    );
-    final dismissed =
-        Navigator.of(context, rootNavigator: true).push(courseDialog);
-    // popped 早于退出动画结束；等 Route 移除后才释放输入控制器。
-    unawaited(courseDialog.completed.then((_) {
-      nameCtrl.dispose();
-      teacherCtrl.dispose();
-      locationCtrl.dispose();
-      noteCtrl.dispose();
-      jsonController.dispose();
-      classController.dispose();
-    }));
-    return dismissed;
+        onSaved: () {
+          unawaited(_syncCourseReminders(sc).catchError((Object _) {}));
+          setState(() => _hasCache = true);
+        },
+        importTab: (
+          content: LegacyCourseJsonPanel(
+              jsonController: json, classController: classLabel),
+          action: (ctx) => FilledButton(
+                onPressed: () => _handleAiImport(ctx, json.text),
+                child: const Text('解析并导入'),
+              ),
+        ),
+      );
+    } finally {
+      json.dispose();
+      classLabel.dispose();
+    }
   }
 
   // ====== AI 导入与冲突检测 ======
@@ -4009,592 +3088,6 @@ $classFilterRule
       await _syncCourseReminders(sc);
       if (mounted) setState(() => _hasCache = true);
     }
-  }
-
-  Widget _buildWeekEmptyPlaceholder(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
-      child: Column(
-        children: [
-          Icon(
-            Icons.free_breakfast_rounded,
-            size: 42,
-            color: AppThemeTokens.of(context).textTertiary,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '本周暂无课程',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppThemeTokens.of(context).textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '可以切换周次，或检查开学周设置是否正确',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: AppThemeTokens.of(context).textTertiary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ====== 课程网格 ======
-  Widget _buildCourseGrid(CourseScheduleProvider sc) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final slotCount = _scheduleSlotCount(sc);
-        final slotHeight = _effectiveSlotHeight();
-        final totalH = slotCount * slotHeight;
-        // 在平板模式下，主课表区域不是全屏宽度，必须使用 LayoutBuilder 获取实际可用宽度
-        final screenW = constraints.maxWidth;
-        final exactW = (screenW - timeColumnWidth) / 7;
-        final headerH = _weekHeaderHeightOf(context);
-
-        return SingleChildScrollView(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).padding.bottom + 100,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 左侧固定时间轴（顶部留出与星期表头同高的空位，使时间标签与网格行对齐）
-              Column(
-                children: [
-                  SizedBox(height: headerH),
-                  SizedBox(
-                    height: totalH,
-                    child: _buildTimeColumn(sc, slotCount, slotHeight),
-                  ),
-                ],
-              ),
-              // 有限周次分页器：星期表头 + 网格（网格线 + 课程卡片）整页随动，
-              // 只有时间轴固定在左侧，避免拖动时卡片与星期列错位。
-              Expanded(
-                child: SizedBox(
-                  height: headerH + totalH,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (notification) {
-                      if (notification is ScrollEndNotification &&
-                          notification.metrics.axis == Axis.horizontal) {
-                        _syncWeekStartAfterPageScroll(sc);
-                      }
-                      return false;
-                    },
-                    child: PageView.builder(
-                      controller: _weekPageController,
-                      physics: _canDragWeek(sc)
-                          ? const PageScrollPhysics()
-                          : const NeverScrollableScrollPhysics(),
-                      itemCount: sc.currentTerm.maxWeek,
-                      itemBuilder: (context, page) {
-                        final weekStart = _weekStartForPage(sc, page);
-                        return Column(
-                          children: [
-                            _buildWeekdayHeader(weekStart),
-                            SizedBox(
-                              height: totalH,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  _buildGridLines(
-                                    exactW,
-                                    slotCount,
-                                    slotHeight,
-                                  ),
-                                  Positioned.fill(
-                                    child: _buildCourseCardsOnly(
-                                      sc,
-                                      weekStart,
-                                      exactW,
-                                      slotHeight,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTimeColumn(
-    CourseScheduleProvider sc,
-    int slotCount,
-    double slotHeight,
-  ) {
-    final timeTextColor = AppThemeTokens.of(context).textSecondary;
-
-    return Column(
-      children: List.generate(
-        slotCount,
-        (i) => Container(
-          height: slotHeight,
-          alignment: Alignment.center,
-          child: Text(
-            _slotDisplayLabel(i),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11,
-              color: timeTextColor,
-              height: 1.3,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGridLines(
-    double exactW,
-    int slotCount,
-    double slotHeight,
-  ) {
-    final verticalLineColor = AppThemeTokens.of(context).timetableGrid;
-    final horizontalLineColor = AppThemeTokens.of(context).timetableGrid;
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // 网格线（7 天 × 当前课表行数），随分页页一起移动。
-        for (int d = 0; d < 7; d++)
-          Positioned(
-            left: d * exactW,
-            top: 0,
-            bottom: 0,
-            width: exactW,
-            child: Column(
-              children: List.generate(
-                slotCount,
-                (i) => Container(
-                  height: slotHeight,
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(
-                        color: verticalLineColor,
-                        width: 0.5,
-                      ),
-                      bottom: BorderSide(
-                        color: horizontalLineColor,
-                        width: 0.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildCourseCardsOnly(
-    CourseScheduleProvider sc,
-    DateTime weekStart,
-    double exactW,
-    double slotHeight,
-  ) {
-    final wn = sc.getAcademicWeek(weekStart);
-    if (wn == null) {
-      return Center(
-        child: _buildWeekEmptyPlaceholder(context),
-      );
-    }
-
-    final activeGroups = <List<CourseBlock>>[];
-    final activeSlots = <String>{};
-
-    for (int day = 1; day <= 7; day++) {
-      final dayCourses = sc.courses
-          .where((c) =>
-              c.weekday == day && (c.weeks.isEmpty || c.weeks.contains(wn)))
-          .toList()
-        ..sort((a, b) => a.startSection.compareTo(b.startSection));
-
-      if (dayCourses.isEmpty) continue;
-
-      var currentGroup = <CourseBlock>[dayCourses.first];
-      int currentEnd = dayCourses.first.endSection;
-
-      for (int i = 1; i < dayCourses.length; i++) {
-        final c = dayCourses[i];
-        if (c.startSection <= currentEnd) {
-          currentGroup.add(c);
-          if (c.endSection > currentEnd) currentEnd = c.endSection;
-        } else {
-          activeGroups.add(currentGroup);
-          currentGroup = [c];
-          currentEnd = c.endSection;
-        }
-      }
-      activeGroups.add(currentGroup);
-    }
-
-    for (final grp in activeGroups) {
-      for (final c in grp) {
-        activeSlots.addAll(_slotKeys(c));
-      }
-    }
-
-    final allInactive = <CourseBlock>[];
-    final inactiveSeen = <String>{};
-    for (final c in sc.courses) {
-      if (c.weekday < 1 || c.weekday > 7) continue;
-      final keys = _slotKeys(c);
-      if (c.weeks.isNotEmpty && !c.weeks.contains(wn)) {
-        if (c.weeks.every((w) => w < wn)) continue;
-        if (!keys.any(activeSlots.contains) &&
-            !keys.any(inactiveSeen.contains)) {
-          allInactive.add(c);
-          inactiveSeen.addAll(keys);
-        }
-      }
-    }
-
-    if (activeGroups.isEmpty && allInactive.isEmpty && sc.courses.isNotEmpty) {
-      return Center(
-        child: _buildWeekEmptyPlaceholder(context),
-      );
-    }
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        for (final c in allInactive)
-          _buildCard(c, false, exactW, wn, slotHeight),
-        for (final grp in activeGroups)
-          if (grp.length == 1)
-            _buildCard(grp.first, true, exactW, wn, slotHeight)
-          else
-            _buildConflictCard(grp, exactW, wn, slotHeight),
-      ],
-    );
-  }
-
-  Widget _buildConflictCard(
-    List<CourseBlock> courses,
-    double exactW,
-    int wn,
-    double slotHeight,
-  ) {
-    final first = courses.first;
-    final minStart =
-        courses.map((c) => c.startSection).reduce((a, b) => a < b ? a : b);
-    final maxEnd =
-        courses.map((c) => c.endSection).reduce((a, b) => a > b ? a : b);
-    final top = (minStart - 1) * slotHeight;
-    final h = (maxEnd - minStart + 1) * slotHeight - 2;
-
-    final double scale = (exactW / 45.0).clamp(1.0, 1.35);
-    final double paddingVal = exactW > 80 ? 6.0 : 3.0;
-
-    return Positioned(
-      key: ValueKey('conflict_${first.weekday}_${minStart}_${courses.length}'),
-      left: (first.weekday - 1) * exactW + 1.5,
-      width: exactW - 3,
-      top: top,
-      height: h,
-      child: GestureDetector(
-        onTap: () => _showConflictCoursesSheet(courses),
-        child: AppCardSurface(
-          surfaceOpacity: 0.90,
-          applyCardStyle: false,
-          themeArt: false,
-          alignment: Alignment.topLeft,
-          padding: EdgeInsets.all(paddingVal),
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            color: const Color(0xFFE65100), // theme: fixed 调课状态识别色
-            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.6),
-              width: 0.8,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      color: Colors.white, size: 12),
-                  const SizedBox(width: 2),
-                  Flexible(
-                    child: Text(
-                      '${courses.length}门课程冲突',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9.5 * scale * _scheduleFontScale,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Expanded(
-                child: Text(
-                  courses.map((c) => c.name).join(' / '),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10 * scale * _scheduleFontScale,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showConflictCoursesSheet(List<CourseBlock> courses) {
-    showModalBottomSheet(
-      context: appNavigatorKey.currentContext!,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final tokens = AppThemeTokens.of(ctx);
-        return SafeArea(
-          top: false,
-          child: AppCardSurface(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: tokens.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Icon(Icons.warning_amber_rounded,
-                        color: tokens.warning, size: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${courses.length}门课程冲突',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        color: tokens.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '当前时间段同时存在以下课程，点击可查看详情：',
-                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
-                ),
-                const SizedBox(height: 14),
-                ...courses.map((c) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: tokens.inputBackground,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: tokens.outline),
-                    ),
-                    child: ListTile(
-                      title: Text(
-                        c.name,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${c.teacher ?? '未知教师'} · ${c.location ?? '未知教室'} · 第${c.startSection}-${c.endSection}节',
-                        style: TextStyle(
-                            fontSize: 12, color: tokens.textSecondary),
-                      ),
-                      trailing: Icon(Icons.chevron_right,
-                          color: tokens.textSecondary),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _showDetail(c);
-                      },
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Iterable<String> _slotKeys(CourseBlock course) sync* {
-    for (var section = course.startSection;
-        section <= course.endSection;
-        section++) {
-      yield '${course.weekday}_$section';
-    }
-  }
-
-  // ====== 课程卡片 ======
-  Widget _buildCard(
-    CourseBlock c,
-    bool isActive,
-    double exactW,
-    int? wn,
-    double slotHeight,
-  ) {
-    final tokens = AppThemeTokens.of(context);
-    final cardOpacity = isActive ? _scheduleCardOpacity : 0.2;
-    // 非本周课程使用半透明灰底，文字跟随页面前景色。
-    final textColor = _effectiveScheduleTextColor.color ??
-        (isActive ? tokens.courseCardText : tokens.textPrimary);
-    final top = (c.startSection - 1) * slotHeight;
-    final h = c.span * slotHeight - 2;
-    String? inactiveLabel;
-    if (!isActive && wn != null && c.weeks.isNotEmpty) {
-      inactiveLabel = c.weeks.first > wn ? '后期' : '前期';
-    }
-    final base = (isActive ? _effectiveScheduleCourseColor.color : null) ??
-        getCourseColor(
-          c.name,
-          palette: tokens.coursePalette,
-          isActive: isActive,
-          courseCode: c.courseCode,
-          location: c.location,
-        ).withValues(alpha: 1);
-
-    // 独立透明度由 AppCardSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
-
-    // 根据可用宽度动态放大字体和内边距，解决大屏下太空的问题
-    final double scale = (exactW / 45.0).clamp(1.0, 1.35);
-    final double paddingVal = exactW > 80 ? 6.0 : 3.0;
-
-    // 根据可用高度决定显示内容（优先课名+地点）
-    final bool isCompact = h < 70;
-    final isGraduatePhone =
-        c.periodOrder != null && MediaQuery.sizeOf(context).shortestSide < 600;
-
-    return Positioned(
-      key: ValueKey('${c.id}_${c.weekday}_${c.startSection}'),
-      left: (c.weekday - 1) * exactW + 1.5,
-      width: exactW - 3,
-      top: top,
-      height: h,
-      child: GestureDetector(
-        onTap: () => _showDetail(c),
-        child: AppCardSurface(
-          surfaceOpacity: cardOpacity,
-          applyCardStyle: false,
-          themeArt: false,
-          alignment: Alignment.topLeft,
-          padding: EdgeInsets.all(paddingVal),
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            color: base,
-            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.35),
-              width: 0.5,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (inactiveLabel != null)
-                Text(
-                  inactiveLabel,
-                  style: TextStyle(
-                    fontSize: 8 * scale * _scheduleFontScale,
-                    fontWeight: FontWeight.w700,
-                    color: textColor.withValues(alpha: Colors.white54.a),
-                  ),
-                ),
-              Flexible(
-                child: Text(
-                  c.name.isNotEmpty ? c.name : '未知课名',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize:
-                        (isCompact ? 11 : 13) * scale * _scheduleFontScale,
-                    fontWeight: FontWeight.bold,
-                    height: 1.15,
-                  ),
-                  textAlign: TextAlign.left,
-                  maxLines: isCompact ? 2 : 4,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (c.location != null && c.location!.isNotEmpty) ...[
-                SizedBox(height: 1 * scale),
-                Text(
-                  c.location!,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: (isCompact ? 9 : 11) * scale * _scheduleFontScale,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                  textAlign: TextAlign.left,
-                  maxLines: isCompact ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              if (!isCompact &&
-                  !isGraduatePhone &&
-                  c.teacher != null &&
-                  c.teacher!.isNotEmpty) ...[
-                SizedBox(height: 1 * scale),
-                Text(
-                  c.teacher!,
-                  style: TextStyle(
-                      color: textColor.withValues(alpha: 0.6),
-                      fontSize: 10 * scale * _scheduleFontScale),
-                  textAlign: TextAlign.left,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   // ====== 课程详情 ======

@@ -77,7 +77,7 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
         enrollmentYear: widget.eduProvider.enrollmentYear);
 
     // 默认选择当前推断学期或传入学期
-    final currentTerm = CourseTerm.inferCurrentTerm();
+    final currentTerm = CourseTermCatalog.inferCurrentTerm();
     _selectedYear = widget.initialYear ?? currentTerm.year;
     _selectedSemester = widget.initialSemester ?? currentTerm.semester;
 

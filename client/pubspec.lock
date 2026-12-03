@@ -1185,6 +1185,13 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "0.12.1"
+  timetable:
+    dependency: "direct main"
+    description:
+      path: "../packages/timetable"
+      relative: true
+    source: path
+    version: "0.1.0"
   timezone:
     dependency: "direct main"
     description:

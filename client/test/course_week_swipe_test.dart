@@ -273,7 +273,11 @@ void main() {
     await tester.scrollUntilVisible(find.text('课程块颜色'), 100,
         scrollable: _settingsScrollable());
     expect(find.text('默认，按课程配色'), findsOneWidget);
-    await tester.runAsync(() => _selectDisplayColor(tester, '课表文字颜色', '橙色'));
+    await _openDisplayColorPicker(tester, '课表文字颜色');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('橙色').last);
+      await tester.pumpAndSettle();
+    });
     expect(find.text('橙色'), findsOneWidget);
     expect(
         (await AppPreferencesStore.getInstance())
@@ -1359,6 +1363,12 @@ Future<void> _selectDisplayColor(
   String title,
   String color,
 ) async {
+  await _openDisplayColorPicker(tester, title);
+  await tester.tap(find.text(color).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openDisplayColorPicker(WidgetTester tester, String title) async {
   await tester.scrollUntilVisible(find.text(title), 100,
       scrollable: _settingsScrollable());
   await tester.pumpAndSettle();
@@ -1366,8 +1376,6 @@ Future<void> _selectDisplayColor(
   await tester.pumpAndSettle();
   await _captureDisplay(
       tester, title == '课表文字颜色' ? 'text-color-picker' : 'course-color-picker');
-  await tester.tap(find.text(color).last);
-  await tester.pumpAndSettle();
 }
 
 BoxDecoration _courseDecoration(WidgetTester tester, String name) => tester

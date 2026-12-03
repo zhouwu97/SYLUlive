@@ -13,6 +13,7 @@ import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/schedule/course_detail_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:timetable/timetable_sheets.dart' as shared;
 
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
@@ -22,6 +23,33 @@ import '../helpers/active_backdrop_filters.dart';
 void main() {
   setUpAll(loadTestFonts);
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
+
+  testWidgets('共享课程详情可在没有校园账号和评价回调时打开', (tester) async {
+    await tester.pumpWidget(const GoldenTestApp(
+      home: Scaffold(
+        body: shared.CourseDetailSheet(
+          currentAcademicWeek: 8,
+          course: CourseBlock(
+            id: 1,
+            courseCode: '',
+            name: '高等数学A1',
+            location: 'A-211',
+            weekday: 1,
+            startSection: 3,
+            endSection: 4,
+            weeks: [8],
+            color: '#448AFF',
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('高等数学A1'), findsOneWidget);
+    expect(find.text('A-211'), findsOneWidget);
+    expect(find.text('课程评价'), findsNothing);
+    expect(find.text('调整课程安排'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final dark in [false, true]) {
     for (final glass in [false, true]) {
       for (final opacity in [0.0, 0.55, 1.0]) {
@@ -100,6 +128,7 @@ void main() {
           expect(find.text('周一 第3-4节'), findsOneWidget);
           expect(find.text('第4、5、8、9周'), findsOneWidget);
           expect(find.text('调整课程安排').hitTestable(), findsOneWidget);
+          expect(find.text('课程评价'), findsOneWidget);
           expect(tester.takeException(), isNull);
           final directory = Platform.environment['SCHEDULE_RENDER_EVIDENCE'];
           if (directory != null) {

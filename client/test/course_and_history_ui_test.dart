@@ -133,10 +133,10 @@ void main() {
           (tester.widget<DecoratedBox>(painted).decoration as BoxDecoration)
               .color!
               .a,
-          .75,
-          reason: '详情底面保留显式设置的 75% 不透明度');
-      expect(activeBackdropFilters(), findsOneWidget,
-          reason: '最低档的详情仍必须真实模糊背后内容');
+          1,
+          reason: '课程详情使用实色底面');
+      expect(activeBackdropFilters(), findsNothing,
+          reason: '课程详情不套用卡片毛玻璃');
       expect(find.text('数字图像处理'), findsOneWidget);
       expect(find.text('教务课表'), findsOneWidget);
 

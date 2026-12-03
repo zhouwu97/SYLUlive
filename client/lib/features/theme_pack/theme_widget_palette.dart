@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:timetable/timetable_week.dart' show getCourseColorIndex;
+
 import '../../models/home_widget_config.dart';
 import '../../theme/app_palette.dart';
 import 'theme_appearance.dart';
@@ -112,18 +114,15 @@ abstract final class ThemeWidgetPalette {
     required int paletteLength,
     String? courseCode,
     String? location,
-  }) {
-    var input = name;
-    if (name.isEmpty) {
-      input = '${courseCode ?? ''}_${location ?? ''}';
-    }
-    if (input.isEmpty || paletteLength <= 0) return 0;
-    var hash = 0;
-    for (var i = 0; i < input.length; i++) {
-      hash += input.codeUnitAt(i);
-    }
-    return hash % paletteLength;
-  }
+  }) =>
+      paletteLength <= 0
+          ? 0
+          : getCourseColorIndex(
+              name,
+              paletteLength: paletteLength,
+              courseCode: courseCode,
+              location: location,
+            );
 
   static String resolveCourseHex(
     String name, {

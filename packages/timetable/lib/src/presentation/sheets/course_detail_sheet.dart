@@ -16,7 +16,7 @@ class CourseDetailSheet extends StatelessWidget {
   final VoidCallback? onEditCustomCourse;
   final VoidCallback? onDeleteCustomCourse;
   final VoidCallback? onEditInfo;
-  final VoidCallback? onRestoreInfo;
+  final bool hasInfoEdits;
 
   const CourseDetailSheet({
     super.key,
@@ -31,7 +31,7 @@ class CourseDetailSheet extends StatelessWidget {
     this.onEditCustomCourse,
     this.onDeleteCustomCourse,
     this.onEditInfo,
-    this.onRestoreInfo,
+    this.hasInfoEdits = false,
   });
 
   static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
@@ -49,7 +49,7 @@ class CourseDetailSheet extends StatelessWidget {
     VoidCallback? onEditCustomCourse,
     VoidCallback? onDeleteCustomCourse,
     VoidCallback? onEditInfo,
-    VoidCallback? onRestoreInfo,
+    bool hasInfoEdits = false,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
@@ -67,7 +67,7 @@ class CourseDetailSheet extends StatelessWidget {
         onEditCustomCourse: onEditCustomCourse,
         onDeleteCustomCourse: onDeleteCustomCourse,
         onEditInfo: onEditInfo,
-        onRestoreInfo: onRestoreInfo,
+        hasInfoEdits: hasInfoEdits,
       ),
     );
   }
@@ -442,27 +442,16 @@ class CourseDetailSheet extends StatelessWidget {
                 ],
 
                 if (!isCustom && onEditInfo != null)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(Icons.edit_outlined),
-                        label: Text(
-                            onRestoreInfo == null ? '修改课程信息' : '修改课程信息 · 已修改'),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onEditInfo!();
-                        },
-                      ),
-                      if (onRestoreInfo != null)
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            onRestoreInfo!();
-                          },
-                          child: const Text('恢复教务原值'),
-                        ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.edit_outlined),
+                      label: Text(hasInfoEdits ? '修改课程信息 · 已修改' : '修改课程信息'),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        onEditInfo!();
+                      },
+                    ),
                   ),
                 if (!isCustom && onCancel != null)
                   Align(

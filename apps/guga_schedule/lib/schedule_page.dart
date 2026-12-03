@@ -739,8 +739,18 @@ class _SchedulePageState extends State<SchedulePage>
     int stamp,
     int shownWeek,
   ) async {
-    final field = await choose('修改课程信息', ['课程名', '教师', '教室']);
+    const restore = '恢复教务原值';
+    final field = await choose('修改课程信息', [
+      '课程名',
+      '教师',
+      '教室',
+      if (term.hasCourseInfoEdits(c)) restore,
+    ]);
     if (!mounted || field == null) return;
+    if (field == restore) {
+      await restoreCourseInfo(c, stamp);
+      return;
+    }
     final original = switch (field) {
       '课程名' => c.name,
       '教师' => c.teacher ?? '',
@@ -840,9 +850,7 @@ class _SchedulePageState extends State<SchedulePage>
       onEditInfo: c.source == CourseSource.edu.name
           ? () => guarded(() => editCourseInfo(c, base, stamp, academicWeek))
           : null,
-      onRestoreInfo: term.hasCourseInfoEdits(c)
-          ? () => guarded(() => restoreCourseInfo(c, stamp))
-          : null,
+      hasInfoEdits: term.hasCourseInfoEdits(c),
       onEditCustomCourse: () => guarded(() => editor(c)),
       onDeleteCustomCourse: () => guarded(() async {
         await cancel(context, null);

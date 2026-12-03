@@ -1060,6 +1060,54 @@ void main() {
     expect(t.overlaps(course('B', 3, 3, all), self: block('B', 3)), isEmpty);
   });
 
+  testWidgets('恢复教务原值从已修改课程的菜单进入确认', (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final today = schoolToday();
+    final term = store.book.active
+      ..start = today.subtract(Duration(days: today.weekday - 1));
+    draft([
+      {...row('原课程', day: today.weekday, classId: 'A'), 'weeks': [1]},
+    ]).reconcileInto(term);
+    final course = term.blocks.single;
+    term.renameCourse(course.courseKey!, '修改后的课程');
+    term.adjust(
+      course,
+      ScheduleOverrideType.reschedule,
+      {1},
+      target: (
+        weekday: today.weekday,
+        startSection: 3,
+        endSection: 4,
+        newRoom: null,
+      ),
+    );
+
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('修改后的课程').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('恢复原安排'), findsOneWidget);
+    expect(find.text('恢复教务原值'), findsNothing);
+
+    await tester.tap(find.text('修改课程信息 · 已修改'));
+    await tester.pumpAndSettle();
+    for (final action in ['课程名', '教师', '教室', '恢复教务原值']) {
+      expect(find.text(action), findsOneWidget);
+    }
+    await tester.tap(find.text('恢复教务原值'));
+    await tester.pumpAndSettle();
+    expect(find.text('恢复课程名和这条排课的教师、教室。'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(store.book.active.blocks.first.name, '修改后的课程');
+    expect(
+      store.book.active.overrides.single.type,
+      ScheduleOverrideType.reschedule,
+    );
+  });
+
   testWidgets('首次改开学日期立即定位到新的本周；离开本周出现「回到本周」', (tester) async {
     final today = schoolToday();
     await tester.runAsync(

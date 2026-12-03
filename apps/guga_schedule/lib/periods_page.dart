@@ -79,6 +79,36 @@ class PeriodPlan {
   }
 }
 
+List<(int, int)> _minuteSlots(List<String> starts, List<String> ends) => [
+  for (var i = 0; i < starts.length; i++)
+    (clockMinutes(starts[i]), clockMinutes(ends[i])),
+];
+
+SchoolPeriods _clockSlots(List<(int, int)> slots) => (
+  starts: [for (final (start, _) in slots) minutesClock(start)],
+  ends: [for (final (_, end) in slots) minutesClock(end)],
+);
+
+class _SeasonDraft {
+  _SeasonDraft(this.name, this.first, this.last, this.slots);
+
+  factory _SeasonDraft.from(DatedPeriods periods) => _SeasonDraft(
+    periods.name,
+    DateTime.parse(periods.first),
+    DateTime.parse(periods.last),
+    _minuteSlots(periods.periods.starts, periods.periods.ends),
+  );
+
+  String name;
+  DateTime first, last;
+  final List<(int, int)> slots;
+
+  DatedPeriods freeze() {
+    final clocks = _clockSlots(slots);
+    return DatedPeriods.create(name, first, last, clocks.starts, clocks.ends);
+  }
+}
+
 /// 「教学周与作息」：一天概览、快速排课和逐节微调。保存前只改页面里的草稿。
 class PeriodsPage extends StatefulWidget {
   const PeriodsPage({super.key, required this.store});
@@ -99,25 +129,29 @@ class _PeriodsPageState extends State<PeriodsPage> {
   }
 
   late int weeks = term.weeks;
-  late List<int> starts = term.starts.map(clockMinutes).toList();
-  late List<int> ends = term.ends.map(clockMinutes).toList();
+  late List<(int, int)> base = _minuteSlots(term.starts, term.ends);
+  late List<_SeasonDraft> seasons = term.datedPeriods
+      .map(_SeasonDraft.from)
+      .toList();
+  late String planName = term.periodPlanName;
+  int selected = 0;
+  List<(int, int)> get slots =>
+      selected == 0 ? base : seasons[selected - 1].slots;
+  List<int> get starts => [for (final (start, _) in slots) start];
+  List<int> get ends => [for (final (_, end) in slots) end];
   late PeriodPlan plan = PeriodPlan.from(starts, ends);
   bool saving = false;
+  bool edited = false;
 
   /// 课程排到的最后一节；节数不能少于它。
   late final int used = term.courses
       .expand((c) => c.meetings)
       .fold(0, (m, x) => math.max(m, x.endSection));
 
-  List<String> get startClocks => starts.map(minutesClock).toList();
-  List<String> get endClocks => ends.map(minutesClock).toList();
-  bool get periodsChanged =>
-      startClocks.join() != term.starts.join() ||
-      endClocks.join() != term.ends.join();
-  bool get dirty => weeks != term.weeks || periodsChanged;
+  bool get dirty => weeks != term.weeks || edited;
 
   /// 与上一节重叠或越过午夜的节次。
-  Set<int> get conflicts => {
+  Set<int> conflicts(List<int> starts, List<int> ends) => {
     for (var i = 0; i < starts.length; i++)
       if (ends[i] <= starts[i] ||
           ends[i] >= 24 * 60 ||
@@ -126,22 +160,69 @@ class _PeriodsPageState extends State<PeriodsPage> {
   };
 
   String? get problem {
-    if (conflicts.isNotEmpty) return '标红的节次时间重叠或超过 24 点，请调整';
-    if (starts.length < used) return '课程排到了第 $used 节，至少保留 $used 节';
+    if (base.length < used) return '课程排到了第 $used 节，至少保留 $used 节';
+    for (final (index, entries) in [
+      base,
+      ...seasons.map((s) => s.slots),
+    ].indexed) {
+      final clocks = _clockSlots(entries);
+      if (!validPeriods(clocks.starts, clocks.ends)) {
+        return '${index == 0 ? '基础作息' : seasonLabel(index - 1)}的节次时间无效或重叠，请调整';
+      }
+    }
+    final byDate = [...seasons]..sort((a, b) => a.first.compareTo(b.first));
+    for (final (i, season) in byDate.indexed) {
+      if (season.last.isBefore(season.first)) return '分季作息的结束日期不能早于开始日期';
+      if (i > 0 && !season.first.isAfter(byDate[i - 1].last)) {
+        return '分季作息日期范围重叠，请调整';
+      }
+    }
     return null;
   }
 
-  void setPeriods(List<(int, int)> slots, {bool syncPlan = true}) {
+  String seasonLabel(int i) =>
+      seasons[i].name.isEmpty ? '方案 ${i + 1}' : seasons[i].name;
+
+  void select(int index) {
     setState(() {
-      starts = [for (final s in slots) s.$1];
-      ends = [for (final s in slots) s.$2];
-      if (syncPlan) plan = PeriodPlan.from(starts, ends);
+      selected = index;
+      plan = PeriodPlan.from(starts, ends);
     });
   }
 
-  List<(int, int)> get slots => [
-    for (var i = 0; i < starts.length; i++) (starts[i], ends[i]),
-  ];
+  void setPeriods(List<(int, int)> next, {bool syncPlan = true}) {
+    final current = slots;
+    final changesSize = current.length != next.length;
+    if (changesSize && next.length < used) {
+      showDockToast(context, '课程排到了第 $used 节，至少保留 $used 节');
+      setState(() => plan = PeriodPlan.from(starts, ends));
+      return;
+    }
+    setState(() {
+      if (changesSize) {
+        for (final other in [base, ...seasons.map((s) => s.slots)]) {
+          if (identical(other, current)) continue;
+          if (other.length > next.length) {
+            other.removeRange(next.length, other.length);
+          } else {
+            final otherPlan = PeriodPlan.from(
+              [for (final slot in other) slot.$1],
+              [for (final slot in other) slot.$2],
+            );
+            while (other.length < next.length) {
+              final start = other.last.$2 + otherPlan.gap;
+              other.add((start, start + otherPlan.length));
+            }
+          }
+        }
+      }
+      current
+        ..clear()
+        ..addAll(next);
+      edited = true;
+      if (syncPlan) plan = PeriodPlan.from(starts, ends);
+    });
+  }
 
   void changePlan(void Function(PeriodPlan) change) {
     change(plan);
@@ -155,17 +236,22 @@ class _PeriodsPageState extends State<PeriodsPage> {
   }
 
   Future<void> save() async {
+    final error = problem;
+    if (error != null) {
+      showDockToast(context, error);
+      return;
+    }
     setState(() => saving = true);
     try {
       await widget.store.change((book) {
         final t = book.active;
         t.weeks = weeks;
-        if (periodsChanged) {
-          t.starts = startClocks;
-          t.ends = endClocks;
-          // 学校分季作息按旧节次生成，改了节次就改用统一作息。
-          t.datedPeriods = [];
-          t.periodPlanName = '';
+        if (edited) {
+          final clocks = _clockSlots(base);
+          t.starts = clocks.starts;
+          t.ends = clocks.ends;
+          t.datedPeriods = seasons.map((s) => s.freeze()).toList();
+          t.periodPlanName = planName;
         }
       }, expected: stamp);
       if (mounted) Navigator.pop(context);
@@ -202,7 +288,7 @@ class _PeriodsPageState extends State<PeriodsPage> {
       if (choice == null || !mounted) return;
       follow = choice != '只改这一节';
     }
-    final next = slots;
+    final next = [...slots];
     next[i] = (s, e);
     if (follow) {
       for (var j = i + 1; j < next.length; j++) {
@@ -219,11 +305,76 @@ class _PeriodsPageState extends State<PeriodsPage> {
       start: plan.firsts[p],
       count: plan.counts[p],
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     changePlan((plan) {
       plan.firsts[p] = picked.$1;
       plan.counts[p] = picked.$2;
     });
+  }
+
+  Future<bool> pickDates(_SeasonDraft season, String label) async {
+    final first = await showIosDatePicker(
+      context,
+      title: '$label · 开始日期',
+      initial: season.first,
+    );
+    if (!mounted || first == null) return false;
+    final last = await showIosDatePicker(
+      context,
+      title: '$label · 结束日期',
+      initial: season.last.isBefore(first) ? first : season.last,
+    );
+    if (!mounted || last == null) return false;
+    season.first = first;
+    season.last = last;
+    return true;
+  }
+
+  Future<void> applyFrom(List<LocalTerm> others) async {
+    final labels = [
+      for (final (index, source) in others.indexed)
+        '${index + 1}. ${source.name}',
+    ];
+    final choice = await showIosActions(
+      context,
+      title: '从其他课表套用',
+      actions: labels,
+    );
+    if (!mounted || choice == null) return;
+    final source = others[labels.indexOf(choice)];
+    if (source.starts.length < used) {
+      showDockToast(context, '课程排到了第 $used 节，至少保留 $used 节');
+      return;
+    }
+    final next = source.datedPeriods.map(_SeasonDraft.from).toList();
+    for (final (index, season) in next.indexed) {
+      if (!mounted ||
+          !await pickDates(
+            season,
+            season.name.isEmpty ? '方案 ${index + 1}' : season.name,
+            )) {
+        return;
+      }
+    }
+    if (!mounted) return;
+    base = _minuteSlots(source.starts, source.ends);
+    seasons = next;
+    planName = source.periodPlanName;
+    edited = true;
+    select(0);
+  }
+
+  Future<void> addSeason() async {
+    final season = _SeasonDraft(
+      '',
+      term.start,
+      term.start.add(Duration(days: weeks * 7 - 1)),
+      [...base],
+    );
+    if (!await pickDates(season, '新作息') || !mounted) return;
+    seasons.add(season);
+    edited = true;
+    select(seasons.length);
   }
 
   Future<void> confirmLeave() async {
@@ -239,7 +390,12 @@ class _PeriodsPageState extends State<PeriodsPage> {
   @override
   Widget build(BuildContext context) {
     final ios = IosColors.of(context), scheme = Theme.of(context).colorScheme;
-    final bad = conflicts, problem = this.problem;
+    final starts = this.starts, ends = this.ends;
+    final bad = conflicts(starts, ends), problem = this.problem;
+    final others = widget.store.book.tables
+        .where((t) => t.id != term.id)
+        .toList();
+    final season = selected == 0 ? null : seasons[selected - 1];
     final last = starts.length - 1;
     final addStart = ends[last] + plan.gap, addEnd = addStart + plan.length;
     String part(int p) => plan.counts[p] == 0
@@ -269,6 +425,81 @@ class _PeriodsPageState extends State<PeriodsPage> {
             bottom: MediaQuery.paddingOf(context).bottom + 24,
           ),
           children: [
+            if (seasons.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: LayoutBuilder(
+                  builder: (_, constraints) => SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: math.max(
+                        constraints.maxWidth,
+                        (seasons.length + 1) * 90.0,
+                      ),
+                      child: CupertinoSlidingSegmentedControl<int>(
+                        groupValue: selected,
+                        onValueChanged: (index) {
+                          if (index != null) select(index);
+                        },
+                        children: {
+                          0: const Text('基础作息'),
+                          for (var i = 0; i < seasons.length; i++)
+                            i + 1: Text(
+                              seasonLabel(i),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (season != null)
+              IosGroup(
+                header: '分季作息',
+                children: [
+                  IosRow(
+                    title: '方案名称',
+                    value: seasonLabel(selected - 1),
+                    chevron: true,
+                    onTap: () async {
+                      final name = await showIosInput(
+                        context,
+                        title: '方案名称',
+                        value: season.name,
+                      );
+                      if (mounted && name != null) {
+                        setState(() {
+                          season.name = name;
+                          edited = true;
+                        });
+                      }
+                    },
+                  ),
+                  IosRow(
+                    title: '生效日期',
+                    subtitle:
+                        '${calendarDate(season.first)} 至 ${calendarDate(season.last)}',
+                    chevron: true,
+                    onTap: () async {
+                      if (await pickDates(season, seasonLabel(selected - 1)) &&
+                          mounted) {
+                        setState(() => edited = true);
+                      }
+                    },
+                  ),
+                  IosRow(
+                    title: '删除此方案',
+                    titleColor: scheme.error,
+                    onTap: () {
+                      seasons.removeAt(selected - 1);
+                      edited = true;
+                      select(0);
+                    },
+                  ),
+                ],
+              ),
             const IosHeader('一天概览'),
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -346,7 +577,7 @@ class _PeriodsPageState extends State<PeriodsPage> {
                       value: weeks,
                       label: (v) => '$v 周',
                     );
-                    if (v != null) setState(() => weeks = v);
+                    if (mounted && v != null) setState(() => weeks = v);
                   },
                 ),
               ],
@@ -368,7 +599,7 @@ class _PeriodsPageState extends State<PeriodsPage> {
                       value: plan.length,
                       label: (v) => '$v 分钟',
                     );
-                    if (v != null) changePlan((p) => p.length = v);
+                    if (mounted && v != null) changePlan((p) => p.length = v);
                   },
                 ),
                 IosRow(
@@ -385,7 +616,7 @@ class _PeriodsPageState extends State<PeriodsPage> {
                       value: plan.gap,
                       label: (v) => '$v 分钟',
                     );
-                    if (v != null) changePlan((p) => p.gap = v);
+                    if (mounted && v != null) changePlan((p) => p.gap = v);
                   },
                 ),
                 IosRow(
@@ -403,7 +634,7 @@ class _PeriodsPageState extends State<PeriodsPage> {
                       value: plan.bigGap,
                       label: (v) => v == 0 ? '无' : '$v 分钟',
                     );
-                    if (v != null) changePlan((p) => p.bigGap = v);
+                    if (mounted && v != null) changePlan((p) => p.bigGap = v);
                   },
                 ),
               ],
@@ -486,22 +717,23 @@ class _PeriodsPageState extends State<PeriodsPage> {
                 ),
               ],
             ),
-            if (term.datedPeriods.isNotEmpty)
-              IosGroup(
-                header: '学校分季作息',
-                footer: periodsChanged
-                    ? '已修改节次，保存后改用上面的统一作息。'
-                    : '导入时学校按日期切换的作息，上面是基础作息。修改节次后将改用统一作息。',
-                children: [
-                  for (final t in term.datedPeriods)
-                    IosRow(
-                      title: t.name.isEmpty ? '分季作息' : t.name,
-                      subtitle: '${t.first} 至 ${t.last}',
-                      value:
-                          '${t.periods.starts.first} – ${t.periods.ends.last}',
-                    ),
-                ],
-              ),
+            IosGroup(
+              header: '作息方案',
+              children: [
+                IosRow(
+                  title: '从其他课表套用',
+                  enabled: others.isNotEmpty,
+                  chevron: true,
+                  onTap: () => applyFrom(others),
+                ),
+                IosRow(
+                  title: '添加分季作息',
+                  icon: Icons.add_rounded,
+                  tint: const Color(0xFF30C15B),
+                  onTap: addSeason,
+                ),
+              ],
+            ),
           ],
         ),
       ),

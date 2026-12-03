@@ -30,6 +30,25 @@ class DatedPeriods {
   String get first => data['startDate'] as String;
   String get last => data['endDate'] as String;
 
+  factory DatedPeriods.create(
+    String name,
+    DateTime first,
+    DateTime last,
+    List<String> starts,
+    List<String> ends,
+  ) => DatedPeriods._(
+    {
+      'name': name,
+      'startDate': calendarDate(first),
+      'endDate': calendarDate(last),
+      'timeSlots': [
+        for (var i = 0; i < starts.length; i++)
+          {'number': i + 1, 'startTime': starts[i], 'endTime': ends[i]},
+      ],
+    },
+    (starts: starts, ends: ends),
+  );
+
   factory DatedPeriods.read(Json value) {
     final slots = (value['timeSlots'] as List).cast<Json>();
     final starts = [for (final slot in slots) slot['startTime'] as String];

@@ -1082,69 +1082,139 @@ void main() {
     }
   });
 
-  testWidgets('作息页：删最后一节受课程限制，保存后写入并清掉学校分季作息', (tester) async {
-    await tester.runAsync(
-      () => store.change((b) {
-        b.active.saveManual((
-          name: '晚课',
-          weekday: 1,
-          startSection: 10,
-          endSection: 11,
-          weeks: [1],
-          teacher: null,
-          location: null,
-          note: null,
-        ));
-        b.active.datedPeriods = [
-          DatedPeriods.read({
-            'name': '夏令时',
-            'startDate': '2026-05-01',
-            'endDate': '2026-10-07',
-            'timeSlots': [
-              for (var i = 0; i < 12; i++)
-                {
-                  'startTime': scheduleSectionStarts[i],
-                  'endTime': scheduleSectionEnds[i],
-                },
-            ],
-          }),
-        ];
-      }),
-    );
-    await tester.pumpWidget(MaterialApp(home: PeriodsPage(store: store)));
-    expect(find.text('08:00 上课 · 21:10 放学 · 共 12 节'), findsOneWidget);
-    final save = find.widgetWithText(IosTextButton, '保存');
-    expect(
-      tester
-          .widget<TextButton>(
-            find.descendant(of: save, matching: find.byType(TextButton)),
-          )
-          .onPressed,
-      isNull,
-    );
-
-    final delete = find.widgetWithText(IosRow, '删除最后一节');
-    await tester.scrollUntilVisible(delete, 300);
-    await tester.ensureVisible(delete);
-    await tester.pumpAndSettle();
-    await tester.tap(delete);
-    await tester.pump();
-    expect(find.text('第 11 节排着课，先调整课程再删除'), findsOneWidget);
-    expect(tester.widget<IosRow>(delete).enabled, isFalse);
-    await tester.scrollUntilVisible(find.text('夏令时'), 300);
-    expect(find.text('已修改节次，保存后改用上面的统一作息。'), findsOneWidget);
-
-    final before = store.revision;
-    await tester.tap(save);
-    for (var i = 0; i < 40 && store.revision == before; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+  for (final scenario in ['节次同步', '编辑基础', '编辑分季', '拒绝重叠', '复制并改期']) {
+    testWidgets('作息页：$scenario', (tester) async {
+      tester.view.physicalSize = const Size(440, 1050);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final summer = DatedPeriods.create(
+        '夏令时',
+        DateTime(2026, 5, 1),
+        DateTime(2026, 10, 7),
+        [...scheduleSectionStarts],
+        [...scheduleSectionEnds],
       );
-      await tester.pump();
-    }
-    await tester.pumpAndSettle();
-    expect(store.book.active.starts.length, 11);
-    expect(store.book.active.ends.last, '20:15');
-    expect(store.book.active.datedPeriods, isEmpty);
-  });
+      final winter = DatedPeriods.create(
+        '冬令时',
+        DateTime(2026, 10, 8),
+        DateTime(2027, 4, 30),
+        [...scheduleSectionStarts],
+        [...scheduleSectionEnds],
+      );
+      await tester.runAsync(
+        () => store.change((b) {
+          b.active.saveManual((
+            name: '晚课',
+            weekday: 1,
+            startSection: 10,
+            endSection: 11,
+            weeks: [1],
+            teacher: null,
+            location: null,
+            note: null,
+          ));
+          if (scenario == '复制并改期') {
+            b.tables.add(LocalTerm.create('其他课表')..datedPeriods = [summer]);
+          } else {
+            b.active.datedPeriods = [summer, winter];
+          }
+        }),
+      );
+      await tester.pumpWidget(MaterialApp(home: PeriodsPage(store: store)));
+      final save = find.widgetWithText(IosTextButton, '保存');
+      final list = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      Future<void> tapItem(Finder item) async {
+        if (item.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(item, 260, scrollable: list);
+        }
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> finishDates(DateTime first, DateTime last) async {
+        for (final date in [first, last]) {
+          tester
+              .widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+              .onDateTimeChanged(date);
+          await tester.tap(find.text('完成'));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      switch (scenario) {
+        case '节次同步':
+          final delete = find.widgetWithText(IosRow, '删除最后一节');
+          await tapItem(delete);
+          expect(find.text('第 11 节排着课，先调整课程再删除'), findsOneWidget);
+          expect(tester.widget<IosRow>(delete).enabled, isFalse);
+        case '编辑基础' || '编辑分季':
+          if (scenario == '编辑分季') await tapItem(find.text('夏令时'));
+          await tapItem(find.byKey(const ValueKey('guga-period-0')));
+          tester
+              .widgetList<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+              .first
+              .onDateTimeChanged(DateTime(2000, 1, 1, 8, 5));
+          await tester.tap(find.text('完成'));
+          await tester.pumpAndSettle();
+        case '拒绝重叠':
+          await tapItem(find.text('夏令时'));
+          await tapItem(find.text('生效日期'));
+          await finishDates(DateTime(2026, 5, 1), DateTime(2026, 10, 8));
+          expect(find.text('分季作息日期范围重叠，请调整'), findsOneWidget);
+          expect(tester.widget<IosTextButton>(save).onPressed, isNull);
+          expect(store.book.active.datedPeriods.first.last, '2026-10-07');
+          return;
+        case '复制并改期':
+          await tapItem(find.text('从其他课表套用'));
+          await tester.tap(find.text('1. 其他课表'));
+          await tester.pumpAndSettle();
+          await finishDates(DateTime(2027, 5, 1), DateTime(2027, 10, 7));
+          expect(store.book.active.datedPeriods, isEmpty);
+      }
+      final before = store.revision;
+      await tester.tap(save);
+      for (var i = 0; i < 40 && store.revision == before; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(store.revision, before + 1);
+      final term = store.book.active;
+      switch (scenario) {
+        case '节次同步':
+          expect(term.starts, hasLength(11));
+          expect(term.datedPeriods.map((p) => p.periods.starts.length), [
+            11,
+            11,
+          ]);
+        case '编辑基础':
+          expect(term.starts.first, '08:05');
+          expect(term.datedPeriods.map((p) => p.periods.starts.first), [
+            '08:00',
+            '08:00',
+          ]);
+        case '编辑分季':
+          expect(term.starts.first, '08:00');
+          expect(term.datedPeriods.map((p) => p.periods.starts.first), [
+            '08:05',
+            '08:00',
+          ]);
+        case '复制并改期':
+          expect(term.datedPeriods.single.first, '2027-05-01');
+          expect(
+            store.book.tables.last.datedPeriods.single.first,
+            '2026-05-01',
+          );
+      }
+    });
+  }
 }

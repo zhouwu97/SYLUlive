@@ -7,7 +7,7 @@ async function fixture(page: Page, options: { connected?: boolean; fail?: boolea
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() !== "GET") writes.push(path);
-    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "示例创建者", role: "user" } });
+    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "示例创建者", role: "admin" } });
     if (path === "/api/connected-apps") { reads++; return fail
       ? route.fulfill({ status: 503, json: { code: "integration_unavailable" } })
       : route.fulfill({ json: { bindings: [...(connected ? [active] : currentRevoked ? [{ ...active, state: "revoked" }] : []), { ...active, binding_id: "old-one", installation_name: "历史执行端", state: "revoked" }], personal_data_enabled: false } }); }

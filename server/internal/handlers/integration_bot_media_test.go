@@ -30,7 +30,7 @@ func TestIntegrationBotMediaActualMultipartAndPostLinkedImage(t *testing.T) {
 	t.Cleanup(func() { pool.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{}, &models.IntegrationAudit{}, &models.IntegrationRateBucket{}, &models.ManagedBot{}, &models.Post{}, &models.Reply{}, &models.WaterSection{}, &models.WaterSectionMute{}, &models.File{}, &models.FileUploadGrant{}, &models.PostImage{}, &models.ImageVariant{}))
 	const owner = 72001
-	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "合成创建者", Role: models.RoleUser, AccountStatus: "active"}).Error)
+	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "合成创建者", Role: models.RoleAdmin, AccountStatus: "active"}).Error)
 	require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: owner, ProviderID: models.AcademicProviderUndergraduate, StudentID: "synthetic-media-owner", VerificationMethod: "school_profile", VerificationVersion: "v1", VerifiedAt: time.Now()}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
 		ack := ""

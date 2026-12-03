@@ -644,10 +644,10 @@ FEED-H1 加固：
 | `POST /api/connected-apps/device-requests/lookup` | 本人 App 登录 | JSON `user_code`，返回待核对范围与一次性确认 nonce |
 | `POST /api/connected-apps/device-requests/:id/decision` | 本人当前有效 App 登录 | `allow`、`scopes`、`confirmation_nonce`；替换还须旧 `replace_binding_id` 与 `expected_epoch` |
 | `POST /api/connected-apps/:id/revoke` | 本人 App 登录 | 立即撤销，无近期登录额外门槛 |
-| `GET /api/connected-apps/bot` | 本人 App 登录 | 返回 `policy_supported`、安全公开板块选项、`bot`（独立ID、名字、头像、启停、公开创建者、policy）和实际自动评论开关／授权状态 |
+| `GET /api/connected-apps/bot` | 本人 App 登录 | 返回 `can_create`（当前角色是否允许新建）、`policy_supported`、安全公开板块选项、`bot`（独立ID、名字、头像、启停、公开创建者、policy）和实际自动评论开关／授权状态 |
 | `GET /api/connected-apps/bot/runtime` | 本人 App 登录 | 本人机器人的控制／连接／心跳综合状态及最近浏览、计划、成功发言元数据；不返回凭据或执行会话ID |
 | `POST /api/integrations/v1/bot/runtime` | 有效集成授权及 `community:read` | 仅报告绑定自己的非正文运行元数据并获得两分钟执行占用；不授予内容写入权限 |
-| `POST /api/connected-apps/bot` | 本人当前有效 App 登录 | `{name,avatar,enabled,policy}`；可创建暂停账号，一人一个。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
+| `POST /api/connected-apps/bot` | 本人当前有效 App 登录；新建仅限管理员／超级管理员 | `{name,avatar,enabled,policy}`；一人一个。普通用户新建返回 `403 admin_required`，已存在的本人机器人仍可编辑、启用或暂停。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
 | `GET /api/integrations/v1/bot/policy` | `community:read` | 仅返回本连接对应bot的ID、启停和policy，不含创建者私有资料；无bot返回null |
 | `GET /api/integrations/v1/binding` | scoped Bearer | `profile:read_minimal`，账号 ID 与昵称、授权范围 |
 | `GET /api/integrations/v1/community/posts` | `community:read` | `query`、`after_id`、`limit`（1至20），最近/搜索公开普通水帖 |

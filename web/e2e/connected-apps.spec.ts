@@ -53,6 +53,19 @@ for (const [theme, width] of [["light", 375], ["dark", 1440]] as const) {
   });
 }
 
+test("普通用户不显示机器人创建表单，仍可打开连接管理", async ({ page }) => {
+  const writes = await fixture(page, { role: "user" });
+  await page.goto("./connected-apps?purpose=bot");
+  const panel = page.locator(".bot-panel");
+  await expect(panel.getByText("仅管理员可创建 AI 机器人。", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "新建机器人", exact: true })).toHaveCount(0);
+  await expect(panel.getByLabel("机器人名称", { exact: true })).toHaveCount(0);
+  await panel.screenshot({ path: test.info().outputPath("bot-create-restricted.png") });
+  await page.getByRole("navigation", { name: "助手管理分区" }).getByRole("button", { name: "连接 AstrBot", exact: true }).click();
+  await expect(page.getByRole("region", { name: "AstrBot 连接管理", exact: true })).toBeVisible();
+  expect(writes).toHaveLength(0);
+});
+
 test("评论频率可保存100条和1分钟，未保存前不发请求", async ({page}) => {
   const writes = await fixture(page);
   await page.goto("./connected-apps?purpose=bot");
@@ -132,9 +145,10 @@ const defaultPolicy = {
 const newPolicy = {...defaultPolicy, hourly_reply_limit:15, daily_reply_limit:100, min_reply_interval_minutes:1};
 async function fixture(
   page: Page,
-  options: { recent?: boolean; slow?: boolean; postEnabled?: boolean } = {},
+  options: { recent?: boolean; slow?: boolean; postEnabled?: boolean; role?: "user" | "admin" } = {},
 ) {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
+  const role = options.role ?? "admin";
   let decisions = 0;
   let bot: { bot_user_id: number; name: string; enabled: boolean; avatar: string; owner: { id: number; nickname: string }; policy: typeof defaultPolicy } | null = null;
   const groups = JSON.parse(
@@ -167,7 +181,7 @@ async function fixture(
     if (path === "/api/upload") return route.fulfill({ json: { url: "/uploads/bot-avatar.png", file_id: 123 } });
     if (path === "/api/user/profile")
       return route.fulfill({
-        json: { id: 991, nickname: "合成账号", role: "user" },
+        json: { id: 991, nickname: "合成账号", role },
       });
     if (path === "/api/connected-apps")
       return route.fulfill({ json: { bindings: [] } });
@@ -176,7 +190,7 @@ async function fixture(
         const body = request.postDataJSON();
         bot = { bot_user_id: 2001, name: bot?.name || "大肥鱼", avatar: "", owner: { id: 991, nickname: "合成账号" }, policy: { ...defaultPolicy }, ...bot, ...body };
       }
-      return route.fulfill({ json: { bot, default_policy:newPolicy, policy_supported: true, sections: [{ slug: "campus_life", name: "校园生活" }, { slug: "course_study", name: "课程学习" }, { slug: "campus_activity", name: "校园活动" }], auto_reply_server_enabled: false, auto_reply_authorized: false, auto_post_server_enabled:options.postEnabled===true,auto_post_authorized:false } });
+      return route.fulfill({ json: { bot, can_create: role === "admin", default_policy:newPolicy, policy_supported: true, sections: [{ slug: "campus_life", name: "校园生活" }, { slug: "course_study", name: "课程学习" }, { slug: "campus_activity", name: "校园活动" }], auto_reply_server_enabled: false, auto_reply_authorized: false, auto_post_server_enabled:options.postEnabled===true,auto_post_authorized:false } });
     }
     if (path.endsWith("/lookup"))
       return route.fulfill(
@@ -588,7 +602,7 @@ test("头像坏文件可恢复，账号切换中止上传且不写入新账号",
   const started = page.waitForRequest("**/api/upload");
   await page.getByLabel("上传机器人头像").setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7ioAAAAASUVORK5CYII=", "base64") });
   await started;
-  await page.route("**/api/user/profile", route => route.fulfill({ json: { id: 992, nickname: "新账号", role: "user" } }));
+  await page.route("**/api/user/profile", route => route.fulfill({ json: { id: 992, nickname: "新账号", role: "admin" } }));
   await page.evaluate(() => { const channel = new BroadcastChannel("sylulive-auth"); channel.postMessage("changed"); channel.close(); });
   await expect(page.getByText(/当前校园账号：新账号/)).toBeVisible();
   release();

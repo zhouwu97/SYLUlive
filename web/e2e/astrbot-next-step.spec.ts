@@ -13,7 +13,7 @@ async function fixture(page: Page, options: FixtureOptions = {}) {
   await page.route("**/api/**", async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (request.method() !== "GET") writes.push({ path, body: request.postDataJSON() });
-    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "合成创建者", role: "user" } });
+    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "合成创建者", role: "admin" } });
     if (path === "/api/connected-apps") return route.fulfill({ json: { bindings: [binding()], personal_data_enabled: false, ...options.toggles } });
     if (path === "/api/auth/reauthenticate") { verified = true; return route.fulfill({ json: { authenticated: true, user_id: 991 } }); }
     if (path === "/api/connected-apps/bot") return route.fulfill({ json: { bot: null, policy_supported: true, sections: [], auto_reply_server_enabled: true, auto_reply_authorized: scopes.includes("community:bot_reply"), auto_post_server_enabled: true, auto_post_authorized: scopes.includes("community:bot_post") } });

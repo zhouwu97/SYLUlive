@@ -28,7 +28,7 @@ func permitBotPosts(t *testing.T, db *gorm.DB, owner uint) {
 func TestIntegrationBotPostRespectsCurrentOwnerPolicy(t *testing.T) {
 	for _, mode := range []string{"legacy", "read_off", "post_off", "image_off", "blocked_title", "link", "source_section", "paused", "daily_quota"} {
 		t.Run(mode, func(t *testing.T) {
-			db, s, b, source := integrationActionFixture(t)
+			db, s, b, source := integrationBotFixture(t)
 			require.NoError(t, db.AutoMigrate(&models.ManagedBot{}, &models.File{}, &models.FileUploadGrant{}, &models.PostImage{}, &models.ImageVariant{}))
 			bot, err := s.ManageBot(context.Background(), b.OwnerID, "合成权限机器人", true)
 			require.NoError(t, err)
@@ -84,7 +84,7 @@ func TestIntegrationBotPostRespectsCurrentOwnerPolicy(t *testing.T) {
 }
 
 func TestIntegrationBotPostSeparateScopeOwnImagesActorAndReplay(t *testing.T) {
-	db, s, b, source := integrationActionFixture(t)
+	db, s, b, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}, &models.File{}, &models.FileUploadGrant{}, &models.PostImage{}, &models.ImageVariant{}))
 	root := t.TempDir()
 	t.Setenv("UPLOAD_DIR", root)
@@ -125,7 +125,7 @@ func TestIntegrationBotPostSeparateScopeOwnImagesActorAndReplay(t *testing.T) {
 }
 
 func TestIntegrationBotPostConcurrentOperationPublishesOnce(t *testing.T) {
-	db, s, b, source := integrationActionFixture(t)
+	db, s, b, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	_, err := s.ManageBot(context.Background(), b.OwnerID, "合成校园助手", true)
 	require.NoError(t, err)
@@ -162,7 +162,7 @@ func TestIntegrationBotPostConcurrentOperationPublishesOnce(t *testing.T) {
 func TestIntegrationBotPostBlocksForeignPublicImageDeletedSourceAndRevocation(t *testing.T) {
 	for _, mode := range []string{"foreign_public_image", "deleted_source", "revoked", "manual_route", "manual_text_route", "stale_source", "missing_sources"} {
 		t.Run(mode, func(t *testing.T) {
-			db, s, b, source := integrationActionFixture(t)
+			db, s, b, source := integrationBotFixture(t)
 			require.NoError(t, db.AutoMigrate(&models.ManagedBot{}, &models.File{}, &models.FileUploadGrant{}, &models.PostImage{}, &models.ImageVariant{}))
 			_, err := s.ManageBot(context.Background(), b.OwnerID, "合成校园助手", true)
 			require.NoError(t, err)

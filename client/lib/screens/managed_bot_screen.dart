@@ -62,6 +62,9 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
 
   bool get _busy => _saving || _uploading;
   bool get _supportsPolicy => _data?['policy_supported'] == true;
+  bool get _canCreate =>
+      (_data?['can_create'] as bool?) ??
+      (context.read<AuthProvider>().user?.isAdmin ?? false);
   Map? get _bot => _data?['bot'] as Map?;
   List<String> get _unavailableSectionSlugs {
     if (!_supportsPolicy) return const [];
@@ -125,6 +128,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     final data = response?.data;
     final code = data is Map ? data['code'] : null;
     return switch (code) {
+      'admin_required' => '仅管理员可创建 AI 机器人。',
       'recent_authentication_required' => '请重新登录验证本人身份，再创建、编辑或启用机器人。暂停无需重新验证。',
       'academic_verification_required' => '请先在账号与安全中完成受支持的教务身份核验。',
       'community_rules_required' => '请先在校园社区阅读并接受现行社区规则。',
@@ -242,6 +246,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     if (session == null || !_owns(session) || _busy || _loading) return;
     if (!_supportsPolicy && !pauseOnly) return;
     final existed = _bot != null;
+    if (!existed && !_canCreate) return;
     final isEnabled = enabled ?? _bot?['enabled'] == true;
     final name = _name.text.trim();
     final terms = _blockedTerms.text
@@ -428,26 +433,35 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                         label: const Text('重新读取状态'))),
                 const SizedBox(height: AppSpacing.lg),
               ],
-              _profile(context),
+              if (bot == null && !_canCreate)
+                const _BotSurface(
+                    surfaceKey: ValueKey('bot-create-restricted'),
+                    child: _BotCondition(
+                        icon: Icons.lock_outline,
+                        text: '仅管理员可创建 AI 机器人。'))
+              else
+                _profile(context),
               if (_notice != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 _BotFeedback(message: _notice!),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              if (_supportsPolicy)
-                _permissions(context)
-              else
-                _BotSurface(
-                    surfaceKey: const ValueKey('bot-legacy-surface'),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _BotCondition(
-                              icon: Icons.info_outline, text: '当前服务仅支持基础资料'),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text('升级服务端后可编辑资料和权限；已有机器人仍可暂停。',
-                              style: text.bodyMedium),
-                        ])),
+              if (bot != null || _canCreate) ...[
+                const SizedBox(height: AppSpacing.lg),
+                if (_supportsPolicy)
+                  _permissions(context)
+                else
+                  _BotSurface(
+                      surfaceKey: const ValueKey('bot-legacy-surface'),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _BotCondition(
+                                icon: Icons.info_outline, text: '当前服务仅支持基础资料'),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text('升级服务端后可编辑资料和权限；已有机器人仍可暂停。',
+                                style: text.bodyMedium),
+                          ])),
+              ],
             ],
             if (_session != null) ...[
               const SizedBox(height: AppSpacing.lg),

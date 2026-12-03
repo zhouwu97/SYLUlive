@@ -21,7 +21,7 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 
 ## 本地运行
 
-机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 新建暂停账号、编辑名字和本人公开头像、保存社区阅读／文字评论／内置表情权限以及板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
+机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 提供。仅管理员和超级管理员可新建；已有机器人仍由本人管理，包括编辑名字、公开头像、社区权限、板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
 
 准备 PostgreSQL 和环境变量后：
 

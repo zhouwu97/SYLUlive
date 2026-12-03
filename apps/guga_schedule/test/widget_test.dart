@@ -628,6 +628,16 @@ void main() {
     final moved = calendarDelta(after, calendarEvents(term));
     expect(moved.delete, ['${id}2026-09-07']);
     expect(moved.upsert.keys, ['${id}2026-09-08']);
+
+    term.overrides.clear();
+    term.adjust(
+      course,
+      ScheduleOverrideType.reschedule,
+      {1},
+      offset: 2,
+      target: (weekday: 1, startSection: 3, endSection: 4, newRoom: null),
+    );
+    expect(() => calendarEvents(term), throwsFormatException);
   });
 
   test('WakeUp 文件按内容识别并预览有效排课与跳过原因', () {

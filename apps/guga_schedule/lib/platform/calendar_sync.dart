@@ -15,18 +15,24 @@ Map<String, CalendarEvent> calendarEvents(LocalTerm term) {
   int time(DateTime day, String clock) => DateTime.parse(
     '${calendarDate(day)}T$clock:00+08:00',
   ).millisecondsSinceEpoch;
-  return {
-    for (final (:course, :day, :start, :end, :week) in courseOccurrences(term))
-      if (week <= term.weeks)
-        '${course.courseKey}|${course.meetingKey}|${calendarDate(day)}': (
-          title: course.name,
-          location: course.location ?? '',
-          teacher: course.teacher ?? '',
-          start: time(day, start),
-          end: time(day, end),
-          hasAlarm: false,
-        ),
-  };
+  final events = <String, CalendarEvent>{};
+  for (final (:course, :day, :start, :end, :week) in courseOccurrences(term)) {
+    if (week > term.weeks) continue;
+    final date = calendarDate(day);
+    final id = '${course.courseKey}|${course.meetingKey}|$date';
+    if (events.containsKey(id)) {
+      throw FormatException('「${course.name}」在 $date 有两次相同来源排课，日历同步已暂停');
+    }
+    events[id] = (
+      title: course.name,
+      location: course.location ?? '',
+      teacher: course.teacher ?? '',
+      start: time(day, start),
+      end: time(day, end),
+      hasAlarm: false,
+    );
+  }
+  return events;
 }
 
 ({Map<String, CalendarEvent> upsert, List<String> delete}) calendarDelta(

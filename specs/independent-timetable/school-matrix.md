@@ -17,7 +17,7 @@
 | 教务与学校变体 | 目录 ID | Android System WebView 合成夹具 | 本人账号与 iOS |
 | --- | --- | --- | --- |
 | 正方 · 文华学院 | sg/WENHUA_01 | 根路径与 /jwglxt、个人周课表、单周、学期原始 ID、同名不同教学班、合法空表和登录失效 | 待验证 |
-| 强智 · 衡阳师范学院 | sg/HYNU_01 | /jsxsd 与嵌套前缀、选择学期、隐藏节点、周次与作息、空课表和过期登录页 | 待验证 |
+| 强智 · 衡阳师范学院 | sg/HYNU_01 | /jsxsd 与嵌套前缀、根路径与门户页回退、课表接口 404、学期、周次与作息、空课表和过期登录页 | 待验证 |
 | 树维 · 上海师范大学 | sg/SHNU_01 | EAMS 个人参数、学期选择、TaskActivity 文本与周次位图。目录登记 CAS 跳转域和独立采集域 | 待验证 |
 | URP · 内蒙古大学 | sg/IMU_01 | 学年输入、选择学期、原始 planCode、周次位图、字符串节次和节次钟点 | 待验证 |
 | 青果 · 马鞍山学院 | sg/MASU_01 | DOM 行序、跨节、11 节作息、同源 iframe、部分解析。另在咕嘎正常入口走到预览与磁盘提交 | 待验证 |
@@ -36,7 +36,7 @@
 
 `node apps/guga_schedule/tool/audit_adapters.cjs` 解析包内 JS，检查每个脚本与实际桥接包装的组合语法。审计记录上游路径、四个桥接对象与别名、方法、自由标识符、显式 window 属性及计算属性。方法统计覆盖属性调用、解构与字符串分派，同一个入口调用同一方法只计一次。[逐入口 TSV](adapter-audit.tsv) · [审计代码](../../apps/guga_schedule/tool/audit_adapters.cjs)
 
-`notifyTaskCompletion`（314）, `saveComboSchedule`（8）, `saveCourseConfig`（260）, `saveImportedCourses`（314）, `savePresetTimeSlots`（301）, `showAlert`（263）, `showPrompt`（83）, `showSingleSelection`（252）, `showToast`（312）。
+`notifyTaskCompletion`（314）, `saveComboSchedule`（8）, `saveCourseConfig`（260）, `saveImportedCourses`（314）, `savePresetTimeSlots`（301）, `showAlert`（261）, `showPrompt`（83）, `showSingleSelection`（252）, `showToast`（312）。
 
 | 使用方式 | 本机处理 |
 | --- | --- |

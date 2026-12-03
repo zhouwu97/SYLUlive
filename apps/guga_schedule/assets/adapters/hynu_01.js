@@ -171,7 +171,7 @@ async function runImportFlow() {
     try {
         const path = window.location.pathname;
         const prefixEnd = path.search(/\/jsxsd(?:\/|$)/);
-        if (prefixEnd === -1) throw new Error(COURSE_NOT_FOUND);
+        const prefix = prefixEnd === -1 ? "" : path.slice(0, prefixEnd);
         const confirmed = await window.shiguangBridgePromise.showAlert(
             "公告",
             "请确保您已在当前页面成功登录教务系统，否则无法获取数据。是否继续？",
@@ -191,7 +191,7 @@ async function runImportFlow() {
 
         window.shiguangBridge.showToast("正在获取教务数据...");
         
-        const response = await fetch(window.location.origin + path.slice(0, prefixEnd) + "/jsxsd/xskb/xskb_list.do", {
+        const response = await fetch(window.location.origin + prefix + "/jsxsd/xskb/xskb_list.do", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: `cj0701id=&zc=&demo=&xnxq01id=${semesterId}`,
@@ -213,10 +213,7 @@ async function runImportFlow() {
         window.shiguangBridge.notifyTaskCompletion();
 
     } catch (error) {
-        if (error.message === COURSE_NOT_FOUND) {
-            await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
-            throw error;
-        }
+        if (error.message === COURSE_NOT_FOUND) throw error;
         window.shiguangBridge.showToast("异常: " + error.message);
     }
 }

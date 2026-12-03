@@ -61,6 +61,9 @@ class SchoolCaptureTest {
                     return r
                 }
                 if(!data.isNull("q")){
+                    if (answers != null && answers.isEmpty()) {
+                        throw AssertionError("$adapter 出现额外交互：${data.getJSONObject("q").getString("title")}")
+                    }
                     val answer=answers?.removeAt(0) ?: when(data.getJSONObject("q").getString("kind")){"input"->"\"2026\"";"select"->"0";else->"true"}
                     evaluate(web,"__gugaCapture.answer($answer);true")
                 }
@@ -170,9 +173,15 @@ class SchoolCaptureTest {
     }
     @Test fun qiangzhi() {
         val table="<table id=timetable><tr><th>星期</th></tr><tr><td><div class=kbcontent style='display:none'>合成课程<br><font title='教师'>测试</font><font title='周次(节次)'>1-5周[1-2节]</font><font title='教室'>A101</font></div></td>"+"<td></td>".repeat(6)+"</tr></table>"
-        for ((host, prefix) in listOf("https://hysfjw.hynu.edu.cn" to "", origin to "/jw")) {
-            val r = runFixture("hynu_01.js", pageOrigin=host, pagePath="$prefix/jsxsd/",
-                response="""if (url !== '$host$prefix/jsxsd/xskb/xskb_list.do') return new Response('', {status:404});
+        val hengyang = "https://hysfjw.hynu.edu.cn"
+        for ((host, path, prefix) in listOf(
+            Triple(hengyang, "/jsxsd/", ""),
+            Triple(origin, "/jw/jsxsd/", "/jw"),
+            Triple(hengyang, "/", ""),
+            Triple(hengyang, "/portal/index.html", ""),
+        )) {
+            val r = runFixture("hynu_01.js", pageOrigin=host, pagePath=path,
+                response="""if (url !== '$host$prefix/jsxsd/xskb/xskb_list.do') throw Error('课表接口地址不匹配');
                     return ${JSONObject.quote(table)};""")
             check(r)
             assertTrue(r.getJSONArray("slots").length() > 0)
@@ -215,12 +224,28 @@ class SchoolCaptureTest {
     }
 
     @Test fun missingCoursePathShowsLoginUrlHint() {
-        for ((script, path) in listOf("wenhua_01.js" to "/login", "hynu_01.js" to "/login", "hait.js" to "/")) {
-            val answers = mutableListOf("true")
-            val result = runFixture(script, response="return new Response('', {status:404});",
+        data class Fixture(val script: String, val path: String, val response: String, val answers: List<String>)
+        val notFound = "return new Response('', {status:404});"
+        val fixtures = listOf(
+            Fixture("wenhua_01.js", "/login", notFound, emptyList()),
+            Fixture("hynu_01.js", "/portal/index.html",
+                """if (url !== '$origin/jsxsd/xskb/xskb_list.do') throw Error('课表接口地址不匹配');
+                    $notFound""",
+                listOf("true", "\"2026\"", "0")),
+            Fixture("hait.js", "/", "throw Error('青果无上下文路径时不应请求');", emptyList()),
+            Fixture("zmu.js", "/",
+                """if (url === '/new/student/xsgrkb/week.page')
+                      return '<select id=xnxqdm><option value=202601>2026-2027-1</option></select>';
+                    if (url !== '/new/student/xsgrkb/getCalendarWeekDatas') throw Error('课表接口地址不匹配');
+                    $notFound""",
+                listOf("true", "0")),
+        )
+        for ((script, path, response, steps) in fixtures) {
+            val answers = steps.toMutableList()
+            val result = runFixture(script, response=response,
                 pagePath=path, problem=true, answers=answers)
-            assertTrue("$script should show a dialog", answers.isEmpty())
-            assertEquals("没找到课表接口，请确认填写的是教务系统登录页网址", result.getString("error"))
+            assertTrue("$script 未走完正常采集交互", answers.isEmpty())
+            assertEquals(script, "没找到课表接口，请确认填写的是教务系统登录页网址", result.getString("error"))
         }
     }
     @Test fun zmuChengfangReadsNewOrLegacyLine() {

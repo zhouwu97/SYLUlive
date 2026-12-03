@@ -208,10 +208,7 @@ async function run() {
     window.shiguangBridge.showToast(`导入成功：${courses.length} 门`);
     window.shiguangBridge.notifyTaskCompletion();
   } catch (error) {
-    if (error.message === COURSE_NOT_FOUND) {
-      await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
-      throw error;
-    }
+    if (error.message === COURSE_NOT_FOUND) throw error;
     window.shiguangBridge.showToast(`导入失败: ${error.message}`);
   }
 }

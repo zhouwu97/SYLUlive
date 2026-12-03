@@ -218,9 +218,4 @@ async function runImportFlow() {
     window.shiguangBridge.notifyTaskCompletion();
 }
 
-return runImportFlow().catch(async error => {
-    if (error.message === COURSE_NOT_FOUND) {
-        await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
-    }
-    throw error;
-});
+return runImportFlow();

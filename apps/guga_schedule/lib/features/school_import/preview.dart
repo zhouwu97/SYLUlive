@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
 import '../../ios.dart';
+import '../../periods_page.dart';
 import '../workspaces/workspace.dart';
 import 'import_draft.dart';
 
@@ -59,6 +60,7 @@ class _PreviewState extends State<ImportPreview> {
       m.periodLabel ?? '第 ${m.startSection}–${m.endSection} 节',
       if (m.room?.trim().isNotEmpty ?? false) m.room!.trim(),
     ].join(' ');
+    final periods = (starts: d.starts ?? t.starts, ends: d.ends ?? t.ends);
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -79,8 +81,7 @@ class _PreviewState extends State<ImportPreview> {
                   tint: const Color(0xFF3478F6),
                   title: '$count 门课程 · ${d.meetingCount} 个安排',
                   subtitle:
-                      '${d.sourceTerm ?? t.term} · ${d.weeks ?? t.weeks} 个教学周 · '
-                      '${(d.starts ?? t.starts).length} 节作息',
+                      '${d.sourceTerm ?? t.term} · ${d.weeks ?? t.weeks} 个教学周',
                 ),
                 if (d.restored == null)
                   IosRow(
@@ -121,6 +122,34 @@ class _PreviewState extends State<ImportPreview> {
                     );
                     if (day != null && mounted) setState(() => start = day);
                   },
+                ),
+              ],
+            ),
+            IosGroup(
+              header: d.starts == null ? '作息 · 沿用本表' : '作息 · 学校提供',
+              footer: d.starts == null
+                  ? '教务没有提供上下课时间。导入后可在「设置 → 教学周与作息」按学校时间调整。'
+                  : '导入后可在「设置 → 教学周与作息」微调。',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${periods.starts.first} 上课 · ${periods.ends.last} 放学 · 共 ${periods.starts.length} 节',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DayTimeline(
+                        starts: periods.starts.map(clockMinutes).toList(),
+                        ends: periods.ends.map(clockMinutes).toList(),
+                      ),
+                    ],
+                  ),
                 ),
                 for (final template in d.datedPeriods)
                   IosRow(

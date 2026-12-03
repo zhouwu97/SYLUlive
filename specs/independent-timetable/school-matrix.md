@@ -1,6 +1,6 @@
 # 学校适配与证据矩阵
 
-2026-12-03。适配目标为大部分学校。327 个入口均内置脚本并通过 Android System WebView 启动冒烟。15 个入口通过合成课表结果断言，312 个待实测，当前「暂不支持」为 0。本人学校账号与 iOS 实测证据均待补。[学校目录](../../apps/guga_schedule/assets/schools.json) · [许可证与版本](../../apps/guga_schedule/assets/licenses/adapter-sources.txt)
+2026-12-04。内置目录含 327 个入口和 315 个不同脚本。327 个入口通过 Android System WebView 离线启动冒烟，15 个入口另有合成课表结果断言。当前「暂不支持」为 0。本机自定义学校复用现有正方、强智、青果、乘方脚本，独立于内置目录计数。本人账号与 iOS 真机的本轮验收待补。[学校目录](../../apps/guga_schedule/assets/schools.json) · [许可证与版本](../../apps/guga_schedule/assets/licenses/adapter-sources.txt)
 
 | 来源 | 固定提交 | 入口 | 不同脚本 |
 | --- | --- | ---: | ---: |
@@ -16,8 +16,8 @@
 
 | 教务与学校变体 | 目录 ID | Android System WebView 合成夹具 | 本人账号与 iOS |
 | --- | --- | --- | --- |
-| 正方 · 文华学院 | sg/WENHUA_01 | 个人周课表接口、单周、学期原始 ID、同名不同教学班、合法空表和登录失效 | 待验证 |
-| 强智 · 衡阳师范学院 | sg/HYNU_01 | 选择学期、隐藏节点、周次与作息、空课表和过期登录页 | 待验证 |
+| 正方 · 文华学院 | sg/WENHUA_01 | 根路径与 /jwglxt、个人周课表、单周、学期原始 ID、同名不同教学班、合法空表和登录失效 | 待验证 |
+| 强智 · 衡阳师范学院 | sg/HYNU_01 | /jsxsd 与嵌套前缀、选择学期、隐藏节点、周次与作息、空课表和过期登录页 | 待验证 |
 | 树维 · 上海师范大学 | sg/SHNU_01 | EAMS 个人参数、学期选择、TaskActivity 文本与周次位图。目录登记 CAS 跳转域和独立采集域 | 待验证 |
 | URP · 内蒙古大学 | sg/IMU_01 | 学年输入、选择学期、原始 planCode、周次位图、字符串节次和节次钟点 | 待验证 |
 | 青果 · 马鞍山学院 | sg/MASU_01 | DOM 行序、跨节、11 节作息、同源 iframe、部分解析。另在咕嘎正常入口走到预览与磁盘提交 | 待验证 |
@@ -28,7 +28,7 @@
 | 树维 · 成都信息工程大学旧教务 | sg/CUIT_02 | 挂起入口响应时草稿保持待采集。放行后解析含裸键、单引号与尾逗号的学期数据，核对课程、选择的学期和 12 节作息。 | 待验证 |
 | 福信智慧教务 · 福建信息职业技术学院 | sg/FJPIT_01 | 从未登录进入等待，在同一页提供合成登录状态后自动继续，合并两周排课并核对开学日与作息。独立用例覆盖五分钟登录期限。 | 待验证 |
 | 乘方 · 遵义医科大学 | zmu/undergraduate | 新版 week.page 学期默认值、businessHours 作息、逐周场地拆分、教师职称清理、由课次日期推算开学周一；旧版 getXsgrbkList 学期、getKbRq 全学期课次合并周次、第 1 周日期行；两条线都无学期时报登录失效。 | 待验证 |
-| 青果 · 河南工学院 | hait/undergraduate | /hngxyjw 上下文路径、学期列表、内部学号、GBK 课表网格单周、教学日历第 1 周日期作为开学日默认值。 | 待验证 |
+| 青果 · 河南工学院 | hait/undergraduate | /hngxyjw 和另一合成上下文、学期列表、内部学号、GBK 课表网格单周、教学日历第 1 周日期作为开学日默认值。 | 待验证 |
 | 正方 · 湖北师范大学文理学院 | hbnuwl/undergraduate | 与文华学院共用 wenhua_01.js，沿用上面的正方夹具；入口为 IP 加端口的 HTTP 地址，Android 与 iOS 按精确主机放行明文。 | 待验证 |
 | 正方 · 沈阳理工大学本科 | sylu/undergraduate | 根路径 POST、页面学年默认值、第二及短学期、单双周、连节、同班多个教室、12 节共享作息、第一周日期、合法空表、登录失效及异常响应。 | 待验证 |
 
@@ -36,7 +36,7 @@
 
 `node apps/guga_schedule/tool/audit_adapters.cjs` 解析包内 JS，检查每个脚本与实际桥接包装的组合语法。审计记录上游路径、四个桥接对象与别名、方法、自由标识符、显式 window 属性及计算属性。方法统计覆盖属性调用、解构与字符串分派，同一个入口调用同一方法只计一次。[逐入口 TSV](adapter-audit.tsv) · [审计代码](../../apps/guga_schedule/tool/audit_adapters.cjs)
 
-`notifyTaskCompletion`（314）, `saveComboSchedule`（8）, `saveCourseConfig`（260）, `saveImportedCourses`（314）, `savePresetTimeSlots`（301）, `showAlert`（261）, `showPrompt`（83）, `showSingleSelection`（252）, `showToast`（312）。
+`notifyTaskCompletion`（314）, `saveComboSchedule`（8）, `saveCourseConfig`（260）, `saveImportedCourses`（314）, `savePresetTimeSlots`（301）, `showAlert`（263）, `showPrompt`（83）, `showSingleSelection`（252）, `showToast`（312）。
 
 | 使用方式 | 本机处理 |
 | --- | --- |
@@ -45,7 +45,7 @@
 | 提示与任务结束 | 26 份脚本补齐内层异步入口、定时器或 DOM 就绪回调的返回。进度提示保留在采集页，完成后的草稿才进入预览。福信智慧教务保留五分钟登录等待，登录后恢复取数时限。 |
 | 页面全局与依赖 | 使用系统 DOM、Fetch、XHR、Web Storage、编码、日期与同源 frame。jQuery、mini、BH_UTILS、WIS_EMAP_SERV 等由对应学校页面按脚本条件提供。可见性与函数接收者保持在页面上下文。 |
 | 南哪 | 采用固定目录引用的 Android 解析文件，处理 URI 编码、嵌套 JSON、目标页和已登记预备动作。学校作息、开学日和周数进入同一草稿。 |
-| 网络与脚本来源 | 登录与采集按各入口的协议、主机与端口校验。保留已登记 CAS 与采集域的区别。适配器从 APK 本地读取，13 份树维学期数据通过字面量解析器读取，大连海事的节次表达式按数字运算解析。静态检查会报出直接执行网页数据或丢弃已知异步入口的调用。每次采集的调试输出留在局部静默 console。 |
+| 网络与脚本来源 | 登录与采集按各入口的协议、主机与端口校验。自定义入口可经确认记住 HTTPS 认证域，采集仍限于教务网址原域。适配器从应用包本地读取，13 份树维学期数据通过字面量解析器读取，大连海事的节次表达式按数字运算解析。静态检查会报出直接执行网页数据或丢弃已知异步入口的调用。每次采集的调试输出留在局部静默 console。 |
 
 补充回归用挂起的接口响应区分启动与完成，覆盖云南财经大学选择学期后取消、成都信息工程大学延迟取数、福信智慧教务等待登录与恢复。[首次失败](../../_codex_evidence/independent-timetable-mobile/catalog-async-red.log) · [回归结果](../../_codex_evidence/independent-timetable-mobile/catalog-async-green.log)
 
@@ -53,7 +53,7 @@
 
 Android API 37 x86_64 模拟器，系统 WebView `145.0.7632.218`。测试为每个 ID 创建新 WebView，加载内存生成的未登录页，禁用外网并拦截导航，用本地 401 响应驱动 Fetch。导航请求核对目标来源，本人登录等待作为独立观测项。每行均断言宿主返回启动成功、已进入该入口的脚本体、到达首个交互或可识别结果，并检查 JS 错误和未处理的 Promise 拒绝。遇到交互时本轮冒烟在首个问题处结束。15 个合成验证入口另用可回答问题的夹具走到结果断言。[原生测试](../../apps/guga_schedule/android/app/src/androidTest/kotlin/app/guga/schedule/SchoolCaptureTest.kt) · [设备日志](../../_codex_evidence/guga-ui-parity/webview.log) · [逐入口原始输出](../../_codex_evidence/guga-ui-parity/webview-smoke.tsv)
 
-本次启动观测为提示交互 alert 226 个、提示交互 input 4 个、提示交互 select 6 个、未登录或未进入课表 85 个、离线教务请求失败 3 个、等待本人登录 1 个、请求打开学校目标页 2 个。所有入口均使用合成页面。每行列出设备的首个观测结果，入口 ID 可与静态审计及学校目录对应。搜索页对「暂不支持」入口显示原因并禁用采集。
+2026-12-04 在 Android API 35 x86_64、系统 WebView `124.0.6367.219` 下覆盖安装并重跑，`SchoolCaptureTest` 全类 22 项通过。327 个入口的首个观测为提示交互 alert 226 个、提示交互 input 4 个、提示交互 select 6 个、未登录或未进入课表 85 个、离线教务请求失败 3 个、等待本人登录 1 个、请求打开学校目标页 2 个。所有入口均使用合成页面。搜索页对「暂不支持」入口显示原因并禁用采集。
 
 | 目录 ID | 学校入口 | 包内脚本 | Android 冒烟观测 | 搜索状态 |
 | --- | --- | --- | --- | --- |

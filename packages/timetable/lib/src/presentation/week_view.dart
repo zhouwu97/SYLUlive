@@ -29,6 +29,8 @@ class TimetableWeekView extends StatelessWidget {
     this.cardOpacity = .4,
     this.slotHeight = defaultSlotHeight,
     this.textColor,
+    this.tintedText = false,
+    this.locationPrefix = '',
     this.courseColor,
     this.titleStyle = timetableTitleStyle,
     this.emptyArt,
@@ -51,6 +53,12 @@ class TimetableWeekView extends StatelessWidget {
   final double cardOpacity;
   final double slotHeight;
   final Color? textColor;
+
+  /// 每门课的文字用它自己块颜色的深色版（同色深字）；[textColor] 优先。
+  final bool tintedText;
+
+  /// 网格课程块里地点前的前缀，咕嘎用「@」。
+  final String locationPrefix;
   final Color? courseColor;
   final TextStyle Function(TextStyle) titleStyle;
   final Widget? emptyArt;
@@ -108,7 +116,7 @@ class TimetableWeekView extends StatelessWidget {
     }).toList()
       ..sort((a, b) => a.startSection.compareTo(b.startSection));
 
-    final textColor = this.textColor ?? tokens.courseCardText;
+    final textColor0 = textColor ?? tokens.courseCardText;
 
     return TimetableSurface(
       key: const ValueKey('schedule-tablet-overview'),
@@ -190,6 +198,9 @@ class TimetableWeekView extends StatelessWidget {
                             courseCode: c.courseCode,
                             location: c.location,
                           ).withValues(alpha: 1.0);
+                      final textColor = this.textColor == null && tintedText
+                          ? tintedTextColor(color)
+                          : textColor0;
 
                       return GestureDetector(
                         onTap: () => onCourseTap(c),
@@ -682,9 +693,6 @@ class TimetableWeekView extends StatelessWidget {
   ) {
     final tokens = TimetableColors.of(context);
     final cardOpacity = isActive ? this.cardOpacity : 0.2;
-    // 非本周课程使用半透明灰底，文字跟随页面前景色。
-    final textColor = this.textColor ??
-        (isActive ? tokens.courseCardText : tokens.textPrimary);
     final top = (c.startSection - 1) * slotHeight;
     final h = c.span * slotHeight - 2;
     String? inactiveLabel;
@@ -700,6 +708,13 @@ class TimetableWeekView extends StatelessWidget {
           courseCode: c.courseCode,
           location: c.location,
         ).withValues(alpha: 1);
+    // 非本周课程使用半透明灰底，文字跟随页面前景色。
+    final textColor = this.textColor ??
+        (!isActive
+            ? tokens.textPrimary
+            : tintedText
+                ? tintedTextColor(base)
+                : tokens.courseCardText);
 
     // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
 
@@ -766,7 +781,7 @@ class TimetableWeekView extends StatelessWidget {
               if (c.location != null && c.location!.isNotEmpty) ...[
                 SizedBox(height: 1 * scale),
                 Text(
-                  c.location!,
+                  '$locationPrefix${c.location}',
                   style: TextStyle(
                     color: textColor,
                     fontSize: (isCompact ? 9 : 11) * scale * fontScale,
@@ -910,3 +925,7 @@ DateTime timetableWeekStartForPage(DateTime semesterStart, int page) {
       .subtract(Duration(days: start.weekday - 1))
       .add(Duration(days: page * 7));
 }
+
+/// 同色深字：课程块颜色压暗到能在半透明块上读清的深色。
+Color tintedTextColor(Color base) =>
+    Color.lerp(base.withValues(alpha: 1), const Color(0xFF000000), .58)!;

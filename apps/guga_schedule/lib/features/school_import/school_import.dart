@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:html/dom.dart' as html_dom;
+import 'package:html/parser.dart' as html;
 import 'package:path_provider/path_provider.dart';
 import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable_core.dart'
@@ -141,7 +143,9 @@ class _DirectoryState extends State<SchoolDirectory> {
                   children: [
                     const IosLargeTitle('导入'),
                     IosSearchField(
-                      hint: '搜索学校、教务系统',
+                      hint: s.data == null
+                          ? '搜索学校或教务系统'
+                          : '搜索 ${s.data!.length} 所学校或教务系统',
                       onChanged: (v) =>
                           setState(() => search = v.trim().toLowerCase()),
                     ),
@@ -292,16 +296,11 @@ Future<Uint8List?> _schoolBadge(String domain) => _badges[domain] ??= () async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
   try {
     final dir = await getApplicationCacheDirectory();
-    final file = File('${dir.path}/badges/$domain');
+    final file = File('${dir.path}/school-icons/$domain');
     if (!await file.exists()) {
-      final response = await (await client.getUrl(
-        Uri.https('www.$domain', '/favicon.ico'),
-      )).close();
-      final bytes = response.statusCode == 200
-          ? await consolidateHttpClientResponseBytes(response)
-          : Uint8List(0);
+      final bytes = await _fetchBadge(client, Uri.https('www.$domain', '/'));
       await file.create(recursive: true);
-      await file.writeAsBytes(bytes);
+      await file.writeAsBytes(bytes ?? Uint8List(0));
     }
     final bytes = await file.readAsBytes();
     return bytes.isEmpty ? null : bytes;
@@ -313,6 +312,50 @@ Future<Uint8List?> _schoolBadge(String domain) => _badges[domain] ??= () async {
     client.close();
   }
 }();
+
+/// 先找首页 <link rel="…icon"> 声明的图标（apple-touch-icon、尺寸大的优先），
+/// 多数学校的 /favicon.ico 并不存在，最后才试它。
+Future<Uint8List?> _fetchBadge(HttpClient client, Uri home) async {
+  Future<Uint8List?> image(Uri uri) async {
+    final response = await (await client.getUrl(uri)).close();
+    if (response.statusCode != 200 ||
+        response.headers.contentType?.primaryType == 'text') {
+      await response.drain<void>();
+      return null;
+    }
+    return consolidateHttpClientResponseBytes(response);
+  }
+
+  final fallback = home.resolve('/favicon.ico');
+  final page = await (await client.getUrl(home)).close();
+  if (page.statusCode != 200) {
+    await page.drain<void>();
+    return image(fallback);
+  }
+  // 只读 <link> 标签，按 latin1 解码即可，不管页面是 UTF-8 还是 GBK。
+  final links = html
+      .parse(latin1.decode(await consolidateHttpClientResponseBytes(page)))
+      .querySelectorAll('link')
+      .where((l) => (l.attributes['rel'] ?? '').contains('icon'))
+      .toList();
+  int rank(html_dom.Element l) =>
+      ((l.attributes['rel'] ?? '').contains('apple') ? 10000 : 0) +
+      (int.tryParse(
+            RegExp(r'\d+').stringMatch(l.attributes['sizes'] ?? '') ?? '',
+          ) ??
+          0);
+  links.sort((a, b) => rank(b) - rank(a));
+  for (final l in links) {
+    final href = l.attributes['href'];
+    if (href == null || href.isEmpty) continue;
+    final bytes = await image(home.resolve(href.trim()));
+    if (bytes != null) return bytes;
+  }
+  return image(fallback);
+}
+
+/// 随 App 打包的校徽，优先于官网图标。
+const _bundledBadges = {'sylu.edu.cn': 'assets/badges/sylu.png'};
 
 /// 圆形校徽；取不到时用学校首字做成圆形印章。
 class _SchoolBadge extends StatelessWidget {
@@ -335,6 +378,7 @@ class _SchoolBadge extends StatelessWidget {
     final labels = Uri.parse(url).host.split('.');
     final keep = labels.length > 2 && labels.last == 'cn' ? 3 : 2;
     final domain = labels.skip(labels.length - keep).join('.');
+    final asset = _bundledBadges[domain];
     final ink = _inks[school.codeUnits.fold(0, (a, b) => a + b) % _inks.length];
     final seal = Container(
       margin: const EdgeInsets.all(3),
@@ -354,27 +398,32 @@ class _SchoolBadge extends StatelessWidget {
         ),
       ),
     );
-    return Container(
-      width: 38,
-      height: 38,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(color: ios.separator, width: .5),
-      ),
-      child: FutureBuilder(
-        future: _schoolBadge(domain),
-        builder: (context, snapshot) => snapshot.data == null
-            ? seal
-            : Padding(
-                padding: const EdgeInsets.all(4),
-                child: Image.memory(
-                  snapshot.data!,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, _, _) => seal,
-                ),
+    return ExcludeSemantics(
+      child: Container(
+        width: 38,
+        height: 38,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          border: Border.all(color: ios.separator, width: .5),
+        ),
+        child: asset != null
+            ? Image.asset(asset, fit: BoxFit.cover)
+            : FutureBuilder(
+                future: _schoolBadge(domain),
+                builder: (context, snapshot) => snapshot.data == null
+                    ? seal
+                    : Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Image.memory(
+                          snapshot.data!,
+                          cacheWidth: 96,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                          errorBuilder: (_, _, _) => seal,
+                        ),
+                      ),
               ),
       ),
     );
@@ -635,18 +684,31 @@ class _CaptureState extends State<CapturePage> {
   @override
   Widget build(BuildContext context) {
     final p = {...widget.entry, 'profile': widget.profile};
+    final ios = IosColors.of(context), scheme = Theme.of(context).colorScheme;
+    final origin =
+        pageOrigin ?? Uri.parse(widget.entry['url'] as String).origin;
+    final big = FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(50),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+    );
     return Scaffold(
+      backgroundColor: ios.page,
       appBar: AppBar(
         title: Text(widget.entry['school']),
+        centerTitle: true,
+        backgroundColor: ios.page,
+        scrolledUnderElevation: 0,
         actions: [
-          IconButton(
-            tooltip: '返回上一网页',
-            icon: const Icon(Icons.arrow_back_ios),
-            onPressed: () => channel?.invokeMethod('back'),
-          ),
+          if (pageLoadFailure == null)
+            IconButton(
+              tooltip: '返回上一网页',
+              icon: const Icon(Icons.chevron_left_rounded, size: 30),
+              onPressed: () => channel?.invokeMethod('back'),
+            ),
           IconButton(
             tooltip: '重新打开学校',
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: reload,
           ),
         ],
@@ -654,28 +716,44 @@ class _CaptureState extends State<CapturePage> {
       body: Column(
         children: [
           if (pageLoadFailure == null)
-            Text(
-              pageOrigin ?? Uri.parse(widget.entry['url'] as String).origin,
-              style: AppTextStyles.labelMedium.copyWith(
-                color: AppThemeTokens.of(context).textSecondary,
-              ),
-            ),
-          if (pageLoadFailure == null && widget.entry['accessNote'] is String)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Text(
-                widget.entry['accessNote'] as String,
-                style: AppTextStyles.labelMedium.copyWith(
-                  color: AppThemeTokens.of(context).textSecondary,
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.lock_rounded, size: 13, color: ios.secondary),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          Uri.parse(origin).host,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13, color: ios.secondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.entry['accessNote'] case final String note)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        note,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: ios.secondary),
+                      ),
+                    ),
+                ],
               ),
             ),
           if (error != null)
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
                 error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: scheme.error),
               ),
             ),
           Expanded(
@@ -699,15 +777,72 @@ class _CaptureState extends State<CapturePage> {
                         ),
                 ),
                 if (pageLoadFailure case final bool connectivity)
-                  CampusStateCard(
-                    icon: Icons.cloud_off_outlined,
-                    title: '学校页面加载失败',
-                    message: connectivity
-                        ? '该校教务可能只允许校内访问，可尝试校园网或学校 VPN'
-                        : '暂时无法打开学校页面，请重试。',
-                    actions: [
-                      FilledButton(onPressed: reload, child: const Text('重试')),
-                    ],
+                  ColoredBox(
+                    color: ios.page,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(40, 0, 40, 80),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                color: ios.cell,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.cloud_off_rounded,
+                                size: 34,
+                                color: ios.secondary,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            const Text(
+                              '学校页面打不开',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              connectivity
+                                  ? '这所学校的教务系统可能只允许校内访问，连上校园网或学校 VPN 后再试。'
+                                  : '暂时无法打开学校页面，请稍后重试。',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15,
+                                height: 1.45,
+                                color: ios.secondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              Uri.parse(origin).host,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: ios.secondary.withValues(alpha: .8),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            FilledButton(
+                              onPressed: reload,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(140, 46),
+                                shape: const StadiumBorder(),
+                                textStyle: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -716,10 +851,11 @@ class _CaptureState extends State<CapturePage> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: FilledButton.icon(
+                  style: big,
                   onPressed: channel == null || working ? null : collect,
-                  icon: const Icon(Icons.table_view),
+                  icon: const Icon(Icons.table_view_rounded),
                   label: Text(switch ((working, waitingForLogin)) {
                     (false, _) => '采集本人课表',
                     (true, true) => '等待本人登录…',

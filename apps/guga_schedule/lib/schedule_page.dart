@@ -735,17 +735,8 @@ class _SchedulePageState extends State<SchedulePage>
       }
       return;
     }
+    // 直接用系统通知提醒；只有通知权限被关时才在上面提示去开。
     await edit((t) => t.reminders = enabled);
-    await platformWrite;
-    if (enabled &&
-        Platform.isAndroid &&
-        await schedulePlatform.invokeMethod<bool>('exact') == false &&
-        mounted) {
-      final action = await choose('允许精确闹钟可准点提醒', ['使用系统弹性提醒', '设置精确闹钟']);
-      if (action == '设置精确闹钟') {
-        await schedulePlatform.invokeMethod('requestExact');
-      }
-    }
   }
 
   Future<void> widgets() async {
@@ -991,7 +982,9 @@ class _SchedulePageState extends State<SchedulePage>
       fontScale: value('font', 1),
       cardOpacity: opacity ?? value('opacity', .55),
       slotHeight: value('height', defaultSlotHeight),
-      textColor: color('text').color,
+      textColor: TextTone.of(term.appearance['text']).color,
+      tintedText: TextTone.of(term.appearance['text']) == TextTone.tinted,
+      locationPrefix: '@',
       courseColor: color('color').color,
     );
   }

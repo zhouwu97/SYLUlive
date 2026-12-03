@@ -8,7 +8,7 @@ import 'ios.dart';
 
 /// 课表纯色背景；「默认」跟随主题。深色模式下纯色不生效。
 const scheduleBackgrounds = {
-  '米白': Color(0xFFFBF6ED),
+  '米白': Color(0xFFFEFDF9),
   '薄荷': Color(0xFFE6F1E9),
   '浅蓝': Color(0xFFE9F1FC),
   '樱粉': Color(0xFFFBEDEF),

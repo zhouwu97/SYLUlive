@@ -5744,7 +5744,7 @@
  },
  {
   "id": "nju/0",
-  "school": "南京大学本科生教务系统",
+  "school": "南京大学",
   "title": "南京大学本科生教务系统",
   "category": "BACHELOR_AND_ASSOCIATE",
   "url": "https://authserver.nju.edu.cn/authserver/login?service=https%3A%2F%2Fehallapp.nju.edu.cn%2Fjwapp%2Fsys%2Fwdkb%2F*default%2Findex.do%23%2Fxskcb",
@@ -5766,7 +5766,7 @@
  },
  {
   "id": "nju/1",
-  "school": "南京大学本科生选课系统",
+  "school": "南京大学",
   "title": "南京大学本科生选课系统",
   "category": "BACHELOR_AND_ASSOCIATE",
   "url": "https://xk.nju.edu.cn",
@@ -5787,7 +5787,7 @@
  },
  {
   "id": "nju/2",
-  "school": "南京大学研究生教务系统",
+  "school": "南京大学",
   "title": "南京大学研究生教务系统",
   "category": "POSTGRADUATE",
   "url": "https://authserver.nju.edu.cn/authserver/login?service=https%3A%2F%2Fehallapp.nju.edu.cn%2Fgsapp%2Fsys%2Fwdkbapp%2F*default%2Findex.do%23%2Fxskcb",
@@ -5808,7 +5808,7 @@
  },
  {
   "id": "nju/3",
-  "school": "南京大学研究生选课系统",
+  "school": "南京大学",
   "title": "南京大学研究生选课系统",
   "category": "POSTGRADUATE",
   "url": "https://yjsxk.nju.edu.cn/yjsxkapp/sys/xsxkapp/index_nju.html",
@@ -5829,7 +5829,7 @@
  },
  {
   "id": "nju/4",
-  "school": "北京航空航天大学本科生教务系统",
+  "school": "北京航空航天大学",
   "title": "北京航空航天大学本科生教务系统",
   "category": "BACHELOR_AND_ASSOCIATE",
   "url": "https://byxt-443.e1.buaa.edu.cn/",
@@ -5985,7 +5985,7 @@
  },
  {
   "id": "nju/6",
-  "school": "上海交通大学研究生选课系统",
+  "school": "上海交通大学",
   "title": "上海交通大学研究生选课系统",
   "category": "POSTGRADUATE",
   "url": "https://yjsxk.sjtu.edu.cn/yjsxkapp/sys/xsxkapp/index.html",
@@ -6069,7 +6069,7 @@
  },
  {
   "id": "nju/7",
-  "school": "西北农林科技大学本科生教务系统",
+  "school": "西北农林科技大学",
   "title": "西北农林科技大学本科生教务系统",
   "category": "BACHELOR_AND_ASSOCIATE",
   "url": "https://authserver.nwafu.edu.cn/authserver/login?service=https%3A%2F%2Fnewehall.nwafu.edu.cn%2Fjwapp%2Fsys%2Fwdkbby%2F*default%2Findex.do%23%2Fxskcb",
@@ -6137,7 +6137,7 @@
  },
  {
   "id": "nju/8",
-  "school": "中国人民大学研究生教育信息系统",
+  "school": "中国人民大学",
   "title": "中国人民大学研究生教育信息系统",
   "category": "POSTGRADUATE",
   "url": "https://yjs2.ruc.edu.cn",
@@ -6382,7 +6382,7 @@
  },
  {
   "id": "nju/11",
-  "school": "南京师范大学本科生教务系统",
+  "school": "南京师范大学",
   "title": "南京师范大学本科生教务系统",
   "category": "BACHELOR_AND_ASSOCIATE",
   "url": "https://ehallapp.nnu.edu.cn/jwapp/sys/syxkjg/*default/index.do",
@@ -6453,7 +6453,7 @@
  },
  {
   "id": "nju/12",
-  "school": "复旦大学研究生选课系统",
+  "school": "复旦大学",
   "title": "复旦大学研究生选课系统",
   "category": "POSTGRADUATE",
   "url": "http://yjsxk.fudan.edu.cn/yjsxkapp/sys/xsxkappfudan/*default/index.do",

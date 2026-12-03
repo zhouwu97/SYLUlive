@@ -1,7 +1,6 @@
 package app.guga.schedule
 
 import android.Manifest
-import android.app.AlarmManager
 import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -43,13 +42,6 @@ class MainActivity : FlutterActivity() {
                     }
                     "notificationSettings" -> {
                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        result.success(null)
-                    }
-                    "exact" -> result.success(Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms())
-                    "requestExact" -> {
-                        if (Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
-                            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
-                        }
                         result.success(null)
                     }
                     "pinWidget" -> {

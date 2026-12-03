@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
@@ -50,6 +49,19 @@ class SettingsTab extends StatelessWidget {
 
   Future<void> edit(void Function(LocalTerm) change) =>
       guard(() => store.change((b) => change(b.active)));
+
+  Future<void> pickTextTone(BuildContext context) async {
+    final current = TextTone.of(term.appearance['text']);
+    final picked = await showIosActions(
+      context,
+      title: '课表文字颜色',
+      actions: [for (final t in TextTone.values) t.label],
+      selected: current.label,
+      leading: {for (final t in TextTone.values) t.label: t.dot},
+    );
+    final tone = TextTone.values.where((t) => t.label == picked).firstOrNull;
+    if (tone != null) await edit((t) => t.appearance['text'] = tone.name);
+  }
 
   Future<void> pickColor(BuildContext context, String key) async {
     final current = ScheduleColorOption.fromStorage(
@@ -236,10 +248,9 @@ class SettingsTab extends StatelessWidget {
                 icon: Icons.notifications_rounded,
                 tint: const Color(0xFFFF9F0A),
                 title: '课程提醒',
-                trailing: CupertinoSwitch(
+                trailing: IosSwitch(
                   key: const ValueKey('guga-reminder-switch'),
                   value: term.reminders,
-                  activeTrackColor: const Color(0xFF34C759),
                   onChanged: (v) => guard(() => actions.toggleReminder(v)),
                 ),
               ),
@@ -314,9 +325,9 @@ class SettingsTab extends StatelessWidget {
               ),
               IosRow(
                 title: '课表文字颜色',
-                value: colorLabel('text'),
+                value: TextTone.of(term.appearance['text']).short,
                 chevron: true,
-                onTap: () => pickColor(context, 'text'),
+                onTap: () => pickTextTone(context),
               ),
               IosRow(
                 title: '课程块颜色',
@@ -382,6 +393,55 @@ class SettingsTab extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 课表文字颜色。深色彩字压在各色课程块上会打架，彩色只留浅色系；
+/// 旧版存的橙 / 蓝 / 绿 / 紫换成对应的浅色，「深色」即深灰。
+enum TextTone {
+  white('白色（默认）', '白色', null),
+  tinted('同色深字', '同色深字', null),
+  dark('深灰', '深灰', Color(0xFF1F2937)),
+  cream('奶黄', '奶黄', Color(0xFFFFF1CC)),
+  sky('浅蓝', '浅蓝', Color(0xFFD6E8FF)),
+  mint('薄荷', '薄荷', Color(0xFFD3F5E3)),
+  lilac('浅紫', '浅紫', Color(0xFFECE3FF));
+
+  const TextTone(this.label, this.short, this.color);
+  final String label, short;
+
+  /// 固定字色；白色交给课表默认，同色深字由课表按每门课计算。
+  final Color? color;
+
+  static TextTone of(Object? stored) => switch (stored) {
+    'orange' => cream,
+    'blue' => sky,
+    'green' => mint,
+    'purple' => lilac,
+    final String name =>
+      values.where((t) => t.name == name).firstOrNull ?? white,
+    _ => white,
+  };
+
+  Widget get dot => Container(
+    width: 18,
+    height: 18,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: this == tinted ? null : color ?? Colors.white,
+      gradient: this == tinted
+          ? const SweepGradient(
+              colors: [
+                Color(0xFF1C3A6B),
+                Color(0xFF6B3F00),
+                Color(0xFF0B5A2A),
+                Color(0xFF5A1E3B),
+                Color(0xFF1C3A6B),
+              ],
+            )
+          : null,
+      border: Border.all(color: const Color(0x26000000)),
+    ),
+  );
 }
 
 class _Swatch extends StatelessWidget {

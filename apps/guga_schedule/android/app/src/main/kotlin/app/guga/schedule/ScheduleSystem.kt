@@ -159,7 +159,7 @@ open class CourseWidget: AppWidgetProvider() {
         }
         views.setViewVisibility(R.id.empty, if (left.isEmpty()) View.VISIBLE else View.GONE)
         views.setTextViewText(R.id.empty,
-            if (today.isEmpty()) "( ╯' - ')╯\n今天没有课啦" else "ヽ(✿ﾟ▽ﾟ)ノ\n今天的课都上完啦")
+            if (today.isEmpty()) "( ╯' - ')╯\n今天没有课啦" else "ヽ(・∀・)ノ\n今天的课都上完啦")
         return views
     }
 

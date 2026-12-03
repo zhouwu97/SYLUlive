@@ -206,7 +206,7 @@ void main() {
     }
 
     await pageLoadFailure(false);
-    expect(find.text('学校页面加载失败'), findsOneWidget);
+    expect(find.text('学校页面打不开'), findsOneWidget);
     expect(find.textContaining('学校 VPN'), findsNothing);
     await pageLoadFailure(true);
     expect(find.textContaining('学校 VPN'), findsOneWidget);
@@ -511,5 +511,49 @@ void main() {
     await tester.enterText(find.byType(CupertinoSearchTextField), '未收录的测试学校');
     await tester.pumpAndSettle();
     expect(find.textContaining('未收录此学校'), findsOneWidget);
+  });
+
+  testWidgets('开关拖到两端各震一次，松手提交不重复震', (tester) async {
+    var haptics = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') haptics++;
+        return null;
+      },
+    );
+    var value = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: StatefulBuilder(
+            builder: (context, set) => IosSwitch(
+              value: value,
+              onChanged: (v) => set(() => value = v),
+            ),
+          ),
+        ),
+      ),
+    );
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(IosSwitch)) - const Offset(13, 0),
+    );
+    Future<void> slide(double dx) async {
+      for (var i = 0; i < 15; i++) {
+        await g.moveBy(Offset(dx / 15, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    await slide(60);
+    expect(haptics, 1);
+    await slide(-60);
+    expect(haptics, 2);
+    await slide(60);
+    expect(haptics, 3);
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(value, isTrue);
+    expect(haptics, 3);
   });
 }

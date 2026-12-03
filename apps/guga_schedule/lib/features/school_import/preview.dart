@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
@@ -91,9 +90,8 @@ class _PreviewState extends State<ImportPreview> {
                     subtitle: newTable
                         ? '新建「${d.source}」'
                         : '更新「${t.title}」，保留手动课程',
-                    trailing: CupertinoSwitch(
+                    trailing: IosSwitch(
                       value: newTable,
-                      activeTrackColor: const Color(0xFF34C759),
                       onChanged: busy
                           ? null
                           : (v) => setState(() {

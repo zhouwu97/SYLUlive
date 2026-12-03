@@ -1,5 +1,12 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'glass/dynamics.dart';
 
 /// iOS 分组列表配色：页面底色比单元格深一档，单元格白底、细分隔线。
 class IosColors {
@@ -414,7 +421,7 @@ class _IosSliderRowState extends State<IosSliderRow> {
   }
 }
 
-/// 灰色圆角搜索框。
+/// 白色胶囊搜索框：和白色分组同一层级，极轻阴影，放大镜用主色。
 class IosSearchField extends StatelessWidget {
   const IosSearchField({
     super.key,
@@ -424,22 +431,50 @@ class IosSearchField extends StatelessWidget {
   final String hint;
   final ValueChanged<String> onChanged;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-    child: CupertinoSearchTextField(
-      placeholder: hint,
-      // 工程不带 cupertino_icons 字体，图标用 Material 的。
-      prefixIcon: const Icon(Icons.search_rounded),
-      suffixIcon: const Icon(Icons.cancel_rounded),
-      onChanged: onChanged,
-      style: TextStyle(
-        fontSize: 16,
-        color: Theme.of(context).colorScheme.onSurface,
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: SizedBox(
+        height: 44,
+        child: CupertinoSearchTextField(
+          placeholder: hint,
+          // 工程不带 cupertino_icons 字体，图标用 Material 的。
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          prefixInsets: const EdgeInsetsDirectional.only(start: 14),
+          suffixIcon: const Icon(Icons.cancel_rounded),
+          itemSize: 21,
+          onChanged: onChanged,
+          style: TextStyle(
+            fontSize: 16,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+          placeholderStyle: TextStyle(fontSize: 16, color: ios.secondary),
+          decoration: BoxDecoration(
+            color: ios.cell,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: ios.dark
+                ? null
+                : const [
+                    BoxShadow(
+                      color: Color(0x0D000000),
+                      offset: Offset(0, 1),
+                      blurRadius: 2,
+                    ),
+                    BoxShadow(
+                      color: Color(0x0D000000),
+                      offset: Offset(0, 4),
+                      blurRadius: 14,
+                    ),
+                  ],
+          ),
+        ),
       ),
-      backgroundColor: IosColors.of(context).fill,
-      borderRadius: BorderRadius.circular(12),
-    ),
-  );
+    );
+  }
 }
 
 /// iOS 操作表：选项列表 + 单独的“取消”。返回选中的文字，取消为 null。
@@ -450,6 +485,9 @@ Future<String?> showIosActions(
   required List<String> actions,
   Set<String> destructive = const {},
   String? selected,
+
+  /// 放在选项文字前面的小图标，如颜色选项的色点。
+  Map<String, Widget> leading = const {},
 }) => showCupertinoModalPopup<String>(
   context: context,
   builder: (ctx) => CupertinoActionSheet(
@@ -461,7 +499,16 @@ Future<String?> showIosActions(
           isDestructiveAction: destructive.contains(a),
           isDefaultAction: a == selected,
           onPressed: () => Navigator.pop(ctx, a),
-          child: Text(a == selected ? '$a  ✓' : a),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leading[a] case final icon?) ...[
+                icon,
+                const SizedBox(width: 10),
+              ],
+              Flexible(child: Text(a == selected ? '$a  ✓' : a)),
+            ],
+          ),
         ),
     ],
     cancelButton: CupertinoActionSheetAction(
@@ -658,4 +705,283 @@ Future<String?> showIosInput(
       ],
     ),
   );
+}
+
+/// iOS 26 液态玻璃开关：按住时白色滑块胀成透明玻璃泡，泡沿把下面的轨道折射弯曲；
+/// 动效与底栏透镜共用 [LiquidGlassDynamics]：点按时先鼓起、滑到另一端、到位后再缩回，
+/// 拖动时跟手并随速度拉伸、形变。
+class IosSwitch extends StatefulWidget {
+  const IosSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.activeColor = const Color(0xFF34C759),
+  });
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Color activeColor;
+
+  @override
+  State<IosSwitch> createState() => _IosSwitchState();
+}
+
+Future<ui.FragmentProgram>? _switchProgram;
+
+class _IosSwitchState extends State<IosSwitch> with TickerProviderStateMixin {
+  static const width = 64.0, height = 28.0, thumb = 38.0, inset = 2.0;
+  static const travel = width - inset * 2 - thumb;
+
+  /// 位置以「档」计：0 关、1 开，一档宽 [travel]。
+  late final fluid = LiquidGlassDynamics(
+    vsync: this,
+    maxIndex: 1,
+    index: widget.value ? 1 : 0,
+    directFollowRate: 24,
+    shapeElasticity: 2,
+  )..addListener(landed);
+  bool held = false, dragging = false;
+  double dragFrom = 0, dragX = 0;
+
+  /// 拖动中滑块顶到的那一端（0 左、1 右）；顶到新的一端时震一下。
+  double? edge;
+  ui.FragmentShader? shader;
+
+  bool get enabled => widget.onChanged != null;
+  double get current => widget.value ? 1 : 0;
+
+  @override
+  void initState() {
+    super.initState();
+    fluid.configure(travel);
+    (_switchProgram ??= ui.FragmentProgram.fromAsset(
+      'shaders/guga_switch.frag',
+    )).then((program) {
+      if (mounted) setState(() => shader = program.fragmentShader());
+    }, onError: (Object _) {});
+  }
+
+  /// 落定后与外部值不一致（如通知权限被拒、保存没成功）时回到真实值。
+  void landed() {
+    if (held || fluid.isMoving) return;
+    if ((fluid.position - current).abs() > .5) fluid.releaseTo(current);
+  }
+
+  void commit(bool to, {bool haptic = true}) {
+    if (to == widget.value) return;
+    if (haptic) HapticFeedback.lightImpact();
+    widget.onChanged!(to);
+  }
+
+  @override
+  void didUpdateWidget(IosSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value && !held && !fluid.isTapping) {
+      fluid.releaseTo(current);
+    }
+  }
+
+  @override
+  void dispose() {
+    shader?.dispose();
+    fluid.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    fluid.reduced = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      toggled: widget.value,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : .5,
+        // 手指一碰就鼓起：点击识别器要等手势竞争出结果（最多 100ms）才回调。
+        // 松手时先按当前值收起，点按或拖动的回调随后在同一事件里改写去向。
+        child: Listener(
+          onPointerDown: enabled
+              ? (_) {
+                  held = true;
+                  fluid.grab();
+                }
+              : null,
+          onPointerUp: enabled
+              ? (_) {
+                  held = false;
+                  fluid.releaseTo(current);
+                }
+              : null,
+          onPointerCancel: enabled
+              ? (_) {
+                  held = dragging = false;
+                  fluid.releaseTo(current);
+                }
+              : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: enabled
+                ? (_) {
+                    fluid.tapTo(1 - current);
+                    commit(!widget.value);
+                  }
+                : null,
+            onHorizontalDragStart: enabled
+                ? (_) {
+                    dragging = true;
+                    dragFrom = fluid.position;
+                    dragX = 0;
+                    edge = dragFrom <= 0 ? 0 : (dragFrom >= 1 ? 1 : null);
+                  }
+                : null,
+            onHorizontalDragUpdate: enabled
+                ? (d) {
+                    dragX += d.delta.dx;
+                    final raw = dragFrom + dragX / travel;
+                    fluid.dragTo(raw);
+                    final at = raw <= 0 ? 0.0 : (raw >= 1 ? 1.0 : null);
+                    if (at != null && at != edge) HapticFeedback.lightImpact();
+                    edge = at;
+                  }
+                : null,
+            onHorizontalDragEnd: enabled
+                ? (d) {
+                    dragging = false;
+                    final v = d.velocity.pixelsPerSecond.dx;
+                    final to = v.abs() > 300 ? v > 0 : fluid.position > .5;
+                    fluid.releaseTo(to ? 1 : 0);
+                    // 拖到这一端时已经震过，松手不再重复。
+                    commit(to, haptic: edge != (to ? 1 : 0));
+                  }
+                : null,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: const Size(width, height),
+                painter: _SwitchPainter(
+                  fluid: fluid,
+                  shader: shader,
+                  active: widget.activeColor,
+                  off: dark ? const Color(0xFF39393D) : const Color(0xFFE9E9EB),
+                  cell: IosColors.of(context).cell,
+                  dpr: MediaQuery.devicePixelRatioOf(context),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchPainter extends CustomPainter {
+  _SwitchPainter({
+    required this.fluid,
+    required this.shader,
+    required this.active,
+    required this.off,
+    required this.cell,
+    required this.dpr,
+  }) : super(repaint: fluid);
+  final LiquidGlassDynamics fluid;
+  final ui.FragmentShader? shader;
+  final Color active, off, cell;
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const s = _IosSwitchState.width, h = _IosSwitchState.height;
+    final press = fluid.pressure, x = fluid.position;
+    final glass = press.clamp(0.0, 1.0);
+    final color = Color.lerp(off, active, x.clamp(0.0, 1.0))!;
+    final center = Offset(
+      _IosSwitchState.inset +
+          _IosSwitchState.thumb / 2 +
+          x * _IosSwitchState.travel,
+      h / 2,
+    );
+    final lens = Rect.fromCenter(
+      center: center,
+      width: _IosSwitchState.thumb * (1 + .36 * press),
+      height: (h - _IosSwitchState.inset * 2) * (1 + .5 * press),
+    );
+
+    // 白色滑块的两层阴影：一层贴身、一层散开；变成玻璃后淡成一圈柔影。
+    // 拉伸和果冻形变只在着色器里做，阴影跟着基础形状走即可。
+    final pill = RRect.fromRectAndRadius(
+      lens,
+      Radius.circular(lens.height / 2),
+    );
+    canvas.drawRRect(
+      pill.shift(const Offset(0, 3)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: .12 - .04 * glass)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 + 2 * glass),
+    );
+    canvas.drawRRect(
+      pill.shift(const Offset(0, 1)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: .06 * (1 - glass))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .8),
+    );
+
+    final shader = this.shader;
+    if (shader == null) {
+      // 着色器加载完成前的一两帧：只画轨道和白色滑块。
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & const Size(s, h),
+          const Radius.circular(h / 2),
+        ),
+        Paint()..color = color,
+      );
+      canvas.drawRRect(pill, Paint()..color = Colors.white);
+      return;
+    }
+    // 与底栏相同的拉伸矩阵：沿运动方向拉长、垂直方向收窄。
+    final along = 1 + fluid.stretch, across = 1 / along;
+    final c = math.cos(fluid.angle), sn = math.sin(fluid.angle);
+    final a = along * c * c + across * sn * sn;
+    final b = (along - across) * c * sn;
+    final d = along * sn * sn + across * c * c;
+    final values = <double>[
+      s,
+      h,
+      center.dx,
+      center.dy,
+      lens.width / 2,
+      lens.height / 2,
+      color.r,
+      color.g,
+      color.b,
+      cell.r,
+      cell.g,
+      cell.b,
+      press,
+      6,
+      .5,
+      fluid.energy,
+      dpr,
+      fluid.bend.dx,
+      fluid.bend.dy,
+      d,
+      -b,
+      -b,
+      a,
+    ];
+    for (var i = 0; i < values.length; i++) {
+      shader.setFloat(i, values[i]);
+    }
+    canvas.drawRect(
+      (Offset.zero & const Size(s, h)).inflate(24),
+      Paint()..shader = shader,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SwitchPainter old) =>
+      old.shader != shader ||
+      old.active != active ||
+      old.off != off ||
+      old.cell != cell ||
+      old.dpr != dpr;
 }

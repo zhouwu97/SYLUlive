@@ -135,25 +135,23 @@ private final class CalendarSync {
                 } ?? [:]
                 finish(["id": owned?.calendarIdentifier as Any? ?? NSNull(), "events": fields])
             case "apply":
-                let calendar: EKCalendar
-                if let owned = owned {
-                    calendar = owned
-                } else {
-                    guard let local = store.sources.first(where: { $0.sourceType == .local }) else {
-                        finish(FlutterError(code: "calendar_local", message: "系统没有本地日历账户", details: nil))
-                        return
-                    }
-                    calendar = EKCalendar(for: .event, eventStore: store)
-                    calendar.title = "咕嘎课程表"
-                    calendar.source = local
-                    calendar.cgColor = UIColor.systemBlue.cgColor
-                    try store.saveCalendar(calendar, commit: true)
+                guard let calendar = try (owned ?? createCalendar()) else {
+                    let permitted = allowed
+                    finish(FlutterError(
+                        code: permitted ? "calendar_source" : "calendar_permission",
+                        message: permitted ? "系统没有可创建课表日历的账户" : "日历权限已关闭",
+                        details: nil
+                    ))
+                    return
                 }
                 do {
                     try apply(args, to: calendar, known: owned == nil ? [:] : reg?.events ?? [:])
                 } catch {
+                    let createdId = owned == nil ? calendar.calendarIdentifier : nil
                     store.reset()
-                    if owned == nil { try? store.removeCalendar(calendar, commit: true) }
+                    if let createdId = createdId, let created = store.calendar(withIdentifier: createdId) {
+                        try? store.removeCalendar(created, commit: true)
+                    }
                     throw error
                 }
                 finish(calendar.calendarIdentifier)
@@ -168,6 +166,36 @@ private final class CalendarSync {
                 code: allowed ? "calendar" : "calendar_permission", message: "系统日历同步失败", details: nil
             ))
         }
+    }
+
+    private func createCalendar() throws -> EKCalendar? {
+        let sources = store.sources
+        var candidates = sources.filter { $0.sourceType == .local }
+        candidates += sources.filter { $0.sourceType == .calDAV && $0.title == "iCloud" }
+        if let fallback = store.defaultCalendarForNewEvents?.source {
+            candidates.append(fallback)
+        }
+
+        // 保存失败后重置 EventKit，下一次用标识重新取得来源。
+        let identifiers = candidates.map(\.sourceIdentifier)
+        var tried = Set<String>()
+        for identifier in identifiers {
+            guard tried.insert(identifier).inserted,
+                  let source = store.source(withIdentifier: identifier) else { continue }
+            let calendar = EKCalendar(for: .event, eventStore: store)
+            calendar.title = "咕嘎课程表"
+            calendar.source = source
+            calendar.cgColor = UIColor.systemBlue.cgColor
+            do {
+                try store.saveCalendar(calendar, commit: true)
+            } catch {
+                store.reset()
+                continue
+            }
+            if calendar.allowsContentModifications { return calendar }
+            try store.removeCalendar(calendar, commit: true)
+        }
+        return nil
     }
 
     private func apply(_ args: [String: Any], to calendar: EKCalendar, known: [String: String]) throws {

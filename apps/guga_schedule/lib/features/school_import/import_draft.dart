@@ -186,7 +186,12 @@ class ImportDraft {
     }
     final cfg = raw['config'] as Json? ?? {};
     final skipped = integer(cfg['skippedRows']) ?? 0;
-    if (skipped > 0) issues.add('来源有 $skipped 行未形成独立排课，请核对预览');
+    final named = (cfg['skippedCourses'] as List? ?? []).whereType<String>();
+    if (named.isNotEmpty) {
+      issues.addAll(named.take(20));
+    } else if (skipped > 0) {
+      issues.add('教务有 $skipped 条排课没能识别，未导入，可在课表里手动补上');
+    }
     final supplied = integer(cfg['semesterTotalWeeks']);
     if (supplied != null &&
         supplied >= maxWeek &&

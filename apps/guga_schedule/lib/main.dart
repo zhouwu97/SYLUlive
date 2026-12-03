@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:timetable/timetable.dart' show CourseColorSlots;
 import 'accent.dart';
 import 'features/workspaces/workspace.dart';
+import 'platform/projection.dart' show timetableRequests;
 import 'schedule_page.dart';
 
 void main() {
@@ -27,6 +28,7 @@ class _GugaAppState extends State<GugaApp> {
     links.setMethodCallHandler((call) async {
       if (call.method == 'timetable') {
         navigator.currentState?.popUntil((r) => r.isFirst);
+        timetableRequests.value++;
       }
     });
   }
@@ -65,6 +67,11 @@ class _GugaAppState extends State<GugaApp> {
       supportedLocales: const [Locale('zh', 'CN')],
       theme: accent.theme(Brightness.light),
       darkTheme: accent.theme(Brightness.dark),
+      themeMode: switch (store?.book.theme) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
       // 课程详情等弹层在 Navigator 之上，颜色槽位要包在整个 App 外层。
       builder: (context, child) => CourseColorSlots(
         slots: store?.book.active.colors ?? const {},

@@ -41,7 +41,8 @@ class ScheduleBackdrop extends StatelessWidget {
     final kind = term.appearance['background'],
         image = term.appearance['image'];
     final base = Theme.of(context).scaffoldBackgroundColor;
-    if (kind != '图片' || image is! String) {
+    // 深色模式下背景固定为深色底，纯色和图片都不生效。
+    if (dark || kind != '图片' || image is! String) {
       return ColoredBox(
         color: dark ? base : scheduleBackgrounds[kind] ?? base,
         child: child,
@@ -55,7 +56,7 @@ class ScheduleBackdrop extends StatelessWidget {
           image: FileImage(File('${backgroundDir(store).path}/$image')),
           fit: BoxFit.cover,
           colorFilter: ColorFilter.mode(
-            (dark ? Colors.black : Colors.white).withValues(alpha: veil),
+            Colors.white.withValues(alpha: veil),
             BlendMode.srcATop,
           ),
           onError: (_, _) {},

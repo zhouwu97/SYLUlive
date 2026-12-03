@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:timetable/timetable.dart';
 import '../accent.dart';
 import '../features/workspaces/workspace.dart';
 
 const schedulePlatform = MethodChannel('guga/platform');
+
+/// 点提醒通知或小组件回到 App 时加一，课表页据此切回「课表」标签并回到本周。
+final timetableRequests = ValueNotifier<int>(0);
 
 /// 把当前课表交给系统：桌面小组件按天读课程，系统闹钟按 reminders 提醒。
 Future<int> projectSchedule(LocalTerm term) async {

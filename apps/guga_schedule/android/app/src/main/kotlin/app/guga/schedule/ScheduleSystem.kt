@@ -31,20 +31,57 @@ object ScheduleSystem {
         val previous = snapshot(c).optJSONArray("reminders")
         for (i in 0 until (previous?.length() ?: 0)) manager.cancel(alarm(c, i))
         prefs(c).edit().putString(DATA, json).commit()
+        // 渠道提前建好：第一条提醒之前，用户（或国产系统的「悬浮通知」开关）就能在系统设置里看到它。
+        if ((snapshot(c).optJSONArray("reminders")?.length() ?: 0) > 0) channel(c)
         restore(c)
     }
     fun restore(c: Context) {
         val items = snapshot(c).optJSONArray("reminders") ?: JSONArray()
-        val manager = c.getSystemService(AlarmManager::class.java)
         for (i in 0 until items.length()) {
             val time = items.getJSONObject(i).getLong("time")
-            if (time <= System.currentTimeMillis()) continue
-            if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms())
-                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm(c, i))
-            else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, alarm(c, i))
+            if (time > System.currentTimeMillis()) schedule(c, time, alarm(c, i))
         }
         refreshWidgets(c)
     }
+
+    /** 精确闹钟：Android 13+ 靠 USE_EXACT_ALARM 默认就有；被系统收回时退回非精确（最多晚约 1 小时）。 */
+    private fun schedule(c: Context, time: Long, operation: PendingIntent) {
+        val manager = c.getSystemService(AlarmManager::class.java)
+        if (exactAllowed(c)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, operation)
+        else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, operation)
+    }
+    fun exactAllowed(c: Context) =
+        Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    /** 设置页「测试提醒」：走和真实提醒同一条闹钟 → 广播 → 通知的路，几秒后弹出，App 退到后台也照样来。 */
+    fun test(c: Context) {
+        val at = System.currentTimeMillis() + 5_000
+        prefs(c).edit().putLong(TEST, at).apply()
+        channel(c)
+        schedule(c, at, PendingIntent.getBroadcast(c, 0,
+            Intent(c, ReminderReceiver::class.java).setAction(TEST),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+    const val TEST = "app.guga.schedule.TEST_REMINDER"
+
+    /** 高优先级渠道：原生 Android 直接弹横幅；国产系统还要在渠道里打开「悬浮通知 / 横幅」。 */
+    fun channel(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        c.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "课前提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "上课前按「提醒时间」弹出的横幅通知"
+                enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            })
+    }
+    fun channelSettings(c: Context): Intent =
+        if (Build.VERSION.SDK_INT >= 26) {
+            channel(c)
+            Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL)
+        } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:${c.packageName}"))
     fun refreshWidgets(c: Context) {
         val wm = AppWidgetManager.getInstance(c)
         for (provider in listOf(CourseWidget(), CourseWidgetSmall()))
@@ -92,15 +129,34 @@ object ScheduleSystem {
     fun notify(c: Context, index: Int) {
         val row = snapshot(c).optJSONArray("reminders")?.optJSONObject(index) ?: return
         if (kotlin.math.abs(row.getLong("time") - System.currentTimeMillis()) > 2*60*60*1000) return
+        post(c, index, row.getString("title"), row.getString("body"))
+    }
+    fun notifyTest(c: Context) {
+        // 只认最近一次点的测试，过期的旧闹钟（比如改了系统时间）不弹。
+        if (kotlin.math.abs(prefs(c).getLong(TEST, 0) - System.currentTimeMillis()) > 10 * 60 * 1000) return
+        post(c, TEST_ID, "测试提醒", "能看到这条横幅，上课前的提醒就能正常弹出")
+    }
+    private const val TEST_ID = 0x7E57
+    private fun post(c: Context, id: Int, title: String, body: String) {
         val manager = c.getSystemService(NotificationManager::class.java)
         if (!manager.areNotificationsEnabled()) return
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL,"课前提醒",NotificationManager.IMPORTANCE_HIGH))
-            Notification.Builder(c, CHANNEL)
-        } else { @Suppress("DEPRECATION") Notification.Builder(c) }
-        manager.notify(index, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle(row.getString("title")).setContentText(row.getString("body"))
-            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c)).setAutoCancel(true).build())
+        channel(c)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL)
+        else @Suppress("DEPRECATION") Notification.Builder(c)
+            .setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        manager.notify(id, builder.setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(title).setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setWhen(System.currentTimeMillis()).setShowWhen(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            // 锁屏只显示「咕嘎课程表」时，给一份不含课名的公开版本。
+            .setPublicVersion(
+                (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(c, CHANNEL)
+                 else @Suppress("DEPRECATION") Notification.Builder(c))
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle("快上课了").build())
+            .setContentIntent(open(c)).setAutoCancel(true).build())
     }
 }
 
@@ -108,6 +164,7 @@ class ReminderReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             "app.guga.schedule.REMIND" -> ScheduleSystem.notify(context, intent.getIntExtra("index",-1))
+            ScheduleSystem.TEST -> ScheduleSystem.notifyTest(context)
             ScheduleSystem.REFRESH -> ScheduleSystem.refreshWidgets(context)
             else -> ScheduleSystem.restore(context)
         }

@@ -66,7 +66,7 @@ function weeksFor(expression) {
 }
 
 function dateOnly(value) {
-  const match = text(value).match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?=$|[ T日])/);
+  const match = text(value).match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})(?=$|[ T日/至])/);
   if (!match) return null;
   const iso = [match[1], match[2].padStart(2, '0'), match[3].padStart(2, '0')].join('-');
   const date = new Date(iso + 'T00:00:00Z');
@@ -96,14 +96,23 @@ if (!Array.isArray(payload?.kbList)) throw Error('沈理教务未返回课表列
 
 const slots = captureTools.presetTimeSlots;
 const courses = [];
+// 跳过的排课带上课名和原文，预览里直接告诉用户是哪门课、哪里没认出来。
+const skipped = [];
+const skip = (row, reason) => skipped.push(
+  `「${text(row?.kcmc) || '未命名课程'}」${reason}，未导入，可在课表里手动补上`);
 for (const row of payload.kbList) {
   const name = text(row?.kcmc);
   const day = Number(row?.xqj);
   const sections = String(row?.jc ?? '').trim().match(/^(\d+)\s*(?:[-~～至到—–]\s*(\d+))?\s*节?$/);
-  if (!name || !Number.isInteger(day) || day < 1 || day > 7 || !sections) continue;
+  if (!name) { skip(row, '缺少课程名'); continue; }
+  if (!Number.isInteger(day) || day < 1 || day > 7) { skip(row, '没有上课星期'); continue; }
+  if (!sections) { skip(row, `节次「${text(row?.jc) || '空'}」无法识别`); continue; }
   const startSection = Number(sections[1]), endSection = Number(sections[2] ?? sections[1]);
   const weeks = weeksFor(row.zcd);
-  if (startSection < 1 || endSection < startSection || endSection > slots.length || !weeks.length) continue;
+  if (startSection < 1 || endSection < startSection || endSection > slots.length) {
+    skip(row, `节次「${text(row.jc)}」超出 ${slots.length} 节作息`); continue;
+  }
+  if (!weeks.length) { skip(row, `周次「${text(row.zcd) || '空'}」无法识别`); continue; }
   courses.push({
     name, day, startSection, endSection, weeks,
     teacher: text(row.xm), position: text(row.cdmc),
@@ -115,7 +124,8 @@ const start = await semesterStart(payload);
 await bridge.savePresetTimeSlots(JSON.stringify(slots));
 await bridge.saveCourseConfig(JSON.stringify({
   sourceTerm: year + '-' + (Number(year) + 1) + ' ' + labels[term],
-  skippedRows: payload.kbList.length - courses.length,
+  skippedRows: skipped.length,
+  skippedCourses: skipped,
   semesterStartDate: start,
   confirmSemesterStart: start == null,
 }));

@@ -21,6 +21,65 @@
   "accessNote": "请先在教务网页完成本人登录。"
  },
  {
+  "id": "zmu/undergraduate",
+  "school": "遵义医科大学",
+  "title": "遵义医科大学乘方教务",
+  "aliases": "遵医 ZMU",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwxt.zmu.edu.cn/",
+  "source": "local",
+  "path": "assets/adapters/zmu.js",
+  "script": "zmu.js",
+  "status": "synthetic",
+  "origins": [
+   "https://cas-sw.zmu.edu.cn",
+   "https://jwxt.zmu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwxt.zmu.edu.cn"
+  ],
+  "family": "乘方",
+  "accessNote": "学号密码登录需在网页中填写验证码，统一认证只支持扫码。"
+ },
+ {
+  "id": "hait/undergraduate",
+  "school": "河南工学院",
+  "title": "河南工学院青果教务",
+  "aliases": "HAIT",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jwnew.hait.edu.cn/hngxyjw/cas/login.action",
+  "source": "local",
+  "path": "assets/adapters/hait.js",
+  "script": "hait.js",
+  "status": "synthetic",
+  "origins": [
+   "https://jwnew.hait.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jwnew.hait.edu.cn"
+  ],
+  "family": "青果"
+ },
+ {
+  "id": "hbnuwl/undergraduate",
+  "school": "湖北师范大学文理学院",
+  "title": "湖北师范大学文理学院正方教务",
+  "aliases": "黄石文理学院 湖师文理",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "http://221.233.125.126:8094/jwglxt/xtgl/login_slogin.html",
+  "source": "local",
+  "path": "assets/adapters/wenhua_01.js",
+  "script": "wenhua_01.js",
+  "status": "synthetic",
+  "origins": [
+   "http://221.233.125.126:8094"
+  ],
+  "captureOrigins": [
+   "http://221.233.125.126:8094"
+  ],
+  "family": "正方"
+ },
+ {
   "id": "sg/BBGU_01",
   "school": "北部湾大学",
   "title": "北部湾大学教务系统",
@@ -5629,6 +5688,24 @@
   ],
   "captureOrigins": [
    "https://jw.gxstnu.edu.cn"
+  ],
+  "family": "强智"
+ },
+ {
+  "id": "sg/GZPYP_01",
+  "school": "广州职业技术大学",
+  "title": "广州职业技术大学（强智）",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jiaowu.gzpyp.edu.cn/jsxsd/",
+  "source": "warehouse",
+  "path": "GZPYP/gzpyp.js",
+  "script": "sg-gzpyp--gzpyp.js",
+  "status": "script",
+  "origins": [
+   "https://jiaowu.gzpyp.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jiaowu.gzpyp.edu.cn"
   ],
   "family": "强智"
  },

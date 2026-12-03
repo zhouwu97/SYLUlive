@@ -1,14 +1,20 @@
 咕嘎课程表 · 随包学校适配资源
 
 拾光 shiguang_warehouse，MIT
-https://github.com/ShiGuangSchedule/shiguang_warehouse/tree/30a1a156cb7bc26d2693da5a4c89150ac48ef892
-309 个目录入口引用 resources/ 下 298 个不同路径。完整许可见 warehouse-MIT.txt。
+https://github.com/ShiGuangSchedule/shiguang_warehouse/tree/a7d7dde8b8e853bae00b8488eabd5a56fe89a86e
+310 个目录入口引用 resources/ 下 299 个不同路径。完整许可见 warehouse-MIT.txt。
 
 南哪 NJU-Class-Shedule-Flutter，Apache-2.0
 https://github.com/WheretoSleepinNJU/NJU-Class-Shedule-Flutter/tree/03ae14ef2799089248b930d8797e72869f8f9639
 13 个目录入口取自 api/schoolList.json 各行的 extractJSfileAndroid，引用 api/tools/ 下 13 个不同路径。完整许可见 nju-Apache-2.0.txt。
 
 沈阳理工大学本科教务为本项目自有适配，源码为 assets/adapters/sylu.js。
+
+遵义医科大学乘方教务为本项目自有适配，源码为 assets/adapters/zmu.js，按登录后返回学期下拉的页面选择新版 /new/ 或旧版 .action 接口。
+
+河南工学院青果教务为本项目适配，源码为 assets/adapters/hait.js。课表解析改编自拾光 resources/TSU/tsu_01.js（MIT，固定提交同上），改为 /hngxyjw 上下文路径，去掉泰山学院作息，内部学号缺失时按当前会话查询。
+
+湖北师范大学文理学院（又称黄石文理学院）正方教务复用拾光 resources/WENHUA/wenhua_01.js，入口为学校公布的外网地址 http://221.233.125.126:8094/jwglxt。
 
 每个入口在 assets/schools.json 中记录 id、source、path 和 script。拾光原文件位置为 resources/<path>，南哪原文件位置为 <path>，自有代码按应用目录相对路径登记。固定版本的学校登录与目标地址、校历和作息随应用提供。
 

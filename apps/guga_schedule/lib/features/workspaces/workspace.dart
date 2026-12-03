@@ -149,6 +149,39 @@ class LocalTerm {
   Meeting meeting(String key) =>
       courses.expand((c) => c.meetings).firstWhere((m) => m.meetingKey == key);
 
+  /// 调课可选的原始安排：去掉已删除（停课、提前结课）的周。
+  /// 编辑调课时选周来自原始安排，选到这些周会把删除记录覆盖掉、让课复活。
+  Meeting adjustable(String key) {
+    final base = meeting(key);
+    final cancelled = {
+      for (final o in overrides)
+        if (o.meetingKey == key &&
+            o.type == ScheduleOverrideType.cancel &&
+            o.status == ScheduleOverrideStatus.active)
+          ...o.affectedWeeks,
+    };
+    return base.copyWith(weeks: base.weeks.difference(cancelled));
+  }
+
+  /// 要添加或修改的课与现有课程在哪些周时间重叠；修改时传入原课，排除它自己。
+  List<ScheduleConflictInfo> overlaps(
+    CustomCourseDraft d, {
+    CourseBlock? self,
+  }) => const ScheduleConflictService()
+      .check(
+        currentResolved: [
+          for (final m in resolved)
+            if (m.meetingKey != self?.meetingKey) m,
+        ],
+        targetCourseKey: '',
+        targetMeetingKey: '',
+        targetWeekday: d.weekday,
+        targetStartSection: d.startSection,
+        targetEndSection: d.endSection,
+        targetWeeks: d.weeks.toSet(),
+      )
+      .conflicts;
+
   /// 给还没有颜色的课程依次取第一个空闲槽位；槽位用完才循环。
   void assignColors(int slots) {
     final names =
@@ -364,6 +397,28 @@ class LocalTerm {
   }
 }
 
+/// 「第 1–8、10 周」式的上课周说明。
+String weeksLabel(Iterable<int> weeks) {
+  final sorted = weeks.toSet().toList()..sort();
+  final parts = <String>[];
+  for (var i = 0; i < sorted.length;) {
+    var j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] == sorted[j] + 1) {
+      j++;
+    }
+    parts.add(j == i ? '${sorted[i]}' : '${sorted[i]}–${sorted[j]}');
+    i = j + 1;
+  }
+  return '第 ${parts.join('、')} 周';
+}
+
+/// 「与「高数」第 1–4 周时间重叠」，多门用分号隔开。
+String overlapText(List<ScheduleConflictInfo> conflicts) => conflicts
+    .map(
+      (c) => '与「${c.existingCourseName}」${weeksLabel(c.conflictingWeeks)}时间重叠',
+    )
+    .join('；');
+
 bool validPeriods(List<String> starts, List<String> ends) {
   final clock = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
   return starts.isNotEmpty &&
@@ -386,6 +441,9 @@ class Workbook {
 
   /// 界面主色（GugaAccent.name），全局生效，不随课表存档导出。
   String accent = 'blue';
+
+  /// 深浅色：system 跟随手机，light / dark 为手动指定。全局生效。
+  String theme = 'system';
   LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
   factory Workbook.initial() {
     final first = LocalTerm.create('我的课表');
@@ -395,14 +453,22 @@ class Workbook {
     'schema': 1,
     'active': activeId,
     'accent': accent,
+    'theme': theme,
     'tables': tables.map((v) => v.toJson()).toList(),
   };
   factory Workbook.read(Json data) {
     if (data['schema'] != 1) throw const FormatException('不支持此课表文件版本');
-    final book = Workbook(
-      data['active'] as String,
-      (data['tables'] as List).cast<Json>().map(LocalTerm.read).toList(),
-    )..accent = data['accent'] is String ? data['accent'] as String : 'blue';
+    final book =
+        Workbook(
+            data['active'] as String,
+            (data['tables'] as List).cast<Json>().map(LocalTerm.read).toList(),
+          )
+          ..accent = data['accent'] is String
+              ? data['accent'] as String
+              : 'blue'
+          ..theme = const ['light', 'dark'].contains(data['theme'])
+              ? data['theme'] as String
+              : 'system';
     if (book.tables.where((t) => t.id == book.activeId).length != 1 ||
         book.tables.map((t) => t.id).toSet().length != book.tables.length) {
       throw const FormatException('课表索引损坏');

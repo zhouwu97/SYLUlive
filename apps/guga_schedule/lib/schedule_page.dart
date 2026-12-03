@@ -11,10 +11,12 @@ import 'package:share_plus/share_plus.dart';
 import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable.dart';
 
+import 'ai_import.dart';
 import 'background_page.dart';
 import 'course_sheet.dart';
 import 'features/school_import/preview.dart';
 import 'features/school_import/school_import.dart';
+import 'features/workspaces/archives.dart';
 import 'features/workspaces/transfer.dart';
 import 'features/workspaces/workspace.dart';
 import 'glass/scene.dart';
@@ -49,8 +51,10 @@ class _SchedulePageState extends State<SchedulePage>
 
   late int week = currentWeek;
   late final pages = PageController(initialPage: week - 1);
-  late String selected = term.id;
-  late DateTime firstDay = term.start;
+  // 必须在 initState 里取值：带初始值的 late 字段要到第一次读取才求值，
+  // 那时已是改后的值，首次改开学日期或导入就不会重新定位到本周。
+  late String selected;
+  late DateTime firstDay;
   final picture = GlobalKey();
   int reminderCount = 0;
 
@@ -65,8 +69,11 @@ class _SchedulePageState extends State<SchedulePage>
   @override
   void initState() {
     super.initState();
+    selected = term.id;
+    firstDay = term.start;
     WidgetsBinding.instance.addObserver(this);
     widget.store.addListener(changed);
+    timetableRequests.addListener(showTimetable);
     sync();
     // 表头“今天还有几节课”随时间变化。
     clock = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -78,6 +85,7 @@ class _SchedulePageState extends State<SchedulePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.store.removeListener(changed);
+    timetableRequests.removeListener(showTimetable);
     clock?.cancel();
     pages.dispose();
     super.dispose();
@@ -159,6 +167,8 @@ class _SchedulePageState extends State<SchedulePage>
       starts: term.periodsOn(d).starts,
       ends: term.periodsOn(d).ends,
       isCurrent: () => mounted && target == term.id,
+      onAiImport: course == null ? aiImport : null,
+      overlaps: (d) => term.overlaps(d, self: course),
       onSave: (d) => edit(
         (t) => t.saveManual(
           d,
@@ -168,6 +178,14 @@ class _SchedulePageState extends State<SchedulePage>
         expected: stamp,
       ),
     );
+  }
+
+  Future<void> aiImport() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => AiImportPage(widget.store)),
+    );
+    if (mounted && saved == true) select(0);
   }
 
   Future<void> importFile() async {
@@ -300,7 +318,11 @@ class _SchedulePageState extends State<SchedulePage>
         color: current ? Theme.of(context).colorScheme.primary : ios.secondary,
       ),
     );
-    final action = await showModalBottomSheet<String>(
+    final archives = listArchives();
+    String time(DateTime t) =>
+        '${t.month}月${t.day}日 ${t.hour.toString().padLeft(2, '0')}:'
+        '${t.minute.toString().padLeft(2, '0')}';
+    final action = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -357,7 +379,6 @@ class _SchedulePageState extends State<SchedulePage>
                 for (final (a, i, c) in const [
                   ('新建课表', Icons.add_rounded, Color(0xFF3478F6)),
                   ('为当前课表新建学期', Icons.event_rounded, Color(0xFF30C15B)),
-                  ('存档当前课表', Icons.inventory_2_rounded, Color(0xFFFF9F0A)),
                 ])
                   IosRow(
                     icon: i,
@@ -367,6 +388,56 @@ class _SchedulePageState extends State<SchedulePage>
                     onTap: () => Navigator.pop(ctx, a),
                   ),
               ],
+            ),
+            FutureBuilder(
+              future: archives,
+              builder: (ctx, snap) => IosGroup(
+                header: '存档文件',
+                footer: Platform.isIOS
+                    ? '存在「文件」App › 我的 iPhone › 咕嘎课程表，卸载 App 也不会丢。存档含课程、教室和老师，不含学校账号。'
+                    : '存在手机的「下载/咕嘎课程表」文件夹，卸载 App 也不会丢。存档含课程、教室和老师，不含学校账号。',
+                children: [
+                  IosRow(
+                    key: const ValueKey('guga-archive-save'),
+                    icon: Icons.inventory_2_rounded,
+                    tint: const Color(0xFFFF9F0A),
+                    title: '存档当前课表',
+                    chevron: true,
+                    onTap: () => Navigator.pop(ctx, '存档当前课表'),
+                  ),
+                  if (snap.connectionState != ConnectionState.done)
+                    const IosRow(title: '正在读取存档…')
+                  else if (snap.data case final folder?) ...[
+                    for (final a in folder.files)
+                      IosRow(
+                        icon: Icons.description_rounded,
+                        tint: const Color(0xFF8E8E93),
+                        title: a.title,
+                        subtitle: [
+                          if (a.summary case final s?) ...[
+                            if (s.term.isNotEmpty) s.term,
+                            '${s.courses} 门课',
+                          ] else
+                            '无法读取',
+                          time(a.modified),
+                        ].join(' · '),
+                        chevron: true,
+                        onTap: () => Navigator.pop(ctx, a),
+                      ),
+                    if (folder.needsGrant)
+                      IosRow(
+                        key: const ValueKey('guga-archive-grant'),
+                        icon: Icons.folder_open_rounded,
+                        tint: const Color(0xFF3478F6),
+                        title: '读取文件夹里的其它存档',
+                        subtitle: '重装后或拷进来的存档，授权一次就能看到',
+                        chevron: true,
+                        onTap: () => Navigator.pop(ctx, '授权存档文件夹'),
+                      ),
+                  ] else
+                    const IosRow(title: '读不到存档文件夹'),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             IosGroup(
@@ -393,6 +464,21 @@ class _SchedulePageState extends State<SchedulePage>
       ),
     );
     if (!mounted || action == null || stamp != revision) return;
+    if (action is ScheduleArchive) return openArchive(action);
+    if (action is! String) return;
+    if (action == '授权存档文件夹') {
+      if (await grantArchives() && mounted) await manage();
+      return;
+    }
+    if (action == '存档当前课表') {
+      final name = await input(action, value: '${term.name} 存档');
+      if (name == null) return;
+      await writeArchive(term, name);
+      if (!mounted) return;
+      message(Platform.isIOS ? '已存到「文件」App 的咕嘎课程表文件夹' : '已存到「下载/咕嘎课程表」');
+      await manage();
+      return;
+    }
     if (list.any((t) => t.id == action)) {
       await widget.store.change((b) => b.activeId = action, expected: stamp);
       return;
@@ -408,23 +494,8 @@ class _SchedulePageState extends State<SchedulePage>
       }, expected: stamp);
       return;
     }
-    final name = await input(
-      action,
-      value: action == '存档当前课表' ? '${term.name} 存档' : '',
-    );
+    final name = await input(action);
     if (name == null) return;
-    if (action == '存档当前课表') {
-      final data = jsonDecode(backupSchedule(term)) as Json;
-      (data['table'] as Json)['name'] = name;
-      final draft = parseScheduleFile('存档.json', jsonEncode(data), term);
-      await draft.commit(
-        widget.store,
-        stamp,
-        newTable: true,
-        startDate: term.start,
-      );
-      return;
-    }
     await widget.store.change((b) {
       final t = action == '新建课表'
           ? LocalTerm.create(name)
@@ -436,6 +507,41 @@ class _SchedulePageState extends State<SchedulePage>
       b.tables.add(t);
       b.activeId = t.id;
     }, expected: stamp);
+  }
+
+  /// 点一份存档：恢复走导入预览（新建一张课表），或删除这个文件。
+  Future<void> openArchive(ScheduleArchive a) async {
+    final pick = await showIosActions(
+      context,
+      title: a.title,
+      message: a.file,
+      actions: ['恢复为新课表', '删除存档文件'],
+      destructive: const {'删除存档文件'},
+    );
+    if (!mounted || pick == null) return;
+    if (pick == '删除存档文件') {
+      if (await choose('删除「${a.file}」？文件删除后无法恢复', ['取消', '确认删除']) !=
+          '确认删除') {
+        return;
+      }
+      await deleteArchive(a.uri);
+      if (!mounted) return;
+      message('存档文件已删除');
+      await manage();
+      return;
+    }
+    if (a.summary == null) {
+      throw const FormatException('这份文件不是咕嘎课程表的存档，或已损坏');
+    }
+    final stamp = revision;
+    final draft = parseScheduleFile('${a.file}.json', a.text!, term);
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ImportPreview(draft, widget.store, stamp),
+      ),
+    );
+    if (mounted && saved == true) select(0);
   }
 
   Future<void> disconnect() async {
@@ -685,7 +791,7 @@ class _SchedulePageState extends State<SchedulePage>
       onAdjust: (ctx, old) => CourseAdjustmentSheet.show(
         ctx,
         course: c,
-        baseMeeting: base,
+        baseMeeting: term.adjustable(c.meetingKey!),
         totalTeachingWeeks: term.weeks,
         isCurrent: () => mounted && target == term.id,
         currentAcademicWeek: week,
@@ -724,19 +830,61 @@ class _SchedulePageState extends State<SchedulePage>
   ScheduleColorOption color(String key) =>
       ScheduleColorOption.fromStorage(term.appearance[key] as String?);
 
-  Future<void> toggle(bool enabled) async {
-    if (enabled &&
-        await schedulePlatform.invokeMethod<bool>('requestPermission') !=
-            true) {
-      if (!mounted) return;
-      final action = await choose('系统通知权限已关闭', ['返回课表', '打开系统设置']);
-      if (action == '打开系统设置') {
-        await schedulePlatform.invokeMethod('notificationSettings');
-      }
-      return;
+  /// 申请通知权限；被拒时提示去系统设置打开。
+  Future<bool> notificationsAllowed() async {
+    if (await schedulePlatform.invokeMethod<bool>('requestPermission') ==
+        true) {
+      return true;
     }
+    if (!mounted) return false;
+    final action = await choose('系统通知权限已关闭', ['返回课表', '打开系统设置']);
+    if (action == '打开系统设置') {
+      await schedulePlatform.invokeMethod('notificationSettings');
+    }
+    return false;
+  }
+
+  Future<void> toggle(bool enabled) async {
+    if (enabled && !await notificationsAllowed()) return;
     // 直接用系统通知提醒；只有通知权限被关时才在上面提示去开。
     await edit((t) => t.reminders = enabled);
+  }
+
+  /// 走真实提醒同一条路（系统闹钟 → 广播 → 通知），退到桌面也能验证横幅。
+  Future<void> testReminder() async {
+    if (!await notificationsAllowed()) return;
+    await schedulePlatform.invokeMethod('testReminder');
+    if (mounted) message('5 秒后弹出测试提醒，可以先回到桌面或锁屏');
+  }
+
+  /// 横幅、后台运行、精确闹钟：哪项没开就给哪项的入口。
+  Future<void> reminderSetup() async {
+    final health =
+        await schedulePlatform.invokeMapMethod<String, bool>(
+          'reminderHealth',
+        ) ??
+        const {};
+    if (!mounted) return;
+    final exact = health['exact'] ?? true, battery = health['battery'] ?? true;
+    const alarm = '开启闹钟和提醒', background = '允许后台运行', banner = '打开横幅通知';
+    final action = await showIosActions(
+      context,
+      title: '让提醒准时弹出',
+      message: [
+        if (!exact) '「闹钟和提醒」未开启，提醒可能晚到',
+        battery ? '后台运行：已允许' : '后台运行：未允许，省电时提醒可能被拦',
+        '没有横幅时，在通知设置里打开「悬浮通知 / 横幅」',
+        '小米、OPPO、vivo、华为等还要允许「自启动」，不要从最近任务里强行清掉',
+      ].join('\n'),
+      actions: [if (!exact) alarm, if (!battery) background, banner],
+    );
+    final method = switch (action) {
+      alarm => 'exactAlarmSettings',
+      background => 'allowBackground',
+      banner => 'notificationSettings',
+      _ => null,
+    };
+    if (method != null) await schedulePlatform.invokeMethod(method);
   }
 
   Future<void> widgets() async {
@@ -758,6 +906,16 @@ class _SchedulePageState extends State<SchedulePage>
     } else if (index != tab) {
       setState(() => visited.add(tab = index));
     }
+  }
+
+  /// 点提醒通知进来：不管停在导入还是设置，都回到课表的本周。
+  void showTimetable() {
+    if (!mounted) return;
+    if (tab != 0) setState(() => tab = 0);
+    // 切标签后课表这一帧才挂上 PageController，等它画出来再翻页。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) backToCurrentWeek();
+    });
   }
 
   void backToCurrentWeek() {
@@ -810,7 +968,12 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   String todayLine() {
-    final today = schoolToday(), status = todayStatus();
+    final today = schoolToday();
+    var status = todayStatus();
+    // 翻到别的周时，副标题改为提示本周是第几周，和「回到本周」配对。
+    if (status.isNotEmpty && week != currentWeek) {
+      status = '本周是第 $currentWeek 周';
+    }
     const names = ['一', '二', '三', '四', '五', '六', '日'];
     final head = '周${names[today.weekday - 1]} ${today.month}/${today.day}';
     return status.isEmpty ? head : '$head · $status';
@@ -844,6 +1007,70 @@ class _SchedulePageState extends State<SchedulePage>
     return left == 0 ? '今天的课已上完' : '今天还有 $left 节课';
   }
 
+  /// 标题行里两个胶囊（回到本周、学期）同高同字号，竖直中线对齐「第 N 周」这行字。
+  static const titleLine = 26 * 1.2, pillHeight = 30.0;
+
+  /// 只在离开本周时出现；点按区域撑满标题行高。
+  /// 放不下完整胶囊（学期名长、屏幕窄）时退成同高的圆形图标钮，再放不下就不显示，
+  /// 此时仍可再点一次底栏「课表」回到本周。
+  Widget backToWeekPill(TimetableColors tokens) => LayoutBuilder(
+    builder: (context, box) {
+      const full = 114.0, compact = 46.0;
+      if (box.maxWidth < compact) return const SizedBox.shrink();
+      final icon = Icon(Icons.replay_rounded, size: 16, color: tokens.tagText);
+      return Semantics(
+        button: true,
+        label: '回到本周',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('guga-back-to-week'),
+          behavior: HitTestBehavior.opaque,
+          onTap: backToCurrentWeek,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: (titleLine - pillHeight) / 2,
+            ),
+            child: box.maxWidth < full
+                ? Container(
+                    width: pillHeight,
+                    height: pillHeight,
+                    decoration: ShapeDecoration(
+                      color: tokens.tagBackground,
+                      shape: const CircleBorder(),
+                    ),
+                    child: icon,
+                  )
+                : Container(
+                    height: pillHeight,
+                    padding: const EdgeInsets.only(left: 10, right: 12),
+                    decoration: ShapeDecoration(
+                      color: tokens.tagBackground,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        icon,
+                        const SizedBox(width: 4),
+                        Text(
+                          '回到本周',
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.tagText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+
   Widget titleBar(BuildContext context) {
     final tokens = TimetableColors.of(context);
     return Padding(
@@ -858,14 +1085,30 @@ class _SchedulePageState extends State<SchedulePage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '第 $week 周',
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        '第 $week 周',
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          height: 1.2,
+                        ),
+                      ),
+                      Flexible(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: ScaleTransition(scale: a, child: child),
+                          ),
+                          child: week == currentWeek
+                              ? const SizedBox.shrink()
+                              : backToWeekPill(tokens),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -881,7 +1124,9 @@ class _SchedulePageState extends State<SchedulePage>
               ),
             ),
           ),
-          ConstrainedBox(
+          Container(
+            height: titleLine,
+            alignment: Alignment.center,
             constraints: const BoxConstraints(maxWidth: 180),
             child: TextButton(
               key: const ValueKey('guga-term-chip'),
@@ -889,7 +1134,9 @@ class _SchedulePageState extends State<SchedulePage>
               style: TextButton.styleFrom(
                 backgroundColor: tokens.tagBackground,
                 foregroundColor: tokens.tagText,
-                minimumSize: const Size(0, 34),
+                minimumSize: const Size(0, pillHeight),
+                fixedSize: const Size.fromHeight(pillHeight),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.only(left: 12, right: 8),
                 shape: const StadiumBorder(),
                 textStyle: const TextStyle(
@@ -984,6 +1231,7 @@ class _SchedulePageState extends State<SchedulePage>
       slotHeight: value('height', defaultSlotHeight),
       textColor: TextTone.of(term.appearance['text']).color,
       tintedText: TextTone.of(term.appearance['text']) == TextTone.tinted,
+      uniformInactive: true,
       locationPrefix: '@',
       courseColor: color('color').color,
     );
@@ -1044,6 +1292,8 @@ class _SchedulePageState extends State<SchedulePage>
                               share: share,
                               removed: removed,
                               toggleReminder: toggle,
+                              testReminder: testReminder,
+                              reminderSetup: reminderSetup,
                               widgets: widgets,
                               periods: () => periods(revision),
                               background: background,

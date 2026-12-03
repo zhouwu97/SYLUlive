@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guga_schedule/accent.dart';
+import 'package:guga_schedule/ai_import.dart';
 import 'package:guga_schedule/features/school_import/import_draft.dart';
 import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
@@ -513,6 +514,347 @@ void main() {
     expect(find.textContaining('未收录此学校'), findsOneWidget);
   });
 
+  testWidgets('AI 识别：回复有误时提示，识别结果追加为手动课程且保留教务课', (tester) async {
+    await tester.runAsync(
+      () => draft([row('代数')]).commit(
+        store,
+        store.revision,
+        newTable: false,
+        startDate: DateTime(2026, 8, 31),
+      ),
+    );
+    final t = store.book.active;
+    expect(
+      aiImportPrompt(t),
+      allOf(
+        contains('第 1 节 ${t.starts.first}-${t.ends.first}'),
+        contains('开学第一周从 2026-08-31 开始'),
+      ),
+    );
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: nav, home: const SizedBox()),
+    );
+    nav.currentState!.push(
+      MaterialPageRoute<bool>(builder: (_) => AiImportPage(store)),
+    );
+    await tester.pumpAndSettle();
+    final reply = find.byKey(const ValueKey('guga-ai-reply'));
+    final go = find.byKey(const ValueKey('guga-ai-action'));
+    expect(tester.widget<FilledButton>(go).onPressed, isNull);
+    for (final bad in [
+      ('抱歉，图片太模糊了', '没有课程 JSON'),
+      ('```json\n{"courses":[{"name":"线代"\n```', 'JSON 不完整'),
+      ('{"courses":[]}', '没有识别到课程'),
+      (
+        '{"courses":[{"name":"实验","weekday":1,"start_section":1,'
+            '"end_section":2,"weeks":[99]}]}',
+        '「实验」的时间超出本学期',
+      ),
+    ]) {
+      await tester.enterText(reply, bad.$1);
+      await tester.pump();
+      await tester.tap(go);
+      await tester.pump();
+      expect(find.textContaining(bad.$2), findsOneWidget, reason: bad.$1);
+    }
+    await tester.enterText(
+      reply,
+      '好的，以下是整理结果：\n```json\n{"courses":[{"name":"线性代数","weekday":2,'
+      '"start_section":3,"end_section":4,"weeks":[1,2,3],"teacher":"",'
+      '"location":"一教101"},{"name":"补课","date":"2026-09-09",'
+      '"start_section":5,"end_section":6}]}\n```\n如有遗漏请告诉我。',
+    );
+    await tester.pump();
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    expect(find.text('识别结果 · 2 门'), findsOneWidget);
+    expect(find.textContaining('周三 第 5–6 节 · 第 2 周'), findsOneWidget);
+    // 写盘是真实文件 IO，点击和等待都放进真实异步区。
+    await tester.runAsync(() async {
+      await tester.tap(find.text('添加 2 门课程'));
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(AiImportPage), findsNothing);
+    final courses = {for (final c in store.book.active.courses) c.name: c};
+    expect(courses.keys.toSet(), {'代数', '线性代数', '补课'});
+    expect(courses['代数']!.source, CourseSource.edu);
+    expect(courses['线性代数']!.source, CourseSource.manual);
+    expect(courses['线性代数']!.meetings.single.room, '一教101');
+    expect(courses['补课']!.meetings.single.weekday, 3);
+    expect(courses['补课']!.meetings.single.weeks, {2});
+  });
+
+  test('提前结课后分段调课；编辑调课不复活已停的周；结课后的空档不算冲突；添加时报重叠', () {
+    final t = LocalTerm.create('t')..weeks = 16;
+    CustomCourseDraft course(String n, int day, int s, Iterable<int> w) => (
+      name: n,
+      weekday: day,
+      startSection: s,
+      endSection: s + 1,
+      weeks: w.toList(),
+      teacher: null,
+      location: null,
+      note: null,
+    );
+    final all = List.generate(16, (i) => i + 1);
+    t.saveManual(course('A', 1, 1, all));
+    t.saveManual(course('B', 3, 3, all));
+    CourseBlock block(String n, int day) =>
+        t.blocks.firstWhere((b) => b.name == n && b.weekday == day);
+    Set<int> weeksOf(String n, int day) => block(n, day).weeks.toSet();
+    final late = {13, 14, 15, 16};
+    t.adjust(block('A', 1), ScheduleOverrideType.cancel, late);
+    expect(weeksOf('A', 1), all.toSet().difference(late));
+    t.adjust(
+      block('A', 1),
+      ScheduleOverrideType.reschedule,
+      {5, 6, 7, 8},
+      target: (weekday: 2, startSection: 5, endSection: 6, newRoom: null),
+    );
+    expect(weeksOf('A', 1), {1, 2, 3, 4, 9, 10, 11, 12});
+    expect(weeksOf('A', 2), {5, 6, 7, 8});
+    // 编辑调课时可选的周来自 adjustable，不含已停的周。
+    final meetingKey = block('A', 2).meetingKey!;
+    expect(t.adjustable(meetingKey).weeks.intersection(late), isEmpty);
+    // A 结课后，周一 1–2 节第 13–16 周空出来，只有第 12 周还和 A 重叠。
+    final into = course('C', 1, 1, [12, 13, 14, 15, 16]);
+    expect(t.overlaps(into).single.conflictingWeeks, {12});
+    expect(
+      overlapText(t.overlaps(course('D', 3, 3, [1, 2, 3, 5]))),
+      '与「B」第 1–3、5 周时间重叠',
+    );
+    // 修改课程时排除自己。
+    expect(t.overlaps(course('B', 3, 3, all), self: block('B', 3)), isEmpty);
+  });
+
+  testWidgets('首次改开学日期立即定位到新的本周；离开本周出现「回到本周」', (tester) async {
+    final today = schoolToday();
+    await tester.runAsync(
+      () => store.change((b) {
+        b.active.start = today.subtract(const Duration(days: 35));
+        b.active.saveManual((
+          name: '代数',
+          weekday: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1, 2, 3, 4, 5, 6],
+          teacher: null,
+          location: null,
+          note: null,
+        ));
+      }),
+    );
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.text('第 6 周'), findsOneWidget);
+    final pill = find.byKey(const ValueKey('guga-back-to-week'));
+    expect(pill, findsNothing);
+    await tester.runAsync(
+      () => store.change(
+        (b) => b.active.start = today.subtract(const Duration(days: 14)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 周'), findsOneWidget);
+    await tester.drag(find.byType(PageView).first, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('第 2 周'), findsOneWidget);
+    expect(find.textContaining('本周是第 3 周'), findsOneWidget);
+    await tester.tap(pill);
+    await tester.pumpAndSettle();
+    expect(find.text('第 3 周'), findsOneWidget);
+    expect(pill, findsNothing);
+  });
+
+  testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {
+    final today = schoolToday();
+    await tester.runAsync(
+      () => store.change((b) {
+        b.active.start = today.subtract(const Duration(days: 14));
+        b.active.saveManual((
+          name: '代数',
+          weekday: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1, 2, 3, 4, 5, 6],
+          teacher: null,
+          location: null,
+          note: null,
+        ));
+      }),
+    );
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView).first, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('第 2 周'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsTab), findsOneWidget);
+    // 原生 onNewIntent 收到通知点击后发来的消息。
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'guga/navigation',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('timetable'),
+      ),
+      (_) {},
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsTab), findsNothing);
+    expect(find.text('第 3 周'), findsOneWidget);
+  });
+
+  testWidgets('跟随手机时深色开关不可点；手动深色后背景锁定，设置可持久', (tester) async {
+    tester.view.physicalSize = const Size(440, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    IosSwitch toggle(String key) =>
+        tester.widget<IosSwitch>(find.byKey(ValueKey(key)));
+    Future<void> flip(String key, bool v) async {
+      await tester.runAsync(() async {
+        toggle(key).onChanged!(v);
+        await Future.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    IosRow background() => tester.widget<IosRow>(
+      find.byKey(const ValueKey('guga-settings-background')),
+    );
+    expect(store.book.theme, 'system');
+    expect(toggle('guga-theme-dark').onChanged, isNull);
+    await flip('guga-theme-system', false);
+    // 测试环境系统为浅色，关掉跟随后保持浅色。
+    expect(store.book.theme, 'light');
+    expect(toggle('guga-theme-dark').onChanged, isNotNull);
+    expect(background().enabled, isTrue);
+    await flip('guga-theme-dark', true);
+    expect(store.book.theme, 'dark');
+    expect(
+      Theme.of(tester.element(find.byType(SettingsTab))).brightness,
+      Brightness.dark,
+    );
+    expect(background().enabled, isFalse);
+    expect(background().value, '深色');
+    final reopened = WorkspaceStore(store.file);
+    await tester.runAsync(reopened.load);
+    expect(reopened.book.theme, 'dark');
+  });
+
+  testWidgets('课表存档写成文件：列出、恢复为新课表、删除、授权文件夹', (tester) async {
+    // 原生的「下载/咕嘎课程表」用内存里的文件代替。
+    final files = <String, String>{};
+    var granted = false;
+    const channel = MethodChannel('guga/platform');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final args = call.arguments;
+      switch (call.method) {
+        case 'archiveList':
+          return {
+            'legacy': false,
+            'granted': granted,
+            'files': [
+              for (final uri in files.keys)
+                {'uri': uri, 'name': uri.split('/').last, 'modified': 0},
+            ],
+          };
+        case 'archiveWrite':
+          final uri = 'content://downloads/${(args as Map)['name']}.guga.json';
+          files[uri] = args['text'] as String;
+          return uri;
+        case 'archiveRead':
+          return files[args];
+        case 'archiveDelete':
+          files.remove(args);
+        case 'archiveGrant':
+          return granted = true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.runAsync(
+      () => store.change(
+        (b) => b.active.saveManual((
+          name: '代数',
+          weekday: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1],
+          teacher: null,
+          location: null,
+          note: null,
+        )),
+      ),
+    );
+    final name = store.book.active.name;
+    tester.view.physicalSize = const Size(440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('课表存档').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-archive-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    // 存档是一个文件，不再往课表列表里复制一张。
+    expect(files.keys.single, 'content://downloads/$name 存档.guga.json');
+    expect(store.book.tables, hasLength(1));
+    expect(find.text('$name 存档'), findsOneWidget);
+    expect(find.textContaining('1 门课'), findsWidgets);
+
+    await tester.tap(find.text('$name 存档'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复为新课表'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ImportPreview), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ImportPreview),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      await Future.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(store.book.tables, hasLength(2));
+    expect(store.book.active.name, '$name 存档');
+    expect(store.book.active.courses.single.name, '代数');
+
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('课表存档').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-archive-grant')));
+    await tester.pumpAndSettle();
+    expect(granted, isTrue);
+    expect(find.byKey(const ValueKey('guga-archive-grant')), findsNothing);
+    await tester.tap(find.text('$name 存档').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除存档文件'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认删除'));
+    await tester.pumpAndSettle();
+    expect(files, isEmpty);
+  });
+
   testWidgets('开关拖到两端各震一次，松手提交不重复震', (tester) async {
     var haptics = 0;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -527,10 +869,8 @@ void main() {
       MaterialApp(
         home: Center(
           child: StatefulBuilder(
-            builder: (context, set) => IosSwitch(
-              value: value,
-              onChanged: (v) => set(() => value = v),
-            ),
+            builder: (context, set) =>
+                IosSwitch(value: value, onChanged: (v) => set(() => value = v)),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
+import 'features/workspaces/workspace.dart';
 import 'glass_dock.dart';
 import 'ios.dart';
 
@@ -16,6 +17,9 @@ Future<void> showCourseSheet(
   required List<String> ends,
   required bool Function() isCurrent,
   required Future<void> Function(CustomCourseDraft draft) onSave,
+  VoidCallback? onAiImport,
+  required List<ScheduleConflictInfo> Function(CustomCourseDraft draft)
+  overlaps,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -31,6 +35,8 @@ Future<void> showCourseSheet(
     ends: ends,
     isCurrent: isCurrent,
     onSave: onSave,
+    onAiImport: onAiImport,
+    overlaps: overlaps,
   ),
 );
 
@@ -42,12 +48,18 @@ class _CourseSheet extends StatefulWidget {
     required this.ends,
     required this.isCurrent,
     required this.onSave,
+    required this.onAiImport,
+    required this.overlaps,
   });
   final CourseBlock? course;
   final int maxWeek;
   final List<String> starts, ends;
   final bool Function() isCurrent;
   final Future<void> Function(CustomCourseDraft draft) onSave;
+
+  /// 只在添加时提供：关掉本弹层，改用 AI 识别批量补课。
+  final VoidCallback? onAiImport;
+  final List<ScheduleConflictInfo> Function(CustomCourseDraft draft) overlaps;
 
   @override
   State<_CourseSheet> createState() => _CourseSheetState();
@@ -98,6 +110,17 @@ class _CourseSheetState extends State<_CourseSheet> {
   String? text(TextEditingController t) =>
       t.text.trim().isEmpty ? null : t.text.trim();
 
+  CustomCourseDraft get draft => (
+    name: name.text.trim(),
+    weekday: weekday,
+    startSection: start,
+    endSection: end,
+    weeks: weeks.toList()..sort(),
+    teacher: text(teacher),
+    location: text(room),
+    note: text(note),
+  );
+
   Future<void> save() async {
     if (!widget.isCurrent()) {
       setState(() => error = '课表已切换，请关闭后重新打开');
@@ -108,16 +131,7 @@ class _CourseSheetState extends State<_CourseSheet> {
       error = null;
     });
     try {
-      await widget.onSave((
-        name: name.text.trim(),
-        weekday: weekday,
-        startSection: start,
-        endSection: end,
-        weeks: weeks.toList()..sort(),
-        teacher: text(teacher),
-        location: text(room),
-        note: text(note),
-      ));
+      await widget.onSave(draft);
       if (!mounted) return;
       final host = Navigator.of(context).context;
       Navigator.pop(context);
@@ -274,6 +288,25 @@ class _CourseSheetState extends State<_CourseSheet> {
                           style: TextStyle(color: scheme.error, fontSize: 13),
                         ),
                       ),
+                    if (widget.onAiImport case final ai?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: IosGroup(
+                          children: [
+                            IosRow(
+                              key: const ValueKey('guga-ai-import'),
+                              icon: Icons.auto_awesome_rounded,
+                              tint: const Color(0xFFAF52DE),
+                              title: 'AI 识别',
+                              subtitle: '从截图、照片或通知里识别要补的课',
+                              onTap: () {
+                                Navigator.pop(context);
+                                ai();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
                     IosGroup(
                       children: [
                         field(name, '课程名称，如：高等数学', bold: true),
@@ -317,6 +350,19 @@ class _CourseSheetState extends State<_CourseSheet> {
                         ),
                       ],
                     ),
+                    if (widget.overlaps(draft) case final o when o.isNotEmpty)
+                      Padding(
+                        key: const ValueKey('guga-course-overlap'),
+                        padding: const EdgeInsets.fromLTRB(36, 8, 36, 0),
+                        child: Text(
+                          '${overlapText(o)}。仍可保存，课表上会显示为冲突块。',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: Color(0xFFFF9500),
+                          ),
+                        ),
+                      ),
                     IosGroup(
                       header: '上课周',
                       children: [

@@ -51,9 +51,9 @@ with ZipFile(apk) as z:
         for source in {s["source"] for s in schools}
         if (rows := [s for s in schools if s["source"] == source])
     }
-    if (source_counts != {"warehouse": (309, 298), "nju": (13, 13), "local": (1, 1)}
-            or len({s["id"] for s in schools}) != 323
-            or len({s["script"] for s in schools}) != 312):
+    if (source_counts != {"warehouse": (310, 299), "nju": (13, 13), "local": (4, 4)}
+            or len({s["id"] for s in schools}) != 327
+            or len({s["script"] for s in schools}) != 315):
         raise SystemExit("Catalog or adapter coverage differs from pinned and local sources")
     for s in schools:
         if s.get("status") not in {"synthetic", "script", "unsupported"} or (s["status"] == "unsupported" and not s.get("reason")):
@@ -61,6 +61,7 @@ with ZipFile(apk) as z:
     expected = {
         "assets/schools.json", "assets/adapters/bridge.js", "assets/licenses/icon.txt",
         "assets/licenses/nju-Apache-2.0.txt", "assets/licenses/warehouse-MIT.txt", "assets/licenses/adapter-sources.txt",
+        "assets/licenses/AndroidLiquidGlass-Apache-2.0.txt", "assets/licenses/design-systems-MIT.txt", "assets/badges/sylu.png",
         *("assets/adapters/" + s["script"] for s in schools if "script" in s),
     }
     if actual != expected:
@@ -71,6 +72,7 @@ with ZipFile(apk) as z:
     engine_assets = {
         "AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z",
         "fonts/MaterialIcons-Regular.otf", "shaders/ink_sparkle.frag", "shaders/stretch_effect.frag",
+        "shaders/guga_glass.frag", "shaders/guga_switch.frag",
     }
     unexpected = {n.removeprefix(marker) for n in names if n.startswith(marker)} - expected - engine_assets
     if unexpected:

@@ -1,6 +1,41 @@
 // All code substitutions come from bundled assets. Native and JS both check the active origin.
 ((runAdapter) => {
   if (location.origin !== __ORIGIN__) return false;
+  // 有的教务页面（如沈理正方）把 Array、Object、String 等内置方法换成了回调参数顺序不同的实现。
+  // 采集期间用同源空白 iframe 的原生实现临时替换被改写的方法，结束后还原；未改写的页面不受影响。
+  // 这里只用索引循环和 clean 上的 Reflect，避免调用页面改写过的方法。
+  const restoreBuiltins = (() => {
+    const saved = [];
+    try {
+      let frame = document.getElementById('__gugaNatives');
+      if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = '__gugaNatives';
+        frame.style.display = 'none';
+        document.documentElement.appendChild(frame);
+      }
+      const clean = frame.contentWindow, R = clean.Reflect, source = clean.Function.prototype.toString;
+      const isNative = f => { try { return /\[native code\]\s*\}$/.test(source.call(f)); } catch (_) { return false; } };
+      const names = ['Array', 'Object', 'String', 'Number', 'Boolean', 'Function', 'Promise', 'Date',
+        'RegExp', 'Map', 'Set', 'JSON', 'Math'];
+      for (let i = 0; i < names.length; i++) {
+        const pairs = [[globalThis[names[i]], clean[names[i]]],
+          [globalThis[names[i]]?.prototype, clean[names[i]]?.prototype]];
+        for (let j = 0; j < 2; j++) {
+          const [target, native] = pairs[j];
+          if (!target || !native) continue;
+          const keys = R.ownKeys(native);
+          for (let k = 0; k < keys.length; k++) {
+            const was = R.getOwnPropertyDescriptor(target, keys[k]);
+            const value = R.getOwnPropertyDescriptor(native, keys[k])?.value;
+            if (typeof value !== 'function' || typeof was?.value !== 'function' || isNative(was.value)) continue;
+            if (R.defineProperty(target, keys[k], {...was, value})) saved.push([target, keys[k], was]);
+          }
+        }
+      }
+    } catch (_) { /* 取不到原生实现时按页面现状执行。 */ }
+    return () => { for (let i = 0; i < saved.length; i++) Reflect.defineProperty(...saved[i]); };
+  })();
   const state = {token: __TOKEN__, result: null, question: null, toast: null};
   globalThis.__gugaCapture = state;
   const options = __OPTIONS__;
@@ -171,6 +206,8 @@
       const network = e.name === 'NetworkError';
       state.result = {error: network ? '教务请求失败，请检查登录状态和网络连接后重试' :
         String(e.message || '页面未匹配').slice(0,160), type: e.name || 'Error'};
+    } finally {
+      restoreBuiltins();
     }
   })();
   return true;

@@ -138,7 +138,7 @@ class _PreviewState extends State<ImportPreview> {
                   for (final s in d.issues) IosRow(title: s),
                   IosRow(
                     key: const ValueKey('guga-import-ack'),
-                    title: '已核对以上差异',
+                    title: '我知道了，继续导入',
                     titleColor: scheme.primary,
                     enabled: !busy,
                     trailing: Icon(

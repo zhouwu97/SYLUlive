@@ -87,10 +87,11 @@ class SchoolCaptureTest {
         problem: Boolean = false,
         path: String = "/xtgl/index_initMenu.html",
         termIndex: Int = 1,
+        page: String = "",
         afterStart: ((WebView) -> Unit)? = null,
     ): JSONObject = runFixture(
         "sylu.js",
-        body = """<select id=xnm><option value=2025>2025</option></select>
+        body = """$page<select id=xnm><option value=2025>2025</option></select>
             <select name=xqm><option value=12>第二学期</option></select>""",
         response = response,
         problem = problem,
@@ -111,13 +112,18 @@ class SchoolCaptureTest {
             if (options.method !== 'POST' || form.get('xnm') !== '2025' || form.get('xqm') !== '12')
               throw Error('unexpected academic term');
             if (path === '/kbcx/xskbcxZccx_cxZcByXnxq.html')
-              return [{zs:'第2周',rq:'2026-03-09'},{zs:'第1周',rq:'2026-03-02'}];
+              return [{zs:'2',rq:'2026-03-09/2026-03-15'},{zs:'1',rq:'2026-03-02/2026-03-08'}];
             if (path !== '/kbcx/xskbcx_cxXsKb.html' || form.get('kblx') !== '1')
               throw Error('unexpected timetable request');
             const course = {kcmc:'合成课程',xqj:'1',jc:'1-2节',xm:'测试教师',jxb_id:'A',kch_id:'C01'};
             return {kbList:[{...course,zcd:'1-5周(单),8周',cdmc:'A101'},
                 {...course,zcd:'2-6（双）周',cdmc:'B202'},
-                {...course,jc:'11—12',zcd:'10-12周',cdmc:'实验楼'}]};""") { web ->
+                {...course,jc:'11—12',zcd:'10-12周',cdmc:'实验楼'}]};""",
+            // 沈理正方页面把数组方法换成 (下标, 值) 顺序的实现，采集不能受影响。
+            page = """<script>for (const k of ['some','map','filter','forEach','every','find']) {
+                const native = Array.prototype[k];
+                Array.prototype[k] = function(f, c) { return native.call(this, (v, i, a) => f.call(c, i, v, a)); };
+            }</script>""") { web ->
             assertEquals("page year is selected", "\"2025\"", evaluate(web, "__gugaCapture.question.value"))
             evaluate(web, """__gugaCapture.answer('20');true""")
             assertEquals("named input validation", "\"请输入四位学年起始年份\"", evaluate(web, "__gugaCapture.question.error"))
@@ -176,6 +182,50 @@ class SchoolCaptureTest {
         val table="<table id=manualArrangeCourseTable><tr><td id=TD0_1 rowspan=2>合成课程(1) (测试) (1-5,A101)</td></tr></table>"
         val r=runFixture("masu.js",body=table)
         check(r);assertEquals(11,r.getJSONArray("slots").length())
+    }
+    @Test fun haitQingguoUsesContextPathAndCalendarStart() {
+        // 青果课表为 GBK；夹具响应是 UTF-8，这里让页面的 GBK 解码按 UTF-8 读回。
+        val utf8 = "<script>const T=TextDecoder;window.TextDecoder=class{decode(b){return new T('utf-8').decode(b)}}</script>"
+        val table = "<table><tr><td class=td><div style='padding-bottom:5px;'>合成课程<br>测试<br>1-5单[1-2]<br>A101</div></td></tr></table>"
+        val response = """if (!url.startsWith('$origin/hngxyjw/')) return '';
+            if (url.includes('getDropLists')) return [{code:'2026-0',name:'2026-2027学年秋季学期'}];
+            if (url.includes('wdkb')) return "<input type=hidden id='xh' value='X1'>";
+            if (url.includes('xskcb10319')) return ${JSONObject.quote(table)};
+            return '<th>星期一<br>08-31</th>';"""
+        val r = runFixture("hait.js", utf8, response, pagePath="/hngxyjw/MainFrm.html",
+            answers=mutableListOf("true", "0", "__gugaCapture.question.value"))
+        check(r)
+        assertEquals("[1,3,5]", r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+        assertEquals("2026-08-31", r.getJSONObject("config").getString("semesterStartDate"))
+        assertEquals("2026-2027学年秋季学期", r.getString("term"))
+    }
+    @Test fun zmuChengfangReadsNewOrLegacyLine() {
+        val hours = """[{"jcdm":"01","qssj":"08:00","jssj":"08:45"},{"jcdm":"02","qssj":"08:55","jssj":"09:40"}]"""
+        val select = "<select id=xnxqdm><option value='202502'>2025-2026-2</option><option value='202601' selected>2026-2027-1</option></select>"
+        val newLine = runFixture("zmu.js", response = """
+            if (url.includes('week.page')) return ${JSONObject.quote("$select<script>var businessHours = \$.parseJSON('$hours');</script>")};
+            return {code:0,data:[{kcmc:'合成课程',xq:'1',ps:'1',pe:'2',zc:'1,2',teaxms:'测试[讲师]',jxcdmc2:'A101-1,B202-2'},
+                {kcmc:'合成课程',xq:'1',ps:'1',pe:'2',zc:'3',teaxms:'测试',jxcdmc:'A101',qssj:'2026-09-14 08:00:00'}]};""",
+            answers = mutableListOf("true", "__gugaCapture.question.value"))
+        check(newLine)
+        assertEquals(2, newLine.getJSONArray("rows").length())
+        assertEquals("[1,3]", newLine.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+        assertEquals("2026-2027-1", newLine.getString("term"))
+        assertEquals("2026-08-31", newLine.getJSONObject("config").getString("semesterStartDate"))
+        assertEquals("09:40", newLine.getJSONArray("slots").getJSONObject(1).getString("endTime"))
+
+        val legacy = runFixture("zmu.js", response = """
+            if (url.includes('week.page')) return '<form>请登录</form>';
+            if (url.includes('getXsgrbkList')) return ${JSONObject.quote(select)};
+            if (url.endsWith('zc=1')) return [[], [{xqmc:'2',rq:'2026-09-01'},{xqmc:'1',rq:'2026-08-31'}]];
+            const row = {kcmc:'合成课程',xq:'1',jcdm2:'01,02',teaxms:'测试',jxcdmc:'A101'};
+            return [[{...row,zc:'1'},{...row,zc:'3'},{...row,kcmc:'',zc:'2'}], []];""")
+        check(legacy)
+        assertEquals("[1,3]", legacy.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+        assertEquals(2, legacy.getJSONArray("rows").getJSONObject(0).getInt("endSection"))
+        assertEquals("2026-08-31", legacy.getJSONObject("config").getString("semesterStartDate"))
+        assertEquals(0, legacy.getJSONArray("slots").length())
+        runFixture("zmu.js", response = "return '<form>请登录</form>';", problem = true)
     }
     @Test fun nanNa() {
         val cells=listOf("1","C01","合成课程","","测试","","周一 1-2节 1-5周 A101","","","","").joinToString(""){"<td>$it</td>"}
@@ -334,7 +384,7 @@ class SchoolCaptureTest {
                 out.flush()
             }
         }
-        assertEquals(323, ids.size)
+        assertEquals(327, ids.size)
         assertTrue(errors.joinToString("\n"), errors.isEmpty())
     }
 

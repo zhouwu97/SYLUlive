@@ -1,0 +1,67 @@
+name: Build Guga iOS IPA
+
+# 与沈理校园的 ios.yml 相同：推送到专用分支即在 macOS 上构建未签名 IPA，安装前自行重签。
+on:
+  push:
+    branches: [codex/guga-ios-ipa]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-ipa:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      PUB_HOSTED_URL: https://pub.flutter-io.cn
+    defaults:
+      run:
+        working-directory: apps/guga_schedule
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.8'
+          cache: true
+      - name: Resolve Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Build for iPhone and iPad
+        shell: bash
+        run: |
+          xcodebuild -version
+          pod --version
+          build_name=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
+          test -n "$build_name"
+          flutter build ios --release --no-codesign --no-pub --build-name "$build_name" --build-number "$GITHUB_RUN_NUMBER"
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          extension="$app/PlugIns/CourseScheduleWidget.appex"
+          test -f "$app/Info.plist"
+          test -f "$extension/Info.plist"
+          xcrun lipo "$app/Runner" -verify_arch arm64
+          xcrun lipo "$extension/CourseScheduleWidget" -verify_arch arm64
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            app_value=$(plutil -extract "$key" raw "$app/Info.plist")
+            extension_value=$(plutil -extract "$key" raw "$extension/Info.plist")
+            printf '%s: app=%s extension=%s\n' "$key" "$app_value" "$extension_value"
+            test "$app_value" = "$extension_value"
+          done
+
+          mkdir -p build/ios/ipa "$RUNNER_TEMP/Payload"
+          ditto "$app" "$RUNNER_TEMP/Payload/Runner.app"
+          ipa="build/ios/ipa/Guga-${GITHUB_SHA::12}-unsigned.ipa"
+          ditto -c -k --keepParent "$RUNNER_TEMP/Payload" "$ipa"
+          unzip -tq "$ipa"
+          shasum -a 256 "$ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guga-ios-unsigned
+          path: apps/guga_schedule/build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 7

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
@@ -14,6 +16,8 @@ class SettingsActions {
     required this.share,
     required this.removed,
     required this.toggleReminder,
+    required this.testReminder,
+    required this.reminderSetup,
     required this.widgets,
     required this.periods,
     required this.background,
@@ -22,6 +26,7 @@ class SettingsActions {
   });
   final Future<void> Function() manage, startDate, share, removed, widgets;
   final Future<void> Function() periods, background, disconnect, licenses;
+  final Future<void> Function() testReminder, reminderSetup;
   final Future<void> Function(bool) toggleReminder;
 }
 
@@ -205,7 +210,7 @@ class SettingsTab extends StatelessWidget {
                 icon: Icons.inventory_2_rounded,
                 tint: const Color(0xFF3478F6),
                 title: '课表存档',
-                value: '${store.book.tables.length} 份',
+                value: '${store.book.tables.length} 张课表',
                 chevron: true,
                 onTap: () => guard(actions.manage),
               ),
@@ -262,11 +267,69 @@ class SettingsTab extends StatelessWidget {
                 chevron: true,
                 onTap: () => pickAdvance(context),
               ),
+              // 测试与系统设置入口只在 Android 有原生实现。
+              if (Platform.isAndroid) ...[
+                IosRow(
+                  key: const ValueKey('guga-reminder-test'),
+                  icon: Icons.notifications_active_rounded,
+                  tint: const Color(0xFF30C15B),
+                  title: '测试提醒',
+                  subtitle: '5 秒后弹出，可先回到桌面',
+                  chevron: true,
+                  onTap: () => guard(actions.testReminder),
+                ),
+                IosRow(
+                  key: const ValueKey('guga-reminder-setup'),
+                  icon: Icons.verified_user_rounded,
+                  tint: const Color(0xFF3478F6),
+                  title: '横幅与后台运行',
+                  chevron: true,
+                  onTap: () => guard(actions.reminderSetup),
+                ),
+              ],
             ],
           ),
           IosGroup(
             header: '外观',
             children: [
+              IosRow(
+                icon: Icons.brightness_auto_rounded,
+                tint: const Color(0xFF8E8E93),
+                title: '跟随手机',
+                subtitle: '深浅色随系统设置切换',
+                trailing: IosSwitch(
+                  key: const ValueKey('guga-theme-system'),
+                  value: store.book.theme == 'system',
+                  // 关闭时保留当前看到的深浅色，不突然跳变。
+                  onChanged: (v) => guard(
+                    () => store.change(
+                      (b) => b.theme = v
+                          ? 'system'
+                          : dark
+                          ? 'dark'
+                          : 'light',
+                    ),
+                  ),
+                ),
+              ),
+              IosRow(
+                icon: Icons.dark_mode_rounded,
+                tint: const Color(0xFF5856D6),
+                title: '深色模式',
+                // 跟随手机时由系统决定，开关只显示当前状态、不能点。
+                enabled: store.book.theme != 'system',
+                trailing: IosSwitch(
+                  key: const ValueKey('guga-theme-dark'),
+                  value: dark,
+                  onChanged: store.book.theme == 'system'
+                      ? null
+                      : (v) => guard(
+                          () => store.change(
+                            (b) => b.theme = v ? 'dark' : 'light',
+                          ),
+                        ),
+                ),
+              ),
               IosRow(
                 icon: Icons.palette_rounded,
                 tint: const Color(0xFF5E5CE6),
@@ -306,12 +369,19 @@ class SettingsTab extends StatelessWidget {
                 icon: Icons.wallpaper_rounded,
                 tint: const Color(0xFF32ADE6),
                 title: '课表背景',
-                value: switch (term.appearance['background']) {
-                  '图片' when term.appearance['image'] != null => '图片',
-                  final String n when scheduleBackgrounds.containsKey(n) => n,
-                  _ => '默认',
-                },
-                chevron: true,
+                // 深色模式下背景固定为深色底，不能改。
+                subtitle: dark ? '深色模式下固定为深色' : null,
+                enabled: !dark,
+                value: dark
+                    ? '深色'
+                    : switch (term.appearance['background']) {
+                        '图片' when term.appearance['image'] != null => '图片',
+                        final String n
+                            when scheduleBackgrounds.containsKey(n) =>
+                          n,
+                        _ => '默认',
+                      },
+                chevron: !dark,
                 onTap: () => guard(actions.background),
               ),
               IosSliderRow(

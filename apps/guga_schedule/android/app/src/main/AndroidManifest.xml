@@ -2,7 +2,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 课前提醒要准点：13+ 用 USE_EXACT_ALARM（安装即有，不用跳设置页）；12 及以下用 SCHEDULE_EXACT_ALARM（默认授予）。 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- 设置页「后台运行」：请用户把本 App 加入电池优化白名单，省电模式下闹钟广播不被拦。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 课表存档写到「下载/咕嘎课程表」：Android 10+ 走 MediaStore 不要权限，9 及以下才需要。 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/school_network_security"

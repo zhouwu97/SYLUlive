@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+    <!-- 这些教务只下发叶证书，WebView 不会按 AIA 补链。仅对这些域补信签发它们的中间 CA，
+         系统根、有效期和主机名校验照常。 -->
+    <domain-config>
+        <domain includeSubdomains="true">sylu.edu.cn</domain>
+        <domain includeSubdomains="true">bjtu.edu.cn</domain>
+        <domain includeSubdomains="true">vpn.hueb.edu.cn</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/trustasia_ov_tls_rsa_ca_2024" />
+            <certificates src="@raw/geotrust_g2_tls_cn_rsa4096_sha256_2022_ca1" />
+        </trust-anchors>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">106.system.haue.edu.cn</domain>
         <domain includeSubdomains="false">172.16.254.1</domain>
@@ -12,6 +24,7 @@
         <domain includeSubdomains="false">211.82.176.48</domain>
         <domain includeSubdomains="false">211.86.128.194</domain>
         <domain includeSubdomains="false">219.148.95.56</domain>
+        <domain includeSubdomains="false">221.233.125.126</domain>
         <domain includeSubdomains="false">222.217.195.24</domain>
         <domain includeSubdomains="false">39.164.230.243</domain>
         <domain includeSubdomains="false">59.74.174.150</domain>

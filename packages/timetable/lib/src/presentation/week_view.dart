@@ -30,6 +30,7 @@ class TimetableWeekView extends StatelessWidget {
     this.slotHeight = defaultSlotHeight,
     this.textColor,
     this.tintedText = false,
+    this.uniformInactive = false,
     this.locationPrefix = '',
     this.courseColor,
     this.titleStyle = timetableTitleStyle,
@@ -56,6 +57,9 @@ class TimetableWeekView extends StatelessWidget {
 
   /// 每门课的文字用它自己块颜色的深色版（同色深字）；[textColor] 优先。
   final bool tintedText;
+
+  /// 非本周课程的字色与本周课程同一规则，灰底用较深的灰色和同样的透明度。
+  final bool uniformInactive;
 
   /// 网格课程块里地点前的前缀，咕嘎用「@」。
   final String locationPrefix;
@@ -692,7 +696,7 @@ class TimetableWeekView extends StatelessWidget {
     double slotHeight,
   ) {
     final tokens = TimetableColors.of(context);
-    final cardOpacity = isActive ? this.cardOpacity : 0.2;
+    final cardOpacity = isActive || uniformInactive ? this.cardOpacity : 0.2;
     final top = (c.startSection - 1) * slotHeight;
     final h = c.span * slotHeight - 2;
     String? inactiveLabel;
@@ -708,12 +712,14 @@ class TimetableWeekView extends StatelessWidget {
           courseCode: c.courseCode,
           location: c.location,
         ).withValues(alpha: 1);
-    // 非本周课程使用半透明灰底，文字跟随页面前景色。
+    final cardColor =
+        uniformInactive && !isActive ? const Color(0xFF8E8E93) : base;
+    // 非本周课程默认使用半透明灰底，文字跟随页面前景色。
     final textColor = this.textColor ??
-        (!isActive
+        (!isActive && !uniformInactive
             ? tokens.textPrimary
             : tintedText
-                ? tintedTextColor(base)
+                ? tintedTextColor(cardColor)
                 : tokens.courseCardText);
 
     // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
@@ -743,7 +749,7 @@ class TimetableWeekView extends StatelessWidget {
           padding: EdgeInsets.all(paddingVal),
           clipBehavior: Clip.hardEdge,
           decoration: BoxDecoration(
-            color: base,
+            color: cardColor,
             borderRadius: BorderRadius.circular(TimetableShape.of(context).sm),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.35),

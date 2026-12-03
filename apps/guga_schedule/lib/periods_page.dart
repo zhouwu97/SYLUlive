@@ -492,8 +492,17 @@ class _PeriodsPageState extends State<PeriodsPage> {
                   IosRow(
                     title: '删除此方案',
                     titleColor: scheme.error,
-                    onTap: () {
-                      seasons.removeAt(selected - 1);
+                    chevron: false,
+                    onTap: () async {
+                      final choice = await showIosActions(
+                        context,
+                        title: '删除${seasonLabel(selected - 1)}？',
+                        message: '该时段将改用基础作息',
+                        actions: ['删除'],
+                        destructive: const {'删除'},
+                      );
+                      if (!mounted || choice != '删除') return;
+                      seasons.remove(season);
                       edited = true;
                       select(0);
                     },
@@ -562,26 +571,27 @@ class _PeriodsPageState extends State<PeriodsPage> {
                   style: TextStyle(fontSize: 12.5, color: scheme.error),
                 ),
               ),
-            IosGroup(
-              header: '教学周',
-              children: [
-                IosRow(
-                  title: '教学周数',
-                  value: '$weeks 周',
-                  chevron: true,
-                  onTap: () async {
-                    final v = await showIosWheel(
-                      context,
-                      title: '教学周数',
-                      values: [for (var i = 1; i <= 60; i++) i],
-                      value: weeks,
-                      label: (v) => '$v 周',
-                    );
-                    if (mounted && v != null) setState(() => weeks = v);
-                  },
-                ),
-              ],
-            ),
+            if (season == null)
+              IosGroup(
+                header: '教学周',
+                children: [
+                  IosRow(
+                    title: '教学周数',
+                    value: '$weeks 周',
+                    chevron: true,
+                    onTap: () async {
+                      final v = await showIosWheel(
+                        context,
+                        title: '教学周数',
+                        values: [for (var i = 1; i <= 60; i++) i],
+                        value: weeks,
+                        label: (v) => '$v 周',
+                      );
+                      if (mounted && v != null) setState(() => weeks = v);
+                    },
+                  ),
+                ],
+              ),
             IosGroup(
               header: '快速排课',
               children: [

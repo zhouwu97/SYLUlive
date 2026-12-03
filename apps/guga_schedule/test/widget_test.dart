@@ -1382,7 +1382,14 @@ void main() {
     }
   });
 
-  for (final scenario in ['节次同步', '编辑基础', '编辑分季', '拒绝重叠', '复制并改期']) {
+  for (final scenario in [
+    '节次同步',
+    '编辑基础',
+    '编辑分季',
+    '切换方案与确认删除',
+    '拒绝重叠',
+    '复制并改期',
+  ]) {
     testWidgets('作息页：$scenario', (tester) async {
       tester.view.physicalSize = const Size(440, 1050);
       tester.view.devicePixelRatio = 1;
@@ -1463,6 +1470,26 @@ void main() {
               .onDateTimeChanged(DateTime(2000, 1, 1, 8, 5));
           await tester.tap(find.text('完成'));
           await tester.pumpAndSettle();
+        case '切换方案与确认删除':
+          expect(find.text('教学周数'), findsOneWidget);
+          await tapItem(find.text('冬令时'));
+          expect(find.text('教学周数'), findsNothing);
+          final delete = find.widgetWithText(IosRow, '删除此方案');
+          expect(
+            find.descendant(of: delete, matching: find.byType(IosChevron)),
+            findsNothing,
+          );
+          await tapItem(delete);
+          expect(find.text('删除冬令时？'), findsOneWidget);
+          expect(find.text('该时段将改用基础作息'), findsOneWidget);
+          await tapItem(find.text('取消'));
+          expect(delete, findsOneWidget);
+          expect(tester.widget<IosTextButton>(save).onPressed, isNull);
+          await tapItem(delete);
+          await tapItem(find.text('删除'));
+          expect(find.text('冬令时'), findsNothing);
+          expect(find.text('教学周数'), findsOneWidget);
+          expect(store.book.active.datedPeriods, hasLength(2));
         case '拒绝重叠':
           await tapItem(find.text('夏令时'));
           await tapItem(find.text('生效日期'));
@@ -1508,6 +1535,9 @@ void main() {
             '08:05',
             '08:00',
           ]);
+        case '切换方案与确认删除':
+          expect(term.datedPeriods.single.name, '夏令时');
+          expect(term.starts, scheduleSectionStarts);
         case '复制并改期':
           expect(term.datedPeriods.single.first, '2027-05-01');
           expect(

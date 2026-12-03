@@ -83,99 +83,50 @@ class ScheduleResolver {
           continue;
         }
 
-        // 计算所有有效受影响周次
-        final allAffectedWeeks = <int>{};
-        final overrideWithActualWeeks =
-            <({ScheduleOverride override, Set<int> actualWeeks})>[];
-
-        for (final ov in meetingOverrides) {
-          // Section 14: 取 affectedWeeks 与课程实际存在周次的交集
-          final actual = ov.affectedWeeks.intersection(effectiveWeeks);
-          if (actual.isNotEmpty) {
-            allAffectedWeeks.addAll(actual);
-            overrideWithActualWeeks.add((override: ov, actualWeeks: actual));
+        // 修改按原始周次生效，随后应用调课的周次偏移。
+        final byWeek = <int, Map<ScheduleOverrideType, ScheduleOverride>>{};
+        for (final rule in meetingOverrides) {
+          for (final week in rule.affectedWeeks.intersection(effectiveWeeks)) {
+            (byWeek[week] ??= {})[rule.type] = rule;
           }
         }
-
-        // Section 13: BaseWeeks - affectedWeeks = RemainingWeeks
-        final remainingWeeks = effectiveWeeks.difference(allAffectedWeeks);
-        if (remainingWeeks.isNotEmpty) {
+        final groups = <(
+          ScheduleOverride?,
+          ScheduleOverride?,
+          ScheduleOverride?
+        ),
+            Set<int>>{};
+        for (final week in effectiveWeeks) {
+          final rules = byWeek[week];
+          if (rules?.containsKey(ScheduleOverrideType.cancel) ?? false)
+            continue;
+          final key = (
+            rules?[ScheduleOverrideType.reschedule],
+            rules?[ScheduleOverrideType.changeRoom],
+            rules?[ScheduleOverrideType.changeTeacher],
+          );
+          (groups[key] ??= {}).add(week);
+        }
+        for (final MapEntry(key: (time, room, teacher), value: sourceWeeks)
+            in groups.entries) {
+          final targetWeeks = time?.targetWeeksFor(sourceWeeks) ?? sourceWeeks;
+          if (time != null &&
+              targetWeeks.any((w) =>
+                  w < 1 ||
+                  (totalTeachingWeeks != null && w > totalTeachingWeeks))) {
+            throw const ScheduleResolverException('目标周次超出本学期范围');
+          }
+          final overrideId = time?.id ?? room?.id ?? teacher?.id;
           resolvedList.add(_createResolved(
             course: course,
             meeting: meeting,
-            weeks: remainingWeeks,
-            isOverridden: false,
+            weeks: targetWeeks,
+            isOverridden: overrideId != null,
+            overrideId: overrideId,
+            time: time,
+            room: room?.toRoom ?? time?.toRoom,
+            teacher: teacher?.toTeacher,
           ));
-        }
-
-        // 生成调整后的 ResolvedMeeting
-        for (final item in overrideWithActualWeeks) {
-          final ov = item.override;
-          final actualWeeks = item.actualWeeks;
-
-          switch (ov.type) {
-            case ScheduleOverrideType.cancel:
-              // 停课：不生成该周次的课程块
-              break;
-
-            case ScheduleOverrideType.reschedule:
-              final targetWeeks = ov.targetWeeksFor(actualWeeks);
-              if (targetWeeks.any((w) =>
-                  w < 1 ||
-                  (totalTeachingWeeks != null && w > totalTeachingWeeks))) {
-                throw const ScheduleResolverException('目标周次超出本学期范围');
-              }
-              resolvedList.add(ResolvedMeeting(
-                semesterId: course.semesterId,
-                courseKey: course.courseKey,
-                meetingKey: meeting.meetingKey,
-                weekday: ov.toWeekday ?? meeting.weekday,
-                startSection: ov.toStartSection ?? meeting.startSection,
-                endSection: ov.toEndSection ?? meeting.endSection,
-                weeks: targetWeeks,
-                room: ov.toRoom ?? meeting.room,
-                teacher: meeting.teacher ?? course.teacher,
-                source: CourseSource.edu,
-                isOverridden: true,
-                overrideId: ov.id,
-                courseName: course.name,
-                courseCode: course.courseCode,
-                teachingClassId: course.teachingClassId,
-                color: course.color,
-                note: meeting.note,
-                periodOrder: meeting.periodOrder,
-                periodLabel: meeting.periodLabel,
-                periodLabels: meeting.periodLabels,
-                sourceCourseId: meeting.sourceCourseId,
-              ));
-              break;
-
-            case ScheduleOverrideType.changeRoom:
-              resolvedList.add(ResolvedMeeting(
-                semesterId: course.semesterId,
-                courseKey: course.courseKey,
-                meetingKey: meeting.meetingKey,
-                weekday: meeting.weekday,
-                startSection: meeting.startSection,
-                endSection: meeting.endSection,
-                weeks: actualWeeks,
-                room: ov.toRoom ?? meeting.room,
-                teacher: meeting.teacher ?? course.teacher,
-                source: CourseSource.edu,
-                isOverridden: true,
-                overrideId: ov.id,
-                courseName: course.name,
-                courseCode: course.courseCode,
-                teachingClassId: course.teachingClassId,
-                color: course.color,
-                note: meeting.note,
-                periodOrder: meeting.periodOrder,
-                periodLabel: meeting.periodLabel,
-                periodLabels: meeting.periodLabels,
-                sourceCourseId: meeting.sourceCourseId,
-              ));
-              break;
-          }
         }
       }
     }
@@ -226,17 +177,20 @@ class ScheduleResolver {
     required Set<int> weeks,
     required bool isOverridden,
     String? overrideId,
+    ScheduleOverride? time,
+    String? room,
+    String? teacher,
   }) {
     return ResolvedMeeting(
       semesterId: course.semesterId,
       courseKey: course.courseKey,
       meetingKey: meeting.meetingKey,
-      weekday: meeting.weekday,
-      startSection: meeting.startSection,
-      endSection: meeting.endSection,
+      weekday: time?.toWeekday ?? meeting.weekday,
+      startSection: time?.toStartSection ?? meeting.startSection,
+      endSection: time?.toEndSection ?? meeting.endSection,
       weeks: weeks,
-      room: meeting.room,
-      teacher: meeting.teacher ?? course.teacher,
+      room: room ?? meeting.room,
+      teacher: teacher ?? meeting.teacher ?? course.teacher,
       source: course.source,
       isOverridden: isOverridden,
       overrideId: overrideId,
@@ -252,7 +206,7 @@ class ScheduleResolver {
     );
   }
 
-  /// 校验同一 courseKey + meetingKey 的活跃规则 affectedWeeks 是否相交 (Section 11 强约束)
+  /// 同一排课的时间、教室、教师分别约束其生效周次。
   static void _validateNoDisjointViolations(List<ScheduleOverride> overrides) {
     final group = <String, List<ScheduleOverride>>{};
     for (final ov in overrides) {
@@ -264,6 +218,7 @@ class ScheduleResolver {
       if (list.length <= 1) continue;
       for (var i = 0; i < list.length; i++) {
         for (var j = i + 1; j < list.length; j++) {
+          if (!list[i].type.conflictsWith(list[j].type)) continue;
           final overlap =
               list[i].affectedWeeks.intersection(list[j].affectedWeeks);
           if (overlap.isNotEmpty) {

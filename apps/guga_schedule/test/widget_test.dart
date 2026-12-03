@@ -120,6 +120,136 @@ void main() {
     );
     expect(preview.blocks.single.weeks, [1, 3]);
   });
+
+  test('重新导入合并课程信息、迁移身份并隔离歧义规则', () {
+    for (final scenario in [
+      '仅本地变更',
+      '仅来源变更',
+      '双方变更',
+      '来源移除',
+      '异常空表',
+      '教师变更迁移',
+      '一对多',
+    ]) {
+      final term = LocalTerm.read(store.book.active.toJson());
+      final original = {...row('高数', classId: 'A'), 'teacher': '王老师'};
+      draft([original]).reconcileInto(term);
+      final first = term.blocks.single;
+      final key = first.courseKey!;
+      if (scenario != '仅来源变更') {
+        term.renameCourse(key, '我的高数');
+        term.adjust(first, ScheduleOverrideType.changeTeacher, {
+          1,
+        }, teacher: '张老师');
+        term.adjust(
+          first,
+          ScheduleOverrideType.changeRoom,
+          {1},
+          target: (
+            weekday: 1,
+            startSection: 1,
+            endSection: 2,
+            newRoom: '自定义教室',
+          ),
+        );
+        term.adjust(
+          first,
+          ScheduleOverrideType.reschedule,
+          {1},
+          target: (weekday: 2, startSection: 3, endSection: 4, newRoom: null),
+        );
+      }
+      final before = jsonEncode(term.toJson());
+      final changed = {...original, 'teacher': '李老师'};
+      final next = switch (scenario) {
+        '仅本地变更' => draft([original]),
+        '双方变更' => draft([
+          {...changed, 'name': '数学', 'position': '新教室'},
+        ]),
+        '来源移除' => draft([row('其他课程', classId: 'B')]),
+        '异常空表' => ImportDraft([], source: '学校', issues: ['解析有误']),
+        '一对多' => draft([
+          changed,
+          {...changed, 'teacher': '赵老师'},
+        ]),
+        _ => draft([changed]),
+      };
+      final notices = <String>[];
+      final changedRules = next.reconcileInto(term, notices: notices);
+      switch (scenario) {
+        case '仅本地变更':
+          expect(notices, isEmpty);
+          final adjusted = term.blocks.singleWhere((b) => b.weeks.contains(1));
+          expect(
+            (
+              adjusted.name,
+              adjusted.teacher,
+              adjusted.location,
+              adjusted.weekday,
+            ),
+            ('我的高数', '张老师', '自定义教室', 2),
+          );
+          expect(
+            term.blocks.singleWhere((b) => b.weeks.contains(3)).teacher,
+            '王老师',
+          );
+        case '仅来源变更':
+          expect(term.blocks.single.teacher, '李老师');
+        case '双方变更':
+          expect(notices, hasLength(3));
+          expect(notices.join(), contains('教务的教师已改为 李老师，你设置的是 张老师'));
+          final edited = term.blocks.singleWhere((b) => b.weeks.contains(1));
+          expect(
+            (edited.name, edited.teacher, edited.location),
+            ('我的高数', '张老师', '自定义教室'),
+          );
+          term.restoreCourseInfo(edited);
+          final restored = term.blocks.singleWhere((b) => b.weeks.contains(1));
+          expect(
+            (
+              restored.name,
+              restored.teacher,
+              restored.location,
+              restored.weekday,
+            ),
+            ('数学', '李老师', '新教室', 2),
+          );
+        case '来源移除':
+          expect(term.courses.single.name, '其他课程');
+          expect(term.courseNames, isEmpty);
+          expect(term.overrides, isEmpty);
+          expect(notices.single, contains('来源已移除课程'));
+        case '异常空表':
+          expect(jsonEncode(term.toJson()), before);
+          expect(
+            () => ImportDraft.capture({'error': '会话失效'}, term, '学校'),
+            throwsFormatException,
+          );
+          expect(jsonEncode(term.toJson()), before);
+        case '教师变更迁移':
+          final current = term.courses.single;
+          expect(current.courseKey, isNot(key));
+          expect(term.courseNames.keys, [current.courseKey]);
+          expect(
+            term.overrides.every(
+              (r) =>
+                  r.courseKey == current.courseKey &&
+                  r.meetingKey == first.meetingKey &&
+                  r.isActive,
+            ),
+            isTrue,
+          );
+        case '一对多':
+          expect(term.blocks.map((b) => b.name), everyElement('高数'));
+          expect(
+            changedRules.map((o) => o.status),
+            everyElement(ScheduleOverrideStatus.needsReview),
+          );
+          expect(term.overrides, hasLength(3));
+          expect(notices.single, contains('匹配到多门新课'));
+      }
+    }
+  });
   testWidgets('等待本人登录不消耗采集时限，登录后的请求超时可重试', (tester) async {
     const origin = 'https://jw.fjpit.com', script = 'sg-fjpit--fjpit_01.js';
     final messenger = tester.binding.defaultBinaryMessenger;

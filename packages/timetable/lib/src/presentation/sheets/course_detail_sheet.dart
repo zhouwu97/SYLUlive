@@ -15,6 +15,8 @@ class CourseDetailSheet extends StatelessWidget {
   final WidgetBuilder? evaluationBuilder;
   final VoidCallback? onEditCustomCourse;
   final VoidCallback? onDeleteCustomCourse;
+  final VoidCallback? onEditInfo;
+  final VoidCallback? onRestoreInfo;
 
   const CourseDetailSheet({
     super.key,
@@ -28,6 +30,8 @@ class CourseDetailSheet extends StatelessWidget {
     this.evaluationBuilder,
     this.onEditCustomCourse,
     this.onDeleteCustomCourse,
+    this.onEditInfo,
+    this.onRestoreInfo,
   });
 
   static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
@@ -44,6 +48,8 @@ class CourseDetailSheet extends StatelessWidget {
     WidgetBuilder? evaluationBuilder,
     VoidCallback? onEditCustomCourse,
     VoidCallback? onDeleteCustomCourse,
+    VoidCallback? onEditInfo,
+    VoidCallback? onRestoreInfo,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
@@ -60,6 +66,8 @@ class CourseDetailSheet extends StatelessWidget {
         evaluationBuilder: evaluationBuilder,
         onEditCustomCourse: onEditCustomCourse,
         onDeleteCustomCourse: onDeleteCustomCourse,
+        onEditInfo: onEditInfo,
+        onRestoreInfo: onRestoreInfo,
       ),
     );
   }
@@ -433,6 +441,29 @@ class CourseDetailSheet extends StatelessWidget {
                   ),
                 ],
 
+                if (!isCustom && onEditInfo != null)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(
+                            onRestoreInfo == null ? '修改课程信息' : '修改课程信息 · 已修改'),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          onEditInfo!();
+                        },
+                      ),
+                      if (onRestoreInfo != null)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            onRestoreInfo!();
+                          },
+                          child: const Text('恢复教务原值'),
+                        ),
+                    ],
+                  ),
                 if (!isCustom && onCancel != null)
                   Align(
                     alignment: Alignment.centerRight,

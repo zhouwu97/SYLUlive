@@ -669,6 +669,77 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
+  Future<void> editCourseInfo(CourseBlock c, Meeting base, int stamp) async {
+    final field = await choose('修改课程信息', ['课程名', '教师', '教室']);
+    if (!mounted || field == null) return;
+    final original = switch (field) {
+      '课程名' => c.name,
+      '教师' => c.teacher ?? '',
+      _ => c.location ?? '',
+    };
+    final value = await showIosInput(context, title: field, value: original);
+    if (!mounted || value == null || value == original) return;
+    if (field == '课程名') {
+      await edit((t) => t.renameCourse(c.courseKey!, value), expected: stamp);
+      return;
+    }
+    final rule = term.overrides
+        .where((rule) => rule.id == c.overrideId)
+        .firstOrNull;
+    final sourceWeek = week - (rule?.weekOffset ?? 0);
+    final available = base.weeks.isEmpty
+        ? {for (var w = 1; w <= term.weeks; w++) w}
+        : base.weeks;
+    final scope = await choose('应用周次', [
+      '全部周次',
+      if (available.contains(sourceWeek)) '仅本周',
+      '指定周次',
+    ]);
+    if (!mounted || scope == null) return;
+    final selected = switch (scope) {
+      '全部周次' => available,
+      '仅本周' => {sourceWeek},
+      _ => await SelectWeeksSheet.show(
+        context,
+        course: c,
+        currentAcademicWeek: sourceWeek,
+        sourceWeeks: available,
+        totalTeachingWeeks: term.weeks,
+      ),
+    };
+    if (!mounted || selected == null) return;
+    await edit((t) {
+      t.adjust(
+        c,
+        field == '教师'
+            ? ScheduleOverrideType.changeTeacher
+            : ScheduleOverrideType.changeRoom,
+        selected,
+        teacher: field == '教师' ? value : null,
+        target: field == '教室'
+            ? (
+                weekday: base.weekday,
+                startSection: base.startSection,
+                endSection: base.endSection,
+                newRoom: value,
+              )
+            : null,
+      );
+    }, expected: stamp);
+  }
+
+  Future<void> restoreCourseInfo(CourseBlock c, int stamp) async {
+    final action = await showIosActions(
+      context,
+      title: '恢复教务原值',
+      message: '恢复课程名和这条排课的教师、教室。',
+      actions: ['恢复'],
+    );
+    if (mounted && action != null) {
+      await edit((t) => t.restoreCourseInfo(c), expected: stamp);
+    }
+  }
+
   Future<void> detail(CourseBlock c) async {
     final stamp = revision,
         base = term.meeting(c.meetingKey!),
@@ -686,7 +757,7 @@ class _SchedulePageState extends State<SchedulePage>
               c,
               ScheduleOverrideType.cancel,
               weeks,
-              editing: old?.id,
+              editing: old?.type.affectsTime == true ? old?.id : null,
             ),
             expected: stamp,
           ),
@@ -696,6 +767,12 @@ class _SchedulePageState extends State<SchedulePage>
       course: c,
       currentAcademicWeek: week,
       overrides: term.overrides,
+      onEditInfo: c.source == CourseSource.edu.name
+          ? () => guarded(() => editCourseInfo(c, base, stamp))
+          : null,
+      onRestoreInfo: term.hasCourseInfoEdits(c)
+          ? () => guarded(() => restoreCourseInfo(c, stamp))
+          : null,
       onEditCustomCourse: () => guarded(() => editor(c)),
       onDeleteCustomCourse: () => guarded(() async {
         await cancel(context, null);
@@ -712,7 +789,9 @@ class _SchedulePageState extends State<SchedulePage>
         totalTeachingWeeks: term.weeks,
         isCurrent: () => mounted && target == term.id,
         currentAcademicWeek: week,
-        existingOverride: old,
+        existingOverride: old?.type == ScheduleOverrideType.changeTeacher
+            ? null
+            : old,
         preview: (d) => const ScheduleConflictService().check(
           currentResolved: term.resolved,
           targetCourseKey: c.courseKey!,
@@ -733,7 +812,9 @@ class _SchedulePageState extends State<SchedulePage>
             d.affectedWeeks,
             target: d.target,
             offset: d.weekOffset,
-            editing: old?.id,
+            editing: old?.type == ScheduleOverrideType.changeTeacher
+                ? null
+                : old?.id,
             replace: replace,
           ),
           expected: stamp,

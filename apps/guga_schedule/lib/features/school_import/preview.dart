@@ -50,11 +50,14 @@ class _PreviewState extends State<ImportPreview> {
   Widget build(BuildContext context) {
     final d = widget.draft, t = widget.store.book.active;
     final ios = IosColors.of(context), scheme = Theme.of(context).colorScheme;
+    final notices = <String>[];
     final review = !newTable && d.restored == null
-        ? d.reconcileInto(LocalTerm.read(t.toJson())).length
+        ? d.reconcileInto(LocalTerm.read(t.toJson()), notices: notices).length
         : 0;
     final count = d.courses.length;
-    final warn = count == 0 || d.issues.isNotEmpty || review > 0;
+    final blocked = !newTable && d.hasUnexpectedEmptySchedule;
+    final warn =
+        count == 0 || d.issues.isNotEmpty || review > 0 || notices.isNotEmpty;
     String meeting(Meeting m) => [
       '周${timetableWeekdayNames[(m.weekday - 1).clamp(0, 6)]}',
       m.periodLabel ?? '第 ${m.startSection}–${m.endSection} 节',
@@ -126,7 +129,11 @@ class _PreviewState extends State<ImportPreview> {
               ],
             ),
             IosGroup(
-              header: d.starts == null ? '作息 · 沿用本表' : '作息 · 学校提供',
+              header: d.starts == null
+                  ? '作息 · 沿用本表'
+                  : d.school == null
+                  ? '作息 · 文件提供'
+                  : '作息 · 学校提供',
               footer: d.starts == null
                   ? '教务没有提供上下课时间。导入后可在「设置 → 教学周与作息」按学校时间调整。'
                   : '导入后可在「设置 → 教学周与作息」微调。',
@@ -162,22 +169,27 @@ class _PreviewState extends State<ImportPreview> {
               IosGroup(
                 header: '导入前核对',
                 children: [
-                  if (count == 0) const IosRow(title: '来源返回空表，更新后将清空原来源课程。'),
+                  if (blocked)
+                    const IosRow(title: '来源空表存在解析问题，原课表已保留。')
+                  else if (count == 0)
+                    IosRow(title: newTable ? '来源返回空表。' : '来源返回空表，更新后将清空原来源课程。'),
                   if (review > 0) IosRow(title: '刷新后有 $review 条调课需重新核对。'),
+                  for (final note in notices.toSet()) IosRow(title: note),
                   for (final s in d.issues) IosRow(title: s),
-                  IosRow(
-                    key: const ValueKey('guga-import-ack'),
-                    title: '我知道了，继续导入',
-                    titleColor: scheme.primary,
-                    enabled: !busy,
-                    trailing: Icon(
-                      acknowledged
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
-                      color: acknowledged ? scheme.primary : ios.secondary,
+                  if (!blocked)
+                    IosRow(
+                      key: const ValueKey('guga-import-ack'),
+                      title: '我知道了，继续导入',
+                      titleColor: scheme.primary,
+                      enabled: !busy,
+                      trailing: Icon(
+                        acknowledged
+                            ? Icons.check_circle_rounded
+                            : Icons.circle_outlined,
+                        color: acknowledged ? scheme.primary : ios.secondary,
+                      ),
+                      onTap: () => setState(() => acknowledged = !acknowledged),
                     ),
-                    onTap: () => setState(() => acknowledged = !acknowledged),
-                  ),
                 ],
               ),
             if (d.courses.isNotEmpty)
@@ -212,7 +224,9 @@ class _PreviewState extends State<ImportPreview> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              onPressed: busy || (warn && !acknowledged) ? null : save,
+              onPressed: busy || blocked || (warn && !acknowledged)
+                  ? null
+                  : save,
               child: Text(busy ? '保存中…' : '确认导入'),
             ),
           ),

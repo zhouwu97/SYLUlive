@@ -108,7 +108,14 @@ class LocalTerm {
   }
 
   (String, String)? customClock(CourseBlock block) {
-    if (block.isOverridden) return null;
+    if (block.overrideId != null &&
+        overrides.any(
+          (o) =>
+              o.id == block.overrideId &&
+              o.type == ScheduleOverrideType.reschedule,
+        )) {
+      return null;
+    }
     final label = block.periodLabel?.split('–');
     if (label == null ||
         label.length != 2 ||
@@ -119,6 +126,7 @@ class LocalTerm {
   }
 
   List<ScheduleOverride> overrides = [];
+  Map<String, ({String name, String from})> courseNames = {};
   Json appearance = {};
 
   /// 课程名 → 调色板槽位。按（星期, 节次）出现顺序分配，分好后不再变。
@@ -163,8 +171,44 @@ class LocalTerm {
     overrides: overrides,
     totalTeachingWeeks: weeks,
   );
-  List<CourseBlock> get blocks =>
-      resolved.map(CourseBlock.fromResolvedMeeting).toList();
+  List<CourseBlock> get blocks => [
+    for (final meeting in resolved)
+      if (courseNames[meeting.courseKey] case final rename?)
+        CourseBlock.fromResolvedMeeting(
+          meeting.copyWith(courseName: rename.name),
+        )
+      else
+        CourseBlock.fromResolvedMeeting(meeting),
+  ];
+  void renameCourse(String key, String name) {
+    final from = courses.firstWhere((course) => course.courseKey == key).name;
+    if (name == from) {
+      courseNames.remove(key);
+    } else {
+      courseNames[key] = (name: name, from: from);
+    }
+  }
+
+  bool _infoRule(ScheduleOverride o, CourseBlock block) =>
+      o.courseKey == block.courseKey &&
+      o.meetingKey == block.meetingKey &&
+      (!o.type.affectsTime || o.toRoom != null);
+
+  bool hasCourseInfoEdits(CourseBlock block) =>
+      courseNames.containsKey(block.courseKey) ||
+      overrides.any((o) => _infoRule(o, block));
+
+  void restoreCourseInfo(CourseBlock block) {
+    courseNames.remove(block.courseKey);
+    overrides = [
+      for (final o in overrides)
+        if (!_infoRule(o, block))
+          o
+        else if (o.type.affectsTime)
+          o.copyWith(clearRoom: true),
+    ];
+  }
+
   Meeting meeting(String key) =>
       courses.expand((c) => c.meetings).firstWhere((m) => m.meetingKey == key);
 
@@ -242,6 +286,11 @@ class LocalTerm {
     if (schoolConfig.isNotEmpty) 'schoolConfig': schoolConfig,
     'courses': courses.map((c) => c.toJson()).toList(),
     'overrides': overrides.map((o) => o.toJson()).toList(),
+    if (courseNames.isNotEmpty)
+      'courseNames': {
+        for (final MapEntry(:key, :value) in courseNames.entries)
+          key: {'name': value.name, 'from': value.from},
+      },
     'appearance': appearance,
     if (colors.isNotEmpty) 'colors': colors,
     'school': school,
@@ -262,7 +311,7 @@ class LocalTerm {
           ..weeks = json['weeks'] as int
           ..starts = List<String>.from(json['starts'])
           ..ends = List<String>.from(json['ends'])
-          ..schoolConfig = (json['schoolConfig'] as Json?) ?? {}
+          ..schoolConfig = Json.of((json['schoolConfig'] as Json?) ?? {})
           ..periodPlanName = json['combo']?['name'] as String? ?? ''
           ..datedPeriods = ((json['combo']?['publicSchedules'] as List?) ?? [])
               .cast<Json>()
@@ -276,6 +325,12 @@ class LocalTerm {
               .cast<Json>()
               .map(ScheduleOverride.fromJson)
               .toList()
+          ..courseNames = (json['courseNames'] as Json? ?? {}).map(
+            (key, value) => MapEntry(key, (
+              name: value['name'] as String,
+              from: value['from'] as String,
+            )),
+          )
           ..appearance = Map<String, dynamic>.of(json['appearance'] as Json)
           ..colors = Map<String, int>.from(json['colors'] as Json? ?? {})
           ..school = json['school'] as String?
@@ -372,17 +427,25 @@ class LocalTerm {
     ScheduleOverrideType type,
     Set<int> affected, {
     CourseAdjustmentTarget? target,
+    String? teacher,
     int offset = 0,
     bool replace = false,
     String? editing,
   }) {
-    final base = meeting(block.meetingKey!);
+    final course = courses.firstWhere(
+      (item) => item.courseKey == block.courseKey,
+    );
+    final base = course.meetings.firstWhere(
+      (item) => item.meetingKey == block.meetingKey,
+    );
     final now = DateTime.now();
     final rules = <ScheduleOverride>[];
     for (final old in overrides) {
       if (old.id == editing) continue;
       if (old.meetingKey == base.meetingKey &&
-          old.status == ScheduleOverrideStatus.active) {
+          old.courseKey == course.courseKey &&
+          old.isActive &&
+          type.conflictsWith(old.type)) {
         final rest = old.affectedWeeks.difference(affected);
         if (rest.isNotEmpty) rules.add(old.copyWith(affectedWeeks: rest));
       } else {
@@ -403,10 +466,14 @@ class LocalTerm {
         toStartSection: target?.startSection,
         toEndSection: target?.endSection,
         toRoom: target?.newRoom,
+        toTeacher: teacher,
         fromWeekday: base.weekday,
         fromStartSection: base.startSection,
         fromEndSection: base.endSection,
         fromRoom: base.room,
+        fromTeacher: type == ScheduleOverrideType.changeTeacher
+            ? (base.teacher ?? course.teacher)
+            : null,
         sourceSnapshotHash: base.computeSnapshotHash(),
         createdAt: now,
         updatedAt: now,

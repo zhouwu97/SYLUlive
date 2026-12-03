@@ -37,7 +37,7 @@ class MeetingReconciler {
 
     for (final newCourse in newEduCourses) {
       // 1. 寻找匹配的旧课程
-      final oldCourse = _findMatchingOldCourse(newCourse, oldBaseSchedule);
+      final oldCourse = findMatchingOldCourse(newCourse, oldBaseSchedule);
 
       if (oldCourse == null) {
         // 全新课程，为各个 meeting 生成稳定 key
@@ -144,8 +144,7 @@ class MeetingReconciler {
     );
   }
 
-  static Course? _findMatchingOldCourse(
-      Course newCourse, List<Course> oldList) {
+  static Course? findMatchingOldCourse(Course newCourse, List<Course> oldList) {
     // 筛除不同学期或非教务来源的课程，避免跨学期或跨来源错配
     final candidates = oldList.where((old) {
       if (old.source != CourseSource.edu) return false;

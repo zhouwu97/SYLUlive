@@ -241,7 +241,13 @@ class ImportDraft {
     );
   }
 
-  List<ScheduleOverride> reconcileInto(LocalTerm target) {
+  bool get hasUnexpectedEmptySchedule => courses.isEmpty && issues.isNotEmpty;
+
+  List<ScheduleOverride> reconcileInto(
+    LocalTerm target, {
+    List<String>? notices,
+  }) {
+    if (hasUnexpectedEmptySchedule) return [];
     final sourceCourses = courses
         .map((c) => c.copyWith(semesterId: target.id))
         .toList();
@@ -250,6 +256,37 @@ class ImportDraft {
         .toList();
     final localKeys = local.map((c) => c.courseKey).toSet();
     final existing = {for (final c in target.courses) c.courseKey: c};
+    final incomingKeys = sourceCourses.map((c) => c.courseKey).toSet();
+    final sourcePrefix = 'edu:[${jsonEncode(school ?? source)},';
+    final missing = target.courses
+        .where(
+          (c) =>
+              c.source == CourseSource.edu &&
+              !incomingKeys.contains(c.courseKey),
+        )
+        .toList();
+    final candidates = missing
+        .where((c) => c.courseKey.startsWith(sourcePrefix))
+        .toList();
+    String? teachingClass(Course c) =>
+        'edu:${c.teachingClassId}' == c.courseKey ? null : c.teachingClassId;
+    final matches = <String, Course>{};
+    final claims = <String, int>{};
+    for (final course in sourceCourses.where(
+      (c) => !existing.containsKey(c.courseKey),
+    )) {
+      final classId = teachingClass(course);
+      final old = MeetingReconciler.findMatchingOldCourse(course, [
+        for (final candidate in candidates)
+          if (classId == null ||
+              teachingClass(candidate) == null ||
+              classId == teachingClass(candidate))
+            candidate,
+      ]);
+      if (old == null) continue;
+      matches[course.courseKey] = old;
+      claims.update(old.courseKey, (count) => count + 1, ifAbsent: () => 1);
+    }
     final prior = <String, List<ScheduleOverride>>{};
     for (final rule in target.overrides) {
       (prior[rule.courseKey] ??= []).add(rule);
@@ -257,33 +294,130 @@ class ImportDraft {
     final changes = <ScheduleOverride>[];
     final fresh = <Course>[];
     final retained = <ScheduleOverride>[];
+    final names = <String, ({String name, String from})>{};
+    for (final MapEntry(:key, :value) in target.courseNames.entries) {
+      if (!existing.containsKey(key) && !incomingKeys.contains(key)) {
+        names[key] = value;
+      }
+    }
+    final matched = <String>{};
     for (final course in sourceCourses) {
-      final old = existing[course.courseKey];
+      final candidate = matches[course.courseKey];
+      final old =
+          existing[course.courseKey] ??
+          (candidate != null && claims[candidate.courseKey] == 1
+              ? candidate
+              : null);
+      final key = old?.courseKey ?? course.courseKey;
+      if (old != null) matched.add(key);
+      if (target.courseNames[key] case final rename?) {
+        names[course.courseKey] = rename;
+        if (course.name != rename.from && course.name != rename.name) {
+          notices?.add('教务的课程名已改为 ${course.name}，你设置的是 ${rename.name}');
+        }
+      }
+      final oldRules = prior.remove(key) ?? [];
+      final imported = <String, ScheduleOverride>{
+        for (final rule in oldRules) rule.id: rule,
+      };
       final result = const MeetingReconciler().reconcile(
         oldBaseSchedule: old == null ? [] : [old],
         newEduCourses: [course],
-        existingOverrides: prior.remove(course.courseKey) ?? [],
+        existingOverrides: [
+          for (final rule in oldRules)
+            rule.copyWith(courseKey: course.courseKey),
+        ],
         semesterId: target.id,
       );
       fresh.addAll(result.reconciledCourses);
-      retained.addAll(result.updatedOverrides);
-      changes.addAll([
-        ...result.orphanedOverrides,
-        ...result.needsReviewOverrides,
-      ]);
+      final oldMeetings = {
+        for (final m in old?.meetings ?? <Meeting>[]) m.meetingKey: m,
+      };
+      final newMeetings = {
+        for (final m in result.reconciledCourses.single.meetings)
+          m.meetingKey: m,
+      };
+      for (var rule in result.updatedOverrides) {
+        final before = oldMeetings[rule.meetingKey],
+            after = newMeetings[rule.meetingKey];
+        final original = imported[rule.id]!;
+        if (after != null && before != null) {
+          if (rule.status == ScheduleOverrideStatus.needsReview &&
+              original.isActive &&
+              original.sourceSnapshotHash == before.computeSnapshotHash() &&
+              before.weekday == after.weekday &&
+              before.startSection == after.startSection &&
+              before.endSection == after.endSection &&
+              before.weeks.length == after.weeks.length &&
+              before.weeks.containsAll(after.weeks)) {
+            // 教室变化不影响已对齐排课的时间调整和信息修改。
+            rule = rule.copyWith(
+              status: original.status,
+              sourceSnapshotHash: after.computeSnapshotHash(),
+            );
+          }
+          if (rule.isActive &&
+              rule.toRoom != null &&
+              (after.room ?? '') != (rule.fromRoom ?? '') &&
+              after.room != rule.toRoom) {
+            notices?.add(
+              '「${course.name}」教务的教室已改为 ${after.room ?? '未填写'}，你设置的是 ${rule.toRoom}',
+            );
+          }
+          final teacher = after.teacher ?? course.teacher;
+          if (rule.isActive &&
+              rule.toTeacher != null &&
+              (teacher ?? '') != (rule.fromTeacher ?? '') &&
+              teacher != rule.toTeacher) {
+            notices?.add(
+              '「${course.name}」教务的教师已改为 ${teacher ?? '未填写'}，你设置的是 ${rule.toTeacher}',
+            );
+          }
+        }
+        retained.add(rule);
+        if (rule.status == ScheduleOverrideStatus.orphaned ||
+            rule.status == ScheduleOverrideStatus.needsReview) {
+          changes.add(rule);
+        }
+      }
+    }
+    final removedNames = <String>[];
+    for (final old in missing.where((c) => !matched.contains(c.courseKey))) {
+      final key = old.courseKey;
+      final name = target.courseNames[key]?.name ?? old.name;
+      if ((claims[key] ?? 0) > 1) {
+        notices?.add('「$name」匹配到多门新课，原修改需要核对。');
+        if (target.courseNames[key] case final rename?) names[key] = rename;
+      } else {
+        removedNames.add(name);
+      }
+    }
+    if (removedNames.isNotEmpty) {
+      notices?.add('来源已移除课程：${removedNames.join('、')}');
     }
     for (final rules in prior.entries) {
       if (localKeys.contains(rules.key)) {
         retained.addAll(rules.value);
         continue;
       }
-      final orphans = rules.value
-          .map((r) => r.copyWith(status: ScheduleOverrideStatus.orphaned))
-          .toList();
-      retained.addAll(orphans);
-      changes.addAll(orphans);
+      final ambiguous = (claims[rules.key] ?? 0) > 1;
+      final status = ambiguous
+          ? ScheduleOverrideStatus.needsReview
+          : ScheduleOverrideStatus.orphaned;
+      for (final rule in rules.value) {
+        final changed = rule.copyWith(status: status);
+        if (ambiguous ||
+            (!existing.containsKey(rules.key) &&
+                rule.status == ScheduleOverrideStatus.needsReview)) {
+          retained.add(
+            rule.copyWith(status: ScheduleOverrideStatus.needsReview),
+          );
+        }
+        changes.add(changed);
+      }
     }
     target.overrides = retained;
+    target.courseNames = names;
     target.courses = [...local, ...fresh];
     target.sourceTerm = sourceTerm;
     target.school = school ?? target.school;
@@ -331,6 +465,9 @@ class ImportDraft {
               ..periodPlanName = current.periodPlanName
               ..weeks = current.weeks)
           : current;
+      if (!newTable && hasUnexpectedEmptySchedule) {
+        throw const FormatException('来源的空表存在解析问题，原课表已保留');
+      }
       reconcileInto(target);
       target.start = startDate;
       if (newTable) {

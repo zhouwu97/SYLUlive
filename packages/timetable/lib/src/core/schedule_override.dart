@@ -8,8 +8,16 @@ enum ScheduleOverrideType {
   /// 仅修改教室
   changeRoom,
 
+  /// 仅修改教师
+  changeTeacher,
+
   /// 停课
-  cancel,
+  cancel;
+
+  bool get affectsTime => this == reschedule || this == cancel;
+
+  bool conflictsWith(ScheduleOverrideType other) =>
+      this == other || (affectsTime && other.affectsTime);
 }
 
 /// 本地课表调整状态
@@ -56,6 +64,7 @@ class ScheduleOverride {
   final int? toEndSection;
 
   final String? toRoom;
+  final String? toTeacher;
 
   /// 源状态指纹，用于识别教务课表是否已变动
   final String sourceSnapshotHash;
@@ -65,6 +74,7 @@ class ScheduleOverride {
   final int? fromStartSection;
   final int? fromEndSection;
   final String? fromRoom;
+  final String? fromTeacher;
 
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -83,11 +93,13 @@ class ScheduleOverride {
     this.toStartSection,
     this.toEndSection,
     this.toRoom,
+    this.toTeacher,
     required this.sourceSnapshotHash,
     this.fromWeekday,
     this.fromStartSection,
     this.fromEndSection,
     this.fromRoom,
+    this.fromTeacher,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -113,11 +125,14 @@ class ScheduleOverride {
     int? toStartSection,
     int? toEndSection,
     String? toRoom,
+    String? toTeacher,
+    bool clearRoom = false,
     String? sourceSnapshotHash,
     int? fromWeekday,
     int? fromStartSection,
     int? fromEndSection,
     String? fromRoom,
+    String? fromTeacher,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -134,12 +149,14 @@ class ScheduleOverride {
       toWeekday: toWeekday ?? this.toWeekday,
       toStartSection: toStartSection ?? this.toStartSection,
       toEndSection: toEndSection ?? this.toEndSection,
-      toRoom: toRoom ?? this.toRoom,
+      toRoom: clearRoom ? null : toRoom ?? this.toRoom,
+      toTeacher: toTeacher ?? this.toTeacher,
       sourceSnapshotHash: sourceSnapshotHash ?? this.sourceSnapshotHash,
       fromWeekday: fromWeekday ?? this.fromWeekday,
       fromStartSection: fromStartSection ?? this.fromStartSection,
       fromEndSection: fromEndSection ?? this.fromEndSection,
       fromRoom: fromRoom ?? this.fromRoom,
+      fromTeacher: fromTeacher ?? this.fromTeacher,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -161,11 +178,13 @@ class ScheduleOverride {
       if (toStartSection != null) 'to_start_section': toStartSection,
       if (toEndSection != null) 'to_end_section': toEndSection,
       if (toRoom != null) 'to_room': toRoom,
+      if (toTeacher != null) 'to_teacher': toTeacher,
       'source_snapshot_hash': sourceSnapshotHash,
       if (fromWeekday != null) 'from_weekday': fromWeekday,
       if (fromStartSection != null) 'from_start_section': fromStartSection,
       if (fromEndSection != null) 'from_end_section': fromEndSection,
       if (fromRoom != null) 'from_room': fromRoom,
+      if (fromTeacher != null) 'from_teacher': fromTeacher,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
     };
@@ -204,11 +223,13 @@ class ScheduleOverride {
       toStartSection: (json['to_start_section'] as num?)?.toInt(),
       toEndSection: (json['to_end_section'] as num?)?.toInt(),
       toRoom: json['to_room']?.toString(),
+      toTeacher: json['to_teacher']?.toString(),
       sourceSnapshotHash: json['source_snapshot_hash']?.toString() ?? '',
       fromWeekday: (json['from_weekday'] as num?)?.toInt(),
       fromStartSection: (json['from_start_section'] as num?)?.toInt(),
       fromEndSection: (json['from_end_section'] as num?)?.toInt(),
       fromRoom: json['from_room']?.toString(),
+      fromTeacher: json['from_teacher']?.toString(),
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
           DateTime.now(),
       updatedAt: DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
@@ -234,6 +255,7 @@ class ScheduleOverride {
           toStartSection == other.toStartSection &&
           toEndSection == other.toEndSection &&
           toRoom == other.toRoom &&
+          toTeacher == other.toTeacher &&
           sourceSnapshotHash == other.sourceSnapshotHash;
 
   @override

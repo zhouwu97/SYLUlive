@@ -324,6 +324,47 @@ void main() {
       expect(changed.endSection, 4);
     });
 
+    test('同周改教室随调课移动，解析结果保留课程来源', () {
+      final now = DateTime(2026, 9, 1);
+      final room = ScheduleOverride(
+        id: 'ov_room',
+        semesterId: baseCourse1.semesterId,
+        courseKey: baseCourse1.courseKey,
+        meetingKey: baseCourse1.meetings.single.meetingKey,
+        type: ScheduleOverrideType.changeRoom,
+        affectedWeeks: {7},
+        toRoom: 'A-108',
+        sourceSnapshotHash: '',
+        createdAt: now,
+        updatedAt: now,
+      );
+      final move = room.copyWith(
+        id: 'ov_move',
+        type: ScheduleOverrideType.reschedule,
+        weekOffset: 1,
+        toWeekday: 3,
+        toStartSection: 1,
+        toEndSection: 2,
+        toRoom: 'B-220',
+      );
+      validateNoOverlappingOverrides(candidate: room, existingList: [move]);
+      for (final source in CourseSource.values) {
+        final resolved = resolver.resolve(
+          baseSchedule: [baseCourse1.copyWith(source: source)],
+          overrides: [move, room],
+        );
+        final moved = resolved.singleWhere((r) => r.isOverridden);
+        expect(moved.overrideId, move.id);
+        expect(moved.weeks, {8});
+        expect(
+          (moved.weekday, moved.startSection, moved.endSection),
+          (3, 1, 2),
+        );
+        expect(moved.room, 'A-108');
+        expect(moved.source, source);
+      }
+    });
+
     test('场景10：Override 删除 -> 自动恢复 BaseSchedule 原数据', () {
       // 没有任何 override 传入时
       final resolved = resolver.resolve(

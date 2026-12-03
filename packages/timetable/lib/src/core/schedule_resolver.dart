@@ -98,8 +98,9 @@ class ScheduleResolver {
             Set<int>>{};
         for (final week in effectiveWeeks) {
           final rules = byWeek[week];
-          if (rules?.containsKey(ScheduleOverrideType.cancel) ?? false)
+          if (rules?.containsKey(ScheduleOverrideType.cancel) ?? false) {
             continue;
+          }
           final key = (
             rules?[ScheduleOverrideType.reschedule],
             rules?[ScheduleOverrideType.changeRoom],

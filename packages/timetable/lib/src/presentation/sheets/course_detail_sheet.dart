@@ -442,8 +442,8 @@ class CourseDetailSheet extends StatelessWidget {
                 ],
 
                 if (!isCustom && onEditInfo != null)
-                  Wrap(
-                    alignment: WrapAlignment.center,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       TextButton.icon(
                         icon: const Icon(Icons.edit_outlined),
@@ -467,13 +467,16 @@ class CourseDetailSheet extends StatelessWidget {
                 if (!isCustom && onCancel != null)
                   Align(
                     alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('删除课程'),
-                      style:
-                          TextButton.styleFrom(foregroundColor: tokens.error),
-                      onPressed: () =>
-                          _applyChange(context, onCancel!, relatedOverride),
+                    child: SizedBox(
+                      width: onEditInfo == null ? null : double.infinity,
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('删除课程'),
+                        style:
+                            TextButton.styleFrom(foregroundColor: tokens.error),
+                        onPressed: () =>
+                            _applyChange(context, onCancel!, relatedOverride),
+                      ),
                     ),
                   ),
 

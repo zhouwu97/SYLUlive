@@ -465,6 +465,59 @@ void main() {
     }
   });
 
+  test('WakeUp 文件按内容识别并预览有效排课与跳过原因', () {
+    Json arrangement(int id, int type) => {
+      'id': id,
+      'day': 1,
+      'startNode': 1,
+      'step': 3,
+      'startWeek': 1,
+      'endWeek': 4,
+      'type': type,
+      'room': 'A101',
+      'teacher': '合成教师',
+    };
+    final text =
+        '\uFEFF\r\n${[
+          {'courseLen': 45, 'name': '合成作息'},
+          [
+            for (var i = 0; i < 4; i++) {'node': i + 1, 'startTime': scheduleSectionStarts[i], 'endTime': scheduleSectionEnds[i]},
+          ],
+          {'tableName': '合成 WakeUp 课表', 'startDate': '2026-9-1', 'maxWeek': 18, 'nodes': 3},
+          [
+            for (var i = 0; i < 3; i++) {'id': i, 'courseName': '合成课程 $i'},
+          ],
+          [
+            for (var i = 0; i < 3; i++) arrangement(i, i),
+            {...arrangement(1, 0), 'day': 8},
+            {...arrangement(2, 0), 'startNode': 3},
+            arrangement(8, 0),
+          ],
+        ].map(jsonEncode).join('\r\n\r\n')}';
+    final result = parseScheduleFile('合成文件.未知', text, store.book.active);
+    expect(result.source, '合成 WakeUp 课表');
+    expect(result.start, DateTime(2026, 9, 1));
+    expect(result.weeks, 18);
+    expect(result.starts, scheduleSectionStarts.take(3));
+    for (final (index, weeks) in [
+      [1, 2, 3, 4],
+      [1, 3],
+      [2, 4],
+    ].indexed) {
+      final meeting = result.courses[index].meetings.single;
+      expect(meeting.weeks, weeks.toSet());
+      expect(meeting.endSection, 3);
+      expect(meeting.room, 'A101');
+      expect(meeting.teacher, '合成教师');
+    }
+    expect(result.issues, ['合成课程 1：星期超出范围', '合成课程 2：节次超出范围', '课程 8：找不到对应课程']);
+    expect(
+      () =>
+          parseScheduleFile('合成文件.txt', '{"courseLen":45}', store.book.active),
+      throwsFormatException,
+    );
+  });
+
   testWidgets('搜索结果显示对应学校的验证状态', (tester) async {
     final ids = ['sg/WENHUA_01', 'sg/BBGU_01', 'sylu/undergraduate'];
     final rows =

@@ -6,6 +6,129 @@ import 'workspace.dart';
 
 const _columns = ['课程名称', '星期', '起始节', '结束节', '周次', '教师', '地点'];
 
+bool _isWakeUp(String line) {
+  if (!line.startsWith('{')) return false;
+  try {
+    final config = jsonDecode(line);
+    return config is Json && config.containsKey('courseLen');
+  } on FormatException {
+    return false;
+  }
+}
+
+ImportDraft _wakeUp(List<String> lines, LocalTerm target) {
+  if (lines.length < 5) throw const FormatException('WakeUp 文件内容不完整');
+  final times = jsonDecode(lines[1]);
+  final settings = jsonDecode(lines[2]);
+  final subjects = jsonDecode(lines[3]);
+  final arrangements = jsonDecode(lines[4]);
+  if (times is! List ||
+      settings is! Json ||
+      subjects is! List ||
+      arrangements is! List) {
+    throw const FormatException('WakeUp 文件格式无效');
+  }
+
+  int number(Object? value) => int.tryParse(value?.toString() ?? '') ?? 0;
+  final nodes = number(settings['nodes']);
+  final maxWeek = number(settings['maxWeek']);
+  if (nodes < 1 || nodes > 48 || maxWeek < 1 || maxWeek > 60) {
+    throw const FormatException('WakeUp 的节次数或教学周数超出范围');
+  }
+  final name = settings['tableName']?.toString().trim();
+  final date = RegExp(
+    r'^(\d{4})-(\d{1,2})-(\d{1,2})$',
+  ).firstMatch(settings['startDate']?.toString() ?? '');
+  if (date == null) throw const FormatException('WakeUp 的开学日期无效');
+  final year = number(date[1]), month = number(date[2]), day = number(date[3]);
+  final start = DateTime(year, month, day);
+  if (year < 2000 || year > 2100 || start.month != month || start.day != day) {
+    throw const FormatException('WakeUp 的开学日期无效');
+  }
+
+  final slots = [
+    for (final row in times.whereType<Json>())
+      if (number(row['node']) >= 1 && number(row['node']) <= nodes)
+        {
+          'number': row['node'],
+          'startTime': row['startTime'],
+          'endTime': row['endTime'],
+        },
+  ];
+  if (slots.length != nodes) throw const FormatException('WakeUp 的作息节次不完整');
+  final names = {
+    for (final subject in subjects.whereType<Json>())
+      if (subject['id'] != null && subject['courseName'] is String)
+        subject['id'].toString(): (subject['courseName'] as String).trim(),
+  };
+  final rows = <Json>[], skipped = <String>[];
+  for (final item in arrangements) {
+    if (item is! Json) {
+      skipped.add('未命名课程：排课格式无效');
+      continue;
+    }
+    final id = item['id']?.toString();
+    final course = names[id];
+    final weekday = number(item['day']);
+    final first = number(item['startNode']);
+    final step = number(item['step']);
+    final from = number(item['startWeek']), to = number(item['endWeek']);
+    final type = int.tryParse(item['type']?.toString() ?? '');
+    final String problem;
+    if (course == null || course.isEmpty) {
+      problem = '找不到对应课程';
+    } else if (weekday < 1 || weekday > 7) {
+      problem = '星期超出范围';
+    } else if (first < 1 ||
+        first > nodes ||
+        step < 1 ||
+        step > nodes - first + 1) {
+      problem = '节次超出范围';
+    } else if (from < 1 ||
+        to < from ||
+        to > maxWeek ||
+        type == null ||
+        type < 0 ||
+        type > 2) {
+      problem = '周次超出范围或单双周无效';
+    } else {
+      final weeks = [
+        for (var week = from; week <= to; week++)
+          if (type == 0 || (type == 1 ? week.isOdd : week.isEven)) week,
+      ];
+      if (weeks.isNotEmpty) {
+        rows.add({
+          'name': course,
+          'teachingClassId': id,
+          'day': weekday,
+          'startSection': first,
+          'endSection': first + step - 1,
+          'weeks': weeks,
+          'position': item['room'],
+          'teacher': item['teacher'],
+        });
+        continue;
+      }
+      problem = '没有符合单双周的排课';
+    }
+    final skippedName = course ?? '课程 ${id ?? '未知'}';
+    skipped.add('$skippedName：$problem');
+  }
+  return ImportDraft.capture(
+    {
+      'rows': rows,
+      'slots': slots,
+      'config': {
+        'semesterStartDate': calendarDate(start),
+        'semesterTotalWeeks': maxWeek,
+        'skippedCourses': skipped,
+      },
+    },
+    target,
+    name == null || name.isEmpty ? 'WakeUp 课表' : name,
+  );
+}
+
 List<List<String>> _csv(String text) {
   final result = <List<String>>[];
   var row = <String>[], value = StringBuffer(), quoted = false;
@@ -120,6 +243,12 @@ String icsSchedule(LocalTerm t) {
 ImportDraft parseScheduleFile(String name, String text, LocalTerm t) {
   final ext = name.split('.').last.toLowerCase();
   text = text.replaceFirst(RegExp('^\uFEFF'), '');
+  final lines = text
+      .split(RegExp(r'\r?\n'))
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  if (lines.isNotEmpty && _isWakeUp(lines.first)) return _wakeUp(lines, t);
   if (ext == 'json') {
     final data = jsonDecode(text);
     if (data is Json && data['schema'] == 1 && data['table'] is Json) {

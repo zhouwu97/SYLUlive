@@ -444,6 +444,7 @@ class Workbook {
 
   /// 深浅色：system 跟随手机，light / dark 为手动指定。全局生效。
   String theme = 'system';
+  final List<Json> customSchools = [];
   LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
   factory Workbook.initial() {
     final first = LocalTerm.create('我的课表');
@@ -454,6 +455,7 @@ class Workbook {
     'active': activeId,
     'accent': accent,
     'theme': theme,
+    if (customSchools.isNotEmpty) 'customSchools': customSchools,
     'tables': tables.map((v) => v.toJson()).toList(),
   };
   factory Workbook.read(Json data) {
@@ -469,6 +471,9 @@ class Workbook {
           ..theme = const ['light', 'dark'].contains(data['theme'])
               ? data['theme'] as String
               : 'system';
+    book.customSchools.addAll(
+      (data['customSchools'] as List? ?? const []).cast<Json>().map(Json.of),
+    );
     if (book.tables.where((t) => t.id == book.activeId).length != 1 ||
         book.tables.map((t) => t.id).toSet().length != book.tables.length) {
       throw const FormatException('课表索引损坏');

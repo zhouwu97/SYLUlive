@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:html/dom.dart' as html_dom;
@@ -42,11 +44,14 @@ Future<String> _profile(LocalTerm term, String entry) async {
 Future<void> forgetSchool(LocalTerm term, {String? entry}) async {
   final all = await _vault.readAll();
   final prefix = _profileKey(term, '');
-  for (final item in all.entries.where(
-    (e) => entry == null
-        ? e.key.startsWith(prefix)
-        : e.key == _profileKey(term, entry),
-  )) {
+  final profiles = all.entries
+      .where(
+        (e) => entry == null
+            ? e.key.startsWith(prefix)
+            : e.key == _profileKey(term, entry),
+      )
+      .toList();
+  for (final item in profiles) {
     await platform.invokeMethod('forgetProfile', item.value);
     await _vault.delete(key: item.key);
   }
@@ -54,6 +59,12 @@ Future<void> forgetSchool(LocalTerm term, {String? entry}) async {
 
 /// 列表排序：已验证、有脚本、暂不支持。
 const _statusOrder = ['synthetic', 'script', 'unsupported'];
+const _customAdapters = {
+  '正方': 'wenhua_01.js',
+  '强智': 'hynu_01.js',
+  '青果': 'hait.js',
+  '乘方': 'zmu.js',
+};
 
 class SchoolDirectory extends StatefulWidget {
   const SchoolDirectory(
@@ -96,19 +107,19 @@ class _DirectoryState extends State<SchoolDirectory> {
     try {
       final profile = await _profile(widget.store.book.active, row['id']);
       if (!mounted || revision != widget.store.revision) return;
-      final draft = await Navigator.push<ImportDraft>(
+      final capture = await Navigator.push<(ImportDraft, int)>(
         context,
         MaterialPageRoute(
           builder: (_) => CapturePage(row, profile, widget.store, revision),
         ),
       );
-      if (!mounted || draft == null || widget.store.revision != revision) {
+      if (!mounted || capture == null || widget.store.revision != capture.$2) {
         return;
       }
       final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
-          builder: (_) => ImportPreview(draft, widget.store, revision),
+          builder: (_) => ImportPreview(capture.$1, widget.store, capture.$2),
         ),
       );
       if (mounted && saved == true) widget.onImported?.call();
@@ -119,6 +130,75 @@ class _DirectoryState extends State<SchoolDirectory> {
     }
   }
 
+  Future<void> editSchool([Json? old]) async {
+    if (opening) return;
+    final stamp = widget.store.revision;
+    final row = await Navigator.push<Json>(
+      context,
+      MaterialPageRoute(builder: (_) => _CustomSchoolForm(old)),
+    );
+    if (!mounted || row == null || stamp != widget.store.revision) return;
+    setState(() => opening = true);
+    var saved = false;
+    try {
+      if (old != null &&
+          (old['url'] != row['url'] || old['script'] != row['script'])) {
+        for (final term in widget.store.book.tables) {
+          await forgetSchool(term, entry: old['id'] as String);
+        }
+      }
+      await widget.store.change((book) {
+        final schools = book.customSchools;
+        if (old == null) {
+          schools.insert(0, row);
+        } else {
+          schools[schools.indexWhere((item) => item['id'] == old['id'])] = row;
+        }
+      }, expected: stamp);
+      saved = true;
+    } catch (_) {
+      if (mounted) showDockToast(context, '自定义学校保存失败，请重试');
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+    if (mounted && saved && old == null) await choose(row);
+  }
+
+  Future<void> schoolActions(Json row) async {
+    if (opening) return;
+    final stamp = widget.store.revision;
+    final action = await showIosActions(
+      context,
+      title: row['school'] as String,
+      actions: ['编辑', '删除'],
+      destructive: {'删除'},
+    );
+    if (!mounted || stamp != widget.store.revision) return;
+    if (action == '编辑') {
+      await editSchool(row);
+    } else if (action == '删除') {
+      setState(() => opening = true);
+      try {
+        for (final term in widget.store.book.tables) {
+          await forgetSchool(term, entry: row['id'] as String);
+        }
+        await widget.store.change((book) {
+          book.customSchools.removeWhere((item) => item['id'] == row['id']);
+        }, expected: stamp);
+      } catch (_) {
+        if (mounted) showDockToast(context, '自定义学校删除失败，请重试');
+      } finally {
+        if (mounted) setState(() => opening = false);
+      }
+    }
+  }
+
+  Widget customEntry() => TextButton.icon(
+    onPressed: opening ? null : editSchool,
+    icon: const Icon(Icons.link_rounded),
+    label: const Text('用教务网址导入'),
+  );
+
   @override
   Widget build(BuildContext context) {
     final ios = IosColors.of(context);
@@ -127,89 +207,262 @@ class _DirectoryState extends State<SchoolDirectory> {
       child: FutureBuilder<List<Json>>(
         future: catalog,
         builder: (context, s) {
-          final list = s.data
-              ?.where(
-                (r) =>
-                    '${r["school"]} ${r["title"]} ${r["family"] ?? ""} ${r["id"]} ${r["aliases"] ?? ""}'
-                        .toLowerCase()
-                        .contains(search),
-              )
-              .toList();
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const IosLargeTitle('导入'),
-                    IosSearchField(
-                      hint: s.data == null
-                          ? '搜索学校或教务系统'
-                          : '搜索 ${s.data!.length} 所学校或教务系统',
-                      onChanged: (v) =>
-                          setState(() => search = v.trim().toLowerCase()),
-                    ),
-                    if (widget.onImportFile case final pick?
-                        when search.isEmpty)
-                      IosGroup(
-                        header: '其他方式',
+          final list = s.data == null
+              ? null
+              : [...widget.store.book.customSchools, ...s.data!]
+                    .where(
+                      (r) =>
+                          '${r["school"]} ${r["title"]} ${r["family"] ?? ""} ${r["id"]} ${r["aliases"] ?? ""}'
+                              .toLowerCase()
+                              .contains(search),
+                    )
+                    .toList();
+          return Column(
+            children: [
+              Expanded(
+                child: CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          IosRow(
-                            icon: Icons.description_rounded,
-                            tint: const Color(0xFFFF9F0A),
-                            title: '从文件导入',
-                            subtitle: '课表文件 · 课表存档',
-                            onTap: pick,
+                          const IosLargeTitle('导入'),
+                          IosSearchField(
+                            hint: s.data == null
+                                ? '搜索学校或教务系统'
+                                : '搜索 ${s.data!.length} 所学校或教务系统',
+                            onChanged: (v) =>
+                                setState(() => search = v.trim().toLowerCase()),
                           ),
+                          if (widget.onImportFile case final pick?
+                              when search.isEmpty)
+                            IosGroup(
+                              header: '其他方式',
+                              children: [
+                                IosRow(
+                                  icon: Icons.description_rounded,
+                                  tint: const Color(0xFFFF9F0A),
+                                  title: '从文件导入',
+                                  subtitle: '课表文件 · 课表存档',
+                                  onTap: pick,
+                                ),
+                              ],
+                            ),
+                          if (list != null && list.isNotEmpty)
+                            IosHeader(
+                              search.isEmpty
+                                  ? '学校与教务 · ${list.length} 所'
+                                  : '找到 ${list.length} 个',
+                            ),
                         ],
                       ),
-                    if (list != null && list.isNotEmpty)
-                      IosHeader(
-                        search.isEmpty
-                            ? '学校与教务 · ${list.length} 所'
-                            : '找到 ${list.length} 个',
+                    ),
+                    if (s.hasError)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Text('学校目录读取失败，请重新打开')),
+                      )
+                    else if (list == null)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: CupertinoActivityIndicator()),
+                      )
+                    else if (list.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: CampusStateCard(
+                            icon: Icons.search_off_rounded,
+                            title: '未收录此学校',
+                            message: '可以点右下角“＋”手动添加，或从文件导入',
+                            actions: [
+                              customEntry(),
+                              if (widget.onImportFile case final pick?)
+                                TextButton(
+                                  onPressed: pick,
+                                  child: const Text('从文件导入'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      SliverList.builder(
+                        itemCount: list.length,
+                        itemBuilder: (context, i) {
+                          final row = list[i];
+                          final cell = _SchoolRow(
+                            row,
+                            first: i == 0,
+                            last: i == list.length - 1,
+                            busy: opening,
+                            onTap: () => choose(row),
+                          );
+                          if (row['source'] != 'custom') return cell;
+                          return Semantics(
+                            customSemanticsActions: {
+                              const CustomSemanticsAction(label: '编辑或删除'): () =>
+                                  schoolActions(row),
+                            },
+                            child: Dismissible(
+                              key: ValueKey(row['id']),
+                              direction: opening
+                                  ? DismissDirection.none
+                                  : DismissDirection.endToStart,
+                              background: const Padding(
+                                padding: EdgeInsets.only(right: 24),
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Icon(Icons.more_horiz),
+                                ),
+                              ),
+                              confirmDismiss: (_) async {
+                                unawaited(schoolActions(row));
+                                return false;
+                              },
+                              child: cell,
+                            ),
+                          );
+                        },
                       ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
                   ],
                 ),
               ),
-              if (s.hasError)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: Text('学校目录读取失败，请重新打开')),
-                )
-              else if (list == null)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CupertinoActivityIndicator()),
-                )
-              else if (list.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 24),
-                    child: CampusStateCard(
-                      icon: Icons.search_off_rounded,
-                      title: '未收录此学校',
-                      message: '可以点右下角“＋”手动添加，或从文件导入',
-                    ),
-                  ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _SchoolRow(
-                    list[i],
-                    first: i == 0,
-                    last: i == list.length - 1,
-                    busy: opening,
-                    onTap: () => choose(list[i]),
-                  ),
-                ),
-              SliverToBoxAdapter(
-                child: SizedBox(height: widget.bottomInset + 24),
+              Padding(
+                padding: EdgeInsets.only(bottom: widget.bottomInset + 8),
+                child: customEntry(),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _CustomSchoolForm extends StatefulWidget {
+  const _CustomSchoolForm(this.old);
+  final Json? old;
+
+  @override
+  State<_CustomSchoolForm> createState() => _CustomSchoolFormState();
+}
+
+class _CustomSchoolFormState extends State<_CustomSchoolForm> {
+  late final name = TextEditingController(
+    text: widget.old?['school'] as String?,
+  );
+  late final address = TextEditingController(
+    text: widget.old?['url'] as String?,
+  );
+  late String family =
+      widget.old?['family'] as String? ?? _customAdapters.keys.first;
+  String? error;
+
+  @override
+  void dispose() {
+    name.dispose();
+    address.dispose();
+    super.dispose();
+  }
+
+  void submit() {
+    final school = name.text.trim();
+    final uri = Uri.tryParse(address.text.trim());
+    final String? problem;
+    if (school.isEmpty) {
+      problem = '请填写学校名称';
+    } else if (uri?.scheme == 'http') {
+      problem = '这个教务只支持 http，暂时不能导入。可以把网址发给我们收录';
+    } else if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      problem = '请填写以 https:// 开头的教务网址';
+    } else {
+      final old = widget.old, script = _customAdapters[family]!;
+      final url = uri.toString();
+      Navigator.pop(context, <String, dynamic>{
+        'id': old?['id'] ?? 'custom/${localId()}',
+        'source': 'custom',
+        'status': 'script',
+        'school': school,
+        'title': school,
+        'family': family,
+        'url': url,
+        'script': script,
+        'origins': old?['url'] == url && old?['script'] == script
+            ? old!['origins']
+            : [uri.origin],
+        'captureOrigins': [uri.origin],
+        'askOrigins': true,
+      });
+      return;
+    }
+    setState(() => error = problem);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    return Scaffold(
+      backgroundColor: ios.page,
+      appBar: AppBar(
+        title: Text(widget.old == null ? '用教务网址导入' : '编辑自定义学校'),
+        backgroundColor: ios.page,
+        actions: [
+          IosTextButton(widget.old == null ? '继续' : '保存', onPressed: submit),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        children: [
+          IosGroup(
+            footer: '账号和密码只在学校教务网页里填写',
+            children: [
+              CupertinoTextField(
+                controller: name,
+                placeholder: '学校名称',
+                padding: const EdgeInsets.all(16),
+                decoration: null,
+                textInputAction: TextInputAction.next,
+              ),
+              CupertinoTextField(
+                controller: address,
+                placeholder: '教务网址',
+                padding: const EdgeInsets.all(16),
+                decoration: null,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+              ),
+              IosRow(
+                title: '教务类型',
+                trailing: Text(family),
+                chevron: true,
+                onTap: () async {
+                  final picked = await showIosActions(
+                    context,
+                    title: '教务类型',
+                    actions: _customAdapters.keys.toList(),
+                    selected: family,
+                  );
+                  if (mounted && picked != null) {
+                    setState(() => family = picked);
+                  }
+                },
+              ),
+            ],
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              child: Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -252,10 +505,15 @@ class _SchoolRow extends StatelessWidget {
               child: Divider(height: .5, thickness: .5, color: ios.separator),
             ),
           IosRow(
-            leading: _SchoolBadge(school, r['url'] as String),
+            leading: _SchoolBadge(
+              school,
+              r['url'] as String,
+              localOnly: r['source'] == 'custom',
+            ),
             title: school,
             subtitle: [
               if (!enabled) '暂不支持 · ${r['reason']}',
+              if (r['source'] == 'custom') '自定义',
               system.isEmpty ? '教务系统' : system,
               ?family,
             ].join(' · '),
@@ -359,8 +617,9 @@ const _bundledBadges = {'sylu.edu.cn': 'assets/badges/sylu.png'};
 
 /// 圆形校徽；取不到时用学校首字做成圆形印章。
 class _SchoolBadge extends StatelessWidget {
-  const _SchoolBadge(this.school, this.url);
+  const _SchoolBadge(this.school, this.url, {required this.localOnly});
   final String school, url;
+  final bool localOnly;
 
   static const _inks = [
     Color(0xFF1F4E8C),
@@ -410,6 +669,8 @@ class _SchoolBadge extends StatelessWidget {
         ),
         child: asset != null
             ? Image.asset(asset, fit: BoxFit.cover)
+            : localOnly
+            ? seal
             : FutureBuilder(
                 future: _schoolBadge(domain),
                 builder: (context, snapshot) => snapshot.data == null
@@ -479,17 +740,57 @@ String captureScript(
 
 class _CaptureState extends State<CapturePage> {
   MethodChannel? channel;
+  late int revision = widget.revision;
   String? pageOrigin, error;
   bool? pageLoadFailure;
   int generation = 0;
   bool working = false;
   bool waitingForLogin = false;
   bool current(int gen) =>
-      mounted && gen == generation && widget.store.revision == widget.revision;
+      mounted && gen == generation && widget.store.revision == revision;
+  Future<void> askOrigin(String origin) async {
+    final gen = generation;
+    if (!current(gen)) return;
+    final approved = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text('教务要跳转到 ${Uri.parse(origin).authority} 登录，允许吗？'),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('拒绝'),
+          ),
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('允许'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !current(gen)) return;
+    try {
+      final stamp = revision;
+      await widget.store.change((book) {
+        final school = book.customSchools.firstWhere(
+          (entry) => entry['id'] == widget.entry['id'],
+        );
+        school['origins'] = [...school['origins'] as List, origin];
+      }, expected: stamp);
+      revision = stamp + 1;
+      if (current(gen)) await channel!.invokeMethod('allowOrigin', origin);
+    } catch (_) {
+      if (current(gen)) setState(() => error = '无法保存认证网址，请重试');
+    }
+  }
+
   void bind(int id) {
     channel = MethodChannel('guga/school/$id')
       ..setMethodCallHandler((call) async {
         if (!mounted) return;
+        if (call.method == 'askOrigin' && widget.entry['askOrigins'] == true) {
+          await askOrigin((call.arguments as Map)['origin'] as String);
+          return;
+        }
         setState(() {
           if (call.method == 'loading') {
             generation++;
@@ -511,6 +812,9 @@ class _CaptureState extends State<CapturePage> {
           }
         });
       });
+    if (widget.entry['askOrigins'] == true) {
+      unawaited(channel!.invokeMethod<void>('start'));
+    }
     if (mounted) setState(() {});
   }
 
@@ -634,7 +938,9 @@ class _CaptureState extends State<CapturePage> {
             entry['title'],
             school: entry['id'],
           );
-          if (mounted && current(gen)) Navigator.pop(context, draft);
+          if (mounted && current(gen)) {
+            Navigator.pop(context, (draft, revision));
+          }
           return;
         }
         final toast = state['toast'];

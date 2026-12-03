@@ -107,13 +107,16 @@ final class SchoolViewFactory: NSObject, FlutterPlatformViewFactory {
 final class SchoolBrowser: NSObject, FlutterPlatformView, WKNavigationDelegate {
     let web: WKWebView
     let channel: FlutterMethodChannel
-    let origins: Set<String>
+    var origins: Set<String>
     let capture: Set<String>
+    let askOrigins: Bool
+    var pendingOrigin: URL?
     let redirect, target, prepare: String?
     let entry: URL?
     init(frame:CGRect,id:Int64,args:[String:Any],messenger:FlutterBinaryMessenger) {
         origins = Set(args["origins"] as? [String] ?? [])
         capture = Set(args["captureOrigins"] as? [String] ?? [])
+        askOrigins = args["askOrigins"] as? Bool == true
         redirect = args["redirectUrl"] as? String
         target = args["targetUrl"] as? String
         prepare = args["prepareUrl"] as? String
@@ -130,6 +133,14 @@ final class SchoolBrowser: NSObject, FlutterPlatformView, WKNavigationDelegate {
             guard let self = self else { result(nil); return }
             switch call.method {
             case "origin": result(self.origin(self.web.url))
+            case "start": if self.askOrigins { self.load() }; result(nil)
+            case "allowOrigin":
+                guard self.askOrigins, let url = self.pendingOrigin, let approved = self.origin(url),
+                      approved == call.arguments as? String else { result(false); return }
+                self.pendingOrigin = nil
+                self.origins.insert(approved)
+                self.web.load(URLRequest(url: url))
+                result(true)
             case "back": let can = self.web.canGoBack; if can { self.web.goBack() }; result(can)
             case "reload": self.load(); result(nil)
             case "evaluate":
@@ -145,12 +156,12 @@ final class SchoolBrowser: NSObject, FlutterPlatformView, WKNavigationDelegate {
             default: result(FlutterMethodNotImplemented)
             }
         }
-        load()
+        if !askOrigins { load() }
     }
     func view() -> UIView { web }
     func origin(_ url:URL?) -> String? {
         guard let url = url, let scheme = url.scheme?.lowercased(), ["http","https"].contains(scheme),
-              let host = url.host?.lowercased(), url.user == nil, url.password == nil else { return nil }
+              let host = url.host?.lowercased(), !host.isEmpty, url.user == nil, url.password == nil else { return nil }
         let port = url.port.flatMap { $0 == (scheme == "https" ? 443 : 80) ? nil : String($0) }
         return scheme + "://" + host + (port.map { ":" + $0 } ?? "")
     }
@@ -162,10 +173,31 @@ final class SchoolBrowser: NSObject, FlutterPlatformView, WKNavigationDelegate {
         let inlineFrame = action.targetFrame?.isMainFrame == false &&
             (url?.absoluteString == "about:blank" || url?.absoluteString == "about:srcdoc")
         let ok = inlineFrame || allowed(url)
-        if !ok && action.targetFrame?.isMainFrame == true { channel.invokeMethod("error",arguments:"当前链接超出此学校登记的认证域名") }
         decisionHandler(ok ? .allow : .cancel)
+        if !ok && action.targetFrame?.isMainFrame == true {
+            guard askOrigins else {
+                channel.invokeMethod("error", arguments: "当前链接超出此学校登记的认证域名")
+                return
+            }
+            guard let url = url, let target = origin(url), target.hasPrefix("https://") else {
+                channel.invokeMethod("error", arguments: "教务认证跳转只支持 HTTPS 链接")
+                return
+            }
+            guard action.request.httpMethod == "GET" else {
+                channel.invokeMethod("error", arguments: "无法打开跨域教务认证请求，请返回学校登录页重试")
+                return
+            }
+            guard pendingOrigin == nil else { return }
+            pendingOrigin = url
+            channel.invokeMethod("askOrigin", arguments: ["origin": target, "url": url.absoluteString]) { [weak self] _ in
+                if self?.pendingOrigin == url { self?.pendingOrigin = nil }
+            }
+        }
     }
-    func webView(_ webView:WKWebView,didStartProvisionalNavigation navigation:WKNavigation!) { channel.invokeMethod("loading",arguments:nil) }
+    func webView(_ webView:WKWebView,didStartProvisionalNavigation navigation:WKNavigation!) {
+        pendingOrigin = nil
+        channel.invokeMethod("loading",arguments:nil)
+    }
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) { let current = webView.url?.absoluteString ?? ""
         var next: String?
         if let redirect = redirect, current.hasPrefix(redirect), current != target { next = target }

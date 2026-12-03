@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guga_schedule/accent.dart';
 import 'package:guga_schedule/ai_import.dart';
@@ -513,6 +514,140 @@ void main() {
     await tester.enterText(find.byType(CupertinoSearchTextField), '未收录的测试学校');
     await tester.pumpAndSettle();
     expect(find.textContaining('未收录此学校'), findsOneWidget);
+  });
+
+  testWidgets('自定义学校拒绝非 HTTPS 网址，允许编辑与删除会话', (tester) async {
+    tester.view.physicalSize = const Size(440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    FlutterSecureStorage.setMockInitialValues({});
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final cleared = <Object?>[];
+    MethodChannel? capture;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method == 'create') {
+        capture = MethodChannel('guga/school/${call.arguments['id']}');
+        messenger.setMockMethodCallHandler(capture!, (method) async {
+          return method.method == 'allowOrigin' ? true : null;
+        });
+        return 1;
+      }
+      if (call.method == 'resize') return call.arguments;
+      return null;
+    });
+    messenger.setMockMethodCallHandler(platform, (call) async {
+      if (call.method == 'forgetProfile') cleared.add(call.arguments);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+      messenger.setMockMethodCallHandler(platform, null);
+      if (capture != null) messenger.setMockMethodCallHandler(capture!, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DefaultAssetBundle(
+            bundle: _SchoolAssets({'assets/schools.json': '[]'}),
+            child: SchoolDirectory(store),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('用教务网址导入'), findsNWidgets(2));
+    await tester.tap(find.text('用教务网址导入').last);
+    await tester.pumpAndSettle();
+    final fields = find.byType(CupertinoTextField);
+    await tester.enterText(fields.first, '合成学校');
+    for (final (url, hint) in [
+      ('http://jw.example.org/', '这个教务只支持 http'),
+      ('javascript:void(0)', '请填写以 https:// 开头'),
+      ('file:///tmp/test', '请填写以 https:// 开头'),
+      ('https://user@jw.example.org/', '请填写以 https:// 开头'),
+    ]) {
+      await tester.enterText(fields.last, url);
+      await tester.tap(find.text('继续'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(hint), findsOneWidget);
+      expect(store.book.customSchools, isEmpty);
+    }
+    await tester.enterText(fields.last, 'https://jw.example.org/campus/jsxsd/');
+    await tester.tap(find.text('教务类型'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('强智'));
+    await tester.pumpAndSettle();
+
+    Future<void> tapAndSave(String label, {bool saves = true}) async {
+      final stamp = store.revision;
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      for (var i = 0; saves && store.revision == stamp && i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(store.revision, stamp + (saves ? 1 : 0));
+    }
+
+    await tapAndSave('继续');
+    final first = store.book.customSchools.single;
+    expect(first['origins'], ['https://jw.example.org']);
+    expect(first['captureOrigins'], ['https://jw.example.org']);
+    expect(first['script'], 'hynu_01.js');
+
+    Future<void> answerRedirect(String label) async {
+      final result = messenger.handlePlatformMessage(
+        capture!.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('askOrigin', {
+            'origin': 'https://auth.example.org',
+            'url': 'https://auth.example.org/login',
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+      await tapAndSave(label, saves: label == '允许');
+      await result;
+    }
+
+    await answerRedirect('拒绝');
+    expect(store.book.customSchools.single['origins'], first['origins']);
+    await answerRedirect('允许');
+    expect(store.book.customSchools.single['origins'], [
+      'https://jw.example.org',
+      'https://auth.example.org',
+    ]);
+    expect(
+      store.book.customSchools.single['captureOrigins'],
+      first['captureOrigins'],
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('自定义'), findsOneWidget);
+
+    Future<void> actions(String name) async {
+      await tester.drag(find.text(name), const Offset(-360, 0));
+      await tester.pumpAndSettle();
+    }
+
+    await actions('合成学校');
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.enterText(fields.first, '编辑后的学校');
+    await tapAndSave('保存');
+    expect(store.book.customSchools.single['id'], first['id']);
+    expect(store.book.customSchools.single['school'], '编辑后的学校');
+    await actions('编辑后的学校');
+    await tapAndSave('删除');
+    expect(store.book.customSchools, isEmpty);
+    expect(find.text('编辑后的学校'), findsNothing);
+    expect(cleared, hasLength(1));
   });
 
   testWidgets('AI 识别：回复有误时提示，识别结果追加为手动课程且保留教务课', (tester) async {

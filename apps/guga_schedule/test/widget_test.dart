@@ -14,7 +14,6 @@ import 'package:guga_schedule/features/workspaces/workspace.dart';
 import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
 import 'package:guga_schedule/settings_tab.dart';
-import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable.dart';
 
 class _SchoolAssets extends CachingAssetBundle {
@@ -397,7 +396,7 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
-    await tester.tap(find.byType(CheckboxListTile));
+    await tester.tap(find.byKey(const ValueKey('guga-import-ack')));
     await tester.pumpAndSettle();
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,

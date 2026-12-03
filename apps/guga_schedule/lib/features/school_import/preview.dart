@@ -1,5 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:timetable/campus_theme.dart';
+import 'package:timetable/timetable.dart';
+
+import '../../ios.dart';
 import '../workspaces/workspace.dart';
 import 'import_draft.dart';
 
@@ -46,132 +49,142 @@ class _PreviewState extends State<ImportPreview> {
   @override
   Widget build(BuildContext context) {
     final d = widget.draft, t = widget.store.book.active;
+    final ios = IosColors.of(context), scheme = Theme.of(context).colorScheme;
     final review = !newTable && d.restored == null
         ? d.reconcileInto(LocalTerm.read(t.toJson())).length
         : 0;
     final count = d.courses.length;
     final warn = count == 0 || d.issues.isNotEmpty || review > 0;
+    String meeting(Meeting m) => [
+      '周${timetableWeekdayNames[(m.weekday - 1).clamp(0, 6)]}',
+      m.periodLabel ?? '第 ${m.startSection}–${m.endSection} 节',
+      if (m.room?.trim().isNotEmpty ?? false) m.room!.trim(),
+    ].join(' ');
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(title: const Text('导入预览')),
+        backgroundColor: ios.page,
+        appBar: AppBar(
+          title: const Text('导入预览'),
+          backgroundColor: ios.page,
+          scrolledUnderElevation: 0,
+        ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
-            CampusPanel(
-              title: d.source,
-              child: Column(
-                children: [
-                  CampusRow(
-                    title: '$count 门课程 · ${d.meetingCount} 个安排',
-                    subtitle: '学期 · ${d.sourceTerm ?? t.term}',
-                    icon: Icons.view_week_outlined,
-                    tags: [
-                      CampusTag('${d.weeks ?? t.weeks} 个教学周'),
-                      CampusTag('${(d.starts ?? t.starts).length} 节作息'),
-                    ],
-                  ),
-                  if (d.restored == null)
-                    CampusRow(
-                      title: '保存为新课表',
-                      icon: Icons.layers_outlined,
-                      subtitle: newTable
-                          ? '新建「${d.source}」'
-                          : '更新「${t.title}」，保留手动课程',
-                      trailing: Switch(
-                        value: newTable,
-                        onChanged: busy
-                            ? null
-                            : (v) => setState(() {
-                                newTable = v;
-                                acknowledged = false;
-                              }),
-                      ),
-                    )
-                  else
-                    const CampusRow(
-                      title: '恢复为新课表',
-                      icon: Icons.restore_rounded,
+            IosGroup(
+              header: d.source,
+              children: [
+                IosRow(
+                  icon: Icons.view_week_rounded,
+                  tint: const Color(0xFF3478F6),
+                  title: '$count 门课程 · ${d.meetingCount} 个安排',
+                  subtitle:
+                      '${d.sourceTerm ?? t.term} · ${d.weeks ?? t.weeks} 个教学周 · '
+                      '${(d.starts ?? t.starts).length} 节作息',
+                ),
+                if (d.restored == null)
+                  IosRow(
+                    icon: Icons.layers_rounded,
+                    tint: const Color(0xFF5E5CE6),
+                    title: '保存为新课表',
+                    subtitle: newTable
+                        ? '新建「${d.source}」'
+                        : '更新「${t.title}」，保留手动课程',
+                    trailing: CupertinoSwitch(
+                      value: newTable,
+                      activeTrackColor: const Color(0xFF34C759),
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() {
+                              newTable = v;
+                              acknowledged = false;
+                            }),
                     ),
-                  CampusRow(
-                    title: '开学日期',
-                    subtitle: calendarDate(start),
-                    icon: Icons.event_outlined,
-                    onTap: busy
-                        ? null
-                        : () async {
-                            final day = await showDatePicker(
-                              context: context,
-                              initialDate: start,
-                              firstDate: DateTime(2000),
-                              lastDate: DateTime(2100),
-                            );
-                            if (day != null && mounted) {
-                              setState(() => start = day);
-                            }
-                          },
+                  )
+                else
+                  const IosRow(
+                    icon: Icons.restore_rounded,
+                    tint: Color(0xFF8E8E93),
+                    title: '恢复为新课表',
                   ),
-                  for (final template in d.datedPeriods)
-                    CampusRow(
-                      title: template.name,
-                      subtitle: '${template.first} 至 ${template.last}',
+                IosRow(
+                  icon: Icons.event_rounded,
+                  tint: const Color(0xFFFF453A),
+                  title: '开学日期',
+                  value: '${start.year}年${start.month}月${start.day}日',
+                  chevron: true,
+                  enabled: !busy,
+                  onTap: () async {
+                    final day = await showIosDatePicker(
+                      context,
+                      initial: start,
+                      title: '开学日期',
+                    );
+                    if (day != null && mounted) setState(() => start = day);
+                  },
+                ),
+                for (final template in d.datedPeriods)
+                  IosRow(
+                    title: template.name,
+                    subtitle: '${template.first} 至 ${template.last}',
+                  ),
+              ],
+            ),
+            if (warn)
+              IosGroup(
+                header: '导入前核对',
+                children: [
+                  if (count == 0) const IosRow(title: '来源返回空表，更新后将清空原来源课程。'),
+                  if (review > 0) IosRow(title: '刷新后有 $review 条调课需重新核对。'),
+                  for (final s in d.issues) IosRow(title: s),
+                  IosRow(
+                    key: const ValueKey('guga-import-ack'),
+                    title: '已核对以上差异',
+                    titleColor: scheme.primary,
+                    enabled: !busy,
+                    trailing: Icon(
+                      acknowledged
+                          ? Icons.check_circle_rounded
+                          : Icons.circle_outlined,
+                      color: acknowledged ? scheme.primary : ios.secondary,
+                    ),
+                    onTap: () => setState(() => acknowledged = !acknowledged),
+                  ),
+                ],
+              ),
+            if (d.courses.isNotEmpty)
+              IosGroup(
+                header: '课程明细',
+                children: [
+                  for (final c in d.courses)
+                    IosRow(
+                      title: c.name,
+                      subtitle: c.meetings.map(meeting).join('、'),
                     ),
                 ],
               ),
-            ),
-            if (warn) ...[
-              const SizedBox(height: AppSpacing.xl),
-              CampusPanel(
-                title: '导入前核对',
-                child: Column(
-                  children: [
-                    if (count == 0)
-                      const CampusRow(title: '来源返回空表，更新后将清空原来源课程。'),
-                    if (review > 0) CampusRow(title: '刷新后有 $review 条调课需重新核对。'),
-                    ...d.issues.map((s) => CampusRow(title: s)),
-                    CheckboxListTile(
-                      title: const Text('已核对以上差异'),
-                      value: acknowledged,
-                      onChanged: busy
-                          ? null
-                          : (v) => setState(() => acknowledged = v == true),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (d.courses.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xl),
-              CampusPanel(
-                title: '课程明细',
-                child: Column(
-                  children: d.courses
-                      .map(
-                        (c) => CampusRow(
-                          title: c.name,
-                          subtitle: c.meetings
-                              .map(
-                                (m) =>
-                                    '周${m.weekday} ${m.periodLabel ?? '第${m.startSection}–${m.endSection}节'} ${m.room ?? ""}',
-                              )
-                              .join('、'),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-            ],
             if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+                child: Text(error!, style: TextStyle(color: scheme.error)),
               ),
           ],
         ),
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               onPressed: busy || (warn && !acknowledged) ? null : save,
               child: Text(busy ? '保存中…' : '确认导入'),
             ),

@@ -101,35 +101,43 @@ class GugaDock extends StatelessWidget {
 
   static const height = 64.0;
 
+  /// 胶囊按内容宽度画：三个入口各 80，左右各留 4。
+  static const capsuleWidth = 3 * 80.0 + 8;
+
   @override
   Widget build(BuildContext context) {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: SizedBox(
         height: height,
+        // 胶囊靠左、“＋”靠右，多出的宽度留作中间空隙；窄屏时胶囊缩短，空隙至少 8。
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: GlassBar(
-                selected: tab,
-                onTap: onTab,
-                items: const [
-                  GlassItem(
-                    Icons.calendar_view_week_rounded,
-                    '课表',
-                    key: ValueKey('guga-dock-schedule'),
-                  ),
-                  GlassItem(
-                    Icons.download_rounded,
-                    '导入',
-                    key: ValueKey('guga-dock-import'),
-                  ),
-                  GlassItem(
-                    Icons.settings_outlined,
-                    '设置',
-                    key: ValueKey('guga-dock-settings'),
-                  ),
-                ],
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: capsuleWidth),
+                child: GlassBar(
+                  selected: tab,
+                  onTap: onTab,
+                  items: const [
+                    GlassItem(
+                      Icons.calendar_view_week_rounded,
+                      '课表',
+                      key: ValueKey('guga-dock-schedule'),
+                    ),
+                    GlassItem(
+                      Icons.download_rounded,
+                      '导入',
+                      key: ValueKey('guga-dock-import'),
+                    ),
+                    GlassItem(
+                      Icons.settings_outlined,
+                      '设置',
+                      key: ValueKey('guga-dock-settings'),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -154,6 +162,28 @@ class GugaDock extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 轻提示：胶囊形，浮在底栏上方，不盖住底栏。
+void showDockToast(BuildContext context, String text) {
+  // 弹层里的 context 可能处在 SafeArea 内，直接取窗口的系统边距。
+  final inset = MediaQueryData.fromView(View.of(context)).padding.bottom;
+  ScaffoldMessenger.of(context)
+    ..removeCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text, textAlign: TextAlign.center),
+        behavior: SnackBarBehavior.floating,
+        shape: const StadiumBorder(),
+        margin: EdgeInsets.fromLTRB(
+          32,
+          0,
+          32,
+          inset + 12 + GugaDock.height + 10,
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
 }
 
 class GlassMenuEntry<T> {

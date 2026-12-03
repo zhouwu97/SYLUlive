@@ -115,9 +115,7 @@ class _SchedulePageState extends State<SchedulePage>
     sync();
   }
 
-  void message(String value) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
-  }
+  void message(String value) => showDockToast(context, value);
 
   Future<void> guarded(Future<void> Function() action) async {
     try {
@@ -137,41 +135,15 @@ class _SchedulePageState extends State<SchedulePage>
     actions: choices.where((c) => c != '取消').toList(),
     destructive: const {'确认删除'},
   );
-  Future<String?> input(String label, {String value = ''}) {
-    String answer = value;
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(label),
-        content: TextFormField(
-          autofocus: true,
-          initialValue: value,
-          maxLength: 60,
-          onChanged: (v) => answer = v,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (answer.trim().isNotEmpty) Navigator.pop(ctx, answer.trim());
-            },
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<String?> input(String label, {String value = ''}) =>
+      showIosInput(context, title: label, value: value);
 
   Future<void> startDate() async {
     final stamp = revision;
-    final date = await showDatePicker(
-      context: context,
-      initialDate: term.start,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+    final date = await showIosDatePicker(
+      context,
+      initial: term.start,
+      title: '开学第一周',
     );
     if (date != null) await edit((t) => t.start = date, expected: stamp);
   }
@@ -211,12 +183,13 @@ class _SchedulePageState extends State<SchedulePage>
       term,
     );
     if (mounted && stamp == revision) {
-      await Navigator.push(
+      final saved = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => ImportPreview(draft, widget.store, stamp),
         ),
       );
+      if (mounted && saved == true) select(0);
     }
   }
 
@@ -468,17 +441,23 @@ class _SchedulePageState extends State<SchedulePage>
     late Uint8List bytes;
     late String ext, mime;
     if (kind == '本周课表图片') {
+      // 截图要求课表标签正在绘制；截完回到原来的标签。
+      final back = tab;
       if (tab != 0) setState(() => tab = 0);
-      await WidgetsBinding.instance.endOfFrame;
-      final render =
-          picture.currentContext!.findRenderObject() as RenderRepaintBoundary;
-      final image = await render.toImage(pixelRatio: 2);
       try {
-        bytes = (await image.toByteData(
-          format: ui.ImageByteFormat.png,
-        ))!.buffer.asUint8List();
+        await WidgetsBinding.instance.endOfFrame;
+        final render =
+            picture.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final image = await render.toImage(pixelRatio: 2);
+        try {
+          bytes = (await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
       } finally {
-        image.dispose();
+        if (mounted && back != tab) setState(() => tab = back);
       }
       ext = 'png';
       mime = 'image/png';
@@ -524,29 +503,50 @@ class _SchedulePageState extends State<SchedulePage>
       return;
     }
     final stamp = revision;
+    String name(ScheduleOverride o) =>
+        term.courses
+            .where((c) => c.courseKey == o.courseKey)
+            .firstOrNull
+            ?.name ??
+        '来源已移除';
     final id = await showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        children: [
-          for (final o in rules)
-            ListTile(
-              title: Text(
-                term.courses
-                        .where((c) => c.courseKey == o.courseKey)
-                        .firstOrNull
-                        ?.name ??
-                    '来源已移除',
-              ),
-              subtitle: Text(
-                '周次 ${(o.affectedWeeks.toList()..sort()).join(",")}',
-              ),
-              trailing: Text(
-                o.type == ScheduleOverrideType.cancel ? '恢复' : '移除调整',
-              ),
-              onTap: () => Navigator.pop(ctx, o.id),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: IosColors.of(context).page,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+      ),
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * .75,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            const IosLargeTitle('已删除的课程'),
+            IosGroup(
+              footer: '恢复后，这门课会重新出现在原来的周次里。',
+              children: [
+                for (final o in rules)
+                  IosRow(
+                    title: name(o),
+                    subtitle:
+                        '第 ${(o.affectedWeeks.toList()..sort()).join('、')} 周',
+                    trailing: Text(
+                      o.type == ScheduleOverrideType.cancel ? '恢复' : '移除调整',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Theme.of(ctx).colorScheme.primary,
+                      ),
+                    ),
+                    onTap: () => Navigator.pop(ctx, o.id),
+                  ),
+              ],
             ),
-        ],
+          ],
+        ),
       ),
     );
     if (id != null) {
@@ -844,8 +844,12 @@ class _SchedulePageState extends State<SchedulePage>
     );
     final header = titleBar(context);
     final ios = IosColors.of(context);
-    final inset = MediaQuery.paddingOf(context).bottom + 12 + GugaDock.height;
+    // 键盘弹起时底栏留在键盘下面不跟着上移，列表底部改为让出键盘高度。
+    final dock = MediaQuery.paddingOf(context).bottom + 12 + GugaDock.height,
+        keyboard = MediaQuery.viewInsetsOf(context).bottom,
+        inset = keyboard > dock ? keyboard : dock;
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: tab == 0 ? background : ios.page,
       body: LiquidGlassScene(
         background: IndexedStack(

@@ -96,33 +96,14 @@ class SettingsTab extends StatelessWidget {
           const SizedBox(height: 10),
           IosGroup(
             children: [
-              InkWell(
+              IosPressable(
                 key: const ValueKey('guga-settings-term'),
                 onTap: () => guard(actions.manage),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(15),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color.lerp(scheme.primary, Colors.white, .25)!,
-                              scheme.primary,
-                            ],
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.calendar_view_week_rounded,
-                          color: scheme.onPrimary,
-                          size: 30,
-                        ),
-                      ),
+                      const _MiniTimetable(),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -162,16 +143,16 @@ class SettingsTab extends StatelessWidget {
             header: '课表',
             children: [
               IosRow(
-                icon: Icons.inventory_2_outlined,
-                tint: const Color(0xFF2F7CF6),
+                icon: Icons.inventory_2_rounded,
+                tint: const Color(0xFF3478F6),
                 title: '课表存档',
                 value: '${store.book.tables.length} 份',
                 chevron: true,
                 onTap: () => guard(actions.manage),
               ),
               IosRow(
-                icon: Icons.event_outlined,
-                tint: const Color(0xFFFF3B30),
+                icon: Icons.event_rounded,
+                tint: const Color(0xFFFF453A),
                 title: '开学第一周',
                 value: '${term.start.month}月${term.start.day}日',
                 chevron: true,
@@ -179,7 +160,7 @@ class SettingsTab extends StatelessWidget {
               ),
               IosRow(
                 icon: Icons.ios_share_rounded,
-                tint: const Color(0xFF34C759),
+                tint: const Color(0xFF30C15B),
                 title: '分享课表',
                 chevron: true,
                 onTap: () => guard(actions.share),
@@ -197,8 +178,8 @@ class SettingsTab extends StatelessWidget {
             header: '课程提醒',
             children: [
               IosRow(
-                icon: Icons.notifications_none_rounded,
-                tint: const Color(0xFFFF9500),
+                icon: Icons.notifications_rounded,
+                tint: const Color(0xFFFF9F0A),
                 title: '课程提醒',
                 trailing: CupertinoSwitch(
                   key: const ValueKey('guga-reminder-switch'),
@@ -221,8 +202,8 @@ class SettingsTab extends StatelessWidget {
             header: '显示',
             children: [
               IosRow(
-                icon: Icons.palette_outlined,
-                tint: dark ? accent.dark : accent.light,
+                icon: Icons.palette_rounded,
+                tint: const Color(0xFF5E5CE6),
                 title: '界面主色',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -234,8 +215,9 @@ class SettingsTab extends StatelessWidget {
                           button: true,
                           selected: a == accent,
                           label: a.label,
-                          child: GestureDetector(
+                          child: IosPressable(
                             key: ValueKey('guga-accent-${a.name}'),
+                            pressedScale: .84,
                             onTap: a == accent
                                 ? null
                                 : () => guard(
@@ -309,8 +291,8 @@ class SettingsTab extends StatelessWidget {
             header: '桌面小组件',
             children: [
               IosRow(
-                icon: Icons.widgets_outlined,
-                tint: const Color(0xFF5856D6),
+                icon: Icons.widgets_rounded,
+                tint: const Color(0xFF32ADE6),
                 title: '添加到桌面',
                 chevron: true,
                 onTap: () => guard(actions.widgets),
@@ -350,4 +332,96 @@ class _Swatch extends StatelessWidget {
       child: selected ? Icon(Icons.check_rounded, size: 16, color: mark) : null,
     ),
   );
+}
+
+/// 学期卡的图标：一张迷你课表——顶部星期条，下面几块彩色课程，有的占两节。
+class _MiniTimetable extends StatelessWidget {
+  const _MiniTimetable();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(15),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: dark
+              ? const [Color(0xFF3A3A3C), Color(0xFF2C2C2E)]
+              : const [Colors.white, Color(0xFFF1F4FA)],
+        ),
+        border: Border.all(
+          color: dark ? const Color(0x1FFFFFFF) : const Color(0x14000000),
+          width: .5,
+        ),
+      ),
+      child: CustomPaint(painter: _MiniTimetablePainter(dark)),
+    );
+  }
+}
+
+class _MiniTimetablePainter extends CustomPainter {
+  const _MiniTimetablePainter(this.dark);
+  final bool dark;
+
+  static const _colors = [
+    Color(0xFF5B8DEF),
+    Color(0xFFF2994A),
+    Color(0xFF4CC38A),
+    Color(0xFFB07CEB),
+    Color(0xFFEF6A8A),
+    Color(0xFF2CB5C9),
+  ];
+
+  /// (列, 起始节, 占几节, 颜色)
+  static const _blocks = [
+    (0, 0, 2, 0),
+    (1, 1, 2, 1),
+    (2, 0, 1, 2),
+    (3, 2, 2, 3),
+    (0, 3, 1, 4),
+    (2, 2, 2, 5),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const pad = 9.0, gap = 2.2, head = 3.0;
+    final w = (size.width - pad * 2 - gap * 3) / 4;
+    const top = pad + head + gap;
+    final h = (size.height - pad - top - gap * 3) / 4;
+    final paint = Paint();
+    for (var c = 0; c < 4; c++) {
+      paint.color = dark ? const Color(0xFF5A5A5E) : const Color(0xFFC9D2E0);
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          pad + c * (w + gap),
+          pad,
+          pad + c * (w + gap) + w,
+          pad + head,
+          const Radius.circular(1.5),
+        ),
+        paint,
+      );
+    }
+    for (final (c, r, span, i) in _blocks) {
+      paint.color = _colors[i];
+      final x = pad + c * (w + gap), y = top + r * (h + gap);
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          x,
+          y,
+          x + w,
+          y + h * span + gap * (span - 1),
+          const Radius.circular(2.5),
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniTimetablePainter old) => old.dark != dark;
 }

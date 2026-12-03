@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
+import 'glass_dock.dart';
 import 'ios.dart';
 
 /// iOS 页面卡片式的添加 / 编辑课程：取消 · 标题 · 添加，字段分组，周次直接点选。
@@ -104,14 +105,12 @@ class _CourseSheetState extends State<_CourseSheet> {
         weeks: weeks.toList()..sort(),
         teacher: text(teacher),
         location: text(room),
-        note: note.text.trim(),
+        note: text(note),
       ));
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
+      final host = Navigator.of(context).context;
       Navigator.pop(context);
-      messenger.showSnackBar(
-        SnackBar(content: Text(c == null ? '课程已添加' : '课程已更新')),
-      );
+      if (host.mounted) showDockToast(host, c == null ? '课程已添加' : '课程已更新');
     } catch (e) {
       if (mounted) {
         setState(
@@ -124,60 +123,46 @@ class _CourseSheetState extends State<_CourseSheet> {
     }
   }
 
-  /// 底部弹出的滚轮选择器，点“完成”才生效。
+  /// 底部弹出的滚轮选择器：取消 · 标题 · 完成，点“完成”才生效。
   Future<void> wheel(
+    String title,
     List<List<String>> columns,
     List<int> initial,
-    void Function(List<int>) done,
-  ) async {
+    void Function(List<int>) done, {
+    List<String> labels = const [],
+  }) async {
     final picked = [...initial];
     final ok = await showCupertinoModalPopup<bool>(
       context: context,
-      builder: (ctx) => Container(
-        height: 280,
-        color: IosColors.of(ctx).cell,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IosTextButton(
-                  '完成',
-                  bold: true,
-                  onPressed: () => Navigator.pop(ctx, true),
-                ),
-              ),
+      builder: (ctx) => IosPickerSheet(
+        title: title,
+        labels: labels,
+        onDone: () => Navigator.pop(ctx, true),
+        child: Row(
+          children: [
+            for (var i = 0; i < columns.length; i++)
               Expanded(
-                child: Row(
+                child: CupertinoPicker(
+                  itemExtent: 36,
+                  scrollController: FixedExtentScrollController(
+                    initialItem: initial[i],
+                  ),
+                  onSelectedItemChanged: (v) => picked[i] = v,
                   children: [
-                    for (var i = 0; i < columns.length; i++)
-                      Expanded(
-                        child: CupertinoPicker(
-                          itemExtent: 36,
-                          scrollController: FixedExtentScrollController(
-                            initialItem: initial[i],
+                    for (final label in columns[i])
+                      Center(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 20,
+                            color: Theme.of(ctx).colorScheme.onSurface,
                           ),
-                          onSelectedItemChanged: (v) => picked[i] = v,
-                          children: [
-                            for (final label in columns[i])
-                              Center(
-                                child: Text(
-                                  label,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    color: Theme.of(ctx).colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                          ],
                         ),
                       ),
                   ],
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -189,6 +174,8 @@ class _CourseSheetState extends State<_CourseSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: TextField(
           controller: t,
+          // 新加课程时直接弹出键盘填课程名。
+          autofocus: t == name && c == null,
           maxLines: t == note ? 3 : 1,
           minLines: 1,
           onChanged: (_) => setState(() {}),
@@ -291,6 +278,7 @@ class _CourseSheetState extends State<_CourseSheet> {
                           value: '周${timetableWeekdayNames[weekday - 1]}',
                           chevron: true,
                           onTap: () => wheel(
+                            '星期',
                             [
                               [for (final d in timetableWeekdayNames) '周$d'],
                             ],
@@ -303,6 +291,8 @@ class _CourseSheetState extends State<_CourseSheet> {
                           value: '第 $start–$end 节${clock(start, end)}',
                           chevron: true,
                           onTap: () => wheel(
+                            '节次',
+                            labels: const ['开始', '结束'],
                             [
                               for (var k = 0; k < 2; k++)
                                 [for (var s = 1; s <= sections; s++) '第 $s 节'],

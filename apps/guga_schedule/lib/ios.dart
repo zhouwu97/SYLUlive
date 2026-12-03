@@ -16,6 +16,78 @@ class IosColors {
       dark ? const Color(0xFF8E8E93) : const Color(0xFF8A8A8E);
   Color get chevron => dark ? const Color(0xFF5A5A5E) : const Color(0xFFC4C4C7);
   Color get fill => dark ? const Color(0x3D767680) : const Color(0x1F767680);
+  Color get pressed => dark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA);
+}
+
+/// iOS 式按压反馈：按下立刻铺灰底（或缩小），松手淡出；不用 Material 水波纹。
+/// 快速轻点时按下和松手落在同一帧，由松手动画从满值淡出，保证高亮可见。
+class IosPressable extends StatefulWidget {
+  const IosPressable({
+    super.key,
+    required this.onTap,
+    required this.child,
+    this.pressedScale,
+  });
+  final VoidCallback? onTap;
+  final Widget child;
+
+  /// 给小圆钮用：按下缩到这个比例，代替整块变灰。
+  final double? pressedScale;
+
+  @override
+  State<IosPressable> createState() => _IosPressableState();
+}
+
+class _IosPressableState extends State<IosPressable>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController press;
+
+  @override
+  void initState() {
+    super.initState();
+    press = AnimationController(vsync: this);
+  }
+
+  void release() => press.animateTo(
+    0,
+    duration: const Duration(milliseconds: 260),
+    curve: Curves.easeOut,
+  );
+
+  @override
+  void dispose() {
+    press.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onTap == null) return widget.child;
+    final pressed = IosColors.of(context).pressed, scale = widget.pressedScale;
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => press.value = 1,
+        onTapUp: (_) => release(),
+        onTapCancel: release,
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: press,
+          child: widget.child,
+          builder: (context, child) => scale == null
+              ? ColoredBox(
+                  color: pressed.withValues(alpha: press.value),
+                  child: child,
+                )
+              : Transform.scale(
+                  scale: 1 - (1 - scale) * press.value,
+                  child: child,
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 const iosCellRadius = 22.0;
@@ -123,9 +195,17 @@ class IosTile extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: size,
     height: size,
+    // 上亮下深的渐变 + 顶部一道细高光，接近 iOS 设置图标的质感。
     decoration: BoxDecoration(
-      color: color,
       borderRadius: BorderRadius.circular(size * .27),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color.lerp(color, Colors.white, .22)!, color],
+      ),
+      border: const Border(
+        top: BorderSide(color: Color(0x59FFFFFF), width: .5),
+      ),
     ),
     child: Icon(icon, size: size * .64, color: Colors.white),
   );
@@ -174,70 +254,64 @@ class IosRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = IosColors.of(context);
     final arrow = chevron ?? (onTap != null && trailing == null);
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: subtitle == null && subtitleWidget == null ? 50 : 62,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                if (icon != null) ...[
-                  IosTile(icon!, tint ?? Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            height: 1.25,
-                            color: enabled
-                                ? titleColor ??
-                                      Theme.of(context).colorScheme.onSurface
-                                : c.secondary,
+    return IosPressable(
+      onTap: enabled ? onTap : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: subtitle == null && subtitleWidget == null ? 50 : 62,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                IosTile(icon!, tint ?? Theme.of(context).colorScheme.primary),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          height: 1.25,
+                          color: enabled
+                              ? titleColor ??
+                                    Theme.of(context).colorScheme.onSurface
+                              : c.secondary,
+                        ),
+                      ),
+                      if (subtitleWidget != null || subtitle != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: DefaultTextStyle.merge(
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: c.secondary),
+                            child: subtitleWidget ?? Text(subtitle!),
                           ),
                         ),
-                        if (subtitleWidget != null || subtitle != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: DefaultTextStyle.merge(
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: c.secondary,
-                              ),
-                              child: subtitleWidget ?? Text(subtitle!),
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-                if (value != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      value!,
-                      style: TextStyle(fontSize: 16, color: c.secondary),
-                    ),
+              ),
+              if (value != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    value!,
+                    style: TextStyle(fontSize: 16, color: c.secondary),
                   ),
-                ?trailing,
-                if (arrow) ...[const SizedBox(width: 6), const IosChevron()],
-              ],
-            ),
+                ),
+              ?trailing,
+              if (arrow) ...[const SizedBox(width: 6), const IosChevron()],
+            ],
           ),
         ),
       ),
@@ -396,5 +470,166 @@ class IosTextButton extends StatelessWidget {
       ),
     ),
     child: Text(text),
+  );
+}
+
+/// 底部滚轮弹层的外框：左“取消”、中间标题、右“完成”，下面放滚轮。
+class IosPickerSheet extends StatelessWidget {
+  const IosPickerSheet({
+    super.key,
+    this.title,
+    this.labels = const [],
+    required this.onDone,
+    required this.child,
+  });
+  final String? title;
+
+  /// 每列滚轮上方的小标题（如“开始”“结束”），为空则不显示。
+  final List<String> labels;
+  final VoidCallback onDone;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    // 弹层没有 Material 祖先，靠这里提供默认文字样式。
+    return Material(
+      color: ios.cell,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: labels.isEmpty ? 300 : 324,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 48,
+                child: Row(
+                  children: [
+                    IosTextButton(
+                      '取消',
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                    Expanded(
+                      child: Text(
+                        title ?? '',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    IosTextButton('完成', bold: true, onPressed: onDone),
+                  ],
+                ),
+              ),
+              Divider(height: .5, thickness: .5, color: ios.separator),
+              if (labels.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    children: [
+                      for (final l in labels)
+                        Expanded(
+                          child: Text(
+                            l,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ios.secondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(child: child),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// iOS 日期滚轮，点“完成”返回所选日期，取消返回 null。
+Future<DateTime?> showIosDatePicker(
+  BuildContext context, {
+  required DateTime initial,
+  String? title,
+}) {
+  var picked = DateTime(initial.year, initial.month, initial.day);
+  return showCupertinoModalPopup<DateTime>(
+    context: context,
+    builder: (ctx) => IosPickerSheet(
+      title: title,
+      onDone: () => Navigator.pop(ctx, picked),
+      child: CupertinoTheme(
+        data: CupertinoThemeData(
+          brightness: Theme.of(ctx).brightness,
+          textTheme: CupertinoTextThemeData(
+            dateTimePickerTextStyle: TextStyle(
+              fontSize: 21,
+              color: Theme.of(ctx).colorScheme.onSurface,
+            ),
+          ),
+        ),
+        child: CupertinoDatePicker(
+          mode: CupertinoDatePickerMode.date,
+          dateOrder: DatePickerDateOrder.ymd,
+          initialDateTime: picked,
+          minimumYear: 2000,
+          maximumYear: 2100,
+          onDateTimeChanged: (d) => picked = DateTime(d.year, d.month, d.day),
+        ),
+      ),
+    ),
+  );
+}
+
+/// iOS 输入弹窗：标题 + 单行输入框 + 取消 / 保存；空内容不能保存。
+Future<String?> showIosInput(
+  BuildContext context, {
+  required String title,
+  String value = '',
+  String placeholder = '名称',
+}) {
+  final controller = TextEditingController(text: value);
+  return showCupertinoDialog<String>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: Text(title),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: CupertinoTextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          placeholder: placeholder,
+          style: TextStyle(color: Theme.of(ctx).colorScheme.onSurface),
+          onSubmitted: (v) {
+            if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
+          },
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('取消'),
+        ),
+        ListenableBuilder(
+          listenable: controller,
+          builder: (_, _) => CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: controller.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ),
+      ],
+    ),
   );
 }

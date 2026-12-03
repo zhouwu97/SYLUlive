@@ -9,6 +9,7 @@ import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable_core.dart'
     show scheduleSectionStarts, scheduleSectionEnds;
 
+import '../../glass_dock.dart';
 import '../../ios.dart';
 import '../workspaces/workspace.dart';
 import 'import_draft.dart';
@@ -112,11 +113,7 @@ class _DirectoryState extends State<SchoolDirectory> {
       );
       if (mounted && saved == true) widget.onImported?.call();
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法打开学校连接，请重试')));
-      }
+      if (mounted) showDockToast(context, '无法打开学校连接，请重试');
     } finally {
       if (mounted) setState(() => opening = false);
     }
@@ -156,8 +153,8 @@ class _DirectoryState extends State<SchoolDirectory> {
                         header: '其他方式',
                         children: [
                           IosRow(
-                            icon: Icons.description_outlined,
-                            tint: const Color(0xFFFF9500),
+                            icon: Icons.description_rounded,
+                            tint: const Color(0xFFFF9F0A),
                             title: '从文件导入',
                             subtitle: '课表文件 · 课表存档',
                             onTap: pick,

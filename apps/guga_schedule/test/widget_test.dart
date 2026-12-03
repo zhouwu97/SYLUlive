@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guga_schedule/accent.dart';
 import 'package:guga_schedule/ai_import.dart';
+import 'package:guga_schedule/day_view.dart';
 import 'package:guga_schedule/features/school_import/import_draft.dart';
 import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
@@ -1022,6 +1023,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第 3 周'), findsOneWidget);
     expect(pill, findsNothing);
+  });
+
+  testWidgets('从星期栏进入单日视图，滑过周末后返回所到的周', (tester) async {
+    await tester.runAsync(
+      () => store.change((book) {
+        book.active.saveManual((
+          name: '周五课程',
+          weekday: 5,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1],
+          teacher: null,
+          location: 'A101',
+          note: null,
+        ));
+      }),
+    );
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    final friday = find.descendant(
+      of: find.byType(TimetableWeekdayHeader),
+      matching: find.text('五'),
+    );
+    await tester.tap(friday);
+    await tester.pumpAndSettle();
+    expect(find.byType(DayView), findsOneWidget);
+    expect(find.textContaining('日 周五'), findsOneWidget);
+    expect(find.text('周五课程'), findsOneWidget);
+    final page = find.descendant(
+      of: find.byType(DayView),
+      matching: find.byType(PageView),
+    );
+    for (final day in ['六', '日', '一']) {
+      await tester.drag(page, const Offset(-395, 0));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('日 周$day'), findsOneWidget);
+      expect(find.text('这天没课'), findsOneWidget);
+    }
+    await tester.tap(find.text('‹ 本周'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DayView), findsNothing);
+    expect(find.text('第 2 周'), findsOneWidget);
   });
 
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {

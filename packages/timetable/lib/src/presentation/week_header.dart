@@ -131,20 +131,22 @@ class TimetableDateHeader extends StatelessWidget {
 
 /// 表头高度随系统字号缩放，保证大字体下不溢出。日期用 FittedBox 防换行，
 /// 内容高度因此有上界；时间轴顶部留出同高空位即可与网格行对齐。
-double weekHeaderHeight(BuildContext context) {
+double weekHeaderHeight(BuildContext context, {bool tappable = false}) {
   final scale = MediaQuery.textScalerOf(context).scale(1.0);
-  return (16 * scale) * 1.5 + 4 + (12 * scale) * 1.5 + 14;
+  return (16 * scale) * 1.5 + 4 + (12 * scale) * 1.5 + 14 + (tappable ? 7 : 0);
 }
 
 class TimetableWeekdayHeader extends StatelessWidget {
   const TimetableWeekdayHeader(this.weekStart,
-      {super.key, this.withTimeGutter = false});
+      {super.key, this.withTimeGutter = false, this.onDayTap, this.today});
   final DateTime weekStart;
   final bool withTimeGutter;
+  final ValueChanged<DateTime>? onDayTap;
+  final DateTime? today;
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
+    final today = this.today ?? DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
     final tokens = TimetableColors.of(context);
     final todayFill = tokens.todayFill;
@@ -153,55 +155,75 @@ class TimetableWeekdayHeader extends StatelessWidget {
     final secondaryColor = tokens.contentSecondary;
 
     return SizedBox(
-      height: weekHeaderHeight(context),
+      height: weekHeaderHeight(context, tappable: onDayTap != null),
       child: Column(
         children: [
           Row(
             children: [
               if (withTimeGutter) const SizedBox(width: timeColumnWidth),
               ...List.generate(7, (i) {
-                final d = weekStart.add(Duration(days: i));
+                final d = DateTime(
+                    weekStart.year, weekStart.month, weekStart.day + i);
                 final isToday = d == todayDate;
+                final cell = Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  decoration: isToday
+                      ? BoxDecoration(
+                          color: todayFill,
+                          borderRadius: BorderRadius.circular(
+                            TimetableShape.of(context).sm,
+                          ),
+                        )
+                      : null,
+                  child: Column(
+                    children: [
+                      Text(
+                        timetableWeekdayNames[i],
+                        style: TextStyle(
+                          color: isToday ? todayText : titleColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${d.month}/${d.day}',
+                          style: TextStyle(
+                            color: isToday ? todayText : secondaryColor,
+                            fontSize: 12,
+                            fontWeight:
+                                isToday ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (onDayTap != null)
+                        SizedBox(
+                          height: 7,
+                          child: isToday
+                              ? Center(
+                                  child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                      color: todayText, shape: BoxShape.circle),
+                                  child: const SizedBox.square(dimension: 4),
+                                ))
+                              : null,
+                        ),
+                    ],
+                  ),
+                );
                 return Expanded(
                   child: Semantics(
                     selected: isToday,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      decoration: isToday
-                          ? BoxDecoration(
-                              color: todayFill,
-                              borderRadius: BorderRadius.circular(
-                                TimetableShape.of(context).sm,
-                              ),
-                            )
-                          : null,
-                      child: Column(
-                        children: [
-                          Text(
-                            timetableWeekdayNames[i],
-                            style: TextStyle(
-                              color: isToday ? todayText : titleColor,
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
+                    button: onDayTap != null,
+                    child: onDayTap == null
+                        ? cell
+                        : InkWell(
+                            onTap: () => onDayTap!(d),
+                            child: cell,
                           ),
-                          const SizedBox(height: 4),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${d.month}/${d.day}',
-                              style: TextStyle(
-                                color: isToday ? todayText : secondaryColor,
-                                fontSize: 12,
-                                fontWeight:
-                                    isToday ? FontWeight.w600 : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 );
               }),

@@ -14,6 +14,7 @@ import 'package:timetable/timetable.dart';
 import 'ai_import.dart';
 import 'background_page.dart';
 import 'course_sheet.dart';
+import 'day_view.dart';
 import 'features/school_import/preview.dart';
 import 'features/school_import/school_import.dart';
 import 'features/workspaces/archives.dart';
@@ -38,18 +39,8 @@ class _SchedulePageState extends State<SchedulePage>
     with WidgetsBindingObserver {
   LocalTerm get term => widget.store.book.active;
   int get revision => widget.store.revision;
-  int get currentWeek {
-    final d = schoolToday(), start = timetableWeekStartForPage(term.start, 0);
-    return ((DateTime.utc(d.year, d.month, d.day)
-                        .difference(
-                          DateTime.utc(start.year, start.month, start.day),
-                        )
-                        .inDays /
-                    7)
-                .floor() +
-            1)
-        .clamp(1, term.weeks);
-  }
+  int get currentWeek => ((termDayIndex(term, schoolToday()) / 7).floor() + 1)
+      .clamp(1, term.weeks);
 
   late int week = currentWeek;
   late final pages = PageController(initialPage: week - 1);
@@ -742,7 +733,12 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
-  Future<void> editCourseInfo(CourseBlock c, Meeting base, int stamp) async {
+  Future<void> editCourseInfo(
+    CourseBlock c,
+    Meeting base,
+    int stamp,
+    int shownWeek,
+  ) async {
     final field = await choose('修改课程信息', ['课程名', '教师', '教室']);
     if (!mounted || field == null) return;
     final original = switch (field) {
@@ -759,7 +755,7 @@ class _SchedulePageState extends State<SchedulePage>
     final rule = term.overrides
         .where((rule) => rule.id == c.overrideId)
         .firstOrNull;
-    final sourceWeek = week - (rule?.weekOffset ?? 0);
+    final sourceWeek = shownWeek - (rule?.weekOffset ?? 0);
     final available = base.weeks.isEmpty
         ? {for (var w = 1; w <= term.weeks; w++) w}
         : base.weeks;
@@ -813,7 +809,8 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
-  Future<void> detail(CourseBlock c) async {
+  Future<void> detail(CourseBlock c, {int? shownWeek}) async {
+    final academicWeek = shownWeek ?? week;
     final stamp = revision,
         base = term.meeting(c.meetingKey!),
         target = term.id;
@@ -823,7 +820,7 @@ class _SchedulePageState extends State<SchedulePage>
           course: c,
           baseMeeting: base,
           totalTeachingWeeks: term.weeks,
-          currentAcademicWeek: week,
+          currentAcademicWeek: academicWeek,
           isCurrent: () => mounted && target == term.id,
           onDelete: (weeks) => edit(
             (t) => t.adjust(
@@ -838,10 +835,10 @@ class _SchedulePageState extends State<SchedulePage>
     await CourseDetailSheet.show(
       context,
       course: c,
-      currentAcademicWeek: week,
+      currentAcademicWeek: academicWeek,
       overrides: term.overrides,
       onEditInfo: c.source == CourseSource.edu.name
-          ? () => guarded(() => editCourseInfo(c, base, stamp))
+          ? () => guarded(() => editCourseInfo(c, base, stamp, academicWeek))
           : null,
       onRestoreInfo: term.hasCourseInfoEdits(c)
           ? () => guarded(() => restoreCourseInfo(c, stamp))
@@ -861,7 +858,7 @@ class _SchedulePageState extends State<SchedulePage>
         baseMeeting: term.adjustable(c.meetingKey!),
         totalTeachingWeeks: term.weeks,
         isCurrent: () => mounted && target == term.id,
-        currentAcademicWeek: week,
+        currentAcademicWeek: academicWeek,
         existingOverride: old?.type == ScheduleOverrideType.changeTeacher
             ? null
             : old,
@@ -1002,6 +999,27 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
+  Future<void> openDay(DateTime day) async {
+    final target = term.id;
+    final selectedDay = await Navigator.push<DateTime>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DayView(
+          store: widget.store,
+          initialDay: day,
+          onCourseTap: (c, w) => guarded(() => detail(c, shownWeek: w)),
+        ),
+      ),
+    );
+    if (!mounted || selectedDay == null || term.id != target) return;
+    final page = (termDayIndex(term, selectedDay) ~/ 7).clamp(
+      0,
+      term.weeks - 1,
+    );
+    if (pages.hasClients) pages.jumpToPage(page);
+    if (week != page + 1) setState(() => week = page + 1);
+  }
+
   Future<void> termMenu() async {
     final list = widget.store.book.tables, stamp = revision;
     final action = await showGlassMenu<String>(
@@ -1051,32 +1069,7 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   /// 「今天还有 N 节课」等；不在学期内时为空。
-  String todayStatus() {
-    final now = DateTime.now(), today = schoolToday();
-    final start = timetableWeekStartForPage(term.start, 0);
-    final days = DateTime.utc(
-      today.year,
-      today.month,
-      today.day,
-    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
-    if (days < 0 || days >= term.weeks * 7) return '';
-    final todays = term.blocks
-        .where(
-          (c) => c.weekday == today.weekday && c.isActiveInWeek(days ~/ 7 + 1),
-        )
-        .toList();
-    if (todays.isEmpty) return '今天没课';
-    final ends = term.periodsOn(today).ends;
-    String two(int v) => v.toString().padLeft(2, '0');
-    final clockNow = '${two(now.hour)}:${two(now.minute)}';
-    final left = todays.where((c) {
-      final end =
-          term.customClock(c)?.$2 ??
-          (c.endSection <= ends.length ? ends[c.endSection - 1] : '23:59');
-      return end.compareTo(clockNow) > 0;
-    }).length;
-    return left == 0 ? '今天的课已上完' : '今天还有 $left 节课';
-  }
+  String todayStatus() => todayScheduleStatus(term, DateTime.now());
 
   /// 标题行里两个胶囊（回到本周、学期）同高同字号，竖直中线对齐「第 N 周」这行字。
   static const titleLine = 26 * 1.2, pillHeight = 30.0;
@@ -1252,7 +1245,12 @@ class _SchedulePageState extends State<SchedulePage>
       return Column(
         children: [
           header,
-          TimetableWeekdayHeader(d, withTimeGutter: true),
+          TimetableWeekdayHeader(
+            d,
+            withTimeGutter: true,
+            onDayTap: preview ? null : openDay,
+            today: schoolToday(),
+          ),
           Expanded(
             child: CampusStateCard(
               icon: Icons.calendar_view_week_rounded,
@@ -1294,6 +1292,8 @@ class _SchedulePageState extends State<SchedulePage>
         }
       },
       canDragWeek: !preview,
+      onDayTap: preview ? null : openDay,
+      today: schoolToday(),
       onCourseTap: (c) => guarded(() => detail(c)),
       starts: term.periodsOn(d).starts,
       ends: term.periodsOn(d).ends,

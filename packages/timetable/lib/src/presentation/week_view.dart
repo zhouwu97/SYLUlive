@@ -23,6 +23,8 @@ class TimetableWeekView extends StatelessWidget {
     required this.onWeekSettled,
     required this.canDragWeek,
     required this.onCourseTap,
+    this.onDayTap,
+    this.today,
     this.starts = scheduleSectionStarts,
     this.ends = scheduleSectionEnds,
     this.fontScale = 1,
@@ -48,6 +50,8 @@ class TimetableWeekView extends StatelessWidget {
   final VoidCallback onWeekSettled;
   final bool canDragWeek;
   final ValueChanged<CourseBlock> onCourseTap;
+  final ValueChanged<DateTime>? onDayTap;
+  final DateTime? today;
   final List<String> starts;
   final List<String> ends;
   final double fontScale;
@@ -107,7 +111,7 @@ class TimetableWeekView extends StatelessWidget {
   Widget _buildTodayOverview(BuildContext context) {
     final tokens = TimetableColors.of(context);
     final shape = TimetableShape.of(context);
-    final today = DateTime.now();
+    final today = this.today ?? DateTime.now();
     final targetDate = weekStart.add(Duration(days: today.weekday - 1));
     final isRealToday = targetDate.year == today.year &&
         targetDate.month == today.month &&
@@ -364,7 +368,7 @@ class TimetableWeekView extends StatelessWidget {
         // 在平板模式下，主课表区域不是全屏宽度，必须使用 LayoutBuilder 获取实际可用宽度
         final screenW = constraints.maxWidth;
         final exactW = (screenW - timeColumnWidth) / 7;
-        final headerH = weekHeaderHeight(context);
+        final headerH = weekHeaderHeight(context, tappable: onDayTap != null);
 
         return SingleChildScrollView(
           padding: EdgeInsets.only(
@@ -407,7 +411,8 @@ class TimetableWeekView extends StatelessWidget {
                             timetableWeekStartForPage(semesterStart, page);
                         return Column(
                           children: [
-                            TimetableWeekdayHeader(weekStart),
+                            TimetableWeekdayHeader(weekStart,
+                                onDayTap: onDayTap, today: today),
                             SizedBox(
                               height: totalH,
                               child: Stack(

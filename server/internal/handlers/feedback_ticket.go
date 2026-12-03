@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -256,7 +257,11 @@ func (h *FeedbackTicketHandler) CreateTicket(c *gin.Context) {
 	}
 
 	// 敏感诊断信息过滤清洗（绝不允许携带 jwt, token, password, cookie, auth）
-	sanitizedDiagnostics := sanitizeDiagnosticsJSON(input.DiagnosticsJSON)
+	sanitizedDiagnostics, err := sanitizeDiagnosticsJSON(input.DiagnosticsJSON)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	now := time.Now()
 	ticketNo := models.GenerateTicketNo(now)
@@ -288,7 +293,7 @@ func (h *FeedbackTicketHandler) CreateTicket(c *gin.Context) {
 	releaseWriteLock := acquireFeedbackWriteSerialLock(h.db)
 	defer releaseWriteLock()
 
-	err := h.db.Transaction(func(tx *gorm.DB) error {
+	err = h.db.Transaction(func(tx *gorm.DB) error {
 		// PostgreSQL 依赖用户行锁串行化同一账号的频控计数与插入；SQLite
 		// 由上面的进程内锁补足 FOR UPDATE 不生效的测试语义。
 		var owner models.User
@@ -565,6 +570,8 @@ func (h *FeedbackTicketHandler) GetTicketDetail(c *gin.Context) {
 type UserAddMessageInput struct {
 	Content  string `json:"content" binding:"required"`
 	ImageIDs []uint `json:"image_ids"`
+	// 可选的最新诊断快照，清洗后以 {"diagnostics": ...} 写入消息 metadata_json
+	DiagnosticsJSON string `json:"diagnostics_json"`
 }
 
 // AddMessage 用户在工单中追加回复
@@ -610,6 +617,16 @@ func (h *FeedbackTicketHandler) AddMessage(c *gin.Context) {
 		attachedFiles = files
 	}
 
+	var metadataJSON string
+	if strings.TrimSpace(input.DiagnosticsJSON) != "" {
+		cleaned, err := sanitizeDiagnosticsJSON(input.DiagnosticsJSON)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		metadataJSON = `{"diagnostics":` + cleaned + `}`
+	}
+
 	now := time.Now()
 	msg := models.FeedbackMessage{
 		TicketID:      ticket.ID,
@@ -617,6 +634,7 @@ func (h *FeedbackTicketHandler) AddMessage(c *gin.Context) {
 		SenderID:      userID,
 		MessageType:   models.FeedbackMsgText,
 		Content:       input.Content,
+		MetadataJSON:  metadataJSON,
 		VisibleToUser: true,
 		CreatedAt:     now,
 	}
@@ -1015,38 +1033,77 @@ func (h *FeedbackTicketHandler) ServeAttachment(c *gin.Context) {
 	c.File(fullPath)
 }
 
-// sanitizeDiagnosticsJSON 移除一切可能携带的敏感信息
-func sanitizeDiagnosticsJSON(raw string) string {
+const maxFeedbackDiagnosticsBytes = 64 * 1024
+
+// 诊断快照里禁止出现的键。按下划线/驼峰拆词后做连续词匹配，
+// 避免 private_channel_blocked、error_message 这类合法键被子串匹配误杀。
+var feedbackSensitiveKeyPhrases = [][]string{
+	{"token"}, {"jwt"}, {"auth"}, {"authorization"}, {"cookie"}, {"password"}, {"passwd"},
+	{"secret"}, {"credential"}, {"credentials"},
+	{"api", "key"}, {"access", "key"}, {"private", "key"},
+	{"session", "id"}, {"registration", "id"}, {"student", "id"}, {"chat", "content"},
+}
+
+var (
+	feedbackCamelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	feedbackKeySeparator  = regexp.MustCompile(`[^a-z0-9]+`)
+	// 值内凭据：Bearer 头、JWT 三段式、cookie/password/token 等 key=value
+	feedbackSecretValuePatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+`),
+		regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`),
+		regexp.MustCompile(`(?i)\b(?:cookie|set-cookie|password|passwd|token|authorization)\s*[:=]\s*[^\s,;&]+`),
+	}
+)
+
+func isSensitiveDiagnosticsKey(key string) bool {
+	spaced := feedbackCamelBoundary.ReplaceAllString(key, "${1}_${2}")
+	words := strings.Split(strings.Trim(feedbackKeySeparator.ReplaceAllString(strings.ToLower(spaced), "_"), "_"), "_")
+	for _, phrase := range feedbackSensitiveKeyPhrases {
+		for i := 0; i+len(phrase) <= len(words); i++ {
+			match := true
+			for j, w := range phrase {
+				if words[i+j] != w {
+					match = false
+					break
+				}
+			}
+			if match {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func redactDiagnosticsString(value string) string {
+	for _, pattern := range feedbackSecretValuePatterns {
+		value = pattern.ReplaceAllString(value, "[REDACTED]")
+	}
+	return value
+}
+
+// sanitizeDiagnosticsJSON 是诊断快照的信任边界：限制体积、剔除敏感键、脱敏字符串值。
+// 超过 64 KB 直接拒绝而不截断，保证入库内容不超出客户端预览过的范围。
+func sanitizeDiagnosticsJSON(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "{}"
+		return "{}", nil
+	}
+	if len(raw) > maxFeedbackDiagnosticsBytes {
+		return "", errors.New("诊断数据超出大小限制")
 	}
 	var data map[string]interface{}
 	if err := json.Unmarshal([]byte(raw), &data); err != nil {
-		return "{}"
+		return "{}", nil
 	}
 
-	sensitiveKeys := []string{
-		"token", "jwt", "authorization", "auth", "cookie", "password", "secret",
-		"key", "session", "credential", "chat", "message",
-	}
-
-	var cleanValue interface{}
 	var clean func(interface{}) interface{}
 	clean = func(value interface{}) interface{} {
 		switch typed := value.(type) {
 		case map[string]interface{}:
 			out := make(map[string]interface{}, len(typed))
 			for k, v := range typed {
-				lowerKey := strings.ToLower(k)
-				sensitive := false
-				for _, s := range sensitiveKeys {
-					if strings.Contains(lowerKey, s) {
-						sensitive = true
-						break
-					}
-				}
-				if !sensitive {
+				if !isSensitiveDiagnosticsKey(k) {
 					out[k] = clean(v)
 				}
 			}
@@ -1057,15 +1114,16 @@ func sanitizeDiagnosticsJSON(raw string) string {
 				out[i] = clean(item)
 			}
 			return out
+		case string:
+			return redactDiagnosticsString(typed)
 		default:
 			return value
 		}
 	}
-	cleanValue = clean(data)
 
-	out, err := json.Marshal(cleanValue)
+	out, err := json.Marshal(clean(data))
 	if err != nil {
-		return "{}"
+		return "{}", nil
 	}
-	return string(out)
+	return string(out), nil
 }

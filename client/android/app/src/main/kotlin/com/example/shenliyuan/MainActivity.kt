@@ -876,6 +876,16 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(true)
                     }
+                    "getDeviceInfo" -> {
+                        result.success(
+                            mapOf(
+                                "manufacturer" to (Build.MANUFACTURER ?: ""),
+                                "model" to (Build.MODEL ?: ""),
+                                "sdkInt" to Build.VERSION.SDK_INT,
+                                "release" to (Build.VERSION.RELEASE ?: "")
+                            )
+                        )
+                    }
                     "getDiagnosticLogs" -> {
                         DiagnosticLogStore.getLogs(
                             this,

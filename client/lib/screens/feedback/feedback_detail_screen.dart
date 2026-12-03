@@ -13,11 +13,13 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../utils/app_feedback.dart';
 import '../../utils/app_time.dart';
+import '../../services/device_diagnostics_service.dart';
 import '../../services/idempotency_key.dart';
 import '../../services/request_id.dart';
 import '../../services/publish_session_scope.dart';
 import '../image_viewer_screen.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/feedback_diagnostics_card.dart';
 
 class FeedbackDetailScreen extends StatefulWidget {
   final int ticketId;
@@ -88,6 +90,9 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
   // 管理员专属状态
   bool _adminInternalNote = false;
+  // 用户侧追加回复时是否附带当前诊断日志；缓存已采集的快照以确保失败重试时幂等键一致。
+  bool _attachReplyDiagnostics = false;
+  String? _pendingReplyDiagnosticsJson;
 
   /// 上一次未确认送达的消息。
   ///
@@ -137,6 +142,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     _detailRequestGeneration++;
     _sendGeneration++;
     _pendingMessage = null;
+    _attachReplyDiagnostics = false;
+    _pendingReplyDiagnosticsJson = null;
     setState(() {
       _sending = false;
       _loading = true;
@@ -275,12 +282,41 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
     try {
       final visible = visibleToUser ?? !_adminInternalNote;
-      // 内容、附件、可见范围任一变化都算新的一条消息，换新键；
+      String? replyDiagnosticsJson;
+      if (!widget.isAdmin && _attachReplyDiagnostics) {
+        if (_pendingReplyDiagnosticsJson != null) {
+          replyDiagnosticsJson = _pendingReplyDiagnosticsJson;
+        } else {
+          final theme = context.read<ThemeProvider>();
+          final mq = MediaQuery.maybeOf(context);
+          final viewport = mq == null
+              ? null
+              : '${mq.size.width.round()}x${mq.size.height.round()}@${mq.devicePixelRatio.toStringAsFixed(1)}';
+          final info = await DeviceDiagnosticsService.collect(
+            currentRoute: '工单详情 #${widget.ticketId}',
+            viewport: viewport,
+            appState: DiagnosticAppState(
+              accountLoggedIn: auth.user != null,
+              academicBound: auth.user?.eduBound ?? false,
+              themeMode: theme.themeMode.name,
+            ),
+          );
+          if (!_ownsWriteScope(auth, scope) ||
+              !mounted ||
+              sendGeneration != _sendGeneration) {
+            return;
+          }
+          replyDiagnosticsJson = info.toJsonString();
+          _pendingReplyDiagnosticsJson = replyDiagnosticsJson;
+        }
+      }
+      // 内容、附件、可见范围与诊断快照任一变化都算新的一条消息，换新键；
       // 完全没改才是"原样重试"，必须复用同一把键让服务端重放上次结果。
       final fingerprint = feedbackMessageFingerprint(
         content: text,
         imageIds: imageIds,
         visibleToUser: visible,
+        diagnosticsJson: replyDiagnosticsJson,
       );
       final pending = _pendingMessage;
       // 只有同一次账号会话里的「同一份请求」才允许复用幂等键。
@@ -317,6 +353,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
           data: {
             'content': text.isNotEmpty ? text : '[图片]',
             'image_ids': imageIds,
+            if (replyDiagnosticsJson != null)
+              'diagnostics_json': replyDiagnosticsJson,
           },
           options: _writeOptions(scope, idempotencyKey: idempotencyKey),
         );
@@ -328,6 +366,10 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
       if (response.statusCode == 200) {
         _pendingMessage = null;
+        _pendingReplyDiagnosticsJson = null;
+        if (_attachReplyDiagnostics) {
+          setState(() => _attachReplyDiagnostics = false);
+        }
         _msgController.clear();
         await _loadDetail();
         // 滚到底部
@@ -1444,6 +1486,48 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     const SizedBox(height: 8),
                     _buildAttachmentImages(msg.attachments),
                   ],
+                  if (msg.diagnosticsSnapshot != null) ...[
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () => _showMessageDiagnosticsSheet(
+                        msg.diagnosticsSnapshot!,
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isOutgoing
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : AppColors.brandPrimary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.monitor_heart_outlined,
+                              size: 14,
+                              color: isOutgoing
+                                  ? Colors.white
+                                  : AppColors.brandPrimary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '查看此次附带的诊断快照',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isOutgoing
+                                    ? Colors.white
+                                    : AppColors.brandPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (isOutgoing) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -1649,6 +1733,43 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 ],
               ),
             ),
+          if (!widget.isAdmin)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  FilterChip(
+                    label: const Text(
+                      '附带当前诊断日志',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    avatar: const Icon(Icons.monitor_heart_outlined, size: 15),
+                    selected: _attachReplyDiagnostics,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: _sending
+                        ? null
+                        : (val) => setState(() {
+                              _attachReplyDiagnostics = val;
+                              if (!val) _pendingReplyDiagnosticsJson = null;
+                            }),
+                  ),
+                  if (_ticket?.status == 'waiting_user' &&
+                      !_attachReplyDiagnostics) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '建议附带最新状态便于排查',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.white54 : Colors.grey[600],
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           Row(
             children: [
               IconButton(
@@ -1715,6 +1836,34 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  void _showMessageDiagnosticsSheet(Map<String, dynamic> snapshot) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showAppModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.78,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: FeedbackDiagnosticsCard(
+              rawJson: jsonEncode(snapshot),
+              initiallyExpanded: true,
+              title: '此次附带的诊断快照',
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1821,6 +1970,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                           padding: const EdgeInsets.only(bottom: 16),
                           children: [
                             _buildTopStatusCard(isDark),
+                            if (widget.isAdmin && _ticket != null)
+                              FeedbackDiagnosticsCard.fromTicket(_ticket!),
                             _buildInitialSubmissionCard(isDark),
                             ..._buildMessageTimeline(isDark),
                             _buildResolvedConfirmationCard(isDark),

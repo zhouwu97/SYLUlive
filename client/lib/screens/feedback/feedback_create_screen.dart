@@ -44,12 +44,14 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   String _type = 'bug'; // 'bug', 'suggestion', 'other'
   List<UploadedImage> _uploadedImages = [];
   bool _includeDiagnostics = true;
+  bool _userToggledDiagnostics = false;
   bool _expandRepro = false;
   bool _isSubmitting = false;
   String? _submitIdempotencyKey;
   PublishSessionScope? _submitScope;
 
   DeviceDiagnosticsInfo? _diagInfo;
+  bool _diagnosticsLoaded = false;
 
   @override
   void initState() {
@@ -57,8 +59,17 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
     if (const {'bug', 'suggestion', 'other'}.contains(widget.initialType)) {
       _type = widget.initialType!;
     }
+    _includeDiagnostics = _type == 'bug';
     _titleController.text = widget.initialTitle ?? '';
-    _loadDiagnostics();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_diagnosticsLoaded) {
+      _diagnosticsLoaded = true;
+      _loadDiagnostics();
+    }
   }
 
   @override
@@ -72,12 +83,30 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   }
 
   Future<void> _loadDiagnostics() async {
+    final auth = context.read<AuthProvider>();
+    final theme = context.read<ThemeProvider>();
+    final mq = MediaQuery.maybeOf(context);
+    final viewport = mq == null
+        ? null
+        : '${mq.size.width.round()}x${mq.size.height.round()}@${mq.devicePixelRatio.toStringAsFixed(1)}';
+    final accountId = auth.user?.id;
+    final sessionEpoch = auth.accountSessionEpoch;
+
     final info = await DeviceDiagnosticsService.collect(
       currentRoute: widget.initialRouteName ?? '客户端反馈',
+      viewport: viewport,
+      appState: DiagnosticAppState(
+        accountLoggedIn: auth.user != null,
+        academicBound: auth.user?.eduBound ?? false,
+        themeMode: theme.themeMode.name,
+      ),
     );
-    if (mounted) {
-      setState(() => _diagInfo = info);
+    if (!mounted) return;
+    if (auth.user?.id != accountId ||
+        auth.accountSessionEpoch != sessionEpoch) {
+      return;
     }
+    setState(() => _diagInfo = info);
   }
 
   Future<void> _submit() async {
@@ -128,10 +157,8 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
       if (_includeDiagnostics && _diagInfo != null) {
         data['app_version'] = _diagInfo!.appVersion;
         data['build_number'] = _diagInfo!.buildNumber;
-        data['os_version'] =
-            '${_diagInfo!.osName} ${_diagInfo!.osVersion}'.trim();
+        data['os_version'] = _diagInfo!.osVersion;
         data['device_model'] = _diagInfo!.deviceModel;
-        data['network_type'] = _diagInfo!.networkType;
         data['current_route'] = _diagInfo!.currentRoute;
         data['diagnostics_json'] = _diagInfo!.toJsonString();
       }
@@ -177,8 +204,16 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   }
 
   void _showDiagnosticsDialog() {
-    if (_diagInfo == null) return;
+    final diag = _diagInfo;
+    if (diag == null) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final env = diag.rawDetails['environment'] is Map<String, dynamic>
+        ? diag.rawDetails['environment'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final status = diag.rawDetails['runtime_status'] is Map<String, dynamic>
+        ? diag.rawDetails['runtime_status'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final fullJson = diag.toJsonString();
 
     showAppModalBottomSheet(
       context: context,
@@ -192,7 +227,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
         return Container(
           padding: const EdgeInsets.all(20),
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.75,
+            maxHeight: MediaQuery.of(context).size.height * 0.78,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +236,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    '设备与环境诊断数据',
+                    '将发送的诊断数据',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
@@ -226,7 +261,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '隐私安全保证：诊断信息已严格排除 JWT、Cookie、教务密码及聊天内容。',
+                        '不包含 JWT、Cookie、教务密码、学号及聊天正文；下方完整 JSON 即为实际发送内容。',
                         style:
                             TextStyle(fontSize: 12, color: Color(0xFF059669)),
                       ),
@@ -234,34 +269,125 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Expanded(
                 child: SingleChildScrollView(
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.3)
-                          : const Color(0xFFF8FAF9),
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(
-                        color:
-                            isDark ? Colors.white12 : const Color(0xFFE2EFEA),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '环境与运行状态',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold),
                       ),
-                    ),
-                    child: Text(
-                      _diagInfo!.toJsonString(),
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        height: 1.5,
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.black.withValues(alpha: 0.25)
+                              : const Color(0xFFF8FAF9),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white12
+                                : const Color(0xFFE2EFEA),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ...env.entries.map(
+                              (e) => Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  '${e.key}: ${e.value}',
+                                  style: const TextStyle(
+                                      fontFamily: 'monospace', fontSize: 12),
+                                ),
+                              ),
+                            ),
+                            ...status.entries.map(
+                              (e) => Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  '${e.key}: ${e.value}',
+                                  style: const TextStyle(
+                                      fontFamily: 'monospace', fontSize: 12),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        '诊断日志统计',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        diag.logIncluded > 0
+                            ? '共 ${diag.logIncluded} 条：${diag.errorCount} 错误 · ${diag.warningCount} 警告 · ${diag.infoCount} 信息'
+                            : (diag.logReadFailed
+                                ? '本地日志读取失败，已仅附带基础环境'
+                                : '未附带本地诊断日志'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.white70 : Colors.grey[700],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Theme(
+                        data: Theme.of(context)
+                            .copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: const Text(
+                            '查看完整 JSON',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.brandPrimary,
+                            ),
+                          ),
+                          children: [
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.black.withValues(alpha: 0.3)
+                                    : const Color(0xFFF8FAF9),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.md),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white12
+                                      : const Color(0xFFE2EFEA),
+                                ),
+                              ),
+                              child: SelectableText(
+                                fullJson,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 11,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -295,6 +421,10 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
           _type = type;
           // 复现信息只属于问题反馈，切换类型后立即收起，避免误填。
           if (type != 'bug') _expandRepro = false;
+          // 未手动调整开关时，仅 bug 默认勾选附带诊断。
+          if (!_userToggledDiagnostics) {
+            _includeDiagnostics = type == 'bug';
+          }
         }),
         child: AppCardSurface(
           foregroundDecoration: isSelected
@@ -362,21 +492,29 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.phonelink_setup_rounded,
-                      size: 18, color: AppColors.brandPrimary),
-                  SizedBox(width: 8),
-                  Text(
-                    '设备诊断信息',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                ],
+              const Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.phonelink_setup_rounded,
+                        size: 18, color: AppColors.brandPrimary),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '附带设备状态与最近诊断日志（最多 30 条）',
+                        style: TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Switch.adaptive(
                 value: _includeDiagnostics,
                 activeTrackColor: AppColors.brandPrimary,
-                onChanged: (val) => setState(() => _includeDiagnostics = val),
+                onChanged: (val) => setState(() {
+                  _userToggledDiagnostics = true;
+                  _includeDiagnostics = val;
+                }),
               ),
             ],
           ),
@@ -390,13 +528,20 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                 height: 1.4,
               ),
             ),
+            if (_diagInfo!.logReadFailed) ...[
+              const SizedBox(height: 6),
+              const Text(
+                '本地日志读取失败，已仅附带基础环境',
+                style: TextStyle(fontSize: 12, color: Color(0xFFD97706)),
+              ),
+            ],
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: GestureDetector(
                 onTap: _showDiagnosticsDialog,
                 child: const Text(
-                  '查看诊断信息 >',
+                  '查看将发送的数据 >',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.brandPrimary,

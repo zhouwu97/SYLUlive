@@ -773,3 +773,105 @@ func TestFeedbackAttachment_AuthorizesMatchingReference(t *testing.T) {
 		t.Fatalf("管理员应能访问内部附件，got %d", got)
 	}
 }
+
+func TestSanitizeDiagnosticsJSON(t *testing.T) {
+	jwt := "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl"
+	tests := []struct {
+		name      string
+		raw       string
+		wantKeep  []string
+		wantDrop  []string
+		wantError bool
+	}{
+		{
+			name:     "合法键完整保留",
+			raw:      `{"runtime_status":{"private_channel_blocked":true,"push_alias_state":"active","account_logged_in":true},"error_message":"x"}`,
+			wantKeep: []string{"private_channel_blocked", "push_alias_state", "account_logged_in", "error_message"},
+		},
+		{
+			name:     "敏感键剔除含驼峰与连词",
+			raw:      `{"token":"a","jwt":"a","accessToken":"a","cookie":"a","password":"a","student_id":"2022","registrationId":"r","api_key":"k","ok":"1"}`,
+			wantKeep: []string{`"ok"`},
+			wantDrop: []string{"token", "jwt", "accessToken", "cookie", "password", "student_id", "registrationId", "api_key"},
+		},
+		{
+			name:     "字符串值内凭据脱敏",
+			raw:      `{"recent_logs":[{"summary":"Authorization: Bearer abc.def","detail":"jwt ` + jwt + ` cookie=sid123 password=hunter2"}]}`,
+			wantKeep: []string{"[REDACTED]"},
+			wantDrop: []string{"abc.def", jwt, "sid123", "hunter2"},
+		},
+		{
+			name:      "超过 64KB 拒绝",
+			raw:       `{"blob":"` + strings.Repeat("a", maxFeedbackDiagnosticsBytes) + `"}`,
+			wantError: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := sanitizeDiagnosticsJSON(tt.raw)
+			if (err != nil) != tt.wantError {
+				t.Fatalf("err=%v wantError=%v", err, tt.wantError)
+			}
+			for _, s := range tt.wantKeep {
+				if !strings.Contains(got, s) {
+					t.Errorf("应保留 %q，实际 %s", s, got)
+				}
+			}
+			for _, s := range tt.wantDrop {
+				if strings.Contains(got, s) {
+					t.Errorf("应剔除 %q，实际 %s", s, got)
+				}
+			}
+		})
+	}
+}
+
+func TestFeedbackTicket_DiagnosticsOnCreateAndAddMessage(t *testing.T) {
+	db, handler := setupTestFeedbackDB(t)
+	router := gin.New()
+	router.POST("/tickets", func(c *gin.Context) { c.Set("user_id", uint(10)); handler.CreateTicket(c) })
+	router.POST("/tickets/:id/messages", func(c *gin.Context) { c.Set("user_id", uint(10)); handler.AddMessage(c) })
+
+	post := func(path string, payload map[string]interface{}) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(payload)
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	oversize := `{"blob":"` + strings.Repeat("a", maxFeedbackDiagnosticsBytes) + `"}`
+
+	if w := post("/tickets", map[string]interface{}{
+		"type": "bug", "title": "超限", "description": "d", "diagnostics_json": oversize,
+	}); w.Code != http.StatusBadRequest {
+		t.Fatalf("创建超限快照应 400，got %d %s", w.Code, w.Body.String())
+	}
+	var count int64
+	db.Model(&models.FeedbackTicket{}).Count(&count)
+	if count != 0 {
+		t.Fatalf("超限请求不应落库，tickets=%d", count)
+	}
+
+	if w := post("/tickets", map[string]interface{}{"type": "bug", "title": "ok", "description": "d"}); w.Code != http.StatusCreated {
+		t.Fatalf("创建工单失败 %d %s", w.Code, w.Body.String())
+	}
+
+	if w := post("/tickets/1/messages", map[string]interface{}{"content": "补充", "diagnostics_json": oversize}); w.Code != http.StatusBadRequest {
+		t.Fatalf("追加超限快照应 400，got %d", w.Code)
+	}
+
+	diag := `{"schema_version":2,"runtime_status":{"private_channel_blocked":true},"token":"leak"}`
+	if w := post("/tickets/1/messages", map[string]interface{}{"content": "补充最新状态", "diagnostics_json": diag}); w.Code != http.StatusOK {
+		t.Fatalf("追加消息失败 %d %s", w.Code, w.Body.String())
+	}
+	var msg models.FeedbackMessage
+	if err := db.Where("sender_type = ? AND message_type = ?", "user", models.FeedbackMsgText).First(&msg).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(msg.MetadataJSON, `{"diagnostics":`) ||
+		!strings.Contains(msg.MetadataJSON, "private_channel_blocked") ||
+		strings.Contains(msg.MetadataJSON, "leak") {
+		t.Fatalf("metadata_json 不符合预期: %s", msg.MetadataJSON)
+	}
+}

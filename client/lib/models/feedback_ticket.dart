@@ -256,6 +256,21 @@ class FeedbackMessage {
   bool get isInternalNote => messageType == 'internal_note';
   bool get isRequestInfo => messageType == 'request_info';
   bool get isStatusChange => messageType == 'status_change';
+
+  /// 解析用户追加回复时附带的诊断快照（位于 metadata_json.diagnostics）。
+  /// 非对象或损坏 JSON 返回 null，不抛异常。
+  Map<String, dynamic>? get diagnosticsSnapshot {
+    final raw = metadataJson?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic> &&
+          decoded['diagnostics'] is Map<String, dynamic>) {
+        return decoded['diagnostics'] as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
 }
 
 class FeedbackAttachment {
@@ -337,10 +352,14 @@ String feedbackMessageFingerprint({
   required String content,
   required List<int>? imageIds,
   required bool visibleToUser,
+  String? diagnosticsJson,
 }) {
+  final normalizedDiagnostics = diagnosticsJson?.trim();
   return jsonEncode(<String, dynamic>{
     'content': content,
     'image_ids': imageIds,
     'visible_to_user': visibleToUser,
+    if (normalizedDiagnostics != null && normalizedDiagnostics.isNotEmpty)
+      'diagnostics_json': normalizedDiagnostics,
   });
 }

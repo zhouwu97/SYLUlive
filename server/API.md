@@ -448,6 +448,11 @@ FEED-H1 加固：
 
 详情读取先固定本账号该会话的通知 ID 水位。读取期间新增的消息和通知继续保留未读；读取失败、无权访问或已读写入失败均不消费工单未读。已读操作不推进工单业务 `updated_at`。客户端从旧缓存工单通知进入详情时，返回后重新读取通用通知列表。
 
+工单诊断快照（`diagnostics_json`）适用于以下两个用户写入接口：
+
+- `POST /api/feedback/tickets`：可选提交 `diagnostics_json`（JSON 对象字符串，建议采用 `schema_version: 2`，含 `environment`、`runtime_status`、`log_stats`、`recent_logs`）。服务端限制原始大小不超过 `64 KB`，超限时返回 `400`（`诊断数据超出大小限制`）且不落库；入库前按精确敏感键词组剔除凭据与敏感标识，并对字符串值内的 `Bearer`、JWT 三段式及 `cookie/password/token/authorization` 键值进行 `[REDACTED]` 脱敏。
+- `POST /api/feedback/tickets/:id/messages`：仅工单提交人可用，`content` 仍必填；新增可选字段 `diagnostics_json`，遵循同一 `64 KB` 上限与清洗规则。非空时以 `{"diagnostics": <cleaned>}` 写入 `feedback_messages.metadata_json`，为空时不写入 `metadata_json`。
+
 ## 6.1 统一搜索 (Search)
 
 | Method | Endpoint | Description |

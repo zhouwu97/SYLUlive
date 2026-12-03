@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:timetable/timetable.dart' show CourseColorSlots;
+import 'accent.dart';
 import 'features/workspaces/workspace.dart';
 import 'schedule_page.dart';
 
@@ -31,52 +33,66 @@ class _GugaAppState extends State<GugaApp> {
 
   @override
   void dispose() {
+    store?.removeListener(restyle);
     links.setMethodCallHandler(null);
     super.dispose();
   }
 
-  late Future<WorkspaceStore> load = widget.store == null
-      ? WorkspaceStore.open()
-      : Future.value(widget.store!);
+  late Future<WorkspaceStore> load = open();
+  WorkspaceStore? store;
+
+  Future<WorkspaceStore> open() async {
+    final value = widget.store ?? await WorkspaceStore.open();
+    if (!identical(store, value)) {
+      store?.removeListener(restyle);
+      store = value..addListener(restyle);
+      if (mounted) setState(() {});
+    }
+    return value;
+  }
+
+  void restyle() => setState(() {});
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    navigatorKey: navigator,
-    title: '咕嘎课程表',
-    debugShowCheckedModeBanner: false,
-    locale: const Locale('zh', 'CN'),
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    supportedLocales: const [Locale('zh', 'CN')],
-    theme: ThemeData(
-      colorSchemeSeed: const Color(0xff46766a),
-      useMaterial3: true,
-    ),
-    darkTheme: ThemeData(
-      colorSchemeSeed: const Color(0xff78ad9f),
-      brightness: Brightness.dark,
-      useMaterial3: true,
-    ),
-    home: FutureBuilder<WorkspaceStore>(
-      future: load,
-      builder: (context, snapshot) {
-        if (snapshot.hasData) return SchedulePage(snapshot.requireData);
-        return Scaffold(
-          body: Center(
-            child: snapshot.hasError
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('本机课表读取失败，原文件已保留'),
-                      TextButton(
-                        onPressed: () =>
-                            setState(() => load = WorkspaceStore.open()),
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  )
-                : const CircularProgressIndicator(),
-          ),
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final accent = GugaAccent.parse(store?.book.accent);
+    return MaterialApp(
+      navigatorKey: navigator,
+      title: '咕嘎课程表',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('zh', 'CN'),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('zh', 'CN')],
+      theme: accent.theme(Brightness.light),
+      darkTheme: accent.theme(Brightness.dark),
+      // 课程详情等弹层在 Navigator 之上，颜色槽位要包在整个 App 外层。
+      builder: (context, child) => CourseColorSlots(
+        slots: store?.book.active.colors ?? const {},
+        child: child!,
+      ),
+      home: FutureBuilder<WorkspaceStore>(
+        future: load,
+        builder: (context, snapshot) {
+          if (snapshot.hasData) return SchedulePage(snapshot.requireData);
+          return Scaffold(
+            body: Center(
+              child: snapshot.hasError
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('本机课表读取失败，原文件已保留'),
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => load = WorkspaceStore.open()),
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    )
+                  : const CircularProgressIndicator(),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }

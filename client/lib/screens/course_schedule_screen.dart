@@ -144,7 +144,6 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   String _lastTermId = '';
   DateTime? _lastSemesterStart;
-  DateTime? _lastSyncedAt;
 
   DateTime _pageAnchorDate(CourseScheduleProvider sc) {
     final start = sc.currentTerm.startDate;
@@ -675,33 +674,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     );
   }
 
-  // ====== 上次同步 / 回到本周（UX-6） ======
-
-  Future<void> _loadLastSyncStatus() async {
-    final CourseScheduleProvider sc;
-    try {
-      sc = context.read<CourseScheduleProvider>();
-    } catch (_) {
-      return;
-    }
-    final fetchedAt = await sc.loadLastFetchedAt();
-    if (!mounted || fetchedAt == null) return;
-    setState(() => _lastSyncedAt = fetchedAt);
-  }
-
-  String _syncStatusLabel(DateTime fetchedAt, DateTime now) {
-    // 保险箱快照的 fetchedAt 是 UTC，展示前先转本地时区，避免跨日判断偏移。
-    final local = fetchedAt.toLocal();
-    final dayDiff = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(local.year, local.month, local.day))
-        .inDays;
-    if (dayDiff <= 0) {
-      final hh = local.hour.toString().padLeft(2, '0');
-      final mm = local.minute.toString().padLeft(2, '0');
-      return '本地课表 · 今天 $hh:$mm 已同步';
-    }
-    return '使用本地课表 · $dayDiff 天前同步';
-  }
+  // ====== 回到本周 ======
 
   /// 当前展示周是否就是自然周（周一起点）。
   bool get _isShowingCurrentWeek =>
@@ -738,9 +711,6 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       academicWeek: sc.getAcademicWeek(_weekStart),
       termTitle: sc.currentTerm.title,
       titleStyle: AppThemeStyle.of(context).title,
-      syncLabel: _lastSyncedAt == null
-          ? null
-          : _syncStatusLabel(_lastSyncedAt!, DateTime.now()),
       onPickSemesterStart: () => _pickSemesterStart(context),
       onSelectTerm: () => _openTermSwitchSheet(context),
       onBackToCurrentWeek: _isShowingCurrentWeek ? null : _goBackToCurrentWeek,
@@ -1513,7 +1483,6 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
       // 非关键路径：异步加载后台服务状态和提醒状态，不阻塞 UI
       _loadBackgroundStatusAsync();
-      unawaited(_loadLastSyncStatus());
     } catch (e) {
       debugPrint('加载课表设置失败: ${e.runtimeType}');
       if (mounted) {

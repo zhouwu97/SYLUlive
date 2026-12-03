@@ -100,6 +100,7 @@ class CourseScheduleSettingsScreen extends StatefulWidget {
     this.readDisplayColor,
     this.refreshCoursesSubtitle = '获取最新课程',
     this.homeWidgetsSubtitle = '课表、样式与尺寸',
+    this.displayHeader,
   });
 
   final CourseScheduleSettingsSnapshot initialSnapshot;
@@ -109,6 +110,9 @@ class CourseScheduleSettingsScreen extends StatefulWidget {
       {required bool forText})? readDisplayColor;
   final String refreshCoursesSubtitle;
   final String homeWidgetsSubtitle;
+
+  /// 插在“课表显示”分组最前面的宿主专属设置（如独立 App 的界面主色）。
+  final Widget? displayHeader;
 
   @override
   State<CourseScheduleSettingsScreen> createState() =>
@@ -420,6 +424,7 @@ class _CourseScheduleSettingsScreenState
                 _CourseSettingsSection(
                   title: '课表显示',
                   children: [
+                    if (widget.displayHeader != null) widget.displayHeader!,
                     _CourseDisplaySliderTile(
                       title: '课表字体大小',
                       value: _snapshot.scheduleFontScale,

@@ -23,7 +23,6 @@ class TimetableDateHeader extends StatelessWidget {
     this.addKey,
     this.addTooltip = '添加课程',
     this.onBackToCurrentWeek,
-    this.syncLabel,
     this.titleStyle = timetableTitleStyle,
   });
 
@@ -37,7 +36,6 @@ class TimetableDateHeader extends StatelessWidget {
   final Key? addKey;
   final String addTooltip;
   final VoidCallback? onBackToCurrentWeek;
-  final String? syncLabel;
   final TextStyle Function(TextStyle) titleStyle;
 
   @override
@@ -125,11 +123,6 @@ class TimetableDateHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (syncLabel != null)
-            Text(
-              syncLabel!,
-              style: TextStyle(fontSize: 12, color: secondaryColor),
-            ),
         ],
       ),
     );

@@ -70,7 +70,12 @@ class SchoolView(context: Context, id: Int, args: Map<*, *>, messenger: BinaryMe
                 else channel.invokeMethod("page", origin(Uri.parse(url ?: "")))
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame) channel.invokeMethod("error","学校页面加载失败，请检查校园网或 VPN 后重试")
+                if (!request.isForMainFrame) return
+                val connectivity = error.errorCode in setOf(ERROR_TIMEOUT, ERROR_CONNECT, ERROR_HOST_LOOKUP)
+                channel.invokeMethod("pageLoadError", connectivity)
+            }
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                if (request.isForMainFrame) channel.invokeMethod("pageLoadError", false)
             }
         }
         channel.setMethodCallHandler { call, result ->

@@ -1,4 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+/// 宿主可按课程名固定调色板槽位（如咕嘎按出现顺序分配，避免重色）；
+/// 没有提供或名称未收录时按课程名哈希取色。
+class CourseColorSlots extends InheritedWidget {
+  const CourseColorSlots(
+      {super.key, required this.slots, required super.child});
+  final Map<String, int> slots;
+
+  static Map<String, int> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CourseColorSlots>()?.slots ??
+      const {};
+
+  @override
+  bool updateShouldNotify(CourseColorSlots oldWidget) =>
+      !mapEquals(slots, oldWidget.slots);
+}
 
 /// 根据课程名哈希计算颜色索引（不同课程不同颜色，非随机）
 /// 空名称使用课程代码和地点区分。
@@ -23,14 +40,16 @@ Color getCourseColor(
   bool isActive = true,
   String? courseCode,
   String? location,
+  Map<String, int> slots = const {},
 }) {
-  final idx = getCourseColorIndex(
-    name,
-    paletteLength: palette.length,
-    courseCode: courseCode,
-    location: location,
-  );
-  final base = palette[idx];
+  final idx = slots[name] ??
+      getCourseColorIndex(
+        name,
+        paletteLength: palette.length,
+        courseCode: courseCode,
+        location: location,
+      );
+  final base = palette[idx % palette.length];
   return isActive
       ? base.withValues(alpha: 0.45)
       : Colors.grey.withValues(alpha: 0.4);

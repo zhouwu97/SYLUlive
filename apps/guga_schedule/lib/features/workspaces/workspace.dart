@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:timetable/timetable.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../accent.dart';
+
 typedef Json = Map<String, dynamic>;
 
 String localId() => const Uuid().v4();
@@ -99,12 +101,29 @@ class LocalTerm {
 
   List<ScheduleOverride> overrides = [];
   Json appearance = {};
+
+  /// 课程名 → 调色板槽位。按（星期, 节次）出现顺序分配，分好后不再变。
+  Map<String, int> colors = {};
   String? school;
   String? sourceTerm;
   bool reminders = false;
   int advance = 10;
 
   String get title => '$name · $term';
+  String get headerTerm {
+    final value = sourceTerm ?? term;
+    final year = RegExp(r'^(\d{4})').firstMatch(value)?.group(1);
+    if (year == null) return term;
+    final semester =
+        RegExp(r'第[一二三]学期').firstMatch(value)?.group(0) ??
+        (value.contains('春季')
+            ? '第二学期'
+            : value.contains('秋季')
+            ? '第一学期'
+            : null);
+    return semester == null ? term : '${year.substring(2)} $semester';
+  }
+
   List<ResolvedMeeting> get resolved => const ScheduleResolver().resolve(
     baseSchedule: courses,
     overrides: overrides,
@@ -114,6 +133,30 @@ class LocalTerm {
       resolved.map(CourseBlock.fromResolvedMeeting).toList();
   Meeting meeting(String key) =>
       courses.expand((c) => c.meetings).firstWhere((m) => m.meetingKey == key);
+
+  /// 给还没有颜色的课程依次取第一个空闲槽位；槽位用完才循环。
+  void assignColors(int slots) {
+    final names =
+        (blocks..sort(
+              (a, b) => a.weekday != b.weekday
+                  ? a.weekday - b.weekday
+                  : a.startSection - b.startSection,
+            ))
+            .map((b) => b.name)
+            .toSet();
+    final used = {
+      for (final n in names)
+        if (colors[n] case final i?) i,
+    };
+    for (final n in names.where((n) => !colors.containsKey(n))) {
+      var slot = 0;
+      while (used.contains(slot) && slot < slots) {
+        slot++;
+      }
+      colors[n] = slot < slots ? slot : colors.length % slots;
+      used.add(colors[n]!);
+    }
+  }
 
   Json toJson() => {
     'id': id,
@@ -133,6 +176,7 @@ class LocalTerm {
     'courses': courses.map((c) => c.toJson()).toList(),
     'overrides': overrides.map((o) => o.toJson()).toList(),
     'appearance': appearance,
+    if (colors.isNotEmpty) 'colors': colors,
     'school': school,
     'sourceTerm': sourceTerm,
     'reminders': reminders,
@@ -166,6 +210,7 @@ class LocalTerm {
               .map(ScheduleOverride.fromJson)
               .toList()
           ..appearance = Map<String, dynamic>.of(json['appearance'] as Json)
+          ..colors = Map<String, int>.from(json['colors'] as Json? ?? {})
           ..school = json['school'] as String?
           ..sourceTerm = json['sourceTerm'] as String?
           ..reminders = json['reminders'] as bool
@@ -323,6 +368,9 @@ class Workbook {
   Workbook(this.activeId, this.tables);
   String activeId;
   final List<LocalTerm> tables;
+
+  /// 界面主色（GugaAccent.name），全局生效，不随课表存档导出。
+  String accent = 'blue';
   LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
   factory Workbook.initial() {
     final first = LocalTerm.create('我的课表');
@@ -331,6 +379,7 @@ class Workbook {
   Json toJson() => {
     'schema': 1,
     'active': activeId,
+    'accent': accent,
     'tables': tables.map((v) => v.toJson()).toList(),
   };
   factory Workbook.read(Json data) {
@@ -338,7 +387,7 @@ class Workbook {
     final book = Workbook(
       data['active'] as String,
       (data['tables'] as List).cast<Json>().map(LocalTerm.read).toList(),
-    );
+    )..accent = data['accent'] is String ? data['accent'] as String : 'blue';
     if (book.tables.where((t) => t.id == book.activeId).length != 1 ||
         book.tables.map((t) => t.id).toSet().length != book.tables.length) {
       throw const FormatException('课表索引损坏');
@@ -363,6 +412,10 @@ class WorkspaceStore extends ChangeNotifier {
   Future<void> load() async {
     if (await file.exists()) {
       book = Workbook.read(jsonDecode(await file.readAsString()) as Json);
+      // 旧文件没有颜色记录：先在内存里补齐，下次保存时写入。
+      for (final t in book.tables) {
+        t.assignColors(gugaCoursePalette.length);
+      }
     } else {
       book = Workbook.initial();
       await change((_) {});
@@ -377,6 +430,9 @@ class WorkspaceStore extends ChangeNotifier {
     try {
       final next = Workbook.read(book.toJson());
       update(next);
+      for (final t in next.tables) {
+        t.assignColors(gugaCoursePalette.length);
+      }
       final pending = File('${file.path}.tmp');
       await pending.writeAsString(jsonEncode(next.toJson()), flush: true);
       await pending.rename(file.path);

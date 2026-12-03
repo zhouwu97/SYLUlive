@@ -210,6 +210,9 @@ class ImportDraft {
         parsedDate.year >= 2000 &&
         parsedDate.year <= 2100;
     if (date != null && !dateOk) issues.add('来源开学日期无效，请在预览中核对日期');
+    if (cfg['confirmSemesterStart'] == true) {
+      issues.add('教务未提供开学日期，请点「开学日期」确认或修改后再导入');
+    }
     return ImportDraft(
       groups.values.toList(),
       source: source,

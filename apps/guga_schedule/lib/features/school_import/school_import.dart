@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:timetable/campus_theme.dart';
+import 'package:timetable/timetable_core.dart'
+    show scheduleSectionStarts, scheduleSectionEnds;
 
+import '../../ios.dart';
 import '../workspaces/workspace.dart';
 import 'import_draft.dart';
 import 'preview.dart';
@@ -49,8 +54,19 @@ const _schoolStatuses = {
 };
 
 class SchoolDirectory extends StatefulWidget {
-  const SchoolDirectory(this.store, {super.key});
+  const SchoolDirectory(
+    this.store, {
+    super.key,
+    this.onImported,
+    this.onImportFile,
+    this.bottomInset = 0,
+  });
   final WorkspaceStore store;
+
+  /// 导入写入后回到课表；为空时只停在本页。
+  final VoidCallback? onImported;
+  final VoidCallback? onImportFile;
+  final double bottomInset;
   @override
   State<SchoolDirectory> createState() => _DirectoryState();
 }
@@ -94,7 +110,7 @@ class _DirectoryState extends State<SchoolDirectory> {
           builder: (_) => ImportPreview(draft, widget.store, revision),
         ),
       );
-      if (mounted && saved == true) Navigator.pop(context);
+      if (mounted && saved == true) widget.onImported?.call();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -107,71 +123,161 @@ class _DirectoryState extends State<SchoolDirectory> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('学校与教务')),
-    body: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: '搜索学校、教务系统',
-              border: OutlineInputBorder(),
-            ),
-            onChanged: (s) => setState(() => search = s.trim().toLowerCase()),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Text('部分学校需要校园网或 VPN。请在学校页面完成本人登录、验证码和统一认证。'),
-        ),
-        Expanded(
-          child: FutureBuilder<List<Json>>(
-            future: catalog,
-            builder: (context, s) {
-              if (s.hasError) {
-                return const Center(child: Text('学校目录读取失败，请重新打开'));
-              }
-              if (!s.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final list = s.data!
-                  .where(
-                    (r) =>
-                        '${r["school"]} ${r["title"]} ${r["family"] ?? ""} ${r["id"]}'
-                            .toLowerCase()
-                            .contains(search),
-                  )
-                  .toList();
-              if (list.isEmpty) {
-                return const Center(child: Text('未收录此学校，可返回手动添加或导入文件'));
-              }
-              return ListView.builder(
-                itemCount: list.length,
-                itemBuilder: (context, i) {
-                  final r = list[i], enabled = r['status'] != 'unsupported';
-                  return ListTile(
-                    title: Text(r['title']),
-                    subtitle: Text(
-                      [
-                        r['family'],
-                        _schoolStatuses[r['status']],
-                        if (!enabled) r['reason'],
-                      ].join(' · '),
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    return ColoredBox(
+      color: ios.page,
+      child: FutureBuilder<List<Json>>(
+        future: catalog,
+        builder: (context, s) {
+          final list = s.data
+              ?.where(
+                (r) =>
+                    '${r["school"]} ${r["title"]} ${r["family"] ?? ""} ${r["id"]} ${r["aliases"] ?? ""}'
+                        .toLowerCase()
+                        .contains(search),
+              )
+              .toList();
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const IosLargeTitle('导入'),
+                    IosSearchField(
+                      hint: '搜索学校、教务系统',
+                      onChanged: (v) =>
+                          setState(() => search = v.trim().toLowerCase()),
                     ),
-                    enabled: enabled && !opening,
-                    trailing: enabled ? const Icon(Icons.chevron_right) : null,
-                    onTap: () => choose(r),
-                  );
-                },
-              );
-            },
-          ),
+                    if (widget.onImportFile case final pick?
+                        when search.isEmpty)
+                      IosGroup(
+                        header: '其他方式',
+                        children: [
+                          IosRow(
+                            icon: Icons.description_outlined,
+                            tint: const Color(0xFFFF9500),
+                            title: '从文件导入',
+                            subtitle: '课表文件 · 课表存档',
+                            onTap: pick,
+                          ),
+                        ],
+                      ),
+                    if (list != null && list.isNotEmpty)
+                      IosHeader(
+                        search.isEmpty
+                            ? '学校与教务 · ${list.length} 所'
+                            : '找到 ${list.length} 个',
+                      ),
+                  ],
+                ),
+              ),
+              if (s.hasError)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text('学校目录读取失败，请重新打开')),
+                )
+              else if (list == null)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CupertinoActivityIndicator()),
+                )
+              else if (list.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 24),
+                    child: CampusStateCard(
+                      icon: Icons.search_off_rounded,
+                      title: '未收录此学校',
+                      message: '可以点右下角“＋”手动添加，或从文件导入',
+                    ),
+                  ),
+                )
+              else
+                SliverList.builder(
+                  itemCount: list.length,
+                  itemBuilder: (context, i) => _SchoolRow(
+                    list[i],
+                    first: i == 0,
+                    last: i == list.length - 1,
+                    busy: opening,
+                    onTap: () => choose(list[i]),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: SizedBox(height: widget.bottomInset + 24),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 学校目录里的一行；整列学校按一个圆角分组画，首尾行带圆角。
+class _SchoolRow extends StatelessWidget {
+  const _SchoolRow(
+    this.r, {
+    required this.first,
+    required this.last,
+    required this.busy,
+    required this.onTap,
+  });
+  final Json r;
+  final bool first, last, busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context), enabled = r['status'] != 'unsupported';
+    const radius = Radius.circular(iosCellRadius);
+    final status = _schoolStatuses[r['status']]!;
+    final family = r['family'] as String?;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: ios.cell,
+        borderRadius: BorderRadius.vertical(
+          top: first ? radius : Radius.zero,
+          bottom: last ? radius : Radius.zero,
         ),
-      ],
-    ),
-  );
+      ),
+      child: Column(
+        children: [
+          if (!first)
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: Divider(height: .5, thickness: .5, color: ios.separator),
+            ),
+          IosRow(
+            title: r['title'] as String,
+            subtitleWidget: Text.rich(
+              TextSpan(
+                children: [
+                  if (r['status'] == 'synthetic')
+                    TextSpan(
+                      text: '● $status',
+                      style: const TextStyle(color: Color(0xFF2BA84A)),
+                    )
+                  else
+                    TextSpan(
+                      text: enabled ? status : '$status · ${r['reason']}',
+                    ),
+                  if (family != null) TextSpan(text: ' · $family'),
+                ],
+              ),
+            ),
+            chevron: enabled,
+            enabled: enabled && !busy,
+            onTap: onTap,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class CapturePage extends StatefulWidget {
@@ -211,6 +317,11 @@ String captureScript(
             'weekCount',
           ])
             if (entry.containsKey(key)) key: entry[key],
+          if (entry['useDefaultPeriods'] == true)
+            'periods': [
+              for (var i = 0; i < scheduleSectionStarts.length; i++)
+                [scheduleSectionStarts[i], scheduleSectionEnds[i]],
+            ],
         }),
       )
       .replaceFirst('__ADAPTER__', adapter);
@@ -219,6 +330,7 @@ String captureScript(
 class _CaptureState extends State<CapturePage> {
   MethodChannel? channel;
   String? pageOrigin, error;
+  bool? pageLoadFailure;
   int generation = 0;
   bool working = false;
   bool waitingForLogin = false;
@@ -234,12 +346,18 @@ class _CaptureState extends State<CapturePage> {
             working = false;
             error = null;
             pageOrigin = null;
+            pageLoadFailure = null;
           }
           if (call.method == 'page') pageOrigin = call.arguments as String?;
           if (call.method == 'error') {
             generation++;
             working = false;
             error = call.arguments as String?;
+          }
+          if (call.method == 'pageLoadError') {
+            generation++;
+            working = false;
+            pageLoadFailure = call.arguments == true;
           }
         });
       });
@@ -260,10 +378,14 @@ class _CaptureState extends State<CapturePage> {
                   shrinkWrap: true,
                   children: [
                     for (final (i, v) in (q['message'] as List).indexed)
-                      ListTile(
-                        title: Text(v.toString()),
-                        selected: i == q['value'],
-                        onTap: () => Navigator.pop(ctx, i),
+                      CampusPanel(
+                        child: CampusRow(
+                          title: v.toString(),
+                          trailing: i == q['value']
+                              ? const Icon(Icons.check_rounded)
+                              : null,
+                          onTap: () => Navigator.pop(ctx, i),
+                        ),
                       ),
                   ],
                 ),
@@ -299,6 +421,14 @@ class _CaptureState extends State<CapturePage> {
         ],
       ),
     );
+  }
+
+  void reload() {
+    setState(() {
+      pageLoadFailure = null;
+      error = null;
+    });
+    channel?.invokeMethod('reload');
   }
 
   Future<void> collect() async {
@@ -416,13 +546,29 @@ class _CaptureState extends State<CapturePage> {
           IconButton(
             tooltip: '重新打开学校',
             icon: const Icon(Icons.refresh),
-            onPressed: () => channel?.invokeMethod('reload'),
+            onPressed: reload,
           ),
         ],
       ),
       body: Column(
         children: [
-          Text(pageOrigin ?? Uri.parse(widget.entry['url']).origin),
+          if (pageLoadFailure == null)
+            Text(
+              pageOrigin ?? Uri.parse(widget.entry['url'] as String).origin,
+              style: AppTextStyles.labelMedium.copyWith(
+                color: AppThemeTokens.of(context).textSecondary,
+              ),
+            ),
+          if (pageLoadFailure == null && widget.entry['accessNote'] is String)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(
+                widget.entry['accessNote'] as String,
+                style: AppTextStyles.labelMedium.copyWith(
+                  color: AppThemeTokens.of(context).textSecondary,
+                ),
+              ),
+            ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.all(8),
@@ -432,35 +578,55 @@ class _CaptureState extends State<CapturePage> {
               ),
             ),
           Expanded(
-            child: Platform.isIOS
-                ? UiKitView(
-                    viewType: 'guga/school',
-                    creationParams: p,
-                    creationParamsCodec: const StandardMessageCodec(),
-                    onPlatformViewCreated: bind,
-                  )
-                : AndroidView(
-                    viewType: 'guga/school',
-                    creationParams: p,
-                    creationParamsCodec: const StandardMessageCodec(),
-                    onPlatformViewCreated: bind,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Offstage(
+                  offstage: pageLoadFailure != null,
+                  child: Platform.isIOS
+                      ? UiKitView(
+                          viewType: 'guga/school',
+                          creationParams: p,
+                          creationParamsCodec: const StandardMessageCodec(),
+                          onPlatformViewCreated: bind,
+                        )
+                      : AndroidView(
+                          viewType: 'guga/school',
+                          creationParams: p,
+                          creationParamsCodec: const StandardMessageCodec(),
+                          onPlatformViewCreated: bind,
+                        ),
+                ),
+                if (pageLoadFailure case final bool connectivity)
+                  CampusStateCard(
+                    icon: Icons.cloud_off_outlined,
+                    title: '学校页面加载失败',
+                    message: connectivity
+                        ? '该校教务可能只允许校内访问，可尝试校园网或学校 VPN'
+                        : '暂时无法打开学校页面，请重试。',
+                    actions: [
+                      FilledButton(onPressed: reload, child: const Text('重试')),
+                    ],
                   ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: FilledButton.icon(
-                onPressed: channel == null || working ? null : collect,
-                icon: const Icon(Icons.table_view),
-                label: Text(switch ((working, waitingForLogin)) {
-                  (false, _) => '采集本人课表',
-                  (true, true) => '等待本人登录…',
-                  (true, false) => '正在采集…',
-                }),
-              ),
+              ],
             ),
           ),
+          if (pageLoadFailure == null)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: FilledButton.icon(
+                  onPressed: channel == null || working ? null : collect,
+                  icon: const Icon(Icons.table_view),
+                  label: Text(switch ((working, waitingForLogin)) {
+                    (false, _) => '采集本人课表',
+                    (true, true) => '等待本人登录…',
+                    (true, false) => '正在采集…',
+                  }),
+                ),
+              ),
+            ),
         ],
       ),
     );

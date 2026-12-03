@@ -1,15 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guga_schedule/accent.dart';
 import 'package:guga_schedule/features/school_import/import_draft.dart';
 import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
 import 'package:guga_schedule/features/workspaces/transfer.dart';
 import 'package:guga_schedule/features/workspaces/workspace.dart';
+import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
+import 'package:guga_schedule/settings_tab.dart';
+import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable.dart';
 
 class _SchoolAssets extends CachingAssetBundle {
@@ -117,6 +122,7 @@ void main() {
     const origin = 'https://jw.fjpit.com', script = 'sg-fjpit--fjpit_01.js';
     final messenger = tester.binding.defaultBinaryMessenger;
     var waiting = true;
+    var reloads = 0;
     MethodChannel? capture;
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
       call,
@@ -125,6 +131,10 @@ void main() {
         capture = MethodChannel('guga/school/${call.arguments['id']}');
         messenger.setMockMethodCallHandler(capture!, (method) async {
           if (method.method == 'origin') return origin;
+          if (method.method == 'reload') {
+            reloads++;
+            return null;
+          }
           if ((method.arguments as String).startsWith('location.origin===')) {
             return jsonEncode({'waitingForLogin': waiting});
           }
@@ -184,6 +194,27 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNotNull,
     );
+    Future<void> pageLoadFailure(bool connectivity) async {
+      final done = messenger.handlePlatformMessage(
+        capture!.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('pageLoadError', connectivity),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+      await done;
+    }
+
+    await pageLoadFailure(false);
+    expect(find.text('学校页面加载失败'), findsOneWidget);
+    expect(find.textContaining('学校 VPN'), findsNothing);
+    await pageLoadFailure(true);
+    expect(find.textContaining('学校 VPN'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    expect(reloads, 1);
+    expect(find.textContaining('学校 VPN'), findsNothing);
   });
   test('未登录、全坏、部分行、合法空表分别处理', () {
     expect(
@@ -193,6 +224,19 @@ void main() {
     expect(() => draft([row('坏', day: 8)]), throwsFormatException);
     expect(draft([row('好'), row('坏', day: 0)]).issues, hasLength(1));
     expect(draft([]).meetingCount, 0);
+  });
+  test('沈理本科取不到开学日期时在预览显示核对提示', () {
+    final result = ImportDraft.capture(
+      {
+        'rows': [row('合成课程')],
+        'config': {'confirmSemesterStart': true},
+      },
+      store.book.active,
+      '沈阳理工大学本科教务',
+      school: 'sylu/undergraduate',
+    );
+    expect(result.start, isNull);
+    expect(result.issues.single, contains('请点「开学日期」确认或修改'));
   });
   test('保存失败保留旧快照与草稿；修复目标后可以再次确认', () async {
     final d = draft([row('线性代数')]), stamp = store.revision;
@@ -282,22 +326,66 @@ void main() {
     }
     expect(jsonDecode(backupSchedule(t))['table'].containsKey('school'), false);
   });
+  test('课程按出现顺序分到不重复的颜色，增删课程不改已有颜色', () async {
+    LocalTerm term() => store.book.active;
+    CustomCourseDraft course(String name, int day, int start) => (
+      name: name,
+      weekday: day,
+      startSection: start,
+      endSection: start,
+      weeks: [1],
+      teacher: null,
+      location: null,
+      note: null,
+    );
+    await store.change((b) {
+      b.active.saveManual(course('周二课', 2, 1));
+      b.active.saveManual(course('周一下午', 1, 5));
+      b.active.saveManual(course('周一上午', 1, 1));
+    });
+    expect(term().colors, {'周一上午': 0, '周一下午': 1, '周二课': 2});
+    await store.change((b) {
+      final key = b.active.courses.firstWhere((c) => c.name == '周一下午');
+      b.active.courses.remove(key);
+      b.active.saveManual(course('周日课', 7, 1));
+    });
+    // 删掉的课让出槽位 1，新课取第一个空位；其他课颜色不动。
+    expect(term().colors['周一上午'], 0);
+    expect(term().colors['周二课'], 2);
+    expect(term().colors['周日课'], 1);
+    final reopened = WorkspaceStore(store.file);
+    await reopened.load();
+    expect(reopened.book.active.colors, term().colors);
+  });
   testWidgets('免注册进入周表与设置，取消空表预览保留来源', (tester) async {
     tester.view.physicalSize = const Size(440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GugaApp(store: store));
     await tester.pumpAndSettle();
-    expect(find.byType(TimetableWeekView), findsOneWidget);
-    await tester.tap(find.byType(PopupMenuButton<CourseMenuAction>));
+    expect(find.text('暂无课表'), findsOneWidget);
+    expect(find.text('从学校导入'), findsOneWidget);
+    expect(find.text('从文件导入'), findsOneWidget);
+    expect(find.text('手动添加课程'), findsOneWidget);
+    expect(find.byType(PopupMenuButton<CourseMenuAction>), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('课表设置'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CourseScheduleSettingsScreen), findsOneWidget);
+    expect(find.byType(SettingsTab), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
     expect(find.text('扫码同步'), findsNothing);
-    await tester.binding.handlePopRoute();
+    expect(find.byKey(const ValueKey('guga-accent-purple')), findsOneWidget);
+    await tester.runAsync(() => store.change((b) => b.accent = 'purple'));
     await tester.pumpAndSettle();
-    final ctx = tester.element(find.byType(TimetableWeekView));
+    expect(store.book.accent, 'purple');
+    expect(
+      Theme.of(tester.element(find.byType(SettingsTab))).colorScheme.primary,
+      GugaAccent.purple.light,
+    );
+    final saved = await tester.runAsync(store.file.readAsString);
+    expect(Workbook.read(jsonDecode(saved!)).accent, 'purple');
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
+    final ctx = tester.element(find.byKey(const ValueKey('guga-term-chip')));
     Navigator.push(
       ctx,
       MaterialPageRoute(
@@ -376,7 +464,7 @@ void main() {
   });
 
   testWidgets('搜索结果显示对应学校的验证状态', (tester) async {
-    final ids = ['sg/WENHUA_01', 'sg/BBGU_01'];
+    final ids = ['sg/WENHUA_01', 'sg/BBGU_01', 'sylu/undergraduate'];
     final rows =
         (jsonDecode(File('assets/schools.json').readAsStringSync()) as List)
             .cast<Json>()
@@ -402,18 +490,21 @@ void main() {
     for (final sample in [
       ('sg/WENHUA_01', '已合成验证'),
       ('sg/BBGU_01', '有适配脚本·待实测'),
-      ('sample', '暂不支持 · 缺少学校页面组件'),
+      ('沈阳理工', '已合成验证'),
+      ('沈理', '已合成验证'),
+      ('SYLU', '已合成验证'),
+      ('sample', '暂不支持'),
     ]) {
-      await tester.enterText(find.byType(TextField), sample.$1);
+      await tester.enterText(find.byType(CupertinoSearchTextField), sample.$1);
       await tester.pumpAndSettle();
-      expect(find.byType(ListTile), findsOneWidget);
+      expect(find.byType(IosRow), findsOneWidget);
       expect(find.textContaining(sample.$2), findsOneWidget);
       expect(
-        tester.widget<ListTile>(find.byType(ListTile)).enabled,
+        tester.widget<IosRow>(find.byType(IosRow)).enabled,
         sample.$1 != 'sample',
       );
     }
-    await tester.enterText(find.byType(TextField), '未收录的测试学校');
+    await tester.enterText(find.byType(CupertinoSearchTextField), '未收录的测试学校');
     await tester.pumpAndSettle();
     expect(find.textContaining('未收录此学校'), findsOneWidget);
   });

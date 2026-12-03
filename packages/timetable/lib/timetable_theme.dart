@@ -1,12 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-const defaultCoursePalette = <Color>[
-  Color(0xFF448AFF),
-  Color(0xFF00C853),
-  Color(0xFF9C27B0),
-  Color(0xFFFF5252),
-  Color(0xFFFF9800),
-];
+import 'src/presentation/course_palette.dart';
+import 'src/theme/app_colors.dart';
+import 'src/theme/app_palette.dart';
+
+export 'src/presentation/course_palette.dart';
 
 typedef TimetableSurfaceBuilder = Widget Function(
   BuildContext context,
@@ -110,10 +110,68 @@ class TimetableColors {
   final List<Color> coursePalette;
   final bool isDark;
 
+  static TimetableColors fromCampusTheme(
+    BuildContext context, {
+    Color Function()? resolveContentSecondary,
+  }) {
+    final theme = Theme.of(context);
+    final palette =
+        theme.extension<AppPalette>() ?? AppPalette.defaults(theme.brightness);
+    final isDark = theme.brightness == Brightness.dark;
+    final todayFill = palette.timetableToday.a == 0
+        ? palette.primaryContainer
+        : Color.alphaBlend(palette.timetableToday, palette.background);
+    final todayText =
+        _contrastRatio(palette.onPrimaryContainer, todayFill) >= 4.5
+            ? palette.onPrimaryContainer
+            : _contrastRatio(Colors.white, todayFill) >= 4.5
+                ? Colors.white
+                : Colors.black;
+    return TimetableColors(
+      primary: palette.primary,
+      onPrimary: palette.onPrimary,
+      primaryContainer: palette.primaryContainer,
+      onPrimaryContainer: palette.onPrimaryContainer,
+      background: palette.background,
+      surface: palette.surface,
+      surfaceMuted: palette.surfaceMuted,
+      card: palette.card,
+      cardBorder: palette.cardBorder,
+      textPrimary: palette.textPrimary,
+      textSecondary: palette.textSecondary,
+      textTertiary: palette.textTertiary,
+      textDisabled: palette.textDisabled,
+      divider: palette.divider,
+      outline: palette.outline,
+      inputBackground: palette.inputFill,
+      resolveContentSecondary: resolveContentSecondary,
+      warningSurface:
+          isDark ? AppColors.warningSurfaceDark : AppColors.warningSurfaceLight,
+      error: AppColors.danger,
+      warning: AppColors.warning,
+      success: AppColors.success,
+      courseCardText: palette.courseCardText,
+      timetableGrid: palette.timetableGrid,
+      todayFill: todayFill,
+      todayText: todayText,
+      tagBackground: palette.tagBackground,
+      tagText: palette.tagText,
+      coursePalette: palette.coursePalette,
+      isDark: isDark,
+    );
+  }
+
+  static double _contrastRatio(Color foreground, Color background) {
+    final a = foreground.computeLuminance();
+    final b = background.computeLuminance();
+    return (math.max(a, b) + .05) / (math.min(a, b) + .05);
+  }
+
   static TimetableColors of(BuildContext context) {
     final inherited = TimetableTheme._of(context);
     if (inherited != null) return inherited.colors(context);
     final theme = Theme.of(context);
+    if (theme.extension<AppPalette>() != null) return fromCampusTheme(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     return TimetableColors(
@@ -177,7 +235,17 @@ class TimetableShape {
   final double sheet;
 
   static TimetableShape of(BuildContext context) =>
-      TimetableTheme._of(context)?.shape(context) ?? const TimetableShape();
+      TimetableTheme._of(context)?.shape(context) ?? fromCampusTheme(context);
+
+  static TimetableShape fromCampusTheme(BuildContext context) {
+    final shape = AppShape.of(context);
+    return TimetableShape(
+      sm: shape.sm,
+      md: shape.md,
+      lg: shape.lg,
+      sheet: shape.sheet,
+    );
+  }
 }
 
 /// Paints a timetable card with the host's material when one is provided.

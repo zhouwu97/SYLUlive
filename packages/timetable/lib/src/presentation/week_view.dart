@@ -186,6 +186,7 @@ class TimetableWeekView extends StatelessWidget {
                           getCourseColor(
                             c.name,
                             palette: tokens.coursePalette,
+                            slots: CourseColorSlots.of(context),
                             courseCode: c.courseCode,
                             location: c.location,
                           ).withValues(alpha: 1.0);
@@ -694,6 +695,7 @@ class TimetableWeekView extends StatelessWidget {
         getCourseColor(
           c.name,
           palette: tokens.coursePalette,
+          slots: CourseColorSlots.of(context),
           isActive: isActive,
           courseCode: c.courseCode,
           location: c.location,

@@ -10,6 +10,8 @@
 | `lib/timetable_sheets.dart` | 课程详情、调整与删除恢复、预览、学期及开学日期选择 |
 | `lib/timetable_settings.dart`、`lib/timetable_theme.dart` | 设置快照和回调、颜色选项、课表材质与宿主主题映射 |
 
+两壳通过 campus_theme.dart 共用默认配色、排版、圆角、间距和组件主题。咕嘎使用系统字体。
+
 宿主提供已解析的 `CourseBlock`、当前学期、作息和可用操作。设置、详情和编辑通过回调调用宿主。未传入扫码同步或课程评价回调时，界面隐藏对应入口。账号、读写课表、事务与会话归属、提醒调度、Widget 原生通道归各壳管理。
 
 运行依赖为 Flutter SDK、用于集合比较的 `collection`、用于既有身份和快照计算的 `crypto`。周网格和材质按 Flutter 组件绘制，字体与背景继承宿主。共享包自带展示资源为 0 项。

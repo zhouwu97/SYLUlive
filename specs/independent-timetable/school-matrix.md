@@ -1,13 +1,14 @@
 # 学校适配与证据矩阵
 
-2026-12-03。适配目标为大部分学校。322 个入口均内置固定版本脚本并通过 Android System WebView 启动冒烟。11 个入口通过合成课表结果断言，311 个待实测，当前「暂不支持」为 0。本人学校账号与 iOS 实测证据均待补。[学校目录](../../apps/guga_schedule/assets/schools.json) · [许可证与版本](../../apps/guga_schedule/assets/licenses/adapter-sources.txt)
+2026-12-03。适配目标为大部分学校。323 个入口均内置脚本并通过 Android System WebView 启动冒烟。12 个入口通过合成课表结果断言，311 个待实测，当前「暂不支持」为 0。本人学校账号与 iOS 实测证据均待补。[学校目录](../../apps/guga_schedule/assets/schools.json) · [许可证与版本](../../apps/guga_schedule/assets/licenses/adapter-sources.txt)
 
 | 来源 | 固定提交 | 入口 | 不同脚本 |
 | --- | --- | ---: | ---: |
 | 拾光 warehouse，MIT | `30a1a156cb7bc26d2693da5a4c89150ac48ef892` | 309 | 298 |
 | 南哪，Apache-2.0 | `03ae14ef2799089248b930d8797e72869f8f9639` | 13 | 13 |
+| 沈阳理工大学本科，自有适配 | `sylu.js` | 1 | 1 |
 
-按学校名称去重有 294 个目录名称，322 个变体中的 11 个重复引用在包内共用对应脚本，设备按目录 ID 分别执行。已逐项对照上游学校入口 URL 和脚本路径，两个固定提交的工作区均干净，两份许可逐字节一致。[上游核对](../../_codex_evidence/independent-timetable-mobile/catalog-provenance.log)
+按学校名称去重有 295 个目录名称，323 个变体中的 11 个重复引用在包内共用对应脚本，设备按目录 ID 分别执行。已逐项对照上游学校入口 URL 和脚本路径，两个固定提交的工作区均干净，两份许可逐字节一致。[上游核对](../../_codex_evidence/independent-timetable-mobile/catalog-provenance.log)
 
 ## 合成课表结果验证
 
@@ -24,12 +25,13 @@
 | 南哪 · 上海交通大学研究生选课 | nju/6 | 用该校独立 Android 脚本执行上述 JSON 页正反例。 | 待验证 |
 | 树维 · 成都信息工程大学旧教务 | sg/CUIT_02 | 挂起入口响应时草稿保持待采集。放行后解析含裸键、单引号与尾逗号的学期数据，核对课程、选择的学期和 12 节作息。 | 待验证 |
 | 福信智慧教务 · 福建信息职业技术学院 | sg/FJPIT_01 | 从未登录进入等待，在同一页提供合成登录状态后自动继续，合并两周排课并核对开学日与作息。独立用例覆盖五分钟登录期限。 | 待验证 |
+| 正方 · 沈阳理工大学本科 | sylu/undergraduate | 根路径 POST、页面学年默认值、第二及短学期、单双周、连节、同班多个教室、12 节共享作息、第一周日期、合法空表、登录失效及异常响应。 | 待验证 |
 
 ## 静态审计与桥接
 
 `node apps/guga_schedule/tool/audit_adapters.cjs` 解析包内 JS，检查每个脚本与实际桥接包装的组合语法。审计记录上游路径、四个桥接对象与别名、方法、自由标识符、显式 window 属性及计算属性。方法统计覆盖属性调用、解构与字符串分派，同一个入口调用同一方法只计一次。[逐入口 TSV](adapter-audit.tsv) · [审计代码](../../apps/guga_schedule/tool/audit_adapters.cjs)
 
-`notifyTaskCompletion`（309）, `saveComboSchedule`（8）, `saveCourseConfig`（255）, `saveImportedCourses`（309）, `savePresetTimeSlots`（297）, `showAlert`（258）, `showPrompt`（80）, `showSingleSelection`（247）, `showToast`（307）。
+`notifyTaskCompletion`（310）, `saveComboSchedule`（8）, `saveCourseConfig`（256）, `saveImportedCourses`（310）, `savePresetTimeSlots`（298）, `showAlert`（258）, `showPrompt`（81）, `showSingleSelection`（248）, `showToast`（308）。
 
 | 使用方式 | 本机处理 |
 | --- | --- |
@@ -44,12 +46,13 @@
 
 ## 逐入口 Android 冒烟
 
-Android API 37 x86_64 模拟器，系统 WebView `145.0.7632.218`。测试为每个 ID 创建新 WebView，加载内存生成的未登录页，禁用外网并拦截导航，用本地 401 响应驱动 Fetch。导航请求核对目标来源，本人登录等待作为独立观测项。每行均断言宿主返回启动成功、已进入该入口的脚本体、到达首个交互或可识别结果，并检查 JS 错误和未处理的 Promise 拒绝。遇到交互时本轮冒烟在首个问题处结束。11 个合成验证入口另用可回答问题的夹具走到结果断言。[原生测试](../../apps/guga_schedule/android/app/src/androidTest/kotlin/app/guga/schedule/SchoolCaptureTest.kt) · [设备日志](../../_codex_evidence/independent-timetable-mobile/catalog-instrument-verified.log) · [逐入口原始输出](../../_codex_evidence/independent-timetable-mobile/catalog-smoke-verified.tsv)
+Android API 37 x86_64 模拟器，系统 WebView `145.0.7632.218`。测试为每个 ID 创建新 WebView，加载内存生成的未登录页，禁用外网并拦截导航，用本地 401 响应驱动 Fetch。导航请求核对目标来源，本人登录等待作为独立观测项。每行均断言宿主返回启动成功、已进入该入口的脚本体、到达首个交互或可识别结果，并检查 JS 错误和未处理的 Promise 拒绝。遇到交互时本轮冒烟在首个问题处结束。12 个合成验证入口另用可回答问题的夹具走到结果断言。[原生测试](../../apps/guga_schedule/android/app/src/androidTest/kotlin/app/guga/schedule/SchoolCaptureTest.kt) · [设备日志](../../_codex_evidence/guga-ui-parity/webview.log) · [逐入口原始输出](../../_codex_evidence/guga-ui-parity/webview-smoke.tsv)
 
-本次启动观测为提示交互 alert 223 个、提示交互 input 3 个、提示交互 select 6 个、未登录或未进入课表 84 个、离线教务请求失败 3 个、等待本人登录 1 个、请求打开学校目标页 2 个。所有入口均使用合成页面。每行列出设备的首个观测结果，入口 ID 可与静态审计及学校目录对应。搜索页对「暂不支持」入口显示原因并禁用采集。
+本次启动观测为提示交互 alert 223 个、提示交互 input 4 个、提示交互 select 6 个、未登录或未进入课表 84 个、离线教务请求失败 3 个、等待本人登录 1 个、请求打开学校目标页 2 个。所有入口均使用合成页面。每行列出设备的首个观测结果，入口 ID 可与静态审计及学校目录对应。搜索页对「暂不支持」入口显示原因并禁用采集。
 
 | 目录 ID | 学校入口 | 包内脚本 | Android 冒烟观测 | 搜索状态 |
 | --- | --- | --- | --- | --- |
+| `sylu/undergraduate` | 沈阳理工大学本科教务 | [sylu.js](../../apps/guga_schedule/assets/adapters/sylu.js) | 通过 · 提示交互 input | 已合成验证 |
 | `sg/BBGU_01` | 北部湾大学教务系统 | [sg-bbgu--bbgu.js](../../apps/guga_schedule/assets/adapters/sg-bbgu--bbgu.js) | 通过 · 提示交互 alert | 有适配脚本·待实测 |
 | `sg/BUPT_01` | 北京邮电大学本科教务 | [sg-bupt--bupt_01.js](../../apps/guga_schedule/assets/adapters/sg-bupt--bupt_01.js) | 通过 · 提示交互 alert | 有适配脚本·待实测 |
 | `sg/CQU` | 重庆大学教务 | [sg-cqu--cqu.js](../../apps/guga_schedule/assets/adapters/sg-cqu--cqu.js) | 通过 · 未登录或未进入课表 · 未检测到登录状态 | 有适配脚本·待实测 |
@@ -374,3 +377,7 @@ Android API 37 x86_64 模拟器，系统 WebView `145.0.7632.218`。测试为每
 | `nju/12` | 复旦大学研究生选课系统 | [nju-fduyjsxk.js](../../apps/guga_schedule/assets/adapters/nju-fduyjsxk.js) | 通过 · 未登录或未进入课表 · 无法导入复旦研究生已选课程 | 有适配脚本·待实测 |
 
 本人学校验收时按入口 ID、平台、网络条件、登录和验证码、学期与课表核对结果补证。记录脱敏步骤，账号、Cookie 与真实课表不进入矩阵。
+
+## 沈阳理工大学研究生
+
+目录暂未收录。现有沈理客户端协议需要确认 WebView 完成本人登录后的会话路径和实际响应。协议支持普通 JSON 及 AES 加密响应，研究生课表按学校行序与节次标签显示。[客户端研究生协议](../../client/lib/features/academic/data/graduate/graduate_protocol_client.dart)

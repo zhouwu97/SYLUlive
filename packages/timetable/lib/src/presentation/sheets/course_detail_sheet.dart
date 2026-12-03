@@ -131,6 +131,7 @@ class CourseDetailSheet extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: getCourseColor(course.name,
                                 palette: tokens.coursePalette,
+                                slots: CourseColorSlots.of(context),
                                 courseCode: course.courseCode,
                                 location: course.location)
                             .withValues(alpha: 1),

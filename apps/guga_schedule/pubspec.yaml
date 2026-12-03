@@ -31,3 +31,5 @@ flutter:
     - assets/schools.json
     - assets/adapters/
     - assets/licenses/
+  shaders:
+    - shaders/guga_glass.frag

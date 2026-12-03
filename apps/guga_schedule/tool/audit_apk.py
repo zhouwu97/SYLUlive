@@ -46,8 +46,15 @@ with ZipFile(apk) as z:
     marker = "assets/flutter_assets/"
     actual = {n.removeprefix(marker) for n in names if n.startswith(marker + "assets/")}
     schools = json.loads((app / "assets/schools.json").read_text(encoding="utf-8"))
-    if len({s["id"] for s in schools}) != 322 or len({s.get("script") for s in schools}) != 311:
-        raise SystemExit("Catalog or adapter coverage differs from pinned sources")
+    source_counts = {
+        source: (len(rows), len({s["script"] for s in rows}))
+        for source in {s["source"] for s in schools}
+        if (rows := [s for s in schools if s["source"] == source])
+    }
+    if (source_counts != {"warehouse": (309, 298), "nju": (13, 13), "local": (1, 1)}
+            or len({s["id"] for s in schools}) != 323
+            or len({s["script"] for s in schools}) != 312):
+        raise SystemExit("Catalog or adapter coverage differs from pinned and local sources")
     for s in schools:
         if s.get("status") not in {"synthetic", "script", "unsupported"} or (s["status"] == "unsupported" and not s.get("reason")):
             raise SystemExit(f"Missing support state or reason: {s['id']}")

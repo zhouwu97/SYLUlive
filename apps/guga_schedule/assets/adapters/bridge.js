@@ -18,6 +18,11 @@
   const realm = page.defaultView;
   const unpack = value => typeof value === 'string' ? JSON.parse(value) : value;
   const captureTools = {
+    get presetTimeSlots() {
+      return (options.periods || []).map(([startTime, endTime], i) => ({
+        number: i + 1, startTime, endTime
+      }));
+    },
     async waitForLogin(wait) {
       state.waitingForLogin = true;
       try { return await wait(); } finally { state.waitingForLogin = false; }
@@ -157,14 +162,14 @@
         config.skippedRows = nju.skippedRows || 0;
         config.semesterStartDate = nju.semester_start_monday || options.semesterStart;
         config.semesterTotalWeeks = nju.week_count || options.weekCount;
-        if (options.periods) slots = options.periods.map(([startTime,endTime],i) => ({number:i+1,startTime,endTime}));
+        if (options.periods) slots = captureTools.presetTimeSlots;
       }
       if (!Array.isArray(rows)) throw Error(lastMessage || '请登录后打开个人课表，再次采集');
       if (!rows.length && config.skippedRows > 0) throw Error('课表有未识别的排课，原课表已保留');
       state.result = {rows, slots, combo, config, term: config.sourceTerm || term};
     } catch (e) {
       const network = e.name === 'NetworkError';
-      state.result = {error: network ? '教务请求失败，请检查登录状态和校园网后重试' :
+      state.result = {error: network ? '教务请求失败，请检查登录状态和网络连接后重试' :
         String(e.message || '页面未匹配').slice(0,160), type: e.name || 'Error'};
     }
   })();

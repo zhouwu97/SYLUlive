@@ -1,0 +1,400 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+/// iOS 分组列表配色：页面底色比单元格深一档，单元格白底、细分隔线。
+class IosColors {
+  const IosColors._(this.dark);
+  final bool dark;
+  static IosColors of(BuildContext context) =>
+      IosColors._(Theme.of(context).brightness == Brightness.dark);
+
+  Color get page => dark ? const Color(0xFF0E0F10) : const Color(0xFFF6F2EB);
+  Color get cell => dark ? const Color(0xFF1C1D1F) : Colors.white;
+  Color get separator =>
+      dark ? const Color(0x80545458) : const Color(0x243C3C43);
+  Color get secondary =>
+      dark ? const Color(0xFF8E8E93) : const Color(0xFF8A8A8E);
+  Color get chevron => dark ? const Color(0xFF5A5A5E) : const Color(0xFFC4C4C7);
+  Color get fill => dark ? const Color(0x3D767680) : const Color(0x1F767680);
+}
+
+const iosCellRadius = 22.0;
+
+/// 标签页大标题。
+class IosLargeTitle extends StatelessWidget {
+  const IosLargeTitle(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 32,
+        fontWeight: FontWeight.w800,
+        height: 1.2,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+    ),
+  );
+}
+
+/// 分组标题（组上方的小灰字）。
+class IosHeader extends StatelessWidget {
+  const IosHeader(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(36, 22, 36, 7),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, color: IosColors.of(context).secondary),
+    ),
+  );
+}
+
+/// 圆角分组：行之间画细分隔线，有图标的行分隔线从文字处开始。
+class IosGroup extends StatelessWidget {
+  const IosGroup({super.key, this.header, this.footer, required this.children});
+  final String? header, footer;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = IosColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (header != null) IosHeader(header!),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: c.cell,
+            borderRadius: BorderRadius.circular(iosCellRadius),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      left:
+                          children[i] is IosRow &&
+                              (children[i] as IosRow).icon != null
+                          ? 58
+                          : 16,
+                    ),
+                    child: Divider(
+                      height: .5,
+                      thickness: .5,
+                      color: c.separator,
+                    ),
+                  ),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(36, 7, 36, 0),
+            child: Text(
+              footer!,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: c.secondary,
+                height: 1.45,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// iOS 设置风格的彩色小图标方块。
+class IosTile extends StatelessWidget {
+  const IosTile(this.icon, this.color, {super.key, this.size = 30});
+  final IconData icon;
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(size * .27),
+    ),
+    child: Icon(icon, size: size * .64, color: Colors.white),
+  );
+}
+
+class IosChevron extends StatelessWidget {
+  const IosChevron({super.key});
+  @override
+  Widget build(BuildContext context) => Icon(
+    Icons.chevron_right_rounded,
+    size: 22,
+    color: IosColors.of(context).chevron,
+  );
+}
+
+/// 分组里的一行：图标、标题/副标题、右侧取值或控件、箭头。
+class IosRow extends StatelessWidget {
+  const IosRow({
+    super.key,
+    this.icon,
+    this.tint,
+    required this.title,
+    this.subtitle,
+    this.subtitleWidget,
+    this.value,
+    this.trailing,
+    this.onTap,
+    this.chevron,
+    this.titleColor,
+    this.enabled = true,
+  });
+  final IconData? icon;
+  final Color? tint;
+  final String title;
+  final String? subtitle, value;
+
+  /// 需要彩色片段时代替 [subtitle]。
+  final Widget? subtitleWidget;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool? chevron;
+  final Color? titleColor;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = IosColors.of(context);
+    final arrow = chevron ?? (onTap != null && trailing == null);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: subtitle == null && subtitleWidget == null ? 50 : 62,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  IosTile(icon!, tint ?? Theme.of(context).colorScheme.primary),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            height: 1.25,
+                            color: enabled
+                                ? titleColor ??
+                                      Theme.of(context).colorScheme.onSurface
+                                : c.secondary,
+                          ),
+                        ),
+                        if (subtitleWidget != null || subtitle != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: DefaultTextStyle.merge(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: c.secondary,
+                              ),
+                              child: subtitleWidget ?? Text(subtitle!),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (value != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      value!,
+                      style: TextStyle(fontSize: 16, color: c.secondary),
+                    ),
+                  ),
+                ?trailing,
+                if (arrow) ...[const SizedBox(width: 6), const IosChevron()],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 带标题和数值的 iOS 滑块行；拖动时只改本地显示，松手才保存。
+class IosSliderRow extends StatefulWidget {
+  const IosSliderRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.label,
+    required this.onChangeEnd,
+    this.divisions,
+  });
+  final String title;
+  final double value, min, max;
+  final int? divisions;
+  final String Function(double) label;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  State<IosSliderRow> createState() => _IosSliderRowState();
+}
+
+class _IosSliderRowState extends State<IosSliderRow> {
+  double? dragging;
+  @override
+  Widget build(BuildContext context) {
+    final v = (dragging ?? widget.value).clamp(widget.min, widget.max);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: const TextStyle(fontSize: 16.5),
+                ),
+              ),
+              Text(
+                widget.label(v),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: IosColors.of(context).secondary,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: CupertinoSlider(
+              value: v,
+              min: widget.min,
+              max: widget.max,
+              divisions: widget.divisions,
+              activeColor: Theme.of(context).colorScheme.primary,
+              onChanged: (x) => setState(() => dragging = x),
+              onChangeEnd: (x) {
+                widget.onChangeEnd(x);
+                setState(() => dragging = null);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 灰色圆角搜索框。
+class IosSearchField extends StatelessWidget {
+  const IosSearchField({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+  });
+  final String hint;
+  final ValueChanged<String> onChanged;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    child: CupertinoSearchTextField(
+      placeholder: hint,
+      // 工程不带 cupertino_icons 字体，图标用 Material 的。
+      prefixIcon: const Icon(Icons.search_rounded),
+      suffixIcon: const Icon(Icons.cancel_rounded),
+      onChanged: onChanged,
+      style: TextStyle(
+        fontSize: 16,
+        color: Theme.of(context).colorScheme.onSurface,
+      ),
+      backgroundColor: IosColors.of(context).fill,
+      borderRadius: BorderRadius.circular(12),
+    ),
+  );
+}
+
+/// iOS 操作表：选项列表 + 单独的“取消”。返回选中的文字，取消为 null。
+Future<String?> showIosActions(
+  BuildContext context, {
+  String? title,
+  String? message,
+  required List<String> actions,
+  Set<String> destructive = const {},
+  String? selected,
+}) => showCupertinoModalPopup<String>(
+  context: context,
+  builder: (ctx) => CupertinoActionSheet(
+    title: title == null ? null : Text(title),
+    message: message == null ? null : Text(message),
+    actions: [
+      for (final a in actions)
+        CupertinoActionSheetAction(
+          isDestructiveAction: destructive.contains(a),
+          isDefaultAction: a == selected,
+          onPressed: () => Navigator.pop(ctx, a),
+          child: Text(a == selected ? '$a  ✓' : a),
+        ),
+    ],
+    cancelButton: CupertinoActionSheetAction(
+      onPressed: () => Navigator.pop(ctx),
+      child: const Text('取消'),
+    ),
+  ),
+);
+
+/// iOS 导航栏上的文字按钮（取消 / 完成 / 添加）。
+class IosTextButton extends StatelessWidget {
+  const IosTextButton(
+    this.text, {
+    super.key,
+    this.onPressed,
+    this.bold = false,
+  });
+  final String text;
+  final VoidCallback? onPressed;
+  final bool bold;
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.primary,
+      disabledForegroundColor: IosColors.of(context).chevron,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      minimumSize: const Size(44, 44),
+      textStyle: TextStyle(
+        fontSize: 17,
+        fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+      ),
+    ),
+    child: Text(text),
+  );
+}

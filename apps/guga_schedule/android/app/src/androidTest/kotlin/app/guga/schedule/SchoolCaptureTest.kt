@@ -29,7 +29,7 @@ class SchoolCaptureTest {
     private fun runFixture(adapter:String?, body:String="", response:String="return '';",
         problem:Boolean=false, pagePath:String="/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html",
         source:String?=null, answers:MutableList<String>?=null, pageOrigin:String=origin,
-        afterStart:((WebView) -> Unit)?=null):JSONObject {
+        captureOptions:JSONObject=JSONObject(), afterStart:((WebView) -> Unit)?=null):JSONObject {
         lateinit var web: WebView
         val loaded=CountDownLatch(1)
         val fixture = """<meta charset="utf-8">$body<script>
@@ -48,7 +48,7 @@ class SchoolCaptureTest {
         try {
             assertTrue(loaded.await(12,TimeUnit.SECONDS))
             val code=asset("bridge.js").replace("__TOKEN__","\"instance\"")
-                .replace("__OPTIONS__", "{}").replace("__ORIGIN__",JSONObject.quote(pageOrigin)).replace("__ADAPTER__",source ?: asset(adapter!!))
+                .replace("__OPTIONS__", captureOptions.toString()).replace("__ORIGIN__",JSONObject.quote(pageOrigin)).replace("__ADAPTER__",source ?: asset(adapter!!))
             assertEquals("true",evaluate(web,code))
             afterStart?.invoke(web)
             repeat(60){
@@ -80,6 +80,80 @@ class SchoolCaptureTest {
         val response="""return url.includes('Xsgrkb') ? {kbList:[{kcmc:'合成课程',xqj:'1',jcs:'1-2',zcd:'1-5周(单)',xm:'测试',cdmc:'A101'}]} : [];"""
         val r=runFixture("wenhua_01.js",doc,response)
         check(r);assertEquals("2026-3",r.getString("term"));assertEquals("[1,3,5]",r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+    }
+
+    private fun syluFixture(
+        response: String = "",
+        problem: Boolean = false,
+        path: String = "/xtgl/index_initMenu.html",
+        termIndex: Int = 1,
+        afterStart: ((WebView) -> Unit)? = null,
+    ): JSONObject = runFixture(
+        "sylu.js",
+        body = """<select id=xnm><option value=2025>2025</option></select>
+            <select name=xqm><option value=12>第二学期</option></select>""",
+        response = response,
+        problem = problem,
+        pageOrigin = "https://jxw.sylu.edu.cn",
+        pagePath = path,
+        answers = mutableListOf("\"2025\"", termIndex.toString()),
+        captureOptions = JSONObject(
+            """{"periods":[["08:00","08:45"],["08:55","09:40"],["10:00","10:45"],["10:55","11:40"],
+                ["13:00","13:45"],["13:55","14:40"],["14:50","15:35"],["15:45","16:30"],
+                ["16:40","17:25"],["17:35","18:20"],["19:30","20:15"],["20:25","21:10"]]}""",
+        ),
+        afterStart = afterStart,
+    )
+
+    @Test fun syluUndergraduateReadsTermWeeksAndEachRoom() {
+        val result = syluFixture("""const path = new URL(url).pathname;
+            const form = options.body;
+            if (options.method !== 'POST' || form.get('xnm') !== '2025' || form.get('xqm') !== '12')
+              throw Error('unexpected academic term');
+            if (path === '/kbcx/xskbcxZccx_cxZcByXnxq.html')
+              return [{zs:'第2周',rq:'2026-03-09'},{zs:'第1周',rq:'2026-03-02'}];
+            if (path !== '/kbcx/xskbcx_cxXsKb.html' || form.get('kblx') !== '1')
+              throw Error('unexpected timetable request');
+            const course = {kcmc:'合成课程',xqj:'1',jc:'1-2节',xm:'测试教师',jxb_id:'A',kch_id:'C01'};
+            return {kbList:[{...course,zcd:'1-5周(单),8周',cdmc:'A101'},
+                {...course,zcd:'2-6（双）周',cdmc:'B202'},
+                {...course,jc:'11—12',zcd:'10-12周',cdmc:'实验楼'}]};""") { web ->
+            assertEquals("page year is selected", "\"2025\"", evaluate(web, "__gugaCapture.question.value"))
+            evaluate(web, """__gugaCapture.answer('20');true""")
+            assertEquals("named input validation", "\"请输入四位学年起始年份\"", evaluate(web, "__gugaCapture.question.error"))
+        }
+        check(result)
+        assertEquals("2025-2026 第二学期", result.getString("term"))
+        assertEquals("2026-03-02", result.getJSONObject("config").getString("semesterStartDate"))
+        val rows = result.getJSONArray("rows")
+        assertEquals(3, rows.length())
+        assertEquals("[1,3,5,8]", rows.getJSONObject(0).getJSONArray("weeks").toString())
+        assertEquals("[2,4,6]", rows.getJSONObject(1).getJSONArray("weeks").toString())
+        assertEquals("测试教师", rows.getJSONObject(0).getString("teacher"))
+        assertEquals("A101", rows.getJSONObject(0).getString("position"))
+        assertEquals("B202", rows.getJSONObject(1).getString("position"))
+        assertEquals("A", rows.getJSONObject(2).getString("teachingClassId"))
+        assertEquals(2, rows.getJSONObject(0).getInt("endSection"))
+        assertEquals(12, rows.getJSONObject(2).getInt("endSection"))
+        assertEquals("19:30", result.getJSONArray("slots").getJSONObject(10).getString("startTime"))
+    }
+
+    @Test fun syluDistinguishesEmptyScheduleFromExpiredAndMalformedResponses() {
+        val empty = syluFixture("""if (url.includes('Zccx')) return '<!doctype html>';
+            if (options.body.get('xqm') !== '16') throw Error('short term was not selected');
+            return {kbList:[]};""", termIndex=2)
+        assertEquals(0, empty.getJSONArray("rows").length())
+        assertTrue(empty.getJSONObject("config").getBoolean("confirmSemesterStart"))
+        assertTrue(empty.getString("term").contains("短学期"))
+        val expired = syluFixture("""return '<form action="/xtgl/login_slogin.html">用户登录</form>';""", problem=true)
+        assertTrue(expired.getString("error").contains("重新登录"))
+        val loginPage = syluFixture(problem=true, path="/xtgl/login_slogin.html")
+        assertEquals(expired.getString("error"), loginPage.getString("error"))
+        val bad = syluFixture("""return {items:[]};""", problem=true)
+        assertTrue(bad.getString("error").contains("未返回课表列表"))
+        val allRowsInvalid = syluFixture("""if (url.includes('Zccx')) return [];
+            return {kbList:[{kcmc:'合成课程',xqj:'1',jc:'1-2',zcd:'未排定'}]};""", problem=true)
+        assertTrue(allRowsInvalid.getString("error").contains("原课表已保留"))
     }
     @Test fun qiangzhi() {
         val table="<table id=timetable><tr><th>星期</th></tr><tr><td><div class=kbcontent style='display:none'>合成课程<br><font title='教师'>测试</font><font title='周次(节次)'>1-5周[1-2节]</font><font title='教室'>A101</font></div></td>"+"<td></td>".repeat(6)+"</tr></table>"
@@ -260,7 +334,7 @@ class SchoolCaptureTest {
                 out.flush()
             }
         }
-        assertEquals(322, ids.size)
+        assertEquals(323, ids.size)
         assertTrue(errors.joinToString("\n"), errors.isEmpty())
     }
 

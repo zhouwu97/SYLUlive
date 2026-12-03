@@ -174,10 +174,18 @@ final class SchoolBrowser: NSObject, FlutterPlatformView, WKNavigationDelegate {
         else { channel.invokeMethod("page",arguments:origin(webView.url)) }
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {
-        if (error as NSError).code != NSURLErrorCancelled { channel.invokeMethod("error",arguments:"学校页面加载失败，请检查校园网或 VPN") }
+        reportPageLoadFailure(error)
     }
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {
-        channel.invokeMethod("error",arguments:"学校页面加载失败，请重试")
+        reportPageLoadFailure(error)
+    }
+    private func reportPageLoadFailure(_ error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
+        let connectivity = failure.domain == NSURLErrorDomain &&
+            [NSURLErrorTimedOut, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+             NSURLErrorCannotConnectToHost].contains(failure.code)
+        channel.invokeMethod("pageLoadError", arguments: connectivity)
     }
     deinit { channel.setMethodCallHandler(nil); web.stopLoading() }
 }

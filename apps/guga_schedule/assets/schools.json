@@ -1,5 +1,26 @@
 [
  {
+  "id": "sylu/undergraduate",
+  "school": "沈阳理工大学",
+  "title": "沈阳理工大学本科教务",
+  "aliases": "沈理 SYLU",
+  "category": "BACHELOR_AND_ASSOCIATE",
+  "url": "https://jxw.sylu.edu.cn/xtgl/login_slogin.html",
+  "source": "local",
+  "path": "assets/adapters/sylu.js",
+  "script": "sylu.js",
+  "status": "synthetic",
+  "origins": [
+   "https://jxw.sylu.edu.cn"
+  ],
+  "captureOrigins": [
+   "https://jxw.sylu.edu.cn"
+  ],
+  "family": "正方",
+  "useDefaultPeriods": true,
+  "accessNote": "请先在教务网页完成本人登录。"
+ },
+ {
   "id": "sg/BBGU_01",
   "school": "北部湾大学",
   "title": "北部湾大学教务系统",

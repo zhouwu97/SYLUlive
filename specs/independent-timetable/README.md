@@ -2,7 +2,7 @@
 
 更新：2026-12-03。代码基准：`web-next` / `20ba70a1c9a7182b00be63330a15af17e0658fca`。
 
-两壳已接入共享课表，咕嘎 Android 已产出可安装的本地验证包。适配目标为大部分学校，322 个入口的脚本已内置，11 个变体已走通 Android 合成采集，311 个仅通过启动冒烟。全部入口均待本人账号实测。逐入口记录见[学校矩阵](school-matrix.md)。iOS 已完成原生接入，未在 macOS 上编译验证。[实施清单](tasks.md) · [交付记录](../../docs/archive/2026-12-03-independent-timetable-android.md)
+两壳已接入共享课表，咕嘎 Android 已产出可安装的本地验证包。适配目标为大部分学校，323 个入口的脚本已内置，12 个变体已走通 Android 合成采集，311 个仅通过启动冒烟。全部入口均待本人账号实测。逐入口记录见[学校矩阵](school-matrix.md)。iOS 已完成原生接入，未在 macOS 上编译验证。[实施清单](tasks.md) · [交付记录](../../docs/archive/2026-12-03-independent-timetable-android.md)
 
 ## 已确定范围
 

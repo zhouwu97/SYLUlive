@@ -709,15 +709,30 @@ void main() {
       'status': 'unsupported',
       'reason': '缺少学校页面组件',
     });
+    var filePicks = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: DefaultAssetBundle(
           bundle: _SchoolAssets({'assets/schools.json': jsonEncode(rows)}),
-          child: SchoolDirectory(store),
+          child: SchoolDirectory(store, onImportFile: () => filePicks++),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    final otherWays = find.widgetWithText(IosGroup, '其他方式');
+    final urlTiles = find.widgetWithText(IosRow, '用教务网址导入');
+    expect(
+      find.descendant(of: otherWays, matching: find.text('从文件导入')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: otherWays, matching: urlTiles), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(CustomScrollView), matching: urlTiles),
+      findsNWidgets(2),
+    );
+    final schoolRow = find.byWidgetPredicate(
+      (row) => row is IosRow && row.title != '用教务网址导入',
+    );
     for (final sample in [
       ('sg/WENHUA_01', '已验证'),
       ('sg/BBGU_01', null),
@@ -728,20 +743,22 @@ void main() {
     ]) {
       await tester.enterText(find.byType(CupertinoSearchTextField), sample.$1);
       await tester.pumpAndSettle();
-      expect(find.byType(IosRow), findsOneWidget);
+      expect(schoolRow, findsOneWidget);
       if (sample.$2 case final label?) {
         expect(find.textContaining(label), findsOneWidget);
       } else {
         expect(find.text('已验证'), findsNothing);
       }
-      expect(
-        tester.widget<IosRow>(find.byType(IosRow)).enabled,
-        sample.$1 != 'sample',
-      );
+      expect(tester.widget<IosRow>(schoolRow).enabled, sample.$1 != 'sample');
     }
     await tester.enterText(find.byType(CupertinoSearchTextField), '未收录的测试学校');
     await tester.pumpAndSettle();
     expect(find.textContaining('未收录此学校'), findsOneWidget);
+    expect(find.text('可以用教务网址导入，或点右下角“＋”手动添加'), findsOneWidget);
+    expect(find.text('用教务网址导入'), findsOneWidget);
+    expect(find.text('从文件导入'), findsOneWidget);
+    await tester.tap(find.text('从文件导入'));
+    expect(filePicks, 1);
   });
 
   testWidgets('自定义学校拒绝非 HTTPS 网址，允许编辑与删除会话', (tester) async {
@@ -785,10 +802,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('用教务网址导入'), findsNWidgets(2));
-    await tester.tap(find.text('用教务网址导入').last);
+    await tester.tap(find.text('用教务网址导入'));
     await tester.pumpAndSettle();
     final fields = find.byType(CupertinoTextField);
+    expect(find.text('https://jwxt.example.edu.cn'), findsOneWidget);
+    final urlField = tester.widget<CupertinoTextField>(fields.last);
+    expect(urlField.keyboardType, TextInputType.url);
+    expect(urlField.autocorrect, isFalse);
     await tester.enterText(fields.first, '合成学校');
     for (final (url, hint) in [
       ('http://jw.example.org/', '这个教务只支持 http'),
@@ -803,6 +823,8 @@ void main() {
       expect(store.book.customSchools, isEmpty);
     }
     await tester.enterText(fields.last, 'https://jw.example.org/campus/jsxsd/');
+    expect(find.text('学校名称'), findsOneWidget);
+    expect(find.text('教务网址'), findsOneWidget);
     await tester.tap(find.text('教务类型'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('强智'));
@@ -857,7 +879,12 @@ void main() {
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
+    final search = find.byType(CupertinoSearchTextField);
+    await tester.enterText(search, '合成学校');
+    await tester.pumpAndSettle();
     expect(find.textContaining('自定义'), findsOneWidget);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
 
     Future<void> actions(String name) async {
       await tester.drag(find.text(name), const Offset(-360, 0));

@@ -193,10 +193,13 @@ class _DirectoryState extends State<SchoolDirectory> {
     }
   }
 
-  Widget customEntry() => TextButton.icon(
-    onPressed: opening ? null : editSchool,
-    icon: const Icon(Icons.link_rounded),
-    label: const Text('用教务网址导入'),
+  IosRow customEntry() => IosRow(
+    icon: Icons.link_rounded,
+    tint: const Color(0xFF007AFF),
+    title: '用教务网址导入',
+    subtitle: '学校未收录或换了网址',
+    enabled: !opening,
+    onTap: editSchool,
   );
 
   @override
@@ -217,121 +220,125 @@ class _DirectoryState extends State<SchoolDirectory> {
                               .contains(search),
                     )
                     .toList();
-          return Column(
-            children: [
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const IosLargeTitle('导入'),
+                    IosSearchField(
+                      hint: s.data == null
+                          ? '搜索学校或教务系统'
+                          : '搜索 ${s.data!.length} 所学校或教务系统',
+                      onChanged: (v) =>
+                          setState(() => search = v.trim().toLowerCase()),
+                    ),
+                    if (search.isEmpty && list?.isEmpty != true)
+                      IosGroup(
+                        header: '其他方式',
                         children: [
-                          const IosLargeTitle('导入'),
-                          IosSearchField(
-                            hint: s.data == null
-                                ? '搜索学校或教务系统'
-                                : '搜索 ${s.data!.length} 所学校或教务系统',
-                            onChanged: (v) =>
-                                setState(() => search = v.trim().toLowerCase()),
-                          ),
-                          if (widget.onImportFile case final pick?
-                              when search.isEmpty)
-                            IosGroup(
-                              header: '其他方式',
-                              children: [
-                                IosRow(
-                                  icon: Icons.description_rounded,
-                                  tint: const Color(0xFFFF9F0A),
-                                  title: '从文件导入',
-                                  subtitle: '课表文件 · 课表存档',
-                                  onTap: pick,
-                                ),
-                              ],
+                          if (widget.onImportFile case final pick?)
+                            IosRow(
+                              icon: Icons.description_rounded,
+                              tint: const Color(0xFFFF9F0A),
+                              title: '从文件导入',
+                              subtitle: '课表文件 · 课表存档',
+                              onTap: pick,
                             ),
-                          if (list != null && list.isNotEmpty)
-                            IosHeader(
-                              search.isEmpty
-                                  ? '学校与教务 · ${list.length} 所'
-                                  : '找到 ${list.length} 个',
-                            ),
+                          customEntry(),
                         ],
                       ),
-                    ),
-                    if (s.hasError)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: Text('学校目录读取失败，请重新打开')),
-                      )
-                    else if (list == null)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: CupertinoActivityIndicator()),
-                      )
-                    else if (list.isEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 24),
-                          child: CampusStateCard(
-                            icon: Icons.search_off_rounded,
-                            title: '未收录此学校',
-                            message: '可以点右下角“＋”手动添加，或从文件导入',
-                            actions: [
-                              customEntry(),
-                              if (widget.onImportFile case final pick?)
-                                TextButton(
-                                  onPressed: pick,
-                                  child: const Text('从文件导入'),
-                                ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      SliverList.builder(
-                        itemCount: list.length,
-                        itemBuilder: (context, i) {
-                          final row = list[i];
-                          final cell = _SchoolRow(
-                            row,
-                            first: i == 0,
-                            last: i == list.length - 1,
-                            busy: opening,
-                            onTap: () => choose(row),
-                          );
-                          if (row['source'] != 'custom') return cell;
-                          return Semantics(
-                            customSemanticsActions: {
-                              const CustomSemanticsAction(label: '编辑或删除'): () =>
-                                  schoolActions(row),
-                            },
-                            child: Dismissible(
-                              key: ValueKey(row['id']),
-                              direction: opening
-                                  ? DismissDirection.none
-                                  : DismissDirection.endToStart,
-                              background: const Padding(
-                                padding: EdgeInsets.only(right: 24),
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Icon(Icons.more_horiz),
-                                ),
-                              ),
-                              confirmDismiss: (_) async {
-                                unawaited(schoolActions(row));
-                                return false;
-                              },
-                              child: cell,
-                            ),
-                          );
-                        },
+                    if (list != null && list.isNotEmpty)
+                      IosHeader(
+                        search.isEmpty
+                            ? '学校与教务 · ${list.length} 所'
+                            : '找到 ${list.length} 个',
                       ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
                   ],
                 ),
               ),
-              Padding(
-                padding: EdgeInsets.only(bottom: widget.bottomInset + 8),
-                child: customEntry(),
+              if (s.hasError)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: Text('学校目录读取失败，请重新打开')),
+                )
+              else if (list == null)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CupertinoActivityIndicator()),
+                )
+              else if (list.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: CampusStateCard(
+                      icon: Icons.search_off_rounded,
+                      title: '未收录此学校',
+                      message: '可以用教务网址导入，或点右下角“＋”手动添加',
+                      actions: [
+                        TextButton.icon(
+                          onPressed: opening ? null : editSchool,
+                          icon: const Icon(Icons.link_rounded),
+                          label: const Text('用教务网址导入'),
+                        ),
+                        if (widget.onImportFile case final pick?)
+                          TextButton(
+                            onPressed: pick,
+                            child: const Text('从文件导入'),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else ...[
+                SliverList.builder(
+                  itemCount: list.length,
+                  itemBuilder: (context, i) {
+                    final row = list[i];
+                    final cell = _SchoolRow(
+                      row,
+                      first: i == 0,
+                      last: i == list.length - 1,
+                      busy: opening,
+                      onTap: () => choose(row),
+                    );
+                    if (row['source'] != 'custom') return cell;
+                    return Semantics(
+                      customSemanticsActions: {
+                        const CustomSemanticsAction(label: '编辑或删除'): () =>
+                            schoolActions(row),
+                      },
+                      child: Dismissible(
+                        key: ValueKey(row['id']),
+                        direction: opening
+                            ? DismissDirection.none
+                            : DismissDirection.endToStart,
+                        background: const Padding(
+                          padding: EdgeInsets.only(right: 24),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Icon(Icons.more_horiz),
+                          ),
+                        ),
+                        confirmDismiss: (_) async {
+                          unawaited(schoolActions(row));
+                          return false;
+                        },
+                        child: cell,
+                      ),
+                    );
+                  },
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: IosGroup(children: [customEntry()]),
+                  ),
+                ),
+              ],
+              SliverToBoxAdapter(
+                child: SizedBox(height: widget.bottomInset + 12),
               ),
             ],
           );
@@ -406,6 +413,12 @@ class _CustomSchoolFormState extends State<_CustomSchoolForm> {
   @override
   Widget build(BuildContext context) {
     final ios = IosColors.of(context);
+    const fieldPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 7);
+    final labelStyle = TextStyle(
+      fontSize: 16.5,
+      height: 1.25,
+      color: Theme.of(context).colorScheme.onSurface,
+    );
     return Scaffold(
       backgroundColor: ios.page,
       appBar: AppBar(
@@ -421,18 +434,19 @@ class _CustomSchoolFormState extends State<_CustomSchoolForm> {
           IosGroup(
             footer: '账号和密码只在学校教务网页里填写',
             children: [
-              CupertinoTextField(
+              CupertinoTextFormFieldRow(
                 controller: name,
-                placeholder: '学校名称',
-                padding: const EdgeInsets.all(16),
-                decoration: null,
+                prefix: Text('学校名称', style: labelStyle),
+                padding: fieldPadding,
+                textAlign: TextAlign.end,
                 textInputAction: TextInputAction.next,
               ),
-              CupertinoTextField(
+              CupertinoTextFormFieldRow(
                 controller: address,
-                placeholder: '教务网址',
-                padding: const EdgeInsets.all(16),
-                decoration: null,
+                prefix: Text('教务网址', style: labelStyle),
+                placeholder: 'https://jwxt.example.edu.cn',
+                padding: fieldPadding,
+                textAlign: TextAlign.end,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
               ),

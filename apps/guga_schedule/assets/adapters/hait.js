@@ -7,7 +7,9 @@
 //   GET  /hngxyjw/student/wsxk.xskcb10319.jsp?params=base64      课表数据(GBK HTML)
 //   POST /hngxyjw/frame/desk/showLessonScheduleInfosV14.action   第一周周一日期
 
-const JWXT_BASE = window.location.origin + "/hngxyjw";
+const CONTEXT_PATH = window.location.pathname.match(/^\/[^/]+/)?.[0];
+const JWXT_BASE = window.location.origin + (CONTEXT_PATH || "");
+const COURSE_NOT_FOUND = '没找到课表接口，请确认填写的是教务系统登录页网址';
 
 function formatDate(date) {
     const year = date.getFullYear();
@@ -127,6 +129,7 @@ async function fetchSemesters() {
         body: "comboBoxName=StMsXnxqDxDesc&paramValue=&isYXB=0&isCDDW=0&isXQ=0&isDJKSLB=0&isZY=0",
         credentials: "include"
     });
+    if (resp.status === 404) throw new Error(COURSE_NOT_FOUND);
     const text = await resp.text();
     let list;
     try { list = JSON.parse(text); } catch (_) { list = null; }
@@ -147,6 +150,7 @@ async function getInternalStudentId() {
 async function fetchCourseHtml(xn, xq, xh) {
     const params = btoa(`xn=${xn}&xq=${xq}` + (xh ? `&xh=${xh}` : ""));
     const resp = await fetch(`${JWXT_BASE}/student/wsxk.xskcb10319.jsp?params=${params}`, { credentials: "include" });
+    if (resp.status === 404) throw new Error(COURSE_NOT_FOUND);
     return new TextDecoder("gbk").decode(await resp.arrayBuffer());
 }
 
@@ -167,8 +171,9 @@ async function fetchSemesterStartDate(xn, xq) {
 }
 
 async function runImportFlow() {
+    if (!CONTEXT_PATH) throw new Error(COURSE_NOT_FOUND);
     const confirmed = await window.shiguangBridgePromise.showAlert(
-        "河南工学院教务导入",
+        "青果教务导入",
         "请先在网页中登录教务系统，再继续导入。",
         "开始导入"
     );
@@ -213,4 +218,9 @@ async function runImportFlow() {
     window.shiguangBridge.notifyTaskCompletion();
 }
 
-return runImportFlow();
+return runImportFlow().catch(async error => {
+    if (error.message === COURSE_NOT_FOUND) {
+        await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
+    }
+    throw error;
+});

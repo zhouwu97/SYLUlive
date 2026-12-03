@@ -1,5 +1,7 @@
 // 咕嘎本地版本：移除控制台输出，数据只进入导入预览。
-const BASE = `${window.location.origin}/jwglxt`;
+const PREFIX = /^\/jwglxt(?:\/|$)/.test(window.location.pathname) ? '/jwglxt' : '';
+const BASE = window.location.origin + PREFIX;
+const COURSE_NOT_FOUND = '没找到课表接口，请确认填写的是教务系统登录页网址';
 const INDEX_PATH = '/kbcx/xskbcx_cxXskbcxIndex.html?gnmkdm=N2151&layout=default';
 const COURSE_API_PATH = '/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151';
 const TIME_API_PATH = '/kbcx/xskbcx_cxRjc.html?gnmkdm=N2151';
@@ -15,12 +17,13 @@ async function req(url, method = 'GET', body) {
     },
     body
   });
+  if (res.status === 404) throw new Error(COURSE_NOT_FOUND);
   if (!res.ok) throw new Error(`请求失败: ${res.status}`);
   return await res.text();
 }
 
 function isOnTimetablePage() {
-  return window.location.pathname === '/jwglxt/kbcx/xskbcx_cxXskbcxIndex.html';
+  return window.location.pathname === PREFIX + INDEX_PATH.split('?')[0];
 }
 
 function readCurrentPageTerm() {
@@ -57,6 +60,7 @@ function parseTermOptionsFromDoc(doc) {
 
 async function fetchIndexDoc() {
   const html = await fetch(`${BASE}${INDEX_PATH}`, { credentials: 'include' }).then(res => {
+    if (res.status === 404) throw new Error(COURSE_NOT_FOUND);
     if (!res.ok) throw new Error(`课表页请求失败: ${res.status}`);
     return res.text();
   });
@@ -204,7 +208,10 @@ async function run() {
     window.shiguangBridge.showToast(`导入成功：${courses.length} 门`);
     window.shiguangBridge.notifyTaskCompletion();
   } catch (error) {
-
+    if (error.message === COURSE_NOT_FOUND) {
+      await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
+      throw error;
+    }
     window.shiguangBridge.showToast(`导入失败: ${error.message}`);
   }
 }

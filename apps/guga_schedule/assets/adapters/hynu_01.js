@@ -165,8 +165,13 @@ async function getSelectedSemesterId() {
 
 // 流程控制
 
+const COURSE_NOT_FOUND = '没找到课表接口，请确认填写的是教务系统登录页网址';
+
 async function runImportFlow() {
     try {
+        const path = window.location.pathname;
+        const prefixEnd = path.search(/\/jsxsd(?:\/|$)/);
+        if (prefixEnd === -1) throw new Error(COURSE_NOT_FOUND);
         const confirmed = await window.shiguangBridgePromise.showAlert(
             "公告",
             "请确保您已在当前页面成功登录教务系统，否则无法获取数据。是否继续？",
@@ -186,13 +191,14 @@ async function runImportFlow() {
 
         window.shiguangBridge.showToast("正在获取教务数据...");
         
-        const response = await fetch("https://hysfjw.hynu.edu.cn/jsxsd/xskb/xskb_list.do", {
+        const response = await fetch(window.location.origin + path.slice(0, prefixEnd) + "/jsxsd/xskb/xskb_list.do", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: `cj0701id=&zc=&demo=&xnxq01id=${semesterId}`,
             credentials: "include"
         });
         
+        if (response.status === 404) throw new Error(COURSE_NOT_FOUND);
         if (!response.ok) throw new Error("学校请求失败: " + response.status);
         const html = await response.text();
         const finalCourses = parseTimetableToModel(new DOMParser().parseFromString(html, "text/html"));
@@ -207,6 +213,10 @@ async function runImportFlow() {
         window.shiguangBridge.notifyTaskCompletion();
 
     } catch (error) {
+        if (error.message === COURSE_NOT_FOUND) {
+            await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
+            throw error;
+        }
         window.shiguangBridge.showToast("异常: " + error.message);
     }
 }

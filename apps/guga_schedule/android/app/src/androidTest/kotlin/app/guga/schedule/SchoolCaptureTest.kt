@@ -35,6 +35,7 @@ class SchoolCaptureTest {
         val fixture = """<meta charset="utf-8">$body<script>
           window.fetch = async (url,options) => {
               const data = await (async (url) => { $response })(String(url));
+              if (data instanceof Response) return data;
               return typeof data === 'object' ? new Response(JSON.stringify(data)) : new Response(data);
           };
         </script>"""
@@ -77,9 +78,15 @@ class SchoolCaptureTest {
     }
     @Test fun zhengfang() {
         val doc="<select id='xnm'><option>2026</option></select><select id='xqm'><option>3</option></select>"
-        val response="""return url.includes('Xsgrkb') ? {kbList:[{kcmc:'合成课程',xqj:'1',jcs:'1-2',zcd:'1-5周(单)',xm:'测试',cdmc:'A101'}]} : [];"""
-        val r=runFixture("wenhua_01.js",doc,response)
-        check(r);assertEquals("2026-3",r.getString("term"));assertEquals("[1,3,5]",r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+        for (prefix in listOf("/jwglxt", "")) {
+            val response = """if (!url.startsWith('$origin$prefix/kbcx/')) return new Response('', {status:404});
+                if (url.includes('XskbcxIndex')) throw Error('学期应直接从当前课表页读取');
+                return url.includes('Xsgrkb') ? {kbList:[{kcmc:'合成课程',xqj:'1',jcs:'1-2',zcd:'1-5周(单)',xm:'测试',cdmc:'A101'}]} : [];"""
+            val r = runFixture("wenhua_01.js", doc, response, pagePath="$prefix/kbcx/xskbcx_cxXskbcxIndex.html")
+            check(r)
+            assertEquals("2026-3", r.getString("term"))
+            assertEquals("[1,3,5]", r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+        }
     }
 
     private fun syluFixture(
@@ -163,8 +170,13 @@ class SchoolCaptureTest {
     }
     @Test fun qiangzhi() {
         val table="<table id=timetable><tr><th>星期</th></tr><tr><td><div class=kbcontent style='display:none'>合成课程<br><font title='教师'>测试</font><font title='周次(节次)'>1-5周[1-2节]</font><font title='教室'>A101</font></div></td>"+"<td></td>".repeat(6)+"</tr></table>"
-        val r=runFixture("hynu_01.js",response="return "+JSONObject.quote(table)+";")
-        check(r);assertTrue(r.getJSONArray("slots").length()>0)
+        for ((host, prefix) in listOf("https://hysfjw.hynu.edu.cn" to "", origin to "/jw")) {
+            val r = runFixture("hynu_01.js", pageOrigin=host, pagePath="$prefix/jsxsd/",
+                response="""if (url !== '$host$prefix/jsxsd/xskb/xskb_list.do') return new Response('', {status:404});
+                    return ${JSONObject.quote(table)};""")
+            check(r)
+            assertTrue(r.getJSONArray("slots").length() > 0)
+        }
     }
     @Test fun shuwei() {
         val init="""bg.form.addInput(form,"ids","101"); <input name="semester.id" value="24">"""
@@ -187,17 +199,29 @@ class SchoolCaptureTest {
         // 青果课表为 GBK；夹具响应是 UTF-8，这里让页面的 GBK 解码按 UTF-8 读回。
         val utf8 = "<script>const T=TextDecoder;window.TextDecoder=class{decode(b){return new T('utf-8').decode(b)}}</script>"
         val table = "<table><tr><td class=td><div style='padding-bottom:5px;'>合成课程<br>测试<br>1-5单[1-2]<br>A101</div></td></tr></table>"
-        val response = """if (!url.startsWith('$origin/hngxyjw/')) return '';
+        for (prefix in listOf("hngxyjw", "suzxyjw")) {
+            val response = """if (!url.startsWith('$origin/$prefix/')) return new Response('', {status:404});
             if (url.includes('getDropLists')) return [{code:'2026-0',name:'2026-2027学年秋季学期'}];
             if (url.includes('wdkb')) return "<input type=hidden id='xh' value='X1'>";
             if (url.includes('xskcb10319')) return ${JSONObject.quote(table)};
             return '<th>星期一<br>08-31</th>';"""
-        val r = runFixture("hait.js", utf8, response, pagePath="/hngxyjw/MainFrm.html",
-            answers=mutableListOf("true", "0", "__gugaCapture.question.value"))
-        check(r)
-        assertEquals("[1,3,5]", r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
-        assertEquals("2026-08-31", r.getJSONObject("config").getString("semesterStartDate"))
-        assertEquals("2026-2027学年秋季学期", r.getString("term"))
+            val r = runFixture("hait.js", utf8, response, pagePath="/$prefix/MainFrm.html",
+                answers=mutableListOf("true", "0", "__gugaCapture.question.value"))
+            check(r)
+            assertEquals("[1,3,5]", r.getJSONArray("rows").getJSONObject(0).getJSONArray("weeks").toString())
+            assertEquals("2026-08-31", r.getJSONObject("config").getString("semesterStartDate"))
+            assertEquals("2026-2027学年秋季学期", r.getString("term"))
+        }
+    }
+
+    @Test fun missingCoursePathShowsLoginUrlHint() {
+        for ((script, path) in listOf("wenhua_01.js" to "/login", "hynu_01.js" to "/login", "hait.js" to "/")) {
+            val answers = mutableListOf("true")
+            val result = runFixture(script, response="return new Response('', {status:404});",
+                pagePath=path, problem=true, answers=answers)
+            assertTrue("$script should show a dialog", answers.isEmpty())
+            assertEquals("没找到课表接口，请确认填写的是教务系统登录页网址", result.getString("error"))
+        }
     }
     @Test fun zmuChengfangReadsNewOrLegacyLine() {
         val hours = """[{"jcdm":"01","qssj":"08:00","jssj":"08:45"},{"jcdm":"02","qssj":"08:55","jssj":"09:40"}]"""
@@ -251,8 +275,8 @@ class SchoolCaptureTest {
         val twoClasses = """const row={kcmc:'同名课',xqj:1,jcs:'1-2',zcd:'1-5周'};return url.includes('Xsgrkb') ? {kbList:[{...row,jxb_id:'A'},{...row,jxb_id:'B'}]} : [];"""
         assertEquals(2, runFixture("wenhua_01.js", selects, twoClasses).getJSONArray("rows").length())
         val emptyGrid = "<table id=timetable><tr><th>星期</th></tr><tr>" + "<td></td>".repeat(7) + "</tr></table>"
-        assertEquals(0, runFixture("hynu_01.js", response = "return "+JSONObject.quote(emptyGrid)+";").getJSONArray("rows").length())
-        runFixture("hynu_01.js", response = "return '<form>请登录</form>';", problem = true)
+        assertEquals(0, runFixture("hynu_01.js", pagePath="/jsxsd/", response = "return "+JSONObject.quote(emptyGrid)+";").getJSONArray("rows").length())
+        runFixture("hynu_01.js", pagePath="/jsxsd/", response = "return '<form>请登录</form>';", problem = true)
     }
     @Test fun hezeSeasonalTimetable() {
         val select = "<select id=xnxq01id><option value='2026-2027-1'>秋季</option></select>"

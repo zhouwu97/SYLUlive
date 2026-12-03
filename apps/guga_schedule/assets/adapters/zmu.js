@@ -11,6 +11,7 @@ const NEW_WEEK_PAGE = "/new/student/xsgrkb/week.page";
 const NEW_COURSE_API = "/new/student/xsgrkb/getCalendarWeekDatas";
 const OLD_SEMESTER_PAGE = "/xsgrkbcx!getXsgrbkList.action";
 const OLD_COURSE_API = "/xsgrkbcx!getKbRq.action";
+const COURSE_NOT_FOUND = '没找到课表接口，请确认填写的是教务系统登录页网址';
 
 const sortedUnique = numbers => [...new Set(numbers)].sort((a, b) => a - b);
 
@@ -81,6 +82,13 @@ async function getText(path) {
     return response.text();
 }
 
+async function fetchCourses(path, options) {
+    const response = await fetch(path, options);
+    if (response.status === 404) throw new Error(COURSE_NOT_FOUND);
+    if (!response.ok) throw new Error(`课表请求失败（HTTP ${response.status}）`);
+    return response;
+}
+
 function shiftDate(text, days) {
     const [y, m, d] = text.split("-").map(Number);
     const date = new Date(y, m - 1, d + days);
@@ -93,13 +101,12 @@ async function importNewLine(xnxqdm) {
     const body = new URLSearchParams({
         xnxqdm, zc: "", d1: `${year}-08-01 00:00:00`, d2: `${year + 1}-08-31 23:59:59`
     });
-    const response = await fetch(NEW_COURSE_API, {
+    const response = await fetchCourses(NEW_COURSE_API, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
         body: body.toString()
     });
-    if (!response.ok) throw new Error(`课表请求失败（HTTP ${response.status}）`);
     const json = await response.json();
     if (json.code !== 0 || !Array.isArray(json.data)) throw new Error(String(json.message || "课表接口返回格式不正确"));
 
@@ -138,8 +145,7 @@ async function importNewLine(xnxqdm) {
 // 旧版：全学期课次逐条带周次；第 1 周的日期行给出开学周一。
 async function importOldLine(xnxqdm) {
     const request = async zc => {
-        const response = await fetch(`${OLD_COURSE_API}?xnxqdm=${encodeURIComponent(xnxqdm)}&zc=${zc}`, { credentials: "include" });
-        if (!response.ok) throw new Error(`课表请求失败（HTTP ${response.status}）`);
+        const response = await fetchCourses(`${OLD_COURSE_API}?xnxqdm=${encodeURIComponent(xnxqdm)}&zc=${zc}`, { credentials: "include" });
         const payload = JSON.parse(await response.text());
         if (!Array.isArray(payload)) throw new Error("课表接口返回格式不正确，请重新登录后再试");
         return payload;
@@ -171,7 +177,7 @@ async function importOldLine(xnxqdm) {
 
 async function runImportFlow() {
     const confirmed = await window.shiguangBridgePromise.showAlert(
-        "遵义医科大学教务导入",
+        "乘方教务导入",
         "请先在网页中登录教务系统（密码登录需填写验证码），再继续导入。",
         "我已登录"
     );
@@ -215,4 +221,9 @@ async function runImportFlow() {
     window.shiguangBridge.notifyTaskCompletion();
 }
 
-return runImportFlow();
+return runImportFlow().catch(async error => {
+    if (error.message === COURSE_NOT_FOUND) {
+        await window.shiguangBridgePromise.showAlert('导入失败', COURSE_NOT_FOUND, '知道了');
+    }
+    throw error;
+});

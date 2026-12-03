@@ -18,10 +18,15 @@ Map<String, CalendarEvent> calendarEvents(LocalTerm term) {
   final events = <String, CalendarEvent>{};
   for (final (:course, :day, :start, :end, :week) in courseOccurrences(term)) {
     if (week > term.weeks) continue;
-    final date = calendarDate(day);
-    final id = '${course.courseKey}|${course.meetingKey}|$date';
+    final baseId =
+        '${course.courseKey}|${course.meetingKey}|${calendarDate(day)}';
+    var id = baseId;
     if (events.containsKey(id)) {
-      throw FormatException('「${course.name}」在 $date 有两次相同来源排课，日历同步已暂停');
+      final timedId = '$baseId|$start';
+      id = timedId;
+      for (var sequence = 2; events.containsKey(id); sequence++) {
+        id = '$timedId|$sequence';
+      }
     }
     events[id] = (
       title: course.name,

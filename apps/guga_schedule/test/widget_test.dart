@@ -597,7 +597,7 @@ void main() {
     }
   });
 
-  test('系统日历按实际课次比较新增、改动与停课', () {
+  test('系统日历按实际课次比较新增、改动、停课与同日重复', () {
     final term = store.book.active..start = DateTime(2026, 9, 7);
     draft([row('合成日历课程', classId: 'A')]).reconcileInto(term);
     final course = term.blocks.single;
@@ -637,7 +637,47 @@ void main() {
       offset: 2,
       target: (weekday: 1, startSection: 3, endSection: 4, newRoom: null),
     );
-    expect(() => calendarEvents(term), throwsFormatException);
+    final sameDay = calendarEvents(term);
+    final dayId = '${id}2026-09-21';
+    expect(sameDay.keys, [dayId, '$dayId|08:00']);
+    expect(sameDay.values.map((event) => event.start), [
+      DateTime.utc(2026, 9, 21, 2).millisecondsSinceEpoch,
+      DateTime.utc(2026, 9, 21).millisecondsSinceEpoch,
+    ]);
+    final repeated = calendarDelta(sameDay, calendarEvents(term));
+    expect(repeated.upsert, isEmpty);
+    expect(repeated.delete, isEmpty);
+  });
+
+  test('系统日历保留同一天同一开始时间的多条调课', () {
+    final term = store.book.active..start = DateTime(2026, 9, 7);
+    draft([
+      {
+        ...row('合成日历课程', classId: 'A'),
+        'weeks': [1, 3, 5],
+      },
+    ]).reconcileInto(term);
+    final course = term.blocks.single;
+    final dayId = '${course.courseKey}|${course.meetingKey}|2026-09-07';
+    final original = calendarEvents(term)[dayId];
+
+    for (final (week, room) in [(3, 'B203'), (5, 'C305')]) {
+      term.adjust(
+        course,
+        ScheduleOverrideType.reschedule,
+        {week},
+        offset: 1 - week,
+        target: (weekday: 1, startSection: 3, endSection: 4, newRoom: room),
+      );
+    }
+    final events = calendarEvents(term);
+    expect(events.keys, [dayId, '$dayId|10:00', '$dayId|10:00|2']);
+    expect(events[dayId], original);
+    expect(events.values.map((event) => event.location), [
+      'A101',
+      'B203',
+      'C305',
+    ]);
   });
 
   test('WakeUp 文件按内容识别并预览有效排课与跳过原因', () {

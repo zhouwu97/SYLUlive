@@ -70,4 +70,4 @@ Android 原生采集夹具在 `android/app/src/androidTest/`，使用 Android Sy
 
 同步上游适配时，把新脚本按 `sg-<目录小写>--<文件名>` 放入 `assets/adapters/`，在文件头注明本地适配并让入口返回导入流程的 Promise，然后在 `assets/schools.json` 登记，更新 `adapter-sources.txt` 的固定提交与数量、`tool/audit_apk.py` 和原生测试里的入口总数，再重新生成静态审计。
 
-iOS 使用 `ios/Runner.xcworkspace`、Runner 与 CourseScheduleWidget 两个 target，为它们选择同一开发团队并启用上述 App Group。iOS 端**尚未在 macOS 上编译验证**。
+iOS 使用 `ios/Runner.xcworkspace`、Runner 与 CourseScheduleWidget 两个 target，为它们选择同一开发团队并启用上述 App Group。iOS 由 `.github/workflows/guga-ios.yml` 在 GitHub Actions（macOS 15）上编译：推送到 `codex/guga-ios-ipa` 分支即产出未签名 IPA，安装前需自行签名。iOS 真机尚未实测。

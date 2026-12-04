@@ -1,10 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:timetable/timetable.dart';
 
 import 'accent.dart';
-import 'background_page.dart';
 import 'developer_page.dart';
 import 'features/workspaces/workspace.dart';
 import 'ios.dart';
@@ -20,17 +18,19 @@ class SettingsActions {
     this.toggleCalendar,
     required this.testReminder,
     required this.reminderSetup,
+    this.toggleKeepAlive,
     required this.widgets,
     required this.periods,
-    required this.background,
+    required this.appearance,
     required this.disconnect,
     required this.licenses,
   });
   final Future<void> Function() manage, startDate, share, removed, widgets;
-  final Future<void> Function() periods, background, disconnect, licenses;
+  final Future<void> Function() periods, appearance, disconnect, licenses;
   final Future<void> Function() testReminder, reminderSetup;
   final Future<void> Function(bool) toggleReminder;
   final Future<void> Function(bool)? toggleCalendar;
+  final Future<void> Function(bool)? toggleKeepAlive;
 }
 
 /// 「设置」标签：iOS 设置的分组写法，顶部一张学期概览卡。
@@ -58,38 +58,6 @@ class SettingsTab extends StatelessWidget {
   Future<void> edit(void Function(LocalTerm) change) =>
       guard(() => store.change((b) => change(b.active)));
 
-  Future<void> pickTextTone(BuildContext context) async {
-    final current = TextTone.of(term.appearance['text']);
-    final picked = await showIosActions(
-      context,
-      title: '课表文字颜色',
-      actions: [for (final t in TextTone.values) t.label],
-      selected: current.label,
-      leading: {for (final t in TextTone.values) t.label: t.dot},
-    );
-    final tone = TextTone.values.where((t) => t.label == picked).firstOrNull;
-    if (tone != null) await edit((t) => t.appearance['text'] = tone.name);
-  }
-
-  Future<void> pickColor(BuildContext context, String key) async {
-    final current = ScheduleColorOption.fromStorage(
-      term.appearance[key] as String?,
-    );
-    String label(ScheduleColorOption o) => o == ScheduleColorOption.theme
-        ? (key == 'text' ? '默认（跟随主题）' : '默认（按课程配色）')
-        : o.label;
-    final picked = await showIosActions(
-      context,
-      title: key == 'text' ? '课表文字颜色' : '课程块颜色',
-      actions: [for (final o in ScheduleColorOption.values) label(o)],
-      selected: label(current),
-    );
-    final option = ScheduleColorOption.values
-        .where((o) => label(o) == picked)
-        .firstOrNull;
-    if (option != null) await edit((t) => t.appearance[key] = option.name);
-  }
-
   Future<void> pickAdvance(BuildContext context) async {
     final picked = await showIosActions(
       context,
@@ -105,17 +73,8 @@ class SettingsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ios = IosColors.of(context), scheme = Theme.of(context).colorScheme;
+    final ios = IosColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    double value(String key, double fallback) =>
-        (term.appearance[key] as num?)?.toDouble() ?? fallback;
-    String colorLabel(String key) {
-      final o = ScheduleColorOption.fromStorage(
-        term.appearance[key] as String?,
-      );
-      return o == ScheduleColorOption.theme ? '默认' : o.label;
-    }
-
     final accent = GugaAccent.parse(store.book.accent);
     return ColoredBox(
       color: ios.page,
@@ -282,6 +241,24 @@ class SettingsTab extends StatelessWidget {
                 chevron: true,
                 onTap: () => pickAdvance(context),
               ),
+              // 同一个开关：Android 是通知栏常驻卡片，iOS 是锁屏实时活动和灵动岛。
+              IosRow(
+                icon: Platform.isIOS
+                    ? Icons.lock_clock_rounded
+                    : Icons.push_pin_rounded,
+                tint: const Color(0xFFFF453A),
+                title: Platform.isIOS ? '锁屏实时活动' : '常驻通知栏',
+                subtitle: Platform.isIOS
+                    ? '锁屏和灵动岛显示正在上或下一节课，打开 App 时更新'
+                    : '显示下一节课，清理后台后提醒照常送达',
+                trailing: IosSwitch(
+                  key: const ValueKey('guga-keepalive-switch'),
+                  value: store.book.keepAlive,
+                  onChanged: actions.toggleKeepAlive == null
+                      ? null
+                      : (v) => guard(() => actions.toggleKeepAlive!(v)),
+                ),
+              ),
               // 测试与系统设置入口只在 Android 有原生实现。
               if (Platform.isAndroid) ...[
                 IosRow(
@@ -380,65 +357,13 @@ class SettingsTab extends StatelessWidget {
                 ),
               ),
               IosRow(
-                key: const ValueKey('guga-settings-background'),
+                key: const ValueKey('guga-settings-appearance'),
                 icon: Icons.wallpaper_rounded,
                 tint: const Color(0xFF32ADE6),
-                title: '课表背景',
-                // 深色模式下背景固定为深色底，不能改。
-                subtitle: dark ? '深色模式下固定为深色' : null,
-                enabled: !dark,
-                value: dark
-                    ? '深色'
-                    : switch (term.appearance['background']) {
-                        '图片' when term.appearance['image'] != null => '图片',
-                        final String n
-                            when scheduleBackgrounds.containsKey(n) =>
-                          n,
-                        _ => '默认',
-                      },
-                chevron: !dark,
-                onTap: () => guard(actions.background),
-              ),
-              IosSliderRow(
-                title: '课表字体大小',
-                value: value('font', 1),
-                min: .8,
-                max: 1.5,
-                divisions: 14,
-                label: (v) => '${(v * 100).round()}%',
-                onChangeEnd: (v) => edit((t) => t.appearance['font'] = v),
-              ),
-              IosRow(
-                title: '课表文字颜色',
-                value: TextTone.of(term.appearance['text']).short,
+                title: '课表外观',
+                subtitle: '背景、课程块颜色、文字和行高',
                 chevron: true,
-                onTap: () => pickTextTone(context),
-              ),
-              IosRow(
-                title: '课程块颜色',
-                value: colorLabel('color'),
-                chevron: true,
-                onTap: () => pickColor(context, 'color'),
-              ),
-              IosSliderRow(
-                title: '每节课高度',
-                value: value('height', defaultSlotHeight),
-                min: 55,
-                max: 120,
-                divisions: 65,
-                label: (v) => '${v.round()}',
-                onChangeEnd: (v) => edit((t) => t.appearance['height'] = v),
-              ),
-              IosRow(
-                title: '恢复显示默认值',
-                titleColor: scheme.primary,
-                onTap: () => guard(
-                  () => store.change((b) {
-                    b.active.appearance.clear();
-                    b.accent = GugaAccent.blue.name;
-                  }),
-                ),
-                chevron: false,
+                onTap: () => guard(actions.appearance),
               ),
             ],
           ),
@@ -506,55 +431,6 @@ class SettingsTab extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 课表文字颜色。深色彩字压在各色课程块上会打架，彩色只留浅色系；
-/// 旧版存的橙 / 蓝 / 绿 / 紫换成对应的浅色，「深色」即深灰。
-enum TextTone {
-  white('白色（默认）', '白色', null),
-  tinted('同色深字', '同色深字', null),
-  dark('深灰', '深灰', Color(0xFF1F2937)),
-  cream('奶黄', '奶黄', Color(0xFFFFF1CC)),
-  sky('浅蓝', '浅蓝', Color(0xFFD6E8FF)),
-  mint('薄荷', '薄荷', Color(0xFFD3F5E3)),
-  lilac('浅紫', '浅紫', Color(0xFFECE3FF));
-
-  const TextTone(this.label, this.short, this.color);
-  final String label, short;
-
-  /// 固定字色；白色交给课表默认，同色深字由课表按每门课计算。
-  final Color? color;
-
-  static TextTone of(Object? stored) => switch (stored) {
-    'orange' => cream,
-    'blue' => sky,
-    'green' => mint,
-    'purple' => lilac,
-    final String name =>
-      values.where((t) => t.name == name).firstOrNull ?? white,
-    _ => white,
-  };
-
-  Widget get dot => Container(
-    width: 18,
-    height: 18,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: this == tinted ? null : color ?? Colors.white,
-      gradient: this == tinted
-          ? const SweepGradient(
-              colors: [
-                Color(0xFF1C3A6B),
-                Color(0xFF6B3F00),
-                Color(0xFF0B5A2A),
-                Color(0xFF5A1E3B),
-                Color(0xFF1C3A6B),
-              ],
-            )
-          : null,
-      border: Border.all(color: const Color(0x26000000)),
-    ),
-  );
 }
 
 class _Swatch extends StatelessWidget {

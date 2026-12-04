@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/services.dart';
 
 import 'glass/dynamics.dart';
@@ -53,14 +54,18 @@ class _IosPressableState extends State<IosPressable>
   @override
   void initState() {
     super.initState();
-    press = AnimationController(vsync: this);
+    // 不设上下限：缩放款松手的弹簧要能略微冲过 0，按钮回弹时稍稍放大再落定。
+    press = AnimationController.unbounded(vsync: this);
   }
 
-  void release() => press.animateTo(
-    0,
-    duration: const Duration(milliseconds: 260),
-    curve: Curves.easeOut,
-  );
+  // 缩放款松手时带一点回弹，灰底款照旧淡出。
+  void release() => widget.pressedScale == null
+      ? press.animateTo(
+          0,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOut,
+        )
+      : press.animateWith(IosSpring.snappy.simulation(press.value, 0));
 
   @override
   void dispose() {
@@ -94,6 +99,108 @@ class _IosPressableState extends State<IosPressable>
                 ),
         ),
       ),
+    );
+  }
+}
+
+/// iOS 的三档弹簧，参数对应 SwiftUI 的 .snappy / .smooth / .bouncy。
+/// 手势松手用 [simulation] 接住当前位置和速度；隐式动画用 [curve] 配 [settle] 时长。
+class IosSpring {
+  const IosSpring._(this.duration, this.bounce);
+  final Duration duration;
+  final double bounce;
+
+  /// 按钮按压、开关：短促，略带回弹。
+  static const snappy = IosSpring._(Duration(milliseconds: 250), .15);
+
+  /// 页面、面板、底栏收展：不过冲，宽度和位置动画只用这一档，避免越界。
+  static const smooth = IosSpring._(Duration(milliseconds: 400), 0);
+
+  /// 选中态弹出、玻璃形变：明显回弹，只用在缩放上。
+  static const bouncy = IosSpring._(Duration(milliseconds: 350), .25);
+
+  SpringSimulation simulation(double from, double to, [double velocity = 0]) =>
+      SpringSimulation(
+        SpringDescription.withDurationAndBounce(
+          duration: duration,
+          bounce: bounce,
+        ),
+        from,
+        to,
+        velocity,
+      );
+
+  /// 弹簧的感知时长之后还要一小段才停稳，隐式动画按 1.5 倍走完。
+  Duration get settle => duration * 1.5;
+
+  /// 每档只建一次：隐式动画按曲线是否相等决定要不要重建动画。
+  Curve get curve => _curves[this] ??= _SpringCurve(simulation(0, 1), settle);
+  static final _curves = <IosSpring, Curve>{};
+}
+
+class _SpringCurve extends Curve {
+  const _SpringCurve(this.spring, this.settle);
+  final SpringSimulation spring;
+  final Duration settle;
+
+  @override
+  double transformInternal(double t) =>
+      spring.x(t * settle.inMicroseconds / Duration.microsecondsPerSecond);
+}
+
+/// 数字变化时只滚动变了的那几位，读数等宽不抖；倒数时新数字从上方落下，对应 SwiftUI 的
+/// numericText(countsDown:)。
+class IosRollingText extends StatelessWidget {
+  const IosRollingText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.countsDown = true,
+  });
+  final String text;
+  final TextStyle style;
+  final bool countsDown;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final digits = style.copyWith(
+      fontFeatures: const [ui.FontFeature.tabularFigures()],
+    );
+    // 每位数字单独滚，数字之间的文字整段放，中文不被拆开排版。
+    final chars = [for (final m in RegExp(r'\d|\D+').allMatches(text)) m[0]!];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < chars.length; i++)
+          ClipRect(
+            child: AnimatedSwitcher(
+              duration: still ? Duration.zero : IosSpring.smooth.settle,
+              switchInCurve: IosSpring.smooth.curve,
+              switchOutCurve: IosSpring.smooth.curve,
+              transitionBuilder: (child, animation) {
+                final entering = child.key == ValueKey('$i:${chars[i]}');
+                final from = (countsDown ? -1.0 : 1.0) * (entering ? 1 : -1);
+                return SlideTransition(
+                  position: Tween(
+                    begin: Offset(0, from),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: FadeTransition(opacity: animation, child: child),
+                );
+              },
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.center,
+                children: [...previous, ?current],
+              ),
+              child: Text(
+                chars[i],
+                key: ValueKey('$i:${chars[i]}'),
+                style: digits,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

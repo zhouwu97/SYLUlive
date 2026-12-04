@@ -32,6 +32,7 @@ class TimetableWeekView extends StatelessWidget {
     this.slotHeight = defaultSlotHeight,
     this.textColor,
     this.tintedText = false,
+    this.readableText,
     this.uniformInactive = false,
     this.locationPrefix = '',
     this.courseColor,
@@ -61,6 +62,10 @@ class TimetableWeekView extends StatelessWidget {
 
   /// 每门课的文字用它自己块颜色的深色版（同色深字）；[textColor] 优先。
   final bool tintedText;
+
+  /// 宿主按课程块实际颜色和透明度挑字色（如咕嘎跟随壁纸时在白字和同色深字里选对比度高的）；
+  /// [textColor] 优先，非本周课程不用。
+  final Color Function(Color card, double opacity)? readableText;
 
   /// 非本周课程的字色与本周课程同一规则，灰底用较深的灰色和同样的透明度。
   final bool uniformInactive;
@@ -723,9 +728,11 @@ class TimetableWeekView extends StatelessWidget {
     final textColor = this.textColor ??
         (!isActive && !uniformInactive
             ? tokens.textPrimary
-            : tintedText
-                ? tintedTextColor(cardColor)
-                : tokens.courseCardText);
+            : readableText != null && isActive
+                ? readableText!(cardColor, cardOpacity)
+                : tintedText
+                    ? tintedTextColor(cardColor)
+                    : tokens.courseCardText);
 
     // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
 

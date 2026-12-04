@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:timetable/timetable.dart';
 
 import 'features/workspaces/workspace.dart';
@@ -116,11 +117,19 @@ NextClass? nextClassOf(LocalTerm term, DateTime now) {
 }
 
 /// 课表、导入、设置页底栏上方的「下一节」小条，点它回到今天。
+/// [compact] 是底栏随滚动收起后嵌在底栏中间的样式：和底栏同高，只留课名和倒计时。
 class NextClassBar extends StatelessWidget {
-  const NextClassBar(this.term, this.next, {super.key, required this.onTap});
+  const NextClassBar(
+    this.term,
+    this.next, {
+    super.key,
+    required this.onTap,
+    this.compact = false,
+  });
   final LocalTerm term;
   final NextClass next;
   final VoidCallback onTap;
+  final bool compact;
   static const height = 50.0;
 
   @override
@@ -128,10 +137,14 @@ class NextClassBar extends StatelessWidget {
     final ios = IosColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final course = next.course;
+    final ongoing = next.time == '正在上课';
+    final color = _colorOf(context, term, course);
     final detail = [
       next.time,
       if (course.location case final room? when room.isNotEmpty) room,
     ].join(' · ');
+    final h = compact ? GugaDock.height : height;
+    final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
       label: '下一节：${course.name}，$detail，${next.when}',
@@ -140,49 +153,82 @@ class NextClassBar extends StatelessWidget {
         pressedScale: .97,
         onTap: onTap,
         child: SizedBox(
-          height: height,
+          height: h,
           child: GlassSurface(
-            radius: height / 2,
+            radius: h / 2,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 16, 0),
+              padding: EdgeInsets.fromLTRB(compact ? 16 : 14, 0, 16, 0),
               child: Row(
                 children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: _colorOf(context, term, course),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  // 课名和详情排成一行，放不下时从末尾截断，课名优先完整。
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        text: course.name,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: '  $detail',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w400,
-                              color: ios.secondary,
-                            ),
-                          ),
-                        ],
+                  // 上课中用会呼吸的点，和今天页的进行中卡片一致；状态同时写在文字里。
+                  SizedBox.square(
+                    dimension: 8,
+                    child: Center(
+                      child: _LiveDot(
+                        key: ValueKey(ongoing),
+                        color: color,
+                        live: ongoing,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
+                  // 换到另一节课时整行往上推出，新课从下面推上来，对应 iOS 的 push 转场。
+                  Expanded(
+                    child: ClipRect(
+                      child: AnimatedSwitcher(
+                        duration: still
+                            ? Duration.zero
+                            : IosSpring.smooth.settle,
+                        switchInCurve: IosSpring.smooth.curve,
+                        switchOutCurve: IosSpring.smooth.curve,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [...previous, ?current],
+                        ),
+                        transitionBuilder: (child, animation) {
+                          final entering =
+                              child.key == ValueKey((course.name, next.time));
+                          return SlideTransition(
+                            position: Tween(
+                              begin: Offset(0, entering ? .9 : -.9),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: FadeTransition(
+                              opacity: animation,
+                              child: child,
+                            ),
+                          );
+                        },
+                        // 课名和详情排成一行，放不下时从末尾截断，课名优先完整。
+                        child: Text.rich(
+                          key: ValueKey((course.name, next.time)),
+                          TextSpan(
+                            text: course.name,
+                            style: TextStyle(
+                              fontSize: compact ? 15 : 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                            ),
+                            children: [
+                              if (!compact)
+                                TextSpan(
+                                  text: '  $detail',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                    color: ios.secondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  IosRollingText(
                     next.when,
                     style: TextStyle(
                       fontSize: 13,
@@ -597,6 +643,7 @@ class _WeekStrip extends StatelessWidget {
       selected,
     ).subtract(Duration(days: selected.weekday - 1));
     final todayKey = calendarDate(today);
+    final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
       child: Row(
@@ -610,11 +657,8 @@ class _WeekStrip extends StatelessWidget {
                   final isToday = calendarDate(d) == todayKey;
                   final past = calendarDate(d).compareTo(todayKey) < 0;
                   final count = _coursesOn(term, d).length;
-                  final fill = isSelected
-                      ? isToday
-                            ? scheme.primary
-                            : scheme.onSurface
-                      : null;
+                  // 没选中时圆仍按这一格的颜色画着，只是透明，淡出时不会先变色。
+                  final ring = isToday ? scheme.primary : scheme.onSurface;
                   final text = isSelected
                       ? isToday
                             ? scheme.onPrimary
@@ -631,7 +675,11 @@ class _WeekStrip extends StatelessWidget {
                         '${d.month}月${d.day}日 ${_weekday(d)}，${count == 0 ? '没课' : '$count 节课'}',
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => onSelect(d),
+                      // 换日期时给一下选择震动，和系统日历、滚轮一致；点已选中的那天不震。
+                      onTap: () {
+                        if (!isSelected) HapticFeedback.selectionClick();
+                        onSelect(d);
+                      },
                       child: ExcludeSemantics(
                         child: Column(
                           children: [
@@ -644,22 +692,44 @@ class _WeekStrip extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 5),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: fill,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Text(
-                                '${d.day}',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                  color: text,
-                                ),
+                            // 选中圆从小弹到满尺寸，取消时淡出；数字颜色跟着过渡。
+                            SizedBox.square(
+                              dimension: 36,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  AnimatedOpacity(
+                                    opacity: isSelected ? 1 : 0,
+                                    duration: still
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 160),
+                                    child: AnimatedScale(
+                                      scale: isSelected ? 1 : .5,
+                                      duration: still
+                                          ? Duration.zero
+                                          : IosSpring.bouncy.settle,
+                                      curve: IosSpring.bouncy.curve,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: ring,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                                  AnimatedDefaultTextStyle(
+                                    duration: still
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 160),
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600,
+                                      color: text,
+                                    ),
+                                    child: Text('${d.day}'),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -954,7 +1024,7 @@ class _Hero extends StatelessWidget {
 
 /// 上课中时呼吸的小圆点：每次出现呼吸三下后静止，不在首页常驻动画；系统减少动态效果时不动。
 class _LiveDot extends StatefulWidget {
-  const _LiveDot({required this.color, required this.live});
+  const _LiveDot({super.key, required this.color, required this.live});
   final Color color;
   final bool live;
   @override

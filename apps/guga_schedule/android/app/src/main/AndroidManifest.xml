@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- 设置页「后台运行」：请用户把本 App 加入电池优化白名单，省电模式下闹钟广播不被拦。 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 设置页「常驻通知栏」：前台服务挂一张课程卡片，让进程常驻。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android 16 实时更新：课前 15 分钟到下课，常驻卡片升级成状态栏胶囊倒计时。普通权限，无需弹窗。 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- 课表存档写到「下载/咕嘎课程表」：Android 10+ 走 MediaStore 不要权限，9 及以下才需要。 -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
@@ -56,6 +61,14 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <service
+            android:name=".NextClassService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="用户在设置里打开后，通知栏常驻显示正在上或下一节课，并保证课前提醒在后台被清理后照常送达" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

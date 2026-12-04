@@ -1,3 +1,4 @@
+import ActivityKit
 import Flutter
 import EventKit
 import UIKit
@@ -48,7 +49,8 @@ import WidgetKit
                         result(FlutterError(code:"snapshot",message:"课表投影无效",details:nil)); return
                     }
                     defaults.set(data, forKey:"schedule")
-                    if #available(iOS 14.0, *) { WidgetCenter.shared.reloadTimelines(ofKind:"GugaCourseWidget") }
+                    if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+                    if #available(iOS 16.2, *) { ClassActivity.sync(snapshot) }
                     center.getPendingNotificationRequests { existing in
                         center.removePendingNotificationRequests(withIdentifiers:existing.map(\.identifier).filter { $0.hasPrefix("guga.") })
                         let group = DispatchGroup()
@@ -70,11 +72,42 @@ import WidgetKit
                             result(failed ? FlutterError(code:"schedule",message:"系统未接受部分提醒",details:nil) : nil)
                         }
                     }
+                case "liveActivity":
+                    if #available(iOS 16.2, *) { result(ActivityAuthorizationInfo().areActivitiesEnabled) } else { result(false) }
                 case "exact": result(true)
                 case "pinWidget": result(false)
                 default: result(FlutterMethodNotImplemented)
                 }
             }
+    }
+}
+
+/// 锁屏实时活动：只在 App 前台时开始和更新（App 每次回到前台或课表变化都会调用 project）。
+/// 同一时间只保留一个活动，换到下一节课时原地更新，灵动岛和锁屏会带过渡动画。
+@available(iOS 16.2, *)
+private enum ClassActivity {
+    static func sync(_ snapshot: WidgetSnapshot) {
+        let now = Date()
+        let live = Activity<ClassActivityAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }
+        guard snapshot.keepAlive, let state = snapshot.activityState(at: now) else {
+            Task { for activity in live { await activity.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
+        // 系统在 staleDate 重新渲染一次：还没上课时定在上课时刻，上课中定在下课时刻。
+        let content = ActivityContent(state: state, staleDate: now < state.start ? state.start : state.end)
+        Task {
+            guard let current = live.first else {
+                // 后台调用或用户在系统设置里关了实时活动时系统会拒绝，等下次回到前台再试。
+                _ = try? Activity.request(attributes: ClassActivityAttributes(), content: content, pushType: nil)
+                return
+            }
+            for extra in live.dropFirst() { await extra.end(nil, dismissalPolicy: .immediate) }
+            if current.content.state != state || current.content.staleDate != content.staleDate {
+                await current.update(content)
+            }
+        }
     }
 }
 

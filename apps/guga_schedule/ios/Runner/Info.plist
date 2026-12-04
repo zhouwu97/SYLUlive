@@ -47,6 +47,9 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- 锁屏和灵动岛显示正在上或下一节课，由设置页开关控制。 -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<!-- 课表存档放在 Documents/咕嘎课程表，「文件」App 里可见、可拷进拷出。 -->

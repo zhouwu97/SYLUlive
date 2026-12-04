@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guga_schedule/accent.dart';
 import 'package:guga_schedule/ai_import.dart';
+import 'package:guga_schedule/appearance_page.dart';
 import 'package:guga_schedule/features/school_import/import_draft.dart';
 import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
@@ -19,6 +21,7 @@ import 'package:guga_schedule/periods_page.dart';
 import 'package:guga_schedule/platform/calendar_sync.dart';
 import 'package:guga_schedule/settings_tab.dart';
 import 'package:guga_schedule/today_page.dart';
+import 'package:guga_schedule/wallpaper_tint.dart';
 import 'package:timetable/timetable.dart';
 
 class _SchoolAssets extends CachingAssetBundle {
@@ -1077,7 +1080,10 @@ void main() {
     final term = store.book.active
       ..start = today.subtract(Duration(days: today.weekday - 1));
     draft([
-      {...row('原课程', day: today.weekday, classId: 'A'), 'weeks': [1]},
+      {
+        ...row('原课程', day: today.weekday, classId: 'A'),
+        'weeks': [1],
+      },
     ]).reconcileInto(term);
     final course = term.blocks.single;
     term.renameCourse(course.courseKey!, '修改后的课程');
@@ -1225,10 +1231,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('guga-today-back')), findsNothing);
     final today = schoolToday();
-    expect(
-      find.textContaining('${today.month}月${today.day}日'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('${today.month}月${today.day}日'), findsOneWidget);
   });
 
   testWidgets('今天页滑出学期后显示非教学周', (tester) async {
@@ -1292,9 +1295,8 @@ void main() {
     await tester.pumpWidget(GugaApp(store: store));
     await tester.pumpAndSettle();
     final action = find.byKey(const ValueKey('guga-dock-action'));
-    CupertinoSlidingSegmentedControl<int> weeks() => tester.widget(
-      find.byType(CupertinoSlidingSegmentedControl<int>),
-    );
+    CupertinoSlidingSegmentedControl<int> weeks() =>
+        tester.widget(find.byType(CupertinoSlidingSegmentedControl<int>));
     await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -1495,6 +1497,27 @@ void main() {
       find.descendant(of: bar, matching: find.textContaining('B204')),
       findsOneWidget,
     );
+    // 往下滚时底栏收起，小条挪进底栏中间；往回拉展开，点小圆也能展开。
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    final expand = find.byKey(const ValueKey('guga-dock-expand'));
+    final list = find.byType(Scrollable).hitTestable().first;
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(expand, findsOneWidget);
+    expect(find.byKey(const ValueKey('guga-dock-settings')), findsNothing);
+    expect(bar, findsOneWidget);
+    expect(tester.widget<NextClassBar>(bar).compact, isTrue);
+    await tester.drag(list, const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(expand, findsNothing);
+    expect(tester.widget<NextClassBar>(bar).compact, isFalse);
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.tap(expand);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('guga-dock-settings')), findsOneWidget);
+
     await tester.tap(bar);
     await tester.pumpAndSettle();
     expect(bar, findsNothing);
@@ -1544,6 +1567,71 @@ void main() {
     expect(find.text('第 3 周'), findsOneWidget);
   });
 
+  testWidgets('选图取色：两色壁纸取出两种主色，深色模式和手动选色不跟随', (tester) async {
+    // 左红右蓝的 48×24 图片，在内存里画好写成 PNG。
+    final file = File('${dir.path}/wall.png');
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder)
+        ..drawRect(
+          const Rect.fromLTWH(0, 0, 24, 24),
+          Paint()..color = const Color(0xFFD03030),
+        )
+        ..drawRect(
+          const Rect.fromLTWH(24, 0, 24, 24),
+          Paint()..color = const Color(0xFF3040D0),
+        );
+      final image = await recorder.endRecording().toImage(48, 24);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      await file.writeAsBytes(png!.buffer.asUint8List());
+      final tint = await extractWallpaper(file);
+      await store.change(
+        (b) => b.active.appearance
+          ..['background'] = '图片'
+          ..['image'] = 'wall.png'
+          ..['palette'] = tint.palette
+          ..['average'] = tint.average,
+      );
+    });
+    final term = store.book.active;
+    final tint = WallpaperTint.of(term, Brightness.light)!;
+    final hues = tint.swatches
+        .map((c) => HSLColor.fromColor(c).hue.round())
+        .toSet();
+    expect(hues, {0, 234});
+    // 平均色偏暗，默认遮罩要把底色抬到深色表头文字可读。
+    expect(tint.backdrop.computeLuminance(), greaterThanOrEqualTo(.45));
+    expect(WallpaperTint.of(term, Brightness.dark), isNull);
+    expect(scheduleText(term, Brightness.light).readable, isNotNull);
+    final palette = wallpaperCoursePalette(term, Brightness.light)!;
+    expect(palette, hasLength(gugaCoursePalette.length));
+    for (var i = 0; i < palette.length; i++) {
+      final from = HSLColor.fromColor(gugaCoursePalette[i]).hue,
+          to = HSLColor.fromColor(palette[i]).hue;
+      expect(((to - from + 540) % 360 - 180).abs(), lessThanOrEqualTo(15.5));
+    }
+    await tester.runAsync(
+      () => store.change(
+        (b) => b.active.appearance
+          ..['text'] = 'dark'
+          ..['color'] = 'blue',
+      ),
+    );
+    expect(scheduleText(store.book.active, Brightness.light).readable, isNull);
+    expect(wallpaperCoursePalette(store.book.active, Brightness.light), isNull);
+  });
+
+  test('跟随壁纸的字色在白字和同色深字里取对比度高的', () {
+    const dark = Color(0xFF1F2937);
+    for (final (card, backdrop, want) in const [
+      (Color(0xFFFFE08A), Color(0xFFF4F1EA), dark),
+      (Color(0xFF1E3A8A), Color(0xFF2B2B35), Colors.white),
+      (Color(0xFF6B7AE0), Color(0xFF20232A), Colors.white),
+    ]) {
+      expect(readableText(card, .55, backdrop, dark), want);
+    }
+  });
+
   testWidgets('跟随手机时深色开关不可点；手动深色后背景锁定，设置可持久', (tester) async {
     tester.view.physicalSize = const Size(440, 2400);
     tester.view.devicePixelRatio = 1;
@@ -1562,24 +1650,18 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    IosRow background() => tester.widget<IosRow>(
-      find.byKey(const ValueKey('guga-settings-background')),
-    );
     expect(store.book.theme, 'system');
     expect(toggle('guga-theme-dark').onChanged, isNull);
     await flip('guga-theme-system', false);
     // 测试环境系统为浅色，关掉跟随后保持浅色。
     expect(store.book.theme, 'light');
     expect(toggle('guga-theme-dark').onChanged, isNotNull);
-    expect(background().enabled, isTrue);
     await flip('guga-theme-dark', true);
     expect(store.book.theme, 'dark');
     expect(
       Theme.of(tester.element(find.byType(SettingsTab))).brightness,
       Brightness.dark,
     );
-    expect(background().enabled, isFalse);
-    expect(background().value, '深色');
     final reopened = WorkspaceStore(store.file);
     await tester.runAsync(reopened.load);
     expect(reopened.book.theme, 'dark');

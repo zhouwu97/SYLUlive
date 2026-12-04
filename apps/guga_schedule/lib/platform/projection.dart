@@ -11,8 +11,10 @@ const schedulePlatform = MethodChannel('guga/platform');
 /// 点提醒通知或小组件回到 App 时加一，课表页据此切回「课表」标签并回到本周。
 final timetableRequests = ValueNotifier<int>(0);
 
-/// 把当前课表交给系统：桌面小组件按天读课程，系统闹钟按 reminders 提醒。
-Future<int> projectSchedule(LocalTerm term) async {
+/// 把当前课表交给系统：桌面小组件按天读课程，系统闹钟按 reminders 提醒；
+/// keepAlive 为真时 Android 起前台服务，在通知栏常驻正在上 / 下一节课；
+/// iOS 在前台开始或更新锁屏实时活动，系统只允许 App 在前台时这样做。
+Future<int> projectSchedule(LocalTerm term, {bool keepAlive = false}) async {
   final days = <String, List<Map<String, String>>>{};
   final blocks = term.blocks
     ..sort((a, b) => a.startSection.compareTo(b.startSection));
@@ -109,6 +111,7 @@ Future<int> projectSchedule(LocalTerm term) async {
       'weeks': term.weeks,
       'days': days,
       'reminders': reminders,
+      'keepAlive': keepAlive,
     }),
   );
   return reminders.length;

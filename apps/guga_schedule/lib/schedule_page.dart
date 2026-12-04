@@ -12,7 +12,7 @@ import 'package:timetable/campus_theme.dart';
 import 'package:timetable/timetable.dart';
 
 import 'ai_import.dart';
-import 'background_page.dart';
+import 'appearance_page.dart';
 import 'course_sheet.dart';
 import 'features/school_import/preview.dart';
 import 'features/school_import/school_import.dart';
@@ -64,6 +64,9 @@ class _SchedulePageState extends State<SchedulePage>
   /// 导入页底部搜索：搜索词交给学校目录筛选。
   final schoolQuery = TextEditingController();
   bool searching = false;
+
+  /// 往下滚时底栏收起，往上滚、点小圆或换标签时展开。
+  bool dockCollapsed = false;
   Future<void> platformWrite = Future.value();
   bool calendarBusy = false;
   Timer? clock;
@@ -77,6 +80,8 @@ class _SchedulePageState extends State<SchedulePage>
     widget.store.addListener(changed);
     timetableRequests.addListener(showTimetable);
     sync();
+    // 取色上线前选的壁纸补算一次；图片损坏时保持原样显示。
+    ensureWallpaperTint(widget.store).ignore();
     // 表头“今天还有几节课”随时间变化。
     clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
@@ -105,7 +110,10 @@ class _SchedulePageState extends State<SchedulePage>
     platformWrite = platformWrite.then((_) async {
       if (!mounted || stamp != revision) return;
       try {
-        final count = await projectSchedule(term);
+        final count = await projectSchedule(
+          term,
+          keepAlive: widget.store.book.keepAlive,
+        );
         if (mounted && stamp == revision) reminderCount = count;
       } on PlatformException {
         if (mounted) message('系统提醒或小组件更新失败，返回课表可重试');
@@ -692,10 +700,10 @@ class _SchedulePageState extends State<SchedulePage>
     );
   }
 
-  Future<void> background() => Navigator.push(
+  Future<void> appearance() => Navigator.push(
     context,
     MaterialPageRoute(
-      builder: (_) => BackgroundPage(
+      builder: (_) => AppearancePage(
         store: widget.store,
         guard: guarded,
         timetable: (controller, opacity) =>
@@ -1032,6 +1040,32 @@ class _SchedulePageState extends State<SchedulePage>
     if (mounted) message('5 秒后弹出测试提醒，可以先回到桌面或锁屏');
   }
 
+  /// 常驻通知栏：卡片本身就是通知，先要通知权限；改完由 sync() 交给原生起停前台服务。
+  /// iOS 上是锁屏实时活动，不需要通知权限，但用户可以在系统设置里单独关掉。
+  Future<void> toggleKeepAlive(bool enabled) async {
+    if (enabled) {
+      if (Platform.isIOS) {
+        if (await schedulePlatform.invokeMethod<bool>('liveActivity') != true) {
+          if (!mounted) return;
+          final action = await choose('实时活动需要 iOS 16.2 以上，并在系统设置里允许', [
+            '返回',
+            '打开系统设置',
+          ]);
+          if (action == '打开系统设置') {
+            await schedulePlatform.invokeMethod('notificationSettings');
+          }
+          return;
+        }
+      } else if (!await notificationsAllowed()) {
+        return;
+      }
+    }
+    await widget.store.change((b) => b.keepAlive = enabled);
+    if (enabled && mounted) {
+      message(Platform.isIOS ? '锁屏和灵动岛会显示正在上或下一节课' : '已在通知栏常驻课程卡片；国产手机还要允许自启动');
+    }
+  }
+
   /// 横幅、后台运行、精确闹钟：哪项没开就给哪项的入口。
   Future<void> reminderSetup() async {
     final health =
@@ -1081,8 +1115,23 @@ class _SchedulePageState extends State<SchedulePage>
     } else if (index == 1 && tab == 1) {
       backToCurrentWeek();
     } else if (index != tab) {
-      setState(() => visited.add(tab = index));
+      setState(() {
+        visited.add(tab = index);
+        dockCollapsed = false;
+      });
     }
+  }
+
+  /// 只看竖向列表的手势方向：手指往上推（内容往下走）收起，往回拉展开。
+  bool dockScroll(UserScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final collapse = switch (n.direction) {
+      ScrollDirection.reverse => true,
+      ScrollDirection.forward => false,
+      ScrollDirection.idle => dockCollapsed,
+    };
+    if (collapse != dockCollapsed) setState(() => dockCollapsed = collapse);
+    return false;
   }
 
   /// 点提醒通知进来：不管停在哪一页，都回到课表的本周。
@@ -1111,7 +1160,12 @@ class _SchedulePageState extends State<SchedulePage>
   /// 点周课表的星期栏：切到今天页并选中那一天。
   void openDay(DateTime day) {
     selectedDay.value = day;
-    if (tab != 0) setState(() => tab = 0);
+    if (tab != 0) {
+      setState(() {
+        tab = 0;
+        dockCollapsed = false;
+      });
+    }
   }
 
   Future<void> termMenu() async {
@@ -1335,6 +1389,7 @@ class _SchedulePageState extends State<SchedulePage>
       (v, c) => v > c.endSection ? v : c.endSection,
     );
     final header = titleBar(context);
+    final text = scheduleText(term, Theme.of(context).brightness);
     if (blocks.isEmpty && term.courses.isEmpty) {
       return Column(
         children: [
@@ -1394,8 +1449,9 @@ class _SchedulePageState extends State<SchedulePage>
       fontScale: value('font', 1),
       cardOpacity: opacity ?? value('opacity', .55),
       slotHeight: value('height', defaultSlotHeight),
-      textColor: TextTone.of(term.appearance['text']).color,
-      tintedText: TextTone.of(term.appearance['text']) == TextTone.tinted,
+      textColor: text.color,
+      tintedText: text.tinted,
+      readableText: text.readable,
       uniformInactive: true,
       locationPrefix: '@',
       courseColor: color('color').color,
@@ -1409,7 +1465,9 @@ class _SchedulePageState extends State<SchedulePage>
     // 底部搜索时底栏托着搜索框停在键盘上方。通知等把标签切走时搜索先收起。
     // 今天页之外，底栏上方再托一条「下一节」，列表底部一并让出。
     final searchOpen = searching && tab == 2,
-        next = tab == 0 || searchOpen ? null : nextClassOf(term, DateTime.now()),
+        next = tab == 0 || searchOpen
+            ? null
+            : nextClassOf(term, DateTime.now()),
         pad = MediaQuery.paddingOf(context).bottom,
         keyboard = MediaQuery.viewInsetsOf(context).bottom,
         lift = (searchOpen && keyboard > pad ? keyboard : pad) + 12,
@@ -1417,89 +1475,96 @@ class _SchedulePageState extends State<SchedulePage>
             lift +
             GugaDock.height +
             (next == null ? 0 : NextClassBar.height + 10),
-        inset = keyboard > dock ? keyboard : dock;
+        inset = keyboard > dock ? keyboard : dock,
+            // 收起时小条挪进底栏中间；列表底部仍按展开时让出，收展时内容不跳。
+            collapsed =
+            dockCollapsed && !searchOpen;
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: ios.page,
       body: LiquidGlassScene(
-        background: IndexedStack(
-          index: tab,
-          children:
-              [
-                    ColoredBox(
-                      color: ios.page,
-                      child: SafeArea(
-                        bottom: false,
-                        child: TodayPage(
-                          store: widget.store,
-                          day: selectedDay,
-                          bottomInset: inset,
-                          onImport: () => select(2),
-                          onCourseTap: (c, w) =>
-                              guarded(() => detail(c, shownWeek: w)),
-                        ),
-                      ),
-                    ),
-                    RepaintBoundary(
-                      key: picture,
-                      child: ScheduleBackdrop(
-                        store: widget.store,
-                        term: term,
-                        child: SafeArea(child: timetable(pages)),
-                      ),
-                    ),
-                    if (visited.contains(2))
+        background: NotificationListener<UserScrollNotification>(
+          onNotification: dockScroll,
+          child: IndexedStack(
+            index: tab,
+            children:
+                [
                       ColoredBox(
                         color: ios.page,
                         child: SafeArea(
                           bottom: false,
-                          child: SchoolDirectory(
-                            widget.store,
-                            query: schoolQuery,
+                          child: TodayPage(
+                            store: widget.store,
+                            day: selectedDay,
                             bottomInset: inset,
-                            onImported: () => select(1),
-                            onImportFile: () => guarded(importFile),
+                            onImport: () => select(2),
+                            onCourseTap: (c, w) =>
+                                guarded(() => detail(c, shownWeek: w)),
                           ),
                         ),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    if (visited.contains(3))
-                      ColoredBox(
-                        color: ios.page,
-                        child: SafeArea(
-                          bottom: false,
-                          child: SettingsTab(
-                            store: widget.store,
-                            currentWeek: currentWeek,
-                            today: todayStatus(),
-                            guard: guarded,
-                            bottomInset: inset,
-                            actions: SettingsActions(
-                              manage: manage,
-                              startDate: startDate,
-                              share: share,
-                              removed: removed,
-                              toggleReminder: toggle,
-                              toggleCalendar: calendarBusy
-                                  ? null
-                                  : toggleCalendar,
-                              testReminder: testReminder,
-                              reminderSetup: reminderSetup,
-                              widgets: widgets,
-                              periods: periods,
-                              background: background,
-                              disconnect: disconnect,
-                              licenses: licenses,
+                      ),
+                      RepaintBoundary(
+                        key: picture,
+                        child: ScheduleBackdrop(
+                          store: widget.store,
+                          term: term,
+                          child: SafeArea(child: timetable(pages)),
+                        ),
+                      ),
+                      if (visited.contains(2))
+                        ColoredBox(
+                          color: ios.page,
+                          child: SafeArea(
+                            bottom: false,
+                            child: SchoolDirectory(
+                              widget.store,
+                              query: schoolQuery,
+                              bottomInset: inset,
+                              onImported: () => select(1),
+                              onImportFile: () => guarded(importFile),
                             ),
                           ),
-                        ),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                  ].indexed
-                  .map((e) => TickerMode(enabled: e.$1 == tab, child: e.$2))
-                  .toList(),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                      if (visited.contains(3))
+                        ColoredBox(
+                          color: ios.page,
+                          child: SafeArea(
+                            bottom: false,
+                            child: SettingsTab(
+                              store: widget.store,
+                              currentWeek: currentWeek,
+                              today: todayStatus(),
+                              guard: guarded,
+                              bottomInset: inset,
+                              actions: SettingsActions(
+                                manage: manage,
+                                startDate: startDate,
+                                share: share,
+                                removed: removed,
+                                toggleReminder: toggle,
+                                toggleCalendar: calendarBusy
+                                    ? null
+                                    : toggleCalendar,
+                                testReminder: testReminder,
+                                reminderSetup: reminderSetup,
+                                toggleKeepAlive: toggleKeepAlive,
+                                widgets: widgets,
+                                periods: periods,
+                                appearance: appearance,
+                                disconnect: disconnect,
+                                licenses: licenses,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox.shrink(),
+                    ].indexed
+                    .map((e) => TickerMode(enabled: e.$1 == tab, child: e.$2))
+                    .toList(),
+          ),
         ),
         overlay: Positioned(
           left: 16,
@@ -1528,7 +1593,7 @@ class _SchedulePageState extends State<SchedulePage>
                         child: child,
                       ),
                     ),
-                    child: next == null
+                    child: next == null || collapsed
                         ? const SizedBox(width: double.infinity)
                         : Padding(
                             padding: const EdgeInsets.only(bottom: 10),
@@ -1545,6 +1610,16 @@ class _SchedulePageState extends State<SchedulePage>
                     action: dockAction(day),
                     search: searchOpen ? schoolQuery : null,
                     onSearchEnd: endSearch,
+                    collapsed: collapsed,
+                    onExpand: () => setState(() => dockCollapsed = false),
+                    accessory: next == null
+                        ? null
+                        : NextClassBar(
+                            term,
+                            next,
+                            compact: true,
+                            onTap: () => openDay(schoolToday()),
+                          ),
                   ),
                 ],
               ),

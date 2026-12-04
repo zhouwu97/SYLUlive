@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'glass/glass_bar.dart';
+import 'ios.dart';
 
 /// 苹果风液态玻璃：半透明磨砂 + 顶亮底暗的描边高光 + 只落在外侧的柔和投影。
 /// 尺寸照沈理液态玻璃导航（高 64、圆角 32）。
@@ -119,6 +120,9 @@ class GugaDock extends StatelessWidget {
     required this.action,
     this.search,
     this.onSearchEnd,
+    this.collapsed = false,
+    this.onExpand,
+    this.accessory,
   });
 
   final int tab;
@@ -129,66 +133,128 @@ class GugaDock extends StatelessWidget {
   final TextEditingController? search;
   final VoidCallback? onSearchEnd;
 
+  /// 往下滚时收起：胶囊收成只剩当前标签的小圆（点它展开），中间空出来放 [accessory]，
+  /// 对应 iOS 26 标签栏的 minimize 和 bottomAccessory。
+  final bool collapsed;
+  final VoidCallback? onExpand;
+  final Widget? accessory;
+
   static const height = 64.0;
 
   /// 胶囊按内容宽度画：四个入口各 80，左右各留 4。
   static const capsuleWidth = 4 * 80.0 + 8;
 
+  static const _tabItems = [
+    (Icons.today_rounded, '今天', 'guga-dock-today'),
+    (Icons.calendar_view_week_rounded, '课表', 'guga-dock-schedule'),
+    (Icons.download_rounded, '导入', 'guga-dock-import'),
+    (Icons.settings_outlined, '设置', 'guga-dock-settings'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final search = this.search;
-    const motion = Duration(milliseconds: 380),
-        fade = Duration(milliseconds: 200);
+    final folded = search == null && collapsed;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final motion = still ? Duration.zero : IosSpring.smooth.settle,
+        fade = still ? Duration.zero : const Duration(milliseconds: 200);
+    final curve = IosSpring.smooth.curve;
     // 宽度动画期间新旧两层叠着交叉淡入，都撑满当前宽度：小圆从胶囊缩成，搜索框从圆钮拉长。
     Widget layered(Widget? current, List<Widget> previous) => Stack(
       fit: StackFit.expand,
       alignment: Alignment.centerRight,
       children: [...previous, ?current],
     );
+    final accessory = this.accessory;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: SizedBox(
         height: height,
         // 胶囊靠左、圆钮靠右，多出的宽度留作中间空隙；窄屏时胶囊缩短，空隙至少 8。
         child: LayoutBuilder(
-          builder: (context, box) => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          builder: (context, box) => Stack(
             children: [
-              AnimatedContainer(
-                duration: motion,
-                curve: Curves.easeOutCubic,
-                width: search != null
-                    ? height
-                    : math.min(capsuleWidth, box.maxWidth - height - 8),
-                child: AnimatedSwitcher(
-                  duration: fade,
-                  layoutBuilder: layered,
-                  child: search != null
-                      ? GlassBar(
-                          key: const ValueKey('mini'),
-                          onTap: (_) => onSearchEnd?.call(),
-                          items: const [
-                            GlassItem(
-                              Icons.download_rounded,
-                              '',
-                              key: ValueKey('guga-dock-search-exit'),
-                              semanticLabel: '退出搜索',
-                            ),
-                          ],
-                        )
-                      : _tabs(),
+              // 收起时小条在胶囊让出的位置淡入放大；先画它，胶囊收缩时从它上面滑过。
+              if (accessory != null)
+                Positioned(
+                  left: height + 8,
+                  right: height + 8,
+                  top: 0,
+                  bottom: 0,
+                  // 展开后淡出并移除，屏幕上和读屏里只有底栏上方那一条。
+                  child: AnimatedSwitcher(
+                    duration: motion,
+                    reverseDuration: fade,
+                    switchInCurve: const Interval(.3, 1),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween(begin: .9, end: 1.0).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: folded ? accessory : const SizedBox.shrink(),
+                  ),
+                ),
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                child: AnimatedContainer(
+                  duration: motion,
+                  curve: curve,
+                  width: search != null || folded
+                      ? height
+                      : math.min(capsuleWidth, box.maxWidth - height - 8),
+                  child: AnimatedSwitcher(
+                    duration: fade,
+                    layoutBuilder: layered,
+                    child: search != null
+                        ? GlassBar(
+                            key: const ValueKey('mini'),
+                            onTap: (_) => onSearchEnd?.call(),
+                            items: const [
+                              GlassItem(
+                                Icons.download_rounded,
+                                '',
+                                key: ValueKey('guga-dock-search-exit'),
+                                semanticLabel: '退出搜索',
+                              ),
+                            ],
+                          )
+                        : folded
+                        ? GlassBar(
+                            key: const ValueKey('folded'),
+                            alwaysAccent: true,
+                            onTap: (_) => onExpand?.call(),
+                            items: [
+                              GlassItem(
+                                _tabItems[tab].$1,
+                                '',
+                                key: const ValueKey('guga-dock-expand'),
+                                semanticLabel: '${_tabItems[tab].$2}，展开标签栏',
+                              ),
+                            ],
+                          )
+                        : _tabs(),
+                  ),
                 ),
               ),
-              AnimatedContainer(
-                duration: motion,
-                curve: Curves.easeOutCubic,
-                width: search != null ? box.maxWidth - height - 8 : height,
-                child: AnimatedSwitcher(
-                  duration: fade,
-                  layoutBuilder: layered,
-                  child: search != null
-                      ? _SearchField(search)
-                      : _ActionButton(action, tab: tab),
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: AnimatedContainer(
+                  duration: motion,
+                  curve: curve,
+                  width: search != null ? box.maxWidth - height - 8 : height,
+                  child: AnimatedSwitcher(
+                    duration: fade,
+                    layoutBuilder: layered,
+                    child: search != null
+                        ? _SearchField(search)
+                        : _ActionButton(action, tab: tab),
+                  ),
                 ),
               ),
             ],
@@ -202,23 +268,9 @@ class GugaDock extends StatelessWidget {
     key: const ValueKey('tabs'),
     selected: tab,
     onTap: onTab,
-    items: const [
-      GlassItem(Icons.today_rounded, '今天', key: ValueKey('guga-dock-today')),
-      GlassItem(
-        Icons.calendar_view_week_rounded,
-        '课表',
-        key: ValueKey('guga-dock-schedule'),
-      ),
-      GlassItem(
-        Icons.download_rounded,
-        '导入',
-        key: ValueKey('guga-dock-import'),
-      ),
-      GlassItem(
-        Icons.settings_outlined,
-        '设置',
-        key: ValueKey('guga-dock-settings'),
-      ),
+    items: [
+      for (final (icon, label, key) in _tabItems)
+        GlassItem(icon, label, key: ValueKey(key)),
     ],
   );
 }

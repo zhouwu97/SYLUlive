@@ -536,6 +536,9 @@ class Workbook {
   final List<Json> customSchools = [];
   bool calendarEnabled = false;
   String? calendarId;
+
+  /// Android「常驻通知栏」：前台服务挂一张课程卡片，让提醒在后台被清理后照常送达。
+  bool keepAlive = false;
   LocalTerm get active => tables.firstWhere((t) => t.id == activeId);
   factory Workbook.initial() {
     final first = LocalTerm.create('我的课表');
@@ -550,6 +553,7 @@ class Workbook {
     if (customSchools.isNotEmpty) 'customSchools': customSchools,
     if (calendarEnabled) 'calendarEnabled': true,
     if (calendarId != null) 'calendarId': calendarId,
+    if (keepAlive) 'keepAlive': true,
     'tables': tables.map((v) => v.toJson()).toList(),
   };
   factory Workbook.read(Json data) {
@@ -567,7 +571,8 @@ class Workbook {
               : 'system'
           ..developer = data['developer'] == true
           ..calendarEnabled = data['calendarEnabled'] == true
-          ..calendarId = data['calendarId'] as String?;
+          ..calendarId = data['calendarId'] as String?
+          ..keepAlive = data['keepAlive'] == true;
     book.customSchools.addAll(
       (data['customSchools'] as List? ?? const []).cast<Json>().map(Json.of),
     );

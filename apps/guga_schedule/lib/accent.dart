@@ -60,7 +60,8 @@ enum GugaAccent {
   static GugaAccent parse(Object? name) =>
       values.where((a) => a.name == name).firstOrNull ?? blue;
 
-  ThemeData theme(Brightness brightness) {
+  /// [coursePalette] 为空用咕嘎默认课程配色（跟随壁纸时由课表外观算出）。
+  ThemeData theme(Brightness brightness, {List<Color>? coursePalette}) {
     final isDark = brightness == Brightness.dark;
     final base = AppPalette.defaults(brightness);
     final primary = isDark ? dark : light;
@@ -78,7 +79,7 @@ enum GugaAccent {
         tagBackground: tint(isDark ? .14 : .10),
         tagText: text,
         navSelected: primary,
-        coursePalette: gugaCoursePalette,
+        coursePalette: coursePalette ?? gugaCoursePalette,
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:timetable/timetable.dart' show CourseColorSlots;
 import 'accent.dart';
+import 'appearance_page.dart' show wallpaperCoursePalette;
 import 'features/workspaces/workspace.dart';
 import 'platform/projection.dart' show timetableRequests;
 import 'schedule_page.dart';
@@ -66,7 +67,13 @@ class _GugaAppState extends State<GugaApp> {
       locale: const Locale('zh', 'CN'),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('zh', 'CN')],
-      theme: accent.theme(Brightness.light),
+      theme: accent.theme(
+        Brightness.light,
+        coursePalette: wallpaperCoursePalette(
+          store?.book.active,
+          Brightness.light,
+        ),
+      ),
       darkTheme: accent.theme(Brightness.dark),
       themeMode: switch (store?.book.theme) {
         'light' => ThemeMode.light,

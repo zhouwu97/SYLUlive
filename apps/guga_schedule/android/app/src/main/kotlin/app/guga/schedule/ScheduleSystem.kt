@@ -42,6 +42,7 @@ object ScheduleSystem {
             if (time > System.currentTimeMillis()) schedule(c, time, alarm(c, i))
         }
         refreshWidgets(c)
+        NextClass.ensure(c)
     }
 
     /** 精确闹钟：Android 13+ 靠 USE_EXACT_ALARM 默认就有；被系统收回时退回非精确（最多晚约 1 小时）。 */
@@ -116,7 +117,7 @@ object ScheduleSystem {
         // 旧版快照里每天是一行行文字，取不到对象就跳过，等 App 下次打开重写。
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
     }
-    private fun minuteOf(clock: String): Int? {
+    fun minuteOf(clock: String): Int? {
         val parts = clock.split(":")
         if (parts.size != 2) return null
         val h = parts[0].trim().toIntOrNull() ?: return null
@@ -163,9 +164,16 @@ object ScheduleSystem {
 class ReminderReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            "app.guga.schedule.REMIND" -> ScheduleSystem.notify(context, intent.getIntExtra("index",-1))
+            "app.guga.schedule.REMIND" -> {
+                ScheduleSystem.notify(context, intent.getIntExtra("index",-1))
+                // 精确闹钟到点时系统允许拉起前台服务：常驻卡片若被杀，借这次提醒恢复。
+                NextClass.ensure(context)
+            }
             ScheduleSystem.TEST -> ScheduleSystem.notifyTest(context)
-            ScheduleSystem.REFRESH -> ScheduleSystem.refreshWidgets(context)
+            ScheduleSystem.REFRESH -> {
+                ScheduleSystem.refreshWidgets(context)
+                NextClass.ensure(context)
+            }
             else -> ScheduleSystem.restore(context)
         }
     }

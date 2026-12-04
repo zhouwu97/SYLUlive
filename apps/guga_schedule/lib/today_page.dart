@@ -156,25 +156,29 @@ class NextClassBar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Flexible(
-                    child: Text(
-                      course.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
+                  // 课名和详情排成一行，放不下时从末尾截断，课名优先完整。
                   Expanded(
-                    child: Text(
-                      detail,
+                    child: Text.rich(
+                      TextSpan(
+                        text: course.name,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: '  $detail',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                              color: ios.secondary,
+                            ),
+                          ),
+                        ],
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: ios.secondary),
                     ),
                   ),
                   const SizedBox(width: 10),

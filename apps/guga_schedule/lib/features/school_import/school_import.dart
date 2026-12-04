@@ -118,6 +118,8 @@ class _DirectoryState extends State<SchoolDirectory> {
   }
 
   void filter() {
+    // 拼音还没上屏时不按拼音字母筛选，免得列表闪成「未收录」。
+    if (widget.query.value.isComposingRangeValid) return;
     final text = widget.query.text.trim().toLowerCase();
     if (text != search) setState(() => search = text);
   }

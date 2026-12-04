@@ -1366,6 +1366,26 @@ void main() {
       await tester.enterText(field, '未收录的测试学校');
       await tester.pumpAndSettle();
       expect(find.textContaining('未收录此学校'), findsOneWidget);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(text: '合成'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('合成院校'), findsOneWidget);
+      // 拼音还在组字时不筛选，列表保持上屏文字的结果。
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '合成yuan',
+          composing: TextRange(start: 2, end: 6),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('合成院校'), findsOneWidget);
+      // 键盘弹起时搜索框停在键盘上方。
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(field).dy, lessThan(900 - 300));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
       if (exit == '小圆') {
         await tester.tap(find.byKey(const ValueKey('guga-dock-search-exit')));
       } else {
@@ -1466,7 +1486,7 @@ void main() {
       expect(bar, findsOneWidget);
     }
     expect(
-      find.descendant(of: bar, matching: find.text('下一节测试课')),
+      find.descendant(of: bar, matching: find.textContaining('下一节测试课')),
       findsOneWidget,
     );
     expect(find.descendant(of: bar, matching: find.text('明天')), findsOneWidget);

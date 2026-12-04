@@ -210,8 +210,6 @@ class _CourseSheetState extends State<_CourseSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: TextField(
           controller: t,
-          // 新加课程时直接弹出键盘填课程名。
-          autofocus: t == name && c == null,
           maxLines: t == note ? 3 : 1,
           minLines: 1,
           onChanged: (_) => setState(() {}),

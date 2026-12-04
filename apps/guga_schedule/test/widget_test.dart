@@ -1314,6 +1314,8 @@ void main() {
     await tester.tap(action);
     await tester.pumpAndSettle();
     expect(find.text('添加课程'), findsOneWidget);
+    // 先看清预填的日期，点课程名才弹键盘。
+    expect(tester.testTextInput.isVisible, isFalse);
     expect(find.text('周五'), findsWidgets);
     // 只勾那天所在的教学周，落在「自定义」。
     expect(weeks().groupValue, 3);

@@ -11,6 +11,8 @@ import 'ios.dart';
 Future<void> showCourseSheet(
   BuildContext context, {
   CourseBlock? course,
+  int? weekday,
+  Set<int>? weeks,
   required int currentWeek,
   required int maxWeek,
   required List<String> starts,
@@ -30,6 +32,8 @@ Future<void> showCourseSheet(
   ),
   builder: (_) => _CourseSheet(
     course: course,
+    weekday: weekday,
+    weeks: weeks,
     maxWeek: maxWeek,
     starts: starts,
     ends: ends,
@@ -43,6 +47,8 @@ Future<void> showCourseSheet(
 class _CourseSheet extends StatefulWidget {
   const _CourseSheet({
     required this.course,
+    required this.weekday,
+    required this.weeks,
     required this.maxWeek,
     required this.starts,
     required this.ends,
@@ -52,6 +58,10 @@ class _CourseSheet extends StatefulWidget {
     required this.overlaps,
   });
   final CourseBlock? course;
+
+  /// 新课的预选星期和周次：今天页按选中日期传入，只在那一周上即为单次补课。
+  final int? weekday;
+  final Set<int>? weeks;
   final int maxWeek;
   final List<String> starts, ends;
   final bool Function() isCurrent;
@@ -71,10 +81,10 @@ class _CourseSheetState extends State<_CourseSheet> {
   late final room = TextEditingController(text: c?.location ?? '');
   late final teacher = TextEditingController(text: c?.teacher ?? '');
   late final note = TextEditingController(text: c?.note ?? '');
-  late int weekday = c?.weekday ?? DateTime.now().weekday;
+  late int weekday = c?.weekday ?? widget.weekday ?? DateTime.now().weekday;
   late int start = c?.startSection ?? 1;
   late int end = c?.endSection ?? 2.clamp(1, widget.starts.length);
-  late Set<int> weeks = c?.weeks.toSet() ?? all;
+  late Set<int> weeks = c?.weeks.toSet() ?? widget.weeks ?? all;
   bool saving = false;
   String? error;
 
@@ -92,9 +102,10 @@ class _CourseSheetState extends State<_CourseSheet> {
   late int pattern = patternOf(weeks);
 
   /// 自定义的周单独记住：切到别的再切回来还是原样；新课默认全空。
-  /// 只依据原课程计算，首次读取的时机不影响结果。
+  /// 只依据初始周次计算，首次读取的时机不影响结果。
   late Set<int> custom = {
-    if (c case final c? when patternOf(c.weeks.toSet()) == 3) ...c.weeks,
+    if (patternOf(c?.weeks.toSet() ?? widget.weeks ?? all) == 3)
+      ...?(c?.weeks ?? widget.weeks),
   };
 
   bool get ready => name.text.trim().isNotEmpty && weeks.isNotEmpty && !saving;

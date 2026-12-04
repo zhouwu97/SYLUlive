@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'glass/glass_bar.dart';
 
@@ -86,18 +89,43 @@ class _GlassPainter extends CustomPainter {
       old.radius != radius || old.dark != dark;
 }
 
-/// 咕嘎底栏：左侧液态玻璃胶囊是「今天 / 课表 / 导入 / 设置」四个标签，右侧玻璃圆钮「添加」。
+/// 右下圆钮在当前标签下做的事。
+class DockAction {
+  const DockAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.badge,
+    this.onHold,
+    this.charge = false,
+  });
+  final IconData icon;
+
+  /// 读屏说明；图标随标签变化，靠它说清这一下做什么。
+  final String label;
+  final VoidCallback onTap;
+
+  /// 图标右上角的角标，今天页是选中日期的「几号」。
+  final String? badge;
+
+  /// 长按：默认按住 0.45 秒触发；[charge] 为真时要按满 1.3 秒、外圈走完一圈才触发。
+  final VoidCallback? onHold;
+  final bool charge;
+}
+
+/// 咕嘎底栏：左侧液态玻璃胶囊是「今天 / 课表 / 导入 / 设置」四个标签，
+/// 右侧玻璃圆钮随标签换成那一页最常用的操作。
 class GugaDock extends StatelessWidget {
   const GugaDock({
     super.key,
     required this.tab,
     required this.onTab,
-    required this.onAdd,
+    required this.action,
   });
 
   final int tab;
   final ValueChanged<int> onTab;
-  final VoidCallback onAdd;
+  final DockAction action;
 
   static const height = 64.0;
 
@@ -146,27 +174,213 @@ class GugaDock extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            SizedBox.square(
-              dimension: height,
-              child: GlassBar(
-                alwaysAccent: true,
-                iconSize: 30,
-                onTap: (_) => onAdd(),
-                items: const [
-                  GlassItem(
-                    Icons.add_rounded,
-                    '',
-                    key: ValueKey('guga-dock-add'),
-                    semanticLabel: '添加课程',
-                  ),
-                ],
-              ),
-            ),
+            _ActionButton(action, tab: tab),
           ],
         ),
       ),
     );
   }
+}
+
+/// 圆钮换操作时先被挤扁、在最扁处换图标，再回弹；长按时按 [DockAction] 弹菜单或蓄满一圈。
+class _ActionButton extends StatefulWidget {
+  const _ActionButton(this.action, {required this.tab});
+  final DockAction action;
+  final int tab;
+  @override
+  State<_ActionButton> createState() => _ActionButtonState();
+}
+
+class _ActionButtonState extends State<_ActionButton>
+    with TickerProviderStateMixin {
+  late final squish = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+  );
+  late final charge = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  )..addStatusListener(charged);
+  late IconData from = widget.action.icon;
+  Timer? hold;
+
+  /// 长按已经触发，松手时玻璃按钮报的那次点按不再算数。
+  bool held = false;
+
+  @override
+  void didUpdateWidget(_ActionButton old) {
+    super.didUpdateWidget(old);
+    if (old.tab == widget.tab) return;
+    from = old.action.icon;
+    cancel();
+    if (!MediaQuery.disableAnimationsOf(context)) squish.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    hold?.cancel();
+    squish.dispose();
+    charge.dispose();
+    super.dispose();
+  }
+
+  void down(PointerDownEvent _) {
+    held = false;
+    final action = widget.action;
+    if (action.onHold == null) return;
+    if (action.charge) {
+      charge.forward(from: 0);
+    } else {
+      hold = Timer(const Duration(milliseconds: 450), () {
+        held = true;
+        HapticFeedback.mediumImpact();
+        action.onHold!();
+      });
+    }
+  }
+
+  void charged(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    held = true;
+    HapticFeedback.heavyImpact();
+    charge.value = 0;
+    widget.action.onHold?.call();
+  }
+
+  void cancel([PointerEvent? _]) {
+    hold?.cancel();
+    if (charge.isAnimating) {
+      charge.animateBack(0, duration: const Duration(milliseconds: 200));
+    }
+  }
+
+  void tap(int _) {
+    if (held) {
+      held = false;
+      return;
+    }
+    widget.action.onTap();
+  }
+
+  /// 前 35% 压扁到 84%×108%，之后带一点过冲弹回。
+  (double, double) scale(double t) {
+    if (!squish.isAnimating) return (1, 1);
+    if (t < .35) {
+      final e = Curves.easeOut.transform(t / .35);
+      return (1 - .16 * e, 1 + .08 * e);
+    }
+    final e = Curves.easeOutBack.transform((t - .35) / .65);
+    return (.84 + .16 * e, 1.08 - .08 * e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final action = widget.action;
+    return Listener(
+      onPointerDown: down,
+      onPointerUp: cancel,
+      onPointerCancel: cancel,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([squish, charge]),
+        builder: (context, _) {
+          final (sx, sy) = scale(squish.value);
+          final icon = squish.isAnimating && squish.value < .35
+              ? from
+              : action.icon;
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.diagonal3Values(sx, sy, 1),
+            child: SizedBox.square(
+              dimension: GugaDock.height,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: GlassBar(
+                      alwaysAccent: true,
+                      iconSize: 28,
+                      onTap: tap,
+                      items: [
+                        GlassItem(
+                          icon,
+                          '',
+                          key: const ValueKey('guga-dock-action'),
+                          semanticLabel: action.label,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (charge.value > 0)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _ChargeRing(charge.value, scheme.primary),
+                        ),
+                      ),
+                    ),
+                  if (action.badge != null)
+                    Positioned(
+                      top: 10,
+                      right: 8,
+                      child: IgnorePointer(
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 17),
+                          height: 17,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: [
+                              BoxShadow(color: scheme.surface, spreadRadius: 2),
+                            ],
+                          ),
+                          child: Text(
+                            action.badge!,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              height: 1,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 蓄力外圈：从正上方顺时针走。
+class _ChargeRing extends CustomPainter {
+  const _ChargeRing(this.progress, this.color);
+  final double progress;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawArc(
+      (Offset.zero & size).inflate(4),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ChargeRing old) =>
+      old.progress != progress || old.color != color;
 }
 
 /// 轻提示：胶囊形，浮在底栏上方，不盖住底栏。

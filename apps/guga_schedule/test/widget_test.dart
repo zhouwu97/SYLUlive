@@ -13,6 +13,7 @@ import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
 import 'package:guga_schedule/features/workspaces/transfer.dart';
 import 'package:guga_schedule/features/workspaces/workspace.dart';
+import 'package:guga_schedule/glass_dock.dart';
 import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
 import 'package:guga_schedule/periods_page.dart';
@@ -1268,6 +1269,54 @@ void main() {
       expect(find.text('这天没课'), findsOneWidget);
     }
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('右下圆钮跟着标签变：今天页按选中日期预填，课表页长按有更多方式', (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('guga-dock-action'));
+    CupertinoSlidingSegmentedControl<int> weeks() => tester.widget(
+      find.byType(CupertinoSlidingSegmentedControl<int>),
+    );
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TimetableWeekdayHeader),
+        matching: find.text('五'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final today = schoolToday();
+    final friday = today.add(Duration(days: DateTime.friday - today.weekday));
+    final badge = find.descendant(
+      of: find.byType(GugaDock),
+      matching: find.text('${friday.day}'),
+    );
+    expect(badge, findsOneWidget);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('添加课程'), findsOneWidget);
+    expect(find.text('周五'), findsWidgets);
+    // 只勾那天所在的教学周，落在「自定义」。
+    expect(weeks().groupValue, 3);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
+    expect(badge, findsNothing);
+    await tester.longPress(action);
+    await tester.pumpAndSettle();
+    // 长按松手不再算一次点按：只出菜单，不直接打开添加弹层。
+    expect(find.text('AI 识别截图'), findsOneWidget);
+    expect(find.text('新建课表'), findsOneWidget);
+    await tester.tap(find.text('添加课程'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI 识别截图'), findsNothing);
+    expect(weeks().groupValue, 0);
   });
 
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {

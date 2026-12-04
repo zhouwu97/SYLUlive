@@ -226,8 +226,10 @@ class _SchedulePageState extends State<SchedulePage>
     if (date != null) await edit((t) => t.start = date, expected: stamp);
   }
 
-  Future<void> editor([CourseBlock? course]) {
-    final stamp = revision, target = term.id, d = DateTime.now();
+  /// [day] 来自今天页的「＋」：预选那天的星期和所在教学周。
+  Future<void> editor([CourseBlock? course, DateTime? day]) {
+    final stamp = revision, target = term.id, d = day ?? DateTime.now();
+    final dayWeek = day == null ? null : teachingWeekOf(term, day);
     return showCourseSheet(
       context,
       course: course,
@@ -235,6 +237,8 @@ class _SchedulePageState extends State<SchedulePage>
       maxWeek: term.weeks,
       starts: term.periodsOn(d).starts,
       ends: term.periodsOn(d).ends,
+      weekday: day?.weekday,
+      weeks: dayWeek == null ? null : {dayWeek},
       isCurrent: () => mounted && target == term.id,
       onAiImport: course == null ? aiImport : null,
       overlaps: (d) => term.overlaps(d, self: course),
@@ -480,6 +484,12 @@ class _SchedulePageState extends State<SchedulePage>
       }, expected: stamp);
       return;
     }
+    await createTable(action);
+  }
+
+  /// 「新建课表」或「为当前课表新建学期」：先起名，再切过去。
+  Future<void> createTable(String action) async {
+    final stamp = revision;
     final name = await input(action);
     if (name == null) return;
     await widget.store.change((b) {
@@ -494,6 +504,45 @@ class _SchedulePageState extends State<SchedulePage>
       b.activeId = t.id;
     }, expected: stamp);
   }
+
+  /// 课表页长按右下圆钮：添加课程之外的两种建课方式。
+  Future<void> addMenu() async {
+    final action = await showGlassMenu<String>(
+      context,
+      entries: const [
+        GlassMenuEntry('add', '添加课程', Icons.add_rounded),
+        GlassMenuEntry('ai', 'AI 识别截图', Icons.auto_awesome_outlined),
+        GlassMenuEntry('table', '新建课表', Icons.table_chart_outlined),
+      ],
+    );
+    if (!mounted || action == null) return;
+    await switch (action) {
+      'add' => editor(),
+      'ai' => aiImport(),
+      _ => createTable('新建课表'),
+    };
+  }
+
+  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号。
+  DockAction dockAction(DateTime day) => switch (tab) {
+    0 => DockAction(
+      icon: Icons.add_rounded,
+      label: '给${day.month}月${day.day}日添加课程',
+      badge: '${day.day}',
+      onTap: () => guarded(() => editor(null, day)),
+    ),
+    1 => DockAction(
+      icon: Icons.add_rounded,
+      label: '添加课程，长按有更多方式',
+      onTap: () => guarded(editor),
+      onHold: () => guarded(addMenu),
+    ),
+    _ => DockAction(
+      icon: Icons.add_rounded,
+      label: '添加课程',
+      onTap: () => guarded(editor),
+    ),
+  };
 
   /// 点一份存档：恢复走导入预览（新建一张课表），或删除这个文件。
   Future<void> openArchive(ScheduleArchive a) async {
@@ -1400,10 +1449,10 @@ class _SchedulePageState extends State<SchedulePage>
           left: 16,
           right: 16,
           bottom: MediaQuery.paddingOf(context).bottom + 12,
-          child: GugaDock(
-            tab: tab,
-            onTab: select,
-            onAdd: () => guarded(editor),
+          child: ValueListenableBuilder(
+            valueListenable: selectedDay,
+            builder: (_, day, _) =>
+                GugaDock(tab: tab, onTab: select, action: dockAction(day)),
           ),
         ),
       ),

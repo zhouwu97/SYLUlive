@@ -529,13 +529,12 @@ class _SchedulePageState extends State<SchedulePage>
     };
   }
 
-  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号，导入页是搜索，
+  /// 右下圆钮跟着标签换事做；今天页的「＋」给选中的那天加课，导入页是搜索，
   /// 设置页是深浅色开关（还没解锁时按住 1.3 秒打开开发者模式）。
   DockAction dockAction(DateTime day) => switch (tab) {
     0 => DockAction(
       icon: Icons.add_rounded,
       label: '给${day.month}月${day.day}日添加课程',
-      badge: '${day.day}',
       onTap: () => guarded(() => editor(null, day)),
     ),
     1 => DockAction(

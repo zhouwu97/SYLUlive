@@ -13,7 +13,6 @@ import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
 import 'package:guga_schedule/features/workspaces/transfer.dart';
 import 'package:guga_schedule/features/workspaces/workspace.dart';
-import 'package:guga_schedule/glass_dock.dart';
 import 'package:guga_schedule/ios.dart';
 import 'package:guga_schedule/main.dart';
 import 'package:guga_schedule/periods_page.dart';
@@ -1307,11 +1306,11 @@ void main() {
     await tester.pumpAndSettle();
     final today = schoolToday();
     final friday = today.add(Duration(days: DateTime.friday - today.weekday));
-    final badge = find.descendant(
-      of: find.byType(GugaDock),
-      matching: find.text('${friday.day}'),
+    // 圆钮不带角标（像未读提醒，容易被当成能点掉），读屏说明里写清日期。
+    final forFriday = find.bySemanticsLabel(
+      '给${friday.month}月${friday.day}日添加课程',
     );
-    expect(badge, findsOneWidget);
+    expect(forFriday, findsOneWidget);
     await tester.tap(action);
     await tester.pumpAndSettle();
     expect(find.text('添加课程'), findsOneWidget);
@@ -1322,7 +1321,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
     await tester.pumpAndSettle();
-    expect(badge, findsNothing);
+    expect(forFriday, findsNothing);
     await tester.longPress(action);
     await tester.pumpAndSettle();
     // 长按松手不再算一次点按：只出菜单，不直接打开添加弹层。

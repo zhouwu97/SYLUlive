@@ -95,7 +95,6 @@ class DockAction {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.badge,
     this.onHold,
     this.charge = false,
   });
@@ -104,9 +103,6 @@ class DockAction {
   /// 读屏说明；图标随标签变化，靠它说清这一下做什么。
   final String label;
   final VoidCallback onTap;
-
-  /// 图标右上角的角标，今天页是选中日期的「几号」。
-  final String? badge;
 
   /// 长按：默认按住 0.45 秒触发；[charge] 为真时要按满 1.3 秒、外圈走完一圈才触发。
   final VoidCallback? onHold;
@@ -405,35 +401,6 @@ class _ActionButtonState extends State<_ActionButton>
                       child: IgnorePointer(
                         child: CustomPaint(
                           painter: _ChargeRing(charge.value, scheme.primary),
-                        ),
-                      ),
-                    ),
-                  if (action.badge != null)
-                    Positioned(
-                      top: 10,
-                      right: 8,
-                      child: IgnorePointer(
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 17),
-                          height: 17,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: scheme.primary,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: [
-                              BoxShadow(color: scheme.surface, spreadRadius: 2),
-                            ],
-                          ),
-                          child: Text(
-                            action.badge!,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1,
-                              fontWeight: FontWeight.w800,
-                              color: scheme.onPrimary,
-                            ),
-                          ),
                         ),
                       ),
                     ),

@@ -5,6 +5,7 @@ import 'package:timetable/timetable.dart';
 
 import 'accent.dart';
 import 'background_page.dart';
+import 'developer_page.dart';
 import 'features/workspaces/workspace.dart';
 import 'ios.dart';
 
@@ -473,6 +474,34 @@ class SettingsTab extends StatelessWidget {
               ),
             ],
           ),
+          // 在设置页按住右下圆钮 1.3 秒解锁。
+          if (store.book.developer)
+            IosGroup(
+              header: '开发者',
+              children: [
+                IosRow(
+                  icon: Icons.data_object_rounded,
+                  tint: const Color(0xFF5E5CE6),
+                  title: '本机数据',
+                  subtitle: '只读查看课表文件，可整段复制',
+                  chevron: true,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => DeveloperDataPage(store.book.toJson()),
+                    ),
+                  ),
+                ),
+                IosRow(
+                  key: const ValueKey('guga-developer-off'),
+                  icon: Icons.code_off_rounded,
+                  tint: const Color(0xFF8E8E93),
+                  title: '退出开发者模式',
+                  onTap: () =>
+                      guard(() => store.change((b) => b.developer = false)),
+                ),
+              ],
+            ),
         ],
       ),
     );

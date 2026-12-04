@@ -530,6 +530,9 @@ class Workbook {
 
   /// 深浅色：system 跟随手机，light / dark 为手动指定。全局生效。
   String theme = 'system';
+
+  /// 设置页按住圆钮解锁的「开发者」分组。全局生效。
+  bool developer = false;
   final List<Json> customSchools = [];
   bool calendarEnabled = false;
   String? calendarId;
@@ -543,6 +546,7 @@ class Workbook {
     'active': activeId,
     'accent': accent,
     'theme': theme,
+    if (developer) 'developer': true,
     if (customSchools.isNotEmpty) 'customSchools': customSchools,
     if (calendarEnabled) 'calendarEnabled': true,
     if (calendarId != null) 'calendarId': calendarId,
@@ -561,6 +565,7 @@ class Workbook {
           ..theme = const ['light', 'dark'].contains(data['theme'])
               ? data['theme'] as String
               : 'system'
+          ..developer = data['developer'] == true
           ..calendarEnabled = data['calendarEnabled'] == true
           ..calendarId = data['calendarId'] as String?;
     book.customSchools.addAll(

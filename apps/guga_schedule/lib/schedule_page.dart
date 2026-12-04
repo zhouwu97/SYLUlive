@@ -26,6 +26,7 @@ import 'periods_page.dart';
 import 'platform/calendar_sync.dart';
 import 'platform/projection.dart';
 import 'settings_tab.dart';
+import 'theme_reveal.dart';
 import 'today_page.dart';
 
 class SchedulePage extends StatefulWidget {
@@ -528,7 +529,8 @@ class _SchedulePageState extends State<SchedulePage>
     };
   }
 
-  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号，导入页是搜索。
+  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号，导入页是搜索，
+  /// 设置页是深浅色开关（还没解锁时按住 1.3 秒打开开发者模式）。
   DockAction dockAction(DateTime day) => switch (tab) {
     0 => DockAction(
       icon: Icons.add_rounded,
@@ -548,11 +550,40 @@ class _SchedulePageState extends State<SchedulePage>
       onTap: () => setState(() => searching = true),
     ),
     _ => DockAction(
-      icon: Icons.add_rounded,
-      label: '添加课程',
-      onTap: () => guarded(editor),
+      icon: Theme.of(context).brightness == Brightness.dark
+          ? Icons.light_mode_rounded
+          : Icons.dark_mode_rounded,
+      label: Theme.of(context).brightness == Brightness.dark
+          ? '切换到浅色'
+          : '切换到深色',
+      onTap: () => guarded(toggleTheme),
+      onHold: widget.store.book.developer
+          ? null
+          : () => guarded(unlockDeveloper),
+      charge: true,
     ),
   };
+
+  /// 切到和眼前相反的深浅色（顺带关掉「跟随手机」），从右下圆钮处揭开。
+  Future<void> toggleTheme() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final size = MediaQuery.sizeOf(context);
+    const r = GugaDock.height / 2;
+    final center = Offset(
+      size.width - 16 - r,
+      size.height - MediaQuery.paddingOf(context).bottom - 12 - r,
+    );
+    return ThemeReveal.run(
+      context,
+      center,
+      () => widget.store.change((b) => b.theme = dark ? 'light' : 'dark'),
+    );
+  }
+
+  Future<void> unlockDeveloper() async {
+    await widget.store.change((b) => b.developer = true);
+    message('咕嘎！开发者模式已打开，设置最下面多了一组');
+  }
 
   void endSearch() {
     schoolQuery.clear();

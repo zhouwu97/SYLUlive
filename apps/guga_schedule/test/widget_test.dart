@@ -1370,6 +1370,65 @@ void main() {
     }
   });
 
+  testWidgets('设置页圆钮：点按从圆钮揭开深浅色，按满一圈解锁开发者模式', (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-settings')));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('guga-dock-action'));
+    // 写盘是真实 IO：交替让出真实事件循环和推进假时钟，直到写完。
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 50 && !done(); i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.bySemanticsLabel('切换到深色'), findsOneWidget);
+    await tester.tap(action);
+    await until(() => store.book.theme == 'dark');
+    expect(store.book.theme, 'dark');
+    expect(find.bySemanticsLabel('切换到浅色'), findsOneWidget);
+    // 没按满就松手：环退回，只算一次点按。
+    var press = await tester.startGesture(tester.getCenter(action));
+    await tester.pump(const Duration(milliseconds: 600));
+    await press.up();
+    await until(() => store.book.theme == 'light');
+    expect(store.book.theme, 'light');
+    expect(store.book.developer, isFalse);
+    press = await tester.startGesture(tester.getCenter(action));
+    // 先出一帧让蓄力动画起表。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1400));
+    await press.up();
+    await until(() => store.book.developer);
+    expect(store.book.developer, isTrue);
+    expect(store.book.theme, 'light');
+    final off = find.byKey(const ValueKey('guga-developer-off'));
+    final list = find
+        .descendant(
+          of: find.byType(SettingsTab),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(off, 300, scrollable: list);
+    // 再推到底让这一行离开底栏，并等「已打开」的提示收起。
+    await tester.drag(list, const Offset(0, -400));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('本机数据'), findsOneWidget);
+    await tester.tap(off);
+    await until(() => !store.book.developer);
+    expect(store.book.developer, isFalse);
+    expect(off, findsNothing);
+  });
+
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {
     final today = schoolToday();
     await tester.runAsync(

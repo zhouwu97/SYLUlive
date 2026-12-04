@@ -6,6 +6,7 @@ import 'accent.dart';
 import 'features/workspaces/workspace.dart';
 import 'platform/projection.dart' show timetableRequests;
 import 'schedule_page.dart';
+import 'theme_reveal.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,9 +74,12 @@ class _GugaAppState extends State<GugaApp> {
         _ => ThemeMode.system,
       },
       // 课程详情等弹层在 Navigator 之上，颜色槽位要包在整个 App 外层。
-      builder: (context, child) => CourseColorSlots(
-        slots: store?.book.active.colors ?? const {},
-        child: child!,
+      // 深浅色切换的揭开动画也盖在弹层之上。
+      builder: (context, child) => ThemeReveal(
+        child: CourseColorSlots(
+          slots: store?.book.active.colors ?? const {},
+          child: child!,
+        ),
       ),
       home: FutureBuilder<WorkspaceStore>(
         future: load,

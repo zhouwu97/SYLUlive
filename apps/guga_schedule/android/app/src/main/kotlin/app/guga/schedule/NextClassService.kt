@@ -192,6 +192,9 @@ object NextClass {
                 .setColor(live.color)
                 .addExtras(Bundle().apply { putBoolean(REQUEST_PROMOTED, true) })
             if (live.ongoing) {
+                // 上课中倒数到下课要带小时（1:19:52）太长，胶囊改写下课时刻；课前那段倒计时本来就短，保留走秒。
+                val end = Calendar.getInstance(ScheduleSystem.ZONE).apply { timeInMillis = live.end }
+                builder.setShortCriticalText("%d:%02d 下课".format(end.get(Calendar.HOUR_OF_DAY), end.get(Calendar.MINUTE)))
                 val total = ((live.end - live.start) / 60_000).toInt()
                 val done = ((System.currentTimeMillis() - live.start) / 60_000).toInt().coerceIn(0, total)
                 builder.setStyle(

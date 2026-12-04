@@ -1408,11 +1408,16 @@ class _SchedulePageState extends State<SchedulePage>
     final ios = IosColors.of(context);
     // 键盘弹起时底栏留在键盘下面不跟着上移，列表底部改为让出键盘高度；
     // 底部搜索时底栏托着搜索框停在键盘上方。通知等把标签切走时搜索先收起。
+    // 今天页之外，底栏上方再托一条「下一节」，列表底部一并让出。
     final searchOpen = searching && tab == 2,
+        next = tab == 0 || searchOpen ? null : nextClassOf(term, DateTime.now()),
         pad = MediaQuery.paddingOf(context).bottom,
         keyboard = MediaQuery.viewInsetsOf(context).bottom,
         lift = (searchOpen && keyboard > pad ? keyboard : pad) + 12,
-        dock = lift + GugaDock.height,
+        dock =
+            lift +
+            GugaDock.height +
+            (next == null ? 0 : NextClassBar.height + 10),
         inset = keyboard > dock ? keyboard : dock;
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -1509,12 +1514,40 @@ class _SchedulePageState extends State<SchedulePage>
             },
             child: ValueListenableBuilder(
               valueListenable: selectedDay,
-              builder: (_, day, _) => GugaDock(
-                tab: tab,
-                onTab: select,
-                action: dockAction(day),
-                search: searchOpen ? schoolQuery : null,
-                onSearchEnd: endSearch,
+              builder: (_, day, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    transitionBuilder: (child, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0, .25),
+                          end: Offset.zero,
+                        ).animate(a),
+                        child: child,
+                      ),
+                    ),
+                    child: next == null
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: NextClassBar(
+                              term,
+                              next,
+                              onTap: () => openDay(schoolToday()),
+                            ),
+                          ),
+                  ),
+                  GugaDock(
+                    tab: tab,
+                    onTab: select,
+                    action: dockAction(day),
+                    search: searchOpen ? schoolQuery : null,
+                    onSearchEnd: endSearch,
+                  ),
+                ],
               ),
             ),
           ),

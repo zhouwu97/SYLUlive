@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:timetable/timetable.dart';
 
 import 'features/workspaces/workspace.dart';
+import 'glass_dock.dart';
 import 'ios.dart';
 import 'periods_page.dart';
 
@@ -77,10 +78,7 @@ String _weekday(DateTime day) => '周${timetableWeekdayNames[day.weekday - 1]}';
 (String, String) _countdown(int minutes, String verb) {
   if (minutes < 60) return ('$minutes', '分钟后$verb');
   final rest = minutes % 60;
-  return (
-    '${minutes ~/ 60}',
-    rest == 0 ? '小时后$verb' : '小时 $rest 分后$verb',
-  );
+  return ('${minutes ~/ 60}', rest == 0 ? '小时后$verb' : '小时 $rest 分后$verb');
 }
 
 String _duration(int minutes) {
@@ -89,6 +87,113 @@ String _duration(int minutes) {
   return rest == 0
       ? '${minutes ~/ 60} 小时'
       : '${minutes ~/ 60}h${rest.toString().padLeft(2, '0')}';
+}
+
+/// 底栏上方「下一节」小条的内容：正在上的课，或两周内最近的一节。
+typedef NextClass = ({CourseBlock course, String time, String when});
+
+NextClass? nextClassOf(LocalTerm term, DateTime now) {
+  final today = schoolToday(now), minute = _schoolMinute(now);
+  for (var i = 0; i <= 14; i++) {
+    final day = _dayOnly(today).add(Duration(days: i));
+    for (final c in _coursesOn(term, day)) {
+      final start = c.start ?? '第 ${c.course.startSection} 节';
+      if (i > 0) {
+        final when = i == 1 ? '明天' : (i < 7 ? _weekday(day) : '$i 天后');
+        return (course: c.course, time: start, when: when);
+      }
+      // 今天只看有钟点、还没下课的。
+      if (!_timed(c) || _end(c) <= minute) continue;
+      if (_start(c) <= minute) {
+        final left = _end(c) - minute;
+        return (course: c.course, time: '正在上课', when: '还剩 $left 分钟');
+      }
+      final (n, unit) = _countdown(_start(c) - minute, '');
+      return (course: c.course, time: start, when: '$n $unit');
+    }
+  }
+  return null;
+}
+
+/// 课表、导入、设置页底栏上方的「下一节」小条，点它回到今天。
+class NextClassBar extends StatelessWidget {
+  const NextClassBar(this.term, this.next, {super.key, required this.onTap});
+  final LocalTerm term;
+  final NextClass next;
+  final VoidCallback onTap;
+  static const height = 50.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = IosColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final course = next.course;
+    final detail = [
+      next.time,
+      if (course.location case final room? when room.isNotEmpty) room,
+    ].join(' · ');
+    return Semantics(
+      button: true,
+      label: '下一节：${course.name}，$detail，${next.when}',
+      excludeSemantics: true,
+      child: IosPressable(
+        pressedScale: .97,
+        onTap: onTap,
+        child: SizedBox(
+          height: height,
+          child: GlassSurface(
+            radius: height / 2,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 16, 0),
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: _colorOf(context, term, course),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      course.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: ios.secondary),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    next.when,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 「今天」标签：大标题、本周日期条和按天左右滑动的单日课表。
@@ -218,7 +323,8 @@ class _TodayPageState extends State<TodayPage> {
                                 style: TextStyle(color: scheme.primary),
                               ),
                               TextSpan(
-                                text: ' · ${day.month}月${day.day}日 ${_weekday(day)}',
+                                text:
+                                    ' · ${day.month}月${day.day}日 ${_weekday(day)}',
                               ),
                             ],
                           ),
@@ -352,9 +458,7 @@ class _TodayPageState extends State<TodayPage> {
         );
     } else if (minute != null) {
       final ongoing = courses.indexWhere((c) => _isOngoing(c, minute));
-      final next = courses.indexWhere(
-        (c) => _timed(c) && _start(c) > minute,
-      );
+      final next = courses.indexWhere((c) => _timed(c) && _start(c) > minute);
       final remaining = courses.where((c) => _end(c) > minute).length;
       final last = courses.lastWhere(_timed, orElse: () => courses.last);
       if (ongoing >= 0 || next >= 0) {
@@ -452,17 +556,21 @@ class _TodayPageState extends State<TodayPage> {
   }
 
   Color _courseColor(BuildContext context, CourseBlock course) =>
-      ScheduleColorOption.fromStorage(
-        term.appearance['color'] as String?,
-      ).color ??
-      getCourseColor(
-        course.name,
-        palette: TimetableColors.of(context).coursePalette,
-        slots: CourseColorSlots.of(context),
-        courseCode: course.courseCode,
-        location: course.location,
-      ).withValues(alpha: 1);
+      _colorOf(context, term, course);
 }
+
+/// 课程配色跟周视图一致：课表外观指定了单色就用它，否则按课名取色。
+Color _colorOf(BuildContext context, LocalTerm term, CourseBlock course) =>
+    ScheduleColorOption.fromStorage(
+      term.appearance['color'] as String?,
+    ).color ??
+    getCourseColor(
+      course.name,
+      palette: TimetableColors.of(context).coursePalette,
+      slots: CourseColorSlots.of(context),
+      courseCode: course.courseCode,
+      location: course.location,
+    ).withValues(alpha: 1);
 
 /// 日期条：选中填实心圆，今天用主色字，圆点数是当天课数（最多 3 个）。
 class _WeekStrip extends StatelessWidget {
@@ -757,7 +865,10 @@ class _Hero extends StatelessWidget {
                         const SizedBox(width: 3),
                         Text(
                           text,
-                          style: TextStyle(fontSize: 13.5, color: ios.secondary),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: ios.secondary,
+                          ),
                         ),
                       ],
                     ),
@@ -1378,7 +1489,10 @@ class _GapRow extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: TextStyle(fontSize: 12, color: IosColors.of(context).secondary),
+          style: TextStyle(
+            fontSize: 12,
+            color: IosColors.of(context).secondary,
+          ),
         ),
       ),
     ],
@@ -1397,8 +1511,7 @@ class _NowRow extends StatelessWidget {
     final red = Theme.of(context).brightness == Brightness.dark
         ? const Color(0xFFFF6961)
         : const Color(0xFFFF3B30);
-    final clock =
-        '${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')}';
+    final clock = '${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')}';
     return Semantics(
       label: '现在 $clock',
       child: ExcludeSemantics(
@@ -1406,37 +1519,37 @@ class _NowRow extends StatelessWidget {
           children: [
             _Rail(top: !first, offset: 10),
             Padding(
-          padding: const EdgeInsets.fromLTRB(14, 2, 16, 2),
-          child: Row(
-            children: [
-              SizedBox(
-                width: _timeColumn,
-                child: Text(
-                  clock,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: red,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: _nodeColumn,
-                child: Center(
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: red,
-                      shape: BoxShape.circle,
+              padding: const EdgeInsets.fromLTRB(14, 2, 16, 2),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: _timeColumn,
+                    child: Text(
+                      clock,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: red,
+                      ),
                     ),
                   ),
-                ),
+                  SizedBox(
+                    width: _nodeColumn,
+                    child: Center(
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: red,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Container(height: 1.5, color: red)),
+                ],
               ),
-              Expanded(child: Container(height: 1.5, color: red)),
-            ],
-          ),
-        ),
+            ),
           ],
         ),
       ),

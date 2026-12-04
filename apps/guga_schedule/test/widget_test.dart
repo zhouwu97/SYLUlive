@@ -1098,7 +1098,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('修改后的课程').hitTestable());
+    // 底栏上方的「下一节」也写着课名，只点课表格子里的。
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(IndexedStack),
+            matching: find.text('修改后的课程'),
+          )
+          .hitTestable(),
+    );
     await tester.pumpAndSettle();
     expect(find.text('恢复原安排'), findsOneWidget);
     expect(find.text('恢复教务原值'), findsNothing);
@@ -1427,6 +1435,49 @@ void main() {
     await until(() => !store.book.developer);
     expect(store.book.developer, isFalse);
     expect(off, findsNothing);
+  });
+
+  testWidgets('今天页之外底栏上方显示下一节，点它回到今天', (tester) async {
+    final tomorrow = schoolToday().add(const Duration(days: 1));
+    await tester.runAsync(
+      () => store.change((book) {
+        book.active.saveManual((
+          name: '下一节测试课',
+          weekday: tomorrow.weekday,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1, 2],
+          teacher: null,
+          location: 'B204',
+          note: null,
+        ));
+      }),
+    );
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    final bar = find.byType(NextClassBar);
+    expect(bar, findsNothing);
+    for (final key in ['guga-dock-settings', 'guga-dock-schedule']) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      expect(bar, findsOneWidget);
+    }
+    expect(
+      find.descendant(of: bar, matching: find.text('下一节测试课')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: bar, matching: find.text('明天')), findsOneWidget);
+    expect(
+      find.descendant(of: bar, matching: find.textContaining('B204')),
+      findsOneWidget,
+    );
+    await tester.tap(bar);
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(find.byKey(const ValueKey('guga-today-back')), findsNothing);
   });
 
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {

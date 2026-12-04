@@ -421,62 +421,6 @@ class _IosSliderRowState extends State<IosSliderRow> {
   }
 }
 
-/// 白色胶囊搜索框：和白色分组同一层级，极轻阴影，放大镜用主色。
-class IosSearchField extends StatelessWidget {
-  const IosSearchField({
-    super.key,
-    required this.hint,
-    required this.onChanged,
-  });
-  final String hint;
-  final ValueChanged<String> onChanged;
-  @override
-  Widget build(BuildContext context) {
-    final ios = IosColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: SizedBox(
-        height: 44,
-        child: CupertinoSearchTextField(
-          placeholder: hint,
-          // 工程不带 cupertino_icons 字体，图标用 Material 的。
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          prefixInsets: const EdgeInsetsDirectional.only(start: 14),
-          suffixIcon: const Icon(Icons.cancel_rounded),
-          itemSize: 21,
-          onChanged: onChanged,
-          style: TextStyle(
-            fontSize: 16,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-          placeholderStyle: TextStyle(fontSize: 16, color: ios.secondary),
-          decoration: BoxDecoration(
-            color: ios.cell,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: ios.dark
-                ? null
-                : const [
-                    BoxShadow(
-                      color: Color(0x0D000000),
-                      offset: Offset(0, 1),
-                      blurRadius: 2,
-                    ),
-                    BoxShadow(
-                      color: Color(0x0D000000),
-                      offset: Offset(0, 4),
-                      blurRadius: 14,
-                    ),
-                  ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// iOS 操作表：选项列表 + 单独的“取消”。返回选中的文字，取消为 null。
 Future<String?> showIosActions(
   BuildContext context, {

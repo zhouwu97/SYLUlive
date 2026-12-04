@@ -753,11 +753,17 @@ void main() {
       'reason': '缺少学校页面组件',
     });
     var filePicks = 0;
+    final query = TextEditingController();
+    addTearDown(query.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: DefaultAssetBundle(
           bundle: _SchoolAssets({'assets/schools.json': jsonEncode(rows)}),
-          child: SchoolDirectory(store, onImportFile: () => filePicks++),
+          child: SchoolDirectory(
+            store,
+            query: query,
+            onImportFile: () => filePicks++,
+          ),
         ),
       ),
     );
@@ -784,7 +790,7 @@ void main() {
       ('SYLU', '已验证'),
       ('sample', '暂不支持'),
     ]) {
-      await tester.enterText(find.byType(CupertinoSearchTextField), sample.$1);
+      query.text = sample.$1;
       await tester.pumpAndSettle();
       expect(schoolRow, findsOneWidget);
       if (sample.$2 case final label?) {
@@ -794,10 +800,10 @@ void main() {
       }
       expect(tester.widget<IosRow>(schoolRow).enabled, sample.$1 != 'sample');
     }
-    await tester.enterText(find.byType(CupertinoSearchTextField), '未收录的测试学校');
+    query.text = '未收录的测试学校';
     await tester.pumpAndSettle();
     expect(find.textContaining('未收录此学校'), findsOneWidget);
-    expect(find.text('可以用教务网址导入，或点右下角“＋”手动添加'), findsOneWidget);
+    expect(find.text('可以先用教务网址导入，或到「课表」点＋手动添加'), findsOneWidget);
     expect(find.text('用教务网址导入'), findsOneWidget);
     expect(find.text('从文件导入'), findsOneWidget);
     await tester.tap(find.text('从文件导入'));
@@ -808,6 +814,8 @@ void main() {
     tester.view.physicalSize = const Size(440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final query = TextEditingController();
+    addTearDown(query.dispose);
     FlutterSecureStorage.setMockInitialValues({});
     final messenger = tester.binding.defaultBinaryMessenger;
     final cleared = <Object?>[];
@@ -839,7 +847,7 @@ void main() {
         home: Scaffold(
           body: DefaultAssetBundle(
             bundle: _SchoolAssets({'assets/schools.json': '[]'}),
-            child: SchoolDirectory(store),
+            child: SchoolDirectory(store, query: query),
           ),
         ),
       ),
@@ -922,11 +930,10 @@ void main() {
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
-    final search = find.byType(CupertinoSearchTextField);
-    await tester.enterText(search, '合成学校');
+    query.text = '合成学校';
     await tester.pumpAndSettle();
     expect(find.textContaining('自定义'), findsOneWidget);
-    await tester.enterText(search, '');
+    query.text = '';
     await tester.pumpAndSettle();
 
     Future<void> actions(String name) async {
@@ -1317,6 +1324,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('AI 识别截图'), findsNothing);
     expect(weeks().groupValue, 0);
+  });
+
+  testWidgets('导入页圆钮拉成底部搜索：筛选学校，点左边小圆或返回退出', (tester) async {
+    tester.view.physicalSize = const Size(440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final school = {
+      'id': 'sample',
+      'school': '合成院校',
+      'title': '合成院校',
+      'url': 'https://jw.example.edu.cn/',
+      'status': 'unsupported',
+    };
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _SchoolAssets({
+          'assets/schools.json': jsonEncode([school]),
+        }),
+        child: GugaApp(store: store),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-import')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('guga-dock-search'));
+    final tabs = find.byKey(const ValueKey('guga-dock-schedule'));
+    for (final exit in ['小圆', '返回']) {
+      await tester.tap(find.byKey(const ValueKey('guga-dock-action')));
+      await tester.pumpAndSettle();
+      expect(field, findsOneWidget);
+      expect(tabs, findsNothing);
+      await tester.enterText(field, '未收录的测试学校');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未收录此学校'), findsOneWidget);
+      if (exit == '小圆') {
+        await tester.tap(find.byKey(const ValueKey('guga-dock-search-exit')));
+      } else {
+        await tester.binding.handlePopRoute();
+      }
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(tabs, findsOneWidget);
+      expect(find.text('其他方式'), findsOneWidget);
+    }
   });
 
   testWidgets('点提醒通知回到 App：从设置切回课表并回到本周', (tester) async {

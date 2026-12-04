@@ -121,11 +121,17 @@ class GugaDock extends StatelessWidget {
     required this.tab,
     required this.onTab,
     required this.action,
+    this.search,
+    this.onSearchEnd,
   });
 
   final int tab;
   final ValueChanged<int> onTab;
   final DockAction action;
+
+  /// 给出时进入底部搜索：胶囊收成左边小圆（点它退出），圆钮拉长成搜索框。
+  final TextEditingController? search;
+  final VoidCallback? onSearchEnd;
 
   static const height = 64.0;
 
@@ -134,49 +140,132 @@ class GugaDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final search = this.search;
+    const motion = Duration(milliseconds: 380),
+        fade = Duration(milliseconds: 200);
+    // 宽度动画期间新旧两层叠着交叉淡入，都撑满当前宽度：小圆从胶囊缩成，搜索框从圆钮拉长。
+    Widget layered(Widget? current, List<Widget> previous) => Stack(
+      fit: StackFit.expand,
+      alignment: Alignment.centerRight,
+      children: [...previous, ?current],
+    );
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.2,
       child: SizedBox(
         height: height,
-        // 胶囊靠左、“＋”靠右，多出的宽度留作中间空隙；窄屏时胶囊缩短，空隙至少 8。
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: capsuleWidth),
-                child: GlassBar(
-                  selected: tab,
-                  onTap: onTab,
-                  items: const [
-                    GlassItem(
-                      Icons.today_rounded,
-                      '今天',
-                      key: ValueKey('guga-dock-today'),
-                    ),
-                    GlassItem(
-                      Icons.calendar_view_week_rounded,
-                      '课表',
-                      key: ValueKey('guga-dock-schedule'),
-                    ),
-                    GlassItem(
-                      Icons.download_rounded,
-                      '导入',
-                      key: ValueKey('guga-dock-import'),
-                    ),
-                    GlassItem(
-                      Icons.settings_outlined,
-                      '设置',
-                      key: ValueKey('guga-dock-settings'),
-                    ),
-                  ],
+        // 胶囊靠左、圆钮靠右，多出的宽度留作中间空隙；窄屏时胶囊缩短，空隙至少 8。
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              AnimatedContainer(
+                duration: motion,
+                curve: Curves.easeOutCubic,
+                width: search != null
+                    ? height
+                    : math.min(capsuleWidth, box.maxWidth - height - 8),
+                child: AnimatedSwitcher(
+                  duration: fade,
+                  layoutBuilder: layered,
+                  child: search != null
+                      ? GlassBar(
+                          key: const ValueKey('mini'),
+                          onTap: (_) => onSearchEnd?.call(),
+                          items: const [
+                            GlassItem(
+                              Icons.download_rounded,
+                              '',
+                              key: ValueKey('guga-dock-search-exit'),
+                              semanticLabel: '退出搜索',
+                            ),
+                          ],
+                        )
+                      : _tabs(),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            _ActionButton(action, tab: tab),
-          ],
+              AnimatedContainer(
+                duration: motion,
+                curve: Curves.easeOutCubic,
+                width: search != null ? box.maxWidth - height - 8 : height,
+                child: AnimatedSwitcher(
+                  duration: fade,
+                  layoutBuilder: layered,
+                  child: search != null
+                      ? _SearchField(search)
+                      : _ActionButton(action, tab: tab),
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _tabs() => GlassBar(
+    key: const ValueKey('tabs'),
+    selected: tab,
+    onTap: onTab,
+    items: const [
+      GlassItem(Icons.today_rounded, '今天', key: ValueKey('guga-dock-today')),
+      GlassItem(
+        Icons.calendar_view_week_rounded,
+        '课表',
+        key: ValueKey('guga-dock-schedule'),
+      ),
+      GlassItem(
+        Icons.download_rounded,
+        '导入',
+        key: ValueKey('guga-dock-import'),
+      ),
+      GlassItem(
+        Icons.settings_outlined,
+        '设置',
+        key: ValueKey('guga-dock-settings'),
+      ),
+    ],
+  );
+}
+
+/// 底部搜索框：拉长后的圆钮，弹出即聚焦，有字时右侧给清除。
+class _SearchField extends StatelessWidget {
+  const _SearchField(this.controller);
+  final TextEditingController controller;
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final muted = scheme.onSurface.withValues(alpha: .45);
+    return GlassSurface(
+      radius: GugaDock.height / 2,
+      child: Row(
+        children: [
+          const SizedBox(width: 18),
+          Icon(Icons.search_rounded, size: 22, color: muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              key: const ValueKey('guga-dock-search'),
+              controller: controller,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(fontSize: 17, color: scheme.onSurface),
+              decoration: InputDecoration.collapsed(
+                hintText: '搜索学校或教务系统',
+                hintStyle: TextStyle(fontSize: 17, color: muted),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => controller.text.isEmpty
+                ? const SizedBox(width: 18)
+                : IconButton(
+                    tooltip: '清除',
+                    onPressed: controller.clear,
+                    icon: Icon(Icons.cancel_rounded, size: 20, color: muted),
+                  ),
+          ),
+        ],
       ),
     );
   }

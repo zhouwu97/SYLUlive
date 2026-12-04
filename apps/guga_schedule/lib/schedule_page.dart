@@ -59,6 +59,10 @@ class _SchedulePageState extends State<SchedulePage>
 
   /// 今天页选中的日期；课表页点星期栏也改它。
   final selectedDay = ValueNotifier(schoolToday());
+
+  /// 导入页底部搜索：搜索词交给学校目录筛选。
+  final schoolQuery = TextEditingController();
+  bool searching = false;
   Future<void> platformWrite = Future.value();
   bool calendarBusy = false;
   Timer? clock;
@@ -86,6 +90,7 @@ class _SchedulePageState extends State<SchedulePage>
     clock?.cancel();
     pages.dispose();
     selectedDay.dispose();
+    schoolQuery.dispose();
     super.dispose();
   }
 
@@ -523,7 +528,7 @@ class _SchedulePageState extends State<SchedulePage>
     };
   }
 
-  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号。
+  /// 右下圆钮跟着标签换事做；今天页的「＋」角标是选中日期的几号，导入页是搜索。
   DockAction dockAction(DateTime day) => switch (tab) {
     0 => DockAction(
       icon: Icons.add_rounded,
@@ -537,12 +542,23 @@ class _SchedulePageState extends State<SchedulePage>
       onTap: () => guarded(editor),
       onHold: () => guarded(addMenu),
     ),
+    2 => DockAction(
+      icon: Icons.search_rounded,
+      label: '搜索学校或教务系统',
+      onTap: () => setState(() => searching = true),
+    ),
     _ => DockAction(
       icon: Icons.add_rounded,
       label: '添加课程',
       onTap: () => guarded(editor),
     ),
   };
+
+  void endSearch() {
+    schoolQuery.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => searching = false);
+  }
 
   /// 点一份存档：恢复走导入预览（新建一张课表），或删除这个文件。
   Future<void> openArchive(ScheduleArchive a) async {
@@ -1359,9 +1375,13 @@ class _SchedulePageState extends State<SchedulePage>
   @override
   Widget build(BuildContext context) {
     final ios = IosColors.of(context);
-    // 键盘弹起时底栏留在键盘下面不跟着上移，列表底部改为让出键盘高度。
-    final dock = MediaQuery.paddingOf(context).bottom + 12 + GugaDock.height,
+    // 键盘弹起时底栏留在键盘下面不跟着上移，列表底部改为让出键盘高度；
+    // 底部搜索时底栏托着搜索框停在键盘上方。通知等把标签切走时搜索先收起。
+    final searchOpen = searching && tab == 2,
+        pad = MediaQuery.paddingOf(context).bottom,
         keyboard = MediaQuery.viewInsetsOf(context).bottom,
+        lift = (searchOpen && keyboard > pad ? keyboard : pad) + 12,
+        dock = lift + GugaDock.height,
         inset = keyboard > dock ? keyboard : dock;
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -1400,6 +1420,7 @@ class _SchedulePageState extends State<SchedulePage>
                           bottom: false,
                           child: SchoolDirectory(
                             widget.store,
+                            query: schoolQuery,
                             bottomInset: inset,
                             onImported: () => select(1),
                             onImportFile: () => guarded(importFile),
@@ -1448,11 +1469,23 @@ class _SchedulePageState extends State<SchedulePage>
         overlay: Positioned(
           left: 16,
           right: 16,
-          bottom: MediaQuery.paddingOf(context).bottom + 12,
-          child: ValueListenableBuilder(
-            valueListenable: selectedDay,
-            builder: (_, day, _) =>
-                GugaDock(tab: tab, onTab: select, action: dockAction(day)),
+          bottom: lift,
+          // 搜索时系统返回先退出搜索。
+          child: PopScope(
+            canPop: !searchOpen,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) endSearch();
+            },
+            child: ValueListenableBuilder(
+              valueListenable: selectedDay,
+              builder: (_, day, _) => GugaDock(
+                tab: tab,
+                onTab: select,
+                action: dockAction(day),
+                search: searchOpen ? schoolQuery : null,
+                onSearchEnd: endSearch,
+              ),
+            ),
           ),
         ),
       ),

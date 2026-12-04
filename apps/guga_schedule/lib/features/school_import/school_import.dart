@@ -70,11 +70,15 @@ class SchoolDirectory extends StatefulWidget {
   const SchoolDirectory(
     this.store, {
     super.key,
+    required this.query,
     this.onImported,
     this.onImportFile,
     this.bottomInset = 0,
   });
   final WorkspaceStore store;
+
+  /// 搜索词来自底栏的搜索框，本页只按它筛选。
+  final TextEditingController query;
 
   /// 导入写入后回到课表；为空时只停在本页。
   final VoidCallback? onImported;
@@ -100,6 +104,24 @@ class _DirectoryState extends State<SchoolDirectory> {
       );
   String search = '';
   bool opening = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.query.addListener(filter);
+  }
+
+  @override
+  void dispose() {
+    widget.query.removeListener(filter);
+    super.dispose();
+  }
+
+  void filter() {
+    final text = widget.query.text.trim().toLowerCase();
+    if (text != search) setState(() => search = text);
+  }
+
   Future<void> choose(Json row) async {
     if (opening || row['status'] == 'unsupported') return;
     final revision = widget.store.revision;
@@ -227,13 +249,6 @@ class _DirectoryState extends State<SchoolDirectory> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const IosLargeTitle('导入'),
-                    IosSearchField(
-                      hint: s.data == null
-                          ? '搜索学校或教务系统'
-                          : '搜索 ${s.data!.length} 所学校或教务系统',
-                      onChanged: (v) =>
-                          setState(() => search = v.trim().toLowerCase()),
-                    ),
                     if (search.isEmpty && list?.isEmpty != true)
                       IosGroup(
                         header: '其他方式',
@@ -275,7 +290,7 @@ class _DirectoryState extends State<SchoolDirectory> {
                     child: CampusStateCard(
                       icon: Icons.search_off_rounded,
                       title: '未收录此学校',
-                      message: '可以用教务网址导入，或点右下角“＋”手动添加',
+                      message: '可以先用教务网址导入，或到「课表」点＋手动添加',
                       actions: [
                         TextButton.icon(
                           onPressed: opening ? null : editSchool,

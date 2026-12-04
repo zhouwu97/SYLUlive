@@ -86,7 +86,7 @@ class _GlassPainter extends CustomPainter {
       old.radius != radius || old.dark != dark;
 }
 
-/// 咕嘎底栏：左侧液态玻璃胶囊是「课表 / 导入 / 设置」三个标签，右侧玻璃圆钮「添加」。
+/// 咕嘎底栏：左侧液态玻璃胶囊是「今天 / 课表 / 导入 / 设置」四个标签，右侧玻璃圆钮「添加」。
 class GugaDock extends StatelessWidget {
   const GugaDock({
     super.key,
@@ -101,8 +101,8 @@ class GugaDock extends StatelessWidget {
 
   static const height = 64.0;
 
-  /// 胶囊按内容宽度画：三个入口各 80，左右各留 4。
-  static const capsuleWidth = 3 * 80.0 + 8;
+  /// 胶囊按内容宽度画：四个入口各 80，左右各留 4。
+  static const capsuleWidth = 4 * 80.0 + 8;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +121,11 @@ class GugaDock extends StatelessWidget {
                   selected: tab,
                   onTap: onTab,
                   items: const [
+                    GlassItem(
+                      Icons.today_rounded,
+                      '今天',
+                      key: ValueKey('guga-dock-today'),
+                    ),
                     GlassItem(
                       Icons.calendar_view_week_rounded,
                       '课表',

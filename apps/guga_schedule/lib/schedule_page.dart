@@ -14,7 +14,6 @@ import 'package:timetable/timetable.dart';
 import 'ai_import.dart';
 import 'background_page.dart';
 import 'course_sheet.dart';
-import 'day_view.dart';
 import 'features/school_import/preview.dart';
 import 'features/school_import/school_import.dart';
 import 'features/workspaces/archives.dart';
@@ -27,6 +26,7 @@ import 'periods_page.dart';
 import 'platform/calendar_sync.dart';
 import 'platform/projection.dart';
 import 'settings_tab.dart';
+import 'today_page.dart';
 
 class SchedulePage extends StatefulWidget {
   const SchedulePage(this.store, {super.key});
@@ -51,11 +51,14 @@ class _SchedulePageState extends State<SchedulePage>
   final picture = GlobalKey();
   int reminderCount = 0;
 
-  /// 底栏标签：0 课表、1 导入、2 设置。
+  /// 底栏标签：0 今天、1 课表、2 导入、3 设置。打开先停在今天。
   int tab = 0;
 
   /// 导入、设置首次切到时才构建，之后保留滚动位置。
-  final visited = {0};
+  final visited = {0, 1};
+
+  /// 今天页选中的日期；课表页点星期栏也改它。
+  final selectedDay = ValueNotifier(schoolToday());
   Future<void> platformWrite = Future.value();
   bool calendarBusy = false;
   Timer? clock;
@@ -82,6 +85,7 @@ class _SchedulePageState extends State<SchedulePage>
     timetableRequests.removeListener(showTimetable);
     clock?.cancel();
     pages.dispose();
+    selectedDay.dispose();
     super.dispose();
   }
 
@@ -250,7 +254,7 @@ class _SchedulePageState extends State<SchedulePage>
       context,
       MaterialPageRoute(builder: (_) => AiImportPage(widget.store)),
     );
-    if (mounted && saved == true) select(0);
+    if (mounted && saved == true) select(1);
   }
 
   Future<void> importFile() async {
@@ -273,7 +277,7 @@ class _SchedulePageState extends State<SchedulePage>
           builder: (_) => ImportPreview(draft, widget.store, stamp),
         ),
       );
-      if (mounted && saved == true) select(0);
+      if (mounted && saved == true) select(1);
     }
   }
 
@@ -522,7 +526,7 @@ class _SchedulePageState extends State<SchedulePage>
         builder: (_) => ImportPreview(draft, widget.store, stamp),
       ),
     );
-    if (mounted && saved == true) select(0);
+    if (mounted && saved == true) select(1);
   }
 
   Future<void> disconnect() async {
@@ -619,7 +623,7 @@ class _SchedulePageState extends State<SchedulePage>
     if (kind == '本周课表图片') {
       // 截图要求课表标签正在绘制；截完回到原来的标签。
       final back = tab;
-      if (tab != 0) setState(() => tab = 0);
+      if (tab != 1) setState(() => tab = 1);
       try {
         await WidgetsBinding.instance.endOfFrame;
         final render =
@@ -978,16 +982,18 @@ class _SchedulePageState extends State<SchedulePage>
 
   void select(int index) {
     if (index == 0 && tab == 0) {
+      selectedDay.value = schoolToday();
+    } else if (index == 1 && tab == 1) {
       backToCurrentWeek();
     } else if (index != tab) {
       setState(() => visited.add(tab = index));
     }
   }
 
-  /// 点提醒通知进来：不管停在导入还是设置，都回到课表的本周。
+  /// 点提醒通知进来：不管停在哪一页，都回到课表的本周。
   void showTimetable() {
     if (!mounted) return;
-    if (tab != 0) setState(() => tab = 0);
+    if (tab != 1) setState(() => tab = 1);
     // 切标签后课表这一帧才挂上 PageController，等它画出来再翻页。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) backToCurrentWeek();
@@ -1007,25 +1013,10 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
-  Future<void> openDay(DateTime day) async {
-    final target = term.id;
-    final selectedDay = await Navigator.push<DateTime>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => DayView(
-          store: widget.store,
-          initialDay: day,
-          onCourseTap: (c, w) => guarded(() => detail(c, shownWeek: w)),
-        ),
-      ),
-    );
-    if (!mounted || selectedDay == null || term.id != target) return;
-    final page = (termDayIndex(term, selectedDay) ~/ 7).clamp(
-      0,
-      term.weeks - 1,
-    );
-    if (pages.hasClients) pages.jumpToPage(page);
-    if (week != page + 1) setState(() => week = page + 1);
+  /// 点周课表的星期栏：切到今天页并选中那一天。
+  void openDay(DateTime day) {
+    selectedDay.value = day;
+    if (tab != 0) setState(() => tab = 0);
   }
 
   Future<void> termMenu() async {
@@ -1266,7 +1257,7 @@ class _SchedulePageState extends State<SchedulePage>
               message: '导入或添加课程后，即可按周查看。',
               actions: [
                 FilledButton(
-                  onPressed: () => select(1),
+                  onPressed: () => select(2),
                   child: const Text('从学校导入'),
                 ),
                 OutlinedButton(
@@ -1331,6 +1322,20 @@ class _SchedulePageState extends State<SchedulePage>
           index: tab,
           children:
               [
+                    ColoredBox(
+                      color: ios.page,
+                      child: SafeArea(
+                        bottom: false,
+                        child: TodayPage(
+                          store: widget.store,
+                          day: selectedDay,
+                          bottomInset: inset,
+                          onImport: () => select(2),
+                          onCourseTap: (c, w) =>
+                              guarded(() => detail(c, shownWeek: w)),
+                        ),
+                      ),
+                    ),
                     RepaintBoundary(
                       key: picture,
                       child: ScheduleBackdrop(
@@ -1339,7 +1344,7 @@ class _SchedulePageState extends State<SchedulePage>
                         child: SafeArea(child: timetable(pages)),
                       ),
                     ),
-                    if (visited.contains(1))
+                    if (visited.contains(2))
                       ColoredBox(
                         color: ios.page,
                         child: SafeArea(
@@ -1347,14 +1352,14 @@ class _SchedulePageState extends State<SchedulePage>
                           child: SchoolDirectory(
                             widget.store,
                             bottomInset: inset,
-                            onImported: () => select(0),
+                            onImported: () => select(1),
                             onImportFile: () => guarded(importFile),
                           ),
                         ),
                       )
                     else
                       const SizedBox.shrink(),
-                    if (visited.contains(2))
+                    if (visited.contains(3))
                       ColoredBox(
                         color: ios.page,
                         child: SafeArea(

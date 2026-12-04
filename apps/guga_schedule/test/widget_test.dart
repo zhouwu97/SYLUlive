@@ -8,7 +8,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guga_schedule/accent.dart';
 import 'package:guga_schedule/ai_import.dart';
-import 'package:guga_schedule/day_view.dart';
 import 'package:guga_schedule/features/school_import/import_draft.dart';
 import 'package:guga_schedule/features/school_import/preview.dart';
 import 'package:guga_schedule/features/school_import/school_import.dart';
@@ -19,6 +18,7 @@ import 'package:guga_schedule/main.dart';
 import 'package:guga_schedule/periods_page.dart';
 import 'package:guga_schedule/platform/calendar_sync.dart';
 import 'package:guga_schedule/settings_tab.dart';
+import 'package:guga_schedule/today_page.dart';
 import 'package:timetable/timetable.dart';
 
 class _SchoolAssets extends CachingAssetBundle {
@@ -496,6 +496,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
     await tester.pumpAndSettle();
     expect(find.text('暂无课表'), findsOneWidget);
     expect(find.text('从学校导入'), findsOneWidget);
@@ -1086,6 +1088,8 @@ void main() {
 
     await tester.pumpWidget(GugaApp(store: store));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('修改后的课程').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('恢复原安排'), findsOneWidget);
@@ -1130,6 +1134,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GugaApp(store: store));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
     expect(find.text('第 6 周'), findsOneWidget);
     final pill = find.byKey(const ValueKey('guga-back-to-week'));
     expect(pill, findsNothing);
@@ -1150,7 +1156,7 @@ void main() {
     expect(pill, findsNothing);
   });
 
-  testWidgets('从星期栏进入单日视图，滑过周末后返回所到的周', (tester) async {
+  testWidgets('打开先到今天页；点星期栏切到那天，滑过周末进入下一周，可回到今天', (tester) async {
     await tester.runAsync(
       () => store.change((book) {
         book.active.saveManual((
@@ -1170,35 +1176,61 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GugaApp(store: store));
     await tester.pumpAndSettle();
+    expect(find.byType(TodayPage), findsOneWidget);
+    expect(find.text('今天'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
+    await tester.pumpAndSettle();
     final friday = find.descendant(
       of: find.byType(TimetableWeekdayHeader),
       matching: find.text('五'),
     );
     await tester.tap(friday);
     await tester.pumpAndSettle();
-    expect(find.byType(DayView), findsOneWidget);
+    expect(find.byType(TodayPage), findsOneWidget);
+    expect(find.textContaining('第 1 周 · '), findsOneWidget);
     expect(find.textContaining('日 周五'), findsOneWidget);
-    expect(find.text('周五课程'), findsOneWidget);
-    expect(find.text('第 1 周'), findsOneWidget);
+    expect(find.text('周五课程'), findsWidgets);
     final page = find.descendant(
-      of: find.byType(DayView),
+      of: find.byType(TodayPage),
       matching: find.byType(PageView),
     );
+    // 从标题下方起拖，避开横向滑动的「接下来」卡片。
     for (final (day, week) in [('六', 1), ('日', 1), ('一', 2)]) {
-      await tester.drag(page, const Offset(-395, 0));
+      await tester.dragFrom(
+        tester.getTopLeft(page) + const Offset(200, 40),
+        const Offset(-395, 0),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('日 周$day'), findsOneWidget);
-      expect(find.text('第 $week 周'), findsOneWidget);
-      expect(find.text('这天没课'), findsOneWidget);
-      expect(find.textContaining(RegExp('共 0 节课|今天还有 0 节课')), findsNothing);
+      expect(find.textContaining('第 $week 周 · '), findsOneWidget);
+      // 今天恰好是周末时卡片写「今天没课」。
+      expect(find.textContaining(RegExp('(今天|这天)没课')), findsOneWidget);
     }
-    await tester.tap(find.text('‹ 本周'));
+    await tester.tap(find.byKey(const ValueKey('guga-today-back')));
     await tester.pumpAndSettle();
-    expect(find.byType(DayView), findsNothing);
-    expect(find.text('第 2 周'), findsOneWidget);
+    expect(find.byKey(const ValueKey('guga-today-back')), findsNothing);
+    final today = schoolToday();
+    expect(
+      find.textContaining('${today.month}月${today.day}日'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('单日视图滑出学期后显示非教学周', (tester) async {
+  testWidgets('今天页滑出学期后显示非教学周', (tester) async {
+    await tester.runAsync(
+      () => store.change((book) {
+        book.active.saveManual((
+          name: '代数',
+          weekday: 1,
+          startSection: 1,
+          endSection: 2,
+          weeks: [1],
+          teacher: null,
+          location: null,
+          note: null,
+        ));
+      }),
+    );
     tester.view.physicalSize = const Size(440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -1209,23 +1241,31 @@ void main() {
       (first, const Offset(395, 0), 1),
       (last, const Offset(-395, 0), term.weeks),
     ]) {
+      final selected = ValueNotifier(day);
+      addTearDown(selected.dispose);
       await tester.pumpWidget(
         MaterialApp(
-          home: DayView(
-            key: ValueKey(day),
-            store: store,
-            initialDay: day,
-            onCourseTap: (_, _) {},
+          home: Scaffold(
+            body: TodayPage(
+              key: ValueKey(day),
+              store: store,
+              day: selected,
+              bottomInset: 0,
+              onImport: () {},
+              onCourseTap: (_, _) {},
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('第 $week 周'), findsOneWidget);
-      await tester.drag(find.byType(PageView), swipe);
+      expect(find.textContaining('第 $week 周 · '), findsOneWidget);
+      await tester.dragFrom(
+        tester.getTopLeft(find.byType(PageView)) + const Offset(200, 40),
+        swipe,
+      );
       await tester.pumpAndSettle();
-      expect(find.text('不在教学周内'), findsOneWidget);
+      expect(find.textContaining('不在教学周内'), findsOneWidget);
       expect(find.text('这天没课'), findsOneWidget);
-      expect(find.textContaining(RegExp('共 0 节课|今天还有 0 节课')), findsNothing);
     }
     await tester.pumpWidget(const SizedBox());
   });
@@ -1251,6 +1291,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(GugaApp(store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('guga-dock-schedule')));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(PageView).first, const Offset(400, 0));
     await tester.pumpAndSettle();

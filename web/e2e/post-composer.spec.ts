@@ -89,7 +89,7 @@ test('上传失败保留图片和正文，发布失败重试复用上传编号�
   await expect(page).toHaveURL(/\/post\/77$/);
   await expect(editor).toHaveCount(0);
   expect(state.uploads).toHaveLength(2);
-  expect(state.writes.at(-1)?.body).toContain('[73]');
+  expect(state.writes.at(-1)?.body).toMatch(/name="file_ids"\r?\n\r?\n73(?:\r?\n)/);
 });
 
 for (const mode of ['network', 'missing-id']) test(`发布结果不确定时不自动重放或进入 undefined 页面：${mode}`, async ({page}) => {
@@ -115,7 +115,7 @@ test('编辑添加图片时保留原图片，而不是用新图覆盖原图', as
   await editor.getByRole('button', {name: '保存修改', exact: true}).click();
   await expect(editor).toHaveCount(0);
   expect(state.writes.at(-1)).toMatchObject({path: '/api/posts/77', method: 'PUT'});
-  expect(state.writes.at(-1)?.body).toContain('[101,73]');
+  expect(state.writes.at(-1)?.body).toMatch(/name="file_ids"\r?\n\r?\n101,73(?:\r?\n)/);
 });
 
 test('发布确认中禁用重复提交，返回与全局搜索不会中断结果确认', async ({page}) => {
@@ -240,7 +240,7 @@ test('办事发布校验七天上限并发送选择的小时数', async ({page},
   expect(state.writes.at(-1)?.body).toMatch(/name="market_duration_hours"\r?\n\r?\n36(?:\r?\n)/);
 });
 
-test('失物招领选择校内片区和事发时间后可无图发布', async ({page}, info) => {
+test('失物招领保留校内片区和事发时间，补图后可以发布', async ({page}) => {
   const state = await setup(page);
   await page.route('**/cats/map?mode=pick', route => route.fulfill({
     contentType: 'text/html; charset=utf-8',
@@ -258,10 +258,16 @@ test('失物招领选择校内片区和事发时间后可无图发布', async ({
   await expect(editor.getByLabel('校内地点', {exact: true})).toHaveValue('校区中部');
   await editor.getByLabel('校内地点', {exact: true}).fill('图书馆二楼');
   await expect(editor.getByRole('alert')).toHaveCount(0);
-  await page.screenshot({path: info.outputPath('market-lost-found.png')});
+  await expect(editor.getByText('物品图片（至少 1 张）')).toBeVisible();
   await editor.getByRole('button', {name: '发布', exact: true}).click();
-  await expect(page).toHaveURL(/\/post\/77$/);
+  await expect(editor.getByRole('alert')).toContainText('至少添加一张图片');
   expect(state.uploads).toHaveLength(0);
+  expect(state.writes).toHaveLength(0);
+  await editor.getByLabel('选择图片', {exact: true}).setInputFiles(image('keys.png'));
+  await editor.getByRole('button', {name: '重新发布', exact: true}).click();
+  await expect(page).toHaveURL(/\/post\/77$/);
+  expect(state.uploads).toHaveLength(1);
+  expect(state.writes.at(-1)?.body).toMatch(/name="file_ids"\r?\n\r?\n73(?:\r?\n)/);
   expect(state.writes.at(-1)?.body).toContain('图书馆二楼');
   expect(state.writes.at(-1)?.body).toMatch(/name="lost_found_at"\r?\n\r?\n2026-01-15T/);
   expect(state.writes.at(-1)?.body).toMatch(/name="lost_found_area"\r?\n\r?\ncentral(?:\r?\n)/);

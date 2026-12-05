@@ -289,6 +289,25 @@ void main() {
     expect(find.text('请至少上传 1 张商品图片'), findsOneWidget);
   });
 
+  for (final (type, label) in [('lost', '发布失物'), ('found', '发布招领')]) {
+    testWidgets('$label无图时提示物品图片必填', (tester) async {
+      final postProvider = _FakePostProvider();
+      await tester.pumpWidget(_buildMarketForm(
+        postProvider: postProvider,
+        form: MarketPublishForm(defaultPostType: type),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('物品图片（至少 1 张）'), findsOneWidget);
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(postProvider.createPostCalls, 0);
+      expect(find.text('请至少上传 1 张物品图片'), findsOneWidget);
+    });
+  }
+
   testWidgets('曝光帖子无图仍可提交', (tester) async {
     final postProvider = _FakePostProvider();
     await tester.pumpWidget(

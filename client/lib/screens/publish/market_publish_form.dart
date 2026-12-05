@@ -382,14 +382,15 @@ class _MarketPublishFormState extends State<MarketPublishForm>
 
   bool get _isLostOrFound => _postType == 'lost' || _postType == 'found';
 
-  bool get _requiresImage => _postType != 'exposure' && !_isLostOrFound;
+  bool get _requiresImage => _postType != 'exposure';
 
   bool get _showImageRequiredError =>
       _hasTriedSubmit && _requiresImage && _images.isEmpty;
 
-  String get _imageSectionLabel =>
-      _requiresImage ? '商品图片（至少 1 张）' :
-          _postType == 'exposure' ? '证据图片（选填）' : '图片（选填）';
+  String get _imageSectionLabel {
+    if (!_requiresImage) return '证据图片（选填）';
+    return _isLostOrFound ? '物品图片（至少 1 张）' : '商品图片（至少 1 张）';
+  }
 
   String get _pageTitle {
     if (_isEditing) return '编辑帖子';
@@ -1031,7 +1032,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             child: Semantics(
               liveRegion: true,
               child: Text(
-                '请至少上传 1 张商品图片',
+                _isLostOrFound ? '请至少上传 1 张物品图片' : '请至少上传 1 张商品图片',
                 key: const ValueKey('market-image-required-error'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colorScheme.error,

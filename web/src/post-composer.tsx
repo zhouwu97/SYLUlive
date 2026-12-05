@@ -152,7 +152,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
     }
     if (market && !['lost', 'found', 'exposure'].includes(draft.postType) && (draft.price === '' || !Number.isFinite(Number(draft.price)) || Number(draft.price) < 0)) {setError('请填写有效的价格或预算，免费可填写 0。'); return;}
     if (setDuration && (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 168)) {setError(marketDurationError); return;}
-    if (market && !lostFound && draft.postType !== 'exposure' && !draft.existing.length && !draft.files.length) {setError('请至少添加一张图片，方便同学了解物品或需求。'); return;}
+    if (market && draft.postType !== 'exposure' && !draft.existing.length && !draft.files.length) {setError('请至少添加一张图片，方便同学了解物品或需求。'); return;}
     const retained = draft.existing.map(fileID);
     if ((draft.files.length || draft.imagesChanged) && retained.some(id => !Number.isInteger(id) || id <= 0)) {setError('原图片信息不完整，请重新打开帖子后再编辑图片。正文和新图片已保留。'); return;}
     locked.current = true; setError('');
@@ -177,7 +177,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
         }
       }
       // 编辑时只有图片发生变化才替换关联，新增图片必须与保留的原图一起提交。
-      if (!post || draft.imagesChanged || uploaded.length) body.set('file_ids', JSON.stringify([...retained, ...uploaded]));
+      if (!post || draft.imagesChanged || uploaded.length) body.set('file_ids', [...retained, ...uploaded].join(','));
       setPhase('posting'); sent = true;
       // 页面后退或导航会中止本页等待，但业务请求可能已经成功，重开时先核对。
       savePostDraft(key, {...draft, uncertain: true});
@@ -225,7 +225,10 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
           <label className="post-composer-title"><span className="sr-only">{market ? '物品名称' : '标题'}</span><input name="title" data-autofocus={market ? true : undefined} aria-label={market ? '物品名称' : '标题'} value={draft.title} maxLength={240} placeholder={market ? '给物品起个清楚的名字' : '添加一个标题（选填）'} required={market} onChange={event => update('title', event.target.value)}/></label>
           <label className="post-composer-content"><span className="sr-only">内容</span><textarea name="content" aria-label="内容" data-autofocus={market ? undefined : true} value={draft.content} maxLength={20000} required placeholder={market ? '介绍成色、使用情况、交易地点，或写清你的需求…' : '最近有什么新鲜事？\n分享一个想法、一段经历，或向同学们提个问题…'} onChange={event => update('content', event.target.value)}/></label>
           <div className="post-composer-count"><span>{length(draft.title) > 120 ? '标题超出 120 字' : '支持换行与粘贴图片'}</span><span className={length(draft.content) > 10000 ? 'field-error' : ''}>{length(draft.content)} / 10000</span></div>
-          <section className="post-composer-media" aria-label="帖子图片">{draft.existing.length + draft.files.length > 0 && <div className="section-head"><b>图片 <span>{draft.existing.length + draft.files.length} / 9</span></b><small>按显示顺序发布</small></div>}
+          <section className="post-composer-media" aria-label="帖子图片">
+            {market && lostFound
+              ? <div className="section-head"><b>物品图片（至少 1 张）</b><small>证件号码等个人信息请遮盖</small></div>
+              : draft.existing.length + draft.files.length > 0 && <div className="section-head"><b>图片 <span>{draft.existing.length + draft.files.length} / 9</span></b><small>按显示顺序发布</small></div>}
             {draft.existing.length > 0 && <div className="post-existing-grid">{draft.existing.map((item, index) => <div className="post-existing-image" key={item.id || index}><ExistingImage image={item} index={index}/><button className="icon-btn" disabled={busy} type="button" aria-label={`移除已发布图片${index + 1}`} onClick={() => setDraft(value => ({...value, imagesChanged: true, existing: value.existing.filter((_, i) => i !== index)}))}><Icon name="close" size={16}/></button><small>已发布 · {index + 1}</small></div>)}</div>}
             <MediaUploadPicker compact key={pickerKey} initialFiles={draft.files} disabled={busy} maxCount={9 - draft.existing.length} onFilesChange={files => update('files', files)}/>
           </section>

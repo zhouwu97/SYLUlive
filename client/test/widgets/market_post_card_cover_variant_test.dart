@@ -38,12 +38,14 @@ PostImage _image({
   );
 }
 
-Widget _host(Post post) {
+Widget _host(Post post, {bool incidentList = false}) {
   return ChangeNotifierProvider<AuthProvider>(
     create: (_) => _FakeAuthProvider(),
     child: MaterialApp(
       theme: ThemeData(useMaterial3: true),
-      home: Scaffold(body: MarketPostCard(post: post)),
+      home: Scaffold(
+        body: MarketPostCard(post: post, incidentList: incidentList),
+      ),
     ),
   );
 }
@@ -63,6 +65,26 @@ Post _post(List<PostImage> images) {
 }
 
 void main() {
+  testWidgets('招领附图使用小缩略图且不重复类型标签', (tester) async {
+    final post = Post(
+      id: 1,
+      title: '黑色雨伞',
+      content: '已交到图书馆前台',
+      boardId: 2,
+      authorId: 1,
+      postType: 'found',
+      createdAt: DateTime(2026, 7, 3),
+      images: [_image(thumbUrl: '/uploads/ab/hash_v1_thumb.jpg')],
+    );
+    await tester.pumpWidget(_host(post, incidentList: true));
+
+    final image = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
+    expect(Size(image.width!, image.height!), const Size(56, 56));
+    expect(image.imageUrl, endsWith('_v1_thumb.jpg'));
+    expect(find.text('招领 · 黑色雨伞', findRichText: true), findsOneWidget);
+    expect(find.text('招领'), findsNothing);
+  });
+
   testWidgets('封面使用 thumb 变体，避免列表加载原图', (tester) async {
     await tester.pumpWidget(
       _host(_post([_image(thumbUrl: '/uploads/ab/hash_v1_thumb.jpg')])),

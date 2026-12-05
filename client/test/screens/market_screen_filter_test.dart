@@ -6,6 +6,10 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/market_screen.dart';
+import 'package:shenliyuan/widgets/market_post_card.dart';
+
+import '../helpers/golden_test_app.dart';
+import '../helpers/golden_viewport.dart';
 
 Map<String, dynamic> _marketPost({
   required int id,
@@ -26,7 +30,7 @@ Map<String, dynamic> _marketPost({
   };
 }
 
-Widget _buildMarket(Dio dio) {
+Widget _buildMarket(Dio dio, {TextScaler textScaler = TextScaler.noScaling}) {
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>(
@@ -36,7 +40,7 @@ Widget _buildMarket(Dio dio) {
           create: (_) => PostProvider(dio, enableCache: false)),
       ChangeNotifierProvider(create: (_) => ThemeProvider(loadOnStart: false)),
     ],
-    child: const MaterialApp(home: MarketScreen()),
+    child: GoldenTestApp(home: const MarketScreen(), textScaler: textScaler),
   );
 }
 
@@ -87,6 +91,50 @@ void main() {
     expect(find.text('网页发布的自行车'), findsOneWidget);
     expect(find.text('已售自行车'), findsNothing);
     expect(find.text('已解决求购'), findsNothing);
+    expect(find.text('筛选'), findsNothing);
+    expect(tester.getCenter(find.text('全部')).dy,
+        closeTo(tester.getCenter(find.text('最新发布')).dy, 1));
+  });
+
+  testWidgets('窄屏大字下失物招领使用单列文字卡，保留分类', (tester) async {
+    await setGoldenViewport(tester, const Size(320, 800));
+    final dio = Dio()..interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) => handler.resolve(Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: {
+          'posts': [
+            {
+              ..._marketPost(id: 2, type: 'found', title: '黑色雨伞'),
+              'lost_found_at': '2026-08-20T18:30:00',
+              'lost_found_place': '图书馆二楼',
+            },
+            _marketPost(id: 3, type: 'lost', title: '蓝色水杯'),
+          ],
+          'has_more': false,
+        },
+      )),
+    ));
+
+    await tester.pumpWidget(_buildMarket(dio, textScaler: const TextScaler.linear(1.3)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('失物招领'));
+    await tester.pumpAndSettle();
+
+    final cards = find.byType(MarketPostCard);
+    expect(cards, findsNWidgets(2));
+    expect(tester.getTopLeft(cards.first).dx, tester.getTopLeft(cards.last).dx);
+    expect(tester.getSize(cards.first).height, lessThan(120));
+    expect(find.text('招领 · 黑色雨伞', findRichText: true), findsOneWidget);
+    expect(find.textContaining('图书馆二楼 · '), findsOneWidget);
+    expect(find.text('最近事发'), findsOneWidget);
+    expect(find.byType(AspectRatio), findsNothing);
+
+    await tester.tap(find.text('寻物', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.text('招领 · 黑色雨伞', findRichText: true), findsNothing);
+    expect(find.text('寻物 · 蓝色水杯', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('搜索中切换类型后清除搜索会显示对应普通 feed', (tester) async {
@@ -195,6 +243,8 @@ void main() {
       matching: find.byType(Scrollable),
     ).first;
     await tester.scrollUntilVisible(more, 150, scrollable: scrollable);
+    await tester.ensureVisible(more);
+    await tester.pumpAndSettle();
     await tester.tap(more);
     await tester.pumpAndSettle();
     expect(find.text('第一页求购'), findsOneWidget);

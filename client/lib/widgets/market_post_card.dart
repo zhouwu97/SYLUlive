@@ -39,6 +39,10 @@ final class _CardTokens {
           ? const Color(0xFFFFA06D).withValues(alpha: 0.14) // theme: fixed 集市模块识别色
           : const Color(0xFFFFF0E8)); // theme: fixed 集市模块识别色
 
+  static Color accentLabel(BuildContext context, bool isDark) => isDark
+      ? accent(context, isDark)
+      : AppThemeStyle.of(context).identity(const Color(0xFF9D360A));
+
   static Color priceColor(bool _) =>
       const Color(0xFFE76F51); // theme: fixed 金额语义色
 
@@ -55,6 +59,7 @@ class MarketPostCard extends StatelessWidget {
   final Post post;
   final VoidCallback? onTap;
   final bool compact;
+  final bool incidentList;
   final ValueChanged<int>? onAuthorTap;
 
   const MarketPostCard({
@@ -62,6 +67,7 @@ class MarketPostCard extends StatelessWidget {
     required this.post,
     this.onTap,
     this.compact = false,
+    this.incidentList = false,
     this.onAuthorTap,
   });
 
@@ -91,11 +97,101 @@ class MarketPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (incidentList) return _buildIncidentRow(context);
     if (compact) {
       return _buildGridCard(context);
     } else {
       return _buildListCard(context);
     }
+  }
+
+  Widget _buildIncidentRow(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final images =
+        post.images.where((image) => image.url.trim().isNotEmpty).toList();
+    final at = post.lostFoundAt?.toLocal();
+    final locale = MaterialLocalizations.of(context);
+    final placeAndTime = [
+      if (post.lostFoundPlace.isNotEmpty) post.lostFoundPlace,
+      if (at != null)
+        '${locale.formatShortMonthDay(at)} '
+            '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(at), alwaysUse24HourFormat: true)}',
+    ].join(' · ');
+    // 老帖的地点和时间仍可能写在正文里。
+    final subtitle = placeAndTime.isNotEmpty
+        ? placeAndTime
+        : (post.title.isNotEmpty ? post.content.trim() : '');
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AppCardMaterial(
+        color: _CardTokens.cardBg(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_CardTokens.cardRadius),
+          side: BorderSide(color: _CardTokens.borderColor(context)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(_CardTokens.cardRadius),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '${_marketTypeLabel(post)} · ',
+                              style: TextStyle(
+                                color: _CardTokens.accentLabel(context, isDark),
+                              ),
+                            ),
+                            TextSpan(
+                              text: post.title.isNotEmpty
+                                  ? post.title
+                                  : post.content,
+                            ),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 1.3,
+                          fontWeight: FontWeight.w700,
+                          color: _CardTokens.titleColor(context),
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: _CardTokens.subColor(context),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (images.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  _buildCover(context, images, 56, 56, isDark,
+                      isGrid: false, showTypeBadge: false),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ── Compact list card (the main market card) ──────────────────────
@@ -436,7 +532,7 @@ class MarketPostCard extends StatelessWidget {
 
   Widget _buildCover(BuildContext context, List<PostImage> images, double width,
       double? height, bool isDark,
-      {required bool isGrid}) {
+      {required bool isGrid, bool showTypeBadge = true}) {
     // 封面是列表/网格缩略图，按显示像素挑 thumb 档位；大图变体未就绪时
     // 保持骨架屏，不把服务端回退 URL 当成可用原图。
     final validImagesForCover = images
@@ -500,11 +596,12 @@ class MarketPostCard extends StatelessWidget {
         child: Stack(
           children: [
             imageWidget,
-            Positioned(
-              left: 4,
-              top: 4,
-              child: _buildImageBadge(_marketTypeLabel(post)),
-            ),
+            if (showTypeBadge)
+              Positioned(
+                left: 4,
+                top: 4,
+                child: _buildImageBadge(_marketTypeLabel(post)),
+              ),
             if (post.status == 'sold' || post.status == 'closed')
               Positioned(
                 right: 4,

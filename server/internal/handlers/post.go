@@ -237,15 +237,7 @@ func mapMarketPublishDenial(denial services.MarketPublishDenial) error {
 // marketPostRequiresImage 判断集市帖子最终是否必须保留至少一张图片。
 // exposure 是独立的曝光流程，允许在没有证据图片时提交文字说明。
 func marketPostRequiresImage(boardID models.BoardID, postType string) bool {
-	if boardID != models.BoardMarket {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(postType)) {
-	case "lost", "found", "exposure":
-		return false
-	default:
-		return true
-	}
+	return boardID == models.BoardMarket && !strings.EqualFold(strings.TrimSpace(postType), "exposure")
 }
 
 var (

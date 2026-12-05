@@ -26,8 +26,8 @@ func TestMarketPostRequiresImage(t *testing.T) {
 		{name: "普通集市帖子", boardID: models.BoardMarket, postType: "sell", want: true},
 		{name: "历史集市帖子类型", boardID: models.BoardMarket, postType: "marketplace_sell", want: true},
 		{name: "曝光帖子", boardID: models.BoardMarket, postType: "exposure", want: false},
-		{name: "寻物", boardID: models.BoardMarket, postType: "lost", want: false},
-		{name: "招领", boardID: models.BoardMarket, postType: "found", want: false},
+		{name: "寻物", boardID: models.BoardMarket, postType: "lost", want: true},
+		{name: "招领", boardID: models.BoardMarket, postType: "found", want: true},
 		{name: "非集市帖子", boardID: models.BoardShuitie, postType: "sell", want: false},
 	}
 
@@ -108,20 +108,33 @@ func TestMarketLostFoundDetails(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
 	form.Set("lost_found_area", "central")
 	response = performMarketContactRequest(t, h.Create, user.ID, 0, form)
+	assertMarketImageRequired(t, response)
+	image := createMarketTagsTestImage(t, db, user.ID)
+	form.Set("file_ids", strconv.FormatUint(uint64(image.ID), 10))
+	response = performMarketContactRequest(t, h.Create, user.ID, 0, form)
 	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
 	var post models.Post
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &post))
 	require.Equal(t, eventAt, *post.LostFoundAt)
 	require.Equal(t, "图书馆二楼", post.LostFoundPlace)
 	require.Equal(t, "central", post.LostFoundArea)
+	require.Len(t, post.Images, 1)
 
 	form.Del("lost_found_at")
 	form.Del("lost_found_place")
 	form.Del("lost_found_area")
+	form.Del("file_ids")
 	response = performMarketContactRequest(t, h.Update, user.ID, post.ID, form)
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	require.NoError(t, db.First(&post, post.ID).Error)
 	require.Equal(t, "图书馆二楼", post.LostFoundPlace)
+
+	form.Set("file_ids", "")
+	response = performMarketContactRequest(t, h.Update, user.ID, post.ID, form)
+	assertMarketImageRequired(t, response)
+	var imageCount int64
+	require.NoError(t, db.Model(&models.PostImage{}).Where("post_id = ?", post.ID).Count(&imageCount).Error)
+	require.EqualValues(t, 1, imageCount)
 }
 
 func TestCreateMarketPostRequiresImage(t *testing.T) {

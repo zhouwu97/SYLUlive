@@ -19,7 +19,8 @@ import (
 var mapPage string
 var mapTemplate = template.Must(template.New("map").Parse(mapPage))
 
-func registerMap(r *gin.Engine, public *gin.RouterGroup) {
+func RegisterMap(r *gin.Engine, sightingsEnabled bool) {
+	public := r.Group("/cats")
 	key := strings.TrimSpace(os.Getenv("CAMPUS_CATS_AMAP_JS_KEY"))
 	secret := strings.TrimSpace(os.Getenv("CAMPUS_CATS_AMAP_SECURITY_CODE"))
 	if key == "" || secret == "" {
@@ -31,12 +32,22 @@ func registerMap(r *gin.Engine, public *gin.RouterGroup) {
 		}
 	}
 	public.GET("/map", func(c *gin.Context) {
+		pick := c.Query("mode") == "pick"
+		if !pick && !sightingsEnabled {
+			c.Status(http.StatusNotFound)
+			return
+		}
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.Header("Cache-Control", "no-store")
 		c.Header("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
-		_ = mapTemplate.Execute(c.Writer, key)
+		_ = mapTemplate.Execute(c.Writer, struct {
+			Key   string
+			Pick  bool
+			Areas any
+		}{key, pick, CampusAreas})
 	})
+	public.GET("/api/areas", func(c *gin.Context) { c.JSON(http.StatusOK, CampusAreas) })
 }
 
 var mapCallback = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*(\.[a-zA-Z_$][a-zA-Z0-9_$]*)*$`)

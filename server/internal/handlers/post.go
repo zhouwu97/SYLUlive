@@ -237,8 +237,15 @@ func mapMarketPublishDenial(denial services.MarketPublishDenial) error {
 // marketPostRequiresImage 判断集市帖子最终是否必须保留至少一张图片。
 // exposure 是独立的曝光流程，允许在没有证据图片时提交文字说明。
 func marketPostRequiresImage(boardID models.BoardID, postType string) bool {
-	return boardID == models.BoardMarket &&
-		!strings.EqualFold(strings.TrimSpace(postType), "exposure")
+	if boardID != models.BoardMarket {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(postType)) {
+	case "lost", "found", "exposure":
+		return false
+	default:
+		return true
+	}
 }
 
 var (
@@ -310,8 +317,40 @@ func marketContactTypeName(contactType models.MarketContactType) string {
 	}
 }
 
-func normalizeWaterPostType(boardID models.BoardID, postType string) (string, error) {
+func canonicalMarketPostType(postType string) string {
+	switch postType {
+	case "marketplace_sell":
+		return "sell"
+	case "marketplace_buy":
+		return "buy"
+	default:
+		return postType
+	}
+}
+
+func marketDeadline(boardID models.BoardID, postType string, durationHours *int, now time.Time) (*time.Time, error) {
+	hours := 0
+	if boardID == models.BoardMarket {
+		hours = models.MarketListingHours(postType)
+	}
+	if durationHours != nil {
+		if boardID != models.BoardMarket || postType != "proxy" || *durationHours < 1 || *durationHours > models.MarketTaskMaxHours {
+			return nil, errors.New("办事期限须为 1 至 168 小时")
+		}
+		hours = *durationHours
+	}
+	if hours == 0 {
+		return nil, nil
+	}
+	deadline := now.UTC().Add(time.Duration(hours) * time.Hour)
+	return &deadline, nil
+}
+
+func normalizePostType(boardID models.BoardID, postType string) (string, error) {
 	postType = strings.TrimSpace(postType)
+	if boardID == models.BoardMarket {
+		return canonicalMarketPostType(postType), nil
+	}
 	if boardID != models.BoardShuitie {
 		return postType, nil
 	}
@@ -374,6 +413,19 @@ func validateWaterTagBelongsToSection(db *gorm.DB, tagID uint, sectionID uint) e
 func applyPostTypeFilter(query *gorm.DB, requestedBoardID *models.BoardID, postType string) *gorm.DB {
 	if postType == "" {
 		return query
+	}
+	if requestedBoardID != nil && *requestedBoardID == models.BoardMarket {
+		// 历史网页与 App 写入的类型不同，筛选时一起读取以保留两端的发布。
+		switch canonicalMarketPostType(postType) {
+		case "trade":
+			return query.Where("post_type IN ?", []string{"sell", "marketplace_sell", "buy", "marketplace_buy", "proxy"})
+		case "lost_found":
+			return query.Where("post_type IN ?", []string{"lost", "found"})
+		case "sell":
+			return query.Where("post_type IN ?", []string{"sell", "marketplace_sell"})
+		case "buy":
+			return query.Where("post_type IN ?", []string{"buy", "marketplace_buy"})
+		}
 	}
 	if requestedBoardID != nil &&
 		*requestedBoardID == models.BoardShuitie &&
@@ -458,6 +510,7 @@ func (h *PostHandler) GetList(c *gin.Context) {
 	nextOffset := offset
 	hasMore := false
 	now := time.Now()
+	marketValidity := marketListingValidity(requestedBoardID, now)
 	var waterSectionFeedID uint
 
 	isHomeFeedV2 := boardIDStr == "1" &&
@@ -500,7 +553,7 @@ func (h *PostHandler) GetList(c *gin.Context) {
 
 			// 固定候选窗口后应用当前可见性过滤，允许短页；
 			// 不跨全量快照循环补满一页，避免一次请求变成不受控扫描。
-			visiblePosts, loadErr := h.loadPostsInOrderWithContext(c.Request.Context(), targetIDs, visiblePostStatuses)
+			visiblePosts, loadErr := h.loadPostsInOrderWithContext(c.Request.Context(), targetIDs, visiblePostStatuses, marketValidity)
 			if loadErr != nil {
 				log.Printf("[DB_ERROR] GetList hot-feed Find failed: %v", loadErr)
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "获取帖子列表失败"})
@@ -540,7 +593,7 @@ func (h *PostHandler) GetList(c *gin.Context) {
 	query := requestDB.Model(&models.Post{}).
 		Where("posts.status IN ?", visiblePostStatuses).
 		Where("NOT EXISTS (SELECT 1 FROM water_team_recruitments wtr WHERE wtr.post_id = posts.id)").
-		Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants)
+		Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants, marketValidity)
 	if !supportsPoll {
 		query = query.Where("posts.content_kind <> ?", models.PostContentKindPoll)
 	}
@@ -671,11 +724,11 @@ func (h *PostHandler) GetList(c *gin.Context) {
 
 	if searchQuery != "" {
 		searchLike := "%" + searchQuery + "%"
-		query = query.Where(
-			"(LOWER(title) LIKE ? OR LOWER(content) LIKE ?)",
-			searchLike,
-			searchLike,
-		)
+		if requestedBoardID != nil && *requestedBoardID == models.BoardMarket {
+			query = query.Where("(LOWER(title) LIKE ? OR LOWER(content) LIKE ? OR LOWER(lost_found_place) LIKE ?)", searchLike, searchLike, searchLike)
+		} else {
+			query = query.Where("(LOWER(title) LIKE ? OR LOWER(content) LIKE ?)", searchLike, searchLike)
+		}
 		query = query.Clauses(clause.OrderBy{
 			Expression: clause.Expr{
 				SQL: `CASE
@@ -753,6 +806,10 @@ func (h *PostHandler) GetList(c *gin.Context) {
 			}
 		default:
 			if searchQuery == "" {
+				if requestedBoardID != nil && *requestedBoardID == models.BoardMarket &&
+					(postType == "lost" || postType == "found" || postType == "lost_found") {
+					query = query.Order("COALESCE(posts.lost_found_at, posts.created_at) DESC").Order("posts.id DESC")
+				}
 				query = applyWaterSectionPinOrder(query, waterSectionFeedID, now)
 				query = applyPinnedOrder(query, now)
 
@@ -792,7 +849,8 @@ func (h *PostHandler) GetList(c *gin.Context) {
 			// 这里必须清除Preload等，单纯Pluck
 			snapshotQuery := requestDB.Model(&models.Post{}).
 				Where("posts.status IN ?", visiblePostStatuses).
-				Where("NOT EXISTS (SELECT 1 FROM water_team_recruitments wtr WHERE wtr.post_id = posts.id)")
+				Where("NOT EXISTS (SELECT 1 FROM water_team_recruitments wtr WHERE wtr.post_id = posts.id)").
+				Scopes(marketValidity)
 			if !supportsPoll {
 				snapshotQuery = snapshotQuery.Where("posts.content_kind <> ?", models.PostContentKindPoll)
 			}
@@ -847,7 +905,7 @@ func (h *PostHandler) GetList(c *gin.Context) {
 
 		// 取出第一页：固定候选窗口后按当前可见状态过滤，允许短页。
 		window := sliceFeedWindow(len(allIDs), 0, limit)
-		firstPage, firstPageErr := h.loadPostsInOrderWithContext(c.Request.Context(), allIDs[window.Start:window.End], visiblePostStatuses)
+		firstPage, firstPageErr := h.loadPostsInOrderWithContext(c.Request.Context(), allIDs[window.Start:window.End], visiblePostStatuses, marketValidity)
 		if firstPageErr != nil {
 			log.Printf("[DB_ERROR] GetList common feed Find failed: %v", firstPageErr)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "获取帖子列表失败"})
@@ -1410,7 +1468,7 @@ func (h *PostHandler) loadPostsInOrder(ids []uint, statuses []models.PostStatus)
 	return h.loadPostsInOrderWithContext(context.Background(), ids, statuses)
 }
 
-func (h *PostHandler) loadPostsInOrderWithContext(ctx context.Context, ids []uint, statuses []models.PostStatus) ([]models.Post, error) {
+func (h *PostHandler) loadPostsInOrderWithContext(ctx context.Context, ids []uint, statuses []models.PostStatus, scopes ...func(*gorm.DB) *gorm.DB) ([]models.Post, error) {
 	if len(ids) == 0 {
 		return []models.Post{}, nil
 	}
@@ -1421,7 +1479,7 @@ func (h *PostHandler) loadPostsInOrderWithContext(ctx context.Context, ids []uin
 	query := db.Model(&models.Post{}).Where("posts.id IN ?", ids)
 	query = applyPublicPostStatus(query, statuses)
 	var raw []models.Post
-	if err := query.Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants).Find(&raw).Error; err != nil {
+	if err := query.Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants).Scopes(scopes...).Find(&raw).Error; err != nil {
 		return nil, err
 	}
 	byID := make(map[uint]models.Post, len(raw))
@@ -1529,18 +1587,22 @@ func (h *PostHandler) getLegacyHomeFeedCompat(c *gin.Context, scene, sessionID s
 
 // CreatePostInput 创建帖子输入
 type CreatePostInput struct {
-	Title           string  `form:"title"`
-	Content         string  `form:"content" binding:"required"`
-	BoardID         int     `form:"board_id" binding:"required"`
-	PostType        string  `form:"post_type"`
-	Price           float64 `form:"price"`
-	Contact         string  `form:"contact"`
-	ContactType     string  `form:"contact_type"`
-	MarketTags      string  `form:"market_tags"`
-	WaterTagID      *uint   `form:"water_tag_id"`
-	TeamNeededCount int     `form:"team_needed_count"`
-	TeamRolesJSON   string  `form:"team_roles_json"`
-	TeamDeadline    string  `form:"team_deadline"`
+	Title               string  `form:"title"`
+	Content             string  `form:"content" binding:"required"`
+	BoardID             int     `form:"board_id" binding:"required"`
+	PostType            string  `form:"post_type"`
+	Price               float64 `form:"price"`
+	Contact             string  `form:"contact"`
+	ContactType         string  `form:"contact_type"`
+	MarketTags          string  `form:"market_tags"`
+	MarketDurationHours *int    `form:"market_duration_hours"`
+	LostFoundAt         string  `form:"lost_found_at"`
+	LostFoundPlace      string  `form:"lost_found_place"`
+	LostFoundArea       string  `form:"lost_found_area"`
+	WaterTagID          *uint   `form:"water_tag_id"`
+	TeamNeededCount     int     `form:"team_needed_count"`
+	TeamRolesJSON       string  `form:"team_roles_json"`
+	TeamDeadline        string  `form:"team_deadline"`
 }
 
 // Create 创建帖子
@@ -1610,7 +1672,7 @@ func (h *PostHandler) Create(c *gin.Context) {
 		}
 	}
 
-	normalizedType, err := normalizeWaterPostType(models.BoardID(input.BoardID), input.PostType)
+	normalizedType, err := normalizePostType(models.BoardID(input.BoardID), input.PostType)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的水帖分类"})
 		return
@@ -1627,20 +1689,30 @@ func (h *PostHandler) Create(c *gin.Context) {
 
 	// 先创建帖子
 	now := time.Now()
+	marketExpiresAt, err := marketDeadline(models.BoardID(input.BoardID), normalizedType, input.MarketDurationHours, now)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_market_duration", "error": err.Error()})
+		return
+	}
 	post := models.Post{
-		Title:          input.Title,
-		Content:        input.Content,
-		BoardID:        models.BoardID(input.BoardID),
-		AuthorID:       userID.(uint),
-		PostType:       normalizedType,
-		ContentKind:    models.PostContentKindNormal,
-		Price:          input.Price,
-		ContactType:    contactType,
-		Contact:        contact,
-		MarketTags:     normalizeMarketTags(input.MarketTags),
-		Status:         models.PostStatusNormal,
-		CreatedAt:      now,
-		LastActivityAt: now,
+		Title:           input.Title,
+		Content:         input.Content,
+		BoardID:         models.BoardID(input.BoardID),
+		AuthorID:        userID.(uint),
+		PostType:        normalizedType,
+		ContentKind:     models.PostContentKindNormal,
+		Price:           input.Price,
+		ContactType:     contactType,
+		Contact:         contact,
+		MarketTags:      normalizeMarketTags(input.MarketTags),
+		MarketExpiresAt: marketExpiresAt,
+		Status:          models.PostStatusNormal,
+		CreatedAt:       now,
+		LastActivityAt:  now,
+	}
+	if err := setLostFoundDetails(&post, input.LostFoundAt, input.LostFoundPlace, input.LostFoundArea, now); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_lost_found_details", "error": err.Error()})
+		return
 	}
 
 	// 水帖版块额外校验版块活跃状态与标签归属
@@ -1976,6 +2048,9 @@ type UpdatePostInput struct {
 	Contact         string  `form:"contact"`
 	ContactType     string  `form:"contact_type"`
 	MarketTags      string  `form:"market_tags"`
+	LostFoundAt     *string `form:"lost_found_at"`
+	LostFoundPlace  string  `form:"lost_found_place"`
+	LostFoundArea   string  `form:"lost_found_area"`
 	WaterTagID      *uint   `form:"water_tag_id"`
 	TeamNeededCount int     `form:"team_needed_count"`
 	TeamRolesJSON   string  `form:"team_roles_json"`
@@ -2050,7 +2125,7 @@ func (h *PostHandler) Update(c *gin.Context) {
 			}
 		}
 
-		normalizedType, err := normalizeWaterPostType(post.BoardID, input.PostType)
+		normalizedType, err := normalizePostType(post.BoardID, input.PostType)
 		if err != nil {
 			return fmt.Errorf("invalid_post_type")
 		}
@@ -2098,6 +2173,29 @@ func (h *PostHandler) Update(c *gin.Context) {
 			"contact_type": contactType,
 			"contact":      contact,
 			"market_tags":  normalizeMarketTags(input.MarketTags),
+		}
+		if post.BoardID == models.BoardMarket {
+			if normalizedType != "lost" && normalizedType != "found" {
+				updates["lost_found_at"] = nil
+				updates["lost_found_place"] = ""
+				updates["lost_found_area"] = ""
+			} else if input.LostFoundAt != nil {
+				details := models.Post{BoardID: post.BoardID, PostType: normalizedType}
+				if err := setLostFoundDetails(&details, *input.LostFoundAt, input.LostFoundPlace, input.LostFoundArea, time.Now()); err != nil {
+					return err
+				}
+				updates["lost_found_at"] = details.LostFoundAt
+				updates["lost_found_place"] = details.LostFoundPlace
+				updates["lost_found_area"] = details.LostFoundArea
+			}
+		}
+		if post.BoardID == models.BoardMarket && normalizedType == "proxy" &&
+			canonicalMarketPostType(post.PostType) != "proxy" {
+			// 编辑类型时仍按原发布日计算，且不得把更早的截止时间推迟。
+			deadline, _ := marketDeadline(post.BoardID, normalizedType, nil, post.CreatedAt)
+			if post.MarketExpiresAt == nil || deadline.Before(*post.MarketExpiresAt) {
+				updates["market_expires_at"] = deadline
+			}
 		}
 		// 编辑只推进内容版本，不触碰治理状态；moderated_hidden 必须继续保持隐藏。
 		if post.Revision < 1 {
@@ -2301,6 +2399,11 @@ func (h *PostHandler) Update(c *gin.Context) {
 			log.Printf("[TEAM_RECRUITMENT] post_id=%d missing recruitment record", post.ID)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "组队招募数据异常，请稍后重试"})
 		default:
+			var locationErr *lostFoundDetailsError
+			if errors.As(err, &locationErr) {
+				c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_lost_found_details", "error": locationErr.Error()})
+				return
+			}
 			var topicErr *services.TopicInputError
 			if errors.As(err, &topicErr) {
 				c.JSON(http.StatusBadRequest, gin.H{"error": topicErr.Error(), "code": "invalid_topics"})
@@ -2323,7 +2426,8 @@ func (h *PostHandler) Update(c *gin.Context) {
 }
 
 type UpdatePostStatusInput struct {
-	Status models.PostStatus `json:"status" binding:"required"`
+	Status              models.PostStatus `json:"status" binding:"required"`
+	MarketDurationHours *int              `json:"market_duration_hours"`
 }
 
 // UpdateStatus 更新集市帖状态。成交状态只保留记录，不等同删除发布。
@@ -2370,13 +2474,50 @@ func (h *PostHandler) UpdateStatus(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "只有集市发布可以修改状态"})
 		return
 	}
-	if input.Status == models.PostStatusSold && post.PostType != "sell" {
+	if input.Status == models.PostStatusSold && canonicalMarketPostType(post.PostType) != "sell" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "只有出售商品可以标记已售出"})
 		return
 	}
 
-	if err := h.db.Model(&post).Update("status", input.Status).Error; err != nil {
+	updates := map[string]interface{}{"status": input.Status}
+	if input.Status == models.PostStatusNormal {
+		denial, err := (services.MarketPublishPolicy{DB: h.db}).Evaluate(userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "集市资格查询失败"})
+			return
+		}
+		if denial != services.MarketPublishAllowed {
+			c.JSON(http.StatusForbidden, gin.H{"error": "当前账号不具备集市发布资格"})
+			return
+		}
+		deadline, err := marketDeadline(post.BoardID, post.PostType, input.MarketDurationHours, time.Now())
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_market_duration", "error": err.Error()})
+			return
+		}
+		updates["market_expires_at"] = deadline
+	} else if input.MarketDurationHours != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_market_duration", "error": "仅续期时可设置办事期限"})
+		return
+	}
+
+	updateQuery := h.db.Model(&post).Where("status = ? AND revision = ?", post.Status, post.Revision)
+	if input.Status == models.PostStatusNormal {
+		if post.MarketExpiresAt == nil {
+			updateQuery = updateQuery.Where("market_expires_at IS NULL")
+		} else if h.db.Dialector.Name() == "sqlite" {
+			updateQuery = updateQuery.Where("julianday(market_expires_at) = julianday(?)", post.MarketExpiresAt)
+		} else {
+			updateQuery = updateQuery.Where("market_expires_at = ?", post.MarketExpiresAt)
+		}
+	}
+	result := updateQuery.Updates(updates)
+	if result.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新状态失败"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "发布已变化，请刷新后再试"})
 		return
 	}
 	if err := h.db.

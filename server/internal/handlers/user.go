@@ -734,9 +734,16 @@ func (h *UserHandler) GetUserMarketPosts(c *gin.Context) {
 	page, limit, offset := ParsePagination(c, 20, 50)
 	// 兼容旧客户端默认只展示出售记录；新版个人主页显式传 all，保留其他集市类型。
 	postType := strings.TrimSpace(c.DefaultQuery("post_type", "sell"))
+	boardID := models.BoardMarket
 	statuses := models.PublicPostStatuses()
 	viewerID := uint64(c.GetUint("user_id"))
 	role := c.GetString("role")
+	pending := c.Query("pending") == "1"
+	if pending && (viewerID == 0 || viewerID != targetID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "只能查看自己的待处理发布"})
+		return
+	}
+	pendingBefore := time.Now().UTC().Add(72 * time.Hour)
 	if (viewerID != 0 && viewerID == targetID) || role == "admin" || role == "super_admin" {
 		statuses = append(statuses, models.PostStatusModeratedHidden)
 	}
@@ -745,11 +752,18 @@ func (h *UserHandler) GetUserMarketPosts(c *gin.Context) {
 		query := h.db.Model(&models.Post{}).Where(
 			"author_id = ? AND board_id = ? AND status IN ?",
 			targetID,
-			models.BoardMarket,
+			boardID,
 			statuses,
 		)
-		if postType != "" && postType != "all" {
-			query = query.Where("post_type = ?", postType)
+		if postType != "all" {
+			query = applyPostTypeFilter(query, &boardID, postType)
+		}
+		if pending {
+			expiryCutoff := "market_expires_at <= ?"
+			if h.db.Dialector.Name() == "sqlite" {
+				expiryCutoff = "julianday(market_expires_at) <= julianday(?)"
+			}
+			query = query.Where("status = ? AND "+expiryCutoff, models.PostStatusNormal, pendingBefore)
 		}
 		return query
 	}
@@ -768,13 +782,17 @@ func (h *UserHandler) GetUserMarketPosts(c *gin.Context) {
 		return
 	}
 
+	order := "created_at DESC, id DESC"
+	if pending {
+		order = "market_expires_at ASC, id ASC"
+	}
 	var posts []models.Post
 	if err := buildQuery().
 		Preload("Author").
 		Preload("Images").
 		Preload("Images.File").
 		Scopes(withPostImageVariants).
-		Order("created_at DESC").
+		Order(order).
 		Offset(offset).
 		Limit(limit).
 		Find(&posts).Error; err != nil {

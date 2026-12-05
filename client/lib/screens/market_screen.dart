@@ -3,6 +3,7 @@ import '../theme/app_theme_style.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/app_card.dart';
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import '../services/app_resume_coordinator.dart';
 import '../theme/app_motion.dart';
 import '../utils/responsive_util.dart';
 import '../utils/app_navigator.dart';
+import '../utils/app_feedback.dart';
 import '../widgets/market_post_card.dart';
 import '../widgets/adaptive_detail_layout.dart';
 import '../utils/app_navigation.dart';
@@ -78,12 +80,17 @@ class _MarketScreenState extends State<MarketScreen> {
   String _searchQuery = '';
   bool _isSearching = false;
   List<Post> _searchResults = [];
+  String? _searchError;
+  int _searchPage = 1;
+  bool _searchHasMore = false;
   String _typeFilter = 'all';
   int _searchGeneration = 0;
   int? _accountSessionEpoch;
   VoidCallback? _unregisterResumeRefresh;
 
-  static const _marketPostTypes = ['sell', 'buy', 'lost', 'found', 'proxy'];
+  static const _tradeTypes = ['sell', 'buy', 'proxy'];
+  static const _lostFoundTypes = ['lost', 'found'];
+  bool _lostFound = false;
 
   List<MapEntry<String, String>> get _visibleCategoryOptions => [
         const MapEntry('all', '全部'),
@@ -92,16 +99,20 @@ class _MarketScreenState extends State<MarketScreen> {
 
   List<String> get _allowedTypes =>
       widget.onlyPostTypes == null || widget.onlyPostTypes!.isEmpty
-          ? _marketPostTypes
+          ? (_lostFound ? _lostFoundTypes : _tradeTypes)
           : widget.onlyPostTypes!;
 
   bool _isMarketListingVisible(Post post) {
     // 已完成的出售、求购、寻物、招领和办事记录只保留在详情/个人记录中，
     // 这里同步过滤缓存和状态更新瞬间的旧数据，避免完成后仍占用公共集市。
-    return post.status != 'sold' && post.status != 'closed';
+    return post.status == 'normal' && !post.isMarketExpired;
   }
 
-  String? get _selectedServerType => _typeFilter == 'all' ? null : _typeFilter;
+  String? get _selectedServerType => _typeFilter != 'all'
+      ? _typeFilter
+      : widget.onlyPostTypes?.isNotEmpty == true
+          ? null
+          : (_lostFound ? 'lost_found' : 'trade');
 
   String get _defaultPublishTypeForCurrentView {
     if (_typeFilter != 'all' && _allowedTypes.contains(_typeFilter)) {
@@ -130,13 +141,13 @@ class _MarketScreenState extends State<MarketScreen> {
   String _emptyTitle() {
     if (_searchQuery.isNotEmpty) return '没有找到匹配内容';
     if (_typeFilter != 'all') return '还没有${_typeLabel(_typeFilter)}';
-    return '还没有商品';
+    return _lostFound ? '还没有失物招领信息' : '还没有商品';
   }
 
   String _emptySubtitle() {
     if (_searchQuery.isNotEmpty) return '换个关键词试试';
     if (_typeFilter != 'all') return '发布第一条${_typeLabel(_typeFilter)}信息';
-    return '发布第一条闲置、求购或办事信息';
+    return _lostFound ? '可以发布寻物或招领信息' : '发布第一条闲置、求购或办事信息';
   }
 
   @override
@@ -168,6 +179,9 @@ class _MarketScreenState extends State<MarketScreen> {
       _searchQuery = '';
       _searchResults = [];
       _isSearching = false;
+      _searchError = null;
+      _searchPage = 1;
+      _searchHasMore = false;
     }
     _accountSessionEpoch = epoch;
   }
@@ -208,91 +222,108 @@ class _MarketScreenState extends State<MarketScreen> {
     }
   }
 
-  Future<void> _runSearch(String raw) async {
-    final query = raw.trim();
+  Future<void> _runSearch({bool loadMore = false}) async {
+    if (loadMore && _isSearching) return;
+    _searchDebounce?.cancel();
+    final query = _searchController.text.trim();
     final generation = ++_searchGeneration;
-    if (!mounted) return;
     final auth = context.read<AuthProvider>();
     final epoch = auth.accountSessionEpoch;
 
     if (query.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _searchQuery = '';
-          _searchResults = [];
-          _isSearching = false;
-        });
-      }
-      // 清除搜索后回到当前类型的普通 feed；尤其要覆盖“搜索中切类型”
-      // 这条此前未预加载类型专属 board 的路径。
-      unawaited(_refreshCurrent());
-      return;
-    }
-
-    if (mounted) {
       setState(() {
-        _searchQuery = query;
-        _isSearching = true;
+        _searchQuery = '';
+        _searchResults = [];
+        _isSearching = false;
+        _searchError = null;
+        _searchPage = 1;
+        _searchHasMore = false;
       });
-    }
-
-    final results = await context.read<PostProvider>().searchPosts(
-          boardId: 2,
-          type: _typeFilter == 'all' ? null : _typeFilter,
-          sort: _sortType,
-          query: query,
-          limit: 100,
-        );
-
-    if (!mounted ||
-        generation != _searchGeneration ||
-        _searchQuery != query ||
-        auth.accountSessionEpoch != epoch) {
+      await _refreshCurrent();
       return;
     }
 
-    if (mounted) {
+    final page = loadMore ? _searchPage + 1 : 1;
+    setState(() {
+      _searchQuery = query;
+      _isSearching = true;
+      _searchError = null;
+      if (!loadMore) {
+        _searchResults = [];
+        _searchPage = 1;
+        _searchHasMore = false;
+      }
+    });
+
+    bool isCurrent() => mounted &&
+        generation == _searchGeneration &&
+        auth.accountSessionEpoch == epoch;
+
+    final provider = context.read<PostProvider>();
+    try {
+      final result = await provider.searchPosts(
+            boardId: 2,
+            type: _selectedServerType,
+            sort: _sortType,
+            query: query,
+            page: page,
+          );
+      if (!isCurrent()) return;
       setState(() {
-        _searchResults = results
-            .where((post) => _allowedTypes.contains(post.postType))
-            .toList();
+        final merged = {
+          for (final post in _searchResults) post.id: post,
+          for (final post in result.posts) post.id: post,
+        };
+        _searchResults = merged.values.toList();
+        _searchPage = page;
+        _searchHasMore = result.hasMore;
+        _isSearching = false;
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      setState(() {
+        _searchError = error is DioException
+            ? AppFeedback.dioErrorMessage(error)
+            : '搜索暂时不可用，请稍后重试';
         _isSearching = false;
       });
     }
   }
 
   void _onSearchChanged(String value) {
-    setState(() {});
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 260), () {
-      _runSearch(value);
+    final query = value.trim();
+    if (query.isEmpty) {
+      unawaited(_runSearch());
+      return;
+    }
+    _searchGeneration++;
+    setState(() {
+      _searchQuery = query;
+      _isSearching = true;
+      _searchError = null;
+      _searchResults = [];
+      _searchHasMore = false;
     });
+    _searchDebounce = Timer(const Duration(milliseconds: 260), _runSearch);
   }
 
   Future<void> _refreshCurrent() async {
+    if (_searchQuery.isNotEmpty) {
+      await _runSearch();
+      return;
+    }
     await context.read<PostProvider>().refresh(
           boardId: 2,
           type: _selectedServerType,
           sort: _sortType,
         );
-    if (_searchQuery.isNotEmpty) {
-      await _runSearch(_searchQuery);
-    }
   }
 
-  void _changeSort(String sort) async {
-    if (mounted) {
-      setState(() {
-        _sortType = sort;
-        _isSearching = true;
-      });
-    }
-    await _refreshCurrent();
-    if (mounted) {
-      setState(() {
-        _isSearching = false;
-      });
-    }
+  void _changeSort(String sort) {
+    if (_sortType == sort) return;
+    setState(() => _sortType = sort);
+    unawaited(_refreshCurrent());
   }
 
   String _typeLabel(String value) {
@@ -318,8 +349,6 @@ class _MarketScreenState extends State<MarketScreen> {
     setState(() {
       _typeFilter = value;
     });
-    // 先准备当前类型的普通 feed；若仍在搜索，refreshCurrent 会在其后
-    // 重新提交同一关键词，保证清除搜索后不会落入未加载的空 board。
     unawaited(_refreshCurrent());
   }
 
@@ -390,8 +419,10 @@ class _MarketScreenState extends State<MarketScreen> {
                 ),
                 const SizedBox(height: 4),
                 _buildSortOption('time', '最新发布'),
-                _buildSortOption('price', '价格从低到高'),
-                _buildSortOption('price_desc', '价格从高到低'),
+                if (!_lostFound) ...[
+                  _buildSortOption('price', '价格从低到高'),
+                  _buildSortOption('price_desc', '价格从高到低'),
+                ],
                 _buildSortOption('score', '综合排序'),
               ],
             ),
@@ -695,9 +726,12 @@ class _MarketScreenState extends State<MarketScreen> {
             sort: _sortType,
           );
 
-          if (isLoading && allPosts.isEmpty && !hasLoaded) {
-            return const Center(child: CircularProgressIndicator());
-          }
+          final isSearchActive = _searchQuery.isNotEmpty;
+          final searchError = _searchError;
+          final useSmallBottomPadding = marketPosts.length <= 2 ||
+              (isSearchActive && _searchHasMore);
+          final initialLoading =
+              !isSearchActive && isLoading && allPosts.isEmpty && !hasLoaded;
 
           final initialError =
               _searchQuery.isEmpty && allPosts.isEmpty && feedError != null;
@@ -725,6 +759,10 @@ class _MarketScreenState extends State<MarketScreen> {
                           const SizedBox(height: 12),
                           _buildSearchBar(isDark),
                           const SizedBox(height: 10),
+                          if (widget.onlyPostTypes?.isNotEmpty != true) ...[
+                            _buildMarketSections(),
+                            const SizedBox(height: 8),
+                          ],
                           _buildCategoryRow(isDark),
                           const SizedBox(height: 8),
                           _buildSortFilterRow(isDark, marketPosts.length),
@@ -738,28 +776,44 @@ class _MarketScreenState extends State<MarketScreen> {
                         ]),
                       ),
                     ),
-                    if (_isSearching)
+                    if (initialLoading ||
+                        (isSearchActive && _isSearching && !_searchHasMore))
                       const SliverFillRemaining(
+                        hasScrollBody: false,
                         child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (isSearchActive &&
+                        searchError != null &&
+                        !_searchHasMore)
+                      SliverToBoxAdapter(
+                        child: _buildInitialErrorState(
+                          isDark,
+                          searchError,
+                          title: '集市搜索失败',
+                          onRetry: _refreshCurrent,
+                        ),
                       )
                     else if (initialError)
                       SliverToBoxAdapter(
                         child: _buildInitialErrorState(
                           isDark,
                           feedError,
+                          onRetry: _refreshCurrent,
                         ),
                       )
-                    else if (marketPosts.isEmpty)
+                    else if (marketPosts.isEmpty &&
+                        !(isSearchActive && _searchHasMore))
                       SliverToBoxAdapter(
                         child: _buildEmptyState(isDark),
                       )
-                    else if (themeProvider.marketIsListView)
+                    else if (marketPosts.isNotEmpty &&
+                        themeProvider.marketIsListView)
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(
                             16,
                             0,
                             16,
-                            marketPosts.length <= 2
+                            useSmallBottomPadding
                                 ? 12.0
                                 : AppLayout.floatingNavHeight +
                                     AppLayout.floatingNavBottomMargin +
@@ -773,13 +827,13 @@ class _MarketScreenState extends State<MarketScreen> {
                           ),
                         ),
                       )
-                    else
+                    else if (marketPosts.isNotEmpty)
                       SliverPadding(
                         padding: EdgeInsets.fromLTRB(
                             16,
                             0,
                             16,
-                            marketPosts.length <= 2
+                            useSmallBottomPadding
                                 ? 12.0
                                 : AppLayout.floatingNavHeight +
                                     AppLayout.floatingNavBottomMargin +
@@ -800,8 +854,25 @@ class _MarketScreenState extends State<MarketScreen> {
                           ),
                         ),
                       ),
-                    if (_searchQuery.isEmpty &&
-                        !_isSearching &&
+                    if (isSearchActive && _searchHasMore)
+                      SliverPadding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppLayout.floatingNavHeight +
+                              AppLayout.floatingNavBottomMargin +
+                              AppLayout.fabNavGap +
+                              16,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildPaginationFooter(
+                            isDark,
+                            isLoading: _isSearching,
+                            error: searchError,
+                            showLoadMore: true,
+                            onLoadMore: () => _runSearch(loadMore: true),
+                          ),
+                        ),
+                      ),
+                    if (!isSearchActive &&
                         marketPosts.isNotEmpty &&
                         (isLoading || feedError != null))
                       SliverToBoxAdapter(
@@ -809,6 +880,11 @@ class _MarketScreenState extends State<MarketScreen> {
                           isDark,
                           isLoading: isLoading,
                           error: feedError,
+                          onLoadMore: () => context.read<PostProvider>().loadPosts(
+                                boardId: 2,
+                                type: _selectedServerType,
+                                sort: _sortType,
+                              ),
                         ),
                       ),
                     if (!_isSearching &&
@@ -867,7 +943,7 @@ class _MarketScreenState extends State<MarketScreen> {
                                 boardId: 2,
                                 defaultPostType:
                                     _defaultPublishTypeForCurrentView,
-                                allowedPostTypes: widget.onlyPostTypes,
+                                allowedPostTypes: _allowedTypes,
                               ),
                             ),
                           );
@@ -901,7 +977,7 @@ class _MarketScreenState extends State<MarketScreen> {
         builder: (_) => CreatePostScreen(
           boardId: 2,
           defaultPostType: defaultPostType,
-          allowedPostTypes: widget.onlyPostTypes,
+          allowedPostTypes: _allowedTypes,
         ),
       ),
     );
@@ -1076,7 +1152,7 @@ class _MarketScreenState extends State<MarketScreen> {
         controller: _searchController,
         textAlignVertical: TextAlignVertical.center,
         onChanged: _onSearchChanged,
-        onSubmitted: _runSearch,
+        onSubmitted: (_) => _runSearch(),
         textInputAction: TextInputAction.search,
         style: TextStyle(
           fontSize: 14,
@@ -1089,7 +1165,7 @@ class _MarketScreenState extends State<MarketScreen> {
           contentPadding: EdgeInsets.zero,
           suffixIconConstraints:
               const BoxConstraints(minWidth: 44, minHeight: 44),
-          hintText: '搜索商品、用户或关键词',
+          hintText: '搜索标题或关键词',
           hintStyle: TextStyle(
             fontSize: 14,
             color: AppThemeTokens.of(context).textTertiary,
@@ -1108,12 +1184,32 @@ class _MarketScreenState extends State<MarketScreen> {
                   color: AppThemeTokens.of(context).textSecondary,
                   onPressed: () {
                     _searchController.clear();
-                    _runSearch('');
-                    setState(() {});
+                    _runSearch();
                   },
                 ),
         ),
       ),
+    );
+  }
+
+  Widget _buildMarketSections() {
+    return SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(value: false, label: Text('交易与办事')),
+        ButtonSegment(value: true, label: Text('失物招领')),
+      ],
+      selected: {_lostFound},
+      showSelectedIcon: false,
+      onSelectionChanged: (selection) {
+        if (selection.single == _lostFound) return;
+        setState(() {
+          _lostFound = selection.single;
+          _typeFilter = 'all';
+          _sortType = 'time';
+        });
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
+        unawaited(_refreshCurrent());
+      },
     );
   }
 
@@ -1196,7 +1292,7 @@ class _MarketScreenState extends State<MarketScreen> {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
-          count > 0 ? '共 $count 条' : '',
+          count > 0 ? '已显示 $count 条' : '',
           style: TextStyle(
             fontSize: 12,
             color: _MarketTokens.subColor(context),
@@ -1285,7 +1381,12 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
-  Widget _buildInitialErrorState(bool isDark, String error) {
+  Widget _buildInitialErrorState(
+    bool isDark,
+    String error, {
+    String title = '集市加载失败',
+    required VoidCallback onRetry,
+  }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 48, 16, 0),
       child: AppCardSurface(
@@ -1305,7 +1406,7 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              '集市加载失败',
+              title,
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -1323,11 +1424,7 @@ class _MarketScreenState extends State<MarketScreen> {
             ),
             const SizedBox(height: 20),
             OutlinedButton.icon(
-              onPressed: () => context.read<PostProvider>().refresh(
-                    boardId: 2,
-                    type: _selectedServerType,
-                    sort: _sortType,
-                  ),
+              onPressed: onRetry,
               icon: const Icon(Icons.refresh),
               label: const Text('重试'),
             ),
@@ -1384,6 +1481,8 @@ class _MarketScreenState extends State<MarketScreen> {
     bool isDark, {
     required bool isLoading,
     required String? error,
+    required VoidCallback onLoadMore,
+    bool showLoadMore = false,
   }) {
     if (isLoading) {
       return const Padding(
@@ -1397,19 +1496,18 @@ class _MarketScreenState extends State<MarketScreen> {
         ),
       );
     }
-    if (error == null) return const SizedBox.shrink();
+    if (error == null && !showLoadMore) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       child: Center(
         child: TextButton.icon(
-          onPressed: () => context.read<PostProvider>().loadPosts(
-                boardId: 2,
-                type: _selectedServerType,
-                sort: _sortType,
-              ),
-          icon: const Icon(Icons.refresh, size: 18),
+          onPressed: onLoadMore,
+          icon: Icon(
+            error == null ? Icons.expand_more : Icons.refresh,
+            size: 18,
+          ),
           label: Text(
-            '加载更多失败，点击重试',
+            error == null ? '加载更多' : '加载更多失败，点击重试',
             style: TextStyle(color: AppThemeTokens.of(context).textSecondary),
           ),
         ),
@@ -1491,7 +1589,7 @@ class _MarketScreenState extends State<MarketScreen> {
                         builder: (_) => CreatePostScreen(
                           boardId: 2,
                           defaultPostType: defaultType,
-                          allowedPostTypes: widget.onlyPostTypes,
+                          allowedPostTypes: _allowedTypes,
                         ),
                       ),
                     );

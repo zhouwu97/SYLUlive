@@ -31,7 +31,7 @@
       CatPointAnnotation *pin = [[CatPointAnnotation alloc] init];
       pin.coordinate = AMapCoordinateConvert(gps, AMapCoordinateTypeGPS);
       pin.sightingID = row[@"id"];
-      pin.title = [NSString stringWithFormat:@"%@ 条目击", row[@"count"]];
+      pin.title = row[@"title"] ?: [NSString stringWithFormat:@"%@ 条目击", row[@"count"]];
       [pins addObject:pin];
     }
     _pins = [pins copy];

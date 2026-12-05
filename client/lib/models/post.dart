@@ -334,6 +334,16 @@ class Post {
   final String contactType;
   final String contact;
   final List<String> marketTags;
+  final DateTime? marketExpiresAt;
+  final DateTime? lostFoundAt;
+  final String lostFoundPlace;
+  final String lostFoundArea;
+  bool get isMarketExpired =>
+      status == 'normal' && (marketExpiresAt?.isAfter(DateTime.now()) == false);
+  bool get isMarketExpiring =>
+      status == 'normal' &&
+      marketExpiresAt != null &&
+      marketExpiresAt!.difference(DateTime.now()) <= const Duration(days: 3);
   final int? waterTagId;
   final String status;
   final int revision;
@@ -384,6 +394,10 @@ class Post {
     this.contactType = '',
     this.contact = '',
     this.marketTags = const [],
+    this.marketExpiresAt,
+    this.lostFoundAt,
+    this.lostFoundPlace = '',
+    this.lostFoundArea = '',
     this.waterTagId,
     this.status = 'normal',
     this.revision = 1,
@@ -427,18 +441,28 @@ class Post {
   factory Post.fromJson(Map<String, dynamic> json) {
     final author =
         json['author'] != null ? User.fromJson(json['author']) : null;
+    final int boardId = json['board_id'] ?? 1;
+    final String postType = json['post_type'] ?? '';
     return Post(
       id: json['id'] ?? 0,
       title: json['title'] ?? '',
       content: User.aiBotDisplayContent(json['content'] ?? '', author),
-      boardId: json['board_id'] ?? 1,
+      boardId: boardId,
       authorId: json['author_id'] ?? 0,
-      postType: json['post_type'] ?? '',
+      postType: switch ((boardId, postType)) {
+        (2, 'marketplace_sell') => 'sell',
+        (2, 'marketplace_buy') => 'buy',
+        _ => postType,
+      },
       contentKind: json['content_kind'] ?? 'normal',
       price: (json['price'] ?? 0).toDouble(),
       contactType: json['contact_type'] ?? '',
       contact: json['contact'] ?? '',
       marketTags: _parseStringList(json['market_tags']),
+      marketExpiresAt: DateTime.tryParse(json['market_expires_at'] ?? ''),
+      lostFoundAt: DateTime.tryParse(json['lost_found_at'] ?? ''),
+      lostFoundPlace: json['lost_found_place'] ?? '',
+      lostFoundArea: json['lost_found_area'] ?? '',
       waterTagId: json['water_tag_id'] != null
           ? (json['water_tag_id'] as num).toInt()
           : null,
@@ -614,6 +638,10 @@ class Post {
       contactType: contactType ?? this.contactType,
       contact: contact ?? this.contact,
       marketTags: marketTags ?? this.marketTags,
+      marketExpiresAt: marketExpiresAt,
+      lostFoundAt: lostFoundAt,
+      lostFoundPlace: lostFoundPlace,
+      lostFoundArea: lostFoundArea,
       waterTagId: waterTagId ?? this.waterTagId,
       status: status ?? this.status,
       revision: revision ?? this.revision,

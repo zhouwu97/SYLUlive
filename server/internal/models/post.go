@@ -55,13 +55,17 @@ type Post struct {
 	AuthorID      uint    `gorm:"not null;index" json:"author_id"` // 作者ID
 	// PostType 板块相关类型：
 	//   board_id = BoardShuitie 时，post_type 表示 WaterSection.Slug（如 course_study）。
-	//   board_id = BoardMarket 时，post_type 仍为 marketplace_buy / marketplace_sell 等旧语义。
-	PostType    string            `gorm:"size:50;index" json:"post_type"`
-	ContentKind PostContentKind   `gorm:"size:20;not null;default:'normal';index" json:"content_kind"`
-	Price       float64           `gorm:"default:0" json:"price"`                       // 价格（校园集市用）
-	ContactType MarketContactType `gorm:"size:20;default:'';index" json:"contact_type"` // 联系方式类型
-	Contact     string            `gorm:"size:500" json:"contact"`                      // 联系账号
-	MarketTags  string            `gorm:"size:200" json:"market_tags"`                  // 商品交易选项，逗号分隔
+	//   board_id = BoardMarket 时，新写入使用 sell/buy，历史记录可保留 marketplace_sell/marketplace_buy。
+	PostType        string            `gorm:"size:50;index" json:"post_type"`
+	ContentKind     PostContentKind   `gorm:"size:20;not null;default:'normal';index" json:"content_kind"`
+	Price           float64           `gorm:"default:0" json:"price"`                       // 价格（校园集市用）
+	ContactType     MarketContactType `gorm:"size:20;default:'';index" json:"contact_type"` // 联系方式类型
+	Contact         string            `gorm:"size:500" json:"contact"`                      // 联系账号
+	MarketTags      string            `gorm:"size:200" json:"market_tags"`                  // 商品交易选项，逗号分隔
+	MarketExpiresAt *time.Time        `gorm:"index" json:"market_expires_at,omitempty"`
+	LostFoundAt     *time.Time        `json:"lost_found_at,omitempty"`
+	LostFoundPlace  string            `gorm:"size:80" json:"lost_found_place,omitempty"`
+	LostFoundArea   string            `gorm:"size:12" json:"lost_found_area,omitempty"`
 	// WaterTagID 水帖版块内标签 ID，仅在 board_id = BoardShuitie 时使用；旧帖子与旧客户端可不传。
 	WaterTagID             *uint                  `gorm:"index" json:"water_tag_id"`
 	Status                 PostStatus             `gorm:"default:normal;index" json:"status"` // 状态
@@ -106,6 +110,24 @@ type Post struct {
 	UpdatedAt              time.Time               `json:"updated_at"`
 	// LastActivityAt 是最后一条有效回复的时间；无回复时等于发帖时间，不能用正文编辑时间替代。
 	LastActivityAt time.Time `gorm:"index" json:"last_activity_at"`
+}
+
+const MarketTaskMaxHours = 7 * 24
+
+// MarketListingHours 集市发布的默认时长，返回零表示类型不参与到期下架。
+func MarketListingHours(postType string) int {
+	switch postType {
+	case "sell", "marketplace_sell", "lost":
+		return 30 * 24
+	case "found":
+		return 60 * 24
+	case "buy", "marketplace_buy":
+		return 14 * 24
+	case "proxy":
+		return MarketTaskMaxHours
+	default:
+		return 0
+	}
 }
 
 // PostViewerPermissions 将服务端最终权限下发给客户端，避免在多页面散落状态推导。

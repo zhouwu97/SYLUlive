@@ -44,6 +44,8 @@ return {
         });
       }},
       '/uploads': {target, changeOrigin: true},
+      '/cats': {target, changeOrigin: false},
+      '/_AMapService': {target, changeOrigin: false},
       '/stickers': {target, changeOrigin: true},
       '/terms': {target, changeOrigin: true},
       '/privacy': {target, changeOrigin: true},

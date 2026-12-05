@@ -3,11 +3,17 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"shenliyuan/internal/models"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMarketPostRequiresImage(t *testing.T) {
@@ -20,6 +26,8 @@ func TestMarketPostRequiresImage(t *testing.T) {
 		{name: "普通集市帖子", boardID: models.BoardMarket, postType: "sell", want: true},
 		{name: "历史集市帖子类型", boardID: models.BoardMarket, postType: "marketplace_sell", want: true},
 		{name: "曝光帖子", boardID: models.BoardMarket, postType: "exposure", want: false},
+		{name: "寻物", boardID: models.BoardMarket, postType: "lost", want: false},
+		{name: "招领", boardID: models.BoardMarket, postType: "found", want: false},
 		{name: "非集市帖子", boardID: models.BoardShuitie, postType: "sell", want: false},
 	}
 
@@ -30,6 +38,90 @@ func TestMarketPostRequiresImage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMarketTaskDeadlineAndRenewal(t *testing.T) {
+	db := newMarketTagsTestDB(t)
+	user := createMarketTagsTestUser(t, db, "20261205")
+	h := NewPostHandler(db, "", "")
+	form := marketImageRequiredForm("proxy")
+	image := createMarketTagsTestImage(t, db, user.ID)
+	form.Set("file_ids", strconv.FormatUint(uint64(image.ID), 10))
+	for _, hours := range []string{"0", "169", "2.5"} {
+		form.Set("market_duration_hours", hours)
+		response := performMarketContactRequest(t, h.Create, user.ID, 0, form)
+		require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+	}
+	form.Set("market_duration_hours", "36")
+	response := performMarketContactRequest(t, h.Create, user.ID, 0, form)
+	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+	var post models.Post
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &post))
+	require.NotNil(t, post.MarketExpiresAt)
+	require.Equal(t, 36*time.Hour, post.MarketExpiresAt.Sub(post.CreatedAt))
+
+	require.NoError(t, db.Model(&post).UpdateColumn("market_expires_at", time.Now().Add(-time.Hour)).Error)
+	before := getListRequest(t, h, 0, "board=2&type=proxy")
+	require.Equal(t, http.StatusOK, before.Code, before.Body.String())
+	require.Empty(t, decodeFeedList(t, before).Posts)
+
+	other := createMarketTagsTestUser(t, db, "20261206")
+	patchStatus := func(viewer uint, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		id := strconv.FormatUint(uint64(post.ID), 10)
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Params = gin.Params{{Key: "id", Value: id}}
+		c.Set("user_id", viewer)
+		c.Request = httptest.NewRequest(http.MethodPatch, "/api/posts/"+id+"/status", strings.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		h.UpdateStatus(c)
+		return recorder
+	}
+	require.Equal(t, http.StatusForbidden, patchStatus(other.ID, "{\"status\":\"normal\",\"market_duration_hours\":48}").Code)
+	require.Equal(t, http.StatusBadRequest, patchStatus(user.ID, "{\"status\":\"normal\",\"market_duration_hours\":169}").Code)
+	renewedAt := time.Now()
+	renewed := patchStatus(user.ID, "{\"status\":\"normal\",\"market_duration_hours\":48}")
+	require.Equal(t, http.StatusOK, renewed.Code, renewed.Body.String())
+
+	var after models.Post
+	require.NoError(t, json.Unmarshal(renewed.Body.Bytes(), &after))
+	require.Equal(t, post.ID, after.ID)
+	require.True(t, post.CreatedAt.Equal(after.CreatedAt))
+	require.NotNil(t, after.MarketExpiresAt)
+	require.WithinDuration(t, renewedAt.Add(48*time.Hour), *after.MarketExpiresAt, time.Second)
+	list := getListRequest(t, h, 0, "board=2&type=proxy")
+	require.Equal(t, http.StatusOK, list.Code, list.Body.String())
+	require.Len(t, decodeFeedList(t, list).Posts, 1)
+}
+
+func TestMarketLostFoundDetails(t *testing.T) {
+	db := newMarketTagsTestDB(t)
+	user := createMarketTagsTestUser(t, db, "20261207")
+	h := NewPostHandler(db, "", "")
+	form := marketImageRequiredForm("found")
+	eventAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	form.Set("lost_found_at", eventAt.Format(time.RFC3339))
+	form.Set("lost_found_place", "图书馆二楼")
+	form.Set("lost_found_area", "off-campus")
+	response := performMarketContactRequest(t, h.Create, user.ID, 0, form)
+	require.Equal(t, http.StatusBadRequest, response.Code, response.Body.String())
+	form.Set("lost_found_area", "central")
+	response = performMarketContactRequest(t, h.Create, user.ID, 0, form)
+	require.Equal(t, http.StatusCreated, response.Code, response.Body.String())
+	var post models.Post
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &post))
+	require.Equal(t, eventAt, *post.LostFoundAt)
+	require.Equal(t, "图书馆二楼", post.LostFoundPlace)
+	require.Equal(t, "central", post.LostFoundArea)
+
+	form.Del("lost_found_at")
+	form.Del("lost_found_place")
+	form.Del("lost_found_area")
+	response = performMarketContactRequest(t, h.Update, user.ID, post.ID, form)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.NoError(t, db.First(&post, post.ID).Error)
+	require.Equal(t, "图书馆二楼", post.LostFoundPlace)
 }
 
 func TestCreateMarketPostRequiresImage(t *testing.T) {

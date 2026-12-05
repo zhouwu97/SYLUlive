@@ -10,7 +10,15 @@ import {readPostDraft, removePostDraft, savePostDraft, type PostDraft} from './p
 import {ServerAvatar} from './server-avatar';
 import './post-composer.css';
 
-const marketTypes = [['marketplace_sell', '出售'], ['marketplace_buy', '求购'], ['lost', '寻物'], ['found', '招领'], ['proxy', '办事']];
+const marketTypes = [['sell', '出售'], ['buy', '求购'], ['lost', '寻物'], ['found', '招领'], ['proxy', '办事']];
+const marketDurationError = '办事期限须为 1 至 168 小时。';
+const incidentDetailsError = '请填写校内地点，并选择不晚于现在的事发时间。';
+function localIncidentTime(value?: string) {
+  if (!value) return '';
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+const canonicalMarketType = (type: string) => ({marketplace_sell: 'sell', marketplace_buy: 'buy'} as Record<string, string>)[type] || type;
 const length = (value: string) => Array.from(value).length;
 const fileID = (image: MediaItem) => Number(image.file_id || image.file?.id || 0);
 type Phase = 'editing' | 'uploading' | 'posting';
@@ -21,10 +29,18 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   market = market || post?.board_id === 2;
   const key = `${auth.user?.id}:${market ? 'market' : 'community'}:${post?.id || 'new'}`;
   const initialType = post?.post_type || params.get('type') || '';
-  const resolvedType = ({sell: 'marketplace_sell', buy: 'marketplace_buy'} as Record<string, string>)[initialType] || initialType;
-  const base = useRef<PostDraft>({title: post?.title || '', content: post?.content || '', postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType, price: post?.price == null ? '' : String(post.price), contactType: post?.contact_type || 'wechat', contact: post?.contact || '', files: [], existing: post?.images || [], imagesChanged: false, uncertain: false});
-  const [draft, setDraft] = useState<PostDraft>(() => readPostDraft(key) || base.current);
+  const resolvedType = market ? canonicalMarketType(initialType) : initialType;
+  const base = useRef<PostDraft>({title: post?.title || '', content: post?.content || '', postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'sell' : resolvedType, price: post?.price == null ? '' : String(post.price), contactType: post?.contact_type || 'wechat', contact: post?.contact || '', files: [], existing: post?.images || [], imagesChanged: false, uncertain: false,
+    lostFoundAt: localIncidentTime(post?.lost_found_at), lostFoundPlace: post?.lost_found_place || '', lostFoundArea: post?.lost_found_area || ''});
+  const [draft, setDraft] = useState<PostDraft>(() => {
+    const saved = readPostDraft(key);
+    if (!saved) return base.current;
+    return market ? {...saved, postType: canonicalMarketType(saved.postType)} : saved;
+  });
   const [preview, setPreview] = useState(false), [phase, setPhase] = useState<Phase>('editing');
+  const [showAreaPicker, setShowAreaPicker] = useState(false);
+  const chosenAreaName = useRef('');
+  const areaFrame = useRef<HTMLIFrameElement>(null);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [error, setError] = useState(''), [rulesRequired, setRulesRequired] = useState(false), [legalRequired, setLegalRequired] = useState(false);
   const [confirmingRules, setConfirmingRules] = useState(false), [clearing, setClearing] = useState(false);
@@ -38,7 +54,30 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const selected = available.find(section => section.slug === draft.postType);
   const selectedType = market ? marketTypes.find(([value]) => value === draft.postType)?.[1] : selected?.title || selected?.name;
   const busy = phase !== 'editing';
-  const dirty = draft.files.length > 0 || draft.imagesChanged || draft.uncertain || ['title', 'content', 'price', 'contact', 'contactType'].some(field => draft[field as keyof PostDraft] !== base.current[field as keyof PostDraft]) || Boolean(post && draft.postType !== base.current.postType);
+  const lostFound = ['lost', 'found'].includes(draft.postType);
+  const setDuration = market && !post && draft.postType === 'proxy';
+  const durationHours = Number(draft.marketDurationHours ?? '168');
+  const dirty = draft.files.length > 0 || draft.imagesChanged || draft.uncertain || ['title', 'content', 'price', 'contact', 'contactType', 'marketDurationHours', 'lostFoundAt', 'lostFoundPlace', 'lostFoundArea'].some(field => draft[field as keyof PostDraft] !== base.current[field as keyof PostDraft]) || Boolean(post && draft.postType !== base.current.postType);
+  useEffect(() => {
+    if (!showAreaPicker) return;
+    const chooseArea = (event: MessageEvent) => {
+      if (event.origin !== 'null' || event.source !== areaFrame.current?.contentWindow || !session.current()) return;
+      const point = event.data;
+      if (point?.kind !== 'market-campus-area' || typeof point.id !== 'string' ||
+          typeof point.name !== 'string' || point.id.length > 12 || point.name.length > 80) return;
+      const previousName = chosenAreaName.current;
+      chosenAreaName.current = point.name;
+      setDraft(value => ({
+        ...value,
+        lostFoundPlace: !value.lostFoundPlace?.trim() || value.lostFoundPlace === previousName ? point.name : value.lostFoundPlace,
+        lostFoundArea: point.id,
+      }));
+      setError(value => value === incidentDetailsError ? '' : value);
+      setShowAreaPicker(false);
+    };
+    window.addEventListener('message', chooseArea);
+    return () => window.removeEventListener('message', chooseArea);
+  }, [showAreaPicker]);
   const ready = market || (!sections.isPending && !sections.error && Boolean(selected));
 
   useEffect(() => {formRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({preventScroll: true});}, []);
@@ -91,20 +130,29 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   }
   function update<K extends keyof PostDraft>(field: K, value: PostDraft[K]) {
     setDraft(previous => ({...previous, [field]: value}));
+    if ((field === 'marketDurationHours' || field === 'postType') && error === marketDurationError) setError('');
+    if ((field === 'lostFoundAt' || field === 'lostFoundPlace' || field === 'postType') && error === incidentDetailsError) setError('');
     setClearing(false);
   }
   function showMyPosts() {
     ui.close();
-    nav(`${market ? '/market' : '/community'}?sort=mine`);
+    nav(market ? '/profile?view=market&market_scope=all' : '/community?sort=mine');
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (locked.current || !current() || !ready || draft.uncertain || rulesRequired || legalRequired) return;
     if (!draft.content.trim()) {setError('请先写一点内容，不能只填写空格。'); return;}
     if (length(draft.title.trim()) > 120 || length(draft.content.trim()) > 10000) {setError('标题最多 120 字，正文最多 10000 字，请精简后再发布。'); return;}
-    if (market && (!draft.title.trim() || !draft.contact.trim())) {setError('请填写物品名称和联系方式。'); return;}
+    if (market && (!draft.title.trim() || (!lostFound && !draft.contact.trim()))) {setError('请填写物品名称及必填的联系方式。'); return;}
+    const incidentAt = Date.parse(draft.lostFoundAt || '');
+    if (market && lostFound && (!Number.isFinite(incidentAt) || incidentAt > Date.now() ||
+      (draft.lostFoundAt || '') < '2000-01-01T00:00' || !draft.lostFoundPlace?.trim())) {
+      setError(incidentDetailsError);
+      return;
+    }
     if (market && !['lost', 'found', 'exposure'].includes(draft.postType) && (draft.price === '' || !Number.isFinite(Number(draft.price)) || Number(draft.price) < 0)) {setError('请填写有效的价格或预算，免费可填写 0。'); return;}
-    if (market && draft.postType !== 'exposure' && !draft.existing.length && !draft.files.length) {setError('请至少添加一张图片，方便同学了解物品或需求。'); return;}
+    if (setDuration && (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 168)) {setError(marketDurationError); return;}
+    if (market && !lostFound && draft.postType !== 'exposure' && !draft.existing.length && !draft.files.length) {setError('请至少添加一张图片，方便同学了解物品或需求。'); return;}
     const retained = draft.existing.map(fileID);
     if ((draft.files.length || draft.imagesChanged) && retained.some(id => !Number.isInteger(id) || id <= 0)) {setError('原图片信息不完整，请重新打开帖子后再编辑图片。正文和新图片已保留。'); return;}
     locked.current = true; setError('');
@@ -117,7 +165,17 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       if (!current() || controller.signal.aborted) return;
       const body = new FormData();
       body.set('title', draft.title.trim()); body.set('content', draft.content.trim()); body.set('board_id', market ? '2' : '1'); body.set('post_type', draft.postType);
-      if (market) {body.set('price', draft.price || '0'); body.set('contact_type', draft.contactType); body.set('contact', draft.contact.trim());}
+      if (market) {
+        body.set('price', lostFound ? '0' : draft.price || '0');
+        body.set('contact_type', draft.contact.trim() ? draft.contactType : '');
+        body.set('contact', draft.contact.trim());
+        if (setDuration) body.set('market_duration_hours', String(durationHours));
+        if (lostFound) {
+          body.set('lost_found_at', new Date(incidentAt).toISOString());
+          body.set('lost_found_place', draft.lostFoundPlace!.trim());
+          body.set('lost_found_area', draft.lostFoundArea || '');
+        }
+      }
       // 编辑时只有图片发生变化才替换关联，新增图片必须与保留的原图一起提交。
       if (!post || draft.imagesChanged || uploaded.length) body.set('file_ids', JSON.stringify([...retained, ...uploaded]));
       setPhase('posting'); sent = true;
@@ -172,8 +230,20 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
             <MediaUploadPicker compact key={pickerKey} initialFiles={draft.files} disabled={busy} maxCount={9 - draft.existing.length} onFilesChange={files => update('files', files)}/>
           </section>
         </fieldset>
-        {market && <fieldset className="post-composer-settings" disabled={busy}><legend>交易信息</legend>
-          <label className="field">价格或预算<input name="price" aria-label="价格或预算" type="number" min="0" step="0.01" value={draft.price} placeholder="免费可填 0" onChange={event => update('price', event.target.value)}/></label><label className="field">联系方式类型<select name="contact_type" value={draft.contactType} onChange={event => update('contactType', event.target.value)}>{[['wechat', '微信'], ['qq', 'QQ'], ['phone', '电话']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="field">联系方式<input name="contact" value={draft.contact} required maxLength={100} placeholder="填写可用于联系你的方式" onChange={event => update('contact', event.target.value)}/></label>
+        {market && <fieldset className="post-composer-settings" disabled={busy}><legend>{lostFound ? '领取和联系' : '交易信息'}</legend>
+          {lostFound && <>
+            <label className="field">事发时间<input name="lost_found_at" type="datetime-local" value={draft.lostFoundAt || ''} min="2000-01-01T00:00" max={localIncidentTime(new Date().toISOString())} required onChange={event => update('lostFoundAt', event.target.value)}/></label>
+            <label className="field">校内地点<input name="lost_found_place" maxLength={80} placeholder="例如 图书馆二楼" value={draft.lostFoundPlace || ''} required onChange={event => update('lostFoundPlace', event.target.value)}/></label>
+            <div className="field">
+              <button className="btn" type="button" aria-expanded={showAreaPicker} onClick={() => setShowAreaPicker(value => !value)}>{showAreaPicker ? '收起地图' : draft.lostFoundArea ? '更换校内片区' : '在地图上选校内片区'}</button>
+              {draft.lostFoundArea && <button className="link-btn" type="button" onClick={() => update('lostFoundArea', '')}>移除片区</button>}
+              {showAreaPicker && <iframe className="market-campus-map" ref={areaFrame} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="选择校内片区" src="/cats/map?mode=pick"/>}
+            </div>
+          </>}
+          {setDuration && <label className="field">多久内完成（小时）<input name="market_duration_hours" type="number" min="1" max="168" step="1" required value={draft.marketDurationHours ?? '168'} onChange={event => update('marketDurationHours', event.target.value)}/><small>从发布时算起，最长 168 小时（7 天）</small></label>}
+          {!lostFound && <label className="field">价格或预算<input name="price" aria-label="价格或预算" type="number" min="0" step="0.01" value={draft.price} placeholder="免费可填 0" onChange={event => update('price', event.target.value)}/></label>}
+          <label className="field">联系方式类型<select name="contact_type" value={draft.contactType} onChange={event => update('contactType', event.target.value)}>{[['wechat', '微信'], ['qq', 'QQ'], ['phone', '电话']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <label className="field">{lostFound ? '联系方式（选填）' : '联系方式'}<input name="contact" value={draft.contact} required={!lostFound} maxLength={100} placeholder="填写可用于联系你的方式" onChange={event => update('contact', event.target.value)}/></label>
         </fieldset>}
       </div>
       {preview && <PostPreview draft={draft} nickname={auth.user.nickname} avatar={auth.user.avatar} section={selectedType} market={market}/>}

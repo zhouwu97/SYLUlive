@@ -499,6 +499,30 @@ func TestMapProxy(t *testing.T) {
 	}
 }
 
+func TestMarketCampusMapWithoutCatFeed(t *testing.T) {
+	t.Setenv("CAMPUS_CATS_AMAP_JS_KEY", "")
+	r := gin.New()
+	RegisterMap(r, false)
+	for _, area := range CampusAreas {
+		code, _ := campusAdmission(&sightingSite{Lat: area.Lat, Lon: area.Lon, Source: "photo"}, time.Now())
+		require.Empty(t, code, area.ID)
+	}
+	for _, route := range []struct {
+		path   string
+		status int
+		body   string
+	}{
+		{"/cats/map", http.StatusNotFound, ""},
+		{"/cats/map?mode=pick", http.StatusOK, "market-campus-area"},
+		{"/cats/api/areas", http.StatusOK, "central"},
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route.path, nil))
+		require.Equal(t, route.status, w.Code)
+		require.Contains(t, w.Body.String(), route.body)
+	}
+}
+
 func TestCampusCatPureHelpers(t *testing.T) {
 	cases := []struct {
 		name string

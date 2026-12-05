@@ -54,6 +54,11 @@ void main() {
                 'posts': [
                   _marketPost(id: 1, type: 'sell', title: '在售自行车'),
                   _marketPost(
+                    id: 4,
+                    type: 'marketplace_sell',
+                    title: '网页发布的自行车',
+                  ),
+                  _marketPost(
                     id: 2,
                     type: 'sell',
                     status: 'sold',
@@ -66,7 +71,7 @@ void main() {
                     title: '已解决求购',
                   ),
                 ],
-                'total': 3,
+                'total': 4,
                 'session_id': null,
               },
             ),
@@ -79,6 +84,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('在售自行车'), findsOneWidget);
+    expect(find.text('网页发布的自行车'), findsOneWidget);
     expect(find.text('已售自行车'), findsNothing);
     expect(find.text('已解决求购'), findsNothing);
   });
@@ -125,5 +131,81 @@ void main() {
 
     expect(find.text('求购自行车'), findsOneWidget);
     expect(find.text('还没有求购'), findsNothing);
+  });
+
+  testWidgets('搜索失败保留条件，重试与翻页使用原关键词和分类', (tester) async {
+    final dio = Dio();
+    final searches = <Map<String, dynamic>>[];
+    var failNext = false;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      final parameters = request.queryParameters;
+      final isSearch = parameters['q'] != null;
+      final secondPage = parameters['page'] == 2;
+      if (isSearch) {
+        searches.add(Map.of(parameters));
+        if (failNext) {
+          failNext = false;
+          handler.reject(DioException(
+            requestOptions: request,
+            type: DioExceptionType.connectionError,
+          ));
+          return;
+        }
+      }
+      handler.resolve(Response(
+        requestOptions: request,
+        statusCode: 200,
+        data: {
+          'posts': [
+            _marketPost(
+              id: secondPage ? 2 : 1,
+              type: 'marketplace_buy',
+              title: secondPage ? '第二页求购' : '第一页求购',
+            ),
+          ],
+          'has_more': isSearch && !secondPage,
+        },
+      ));
+    }));
+
+    await tester.pumpWidget(_buildMarket(dio));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('求购').first);
+    await tester.pumpAndSettle();
+
+    failNext = true;
+    final input = find.byType(TextField);
+    await tester.enterText(input, '教材');
+    await tester.pump(const Duration(milliseconds: 280));
+    await tester.pumpAndSettle();
+    expect(find.text('集市搜索失败'), findsOneWidget);
+    expect(find.text('没有找到匹配内容'), findsNothing);
+    expect(tester.widget<TextField>(input).controller?.text, '教材');
+
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('第一页求购'), findsOneWidget);
+    expect(find.text('集市搜索失败'), findsNothing);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    failNext = true;
+    final more = find.text('加载更多');
+    final scrollable = find.descendant(
+      of: find.byType(CustomScrollView),
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(more, 150, scrollable: scrollable);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.text('第一页求购'), findsOneWidget);
+
+    final retryPage = find.text('加载更多失败，点击重试');
+    await tester.ensureVisible(retryPage);
+    await tester.tap(retryPage);
+    await tester.pumpAndSettle();
+    expect(find.text('第二页求购'), findsOneWidget);
+    expect(searches.map((request) => request['q']), everyElement('教材'));
+    expect(searches.map((request) => request['type']), everyElement('buy'));
+    expect(searches.map((request) => request['page']), [1, 1, 2, 2]);
   });
 }

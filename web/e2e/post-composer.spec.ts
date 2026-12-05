@@ -198,9 +198,10 @@ test('粘贴图片、非法文件和正文边界不会丢失已经输入的内�
   expect(state.writes).toHaveLength(0);
 });
 
-test('闲置发布要求图片，保留小数价格与联系方式', async ({page}) => {
+test('旧集市链接打开求购发布，提交统一类型及小数价格', async ({page}) => {
   const state = await setup(page);
-  const editor = await open(page, 'market');
+  const editor = await open(page, 'market?type=marketplace_buy');
+  await expect(editor.getByLabel('发布类型')).toHaveValue('buy');
   await editor.getByLabel('物品名称', {exact: true}).fill('测试二手教材');
   await editor.getByLabel('内容', {exact: true}).fill('合成物品说明');
   await editor.getByLabel('价格或预算', {exact: true}).fill('12.50');
@@ -211,8 +212,76 @@ test('闲置发布要求图片，保留小数价格与联系方式', async ({pag
   await editor.getByLabel('选择图片', {exact: true}).setInputFiles(image('book.png'));
   await editor.getByRole('button', {name: '重新发布', exact: true}).click();
   await expect(page).toHaveURL(/\/post\/77$/);
+  expect(state.writes.at(-1)?.body).toMatch(/name="post_type"\r?\n\r?\nbuy(?:\r?\n)/);
   expect(state.writes.at(-1)?.body).toContain('12.50');
   expect(state.writes.at(-1)?.body).toContain('test-only-contact');
+});
+
+test('办事发布校验七天上限并发送选择的小时数', async ({page}, info) => {
+  const state = await setup(page);
+  const editor = await open(page, 'market?type=proxy');
+  await expect(editor.getByLabel('发布类型')).toHaveValue('proxy');
+  await editor.getByLabel('物品名称', {exact: true}).fill('帮忙搬两箱书');
+  await editor.getByLabel('内容', {exact: true}).fill('请在校内帮忙把书搬到图书馆。');
+  await editor.getByLabel('价格或预算', {exact: true}).fill('15');
+  await editor.getByLabel('联系方式', {exact: true}).fill('test-only-contact');
+  const duration = editor.getByLabel('多久内完成（小时）');
+  await duration.fill('169');
+  await editor.getByRole('button', {name: '发布', exact: true}).click();
+  expect(state.writes).toHaveLength(0);
+  await expect(editor.getByRole('alert')).toContainText('办事期限须为 1 至 168 小时');
+  await duration.fill('36');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await duration.scrollIntoViewIfNeeded();
+  await page.screenshot({path: info.outputPath('market-task-duration.png')});
+  await editor.getByLabel('选择图片', {exact: true}).setInputFiles(image('books.png'));
+  await editor.getByRole('button', {name: '发布', exact: true}).click();
+  await expect(page).toHaveURL(/\/post\/77$/);
+  expect(state.writes.at(-1)?.body).toMatch(/name="market_duration_hours"\r?\n\r?\n36(?:\r?\n)/);
+});
+
+test('失物招领选择校内片区和事发时间后可无图发布', async ({page}, info) => {
+  const state = await setup(page);
+  await page.route('**/cats/map?mode=pick', route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: '<button onclick="parent.postMessage({kind:\'market-campus-area\',id:\'central\',name:\'校区中部\'}, window.location.origin)">校区中部</button>',
+  }));
+  const editor = await open(page, 'market?section=lost_found');
+  await expect(editor.getByLabel('发布类型')).toHaveValue('lost');
+  await editor.getByLabel('物品名称', {exact: true}).fill('一串钥匙');
+  await editor.getByLabel('内容', {exact: true}).fill('今天在图书馆二楼丢失，钥匙串有蓝色挂绳。');
+  await editor.getByRole('button', {name: '发布', exact: true}).click();
+  await expect(editor.getByRole('alert')).toContainText('事发时间');
+  await editor.getByLabel('事发时间', {exact: true}).fill('2026-01-15T10:30');
+  await editor.getByRole('button', {name: '在地图上选校内片区'}).click();
+  await page.frameLocator('iframe[title="选择校内片区"]').getByRole('button', {name: '校区中部'}).click();
+  await expect(editor.getByLabel('校内地点', {exact: true})).toHaveValue('校区中部');
+  await editor.getByLabel('校内地点', {exact: true}).fill('图书馆二楼');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({path: info.outputPath('market-lost-found.png')});
+  await editor.getByRole('button', {name: '发布', exact: true}).click();
+  await expect(page).toHaveURL(/\/post\/77$/);
+  expect(state.uploads).toHaveLength(0);
+  expect(state.writes.at(-1)?.body).toContain('图书馆二楼');
+  expect(state.writes.at(-1)?.body).toMatch(/name="lost_found_at"\r?\n\r?\n2026-01-15T/);
+  expect(state.writes.at(-1)?.body).toMatch(/name="lost_found_area"\r?\n\r?\ncentral(?:\r?\n)/);
+  expect(state.writes.at(-1)?.body).toMatch(/name="post_type"\r?\n\r?\nlost(?:\r?\n)/);
+});
+
+test('我的集市按待处理与全部发布切换', async ({page}) => {
+  await setup(page);
+  const post = {id: 81, board_id: 2, author_id: 991, title: '即将到期的教材', content: '可在校内交接', post_type: 'sell', status: 'normal', market_expires_at: new Date(Date.now() + 3600_000).toISOString()};
+  await page.route('**/api/user/991/market-posts?**', route => {
+    const pending = new URL(route.request().url()).searchParams.get('pending') === '1';
+    const items = pending ? [post] : [post, {...post, id: 82, title: '已售出的台灯', status: 'sold'}];
+    return route.fulfill({json: {items, total: items.length}});
+  });
+  await page.goto('profile?view=market');
+  await expect(page.getByRole('tab', {name: '待处理'})).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('即将到期', {exact: true})).toBeVisible();
+  await expect(page.getByText('已售出的台灯')).toHaveCount(0);
+  await page.getByRole('tab', {name: '全部发布'}).click();
+  await expect(page.getByText('已售出的台灯')).toBeVisible();
 });
 
 test('独立发帖页返回原筛选与阅读位置，长正文自动增高而不是嵌套滚动', async ({page}) => {

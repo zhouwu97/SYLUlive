@@ -8,7 +8,8 @@ export function usePostEditor() {
   const auth = useAuth(), navigate = useNavigate(), location = useLocation();
   return ({market = location.pathname === '/market', postId}: {market?: boolean; postId?: number} = {}) => {
     if (!auth.requireUser()) return;
-    const type = new URLSearchParams(location.search).get('type');
+    const search = new URLSearchParams(location.search);
+    const type = search.get('type') || (market && search.get('section') === 'lost_found' ? 'lost' : '');
     navigate(postId ? `/post/${postId}/edit` : query('/compose', {board: market ? 2 : undefined, type: type || undefined}), {
       state: {from: location.pathname + location.search + location.hash, fromKey: location.key},
     });

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-key="{{.}}">
+<html lang="zh-CN" data-key="{{.Key}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>校园猫目击地图</title>
+    <title>{{if .Pick}}选择校内片区{{else}}校园猫目击地图{{end}}</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -109,6 +109,17 @@
   </head>
   <body>
     <main>
+      {{if .Pick}}
+      <h1>选择校内片区</h1>
+      <p>可直接选择片区。显示底图会启用高德地图，处理地图视野、网络及设备信息。本页不获取设备位置。</p>
+      <a href="https://lbs.amap.com/pages/privacy/" target="_blank" rel="noopener">高德隐私政策</a>
+      <div id="areas">
+      {{range .Areas}}<button type="button" class="area" data-id="{{.ID}}" data-lat="{{.Lat}}" data-lon="{{.Lon}}">{{.Name}}</button>{{end}}
+      </div>
+      <button id="show">同意并显示高德地图</button>
+      <div id="map" aria-label="校内片区地图" hidden></div>
+      <p id="mapStatus" role="status"></p>
+      {{else}}
       <h1>校园猫目击地图</h1>
       <p>
         这里只展示投稿人同意公开、已归档的目击。地点约到百米，不是猫咪的实时位置。
@@ -125,11 +136,70 @@
         <button id="prev" hidden>上一页</button
         ><button id="next" hidden>下一页</button>
       </nav>
+      {{end}}
     </main>
     <script>
       "use strict";
       const el = (id) => document.getElementById(id),
         key = document.documentElement.dataset.key;
+      {{if .Pick}}
+      const areas = [...document.querySelectorAll(".area")];
+      function pick(button) {
+        for (const area of areas) area.setAttribute("aria-pressed", String(area === button));
+        window.parent.postMessage({kind: "market-campus-area", id: button.dataset.id, name: button.textContent}, new URL(document.URL).origin);
+      }
+      for (const area of areas) area.onclick = () => pick(area);
+      el("show").hidden = !key;
+      if (!key) el("mapStatus").textContent = "高德底图未配置，可直接选择片区。";
+      let mapAttempt = 0;
+      el("show").onclick = () => {
+        const button = el("show"), status = el("mapStatus");
+        const attempt = ++mapAttempt;
+        button.disabled = true;
+        status.textContent = "正在加载高德底图…";
+        let map, script;
+        const timeout = setTimeout(fail, 15000);
+        function fail() {
+          if (attempt !== mapAttempt) return;
+          ++mapAttempt;
+          clearTimeout(timeout);
+          script?.remove();
+          map?.destroy();
+          el("map").hidden = true;
+          status.textContent = "底图未能加载，可直接选择片区。";
+          button.disabled = false;
+          button.textContent = "重试高德底图";
+        }
+        function draw() {
+          if (attempt !== mapAttempt) return;
+          el("map").hidden = false;
+          try {
+            map = new AMap.Map("map", {zoom: 15, showIndoorMap: false});
+            AMap.convertFrom(areas.map(area => [+area.dataset.lon / 1000, +area.dataset.lat / 1000]), "gps", (state, result) => {
+              if (attempt !== mapAttempt) return;
+              if (state !== "complete" || result.locations?.length !== areas.length) return fail();
+              const markers = result.locations.map((position, index) => {
+                const marker = new AMap.Marker({position, title: areas[index].textContent});
+                marker.on("click", () => pick(areas[index]));
+                return marker;
+              });
+              map.add(markers);
+              map.setFitView(markers);
+              clearTimeout(timeout);
+              button.hidden = true;
+              status.textContent = "点击地图标记或上方按钮选择片区。";
+            });
+          } catch { fail(); }
+        }
+        if (window.AMap) return draw();
+        window._AMapSecurityConfig = {serviceHost: new URL("/_AMapService", document.URL).href};
+        script = document.createElement("script");
+        script.onload = draw;
+        script.onerror = fail;
+        script.src = "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(key);
+        document.head.append(script);
+      };
+      {{else}}
       const pages = [null];
       let page = 0,
         items = [],
@@ -348,6 +418,7 @@
         if (e.persisted) location.reload();
       });
       fetchPage(0);
+      {{end}}
     </script>
   </body>
 </html>

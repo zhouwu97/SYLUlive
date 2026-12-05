@@ -23,6 +23,27 @@ var hunnanRing = [...][2]float64{
 	{123.4991107, 41.7303218},
 }
 
+// CampusAreas 使用校界内的近似网格点，地点名称由发布者另外填写。
+var CampusAreas = []struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Lat  int    `json:"lat"`
+	Lon  int    `json:"lon"`
+}{
+	{"west", "校区西侧", 41725, 123480},
+	{"central", "校区中部", 41726, 123486},
+	{"east", "校区东侧", 41728, 123496},
+}
+
+func HasCampusArea(id string) bool {
+	for _, area := range CampusAreas {
+		if area.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // 现场模式用相机打开前、返回后的两次系统定位包住本次拍摄；不把编辑页按钮的时间当作快门时间。
 type cameraWindow struct {
 	Lat      int       `json:"start_lat_e3"`

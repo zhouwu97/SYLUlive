@@ -36,6 +36,7 @@ import '../services/emoji_favorite_service.dart';
 import '../services/async_action_guard.dart';
 import '../services/idempotency_key.dart';
 import '../services/post_reply_cache.dart';
+import '../services/publish_session_scope.dart';
 import '../services/post_reply_reads.dart';
 import '../widgets/post_reply/visible_reply_body.dart';
 import '../services/reply_notification_session.dart';
@@ -2764,6 +2765,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                                           : Colors.black87,
                                     ),
                                   ),
+                                  _buildIncidentDetails(p),
                                   const SizedBox(height: 24),
                                   _buildMarketSellerRow(p, isDark),
                                   if (_canUseOwnerMarketActions()) ...[
@@ -2938,6 +2940,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                                         : Colors.black87,
                                   ),
                                 ),
+                                _buildIncidentDetails(p),
                                 const SizedBox(height: 24),
                                 _buildMarketSellerRow(p, isDark),
                                 if (_canUseOwnerMarketActions()) ...[
@@ -3527,15 +3530,99 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     );
   }
 
+  Future<void> _renewMarketListing() async {
+    final post = _post!;
+    final auth = context.read<AuthProvider>();
+    final epoch = auth.accountSessionEpoch;
+    final provider = context.read<PostProvider>();
+    int? hours;
+    if (post.postType == 'proxy') {
+      final formKey = GlobalKey<FormState>();
+      var duration = '168';
+      hours = await showAppDialog<int>(
+        context: context,
+        builder: (ctx) => AppAlertDialog(
+          title: const Text('设置新的办事期限'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              initialValue: duration,
+              onChanged: (value) => duration = value,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: '多久内完成（小时）',
+                helperText: '最长 168 小时（7 天）',
+              ),
+              validator: (value) {
+                final parsed = int.tryParse(value ?? '');
+                return parsed == null || parsed < 1 || parsed > 168
+                    ? '请输入 1 至 168 小时'
+                    : null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(ctx, int.parse(duration));
+                }
+              },
+              child: const Text('确认续期'),
+            ),
+          ],
+        ),
+      );
+      if (hours == null) return;
+    }
+    if (!mounted || auth.accountSessionEpoch != epoch) return;
+    final updated = await provider.updatePostStatus(
+      postId: post.id,
+      status: 'normal',
+      marketDurationHours: hours,
+      session: PublishSessionScope(
+        accountId: post.authorId,
+        accountSessionEpoch: epoch,
+      ),
+    );
+    if (!mounted || auth.accountSessionEpoch != epoch) return;
+    if (updated != null) {
+      setState(() => _post = updated);
+      unawaited(provider.refresh(
+        boardId: 2,
+        type: const ['lost', 'found'].contains(post.postType) ? 'lost_found' : 'trade',
+      ));
+    }
+    AppFeedback.showSnackBar(
+      context,
+      updated == null ? '续期失败，请刷新后重试' : '已续期，发布重新可见',
+      isError: updated == null,
+    );
+  }
+
   Widget _buildOwnerMarketActions(bool isDark) {
     final post = _post!;
+    final canRenew = _canRenewMarket(post);
+    final actionLabel = canRenew
+        ? (post.postType == 'proxy' && !post.isMarketExpired
+            ? '调整期限'
+            : '确认续期')
+        : '编辑内容';
     return Row(
       children: [
         Expanded(
           child: OutlinedButton.icon(
-            onPressed: _editPost,
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('编辑内容'),
+            onPressed: canRenew ? _renewMarketListing : _editPost,
+            icon: Icon(
+              canRenew ? Icons.refresh : Icons.edit_outlined,
+              size: 18,
+            ),
+            label: Text(actionLabel),
             style: OutlinedButton.styleFrom(
               foregroundColor: isDark ? Colors.white : Colors.black87,
               side: BorderSide(
@@ -3569,6 +3656,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     );
   }
 
+  bool _canRenewMarket(Post post) =>
+      post.isMarketExpiring ||
+      (post.postType == 'proxy' && post.marketExpiresAt != null);
+
   Widget _buildActionButton({
     required IconData icon,
     required Color color,
@@ -3601,6 +3692,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     final sellerName = post.author?.nickname.trim().isNotEmpty == true
         ? post.author!.nickname.trim()
         : '卖家';
+    final deadline = post.marketExpiresAt;
+    final String statusLine;
+    if (post.status == 'sold' || post.status == 'closed') {
+      statusLine = _marketCompleteLabel(post.postType);
+    } else if (post.isMarketExpired) {
+      statusLine = '过期待确认';
+    } else if (post.postType == 'proxy' && deadline != null) {
+      statusLine = '截止 ${_formatMarketDeadline(deadline)}';
+    } else {
+      statusLine = '诚信 ${post.author?.creditScore ?? 100}% · ${_formatTime(post.createdAt)}';
+    }
 
     return Container(
       key: const ValueKey('market-seller-row'),
@@ -3652,7 +3754,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '诚信 ${post.author?.creditScore ?? 100}% · ${_formatTime(post.createdAt)}',
+                  statusLine,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -3691,6 +3793,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
           ],
         ],
       ),
+    );
+  }
+
+  String _formatMarketDeadline(DateTime value) {
+    final date = value.toLocal();
+    final localizations = MaterialLocalizations.of(context);
+    return '${localizations.formatShortDate(date)} '
+        '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+  }
+
+  Widget _buildIncidentDetails(Post post) {
+    final at = post.lostFoundAt;
+    if (at == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text('事发时间 ${_formatMarketDeadline(at)}\n校内地点 ${post.lostFoundPlace}'),
     );
   }
 
@@ -5063,8 +5181,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
       case 'proxy':
         return '已完成';
       case 'lost':
+        return '已找回';
       case 'found':
-        return '已解决';
+        return '已归还';
       default:
         return '已处理';
     }
@@ -5101,8 +5220,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     return widget.isMarket &&
         _isCurrentUserPostOwner() &&
         post != null &&
-        post.status != 'sold' &&
-        post.status != 'closed';
+        post.status == 'normal';
   }
 
   bool _canMarkSellPostSold() {

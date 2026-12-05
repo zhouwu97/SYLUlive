@@ -83,6 +83,7 @@ class MarketPostCard extends StatelessWidget {
   }
 
   String? _marketStatusLabel(Post post) {
+    if (post.isMarketExpired) return '过期待确认';
     if (post.status == 'sold') return '已售出';
     if (post.status == 'closed') return '已结束';
     return post.postType == 'sell' ? '出售中' : null;
@@ -259,6 +260,7 @@ class MarketPostCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       // Row 3: tags + user
+                      _buildMarketNote(context),
                       Row(
                         children: [
                           if (post.marketTags.isNotEmpty) ...[
@@ -387,6 +389,7 @@ class MarketPostCard extends StatelessWidget {
                       const SizedBox(height: 6),
                     ],
                     _buildPriceRow(context, isDark),
+                    _buildMarketNote(context),
                     const SizedBox(height: 8),
                     _buildGridUserInfo(context, isDark),
                   ],
@@ -395,6 +398,36 @@ class MarketPostCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildMarketNote(BuildContext context) {
+    final deadline = post.marketExpiresAt?.toLocal();
+    final String note;
+    if (const ['lost', 'found'].contains(post.postType) &&
+        post.lostFoundAt != null) {
+      final at = post.lostFoundAt!.toLocal();
+      final locale = MaterialLocalizations.of(context);
+      note = '${locale.formatShortDate(at)} ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(at))} · ${post.lostFoundPlace}';
+    } else if (const ['lost', 'found'].contains(post.postType) &&
+        post.title.isNotEmpty && post.content.isNotEmpty) {
+      note = post.content;
+    } else if (post.postType == 'proxy' && post.status == 'normal' &&
+        !post.isMarketExpired && deadline != null) {
+      final localizations = MaterialLocalizations.of(context);
+      note = '截止 ${localizations.formatShortDate(deadline)} '
+          '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(deadline))}';
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(
+        note,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 12, color: _CardTokens.subColor(context)),
       ),
     );
   }

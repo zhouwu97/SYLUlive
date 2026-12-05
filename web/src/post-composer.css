@@ -923,3 +923,4 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.market-campus-map { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: 12px; }

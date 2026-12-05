@@ -189,6 +189,128 @@ func TestMarketListExcludesCompletedPosts(t *testing.T) {
 	}
 }
 
+func TestMarketExpiryFiltersPublicSectionsAndSearch(t *testing.T) {
+	db := newPostFeedTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.Topic{}, &models.PostTopic{}))
+	h := NewPostHandler(db, "", "")
+	author := seedFeedAuthor(t, db)
+	now := time.Now().UTC()
+	for _, fixture := range []struct {
+		kind  string
+		until time.Time
+	}{
+		{"sell", now.Add(-time.Hour)},
+		{"proxy", now.Add(time.Hour)},
+		{"found", now.Add(time.Hour)},
+	} {
+		post := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "钥匙")
+		require.NoError(t, db.Model(&post).Updates(map[string]any{
+			"post_type": fixture.kind, "market_expires_at": fixture.until,
+		}).Error)
+	}
+	for _, scenario := range []struct{ query, want string }{
+		{"type=trade", "proxy"},
+		{"type=trade&q=钥匙", "proxy"},
+		{"type=lost_found", "found"},
+		{"type=lost_found&q=钥匙", "found"},
+	} {
+		response := getListRequest(t, h, 0, "board=2&"+scenario.query)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		list := decodeFeedList(t, response)
+		require.EqualValues(t, 1, list.Total)
+		require.Len(t, list.Posts, 1)
+		require.Equal(t, scenario.want, list.Posts[0].PostType)
+	}
+
+	old := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "历史商品")
+	require.NoError(t, db.Model(&old).Updates(map[string]any{
+		"created_at": now.Add(-90 * 24 * time.Hour), "post_type": "marketplace_sell",
+	}).Error)
+	recent := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "最近求购")
+	require.NoError(t, db.Model(&recent).Update("post_type", "buy").Error)
+	require.NoError(t, models.EnsureMarketExpiry(db))
+	require.NoError(t, db.First(&old, old.ID).Error)
+	require.NotNil(t, old.MarketExpiresAt)
+	require.WithinDuration(t, now.Add(7*24*time.Hour), *old.MarketExpiresAt, time.Minute)
+	require.NoError(t, db.First(&recent, recent.ID).Error)
+	require.NotNil(t, recent.MarketExpiresAt)
+	require.WithinDuration(t, recent.CreatedAt.Add(14*24*time.Hour), *recent.MarketExpiresAt, time.Second)
+	require.NoError(t, models.EnsureMarketExpiry(db))
+	var same models.Post
+	require.NoError(t, db.First(&same, old.ID).Error)
+	require.Equal(t, *old.MarketExpiresAt, *same.MarketExpiresAt)
+}
+
+func TestMarketListingTypesMatchAcrossClients(t *testing.T) {
+	db := newPostFeedTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.Topic{}, &models.PostTopic{}))
+	h := NewPostHandler(db, "", "")
+	author := seedFeedAuthor(t, db)
+	ids := make(map[string]uint)
+	for _, postType := range []string{"sell", "marketplace_sell", "buy", "marketplace_buy"} {
+		post := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "自行车")
+		require.NoError(t, db.Model(&post).Update("post_type", postType).Error)
+		ids[postType] = post.ID
+	}
+	sold := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusSold, "自行车已售")
+	require.NoError(t, db.Model(&sold).Update("post_type", "marketplace_sell").Error)
+
+	for _, scenario := range []struct {
+		query string
+		want  []uint
+	}{
+		{"type=sell", []uint{ids["sell"], ids["marketplace_sell"]}},
+		{"type=marketplace_sell&q=自行车", []uint{ids["sell"], ids["marketplace_sell"]}},
+		{"type=buy&q=自行车", []uint{ids["buy"], ids["marketplace_buy"]}},
+		{"type=marketplace_buy&sort=all", []uint{ids["buy"], ids["marketplace_buy"]}},
+	} {
+		t.Run(scenario.query, func(t *testing.T) {
+			response := getListRequest(t, h, 0, "board=2&"+scenario.query)
+			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+			var got []uint
+			for _, post := range decodeFeedList(t, response).Posts {
+				got = append(got, post.ID)
+			}
+			require.ElementsMatch(t, scenario.want, got)
+		})
+	}
+}
+
+func TestMarketStatusAcceptsLegacySaleAndRejectsBuyOrOtherAuthor(t *testing.T) {
+	db := newPostFeedTestDB(t)
+	h := NewPostHandler(db, "", "")
+	author := seedFeedAuthor(t, db)
+	other := seedFeedAuthor(t, db)
+	for _, scenario := range []struct {
+		postType string
+		viewer   uint
+		want     int
+	}{
+		{"marketplace_sell", author.ID, http.StatusOK},
+		{"marketplace_buy", author.ID, http.StatusBadRequest},
+		{"marketplace_sell", other.ID, http.StatusForbidden},
+	} {
+		post := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "交易记录")
+		require.NoError(t, db.Model(&post).Update("post_type", scenario.postType).Error)
+
+		response := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(response)
+		c.Params = gin.Params{{Key: "id", Value: fmt.Sprint(post.ID)}}
+		c.Set("user_id", scenario.viewer)
+		c.Request = httptest.NewRequest(http.MethodPatch, "/api/posts/"+fmt.Sprint(post.ID)+"/status", strings.NewReader("{\"status\":\"sold\"}"))
+		c.Request.Header.Set("Content-Type", "application/json")
+		h.UpdateStatus(c)
+		require.Equal(t, scenario.want, response.Code, response.Body.String())
+
+		require.NoError(t, db.First(&post, post.ID).Error)
+		expectedStatus := models.PostStatusNormal
+		if scenario.want == http.StatusOK {
+			expectedStatus = models.PostStatusSold
+		}
+		require.Equal(t, expectedStatus, post.Status)
+	}
+}
+
 // VIS-04/PAGE-07：同一份快照不能跨用户、跨筛选参数复用。
 func TestSnapshotRejectedWhenUserOrFilterChanges(t *testing.T) {
 	db := newPostFeedTestDB(t)

@@ -7,7 +7,6 @@
 .market-page .filter-row form input:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: -2px; border-radius: 8px; }
 .market-page .filter-row form .btn { margin: 4px; min-height: 44px; height: 44px; background: var(--brand); border-color: var(--brand); color: #fff; }
 .market-page .filter-row select { min-height: 44px; max-width: 180px; border-color: var(--line); box-shadow: none; background: var(--surface); }
-.market-page .filter-row > label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 4px; white-space: nowrap; color: var(--text-2); font-size: 13px; cursor: pointer; }
 .market-results-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .market-results-head > span { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .market-types { display: flex; gap: 8px; }
@@ -53,3 +52,6 @@
   .market-page .market-meta { gap: 6px; margin-top: 10px; padding-top: 10px; }
   .market-page .market-meta time { margin-left: 0; }
 }
+.market-sections { display: flex; gap: 8px; margin-bottom: 12px; }
+.market-sections > button { min-height: 44px; }
+.market-post-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 4px 0; color: var(--text-2); font-size: .875rem; }

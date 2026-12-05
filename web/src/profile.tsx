@@ -4,7 +4,7 @@ import {useAuth} from './auth';
 import {useAcademic, AcademicSettings} from './academic';
 import {useQueryClient} from '@tanstack/react-query';
 import {ApiError,asset,captureAuthSession,entity,errorText,rows,time,upload,useApi,write,type Entity} from './api';
-import {Empty,Form,Head,Icon,QueryState,Tabs,useDialogCloseGuard,useUI} from './ui';
+import {Empty,Form,Head,Icon,Pagination,QueryState,Tabs,useDialogCloseGuard,useUI} from './ui';
 import {PostCard} from './community';
 import {AiBotIdentity} from './ai-bot-identity';
 import {useMobile} from './mobile';
@@ -14,7 +14,7 @@ import {clearDismissed,feedFeedbackApi} from './feed-feedback';
 import {LevelBadge} from './level-badge';
 import {forgetSavedPasswords} from './login-history';
 import {useSlidingIndicator} from './desktop-motion';
-const profileTabs: [string, string][] = [["posts", "我的帖子"], ["market", "我的闲置"], ["bookmarks", "我的收藏"], ["evaluations", "课程评价"], ["following", "关注"], ["followers", "粉丝"]];
+const profileTabs: [string, string][] = [["posts", "我的帖子"], ["market", "我的集市"], ["bookmarks", "我的收藏"], ["evaluations", "课程评价"], ["following", "关注"], ["followers", "粉丝"]];
 const publicProfileTabs: [string, string][] = [["posts", "TA 的动态"], ["market", "TA 的闲置"]];
 const profileEmpty: Record<string, {title: string; description: string; to: string; action: string}> = {
   posts: {title: '还没有发布帖子', description: '分享校园日常，发布的内容会出现在这里。', to: '/community', action: '去校园社区'},
@@ -49,7 +49,7 @@ function MobileProfile() {
     ...(['admin', 'super_admin'].includes(user.role) ? [{ title: '管理员', items: [{ icon: 'admin', label: '管理中心', description: '处理反馈、举报与社区治理', to: '/admin' }] }] : []),
     { title: '社区参与', items: [
       { icon: 'file', label: '我的内容', description: '查看发布的帖子与闲置', to: '/profile?view=posts' },
-      { icon: 'market', label: '我的闲置', description: '查看个人集市记录', to: '/profile?view=market' },
+      { icon: 'market', label: '我的集市', description: '查看到期提醒和发布记录', to: '/profile?view=market' },
       { icon: 'bookmark', label: '我的收藏', description: '整理收藏的校园内容', to: '/profile?view=bookmarks' },
       { icon: 'eye-off', label: '屏蔽管理', description: '查看并恢复首页「不看 TA」的同学', action: () => ui.open('屏蔽管理（不看 TA）', <HiddenAuthorsManager />) },
       { icon: 'messages', label: '私信', description: '与同学联系', to: '/messages' },
@@ -386,10 +386,11 @@ function EditProfile({user}: {user: Entity}) {
 function MyContent({tab,userId,self=true}:{tab:string;userId:number;self?:boolean}){
   const ui=useUI(),auth=useAuth(),location=useLocation();
   const path=tab==='bookmarks'?'/api/user/bookmarks':tab==='evaluations'?'/api/user/course-evaluations':tab==='market'?`/api/user/${userId}/market-posts?post_type=all`:`/api/user/${userId}/${tab}`;
-  const q=useApi(path);const people=['following','followers'].includes(tab);
+  const q=useApi(self&&tab==='market'?null:path);const people=['following','followers'].includes(tab);
   const rawItems=rows(q.data,'users','following','followers');
   const items=!self&&tab==='posts'?rawItems.filter(x=>Number((x.post||x)?.board_id)!==2):rawItems;
   const empty=(self?profileEmpty:publicProfileEmpty)[tab]||(self?profileEmpty.posts:publicProfileEmpty.posts);
+  if(self&&tab==='market') return <MyMarketContent key={userId} userId={userId}/>;
   if (!q.isPending && !q.error && !items.length) return <Empty title={empty.title} description={empty.description}><Link className="btn profile-empty-action" to={empty.to}>{empty.action}</Link></Empty>;
   const back={from:location.pathname+location.search};
   return <QueryState query={q}><div className={tab==='market'&&!self?'market-grid':`profile-feed ${people||tab==='evaluations'?'panel':''}`}>{items.map(x=>{
@@ -401,6 +402,32 @@ function MyContent({tab,userId,self=true}:{tab:string;userId:number;self?:boolea
     if(tab==='evaluations')return <div className="list-row" key={x.id}><div className="list-main"><b>{x.subject_name||x.course_name||'课程评价'}</b><p>{x.status} · {x.comment||x.content}</p></div></div>;
     return <PostCard key={x.id} post={x.post||x} market={tab==='market'&&!self}/>;
   })}</div></QueryState>;
+}
+
+function MyMarketContent({userId}: {userId:number}) {
+  const [params, setParams] = useSearchParams();
+  const pending = params.get('market_scope') !== 'all';
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const path = '/api/user/' + userId + '/market-posts?post_type=all&limit=' + limit + '&page=' + page + (pending ? '&pending=1' : '');
+  const q = useApi(path);
+  const posts = rows(q.data, 'items');
+  const total = Number(q.data?.total ?? posts.length);
+  return <>
+    <Tabs tabs={[['pending', '待处理'], ['all', '全部发布']]} value={pending ? 'pending' : 'all'} onChange={value => {
+      const next = new URLSearchParams(params);
+      next.set('view', 'market');
+      if (value === 'all') next.set('market_scope', 'all');
+      else next.delete('market_scope');
+      setParams(next, {replace: true});
+      setPage(1);
+    }}/>
+    <QueryState query={q}>
+      {posts.length ? <div className="profile-feed">{posts.map(post => <PostCard key={post.id} post={post}/>)}</div>
+        : <Empty title={pending ? '暂无待处理发布' : '还没有发布'} description={pending ? '已过期和三天内到期的集市发布会显示在这里。' : undefined}/>}
+      <Pagination page={page} hasMore={page * limit < total} onChange={setPage}/>
+    </QueryState>
+  </>;
 }
 
 export function PublicProfile() {

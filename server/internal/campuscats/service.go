@@ -78,7 +78,7 @@ func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string,
 	go service.maintain(ctx)
 
 	public := r.Group("/cats")
-	registerMap(r, public)
+	RegisterMap(r, true)
 	public.GET("/api/home", service.home)
 	public.GET("/api/feed", service.feed)
 	public.GET("/api/cats/:id", service.detail)

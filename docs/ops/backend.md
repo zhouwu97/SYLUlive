@@ -51,6 +51,8 @@ go run ./cmd/backfill_total_likes_received -apply -timeout 5m
 
 ## 社区读取与多实例运行
 
+集市有效期由启动迁移 `20261205_01_market_expiry` 回填。仍在有效期内的历史发布沿用原发布日期计算，已经超过默认时长的进行中发布从首次迁移起留七天确认。迁移只写截止时间，重复启动不延长窗口。先备份，由一个新版本实例完成迁移后再更换其他实例。回退代码保留新增列和迁移记录，旧服务回到旧的公开列表规则。
+
 每个 Go 实例对帖子读取使用一分钟窗口。经认证的账号共用 600 次，匿名访问按可信来源 IP 共用 240 次。帖子列表、详情和评论都计入同一额度；超过后返回 429、`read_rate_limited` 和 `Retry-After`。搜索及话题搜索沿用各自的原额度。Docker Nginx 对 `/api/posts` 独立按出口 IP 限制为 12 次/秒，允许 36 个突发请求，并限制 40 个并发连接。systemd 站点在 Nginx 的 http 层引入 `nginx/community-read-http.conf`，在既有 `location /api/` 内添加 `limit_req zone=community_read burst=120 nodelay;` 和 `limit_req_status 429;`。这套规则只对帖子读取按出口聚合，速率 30 次/秒，保留集中打开页面时的 120 次突发余量。网关配置变更先备份，执行 `nginx -t` 后 reload。
 
 多实例应连接同一写库。先由一个新版本实例完成新增表迁移，再启动其余新版本。旧进程持有的内存快照在切换时需刷新一次；新版本之间可持同一 `session_id` 继续翻页。回退到旧版本时保留新增表即可。

@@ -32,6 +32,8 @@ const (
 	NotificationTypeFeedbackAdminUpdate   = "feedback_admin_update"
 	NotificationTypeFeedbackUpdate        = "feedback_update"
 	NotificationTypeLotteryWon            = "lottery_won"
+	NotificationTypeCampusCatResult       = "campus_cat_result"
+	NotificationTypeMarketExpiry          = "market_expiring"
 )
 
 // 工单更新保留投递记录，列表与未读由工单会话消费，不计入通用通知。

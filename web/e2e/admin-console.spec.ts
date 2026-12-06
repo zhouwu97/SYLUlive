@@ -1,4 +1,63 @@
 import {test, expect, type Page} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+
+test('校园猫审核核对裁剪图，驳回失败保留原因，成功后刷新队列', async ({page}, info) => {
+  const base = '/api/admin/campus-cats/reviews';
+  const sample = process.env.CAMPUS_CATS_QA_PHOTO;
+  const photo = sample ? readFileSync(sample) : Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRv0AAAAASUVORK5CYII=', 'base64',
+  );
+  const pending = [12, 13].map(id => ({
+    id, observed_at: '2026-11-29T06:20:00Z', created_at: '2026-11-30T06:20:00Z',
+    campus_verified: id === 13,
+  }));
+  const writes: object[] = [];
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/user/profile') {
+      return route.fulfill({json: {id: 900, nickname: '合成管理员', role: 'admin'}});
+    }
+    if (path === base) return route.fulfill({json: {items: pending, next_after_id: 0}});
+    if (path.startsWith(base) && path.endsWith('/photo')) {
+      return route.fulfill({body: photo, contentType: sample ? 'image/jpeg' : 'image/png'});
+    }
+    if (request.method() === 'POST' && path.startsWith(base)) {
+      const body = request.postDataJSON();
+      writes.push(body);
+      if (writes.length === 1) return route.fulfill({status: 503, json: {message: '审核暂时不可用'}});
+      pending.splice(pending.findIndex(item => path === base + '/' + item.id), 1);
+      return route.fulfill({json: {status: body.action === 'approve' ? 'pending' : 'rejected'}});
+    }
+    return route.fulfill({json: {items: []}});
+  });
+  await page.goto('admin?tab=campus-cats');
+  const first = page.getByRole('article').filter({hasText: '投稿 #12'});
+  await first.getByRole('button', {name: '查看裁剪图'}).click();
+  await expect(first.getByRole('img', {name: '待审核的猫咪裁剪图'})).toBeVisible();
+  await expect(first.getByRole('button', {name: '审核通过'})).toBeDisabled();
+  pending[0].campus_verified = true;
+  await page.getByRole('button', {name: '刷新', exact: true}).click();
+  await expect(first.getByRole('button', {name: '审核通过'})).toBeEnabled();
+  if (sample) await page.screenshot({path: info.outputPath('campus-cats-review.png')});
+  await first.getByRole('button', {name: '驳回', exact: true}).click();
+  const reason = first.getByRole('textbox', {name: '驳回原因'});
+  await reason.fill('猫咪特征不清楚');
+  await first.getByRole('button', {name: '确认驳回'}).click();
+  await expect(first.getByRole('alert')).toHaveText('审核暂时不可用');
+  await expect(reason).toHaveValue('猫咪特征不清楚');
+  await first.getByRole('button', {name: '确认驳回'}).click();
+  await expect(first).toHaveCount(0);
+  const second = page.getByRole('article').filter({hasText: '投稿 #13'});
+  await second.getByRole('button', {name: '查看裁剪图'}).click();
+  await second.getByRole('button', {name: '审核通过'}).click();
+  await expect(page.getByText('暂无待审核投稿')).toBeVisible();
+  expect(writes).toEqual([
+    {action: 'reject', reason: '猫咪特征不清楚'},
+    {action: 'reject', reason: '猫咪特征不清楚'},
+    {action: 'approve', reason: ''},
+  ]);
+});
 
 async function setup(page: Page) {
   const ticket = {id: 8, ticket_no: 'SY2611130008', title: '合成工单', status: 'pending', type: 'bug', user_id: 7,

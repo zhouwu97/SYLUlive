@@ -14,7 +14,7 @@ import (
 )
 
 func TestManagedBotExpandedQuotaPublishesHundredAndEnforcesMinute(t *testing.T) {
-	db, s, binding, source := integrationActionFixture(t)
+	db, s, binding, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	name := "活跃机器人"
@@ -60,7 +60,7 @@ func TestManagedBotExpandedQuotaPublishesHundredAndEnforcesMinute(t *testing.T) 
 }
 
 func TestManagedBotPolicyDefaultsEditingAndRevocation(t *testing.T) {
-	db, s, b, source := integrationActionFixture(t)
+	db, s, b, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	name := "校友鱼"
 	ctx := context.Background()
@@ -133,7 +133,7 @@ func TestManagedBotLinkRulesRecognizeBroadLinksWithoutBlockingNormalText(t *test
 }
 
 func TestManagedBotDefaultHourlyQuota(t *testing.T) {
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	bot, err := s.ManageBot(context.Background(), b.OwnerID, "鱼", true)
 	require.NoError(t, err)
@@ -151,7 +151,7 @@ func TestManagedBotDefaultHourlyQuota(t *testing.T) {
 }
 
 func TestManagedBotPolicyValidationAndCustomQuota(t *testing.T) {
-	db, s, b, source := integrationActionFixture(t)
+	db, s, b, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	require.NoError(t, db.Create(&models.WaterSection{Slug: "complaint", Title: "投诉", Status: "active"}).Error)
 	name := "鱼"
@@ -202,7 +202,7 @@ func TestManagedBotPolicyValidationAndCustomQuota(t *testing.T) {
 }
 
 func TestManagedBotAvatarUploadOwnershipAndRollback(t *testing.T) {
-	db, s, _, _ := integrationActionFixture(t)
+	db, s, _, _ := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}, &models.File{}, &models.FileUploadGrant{}, &models.ImageVariant{}))
 	name := "鱼"
 	ctx := context.Background()

@@ -4,8 +4,7 @@ import "gorm.io/gorm"
 
 // 申诉结案时对处理管理员的经验调整。
 //
-// 立即结案（handlers/appeal.go）与到期兜底结案（tasks/appeal_finalizer.go）必须
-// 共用这里的实现：两个事务并发结案时各自只持有 appeals 行的锁、不锁 users 行，
+// 两个事务并发处理历史申诉时各自只持有 appeals 行的锁、不锁 users 行，
 // 任何"先读后写"都会丢掉一次调整（两个申诉同时成立时 10 应扣到 4，实际只扣到 7），
 // 所以只能用数据库侧的原子表达式。
 const (

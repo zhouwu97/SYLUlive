@@ -61,13 +61,14 @@ import 'screens/chat_detail_screen.dart';
 import 'screens/post_detail_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/court_screen.dart';
 import 'screens/privacy_center_screen.dart';
 import 'screens/exam_schedule_screen.dart';
 import 'screens/edu_grade_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/feedback/feedback_detail_screen.dart';
 import 'screens/team/team_recruitment_detail_screen.dart';
+import 'screens/team/team_recruitment_center_screen.dart';
+import 'config/team_recruitment_availability.dart';
 import 'services/course_reminder_service.dart';
 import 'config/api_constants.dart';
 import 'config/private_chat_policy.dart';
@@ -1986,14 +1987,21 @@ class _WidgetDeepLinkHandlerState extends State<_WidgetDeepLinkHandler>
     final recruitmentId = TeamShareLink.parseRecruitmentId(uri);
     if (recruitmentId == null) return _DeepLinkHandlingResult.unhandled;
 
+    final navigator = appNavigatorKey.currentState;
+    if (navigator == null) return _DeepLinkHandlingResult.deferred;
+    if (!teamRecruitmentAvailable) {
+      navigator.push(MaterialPageRoute<void>(
+        builder: (_) => const TeamRecruitmentUnavailableScreen(),
+      ));
+      return _DeepLinkHandlingResult.handled;
+    }
+
     // 授权撤销或尚未登录时不得通过分享链接绕过会话门禁。
     final auth = context.read<AuthProvider>();
     if (!auth.isLoggedIn || !(auth.user?.legalConsentsActive ?? false)) {
       _pendingTeamDeepLink = uri;
       return _DeepLinkHandlingResult.deferred;
     }
-    final navigator = appNavigatorKey.currentState;
-    if (navigator == null) return _DeepLinkHandlingResult.deferred;
     navigator.push(
       MaterialPageRoute(
         builder: (_) =>
@@ -2113,13 +2121,6 @@ class _AppContent extends StatelessWidget {
       routes: {
         '/login': (context) => const LoginScreen(),
         '/timetable': (context) => AppNavigation.buildTimetablePage(),
-        '/court': (context) {
-          final id = ModalRoute.of(context)?.settings.arguments;
-          final appealId = id is int ? id : int.tryParse('$id');
-          return appealId == null
-              ? const Scaffold(body: Center(child: Text('申诉编号无效')))
-              : CourtScreen(appealId: appealId);
-        },
       },
       home: const PredictiveBackGate(
         child: GlobalBackgroundWrapper(child: AuthWrapper()),

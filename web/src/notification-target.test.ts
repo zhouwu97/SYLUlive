@@ -11,6 +11,8 @@ describe('通知目标遵守类型、编号和角色',()=>{
   });
   it('专用审核类型不被旧 post_id 覆盖',()=>{
     expect(notificationTarget({type:'course_evaluation_result',post_id:12}).to).toBe('/profile?tab=evaluations');
+    expect(notificationTarget({type:'campus_cat_result',post_id:12}).kind).toBe('校园猫');
+    expect(notificationTarget({type:'campus_cat_result',post_id:12}).to).toBeUndefined();
     expect(notificationTarget({type:'reply',post_id:12}).to).toBe('/post/12');
     expect(notificationTarget({type:'system'}).to).toBeUndefined();
   });

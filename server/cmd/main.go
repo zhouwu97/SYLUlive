@@ -27,6 +27,7 @@ import (
 	"shenliyuan/internal/academiccalendar"
 	"shenliyuan/internal/ai"
 	"shenliyuan/internal/ai/mcpclient"
+	"shenliyuan/internal/campuscats"
 	"shenliyuan/internal/clients"
 
 	"shenliyuan/internal/config"
@@ -49,6 +50,17 @@ var (
 	BuildTime  = ""
 	APIVersion = "v1"
 )
+
+func newCampusCatVisionProvider(cfg *config.Config) (*ai.OpenAICompatibleProvider, error) {
+	if cfg.AIVisionModel == "" {
+		return nil, nil
+	}
+	// 猫照仅发往识图专用网关；不借用聊天凭据，也不跟随外部重定向。
+	return ai.NewOpenAICompatibleProvider(cfg.AIVisionBaseURL, cfg.AIVisionAPIKey, cfg.AIVisionModel, "", &http.Client{
+		Timeout:       time.Duration(cfg.AIRequestTimeoutSeconds) * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	})
+}
 
 type externalMCPHealthReader interface {
 	Healthy() bool
@@ -522,6 +534,9 @@ func main() {
 	if err := models.BackfillLegacyMarketContacts(db); err != nil {
 		log.Fatal("历史集市联系方式回填失败:", err)
 	}
+	if err := models.EnsureMarketExpiry(db); err != nil {
+		log.Fatal("历史集市有效期回填失败:", err)
+	}
 	// 退役类型通知（集市广播、食堂待审等）仅为历史数据，查询已过滤，启动时分批清除。
 	if purged, err := models.PurgeRetiredNotifications(db); err != nil {
 		log.Printf("[DB_WARN] 退役通知清理失败（不影响启动）: %v", err)
@@ -775,6 +790,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
 		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},
+		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: campuscats.BodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
 	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
@@ -903,6 +919,7 @@ func main() {
 			waterTeamHandler.NotifyDeadlineSoon()
 		}
 	}()
+	go handlers.RunMarketExpiryReminders(appCtx, db)
 
 	replyHandler := handlers.NewReplyHandler(db, cfg.JPushAppKey, cfg.JPushMasterSecret, securityEvents)
 
@@ -1436,7 +1453,6 @@ func main() {
 		services.StartImageVariantWorkers(appCtx, db, cfg.UploadDir, 1)
 	}
 	lotteryCron := tasks.StartLotteryCron(appCtx, db)
-	appealFinalizerCron := tasks.StartAppealFinalizerCron(appCtx, db)
 	go tasks.CleanupFeedSnapshots(appCtx, db)
 	feedMetricsCron := tasks.StartFeedMetricsCron(appCtx, services.NewFeedMetricsService(db))
 	var examPaperStorageCron *tasks.ExamPaperStorageCron
@@ -2017,7 +2033,7 @@ func main() {
 
 		registerPostBookmarkWriteRoutes(postsAuth, postHandler)
 
-		postsAuth.POST("/:id/appeal", appealHandler.Create)
+		postsAuth.POST("/:id/appeal", handlers.RetiredCourt)
 		postsAuth.POST("/:id/rectification-review", postGovernanceHandler.SubmitRectification)
 
 		postsAuth.GET("/:id/notifications/unread", notificationHandler.GetPostUnreadReplyNotifications)
@@ -2123,6 +2139,18 @@ func main() {
 	// 公告路由：/api/announcements 与 /api/notices 为同一资源别名，
 	// 注册逻辑见 announcement_routes.go。
 	registerAnnouncementRoutes(r, announcementHandler, db, cfg)
+	if cfg.CampusCatsEnabled {
+		if err := campuscats.Migrate(db); err != nil {
+			log.Fatalf("校园猫 PostgreSQL 迁移失败: %v", err)
+		}
+		vision, visionErr := newCampusCatVisionProvider(cfg)
+		if visionErr != nil {
+			log.Println("校园猫视觉配置不完整或无效，识图关闭")
+		}
+		campuscats.Register(appCtx, r, db, cfg.JWTSecret, vision)
+	} else {
+		campuscats.RegisterMap(r, false)
+	}
 
 	// 举报路由
 
@@ -2156,25 +2184,17 @@ func main() {
 		rectificationAdmin.POST("/:id/:decision", postGovernanceHandler.ResolveRectification)
 	}
 
-	// 申诉路由
-
-	appeals := r.Group("/api/appeals")
-	r.GET("/api/appeals/public", appealHandler.GetPublicList)
-
-	appeals.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
-
+	// 公众法庭已退役；只保留历史记录的鉴权读取和管理员收尾。
+	r.GET("/api/appeals/public", handlers.RetiredCourt)
+	appeals := r.Group("/api/appeals", middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-
-		appeals.POST("/post/:id", appealHandler.Create)
-		appeals.POST("/report/:id", appealHandler.CreateByReport)
-
+		appeals.POST("/post/:id", handlers.RetiredCourt)
+		appeals.POST("/report/:id", handlers.RetiredCourt)
+		appeals.POST("/:id/vote", handlers.RetiredCourt)
+		appeals.POST("/:id/recuse", handlers.RetiredCourt)
 		appeals.GET("", appealHandler.GetList)
 		appeals.GET("/:id/evidence/files/:file_id", appealHandler.GetEvidenceFile)
 		appeals.GET("/:id", appealHandler.GetOne)
-
-		appeals.POST("/:id/vote", appealHandler.Vote)
-		appeals.POST("/:id/recuse", appealHandler.Recuse)
-
 	}
 
 	// 试卷库路由：统一登录校验，普通用户由处理器继续校验教务认证。
@@ -3003,9 +3023,6 @@ func main() {
 	}
 	if feedMetricsCron != nil {
 		feedMetricsCron.Wait()
-	}
-	if appealFinalizerCron != nil {
-		appealFinalizerCron.Wait()
 	}
 	if lotteryCron != nil {
 		lotteryCron.Wait()

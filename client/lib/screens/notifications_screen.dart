@@ -21,11 +21,11 @@ import '../services/reply_notification_state.dart';
 import '../services/publish_session_scope.dart';
 import 'my_content_screen.dart';
 import 'post_detail_screen.dart';
-import 'court_screen.dart';
 import 'lottery_screen.dart';
 import 'feedback/feedback_detail_screen.dart';
 import '../features/theme_pack/admin_theme_review_screen.dart';
 import '../features/theme_pack/theme_submission_screen.dart';
+import '../features/campus_cats/campus_cats_screen.dart';
 
 @visibleForTesting
 bool canLoadMoreNotifications({
@@ -627,6 +627,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       actionText = '组队申请结果';
     } else if (type == 'team_deadline_soon') {
       actionText = '组队即将截止';
+    } else if (type == 'market_expiring') {
+      actionText = '集市发布即将到期';
     } else if (type == 'team_member_left') {
       actionText = '有成员退出了你的组队';
     } else if (type == 'team_member_removed') {
@@ -651,20 +653,18 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       actionText = '申诉未通过';
     } else if (type == 'appeal_created') {
       actionText = '申诉已创建';
-    } else if (type == 'appeal_jury_assigned') {
-      actionText = '公众法庭陪审邀请';
-    } else if (type == 'appeal_deadline') {
-      actionText = '公众法庭即将截止';
     } else if (type == 'appeal_review_required') {
-      actionText = '公众法庭转人工复核';
+      actionText = '历史申诉待人工复核';
     } else if (type == 'appeal_result') {
-      actionText = '公众法庭结案结果';
+      actionText = '历史申诉复核结果';
     } else if (type == 'feedback_update') {
       actionText = '反馈工单有新回复';
     } else if (type == 'feedback_admin_update') {
       actionText = '有新的用户工单';
     } else if (type == 'lottery_won') {
       actionText = '恭喜中奖';
+    } else if (type == 'campus_cat_result') {
+      actionText = '校园猫进展';
     }
 
     return InkWell(
@@ -750,19 +750,6 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 builder: (_) => PostDetailScreen(postId: postId),
               ),
             );
-          } else if ((type == 'appeal_jury_assigned' ||
-                  type == 'appeal_created' ||
-                  type == 'appeal_deadline' ||
-                  type == 'appeal_review_required' ||
-                  type == 'appeal_result') &&
-              relatedId != null) {
-            if (!mounted) return;
-            await Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CourtScreen(appealId: relatedId),
-              ),
-            );
           } else if (type == 'theme_pending' || type == 'theme_review') {
             if (!mounted) return;
             if (type == 'theme_pending' && auth.user?.isAdmin != true) {
@@ -837,6 +824,13 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               context,
               MaterialPageRoute(builder: (_) => const LotteryScreen()),
             );
+          } else if (type == 'campus_cat_result') {
+            if (!mounted) return;
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => CampusCatsScreen(dio: auth.dio)),
+            );
           }
         } finally {
           if (id != null) _openingNotificationIds.remove(id);
@@ -876,7 +870,9 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                           ? Icons.rate_review_outlined
                           : type == 'lottery_won'
                               ? Icons.card_giftcard_rounded
-                              : Icons.notifications,
+                              : type == 'campus_cat_result'
+                                  ? Icons.pets_rounded
+                                  : Icons.notifications,
                   color: Theme.of(context).primaryColor,
                   size: 20,
                 ),

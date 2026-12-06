@@ -521,7 +521,7 @@ function SecurityEventDetail({ id, isSuper, onChanged, onBlock }: { id: number; 
   );
 }
 
-/* ==================== 2. 公众法庭人工复核 & 隐藏帖整改复审 ==================== */
+/* ==================== 2. 历史申诉与隐藏帖整改复审 ==================== */
 export function AdminAppealsAndRectification() {
   const auth = useAuth(), ui = useUI();
   const isSuper = auth.user?.role === "super_admin";
@@ -536,11 +536,11 @@ export function AdminAppealsAndRectification() {
 
   return (
     <>
-      <Head level={2} title="法庭复核与整改复审" description="处理社区陪审未达成绝对多数的申诉案件、审核隐藏帖作者修改后的复审申请，或直接恢复误隐藏内容。">
+      <Head level={2} title="历史申诉与整改复审" description="处理退役前未结案的历史申诉，审核隐藏帖整改申请，或恢复误隐藏内容。">
         <div className="admin-seg" role="group" aria-label="复核类型">
-          <button type="button" aria-pressed={view === "appeals"} onClick={() => setView("appeals")}>法庭人工复核</button>
+          <button type="button" aria-pressed={view === "appeals"} onClick={() => setView("appeals")}>历史申诉待办</button>
           <button type="button" aria-pressed={view === "rectify"} onClick={() => setView("rectify")}>隐藏帖整改复审</button>
-          {isSuper && <button type="button" aria-pressed={view === "all_appeals"} onClick={() => setView("all_appeals")}>全部申诉案卷</button>}
+          {isSuper && <button type="button" aria-pressed={view === "all_appeals"} onClick={() => setView("all_appeals")}>历史申诉记录</button>}
         </div>
         <button
           type="button"
@@ -644,7 +644,7 @@ export function AdminAppealsAndRectification() {
                 )}
               </div>
             ))}
-            {!appealList.length && <Empty icon="check" title={view === "appeals" ? "当前没有需要人工复核的法庭案件" : "暂无申诉记录"} />}
+            {!appealList.length && <Empty icon="check" title={view === "appeals" ? "暂无待处理的历史申诉" : "暂无申诉记录"} />}
           </div>
         </QueryState>
       )}

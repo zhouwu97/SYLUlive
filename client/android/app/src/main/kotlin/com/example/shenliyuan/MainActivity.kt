@@ -30,6 +30,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : FlutterActivity() {
+    private var catPhotoPicker: CatPhotoPicker? = null
     private var liquidGlassGravity: LiquidGlassGravityBridge? = null
 
     private var lastWidgetNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
@@ -78,6 +79,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (catPhotoPicker?.onResult(requestCode, resultCode, data) == true) return
         if (requestCode != THEME_DIRECTORY_REQUEST) return
         val result = themeDirectoryResult ?: return
         themeDirectoryResult = null
@@ -242,6 +244,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        catPhotoPicker?.dispose()
+        catPhotoPicker = null
         liquidGlassGravity?.dispose()
         liquidGlassGravity = null
         keepAliveHandler.removeCallbacksAndMessages(null)
@@ -391,6 +395,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        catPhotoPicker = CatPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "sylulive/cats/native_map", CatSightingMapFactory(flutterEngine.dartExecutor.binaryMessenger, lifecycle)
+        )
         liquidGlassGravity?.dispose()
         liquidGlassGravity = LiquidGlassGravityBridge(this, flutterEngine.dartExecutor.binaryMessenger)
 
@@ -501,6 +509,20 @@ class MainActivity : FlutterActivity() {
             }
         }
         dispatchNotificationOpen(NotificationOpenStore.peek(this))
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shenliyuan/app_permissions")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openSettings") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    result.success(true)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
 
         // 安装器桥接只接受 cache/app_updates 下已校验的 APK，路径校验同时在
         // Flutter 与原生侧执行，避免任意本地文件被 FileProvider 暴露出去。

@@ -13,7 +13,6 @@ import 'package:shenliyuan/widgets/liquid_glass/liquid_glass_renderer.dart';
 import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
-import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'package:shenliyuan/features/theme_pack/installed_themes_screen.dart';
 import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
@@ -831,7 +830,7 @@ void main() {
     expect(find.textContaining('theme_app_too_old'), findsOneWidget);
     expect((await tester.runAsync(provider.installedThemes))!, isEmpty);
   });
-  testWidgets('纯色主题材质下删除弹窗统一转场，取消保留列表和资源', (tester) async {
+  testWidgets('纯色主题材质下删除弹窗保持实色，取消保留列表和资源', (tester) async {
     late InstalledTheme installed;
     await tester.runAsync(() async {
       installed = await provider.installTheme(_pack(material: true));
@@ -852,11 +851,14 @@ void main() {
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(find.textContaining('将从本机主题列表移除'), findsOneWidget);
-    expect(
-        find.ancestor(
-            of: find.byType(AppAlertDialog),
-            matching: find.byType(AppSurfaceTransition)),
-        findsOneWidget);
+    final dialog = find.byType(AppAlertDialog);
+    expect(find.descendant(of: dialog, matching: activeBackdropFilters()),
+        findsNothing);
+    final surface = find.descendant(
+        of: dialog, matching: find.byType(AppCardMaterial));
+    final material = tester.widget<Material>(
+        find.descendant(of: surface, matching: find.byType(Material)).first);
+    expect(material.color!.a, 1);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('测试主题'), findsOneWidget);

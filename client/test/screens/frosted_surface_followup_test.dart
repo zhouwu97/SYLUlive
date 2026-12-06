@@ -1,5 +1,4 @@
 import '../helpers/active_backdrop_filters.dart';
-import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -15,7 +14,6 @@ import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/providers/water_moderator_provider.dart';
 import 'package:shenliyuan/screens/water_category_feed_screen.dart';
 import 'package:shenliyuan/widgets/water_section/section_filter_header.dart';
-import 'package:shenliyuan/app_bootstrap.dart' show getSharedDio;
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
@@ -35,7 +33,6 @@ import 'package:shenliyuan/screens/post_detail_screen.dart';
 import 'package:shenliyuan/screens/admin_members_screen.dart';
 import 'package:shenliyuan/screens/admin/admin_feedback_screen.dart';
 import 'package:shenliyuan/screens/notifications_screen.dart';
-import 'package:shenliyuan/screens/court_hub_screen.dart';
 import 'package:shenliyuan/services/poll_service.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/poll/poll_post_card.dart';
@@ -190,56 +187,6 @@ void main() {
   setUpAll(loadTestFonts);
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
 
-  testWidgets('court 加载失败后可重试，错误与空态沿用统一圆角', (tester) async {
-    await setGoldenViewport(tester, GoldenViewports.phone390x844);
-    final theme = ThemeProvider(loadOnStart: false);
-    addTearDown(theme.dispose);
-    await theme.setBackgroundImage('morenbeijing.jpeg');
-    final pending = Completer<void>();
-    var fail = true;
-    var requestCount = 0;
-    final interceptor = InterceptorsWrapper(onRequest: (options, handler) async {
-      requestCount++;
-      if (options.path == '/appeals' && fail) {
-        await pending.future;
-        handler.reject(DioException(
-          requestOptions: options,
-          response: Response(
-              requestOptions: options,
-              statusCode: 500,
-              data: {'error': '本地案件列表读取失败'}),
-          type: DioExceptionType.badResponse,
-        ));
-      } else {
-        handler.resolve(
-            Response(requestOptions: options, statusCode: 200, data: []));
-      }
-    });
-    getSharedDio().interceptors.insert(0, interceptor);
-    addTearDown(() => getSharedDio().interceptors.remove(interceptor));
-    await tester.pumpWidget(ChangeNotifierProvider.value(
-        value: theme,
-        child: const GoldenTestApp(home: CourtHubScreen())));
-    await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    pending.complete();
-    await tester.pumpAndSettle();
-    final error = find.text('本地案件列表读取失败');
-    expect(error, findsOneWidget);
-    final surface = tester.widget<AppCardSurface>(find
-        .ancestor(of: error, matching: find.byType(AppCardSurface))
-        .first);
-    expect((surface.decoration! as BoxDecoration).borderRadius,
-        BorderRadius.circular(AppRadius.lg));
-    fail = false;
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
-    expect(find.text('暂时没有待你陪审的案件'), findsOneWidget);
-    expect(error, findsNothing);
-    expect(requestCount, 3);
-    expect(tester.takeException(), isNull);
-  });
-
   for (final profile in ['light', 'dark', 'large-text']) {
     for (final page in [
       'market',
@@ -249,7 +196,6 @@ void main() {
       'market-detail',
       'admin-members',
       'admin-feedback',
-      'court',
       'notifications'
       , 'section'
     ]) {
@@ -261,15 +207,6 @@ void main() {
         await theme.setComponentOpacity(.7);
         await theme.setFrostedGlass(true);
         final dio = _api(page);
-        if (page == 'court') {
-          final interceptor =
-              InterceptorsWrapper(onRequest: (options, handler) {
-            handler.resolve(
-                Response(requestOptions: options, statusCode: 200, data: []));
-          });
-          getSharedDio().interceptors.insert(0, interceptor);
-          addTearDown(() => getSharedDio().interceptors.remove(interceptor));
-        }
         var toolboxTaps = 0;
         final capture = GlobalKey();
         final screen = switch (page) {
@@ -293,7 +230,6 @@ void main() {
           'poll' => const PollDetailScreen(pollId: 1),
           'admin-members' => const AdminMembersScreen(),
           'admin-feedback' => const AdminFeedbackScreen(),
-          'court' => const CourtHubScreen(),
           'notifications' => const NotificationsScreen(),
           'section' => WaterCategoryFeedScreen(
             category: kWaterPostCategories.first,
@@ -401,20 +337,6 @@ void main() {
           expect(find.text('测试工单'), findsOneWidget);
         } else if (page == 'notifications') {
           expect(find.text('测试通知'), findsOneWidget);
-        } else if (page == 'court') {
-          expect(find.text('暂时没有待你陪审的案件'), findsOneWidget);
-          final surface = find.ancestor(
-              of: find.text('暂时没有待你陪审的案件'),
-              matching: find.byType(AppCardSurface)).first;
-          final decoration =
-              tester.widget<AppCardSurface>(surface).decoration! as BoxDecoration;
-          expect(decoration.borderRadius,
-              BorderRadius.circular(AppRadius.lg));
-          final content = find.ancestor(
-              of: find.text('暂时没有待你陪审的案件'),
-              matching: find.byType(AppContentSurface));
-          expect(tester.getRect(surface), tester.getRect(content),
-              reason: '圆角只裁剪底面，不增加内外边距');
         } else if (page == 'section') {
           expect(tester.widget<SliverAppBar>(find.byType(SliverAppBar)).backgroundColor, Colors.transparent);
           expect(find.descendant(of: find.byType(SectionFilterHeader), matching: activeBackdropFilters()), findsOneWidget);

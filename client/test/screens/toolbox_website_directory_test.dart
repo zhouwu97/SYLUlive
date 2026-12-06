@@ -28,29 +28,46 @@ class _ExternalNavigator implements ExternalNavigator {
 }
 
 void main() {
-  for (final opened in [true, false]) {
-    testWidgets('融智云考题库导出打开 GitHub Releases：opened=$opened', (tester) async {
-      final navigator = _ExternalNavigator(opened);
-      ExternalNavigator.register(navigator);
-      addTearDown(() =>
-          ExternalNavigator.register(const UnsupportedExternalNavigator()));
-      await tester.pumpWidget(_buildToolboxScreen());
+  for (final (title, subtitle, url) in [
+    ('AI 中转站', '浏览器打开', 'https://shenlijixie.online/'),
+    ('融智云考', '题库导出 · GitHub', 'https://github.com/zhouwu97/yunkao/releases'),
+  ]) {
+    for (final opened in [true, false]) {
+      testWidgets('$title 打开外部浏览器：opened=$opened', (tester) async {
+        final navigator = _ExternalNavigator(opened);
+        ExternalNavigator.register(navigator);
+        addTearDown(() =>
+            ExternalNavigator.register(const UnsupportedExternalNavigator()));
+        await tester.pumpWidget(_buildToolboxScreen());
 
-      expect(find.text('题库导出 · GitHub'), findsOneWidget);
-      await tester.ensureVisible(find.text('融智云考'));
-      await tester.tap(find.text('融智云考'));
-      await tester.pumpAndSettle();
-
-      expect(navigator.uris,
-          [Uri.parse('https://github.com/zhouwu97/yunkao/releases')]);
-      expect(find.text('无法打开链接'), opened ? findsNothing : findsOneWidget);
-      if (!opened) {
-        await tester.tap(find.text('融智云考'));
+        expect(find.text(subtitle), findsOneWidget);
+        final entry = find.text(title);
+        await tester.ensureVisible(entry);
+        await tester.tap(entry);
         await tester.pumpAndSettle();
-        expect(navigator.uris, hasLength(2));
-      }
-    });
+
+        final uri = Uri.parse(url);
+        expect(navigator.uris, [uri]);
+        expect(find.text('无法打开链接'), opened ? findsNothing : findsOneWidget);
+        if (!opened) {
+          await tester.tap(entry);
+          await tester.pumpAndSettle();
+          expect(navigator.uris, [uri, uri]);
+        }
+      });
+    }
   }
+
+  testWidgets('AI 中转站位于试卷库和融智云考之间', (tester) async {
+    await tester.pumpWidget(_buildToolboxScreen());
+
+    const titles = ['试卷库', 'AI 中转站', '融智云考'];
+    final displayed = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data)
+        .where(titles.contains);
+    expect(displayed, orderedEquals(titles));
+  });
 
   testWidgets('网站大全进入独立页面并展示真实网站列表', (tester) async {
     await tester.pumpWidget(_buildToolboxScreen());

@@ -1276,16 +1276,13 @@ void main() {
       ),
     );
     final storageDio = Dio()..httpClientAdapter = storageAdapter;
-    final directory = await Directory.systemTemp.createTemp('paper-remote-');
-    addTearDown(() => directory.delete(recursive: true));
-
-    final file = await ExamPaperService(
+    final bytes = await ExamPaperService(
       apiDio,
       storageDio: storageDio,
-      temporaryDirectoryProvider: () async => directory,
+      temporaryDirectoryProvider: () async => fail('应用内预览不应写入临时文件'),
     ).downloadPreview(_paper(2, '远程模式'));
 
-    expect(await file.readAsString(), '%PDF-1.7 remote');
+    expect(utf8.decode(bytes), '%PDF-1.7 remote');
     expect(requests.map((request) => request.adapter), ['api', 'storage']);
     final storageRequest = requests.last.options;
     expect(storageRequest.uri.host, 'paper.sylulive.online');
@@ -1406,7 +1403,7 @@ void main() {
     }
   });
 
-  test('空内容、HTML 和 JSON 不会写成 PDF', () async {
+  test('预览拒绝空内容、HTML 和 JSON', () async {
     for (final bytes in <List<int>>[
       const [],
       utf8.encode('<html>bad gateway</html>'),
@@ -1417,20 +1414,40 @@ void main() {
         ..enqueueBytes(200, bytes);
       final apiDio = Dio(BaseOptions(baseUrl: 'https://sylulive.online/api'))
         ..httpClientAdapter = apiAdapter;
-      final directory = await Directory.systemTemp.createTemp('paper-bad-');
-      addTearDown(() => directory.delete(recursive: true));
-
       await expectLater(
-        ExamPaperService(
-          apiDio,
-          temporaryDirectoryProvider: () async => directory,
-        ).downloadPreview(_paper(6, '错误内容')),
+        ExamPaperService(apiDio).downloadPreview(_paper(6, '错误内容')),
         throwsA(
           isA<ExamPaperApiException>()
               .having((error) => error.code, 'code', 'invalid_pdf'),
         ),
       );
-      expect(directory.listSync(), isEmpty);
+    }
+  });
+
+  test('预览在响应声明或实际传输超过上限时中断', () async {
+    const limit = ExamPaperService.maxFileSize;
+    for (final testCase in [
+      (bytes: utf8.encode('%PDF-1.7'), length: ['${limit + 1}']),
+      (bytes: Uint8List(limit + 1), length: <String>[]),
+    ]) {
+      final requests = <_RecordedRequest>[];
+      final adapter = _RecordingAdapter('api', requests)
+        ..enqueueBytes(200, testCase.bytes, headers: {
+          if (testCase.length.isNotEmpty) 'content-length': testCase.length,
+        });
+      final dio = Dio(BaseOptions(baseUrl: 'https://sylulive.online/api'))
+        ..httpClientAdapter = adapter;
+      final cancelToken = CancelToken();
+
+      await expectLater(
+        ExamPaperService(dio).downloadPreview(
+          _paper(6, '超出大小上限'),
+          cancelToken: cancelToken,
+        ),
+        throwsA(isA<ExamPaperApiException>()
+            .having((error) => error.code, 'code', 'file_too_large')),
+      );
+      expect(cancelToken.isCancelled, isTrue);
     }
   });
 
@@ -1449,7 +1466,7 @@ void main() {
       ExamPaperService(
         apiDio,
         temporaryDirectoryProvider: () async => Directory(notDirectory.path),
-      ).downloadPreview(_paper(7, '写入失败')),
+      ).downloadForShare(_paper(7, '写入失败')),
       throwsA(isA<FileSystemException>()),
     );
     expect(

@@ -215,6 +215,7 @@ type ManagedBot = {
 };
 type BotStatus = {
   bot: ManagedBot | null;
+  can_create?: boolean;
   default_policy?: BotPolicy;
   policy_supported?: boolean;
   sections?: { slug: string; name: string }[];
@@ -293,6 +294,7 @@ function botAvatar(value: string) {
   return url.origin === location.origin && url.pathname.startsWith("/uploads/") ? source : undefined;
 }
 function botProblem(error: unknown) {
+  if (error instanceof ApiError && error.code === "admin_required") return "仅管理员可创建 AI 机器人。";
   return error instanceof ApiError && error.status === 404
     ? "当前服务端尚未支持机器人管理，请升级服务后重试。账号和权限尚未创建。"
     : explain(error);
@@ -307,6 +309,8 @@ function BotPanel({ active, onConnect }: { active: boolean; onConnect: () => voi
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const [paused, setPaused] = useState(false);
   const [message, setMessage] = useState(""), [notice, setNotice] = useState("");
+  const canCreate = q.data?.can_create ?? ["admin", "super_admin"].includes(auth.user?.role || "");
+  const creationRestricted = q.data?.bot === null && !canCreate;
   useEffect(() => {
     const bot = q.data?.bot;
     if (!q.data || dirty.current) return;
@@ -353,7 +357,7 @@ function BotPanel({ active, onConnect }: { active: boolean; onConnect: () => voi
     }
   }
   async function save(enabled: boolean, pause = false) {
-    if (pending.current) return;
+    if (pending.current || creationRestricted) return;
     const current = guard(), existed = !!q.data?.bot;
     const blocked = terms.split(/[\n，,]/).map(term => term.trim()).filter(Boolean);
     if (!pause && (blocked.length > 20 || blocked.some(term => Array.from(term).length > 24))) {
@@ -394,7 +398,9 @@ function BotPanel({ active, onConnect }: { active: boolean; onConnect: () => voi
       </header>
       {q.error ? <div className="integration-feedback integration-feedback--error" role="alert">
         <p>{botProblem(q.error)}</p><button className="btn" onClick={() => void q.refetch()}>重试读取机器人状态</button>
-      </div> : <QueryState query={q}>
+      </div> : creationRestricted ? (
+        <p className="integration-feedback" role="status">仅管理员可创建 AI 机器人。</p>
+      ) : <QueryState query={q}>
         <div className="assistant-columns" data-layout="split">
         <div className="assistant-stack">
           <div className="bot-identity">

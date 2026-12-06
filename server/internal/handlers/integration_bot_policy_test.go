@@ -19,19 +19,32 @@ import (
 	"shenliyuan/internal/services"
 )
 
-func TestManagedBotHTTPCreatePausedEditRecentPauseAndReadPolicy(t *testing.T) {
+const managedBotTestOwner = 92234
+const managedBotTestSecret = "synthetic-bot-policy-secret"
+
+func managedBotTestJWT(t *testing.T, db *gorm.DB, role models.Role) string {
+	t.Helper()
+	middleware.InvalidateTokenVersionCache(managedBotTestOwner)
+	login, _ := gin.CreateTestContext(httptest.NewRecorder())
+	login.Request = httptest.NewRequest("POST", "/api/login", nil)
+	_, family, err := issueRefreshSessionForDB(db, managedBotTestOwner, login)
+	require.NoError(t, err)
+	jwt, err := middleware.GenerateToken(managedBotTestOwner, string(role), 0, managedBotTestSecret, family)
+	require.NoError(t, err)
+	return jwt
+}
+
+func newManagedBotHTTPFixture(t *testing.T, role models.Role) (*gorm.DB, string, func(string, string, string, interface{}) *httptest.ResponseRecorder) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
 	pool, _ := db.DB()
 	pool.SetMaxOpenConns(1)
-	const owner = 92234
-	const secret = "synthetic-bot-policy-secret"
+	const owner = managedBotTestOwner
 	t.Cleanup(func() { _ = pool.Close(); middleware.InvalidateTokenVersionCache(owner) })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.ManagedBot{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationAction{}, &models.IntegrationRateBucket{}, &models.WaterSection{}, &models.Post{}, &models.Reply{}, &models.PostImage{}, &models.ReplyImage{}, &models.File{}))
-	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "公开创建者", AccountStatus: "active", PasswordHash: "synthetic"}).Error)
-	academic := models.AcademicIdentityBinding{UserID: owner, ProviderID: models.AcademicProviderUndergraduate, StudentID: "synthetic-bot-owner", BindingVersion: 1, VerifiedAt: time.Now(), VerificationMethod: models.AcademicVerificationMethodSchoolProfile, VerificationVersion: "v1"}
-	require.NoError(t, db.Create(&academic).Error)
+	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "公开创建者", Role: role, AccountStatus: "active", PasswordHash: "synthetic"}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
 		ack := ""
 		if doc == models.LegalDocumentCommunityRules {
@@ -44,13 +57,7 @@ func TestManagedBotHTTPCreatePausedEditRecentPauseAndReadPolicy(t *testing.T) {
 	}
 	h := NewIntegrationHandler(db, IntegrationOptions{PublicOrigin: "https://fixture.invalid", AutoReplyEnabled: true})
 	router := gin.New()
-	h.Register(router, secret)
-	login, _ := gin.CreateTestContext(httptest.NewRecorder())
-	login.Request = httptest.NewRequest("POST", "/api/login", nil)
-	_, family, err := issueRefreshSessionForDB(db, owner, login)
-	require.NoError(t, err)
-	jwt, err := middleware.GenerateToken(owner, string(models.RoleUser), 0, secret, family)
-	require.NoError(t, err)
+	h.Register(router, managedBotTestSecret)
 	send := func(method, path, token string, body interface{}) *httptest.ResponseRecorder {
 		raw, _ := json.Marshal(body)
 		req := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
@@ -60,6 +67,60 @@ func TestManagedBotHTTPCreatePausedEditRecentPauseAndReadPolicy(t *testing.T) {
 		router.ServeHTTP(out, req)
 		return out
 	}
+	return db, managedBotTestJWT(t, db, role), send
+}
+
+func TestManagedBotHTTPCreateRequiresAdmin(t *testing.T) {
+	const path = "/api/connected-apps/bot"
+	for _, tc := range []struct {
+		name   string
+		role   models.Role
+		revoke bool
+		want   int
+	}{
+		{"普通用户", models.RoleUser, false, 403},
+		{"管理员", models.RoleAdmin, false, 200},
+		{"超级管理员", models.RoleSuperAdmin, false, 200},
+		{"管理员角色刚撤销", models.RoleAdmin, true, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, jwt, send := newManagedBotHTTPFixture(t, tc.role)
+			status := send("GET", path, jwt, nil)
+			require.Equal(t, 200, status.Code, status.Body.String())
+			var data struct {
+				CanCreate *bool `json:"can_create"`
+			}
+			require.NoError(t, json.Unmarshal(status.Body.Bytes(), &data))
+			if tc.revoke {
+				// 模拟角色刚撤销而鉴权缓存尚未更新，创建事务仍须读取当前角色。
+				require.NoError(t, db.Model(&models.User{}).Where("id = ?", managedBotTestOwner).Update("role", models.RoleUser).Error)
+			}
+			response := send("POST", path, jwt, map[string]interface{}{"name": "合成机器人", "enabled": false})
+			var actors, bots int64
+			require.NoError(t, db.Model(&models.User{}).Where("account_status = ?", "bot").Count(&actors).Error)
+			require.NoError(t, db.Model(&models.ManagedBot{}).Count(&bots).Error)
+			t.Logf("POST %d %s; actors=%d bots=%d", response.Code, response.Body.String(), actors, bots)
+			require.Equal(t, tc.want, response.Code, response.Body.String())
+			require.NotNil(t, data.CanCreate)
+			require.Equal(t, tc.role != models.RoleUser, *data.CanCreate)
+			if tc.want == 403 {
+				require.JSONEq(t, `{"code":"admin_required"}`, response.Body.String())
+				require.Zero(t, actors)
+				require.Zero(t, bots)
+			} else {
+				require.Contains(t, response.Body.String(), `"enabled":false`)
+				require.EqualValues(t, 1, actors)
+				require.EqualValues(t, 1, bots)
+			}
+		})
+	}
+}
+
+func TestManagedBotHTTPCreatePausedEditRecentPauseAndReadPolicy(t *testing.T) {
+	db, jwt, send := newManagedBotHTTPFixture(t, models.RoleAdmin)
+	const owner = managedBotTestOwner
+	academic := models.AcademicIdentityBinding{UserID: owner, ProviderID: models.AcademicProviderUndergraduate, StudentID: "synthetic-bot-owner", BindingVersion: 1, VerifiedAt: time.Now(), VerificationMethod: models.AcademicVerificationMethodSchoolProfile, VerificationVersion: "v1"}
+	require.NoError(t, db.Create(&academic).Error)
 	w := send("GET", "/api/connected-apps/bot", jwt, nil)
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `"policy_supported":true`)
@@ -165,10 +226,16 @@ func TestManagedBotHTTPCreatePausedEditRecentPauseAndReadPolicy(t *testing.T) {
 		require.NoError(t, db.Model(&models.WaterSection{}).Where("slug = ?", "campus_life").Update("status", "active").Error)
 	}
 	require.NoError(t, db.Callback().Query().Remove(callback))
-	// 当前登录仍有效时，编辑和暂停都不再额外验证密码。
+	// 仅限制新建：降为普通用户后仍可编辑及暂停本人已有机器人。
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", owner).Update("role", models.RoleUser).Error)
+	jwt = managedBotTestJWT(t, db, models.RoleUser)
 	require.NoError(t, db.Model(&models.RefreshToken{}).Where("user_id = ?", owner).Update("authenticated_at", time.Now().Add(-time.Hour)).Error)
 	w = send("POST", "/api/connected-apps/bot", jwt, map[string]interface{}{"name": "改名鱼", "enabled": false, "policy": policy})
 	require.Equal(t, 200, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), `"name":"改名鱼"`)
+	w = send("POST", "/api/connected-apps/bot", jwt, map[string]interface{}{"enabled": true})
+	require.Equal(t, 200, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), `"enabled":true`)
 	w = send("POST", "/api/connected-apps/bot", jwt, map[string]interface{}{"enabled": false})
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `"enabled":false`)

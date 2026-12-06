@@ -24,14 +24,15 @@ import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
 
 class _Auth extends AuthProvider {
-  _Auth(super.dio) : super(loadStoredAuth: false) {
+  _Auth(super.dio, {this.role = 'admin'}) : super(loadStoredAuth: false) {
     // UI 替身身份不写 AuthProvider 私有登录状态；由下方合成传输处理请求。
     dio.interceptors.clear();
   }
+  final String role;
   int id = 7, epoch = 1;
   @override
-  User get user =>
-      User(id: id, studentId: '', nickname: '合成创建者', createdAt: DateTime(2026));
+  User get user => User(
+      id: id, studentId: '', nickname: '合成创建者', role: role, createdAt: DateTime(2026));
   @override
   bool get isLoggedIn => true;
   @override
@@ -282,6 +283,39 @@ void main() {
     await _show(tester, heading, -200);
     await _capture(tester, boundary, 'ai-permissions');
   });
+
+  testWidgets('普通用户没有机器人时无新建表单，已有机器人仍可管理', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api'));
+    final auth = _Auth(dio, role: 'user');
+    addTearDown(() {
+      auth.dispose();
+      dio.close();
+    });
+    Map<String, dynamic>? bot;
+    var writes = 0;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (options.method == 'POST') writes++;
+      handler.resolve(Response(
+          requestOptions: options,
+          data: {..._status(bot), 'can_create': false}));
+    }));
+    final boundary = GlobalKey();
+    await _pump(tester, auth, boundary: boundary);
+    await tester.pumpAndSettle();
+    expect(find.text('仅管理员可创建 AI 机器人。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bot-name')), findsNothing);
+    expect(find.byKey(const ValueKey('bot-save-profile')), findsNothing);
+    await _capture(tester, boundary, 'bot-create-restricted');
+
+    bot = {'name': '已有机器人', 'enabled': true};
+    await tester.tap(find.byTooltip('重新读取机器人状态'));
+    await tester.pumpAndSettle();
+    expect(find.text('仅管理员可创建 AI 机器人。'), findsNothing);
+    await _show(tester, find.text('暂停机器人'), 160);
+    expect(find.text('保存资料与权限'), findsOneWidget);
+    expect(writes, 0);
+  });
+
   for (final existing in [false, true]) {
     testWidgets('服务端规则优先且保存后采用确认结果 existing=$existing', (tester) async {
       final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api'));

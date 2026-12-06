@@ -1,12 +1,14 @@
-import '../../widgets/app_page_background.dart';
-import 'dart:io';
-
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:provider/provider.dart';
 
 import '../../models/exam_paper.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/exam_paper_service.dart';
+import '../../services/publish_session_scope.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_page_background.dart';
 
 class ExamPaperPreviewScreen extends StatefulWidget {
   final ExamPaper paper;
@@ -23,61 +25,74 @@ class ExamPaperPreviewScreen extends StatefulWidget {
 }
 
 class _ExamPaperPreviewScreenState extends State<ExamPaperPreviewScreen> {
-  File? _file;
+  late final ({int? epoch, int? userId}) _openingSession;
+  CancelToken? _request;
+  PdfDocumentRef? _document;
   String? _error;
-  bool _loading = false;
+  bool _sessionChanged = false;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider?>();
+    final session = (epoch: auth?.accountSessionEpoch, userId: auth?.user?.id);
+    final request = _request;
+    if (request == null) {
+      _openingSession = session;
+      _load();
+    } else if (!_sessionChanged && session != _openingSession) {
+      _sessionChanged = true;
+      if (!request.isCancelled) request.cancel();
+      _document = null;
+      _error = '登录状态已变化，请返回后重新打开试卷';
+    }
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    if (_sessionChanged ||
+        (_request != null && _document == null && _error == null)) {
+      return;
+    }
+    final request = CancelToken();
+    final (epoch: epoch, userId: userId) = _openingSession;
     setState(() {
-      _loading = true;
+      _request = request;
+      _document = null;
       _error = null;
     });
     try {
-      final file = await widget.service.downloadPreview(widget.paper);
-      if (!mounted) {
-        await file.delete().catchError((_) => file);
-        return;
-      }
-      final previous = _file;
+      final bytes = await widget.service.downloadPreview(
+        widget.paper,
+        cancelToken: request,
+        session: epoch != null && userId != null
+            ? PublishSessionScope(accountId: userId, accountSessionEpoch: epoch)
+            : null,
+      );
+      if (!mounted || request.isCancelled) return;
       setState(() {
-        _file = file;
-        _loading = false;
+        // 阅读器按需读取已校验的内存数据，省去临时文件写入和读回。
+        _document = PdfDocumentRefCustom(
+          sourceName: 'exam-paper-preview',
+          key: PdfDocumentRefKey('exam-paper-preview', [request]),
+          fileSize: bytes.length,
+          read: (buffer, position, size) {
+            buffer.setRange(0, size, bytes, position);
+            return size;
+          },
+        );
       });
-      if (previous != null && previous.path != file.path) {
-        await previous.delete().catchError((_) => previous);
-      }
-    } on ExamPaperApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _loading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _error = 'PDF 预览加载失败';
-          _loading = false;
-        });
-      }
+    } catch (error) {
+      if (!mounted || _sessionChanged) return;
+      setState(() {
+        _error = error is ExamPaperApiException ? error.message : 'PDF 预览加载失败';
+      });
     }
   }
 
   @override
   void dispose() {
-    final file = _file;
-    if (file != null) {
-      Future<void>(() async {
-        await file.delete().catchError((_) => file);
-      });
-    }
+    final request = _request;
+    if (request != null && !request.isCancelled) request.cancel();
     super.dispose();
   }
 
@@ -92,40 +107,49 @@ class _ExamPaperPreviewScreenState extends State<ExamPaperPreviewScreen> {
   }
 
   Widget _buildBody() {
-    if (_error != null) {
-      return Center(
+    final error = _error;
+    if (error != null) return _buildError(error);
+    final document = _document;
+    if (document == null) return _buildLoading('正在准备安全预览…');
+    return PdfViewer(
+      document,
+      params: PdfViewerParams(
+        loadingBannerBuilder: (_, __, ___) => _buildLoading('正在打开 PDF…'),
+        errorBannerBuilder: (_, __, ___, ____) => _buildError('PDF 预览加载失败'),
+      ),
+    );
+  }
+
+  Widget _buildError(String message) => Center(
         child: AppContentSurface.card(
-            child: Padding(
-          padding: const EdgeInsets.all(24),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.picture_as_pdf_outlined, size: 52),
+                const SizedBox(height: 16),
+                Text(message, textAlign: TextAlign.center),
+                if (!_sessionChanged) ...[
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: _load, child: const Text('重新加载')),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _buildLoading(String message) => Center(
+        child: AppContentSurface.reading(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.picture_as_pdf_outlined, size: 52),
-              const SizedBox(height: 16),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _loading ? null : _load,
-                child: const Text('重新加载'),
-              ),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 14),
+              Text(message),
             ],
           ),
-        )),
+        ),
       );
-    }
-    if (_loading || _file == null) {
-      return const Center(
-        child: AppContentSurface.reading(
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 14),
-            Text('正在准备安全预览…'),
-          ],
-        )),
-      );
-    }
-    return PdfViewer.file(_file!.path);
-  }
 }

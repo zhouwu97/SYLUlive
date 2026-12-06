@@ -98,7 +98,8 @@ class _MarketScreenState extends State<MarketScreen> {
   bool _isMarketListingVisible(Post post) {
     // 已完成的出售、求购、寻物、招领和办事记录只保留在详情/个人记录中，
     // 这里同步过滤缓存和状态更新瞬间的旧数据，避免完成后仍占用公共集市。
-    return post.status != 'sold' && post.status != 'closed';
+    return post.status != 'sold' && post.status != 'closed' &&
+        !post.isMarketExpired;
   }
 
   String? get _selectedServerType => _typeFilter == 'all' ? null : _typeFilter;

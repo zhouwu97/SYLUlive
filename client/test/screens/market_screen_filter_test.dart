@@ -41,7 +41,7 @@ Widget _buildMarket(Dio dio) {
 }
 
 void main() {
-  testWidgets('集市列表不展示已完成商品和求助', (tester) async {
+  testWidgets('集市列表不展示已完成或过期的发布', (tester) async {
     final dio = Dio();
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -65,8 +65,12 @@ void main() {
                     status: 'closed',
                     title: '已解决求购',
                   ),
+                  {
+                    ..._marketPost(id: 4, type: 'sell', title: '已过期商品'),
+                    'market_expires_at': '2020-01-01T00:00:00Z',
+                  },
                 ],
-                'total': 3,
+                'total': 4,
                 'session_id': null,
               },
             ),
@@ -81,6 +85,7 @@ void main() {
     expect(find.text('在售自行车'), findsOneWidget);
     expect(find.text('已售自行车'), findsNothing);
     expect(find.text('已解决求购'), findsNothing);
+    expect(find.text('已过期商品'), findsNothing);
   });
 
   testWidgets('搜索中切换类型后清除搜索会显示对应普通 feed', (tester) async {

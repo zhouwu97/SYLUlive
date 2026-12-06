@@ -21,7 +21,7 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 
 ## 本地运行
 
-机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 新建暂停账号、编辑名字和本人公开头像、保存社区阅读／文字评论／内置表情权限以及板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
+机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 提供。仅管理员和超级管理员可新建；已有机器人仍由本人管理，包括编辑名字、公开头像、社区权限、板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
 
 准备 PostgreSQL 和环境变量后：
 
@@ -48,6 +48,20 @@ go run ./cmd
 ### 课表 AI 导入
 
 在 Go 服务环境中设置 `AI_SCHEDULE_IMPORT_ENABLED=true` 和 `AI_SCHEDULE_IMPORT_API_KEY`。默认网关与模型分别为 `https://shenlijixie.online/v1` 和 `gpt-6.2-sol`，由 `AI_SCHEDULE_IMPORT_BASE_URL` 和 `AI_SCHEDULE_IMPORT_MODEL` 配置。仅将密钥注入网关允许的服务器。将独立开关设回 `false` 并重启 Go 可关闭识别，用户已添加的本机课程可继续使用。请求契约见 [API](API.md#课表-ai-导入)。
+
+### 校园猫服务
+
+`CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 等校园猫业务表。识图单独配置 `AI_VISION_BASE_URL=https://shenlijixie.online/v1` 和 `AI_VISION_API_KEY`，不读取主站聊天密钥，不要求启用沈理 AI、校园 Agent 或 RAG，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
+
+网页地图入口为 `/cats/map`。Android、iOS 使用各自的高德原生 SDK 和平台 Key，直接读取公开目击 API；本段 JS Key 仅用于网页版。已归档且授权公开近似地点的目击可按页查看；不依赖底图 Key。启用高德底图时，在 Go 进程环境注入 `CAMPUS_CATS_AMAP_JS_KEY` 与 `CAMPUS_CATS_AMAP_SECURITY_CODE`，为新 Web 端 JS Key 配置地图页域名白名单，同时使用站点中的 `/_AMapService/` 初始化和转换代理。不要使用公开展示过的密钥。清空地图配置并重启 Go 可单独关闭底图；已有地点列为可空的增量迁移，回退不删表或列。
+
+回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
+
+识别接收范围固定为浑南校区（南屏中路 6 号），由 Go 在调用模型前核验。校界采用 [© OpenStreetMap 贡献者，way 53696355 v8](https://www.openstreetmap.org/way/53696355)，[ODbL 许可](https://www.openstreetmap.org/copyright)，不是地籍测绘成果。不能确认整个约百米网格及已知定位误差都在校内时拒绝。相册补传只取原图拍摄地并使用照片已有的水平误差，不能改用此刻设备位置。现场定位在相机打开前及返回后采集，超时、陈旧采样或明显移动不能事后补绑。来源和位置证据不等于防伪，管理员仍须核对照片。未核验的记录不纳入公开图鉴、投票或识别参考，不自动改写旧照片。
+
+档案合并在同一事务内搬移重复选项的选票、保留旧编号到最终档案的映射。识别快照中的失效编号无法确定归属时须手动审核。下架列表通过目击时间和 ID 组合游标浏览全部记录。
+
+管理员从网页管理中心的「内容审核 → 校园猫审核」检查投稿裁剪图。通过后由服务归档或开放待辨认投票，驳回需填写原因。服务启动时为旧表添加可空的目击时间和审核字段，旧档案按原提交时间显示。
 
 ### 社区 Agent 只读增量
 

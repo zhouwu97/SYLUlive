@@ -48,7 +48,7 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}))
 	require.NoError(t, db.AutoMigrate(&models.Notification{}, &models.FileUploadGrant{}, &models.ImageVariant{}, &models.UserCheckInStat{}, &models.UserExperienceLedger{}))
 	require.NoError(t, models.EnsureCheckInSchema(db))
-	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "跨端合成用户", Role: models.RoleUser, AccountStatus: "active"}).Error)
+	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "跨端合成用户", Role: models.RoleAdmin, AccountStatus: "active"}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
 		ack := ""
 		if doc == models.LegalDocumentCommunityRules {
@@ -56,7 +56,7 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 		}
 		require.NoError(t, db.Create(&models.UserLegalConsent{UserID: owner, Document: doc, Version: models.LegalDocumentVersion, AcceptedAt: time.Now(), AcknowledgementType: ack}).Error)
 	}
-	require.NoError(t, db.Create(&models.User{ID: otherOwner, Nickname: "第二个跨端合成用户", Role: models.RoleUser, AccountStatus: "active"}).Error)
+	require.NoError(t, db.Create(&models.User{ID: otherOwner, Nickname: "第二个跨端合成用户", Role: models.RoleAdmin, AccountStatus: "active"}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
 		ack := ""
 		if doc == models.LegalDocumentCommunityRules {
@@ -95,11 +95,11 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 	c.Request = httptest.NewRequest("POST", "/api/login", nil)
 	_, family, err := issueRefreshSessionForDB(db, owner, c)
 	require.NoError(t, err)
-	jwt, err := middleware.GenerateToken(owner, string(models.RoleUser), 0, secret, family)
+	jwt, err := middleware.GenerateToken(owner, string(models.RoleAdmin), 0, secret, family)
 	require.NoError(t, err)
 	_, secondFamily, err := issueRefreshSessionForDB(db, otherOwner, c)
 	require.NoError(t, err)
-	secondJWT, err := middleware.GenerateToken(otherOwner, string(models.RoleUser), 0, secret, secondFamily)
+	secondJWT, err := middleware.GenerateToken(otherOwner, string(models.RoleAdmin), 0, secret, secondFamily)
 	require.NoError(t, err)
 	server := httptest.NewServer(r)
 	h.options.PublicOrigin = server.URL

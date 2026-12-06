@@ -12,7 +12,7 @@ import (
 )
 
 func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
-	db, s, binding, source := integrationActionFixture(t)
+	db, s, binding, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "合成机器人", true)
@@ -96,12 +96,13 @@ func TestIntegrationBotRuntimeLeasePublicationRevisionAndExpiry(t *testing.T) {
 }
 
 func TestIntegrationBotRuntimeTwoOwnersAndConcurrentLease(t *testing.T) {
-	db, s, first, source := integrationActionFixture(t)
+	db, s, first, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	botA, err := s.ManageBot(ctx, 1, "A", true)
 	require.NoError(t, err)
 	integrationTestUser(t, db, 100)
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", 100).Update("role", models.RoleAdmin).Error)
 	require.NoError(t, db.Create(&models.UserLegalConsent{UserID: 100, Document: models.LegalDocumentCommunityRules, AcknowledgementType: "rules_acceptance", Version: models.LegalDocumentVersion, AcceptedAt: time.Now()}).Error)
 	second, _ := integrationAuthorize(t, s.Auth, 100, uuid.NewString())
 	botB, err := s.ManageBot(ctx, 100, "B", true)
@@ -154,7 +155,7 @@ func TestIntegrationBotRuntimeTwoOwnersAndConcurrentLease(t *testing.T) {
 }
 
 func TestIntegrationBotRuntimeRejectsArbitraryStatusAndMissingReadScope(t *testing.T) {
-	db, s, binding, _ := integrationActionFixture(t)
+	db, s, binding, _ := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	bot, err := s.ManageBot(context.Background(), 1, "合成机器人", true)
 	require.NoError(t, err)
@@ -172,7 +173,7 @@ func TestIntegrationBotRuntimeRejectsArbitraryStatusAndMissingReadScope(t *testi
 }
 
 func TestIntegrationBotRuntimeMigrationPreservesLegacyBotAndCurrentLease(t *testing.T) {
-	db, s, binding, _ := integrationActionFixture(t)
+	db, s, binding, _ := integrationBotFixture(t)
 	type legacyBot struct {
 		OwnerID    uint   `gorm:"primaryKey"`
 		UserID     uint   `gorm:"not null;uniqueIndex"`

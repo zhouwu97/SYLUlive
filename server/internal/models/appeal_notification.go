@@ -2,18 +2,12 @@ package models
 
 import "fmt"
 
-// AppealAppellantNotification 是一次申诉结案应发给申诉人的「主通知」。
-//
-// 抽到 models 层是因为两条结案路径必须得出完全相同的结论：即时结案
-// （handlers/appeal.go 投票达到可裁决状态）与到期兜底结案
-// （tasks/appeal_finalizer.go 定时任务）。同一个结案事件不能因为走的是哪条路径，
-// 就让作者收到不同数量、不同类型、指向不同页面的通知。
+// AppealAppellantNotification 描述历史申诉的结果通知。
 type AppealAppellantNotification struct {
 	Type     string
 	Content  string
 	DedupKey string
-	// PostScoped 表示通知应挂在 PostID 上。客户端据 post_id 直达帖子治理结果区，
-	// 能同时看到恢复状态与「查看申诉详情」入口，而不是只落到公众法庭再自己找帖子。
+	// PostScoped 表示帖子类复核结果可直接定位到相应帖子。
 	PostScoped bool
 }
 
@@ -49,13 +43,17 @@ func ResolveAppealAppellantNotification(
 	if appeal.Status == AppealStatusReview {
 		return AppealAppellantNotification{
 			Type:     NotificationTypeAppealReviewRequired,
-			Content:  "公众法庭案件已转交独立管理员复核，请等待最终结果。",
+			Content:  "历史申诉已转交独立管理员复核，请等待最终结果。",
 			DedupKey: fmt.Sprintf("appeal-review-required:%d:appellant", appeal.ID),
 		}
 	}
-	content := "公众法庭案件已结案，请查看复核结果。"
+	content := "历史申诉已结案。"
 	if closedByHumanReview {
-		content = "人工复核已完成，请查看公众法庭案件结果。"
+		if appeal.Status == AppealStatusPass {
+			content = "人工复核通过，原处理已撤销。"
+		} else {
+			content = "人工复核已完成，维持原处理。"
+		}
 	}
 	return AppealAppellantNotification{
 		Type:     NotificationTypeAppealResult,

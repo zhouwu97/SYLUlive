@@ -274,6 +274,11 @@ func (s *IntegrationActionService) UpdateManagedBot(ctx context.Context, owner u
 			bot.Revision++
 			return tx.Save(&bot).Error
 		}
+		creating := errors.Is(err, gorm.ErrRecordNotFound)
+		// 只限制新建；事务内读取当前角色，保留本人对已有机器人的管理权限。
+		if creating && !user.IsAdmin() {
+			return integrationError("admin_required", 403)
+		}
 		if err := s.Auth.eligible(tx, user); err != nil {
 			return err
 		}
@@ -297,7 +302,7 @@ func (s *IntegrationActionService) UpdateManagedBot(ctx context.Context, owner u
 			}
 		}
 		avatar := ""
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if creating {
 			if policy.HourlyReplyLimit == nil && policy.DailyReplyLimit == 3 && policy.MinReplyIntervalMinutes == 30 {
 				defaults := NewManagedBotPolicy()
 				policy.HourlyReplyLimit = defaults.HourlyReplyLimit

@@ -89,7 +89,7 @@ test('上传失败保留图片和正文，发布失败重试复用上传编号�
   await expect(page).toHaveURL(/\/post\/77$/);
   await expect(editor).toHaveCount(0);
   expect(state.uploads).toHaveLength(2);
-  expect(state.writes.at(-1)?.body).toContain('[73]');
+  expect(state.writes.at(-1)?.body).toMatch(/name="file_ids"\r?\n\r?\n73(?:\r?\n)/);
 });
 
 for (const mode of ['network', 'missing-id']) test(`发布结果不确定时不自动重放或进入 undefined 页面：${mode}`, async ({page}) => {
@@ -115,7 +115,7 @@ test('编辑添加图片时保留原图片，而不是用新图覆盖原图', as
   await editor.getByRole('button', {name: '保存修改', exact: true}).click();
   await expect(editor).toHaveCount(0);
   expect(state.writes.at(-1)).toMatchObject({path: '/api/posts/77', method: 'PUT'});
-  expect(state.writes.at(-1)?.body).toContain('[101,73]');
+  expect(state.writes.at(-1)?.body).toMatch(/name="file_ids"\r?\n\r?\n101,73(?:\r?\n)/);
 });
 
 test('发布确认中禁用重复提交，返回与全局搜索不会中断结果确认', async ({page}) => {

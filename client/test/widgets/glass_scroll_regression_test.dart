@@ -213,7 +213,8 @@ void main() {
   for (final profile in ['light', 'dark', 'large-text']) {
     for (final kind in ['drawer', 'list', 'single']) {
       testWidgets('$kind $profile 有效滚动及边缘持续拖动保持毛玻璃', (tester) async {
-        await setGoldenViewport(tester, GoldenViewports.phone390x844);
+        await setGoldenViewport(tester,
+            kind == 'drawer' ? const Size(390, 640) : GoldenViewports.phone390x844);
         final theme = ThemeProvider(loadOnStart: false);
         addTearDown(theme.dispose);
         await theme.setBackgroundImage('morenbeijing.jpeg', fillScreen: true);

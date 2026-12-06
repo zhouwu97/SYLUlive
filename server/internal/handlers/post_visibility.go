@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -35,6 +36,25 @@ func publicPostStatusesForBoard(boardID *models.BoardID) []models.PostStatus {
 		return marketListingPostStatuses
 	}
 	return publicPostStatuses
+}
+
+func marketListingValidity(boardID *models.BoardID, now time.Time) func(*gorm.DB) *gorm.DB {
+	return func(query *gorm.DB) *gorm.DB {
+		if boardID == nil {
+			return query.Where("(posts.board_id <> ? OR "+activeMarketTimeSQL(query)+")", models.BoardMarket, now.UTC())
+		}
+		if *boardID == models.BoardMarket {
+			return query.Where(activeMarketTimeSQL(query), now.UTC())
+		}
+		return query
+	}
+}
+
+func activeMarketTimeSQL(db *gorm.DB) string {
+	if db.Dialector.Name() == "sqlite" {
+		return "(posts.market_expires_at IS NULL OR julianday(posts.market_expires_at) > julianday(?))"
+	}
+	return "(posts.market_expires_at IS NULL OR posts.market_expires_at > ?)"
 }
 
 // homeFeedPostStatuses 是首页水帖综合/最新流的可见状态。

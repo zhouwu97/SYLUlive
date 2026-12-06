@@ -3,10 +3,6 @@ import type {MediaItem} from './media';
 
 export type PostDraft = {
   title: string; content: string; postType: string; price: string; contactType: string; contact: string;
-  marketDurationHours?: string;
-  lostFoundAt?: string;
-  lostFoundPlace?: string;
-  lostFoundArea?: string;
   files: File[]; existing: MediaItem[]; imagesChanged: boolean; uncertain: boolean;
 };
 const drafts = new Map<string, {value: PostDraft; isCurrent: () => boolean}>();

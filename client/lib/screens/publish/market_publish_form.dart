@@ -11,7 +11,6 @@ import '../../models/publish_image_item.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../features/academic/application/academic_session_controller.dart';
-import '../../features/campus_cats/cat_sighting_map_screen.dart';
 import '../../providers/post_provider.dart';
 import '../../services/publish_session_scope.dart';
 import '../../services/publish_image_upload_queue.dart';
@@ -62,12 +61,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   final _contentController = TextEditingController();
   final _priceController = TextEditingController();
   final _contactController = TextEditingController();
-  final _durationController = TextEditingController(text: '168');
-  final _placeController = TextEditingController();
-  DateTime? _incidentAt;
-  String _campusArea = '';
-  String _chosenAreaName = '';
-  String? _incidentError;
   late final AnimationController _shakeController;
   String _postType = '';
   String _contactType = '';
@@ -106,17 +99,10 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             _selectedMarketTags.isNotEmpty ||
             _images.length != (widget.editingPost?.images.length ?? 0);
 
-    if (!_isEditing) {
-      return hasText || hasMediaOrTags || _incidentAt != null ||
-          _placeController.text.trim().isNotEmpty ||
-          (_postType == 'proxy' && _durationController.text != '168');
-    }
+    if (!_isEditing) return hasText || hasMediaOrTags;
 
     final p = widget.editingPost!;
     return _postType != p.postType ||
-        _incidentAt != p.lostFoundAt ||
-        _campusArea != p.lostFoundArea ||
-        _placeController.text != p.lostFoundPlace ||
         _titleController.text != p.title ||
         _contentController.text != p.content ||
         _priceController.text != p.price.toString() ||
@@ -387,10 +373,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   bool get _showImageRequiredError =>
       _hasTriedSubmit && _requiresImage && _images.isEmpty;
 
-  String get _imageSectionLabel {
-    if (!_requiresImage) return '证据图片（选填）';
-    return _isLostOrFound ? '物品图片（至少 1 张）' : '商品图片（至少 1 张）';
-  }
+  String get _imageSectionLabel => _requiresImage ? '商品图片（至少 1 张）' : '证据图片（选填）';
 
   String get _pageTitle {
     if (_isEditing) return '编辑帖子';
@@ -455,9 +438,9 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       case 'exposure':
         return '详细描述被骗经过，上传截图证据...';
       case 'lost':
-        return '写明丢失时间、地点和物品特征，证件号码请遮盖。';
+        return '描述丢失物品、时间、地点和联系方式...';
       case 'found':
-        return '写明拾到的时间、地点和领取方式。留一个特征供认领时核对。';
+        return '描述捡到的物品、地点、时间和领取方式...';
       case 'proxy':
         return '描述要办的事情、时间地点、预算和具体要求...';
       default:
@@ -495,9 +478,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       _contactType = post.contactType;
       _contactController.text = post.contact;
       _postType = post.postType;
-      _incidentAt = post.lostFoundAt;
-      _campusArea = post.lostFoundArea;
-      _placeController.text = post.lostFoundPlace;
       _images.addAll(post.images.map(PublishImageItem.existing));
       _selectedMarketTags.addAll(post.marketTags);
     } else if (widget.defaultPostType != null) {
@@ -513,8 +493,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     _contentController.dispose();
     _priceController.dispose();
     _contactController.dispose();
-    _durationController.dispose();
-    _placeController.dispose();
     super.dispose();
   }
 
@@ -627,13 +605,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       _formKey.currentState!.validate();
       return false;
     }
-    final valid = _formKey.currentState!.validate();
-    if (_isLostOrFound &&
-        (_incidentAt == null || _incidentAt!.isAfter(DateTime.now()))) {
-      setState(() => _incidentError = '请选择不晚于现在的事发时间');
-      return false;
-    }
-    return valid;
+    return _formKey.currentState!.validate();
   }
 
   // ---------------------------------------------------------------------------
@@ -693,9 +665,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     final content = _contentController.text.trim();
     final priceText = _priceController.text.trim();
     final contact = _contactController.text.trim();
-    final lostFound = _isLostOrFound
-        ? (at: _incidentAt!, place: _placeController.text.trim(), area: _campusArea)
-        : null;
 
     if (mounted) setState(() => _isLoading = true);
 
@@ -744,7 +713,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
               contact: contact,
               fileIds: fileIds,
               marketTags: _selectedMarketTags.toList(growable: false),
-              lostFound: lostFound,
               session: scope,
             )
           : await postProvider.createPost(
@@ -757,10 +725,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
               contact: contact.isNotEmpty ? contact : null,
               fileIds: fileIds.isNotEmpty ? fileIds : null,
               marketTags: _selectedMarketTags.toList(growable: false),
-              lostFound: lostFound,
-              marketDurationHours: _postType == 'proxy'
-                  ? int.parse(_durationController.text)
-                  : null,
               session: scope,
             );
 
@@ -1032,7 +996,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             child: Semantics(
               liveRegion: true,
               child: Text(
-                _isLostOrFound ? '请至少上传 1 张物品图片' : '请至少上传 1 张商品图片',
+                '请至少上传 1 张商品图片',
                 key: const ValueKey('market-image-required-error'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colorScheme.error,
@@ -1086,35 +1050,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             ),
           _buildCardDivider(colorScheme),
           _buildTypeRowInsideCard(colorScheme),
-          if (_isLostOrFound) ...[
-            _buildCardDivider(colorScheme),
-            _buildLostFoundFields(),
-          ],
-          if (!_isEditing && _postType == 'proxy') ...[
-            _buildCardDivider(colorScheme),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: TextFormField(
-                controller: _durationController,
-                key: const ValueKey('market-task-duration'),
-                enabled: !_isLoading && !_checkingEligibility,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: '多久内完成',
-                  suffixText: '小时',
-                  helperText: '从发布时算起，最长 168 小时（7 天）',
-                ),
-                validator: (text) {
-                  final hours = int.tryParse(text ?? '');
-                  return hours == null || hours < 1 || hours > 168
-                      ? '请输入 1 至 168 小时'
-                      : null;
-                },
-              ),
-            ),
-          ],
           _buildCardDivider(colorScheme),
           _buildDescriptionInsideCard(isDark, colorScheme),
           _buildCardDivider(colorScheme),
@@ -1122,84 +1057,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
         ],
       ),
     );
-  }
-
-  Widget _buildLostFoundFields() {
-    final at = _incidentAt?.toLocal();
-    final locale = MaterialLocalizations.of(context);
-    final enabled = !_isLoading && !_checkingEligibility;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OutlinedButton.icon(
-            onPressed: enabled ? _selectIncidentTime : null,
-            icon: const Icon(Icons.event_outlined),
-            label: Text(at == null
-                ? '选择事发时间'
-                : '${locale.formatShortDate(at)} ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(at))}'),
-          ),
-          if (_incidentError != null)
-            Text(_incidentError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          TextFormField(
-            controller: _placeController,
-            enabled: enabled,
-            maxLength: 80,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            decoration: const InputDecoration(labelText: '校内地点', hintText: '例如 图书馆二楼'),
-            validator: (value) => (value ?? '').trim().isEmpty ? '请填写校内地点' : null,
-          ),
-          TextButton.icon(
-            onPressed: enabled ? _selectIncidentPlace : null,
-            icon: const Icon(Icons.map_outlined),
-            label: Text(_campusArea.isEmpty ? '在地图上选校内片区' : '更换校内片区'),
-          ),
-          if (_campusArea.isNotEmpty)
-            TextButton(
-              onPressed: enabled ? () => setState(() => _campusArea = '') : null,
-              child: const Text('移除片区'),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _selectIncidentTime() async {
-    final auth = context.read<AuthProvider>();
-    final epoch = auth.accountSessionEpoch;
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _incidentAt?.toLocal() ?? now,
-      firstDate: DateTime(2000),
-      lastDate: now,
-    );
-    if (!mounted || auth.accountSessionEpoch != epoch || date == null) return;
-    final clock = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_incidentAt?.toLocal() ?? now),
-    );
-    if (!mounted || auth.accountSessionEpoch != epoch || clock == null) return;
-    setState(() {
-      _incidentAt = DateTime(date.year, date.month, date.day, clock.hour, clock.minute);
-      _incidentError = _incidentAt!.isAfter(DateTime.now()) ? '事发时间不能晚于现在' : null;
-    });
-  }
-
-  Future<void> _selectIncidentPlace() async {
-    final auth = context.read<AuthProvider>();
-    final epoch = auth.accountSessionEpoch;
-    final area = await selectCampusArea(context, auth.dio);
-    if (!mounted || auth.accountSessionEpoch != epoch || area == null) return;
-    setState(() {
-      _campusArea = area.id;
-      if (_placeController.text.trim().isEmpty ||
-          _placeController.text == _chosenAreaName) {
-        _placeController.text = area.name;
-      }
-      _chosenAreaName = area.name;
-    });
   }
 
   Widget _buildCardDivider(ColorScheme colorScheme) {

@@ -80,14 +80,7 @@ class FeedKey {
 @visibleForTesting
 bool matchesFeed(Post post, FeedKey key) {
   if (post.boardId != key.boardId) return false;
-  if (key.type != null && post.postType != key.type) {
-    final groupedMarket = key.boardId == 2 && switch (key.type) {
-      'trade' => const {'sell', 'buy', 'proxy'}.contains(post.postType),
-      'lost_found' => const {'lost', 'found'}.contains(post.postType),
-      _ => false,
-    };
-    if (!groupedMarket) return false;
-  }
+  if (key.type != null && post.postType != key.type) return false;
   if (key.tagId != null && post.waterTagId != key.tagId) return false;
   if (key.topicId != null &&
       !post.topics.any((topic) => topic.id == key.topicId)) {
@@ -1502,32 +1495,42 @@ class PostProvider extends ChangeNotifier {
     }
   }
 
-  Future<({List<Post> posts, bool hasMore})> searchPosts({
+  Future<List<Post>> searchPosts({
     int boardId = 1,
     String? type,
     String sort = 'time',
     required String query,
-    required int page,
+    int limit = 50,
   }) async {
-    const limit = 20;
-    final response = await _dio.get(
-      '/posts',
-      queryParameters: {
-        'board': boardId,
-        'type': type,
-        'sort': sort,
-        'page': page,
-        'limit': limit,
-        'q': query,
-        'capabilities': 'poll_v1',
-      },
-    );
-    final data = response.data;
-    final posts = (data['posts'] as List).map((e) => Post.fromJson(e)).toList();
-    final total = (data['total'] as num?)?.toInt();
-    final hasMore = data['has_more'] as bool? ??
-        (total == null ? posts.length == limit : page * limit < total);
-    return (posts: posts, hasMore: hasMore);
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+
+    try {
+      final response = await _dio.get(
+        '/posts',
+        queryParameters: {
+          'board': boardId,
+          'type': type,
+          'sort': sort,
+          'page': 1,
+          'limit': limit,
+          'q': trimmed,
+          'capabilities': 'poll_v1',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = response.data;
+        return ((data['posts'] as List?) ?? [])
+            .map((e) => Post.fromJson(e))
+            .toList();
+      }
+    } on DioException catch (e) {
+      debugPrint('搜索帖子失败: ${AppFeedback.dioErrorMessage(e)}');
+    } catch (e) {
+      debugPrint('搜索帖子失败: $e');
+    }
+    return [];
   }
 
   // ---- 以下为原有方法，保持不变 ----
@@ -1543,8 +1546,6 @@ class PostProvider extends ChangeNotifier {
     String? contact,
     List<int>? fileIds,
     List<String>? marketTags,
-    int? marketDurationHours,
-    ({DateTime at, String place, String area})? lostFound,
     int? teamNeededCount,
     List<String>? teamRoles,
     DateTime? teamDeadline,
@@ -1553,8 +1554,8 @@ class PostProvider extends ChangeNotifier {
   }) async {
     final actionKey =
         'post-create:$boardId:$content:$title:$postType:$waterTagId:$price:'
-        '$contactType:$contact:$fileIds:$marketTags:$marketDurationHours:$teamNeededCount:'
-        '$teamRoles:$teamDeadline:$topics:$lostFound';
+        '$contactType:$contact:$fileIds:$marketTags:$teamNeededCount:'
+        '$teamRoles:$teamDeadline:$topics';
     final idempotencyKey =
         _idempotencyKeys[actionKey] ??= newIdempotencyKey('post-create');
     try {
@@ -1572,13 +1573,6 @@ class PostProvider extends ChangeNotifier {
           'file_ids': fileIds.join(','),
         if (marketTags != null && marketTags.isNotEmpty)
           'market_tags': marketTags.join(','),
-        if (marketDurationHours != null)
-          'market_duration_hours': marketDurationHours,
-        if (lostFound != null) ...{
-          'lost_found_at': lostFound.at.toUtc().toIso8601String(),
-          'lost_found_place': lostFound.place,
-          'lost_found_area': lostFound.area,
-        },
         if (teamNeededCount != null) 'team_needed_count': teamNeededCount,
         if (teamRoles != null) 'team_roles_json': jsonEncode(teamRoles),
         if (teamDeadline != null)
@@ -1630,7 +1624,6 @@ class PostProvider extends ChangeNotifier {
     String? contact,
     List<int>? fileIds,
     List<String>? marketTags,
-    ({DateTime at, String place, String area})? lostFound,
     int? teamNeededCount,
     List<String>? teamRoles,
     DateTime? teamDeadline,
@@ -1642,7 +1635,7 @@ class PostProvider extends ChangeNotifier {
     final actionKey =
         'post-update:$postId:$boardId:$content:$title:$postType:$waterTagId:'
         '$price:$contactType:$contact:$fileIds:$marketTags:$teamNeededCount:'
-        '$teamRoles:$teamDeadline:$sendTeamFields:$sendWaterTagField:$topics:$lostFound';
+        '$teamRoles:$teamDeadline:$sendTeamFields:$sendWaterTagField:$topics';
     final idempotencyKey =
         _idempotencyKeys[actionKey] ??= newIdempotencyKey('post-update');
     try {
@@ -1659,11 +1652,6 @@ class PostProvider extends ChangeNotifier {
           'water_tag_id': waterTagId,
         'file_ids': fileIds?.join(',') ?? '',
         'market_tags': marketTags?.join(',') ?? '',
-        if (lostFound != null) ...{
-          'lost_found_at': lostFound.at.toUtc().toIso8601String(),
-          'lost_found_place': lostFound.place,
-          'lost_found_area': lostFound.area,
-        },
         if (sendTeamFields) 'team_needed_count': teamNeededCount ?? 0,
         if (sendTeamFields)
           'team_roles_json': jsonEncode(teamRoles ?? const <String>[]),
@@ -1704,10 +1692,8 @@ class PostProvider extends ChangeNotifier {
   Future<Post?> updatePostStatus({
     required int postId,
     required String status,
-    int? marketDurationHours,
-    PublishSessionScope? session,
   }) async {
-    final actionKey = 'post-status:$postId:$status:$marketDurationHours:${session?.accountSessionEpoch}';
+    final actionKey = 'post-status:$postId:$status';
     final idempotencyKey =
         _idempotencyKeys[actionKey] ??= newIdempotencyKey('post-status');
     try {
@@ -1715,12 +1701,8 @@ class PostProvider extends ChangeNotifier {
         actionKey,
         () => _dio.patch(
           '/posts/$postId/status',
-          data: {
-            'status': status,
-            if (marketDurationHours != null)
-              'market_duration_hours': marketDurationHours,
-          },
-          options: _writeOptions(idempotencyKey, session: session),
+          data: {'status': status},
+          options: _writeOptions(idempotencyKey),
         ),
       );
       if (response.statusCode == 200 && response.data != null) {

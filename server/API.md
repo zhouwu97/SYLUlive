@@ -223,9 +223,9 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 
 集市列表 `type=trade` 读取出售、求购和办事，`type=lost_found` 读取寻物和招领。过期发布从公共列表和搜索的分页候选中移除，详情和个人集市记录保留并返回 `market_expires_at`。出售和寻物默认 30 天，求购 14 天，招领 60 天。寻物、招领发布或编辑时至少保留 1 张图片，历史无图帖子仍可正常浏览。
 
-办事发布可传整小时 `market_duration_hours`（1–168，旧客户端缺省为 168），自成功发布起计时。作者可用 `PATCH /api/posts/:id/status` 传 `status=normal` 续期，办事可同时指定新的 `market_duration_hours`，自续期时重新计算。编辑正文或评论不延长期限，续期保留原帖编号、发布时间和收藏。
+办事发布接口可传整小时 `market_duration_hours`（1–168，缺省为 168），自成功发布起计时。作者可用 `PATCH /api/posts/:id/status` 传 `status=normal` 续期，办事可同时指定新的 `market_duration_hours`，自续期时重新计算。编辑正文或评论不延长期限，续期保留原帖编号、发布时间和收藏。
 
-寻物和招领可附 `lost_found_at`（RFC3339）、`lost_found_place`（1–80 字）及选填的 `lost_found_area`（预设片区 ID）。App/Web 新版发布要求事发时间和地点，旧客户端省略字段仍可发布，旧版编辑不会清空原有字段。失物招领列表按事发时间排序，历史记录没有该字段时用发布时间，集市搜索可匹配手填地点。校内片区由 `GET /cats/api/areas` 提供。
+寻物和招领接口可附 `lost_found_at`（RFC3339）、`lost_found_place`（1–80 字）及选填的 `lost_found_area`（预设片区 ID）。发布表单可省略这些字段，编辑时省略则保留已有字段。寻物、招领分类按事发时间排序，记录没有该字段时用发布时间，集市搜索可匹配手填地点。校内片区由 `GET /cats/api/areas` 提供。
 
 表单字段 `file_ids` 传逗号分隔的图片编号。编辑时省略该字段会保留原图，传空字符串会申请移除所有原图，仍须满足发布类型的图片要求。
 

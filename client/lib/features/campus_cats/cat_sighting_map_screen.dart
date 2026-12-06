@@ -22,6 +22,9 @@ class CatSightingMapScreen extends StatefulWidget {
 }
 
 class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
+  static const androidKey =
+      String.fromEnvironment('CAMPUS_CATS_AMAP_ANDROID_KEY');
+  static const iosKey = String.fromEnvironment('CAMPUS_CATS_AMAP_IOS_KEY');
   final _cursors = <({int after, String? seen})>[(after: 0, seen: null)];
   CancelToken? _request;
   CatPage<CatSighting>? _page;
@@ -30,7 +33,7 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
   bool _consent = false;
   String? _error;
 
-  String get _key => CampusNativeMap.apiKey;
+  String get _key => AppPlatforms.current.isAndroid ? androidKey : iosKey;
   @override
   void initState() {
     super.initState();
@@ -56,13 +59,11 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
     try {
       final result = await widget.api.feed(request,
           after: cursor.after, afterSeen: cursor.seen, located: true);
-      if (mounted && identical(request, _request)) {
+      if (mounted && identical(request, _request))
         setState(() => _page = result);
-      }
     } catch (e) {
-      if (mounted && identical(request, _request)) {
+      if (mounted && identical(request, _request))
         setState(() => _error = catErrorText(e));
-      }
     }
   }
 
@@ -99,8 +100,9 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                     SizedBox(
                         height:
                             (bounds.maxHeight * .43).clamp(0, 350).toDouble(),
-                        child: CampusNativeMap(
+                        child: _NativeMap(
                             key: ObjectKey(page),
+                            apiKey: _key,
                             points: mapPoints,
                             onPoint: (id) => setState(() => _selected = id))),
                   Expanded(
@@ -133,9 +135,8 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                                                   'https://lbs.amap.com/pages/privacy/'),
                                               mode: LaunchMode
                                                   .externalApplication);
-                                          if (!ok && context.mounted) {
+                                          if (!ok && context.mounted)
                                             catMessage(context, '未能打开高德隐私政策');
-                                          }
                                         },
                                         child: const Text('高德隐私政策'))
                                   ]),
@@ -200,23 +201,20 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
   }
 }
 
-class CampusNativeMap extends StatefulWidget {
-  const CampusNativeMap(
+class _NativeMap extends StatefulWidget {
+  const _NativeMap(
       {super.key,
+      required this.apiKey,
       required this.points,
       required this.onPoint});
-  static String get apiKey => AppPlatforms.current.isAndroid
-      ? const String.fromEnvironment('CAMPUS_CATS_AMAP_ANDROID_KEY')
-      : AppPlatforms.current.isIOS
-          ? const String.fromEnvironment('CAMPUS_CATS_AMAP_IOS_KEY')
-          : '';
-  final List<Map<String, Object>> points;
+  final String apiKey;
+  final List<Map<String, int>> points;
   final ValueChanged<int> onPoint;
   @override
-  State<CampusNativeMap> createState() => _NativeMapState();
+  State<_NativeMap> createState() => _NativeMapState();
 }
 
-class _NativeMapState extends State<CampusNativeMap> {
+class _NativeMapState extends State<_NativeMap> {
   static const kind = 'sylulive/cats/native_map';
   static int _serial = 0;
   late String _events;
@@ -288,7 +286,7 @@ class _NativeMapState extends State<CampusNativeMap> {
     }
     // 回调在创建原生视图前注册，避免离线缓存命中时遗漏首次加载事件。
     final args = {
-      'key': CampusNativeMap.apiKey,
+      'key': widget.apiKey,
       'events': _events,
       'points': widget.points
     };
@@ -322,105 +320,5 @@ class _NativeMapState extends State<CampusNativeMap> {
             child:
                 Text(_approval, style: Theme.of(context).textTheme.labelSmall)),
     ]);
-  }
-}
-
-Future<({String id, String name})?> selectCampusArea(
-  BuildContext context,
-  Dio dio,
-) {
-  return showDialog<({String id, String name})>(
-    context: context,
-    builder: (_) => _CampusAreaDialog(dio: dio),
-  );
-}
-
-class _CampusAreaDialog extends StatefulWidget {
-  const _CampusAreaDialog({required this.dio});
-  final Dio dio;
-
-  @override
-  State<_CampusAreaDialog> createState() => _CampusAreaDialogState();
-}
-
-class _CampusAreaDialogState extends State<_CampusAreaDialog> {
-  late Future<List<Map<String, dynamic>>> _areas = _load();
-  bool _showMap = false;
-
-  Future<List<Map<String, dynamic>>> _load() async {
-    final result = await widget.dio.get<List<dynamic>>(
-      CatApi(widget.dio).publicUrl('/cats/api/areas'),
-    );
-    return result.data!.cast<Map<String, dynamic>>();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('选择校内片区'),
-      scrollable: true,
-      content: SizedBox(
-        width: 420,
-        child: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _areas,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('校内片区加载失败，可返回继续手动填写地点。'),
-                  TextButton(
-                    onPressed: () => setState(() => _areas = _load()),
-                    child: const Text('重试'),
-                  ),
-                ],
-              );
-            }
-            final areas = snapshot.data;
-            if (areas == null) return const LinearProgressIndicator();
-            void select(int index) => Navigator.pop(context, (
-              id: areas[index]['id'] as String,
-              name: areas[index]['name'] as String,
-            ));
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_showMap)
-                  SizedBox(
-                    height: 240,
-                    child: CampusNativeMap(
-                      points: [
-                        for (var i = 0; i < areas.length; i++)
-                          {
-                            'id': i,
-                            'lat': areas[i]['lat'] as int,
-                            'lon': areas[i]['lon'] as int,
-                            'title': areas[i]['name'] as String,
-                          },
-                      ],
-                      onPoint: select,
-                    ),
-                  )
-                else if (CampusNativeMap.apiKey.isNotEmpty) ...[
-                  const Text('显示底图将启用高德地图 SDK，处理地图视野、网络及设备信息。本页不请求设备位置。'),
-                  TextButton(
-                    onPressed: () => setState(() => _showMap = true),
-                    child: const Text('同意并显示高德地图'),
-                  ),
-                ],
-                for (var i = 0; i < areas.length; i++)
-                  ListTile(
-                    title: Text(areas[i]['name'] as String),
-                    onTap: () => select(i),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-      ],
-    );
   }
 }

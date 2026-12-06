@@ -239,7 +239,6 @@
   .social-shell .market-page .page-title p { display: block; font-size: 14px; }
   .social-shell .market-page .head-actions { display: none; }
   .social-shell .market-page > .filter-row { display: contents; }
-  .social-shell .market-page > .market-sections { grid-column: 1 / -1; margin-bottom: 0; }
   .social-shell .market-page > .filter-row > form { grid-column: 1 / -1; order: 1; min-height: 46px; padding-inline: 12px; border-radius: 18px; background: var(--surface); }
   .social-shell .market-page > .filter-row > form input { padding-inline: 0; }
   .social-shell .market-page > .filter-row > form .btn { min-width: 44px; padding-inline: 4px; color: var(--text-3); background: transparent; border: 0; }
@@ -248,6 +247,7 @@
   .social-shell .market-page .market-types button { flex-shrink: 0; min-height: 44px; padding: 6px 15px; border: 1px solid #eee0d6; background: var(--surface); color: var(--text-3); font-size: 14px; }
   .social-shell .market-page .market-types button[aria-pressed="true"] { border-color: #edac8b; background: #fff0e8; color: #ae471e; }
   .social-shell .market-page > .filter-row > select { order: 3; min-width: 0; border-radius: 24px; background: var(--surface); }
+  .social-shell .market-page > .filter-row > label { order: 3; justify-self: end; align-self: center; font-size: 13px; }
   .social-shell .market-page > .market-grid { grid-column: 1 / -1; order: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; }
   .social-shell .market-page .market-card { display: block; width: 100%; margin: 0; border-radius: 18px; border-color: #eee0d6; background: var(--surface); }
   .social-shell .market-page .market-img { aspect-ratio: 1; height: auto; }

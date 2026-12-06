@@ -773,28 +773,15 @@ class _MyContentScreenState extends State<MyContentScreen>
       return _buildEmptyState('暂无商品', '发布你的商品吧', Icons.store_outlined, isDark);
     }
 
-    final pending = posts.where((post) => post.isMarketExpiring).toList()
-      ..sort((a, b) => a.marketExpiresAt!.compareTo(b.marketExpiresAt!));
-    final others = posts.where((post) => !post.isMarketExpiring);
-    final entries = <Object>[
-      if (pending.isNotEmpty) ...['待处理 · ${pending.length}', ...pending, '其他发布'],
-      ...others,
-    ];
     return RefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
-        itemCount: entries.length,
+        itemCount: posts.length,
         itemBuilder: (context, index) {
-          final entry = entries[index];
-          return entry is Post
-              ? _buildMarketItem(entry, isDark)
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-                  child: Text(entry as String,
-                      style: Theme.of(context).textTheme.titleSmall),
-                );
+          final post = posts[index];
+          return _buildMarketItem(post, isDark);
         },
       ),
     );
@@ -900,10 +887,6 @@ class _MyContentScreenState extends State<MyContentScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (post.isModeratedHidden) _buildModerationStatusChip(isDark),
-                if (post.isMarketExpiring)
-                  Text(post.isMarketExpired
-                      ? '过期待确认'
-                      : '即将到期 · ${_formatMarketExpiry(context, post.marketExpiresAt!)}'),
                 Text(
                   post.title.isNotEmpty ? post.title : post.content,
                   style: TextStyle(
@@ -956,13 +939,6 @@ class _MyContentScreenState extends State<MyContentScreen>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (post.isMarketExpiring)
-                  IconButton(
-                    tooltip: '处理到期发布',
-                    icon: const Icon(Icons.schedule_outlined),
-                    onPressed: () => _openPostDetail(post, isMarket: true),
-                  )
-                else
                 IconButton(
                   tooltip: '编辑帖子',
                   icon: Icon(
@@ -1234,14 +1210,6 @@ class _MyContentScreenState extends State<MyContentScreen>
         label = '办事';
         color = Colors.blue;
         break;
-      case 'lost':
-        label = '寻物';
-        color = Colors.blue;
-        break;
-      case 'found':
-        label = '招领';
-        color = Colors.green;
-        break;
       case 'exposure':
         label = '曝光';
         color = Colors.red;
@@ -1310,13 +1278,6 @@ class _MyContentScreenState extends State<MyContentScreen>
         ),
       ),
     );
-  }
-
-  String _formatMarketExpiry(BuildContext context, DateTime expiry) {
-    final local = expiry.toLocal();
-    final locale = MaterialLocalizations.of(context);
-    return '${locale.formatShortDate(local)} '
-        '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
   }
 
   String _formatTime(DateTime dt) {

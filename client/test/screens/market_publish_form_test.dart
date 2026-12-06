@@ -63,7 +63,6 @@ class _FakePostProvider extends Fake
   String? lastContact;
   List<int>? lastFileIds;
   List<String>? lastMarketTags;
-  int? lastMarketDurationHours;
   PublishSessionScope? lastSession;
   void Function()? onUpload;
   Duration uploadDelay = Duration.zero;
@@ -85,8 +84,6 @@ class _FakePostProvider extends Fake
     String? contact,
     List<int>? fileIds,
     List<String>? marketTags,
-    int? marketDurationHours,
-    ({DateTime at, String place, String area})? lostFound,
     int? teamNeededCount,
     List<String>? teamRoles,
     DateTime? teamDeadline,
@@ -100,7 +97,6 @@ class _FakePostProvider extends Fake
     lastContact = contact;
     lastFileIds = fileIds;
     lastMarketTags = marketTags;
-    lastMarketDurationHours = marketDurationHours;
     return const CreatePostResult(success: true);
   }
 
@@ -117,7 +113,6 @@ class _FakePostProvider extends Fake
     String? contact,
     List<int>? fileIds,
     List<String>? marketTags,
-    ({DateTime at, String place, String area})? lostFound,
     int? teamNeededCount,
     List<String>? teamRoles,
     DateTime? teamDeadline,
@@ -289,25 +284,6 @@ void main() {
     expect(find.text('请至少上传 1 张商品图片'), findsOneWidget);
   });
 
-  for (final (type, label) in [('lost', '发布失物'), ('found', '发布招领')]) {
-    testWidgets('$label无图时提示物品图片必填', (tester) async {
-      final postProvider = _FakePostProvider();
-      await tester.pumpWidget(_buildMarketForm(
-        postProvider: postProvider,
-        form: MarketPublishForm(defaultPostType: type),
-      ));
-      await tester.pumpAndSettle();
-
-      expect(find.text('物品图片（至少 1 张）'), findsOneWidget);
-      await tester.tap(find.text(label).last);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 2));
-
-      expect(postProvider.createPostCalls, 0);
-      expect(find.text('请至少上传 1 张物品图片'), findsOneWidget);
-    });
-  }
-
   testWidgets('曝光帖子无图仍可提交', (tester) async {
     final postProvider = _FakePostProvider();
     await tester.pumpWidget(
@@ -330,39 +306,6 @@ void main() {
 
     expect(postProvider.createPostCalls, 1);
     expect(postProvider.lastFileIds, isNull);
-  });
-
-  testWidgets('办事发布校验七天上限并提交实际时长', (tester) async {
-    final posts = _FakePostProvider();
-    await tester.pumpWidget(_buildMarketForm(
-      postProvider: posts,
-      form: const MarketPublishForm(defaultPostType: 'proxy'),
-    ));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), '搬两箱书');
-    await tester.enterText(find.byType(TextFormField).at(1), '15');
-    final duration = find.byKey(const ValueKey('market-task-duration'));
-    final description = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.minLines == 4,
-    );
-    await tester.ensureVisible(description);
-    await tester.enterText(description, '从宿舍搬到图书馆');
-    await addLocalImage(tester);
-    await tester.ensureVisible(duration);
-    await tester.enterText(duration, '169');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.tap(find.text('发布办事').last);
-    await tester.pumpAndSettle();
-    expect(find.text('请输入 1 至 168 小时'), findsOneWidget);
-    expect(posts.createPostCalls, 0);
-    await tester.enterText(duration, '36');
-    await tester.pumpAndSettle();
-    expect(find.text('请输入 1 至 168 小时'), findsNothing);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.tap(find.text('发布办事').last);
-    await tester.pumpAndSettle();
-    expect(posts.createPostCalls, 1);
-    expect(posts.lastMarketDurationHours, 36);
   });
 
   testWidgets('输入账号但未选择类型时阻止提交', (tester) async {

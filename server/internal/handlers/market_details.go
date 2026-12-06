@@ -72,6 +72,6 @@ func notifyMarketExpiry(db *gorm.DB, now time.Time) error {
 		FROM posts JOIN users ON users.id = posts.author_id
 		WHERE posts.board_id = ? AND posts.status = ? AND users.account_status = 'active' AND `+bounds+`
 		ON CONFLICT DO NOTHING
-	`, models.NotificationTypeMarketExpiry, "你的集市发布即将到期，打开发布可确认续期。", now.UTC(),
+	`, models.NotificationTypeMarketExpiry, "你的集市发布即将到期。", now.UTC(),
 		models.BoardMarket, models.PostStatusNormal, now.UTC(), now.Add(72*time.Hour).UTC()).Error
 }

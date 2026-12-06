@@ -265,26 +265,6 @@ void main() {
     });
   }
 
-  testWidgets('待处理区按截止时间显示即将到期和已过期发布', (tester) async {
-    final now = DateTime.now().toUtc();
-    final adapter = _Adapter()
-      ..market = [
-        _post(201),
-        {..._post(202), 'market_expires_at': now.add(const Duration(days: 1)).toIso8601String()},
-        {..._post(203), 'market_expires_at': now.subtract(const Duration(days: 1)).toIso8601String()},
-        {..._post(204, status: 'sold'), 'market_expires_at': now.subtract(const Duration(days: 2)).toIso8601String()},
-      ];
-    await _show(tester, adapter);
-    await tester.pumpAndSettle();
-
-    expect(find.text('待处理 · 2'), findsOneWidget);
-    expect(find.text('过期待确认'), findsOneWidget);
-    expect(find.textContaining('即将到期'), findsOneWidget);
-    expect(find.textContaining('刚刚'), findsNothing);
-    expect(tester.getTopLeft(find.text('商品 203')).dy,
-        lessThan(tester.getTopLeft(find.text('商品 202')).dy));
-  });
-
   for (final dark in [false, true]) {
     testWidgets('学科页两种入口共用主记录和编辑表单 dark=$dark', (tester) async {
       final adapter = _Adapter()

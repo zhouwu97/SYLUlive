@@ -53,8 +53,7 @@ private class CatMapView(context: Context, params: Map<*, *>, private val events
                 val pins = (params["points"] as List<*>).map { raw ->
                     val row = raw as Map<*, *>
                     val gps = LatLng((row["lat"] as Number).toDouble() / 1000, (row["lon"] as Number).toDouble() / 1000)
-                    val title = row["title"] as? String ?: "${row["count"]} 条目击"
-                    Triple((row["id"] as Number).toInt(), title, converter.coord(gps).convert())
+                    Triple((row["id"] as Number).toInt(), (row["count"] as Number).toInt(), converter.coord(gps).convert())
                 }
                 val center = pins.firstOrNull()?.third ?: LatLng(41.72732, 123.490978)
                 val native = TextureMapView(context, AMapOptions().camera(CameraPosition(center, 16f, 0f, 0f)))
@@ -65,9 +64,9 @@ private class CatMapView(context: Context, params: Map<*, *>, private val events
                 map.uiSettings.isZoomControlsEnabled = false
                 map.isMyLocationEnabled = false
                 val bounds = LatLngBounds.Builder()
-                for ((id, title, point) in pins) {
+                for ((id, count, point) in pins) {
                     bounds.include(point)
-                    map.addMarker(MarkerOptions().position(point).title(title))?.setObject(id)
+                    map.addMarker(MarkerOptions().position(point).title("$count 条目击"))?.setObject(id)
                 }
                 map.setOnMarkerClickListener { marker ->
                     val id = marker.getObject() as? Int

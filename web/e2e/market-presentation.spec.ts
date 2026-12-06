@@ -38,12 +38,9 @@ test("集市筛选使用真实参数，进入详情并返回保留筛选；游�
   state.posts.push({ ...state.posts[0], id: 680, post_type: "found", type: "found", title: "综合A110拾到钥匙", price: 0 } as any);
   await page.goto("market");
   await expect(page.locator(".market-card")).toHaveCount(6);
-  for (const label of ["全部闲置", "出售", "求购", "办事", "失物招领"]) {
+  for (const label of ["全部闲置", "出售", "求购", "寻物", "招领", "办事"]) {
     await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
   }
-  await expect.poll(() => state.requests.at(-1)?.searchParams.get("type")).toBe("trade");
-  await page.getByRole("button", { name: "失物招领", exact: true }).click();
-  await expect.poll(() => state.requests.at(-1)?.searchParams.get("type")).toBe("lost_found");
   const foundCard = page.locator(".market-card").filter({ hasText: "综合A110拾到钥匙" });
   await expect(foundCard.locator(".market-status")).toHaveText("招领");
   await expect(foundCard.locator(".price")).toHaveText("待认领");
@@ -51,7 +48,6 @@ test("集市筛选使用真实参数，进入详情并返回保留筛选；游�
   expect(state.requests.at(-1)?.searchParams.get("board")).toBe("2");
   await page.getByRole("button", { name: "招领", exact: true }).click();
   await expect.poll(() => state.requests.at(-1)?.searchParams.get("type")).toBe("found");
-  await page.getByRole("button", { name: "交易与办事", exact: true }).click();
   await page.getByRole("button", { name: "求购", exact: true }).click();
   await expect(page.getByRole("button", { name: "求购", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("搜索内容").fill("教材");
@@ -63,10 +59,11 @@ test("集市筛选使用真实参数，进入详情并返回保留筛选；游�
   await expect(page).toHaveURL(/sort=price/);
   await expect.poll(() => state.requests.at(-1)?.searchParams.get("sort")).toBe("price");
   await expect(page.getByLabel("价格排序")).toHaveValue("price");
-  await expect(page.getByLabel("仅看未售")).toHaveCount(0);
+  await page.getByLabel("仅看未售").click();
+  await expect(page.getByLabel("仅看未售")).toBeChecked();
+  await expect.poll(() => state.requests.at(-1)?.searchParams.get("status")).toBe("normal");
   const params = state.requests.at(-1)!.searchParams;
-  expect(params.get("type")).toBe("buy");
-  expect(params.get("status")).toBeNull();
+  expect(params.get("type")).toBe("marketplace_buy");
   expect(params.get("q")).toBe("教材");
   expect(params.get("sort")).toBe("price");
   await page.locator(".market-card").first().click();
@@ -79,6 +76,7 @@ test("集市筛选使用真实参数，进入详情并返回保留筛选；游�
   })).toBe(true);
   await page.getByRole("button", { name: "返回列表" }).click();
   await expect(page.getByLabel("搜索内容")).toHaveValue("教材");
+  await expect(page.getByLabel("仅看未售")).toBeChecked();
   await expect(page.getByRole("button", { name: "求购", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "发布闲置", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "登录沈理校园" })).toBeVisible();
@@ -99,9 +97,6 @@ test("社区与集市网络中断显示中文恢复入口，重试保留筛选",
     // 等初次身份恢复及其查询失效完成，避免后台刷新抢先移除重试按钮。
     await page.waitForLoadState("networkidle");
     const before = new URL(page.url()).search;
-    if (route.startsWith("market")) {
-      await expect(page.getByRole("button", { name: "出售", exact: true })).toHaveAttribute("aria-pressed", "true");
-    }
     disconnected = false;
     await page.locator(route.startsWith("market") ? ".market-page" : ".community-page").getByRole("button", { name: "重试", exact: true }).click();
     await expect(page.locator(route.startsWith("market") ? ".market-card" : ".community-feed .feed-card")).toHaveCount(state.posts.length);

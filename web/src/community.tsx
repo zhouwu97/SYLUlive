@@ -187,9 +187,6 @@ export function PostCard({
   const mobile = useMobile();
   useDismissals();
   const marketType = String(post.post_type || post.type || "");
-  const expired = marketExpired(post);
-  const ownerNearExpiry = post.board_id === 2 && post.author_id === auth.user?.id &&
-    post.status === "normal" && Date.parse(post.market_expires_at || "") <= Date.now() + 3 * 24 * 60 * 60 * 1000;
   const marketLabel = MARKET_TYPE_LABELS[marketType] || "出售";
   const marketStateLabel = ({ sold: "已售出", closed: "已结束" } as Record<string, string>)[post.status]
     || (post.status === "normal" && ["sell", "marketplace_sell"].includes(marketType) ? "出售中" : "");
@@ -201,7 +198,7 @@ export function PostCard({
         <div className="market-cover">
           <PostThumbnail key={post.id} post={post} className="market-img" />
           <span className="tag market-status">
-            {expired ? "过期待确认" : mobile ? marketLabel : post.status === "sold"
+            {mobile ? marketLabel : post.status === "sold"
               ? "已售出"
               : post.status === "closed"
                 ? "已结束"
@@ -210,12 +207,6 @@ export function PostCard({
         </div>
         <div className="market-info">
           <h3><EmojiText text={post.title || post.content || ""} /></h3>
-          {post.lost_found_at
-            ? <p className="market-post-note">{time(post.lost_found_at)} · {post.lost_found_place}</p>
-            : ["lost", "found"].includes(marketType) && post.title && post.content &&
-              <p className="market-post-note"><EmojiText text={post.content} /></p>}
-          {marketType === "proxy" && !expired && post.status === "normal" && post.market_expires_at &&
-            <p className="market-post-note">{"截止 " + time(post.market_expires_at)}</p>}
           <div className="market-price-row">
             {mobile && ["lost", "found"].includes(marketType) ? <span className="mobile-market-type">{marketStateLabel || marketLabel}</span> : <>
               {mobile
@@ -254,10 +245,6 @@ export function PostCard({
       <PostAuthor key={`author:${post.id}:${auth.user?.id}`} post={post} menu={menu} />
       <Link className="post-summary" to={`/post/${post.id}`} state={back}>
         {post.title && <h3 className="post-title"><EmojiText text={post.title} /></h3>}
-        {ownerNearExpiry && <p className="market-post-note">
-          <span>{expired ? "过期待确认" : "即将到期"}</span>
-          {!expired && <> · <time dateTime={post.market_expires_at}>{time(post.market_expires_at)}</time></>}
-        </p>}
         {preview && <p className={`post-body ${post.title ? "" : "post-text-only"}`}><EmojiText text={preview.text} />{preview.truncated && "…"}</p>}
         {preview?.truncated && <span className="post-read-more">查看全文</span>}
       </Link>
@@ -271,12 +258,9 @@ export function Community({ market = false }: { market?: boolean }) {
   const auth = useAuth(), openPostEditor = usePostEditor();
   const [params, setParams] = useSearchParams();
   const marketTypes = useSlidingIndicator<HTMLDivElement>("button[aria-pressed=\"true\"]");
-  const rawType = params.get("type") || "";
-  const lostFound = market && (params.get("section") === "lost_found" || ["lost", "found"].includes(rawType));
-  const page = Number(params.get("page")) || 1;
-  const selectedSort = params.get("sort");
-  const personal = selectedSort === "mine" || selectedSort === "bookmarks";
-  const sort = lostFound && !personal ? "time" : selectedSort || (market ? "time" : "all");
+  const page = Number(params.get("page")) || 1,
+    sort = params.get("sort") || (market ? "time" : "all");
+  const personal = sort === 'mine' || sort === 'bookmarks';
   const sections = useApi(market ? null : "/api/water/sections");
   const q = useApi(
     personal && !auth.user ? null : query(sort === 'bookmarks' ? '/api/user/bookmarks' : sort === 'mine' ? `/api/user/${auth.user?.id}/${market ? 'market-posts' : 'posts'}` : "/api/posts", {
@@ -284,8 +268,9 @@ export function Community({ market = false }: { market?: boolean }) {
       page,
       limit: 20,
       sort,
-      type: market ? rawType || (lostFound ? "lost_found" : "trade") : params.get("type"),
+      type: params.get("type"),
       q: params.get("q"),
+      status: params.get("available") === "1" ? "normal" : undefined,
       capabilities: !market ? "poll_v1" : undefined,
       // 个人集市记录接口默认只返回出售，显式请求全部类型（代办、求购等）
       post_type: market && sort === "mine" ? "all" : undefined,
@@ -300,16 +285,7 @@ export function Community({ market = false }: { market?: boolean }) {
   function filter(k: string, v: string) {
     const next = new URLSearchParams(params);
     next.set(k, v);
-    if (market && k === "type" && lostFound) next.set("section", "lost_found");
     next.set("page", "1");
-    setParams(next);
-  }
-  function changeMarketSection(section: string) {
-    const next = new URLSearchParams(params);
-    next.set("section", section);
-    next.delete("type");
-    next.delete("sort");
-    next.delete("page");
     setParams(next);
   }
   if (mobile && personal && !auth.loading && !auth.user) {
@@ -342,10 +318,6 @@ export function Community({ market = false }: { market?: boolean }) {
           onChange={(v) => filter("sort", v)}
         />
       )}
-      {market && <div className="market-sections" aria-label="集市分区" role="group">
-        <button type="button" className={lostFound ? "btn" : "btn primary"} aria-pressed={!lostFound} onClick={() => changeMarketSection("trade")}>交易与办事</button>
-        <button type="button" className={lostFound ? "btn primary" : "btn"} aria-pressed={lostFound} onClick={() => changeMarketSection("lost_found")}>失物招领</button>
-      </div>}
       <div className="filter-row">
         <form
           onSubmit={(e) => {
@@ -358,11 +330,11 @@ export function Community({ market = false }: { market?: boolean }) {
             name="q"
             defaultValue={params.get("q") || ""}
             aria-label="搜索内容"
-            placeholder={market ? "搜索标题或关键词" : "搜索校园内容"}
+            placeholder={market ? "搜索闲置物品" : "搜索校园内容"}
           />
           <button className="btn">搜索</button>
         </form>
-        {market ? !lostFound && (
+        {market ? (
           <>
             <select
               aria-label="价格排序"
@@ -373,6 +345,16 @@ export function Community({ market = false }: { market?: boolean }) {
               <option value="price">价格从低到高</option>
               <option value="price_desc">价格从高到低</option>
             </select>
+            <label>
+              <input
+                type="checkbox"
+                checked={params.get("available") === "1"}
+                onChange={(e) =>
+                  filter("available", e.target.checked ? "1" : "0")
+                }
+              />{" "}
+              仅看未售
+            </label>
           </>
         ) : (
           <select
@@ -390,10 +372,11 @@ export function Community({ market = false }: { market?: boolean }) {
         )}
       </div>
       {market && (() => {
-        const activeType = ({ marketplace_sell: "sell", marketplace_buy: "buy" }[rawType] || rawType);
-        const options = lostFound
-          ? [["", "全部"], ["lost", "寻物"], ["found", "招领"]]
-          : [["", mobile ? "全部" : "全部闲置"], ["sell", "出售"], ["buy", "求购"], ["proxy", "办事"]];
+        const rawType = params.get("type") || "";
+        const activeType = mobile ? ({ marketplace_sell: "sell", marketplace_buy: "buy" }[rawType] || rawType) : ({ sell: "marketplace_sell", buy: "marketplace_buy" }[rawType] || rawType);
+        const options = mobile
+          ? [["", "全部"], ["sell", "出售"], ["buy", "求购"], ["lost", "寻物"], ["found", "招领"], ["proxy", "办事"]]
+          : [["", "全部闲置"], ["marketplace_sell", "出售"], ["marketplace_buy", "求购"], ["lost", "寻物"], ["found", "招领"], ["proxy", "办事"]];
         return <div className="market-results-head"><div role="group" aria-label="闲置分类" className="market-types" ref={marketTypes}>{options.map(([value, label]) => <button type="button" key={value} aria-pressed={activeType === value} onClick={() => filter("type", value)}>{label}</button>)}</div>{q.data && !q.error && <span>本页 {posts.length} 件</span>}</div>;
       })()}
       <QueryState query={q} skeleton={market ? undefined : "feed"}>
@@ -403,7 +386,7 @@ export function Community({ market = false }: { market?: boolean }) {
             <PostCard key={post.id} post={post} market={market} feedSource={feedSource} />
           ))}
         </div>
-        {!posts.length && <Empty title={lostFound ? "没有找到失物招领信息" : market ? "没有找到闲置" : "暂时没有帖子"} description={params.get("q") || params.get("type") ? "试试调整搜索词或筛选条件。" : lostFound ? "可以发布寻物或招领信息。" : market ? "发布一件闲置，或稍后再来逛逛。" : "分享一段校园日常，开启讨论。"} />}
+        {!posts.length && <Empty title={market ? "没有找到闲置" : "暂时没有帖子"} description={params.get("q") || params.get("type") || params.get("available") === "1" ? "试试调整搜索词或筛选条件。" : market ? "发布一件闲置，或稍后再来逛逛。" : "分享一段校园日常，开启讨论。"} />}
         <Pagination
           page={page}
           hasMore={q.data?.has_more ?? posts.length === 20}
@@ -427,34 +410,6 @@ const MARKET_TYPE_LABELS: Record<string, string> = {
   marketplace_buy: "求购",
   exposure: "曝光",
 };
-function marketExpired(post: Entity) {
-  return post.status === "normal" && Date.parse(post.market_expires_at || "") <= Date.now();
-}
-const MARKET_COMPLETE_LABELS: Record<string, string> = {
-  sell: "已售出", marketplace_sell: "已售出", buy: "已买到", marketplace_buy: "已买到",
-  lost: "已找回", found: "已归还", proxy: "已完成",
-};
-
-function MarketRenewForm({postId}: {postId: string}) {
-  const ui = useUI();
-  const [busy, setBusy] = useState(false);
-  const [isCurrent] = useState(() => captureAuthSession());
-  return <form onSubmit={async event => {
-    event.preventDefault();
-    if (busy || !isCurrent()) return;
-    const hours = Number(new FormData(event.currentTarget).get("hours"));
-    setBusy(true);
-    const success = await ui.act(() => write(
-      "/api/posts/" + postId + "/status", {status: "normal", market_duration_hours: hours}, "PATCH",
-    ), "已续期");
-    if (success) ui.close();
-    setBusy(false);
-  }}>
-    <label className="field">多久内完成（小时）<input name="hours" type="number" required min="1" max="168" step="1" defaultValue="168" disabled={busy}/></label>
-    <p>从续期时起算，最长 168 小时（7 天）。</p>
-    <button type="submit" className="btn primary" disabled={busy}>确认续期</button>
-  </form>;
-}
 function formatMarketCompactLabel(item: Entity): string {
   const numeric = item.price == null || item.price === "" ? NaN : Number(item.price);
   if (Number.isFinite(numeric) && numeric > 0) return `¥${item.price}`;
@@ -505,11 +460,6 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
   const matchedSection = rows(sections.data, "sections").find((item) => String(item.slug ?? item.id ?? "") === String(p.post_type ?? ""));
   const sectionLabel = matchedSection ? String(matchedSection.title || matchedSection.name || "") : "";
   const marketTypeLabel = p.board_id === 2 ? MARKET_TYPE_LABELS[p.post_type || p.type] || "" : "";
-  const marketType = String(p.post_type || p.type || "");
-  const expired = marketExpired(p);
-  const canRenew = p.status === "normal" &&
-    !!p.market_expires_at && (marketType === "proxy" ||
-      Date.parse(p.market_expires_at) <= Date.now() + 3 * 24 * 60 * 60 * 1000);
   const marketTags = p.board_id === 2 && typeof p.market_tags === "string"
     ? p.market_tags.split(",").map((tag: string) => tag.trim()).filter(Boolean)
     : [];
@@ -559,29 +509,20 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
           编辑
         </button>
       )}
-      {p.author_id === auth.user?.id && p.board_id === 2 && canRenew && (
-        <button type="button" onClick={() => {
-          if (marketType === "proxy") {
-            ui.open("设置新的办事期限", <MarketRenewForm postId={String(id)}/>);
-            return;
-          }
-          void ui.act(() => write("/api/posts/" + id + "/status", {status: "normal"}, "PATCH"), "已续期");
-        }}>{marketType === "proxy" && !expired ? "调整期限" : "确认续期"}</button>
-      )}
-      {p.author_id === auth.user?.id && p.board_id === 2 && (p.status === "normal" || p.status === "sold") && (
+      {p.author_id === auth.user?.id && p.board_id === 2 && (
         <button
           type="button"
           onClick={() =>
             ui.act(() =>
               write(
                 `/api/posts/${id}/status`,
-                { status: p.status === "sold" ? "normal" : ["sell", "marketplace_sell"].includes(marketType) ? "sold" : "closed" },
+                { status: p.status === "sold" ? "normal" : "sold" },
                 "PATCH",
               ),
             )
           }
         >
-          {p.status === "sold" ? "恢复在售" : "标记" + (MARKET_COMPLETE_LABELS[marketType] || "已结束")}
+          {p.status === "sold" ? "恢复在售" : "标记售出"}
         </button>
       )}
       {p.viewer_permissions?.can_delete && (
@@ -689,16 +630,10 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
               const isDesktopMarket = !mobile && p.board_id === 2 && !p.poll_meta;
               const marketSummaryNode = p.board_id === 2 ? (
                 <div className={`post-market-summary ${hasNumericPrice || isFreeSell ? "" : "is-nonprice"}`}>
-                  {mobile && !["lost", "found"].includes(detailType)
+                  {mobile
                     ? <strong className="post-market-price"><small>¥</small> {p.price ?? "待议"}</strong>
                     : renderMarketPrice(detailType, p.price, "post-market-price")}
-                  <span className="post-market-state">{expired ? "过期待确认" : p.status === "sold" || p.status === "closed" ? MARKET_COMPLETE_LABELS[marketType] || "已结束" : ["lost", "found", "proxy", "exposure"].includes(detailType) ? (marketTypeLabel || "进行中") : "交易中"}</span>
-                  {detailType === "proxy" && p.market_expires_at && !expired && p.status === "normal" &&
-                    <span className="post-market-tag">{"截止 " + time(p.market_expires_at)}</span>}
-                  {p.lost_found_at && <>
-                    <span className="post-market-tag">事发时间 {time(p.lost_found_at)}</span>
-                    <span className="post-market-tag">校内地点 {p.lost_found_place}</span>
-                  </>}
+                  <span className="post-market-state">{p.status === "sold" ? "已售出" : p.status === "closed" ? "已结束" : ["lost", "found", "proxy", "exposure"].includes(detailType) ? (marketTypeLabel || "进行中") : "交易中"}</span>
                   {dedupedTags.map((tag: string) => <span className="post-market-tag" key={tag}>{tag}</span>)}
                 </div>
               ) : null;

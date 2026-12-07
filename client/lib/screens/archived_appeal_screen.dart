@@ -313,7 +313,7 @@ class _ManualReviewPanel extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('人工复核意见', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
-          const Text('请先核对原内容快照、申诉理由、治理理由和社区评议记录，再提交最终裁决。'),
+          const Text('请先核对原内容快照、申诉理由和原治理理由，再提交最终裁决。'),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(

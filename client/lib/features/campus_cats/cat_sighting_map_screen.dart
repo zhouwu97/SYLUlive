@@ -59,11 +59,13 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
     try {
       final result = await widget.api.feed(request,
           after: cursor.after, afterSeen: cursor.seen, located: true);
-      if (mounted && identical(request, _request))
+      if (mounted && identical(request, _request)) {
         setState(() => _page = result);
+      }
     } catch (e) {
-      if (mounted && identical(request, _request))
+      if (mounted && identical(request, _request)) {
         setState(() => _error = catErrorText(e));
+      }
     }
   }
 
@@ -135,8 +137,9 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                                                   'https://lbs.amap.com/pages/privacy/'),
                                               mode: LaunchMode
                                                   .externalApplication);
-                                          if (!ok && context.mounted)
+                                          if (!ok && context.mounted) {
                                             catMessage(context, '未能打开高德隐私政策');
+                                          }
                                         },
                                         child: const Text('高德隐私政策'))
                                   ]),

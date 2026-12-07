@@ -27,21 +27,24 @@ func NewLotteryHandler(db *gorm.DB) *LotteryHandler {
 
 // LotteryEventResponse 统一对外输出的抽奖活动结构，中奖者仅携带公开资料，禁止透出学号与教务字段。
 type LotteryEventResponse struct {
-	ID               uint                       `json:"id"`
-	CreatedAt        time.Time                  `json:"created_at"`
-	UpdatedAt        time.Time                  `json:"updated_at"`
-	Title            string                     `json:"title"`
-	Description      string                     `json:"description"`
-	PrizeName        string                     `json:"prize_name"`
-	PrizeImage       string                     `json:"prize_image"`
-	DrawTime         time.Time                  `json:"draw_time"`
-	Status           int                        `json:"status"`
-	WinnerID         *uint                      `json:"winner_id"`
-	DrawnAt          *time.Time                 `json:"drawn_at,omitempty"`
-	DrawMode         string                     `json:"draw_mode,omitempty"`
-	Winner           *models.PublicUserResponse `json:"winner,omitempty"`
-	ParticipantCount int64                      `json:"participant_count"`
-	Joined           bool                       `json:"joined,omitempty"`
+	ID               uint                        `json:"id"`
+	CreatedAt        time.Time                   `json:"created_at"`
+	UpdatedAt        time.Time                   `json:"updated_at"`
+	Title            string                      `json:"title"`
+	Description      string                      `json:"description"`
+	PrizeName        string                      `json:"prize_name"`
+	PrizeImage       string                      `json:"prize_image"`
+	WinnerCount      int                         `json:"winner_count"`
+	DrawTime         time.Time                   `json:"draw_time"`
+	Status           int                         `json:"status"`
+	WinnerID         *uint                       `json:"winner_id"`
+	WinnerIDs        []uint                      `json:"winner_ids,omitempty"`
+	DrawnAt          *time.Time                  `json:"drawn_at,omitempty"`
+	DrawMode         string                      `json:"draw_mode,omitempty"`
+	Winner           *models.PublicUserResponse  `json:"winner,omitempty"`
+	Winners          []models.PublicUserResponse `json:"winners,omitempty"`
+	ParticipantCount int64                       `json:"participant_count"`
+	Joined           bool                        `json:"joined,omitempty"`
 }
 
 // LotteryParticipantUserResponse 抽奖管理端参与者最小资料视图，不包含学号、邮箱、风控或教务详情。
@@ -64,6 +67,14 @@ type LotteryParticipantResponse struct {
 	User          LotteryParticipantUserResponse `json:"user"`
 }
 
+func preloadLotteryWinners(q *gorm.DB) *gorm.DB {
+	return q.Preload("Winner").
+		Preload("Winners", func(db *gorm.DB) *gorm.DB {
+			return db.Order("rank ASC, id ASC")
+		}).
+		Preload("Winners.User")
+}
+
 func toLotteryEventResponse(event models.LotteryEvent, participantCount int64, joined bool) LotteryEventResponse {
 	resp := LotteryEventResponse{
 		ID:               event.ID,
@@ -73,6 +84,7 @@ func toLotteryEventResponse(event models.LotteryEvent, participantCount int64, j
 		Description:      event.Description,
 		PrizeName:        event.PrizeName,
 		PrizeImage:       event.PrizeImage,
+		WinnerCount:      event.EffectiveWinnerCount(),
 		DrawTime:         event.DrawTime,
 		Status:           event.Status,
 		WinnerID:         event.WinnerID,
@@ -81,9 +93,33 @@ func toLotteryEventResponse(event models.LotteryEvent, participantCount int64, j
 		ParticipantCount: participantCount,
 		Joined:           joined,
 	}
-	if event.Winner != nil && event.Winner.ID != 0 {
-		pub := models.PublicUser(*event.Winner)
-		resp.Winner = &pub
+	if len(event.Winners) > 0 {
+		resp.WinnerIDs = make([]uint, 0, len(event.Winners))
+		resp.Winners = make([]models.PublicUserResponse, 0, len(event.Winners))
+		for _, w := range event.Winners {
+			resp.WinnerIDs = append(resp.WinnerIDs, w.UserID)
+			if w.User.ID != 0 {
+				pub := models.PublicUser(w.User)
+				resp.Winners = append(resp.Winners, pub)
+				if resp.Winner == nil {
+					first := pub
+					resp.Winner = &first
+				}
+			}
+		}
+		if resp.WinnerID == nil {
+			firstID := event.Winners[0].UserID
+			resp.WinnerID = &firstID
+		}
+	} else {
+		if event.WinnerID != nil {
+			resp.WinnerIDs = []uint{*event.WinnerID}
+		}
+		if event.Winner != nil && event.Winner.ID != 0 {
+			pub := models.PublicUser(*event.Winner)
+			resp.Winner = &pub
+			resp.Winners = []models.PublicUserResponse{pub}
+		}
 	}
 	return resp
 }
@@ -92,7 +128,7 @@ func findCurrentLotteryEvent(db *gorm.DB, preloadWinner bool) (models.LotteryEve
 	query := func() *gorm.DB {
 		q := db.Model(&models.LotteryEvent{})
 		if preloadWinner {
-			q = q.Preload("Winner")
+			q = preloadLotteryWinners(q)
 		}
 		return q
 	}
@@ -236,8 +272,7 @@ func (h *LotteryHandler) GetHistory(c *gin.Context) {
 	}
 
 	var events []models.LotteryEvent
-	if err := h.db.Where("status IN ?", statuses).
-		Preload("Winner").
+	if err := preloadLotteryWinners(h.db.Where("status IN ?", statuses)).
 		Order("COALESCE(drawn_at, draw_time) DESC, id DESC").
 		Offset((page - 1) * pageSize).
 		Limit(pageSize).

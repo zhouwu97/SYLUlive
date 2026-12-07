@@ -744,13 +744,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
         // 中奖者置顶，其余保持接口顺序（报名时间倒序）。
-        final winnerId = event.winnerId;
-        if (winnerId != null) {
-          participants.sort((a, b) {
-            int rank(Map<String, dynamic> p) =>
-                (p['user_id'] as num?)?.toInt() == winnerId ? 0 : 1;
-            return rank(a).compareTo(rank(b));
-          });
+        if (event.drawnWinnerTotal > 0) {
+          bool isWinner(Map<String, dynamic> p) =>
+              event.isWinnerUser((p['user_id'] as num?)?.toInt());
+          final ordered = [
+            ...participants.where(isWinner),
+            ...participants.where((p) => !isWinner(p)),
+          ];
+          participants.setAll(0, ordered);
         }
         final totalParticipants =
             (data['total'] as num?)?.toInt() ?? participants.length;
@@ -869,6 +870,19 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
     final Widget fourth;
     if (event.isOngoing) {
       fourth = meta('距开奖', metaText(_lotteryRemainingLabel(event.drawTime)));
+    } else if (event.isDrawn && event.drawnWinnerTotal > 1) {
+      fourth = meta(
+        '中奖者（${event.drawnWinnerTotal}人）',
+        Text(
+          event.winnerSummaryText,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: tokens.textPrimary),
+        ),
+      );
     } else if (winner != null) {
       fourth = meta(
         '中奖者',
@@ -948,7 +962,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           const SizedBox(height: 14),
           Row(children: [
             meta('开奖时间', metaText(formatLotteryBeijing(event.drawTime))),
-            meta('参与人数', metaText('$totalParticipants 人')),
+            meta('参与 / 名额', metaText('$totalParticipants 人 · 抽 ${event.winnerCount} 名')),
           ]),
           const SizedBox(height: 14),
           Row(children: [
@@ -1118,8 +1132,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         final nickname = '${user['nickname'] ?? '未知用户'}';
                         final avatar = '${user['avatar'] ?? ''}';
                         final weight = weightOf(p);
-                        final isWinner = event.winnerId != null &&
-                            (userId as num?)?.toInt() == event.winnerId;
+                        final isWinner = event
+                            .isWinnerUser((userId as num?)?.toInt());
                         return Container(
                           color: isWinner ? warnBg : null,
                           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),

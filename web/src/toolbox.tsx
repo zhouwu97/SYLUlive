@@ -93,6 +93,16 @@ function lotteryStatusText(status:unknown){
     default:return '已结束';
   }
 }
+function lotteryWinnerSummary(ev:any){
+  const winners=Array.isArray(ev?.winners)?ev.winners:[];
+  const winnerIds=Array.isArray(ev?.winner_ids)?ev.winner_ids:[];
+  const names=winners.map((w:any)=>typeof w?.nickname==='string'&&w.nickname?w.nickname:'').filter(Boolean);
+  if(!names.length&&ev?.winner?.nickname)names.push(ev.winner.nickname);
+  const total=winnerIds.length||winners.length||(ev?.winner_id||ev?.winner?1:0);
+  const deleted=Math.max(0,total-names.length);
+  if(deleted>0)names.push(deleted===1?'已注销用户':`已注销用户×${deleted}`);
+  return names.join('、')||'暂无中奖者';
+}
 function Lottery(){
   const q=useApi('/api/lottery/current');
   const historyQ=useApi('/api/lottery/history?page=1&page_size=10');
@@ -129,11 +139,12 @@ function Lottery(){
       <p><b>奖品：</b>{event.prize_name||'-'}</p>
       {event.description&&<p>{event.description}</p>}
       <p className="muted">
-        参与人数 {q.data?.participant_count??event.participant_count??0}
+        中奖名额 {Number(event.winner_count)||1} 人
+        {' · '}参与人数 {q.data?.participant_count??event.participant_count??0}
         {' · '}开奖时间 {event.draw_time?time(event.draw_time):'-'}
         {isOngoing?` · 距离开奖 ${formatLotteryCountdown(event.draw_time,nowMs)}`:''}
       </p>
-      {Number(event.status)===1&&<p><b>获奖者：</b>{event.winner?.nickname||(event.winner_id?'已注销用户':'暂无中奖者')}</p>}
+      {Number(event.status)===1&&<p><b>获奖者：</b>{lotteryWinnerSummary(event)}</p>}
       {Number(event.status)===2&&<p className="muted">本期无有效参与者，已流拍。</p>}
       {q.data?.joined&&<p className="muted">已参与本期抽奖，当前实时等级权重：{q.data?.my_weight||1} 份（开奖前按最新等级重算）。</p>}
       {isOngoing&&!q.data?.joined&&!academicConfigured&&<p className="muted">参与抽奖需先完成教务连接并同步课表配置。</p>}
@@ -145,8 +156,8 @@ function Lottery(){
       <QueryState query={historyQ} empty={!history.length}>
       {history.map((item)=>
         <p key={item.id} className="muted">
-          {item.title}（{item.prize_name}）· {lotteryStatusText(item.status)} · 参与 {item.participant_count??0} 人
-          {Number(item.status)===1?` · 中奖者：${item.winner?.nickname||(item.winner_id?'已注销用户':'暂无')}`:''}
+          {item.title}（{item.prize_name} · 抽 {Number(item.winner_count)||1} 名）· {lotteryStatusText(item.status)} · 参与 {item.participant_count??0} 人
+          {Number(item.status)===1?` · 中奖者：${lotteryWinnerSummary(item)}`:''}
         </p>
       )}
       </QueryState>

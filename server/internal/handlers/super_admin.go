@@ -545,10 +545,13 @@ type CreateLotteryEventInput struct {
 	DrawTime    string `json:"draw_time" binding:"required"`
 	// PrizeImage 选填，只接受本站 /upload 返回的 /uploads/ 路径；空串表示不展示奖品图。
 	PrizeImage *string `json:"prize_image"`
+	// WinnerCount 选填，默认为 1，范围 1..10。
+	WinnerCount *int `json:"winner_count"`
 }
 
 type lotteryEventFields struct {
 	title, prizeName, description, prizeImage string
+	winnerCount                               int
 	drawTime                                  time.Time
 }
 
@@ -566,9 +569,16 @@ func validateLotteryEventInput(input CreateLotteryEventInput) (lotteryEventField
 		title:       strings.TrimSpace(input.Title),
 		prizeName:   strings.TrimSpace(input.PrizeName),
 		description: strings.TrimSpace(input.Description),
+		winnerCount: models.LotteryMinWinnerCount,
 	}
 	if input.PrizeImage != nil {
 		f.prizeImage = strings.TrimSpace(*input.PrizeImage)
+	}
+	if input.WinnerCount != nil {
+		if *input.WinnerCount < models.LotteryMinWinnerCount || *input.WinnerCount > models.LotteryMaxWinnerCount {
+			return f, fmt.Sprintf("中奖人数必须在 %d 到 %d 之间", models.LotteryMinWinnerCount, models.LotteryMaxWinnerCount)
+		}
+		f.winnerCount = *input.WinnerCount
 	}
 	if f.title == "" || f.prizeName == "" {
 		return f, "抽奖标题和奖品不能为空"
@@ -624,7 +634,7 @@ func (h *SuperAdminHandler) GetLotteryEvents(c *gin.Context) {
 	}
 
 	var events []models.LotteryEvent
-	if err := h.db.Preload("Winner").
+	if err := preloadLotteryWinners(h.db).
 		Order("CASE WHEN status = 0 THEN 0 ELSE 1 END ASC, created_at DESC, id DESC").
 		Offset((page - 1) * pageSize).
 		Limit(pageSize).
@@ -681,6 +691,7 @@ func (h *SuperAdminHandler) CreateLotteryEvent(c *gin.Context) {
 		Description: fields.description,
 		PrizeName:   fields.prizeName,
 		PrizeImage:  fields.prizeImage,
+		WinnerCount: fields.winnerCount,
 		DrawTime:    fields.drawTime,
 		Status:      models.LotteryStatusOngoing,
 		CreatedBy:   createdBy,
@@ -764,6 +775,9 @@ func (h *SuperAdminHandler) UpdateLotteryEvent(c *gin.Context) {
 			"description": fields.description,
 			"draw_time":   fields.drawTime,
 		}
+		if input.WinnerCount != nil {
+			updates["winner_count"] = fields.winnerCount
+		}
 		var oldImageIDs []uint
 		if input.PrizeImage != nil {
 			updates["prize_image"] = fields.prizeImage
@@ -846,6 +860,9 @@ func (h *SuperAdminHandler) DeleteLotteryEvent(c *gin.Context) {
 		if err := tx.Where("lottery_id = ?", eventID).Delete(&models.LotteryParticipant{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("lottery_id = ?", eventID).Delete(&models.LotteryWinner{}).Error; err != nil {
+			return err
+		}
 		result := tx.Delete(&models.LotteryEvent{}, eventID)
 		if result.Error != nil {
 			return result.Error
@@ -884,7 +901,7 @@ func (h *SuperAdminHandler) GetLotteryParticipants(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的抽奖ID"})
 			return
 		}
-		err = h.db.Preload("Winner").First(&event, uint(eventID)).Error
+		err = preloadLotteryWinners(h.db).First(&event, uint(eventID)).Error
 	} else {
 		event, err = findCurrentLotteryEvent(h.db, true)
 	}
@@ -906,10 +923,17 @@ func (h *SuperAdminHandler) GetLotteryParticipants(c *gin.Context) {
 
 	var participants []models.LotteryParticipant
 	query := h.db.Where("lottery_id = ?", event.ID).Preload("User")
-	if event.WinnerID != nil {
+	winnerIDs := make([]uint, 0, len(event.Winners))
+	for _, w := range event.Winners {
+		winnerIDs = append(winnerIDs, w.UserID)
+	}
+	if len(winnerIDs) == 0 && event.WinnerID != nil {
+		winnerIDs = append(winnerIDs, *event.WinnerID)
+	}
+	if len(winnerIDs) > 0 {
 		query = query.Clauses(clause.OrderBy{Expression: clause.Expr{
-			SQL:  "CASE WHEN user_id = ? THEN 0 ELSE 1 END, created_at DESC, id DESC",
-			Vars: []any{*event.WinnerID},
+			SQL:  "CASE WHEN user_id IN ? THEN 0 ELSE 1 END, created_at DESC, id DESC",
+			Vars: []any{winnerIDs},
 		}})
 	} else {
 		query = query.Order("created_at DESC, id DESC")

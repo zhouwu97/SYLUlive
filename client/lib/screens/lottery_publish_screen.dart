@@ -38,6 +38,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
   late final PublishSessionScope? _session;
   late DateTime _drawTime;
   late String _prizeImage;
+  late int _winnerCount;
   Uint8List? _localImageBytes;
   bool _uploading = false;
   bool _submitting = false;
@@ -65,6 +66,9 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
     _prizeCtrl = TextEditingController(text: '${ev?['prize_name'] ?? ''}');
     _descCtrl = TextEditingController(text: '${ev?['description'] ?? ''}');
     _prizeImage = '${ev?['prize_image'] ?? ''}';
+    final rawWinnerCount = (ev?['winner_count'] as num?)?.toInt() ?? 1;
+    _winnerCount = rawWinnerCount.clamp(
+        LotteryEvent.minWinnerCount, LotteryEvent.maxWinnerCount);
     final parsed = DateTime.tryParse('${ev?['draw_time'] ?? ''}');
     if (parsed == null) {
       _drawTime = _quickOptions().first.$2;
@@ -200,6 +204,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
         prizeName:
             _prizeCtrl.text.trim().isEmpty ? '奖品名称' : _prizeCtrl.text.trim(),
         prizeImage: _prizeImage,
+        winnerCount: _winnerCount,
         drawTime: _wallToUtc(_drawTime),
         status: LotteryEvent.statusOngoing,
       );
@@ -269,6 +274,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
       'title': title,
       'prize_name': prize,
       'prize_image': _prizeImage,
+      'winner_count': _winnerCount,
       'description': _descCtrl.text.trim(),
       'draw_time': formatLotteryBeijingRfc3339(_drawTime),
     };
@@ -342,6 +348,8 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          _buildWinnerCountCard(),
           const SizedBox(height: 16),
           _buildTimeCard(),
           const SizedBox(height: 16),
@@ -502,6 +510,95 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
+      ),
+    );
+  }
+
+  Widget _buildWinnerCountCard() {
+    final tokens = AppThemeTokens.of(context);
+    const presets = [1, 2, 3, 5, 10];
+    final canDecrement =
+        !_submitting && _winnerCount > LotteryEvent.minWinnerCount;
+    final canIncrement =
+        !_submitting && _winnerCount < LotteryEvent.maxWinnerCount;
+    return LotteryCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: LotterySectionTitle('中奖人数', size: 15)),
+              Text(
+                '${LotteryEvent.minWinnerCount}-${LotteryEvent.maxWinnerCount} 人，不重复中奖',
+                style: TextStyle(fontSize: 12, color: tokens.textTertiary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              IconButton.filledTonal(
+                tooltip: '减少中奖人数',
+                onPressed:
+                    canDecrement ? () => setState(() => _winnerCount--) : null,
+                icon: const Icon(Icons.remove_rounded),
+              ),
+              Expanded(
+                child: Text(
+                  '$_winnerCount 人',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: '增加中奖人数',
+                onPressed:
+                    canIncrement ? () => setState(() => _winnerCount++) : null,
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final count in presets)
+                ChoiceChip(
+                  label: Text('$count 人'),
+                  selected: _winnerCount == count,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  onSelected: _submitting
+                      ? null
+                      : (_) => setState(() => _winnerCount = count),
+                  selectedColor: tokens.primaryContainer,
+                  backgroundColor: tokens.surfaceMuted,
+                  side: BorderSide(
+                    color: _winnerCount == count
+                        ? tokens.primary
+                        : Colors.transparent,
+                  ),
+                  labelStyle: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: _winnerCount == count
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: _winnerCount == count
+                        ? tokens.onPrimaryContainer
+                        : tokens.textSecondary,
+                  ),
+                  shape: const StadiumBorder(),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

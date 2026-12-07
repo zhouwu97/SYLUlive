@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"strings"
 	"sync"
 	"time"
 
@@ -335,7 +336,7 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 	}
 
 	var drawnEvent models.LotteryEvent
-	var winnerID uint
+	var winnerIDs []uint
 	var noWinner bool
 
 	err := db.Transaction(func(tx *gorm.DB) error {
@@ -400,28 +401,42 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 			}
 		}
 
-		// 密码学级公平摇号
-		n, err := rand.Int(rand.Reader, big.NewInt(totalWeight))
-		if err != nil {
-			return fmt.Errorf("生成安全随机数失败: %v", err)
+		// 密码学级无放回加权公平摇号；有效参与者不足名额时全员中奖且不重复。
+		drawCount := event.EffectiveWinnerCount()
+		if drawCount > len(candidates) {
+			drawCount = len(candidates)
 		}
+		pool := make([]eligibleLotteryParticipant, len(candidates))
+		copy(pool, candidates)
+		remainingWeight := totalWeight
+		winners := make([]eligibleLotteryParticipant, 0, drawCount)
 
-		randomTarget := n.Int64()
-		var winner eligibleLotteryParticipant
-		var currentSum int64
-		for _, p := range candidates {
-			currentSum += int64(p.CurrentWeight)
-			if currentSum > randomTarget {
-				winner = p
-				break
+		for i := 0; i < drawCount; i++ {
+			n, err := rand.Int(rand.Reader, big.NewInt(remainingWeight))
+			if err != nil {
+				return fmt.Errorf("生成安全随机数失败: %v", err)
 			}
+			randomTarget := n.Int64()
+			var currentSum int64
+			pickedIdx := len(pool) - 1
+			for idx, p := range pool {
+				currentSum += int64(p.CurrentWeight)
+				if currentSum > randomTarget {
+					pickedIdx = idx
+					break
+				}
+			}
+			picked := pool[pickedIdx]
+			winners = append(winners, picked)
+			remainingWeight -= int64(picked.CurrentWeight)
+			pool = append(pool[:pickedIdx], pool[pickedIdx+1:]...)
 		}
 
 		res := tx.Model(&models.LotteryEvent{}).
 			Where("id = ? AND status = ?", event.ID, models.LotteryStatusOngoing).
 			Updates(map[string]interface{}{
 				"status":    models.LotteryStatusDrawn,
-				"winner_id": winner.UserID,
+				"winner_id": winners[0].UserID,
 				"drawn_at":  now,
 				"draw_mode": mode,
 			})
@@ -430,6 +445,18 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 		}
 		if res.RowsAffected == 0 {
 			return ErrLotteryAlreadyDrawn
+		}
+
+		winnerRecords := make([]models.LotteryWinner, len(winners))
+		for i, w := range winners {
+			winnerRecords[i] = models.LotteryWinner{
+				LotteryID: event.ID,
+				UserID:    w.UserID,
+				Rank:      i + 1,
+			}
+		}
+		if err := tx.Create(&winnerRecords).Error; err != nil {
+			return err
 		}
 
 		sysUser, err := services.EnsureSystemUser(tx)
@@ -444,12 +471,21 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 			titleSuffix = "开奖结果公示！"
 		}
 		beijingTime := now.In(beijingLocation).Format("2006-01-02 15:04")
+		var winnerLine string
+		if len(winners) == 1 {
+			winnerLine = fmt.Sprintf("恭喜用户【%s】幸运地抽中了【%s】！", winners[0].Nickname, event.PrizeName)
+		} else {
+			names := make([]string, len(winners))
+			for i, w := range winners {
+				names[i] = fmt.Sprintf("【%s】", w.Nickname)
+			}
+			winnerLine = fmt.Sprintf("恭喜以下 %d 位用户幸运地抽中了【%s】：%s！", len(winners), event.PrizeName, strings.Join(names, "、"))
+		}
 		announcementContent := fmt.Sprintf(
-			"本次抽奖已于 %s（北京时间）由%s开出！\n\n经过公平的底层真随机算法与等级加权计算，恭喜用户【%s】幸运地抽中了【%s】！\n\n（本系统抽奖权重规则：用户等级即抽奖权重，Lv.1=1份权重，Lv.8=8份权重；开奖前会按最新等级重新计算。）",
+			"本次抽奖已于 %s（北京时间）由%s开出！\n\n经过公平的底层真随机算法与等级加权计算，%s\n\n（本系统抽奖权重规则：用户等级即抽奖权重，Lv.1=1份权重，Lv.8=8份权重；开奖前会按最新等级重新计算。）",
 			beijingTime,
 			modeLabel,
-			winner.Nickname,
-			event.PrizeName,
+			winnerLine,
 		)
 
 		ann := models.Announcement{
@@ -463,21 +499,26 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 		}
 
 		if tx.Migrator().HasTable(&models.Notification{}) {
-			notif := models.Notification{
-				UserID:    winner.UserID,
-				Type:      models.NotificationTypeLotteryWon,
-				Content:   fmt.Sprintf("恭喜你在抽奖活动【%s】中抽中了【%s】！请关注置顶公告联系管理员领奖。", event.Title, event.PrizeName),
-				RelatedID: event.ID,
-				DedupKey:  fmt.Sprintf("lottery-won:%d:%d", event.ID, winner.UserID),
-				FromUID:   sysUser.ID,
-			}
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&notif).Error; err != nil {
-				return err
+			for _, w := range winners {
+				notif := models.Notification{
+					UserID:    w.UserID,
+					Type:      models.NotificationTypeLotteryWon,
+					Content:   fmt.Sprintf("恭喜你在抽奖活动【%s】中抽中了【%s】！请关注置顶公告联系管理员领奖。", event.Title, event.PrizeName),
+					RelatedID: event.ID,
+					DedupKey:  fmt.Sprintf("lottery-won:%d:%d", event.ID, w.UserID),
+					FromUID:   sysUser.ID,
+				}
+				if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&notif).Error; err != nil {
+					return err
+				}
 			}
 		}
 
 		drawnEvent = event
-		winnerID = winner.UserID
+		winnerIDs = make([]uint, len(winners))
+		for i, w := range winners {
+			winnerIDs[i] = w.UserID
+		}
 		return nil
 	})
 
@@ -493,6 +534,6 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 		return nil
 	}
 
-	log.Printf("活动 [%s] 成功开奖！中奖者ID: %d (mode=%s)\n", drawnEvent.Title, winnerID, mode)
+	log.Printf("活动 [%s] 成功开奖！中奖者ID: %v (mode=%s)\n", drawnEvent.Title, winnerIDs, mode)
 	return nil
 }

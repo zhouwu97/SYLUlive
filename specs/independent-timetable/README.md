@@ -1,8 +1,10 @@
 # 沈理校园与咕嘎课程表：移动端方案
 
+> 2026-12-04 起咕嘎课程表迁出到独立仓库 [zhouwu97/guga-class](https://github.com/zhouwu97/guga-class)，`apps/guga_schedule/` 已从本仓库删除，学校矩阵与适配脚本审计改在新仓库 `docs/` 维护。本目录保留拆分时的方案与实施记录；`packages/timetable/` 仍由沈理校园使用，新仓库保留一份同源副本。
+
 更新：2026-12-03。代码基准：`web-next` / `20ba70a1c9a7182b00be63330a15af17e0658fca`。
 
-两壳已接入共享课表，咕嘎 Android 已产出可安装的本地验证包。适配目标为大部分学校，324 个入口的脚本已内置，12 个变体已走通 Android 合成采集，312 个仅通过启动冒烟。全部入口均待本人账号实测。逐入口记录见[学校矩阵](school-matrix.md)。iOS 已完成原生接入，未在 macOS 上编译验证。[实施清单](tasks.md) · [交付记录](../../docs/archive/2026-12-03-independent-timetable-android.md)
+两壳已接入共享课表，咕嘎 Android 已产出可安装的本地验证包。适配目标为大部分学校，324 个入口的脚本已内置，12 个变体已走通 Android 合成采集，312 个仅通过启动冒烟。全部入口均待本人账号实测。逐入口记录见新仓库的[学校矩阵](https://github.com/zhouwu97/guga-class/blob/main/docs/school-matrix.md)。iOS 已完成原生接入，未在 macOS 上编译验证。[实施清单](tasks.md) · [交付记录](../../docs/archive/2026-12-03-independent-timetable-android.md)
 
 ## 已确定范围
 

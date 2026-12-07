@@ -1811,6 +1811,19 @@ function toRfc3339(input: string): string {
   return date.toISOString();
 }
 
+function formatLotteryWinners(ev: Entity): string {
+  const winners = Array.isArray(ev.winners) ? ev.winners : [];
+  const winnerIds = Array.isArray(ev.winner_ids) ? ev.winner_ids : [];
+  const names = winners
+    .map((w) => (typeof w?.nickname === "string" && w.nickname ? w.nickname : ""))
+    .filter(Boolean);
+  const total = winnerIds.length || winners.length || (ev.winner_id || ev.winner ? 1 : 0);
+  if (!names.length && ev.winner?.nickname) names.push(ev.winner.nickname);
+  const deleted = Math.max(0, total - names.length);
+  if (deleted > 0) names.push(deleted === 1 ? "已注销用户" : `已注销用户×${deleted}`);
+  return names.join("、");
+}
+
 function isLotteryNotFound(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 404 || err.code === "lottery_not_found");
 }
@@ -1847,14 +1860,20 @@ export function AdminLotteryModule() {
           fields={[
             { name: "title", label: "活动标题", value: editing?.title || "", required: true },
             { name: "prize_name", label: "奖品名称", value: editing?.prize_name || "", required: true },
+            { name: "winner_count", label: "中奖人数（1-10）", type: "number", min: 1, max: 10, value: Number(editing?.winner_count) || 1, required: true },
             { name: "draw_time", label: "开奖时间", type: "datetime-local", value: toDatetimeLocalValue(editing?.draw_time), required: true },
             { name: "description", label: "活动说明（可选）", type: "textarea", value: editing?.description || "" },
           ]}
           submit={isEdit ? "保存修改" : "发布活动"}
           onSubmit={async (v) => {
+            const winnerCount = Math.trunc(Number(v.winner_count));
+            if (!Number.isFinite(winnerCount) || winnerCount < 1 || winnerCount > 10) {
+              throw new Error("中奖人数必须在 1 到 10 之间");
+            }
             const payload = {
               title: String(v.title || "").trim(),
               prize_name: String(v.prize_name || "").trim(),
+              winner_count: winnerCount,
               description: String(v.description || "").trim(),
               draw_time: toRfc3339(String(v.draw_time || "")),
             };
@@ -1960,9 +1979,10 @@ export function AdminLotteryModule() {
               <p>奖品：{ev.prize_name}</p>
               {ev.description && <p>{ev.description}</p>}
               <p className="muted">
-                参与人数：{participants.data?.total ?? ev.participant_count ?? partList.length}
+                中奖名额：{Number(ev.winner_count) || 1} 人
+                {" · "}参与人数：{participants.data?.total ?? ev.participant_count ?? partList.length}
                 {" · "}开奖时间：{ev.draw_time ? time(ev.draw_time) : "-"}
-                {ev.winner?.nickname ? ` · 中奖者：${ev.winner.nickname}` : ev.winner_id ? " · 中奖者已注销" : ""}
+                {formatLotteryWinners(ev) ? ` · 中奖者：${formatLotteryWinners(ev)}` : ""}
               </p>
               <div className="form-actions">
                 {isOngoing && (

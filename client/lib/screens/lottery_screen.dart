@@ -813,10 +813,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildHistoryRow(LotteryEvent item) {
     final tokens = AppThemeTokens.of(context);
-    final winnerText = item.isDrawn
-        ? (item.winner?.nickname ??
-            (item.winnerId != null ? '已注销用户' : '暂无中奖者'))
-        : item.statusLabel;
+    final winnerText = item.winnerSummaryText;
     final drawnAt =
         formatLotteryBeijing(item.drawnAt ?? item.drawTime, withYear: false);
     return Padding(
@@ -845,7 +842,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${item.title} · $drawnAt · ${item.participantCount} 人参与',
+                  '${item.title} · 抽 ${item.winnerCount} 名 · $drawnAt · ${item.participantCount} 人参与',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: tokens.textSecondary),
@@ -853,7 +850,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 const SizedBox(height: 2),
                 Text(
                   '结果：$winnerText',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: tokens.textTertiary),
                 ),

@@ -367,6 +367,8 @@ func main() {
 
 		&models.LotteryParticipant{},
 
+		&models.LotteryWinner{},
+
 		&models.SystemConfig{},
 		&models.Canteen{},
 		&models.CanteenRating{},

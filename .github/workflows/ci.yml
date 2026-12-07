@@ -229,12 +229,6 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-      - name: Analyze and test Guga Schedule
-        working-directory: apps/guga_schedule
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
       - name: Verify public legal documents match the App
         run: dart run tool/export_legal_documents.dart --check
       - run: flutter analyze

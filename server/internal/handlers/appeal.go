@@ -49,12 +49,10 @@ func sendAppealNotification(db *gorm.DB, toUserID, appealID uint, notificationTy
 
 // writeAppealAppellantNotification 在结案事务内写入申诉人的主通知。
 //
-// 具体规则集中在 models.ResolveAppealAppellantNotification：到期兜底结案
-// （tasks/appeal_finalizer.go）走的是同一份规则，两条路径不能各自推导。
-//
+// 具体规则集中在 models.ResolveAppealAppellantNotification。
 // 站内通知必须与结案原子：事务外 `_ = Create...` 会让「帖子已恢复、作者永远收不到
 // 通知」静默发生，而接口照样返回成功。dedupKey + ON CONFLICT DO NOTHING 保证事务
-// 重试与定时任务重跑都不会重复提醒。
+// 重试不会重复提醒。
 func writeAppealAppellantNotification(tx *gorm.DB, appeal models.Appeal, closedByHumanReview bool) error {
 	notification := models.ResolveAppealAppellantNotification(appeal, closedByHumanReview)
 	if notification.PostScoped {

@@ -43,6 +43,16 @@ func setLostFoundDetails(post *models.Post, when, place, area string, now time.T
 	return nil
 }
 
+// StartMarketExpiryReminders 启动集市到期提醒循环，返回可在停机时等待退出的通道。
+func StartMarketExpiryReminders(ctx context.Context, db *gorm.DB) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		RunMarketExpiryReminders(ctx, db)
+	}()
+	return done
+}
+
 func RunMarketExpiryReminders(ctx context.Context, db *gorm.DB) {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()

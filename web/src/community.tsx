@@ -174,6 +174,16 @@ function renderMarketPrice(marketType: string, price: unknown, className: string
     : <strong className={`${className} is-note`}>价格待议</strong>;
 }
 
+function marketExpiryState(post: Entity): "expired" | "expiring" | null {
+  if (post.status !== "normal" || !post.market_expires_at) return null;
+  const ms = Date.parse(String(post.market_expires_at));
+  if (!Number.isFinite(ms)) return null;
+  const diff = ms - Date.now();
+  if (diff <= 0) return "expired";
+  if (diff <= 72 * 3600 * 1000) return "expiring";
+  return null;
+}
+
 export function PostCard({
   post,
   market = false,
@@ -189,7 +199,9 @@ export function PostCard({
   useDismissals();
   const marketType = String(post.post_type || post.type || "");
   const marketLabel = MARKET_TYPE_LABELS[marketType] || "出售";
+  const expiryState = market ? marketExpiryState(post) : null;
   const marketStateLabel = ({ sold: "已售出", closed: "已结束" } as Record<string, string>)[post.status]
+    || (expiryState === "expired" ? "已过期" : expiryState === "expiring" ? "即将到期" : "")
     || (post.status === "normal" && ["sell", "marketplace_sell"].includes(marketType) ? "出售中" : "");
   const location = useLocation(), navigate = useNavigate();
   const back = { from: location.pathname + location.search };
@@ -198,7 +210,7 @@ export function PostCard({
       <Link className={`market-card ${post.status === "sold" ? "market-sold" : ""}`} to={`/post/${post.id}`} state={back}>
         <div className="market-cover">
           <PostThumbnail key={post.id} post={post} className="market-img" />
-          <span className="tag market-status">{marketLabel}</span>
+          <span className="tag market-status">{mobile && expiryState === "expired" ? "已过期" : marketLabel}</span>
           {!mobile && marketStateLabel && <span className={`tag market-state ${post.status === "normal" ? "is-open" : "is-done"}`}>{marketStateLabel}</span>}
         </div>
         <div className="market-info">
@@ -505,22 +517,44 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
           编辑
         </button>
       )}
-      {p.author_id === auth.user?.id && p.board_id === 2 && (
-        <button
-          type="button"
-          onClick={() =>
-            ui.act(() =>
-              write(
-                `/api/posts/${id}/status`,
-                { status: p.status === "sold" ? "normal" : "sold" },
-                "PATCH",
-              ),
-            )
-          }
-        >
-          {p.status === "sold" ? "恢复在售" : "标记售出"}
-        </button>
-      )}
+      {p.author_id === auth.user?.id && p.board_id === 2 && (() => {
+        const postType = String(p.post_type || p.type || "");
+        const isSell = postType === "sell" || postType === "marketplace_sell";
+        const expiryState = marketExpiryState(p);
+        const completed = p.status === "sold" || p.status === "closed";
+        const nextStatus = completed ? "normal" : isSell ? "sold" : "closed";
+        return (
+          <>
+            {p.status === "normal" && expiryState && (
+              <button
+                type="button"
+                onClick={() =>
+                  ui.act(
+                    () => write(`/api/posts/${id}/status`, { status: "normal" }, "PATCH"),
+                    "已续期",
+                  )
+                }
+              >
+                续期
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                ui.act(() =>
+                  write(
+                    `/api/posts/${id}/status`,
+                    { status: nextStatus },
+                    "PATCH",
+                  ),
+                )
+              }
+            >
+              {completed ? "恢复上架" : isSell ? "标记售出" : "标记完成"}
+            </button>
+          </>
+        );
+      })()}
       {p.viewer_permissions?.can_delete && (
         <button
           type="button" className="post-danger-action"
@@ -624,12 +658,27 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
               const contactLabel = ({ wechat: "微信", qq: "QQ", phone: "电话" } as Record<string, string>)[String(p.contact_type || "").toLowerCase()] || String(p.contact_type || "").trim();
               const hasImages = Array.isArray(p.images) && p.images.length > 0;
               const isDesktopMarket = !mobile && p.board_id === 2 && !p.poll_meta;
+              const expiryState = p.board_id === 2 ? marketExpiryState(p) : null;
               const marketSummaryNode = p.board_id === 2 ? (
                 <div className={`post-market-summary ${hasNumericPrice || isFreeSell ? "" : "is-nonprice"}`}>
                   {mobile
                     ? <strong className="post-market-price"><small>¥</small> {p.price ?? "待议"}</strong>
                     : renderMarketPrice(detailType, p.price, "post-market-price")}
-                  <span className="post-market-state">{p.status === "sold" ? "已售出" : p.status === "closed" ? "已结束" : ["lost", "found", "proxy", "exposure"].includes(detailType) ? (marketTypeLabel || "进行中") : "交易中"}</span>
+                  <span className="post-market-state">{p.status === "sold" ? "已售出" : p.status === "closed" ? "已结束" : expiryState === "expired" ? "已过期" : expiryState === "expiring" ? "即将到期" : ["lost", "found", "proxy", "exposure"].includes(detailType) ? (marketTypeLabel || "进行中") : "交易中"}</span>
+                  {p.author_id === auth.user?.id && p.status === "normal" && expiryState && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() =>
+                        ui.act(
+                          () => write(`/api/posts/${id}/status`, { status: "normal" }, "PATCH"),
+                          "已续期",
+                        )
+                      }
+                    >
+                      续期
+                    </button>
+                  )}
                   {dedupedTags.map((tag: string) => <span className="post-market-tag" key={tag}>{tag}</span>)}
                 </div>
               ) : null;

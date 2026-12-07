@@ -798,12 +798,12 @@ func (h *PostHandler) GetList(c *gin.Context) {
 			}
 		default:
 			if searchQuery == "" {
+				query = applyWaterSectionPinOrder(query, waterSectionFeedID, now)
+				query = applyPinnedOrder(query, now)
 				if requestedBoardID != nil && *requestedBoardID == models.BoardMarket &&
 					(postType == "lost" || postType == "found" || postType == "lost_found") {
 					query = query.Order("COALESCE(posts.lost_found_at, posts.created_at) DESC").Order("posts.id DESC")
 				}
-				query = applyWaterSectionPinOrder(query, waterSectionFeedID, now)
-				query = applyPinnedOrder(query, now)
 
 				var isTeamTag bool
 				if tagIDProvided {
@@ -2185,11 +2185,11 @@ func (h *PostHandler) Update(c *gin.Context) {
 				updates["lost_found_area"] = details.LostFoundArea
 			}
 		}
-		if post.BoardID == models.BoardMarket && normalizedType == "proxy" &&
-			canonicalMarketPostType(post.PostType) != "proxy" {
-			// 编辑类型时仍按原发布日计算，且不得把更早的截止时间推迟。
+		if post.BoardID == models.BoardMarket &&
+			canonicalMarketPostType(post.PostType) != normalizedType {
+			// 编辑切换类型时按原发布日补齐或收紧期限，不得把更早的截止时间推迟。
 			deadline, _ := marketDeadline(post.BoardID, normalizedType, nil, post.CreatedAt)
-			if post.MarketExpiresAt == nil || deadline.Before(*post.MarketExpiresAt) {
+			if deadline != nil && (post.MarketExpiresAt == nil || deadline.Before(*post.MarketExpiresAt)) {
 				updates["market_expires_at"] = deadline
 			}
 		}
@@ -2482,8 +2482,16 @@ func (h *PostHandler) UpdateStatus(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "集市资格查询失败"})
 			return
 		}
-		if denial != services.MarketPublishAllowed {
-			c.JSON(http.StatusForbidden, gin.H{"error": "当前账号不具备集市发布资格"})
+		if err := mapMarketPublishDenial(denial); err != nil {
+			if errors.Is(err, errMarketAccountRestricted) {
+				c.JSON(http.StatusForbidden, gin.H{
+					"code":  "market_account_restricted",
+					"error": "当前账号受限，暂时不能续期集市帖子",
+				})
+				return
+			}
+			code, message := marketPublishDenialBody("续期")
+			c.JSON(http.StatusForbidden, gin.H{"code": code, "error": message})
 			return
 		}
 		deadline, err := marketDeadline(post.BoardID, post.PostType, input.MarketDurationHours, time.Now())

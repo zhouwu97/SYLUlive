@@ -240,7 +240,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           icon: Icons.balance_outlined,
                           iconColor: Colors.blueGrey,
                           title: '历史申诉复核',
-                          subtitle: '处理平票与人数不足案件',
+                          subtitle: '收尾退役前未结案的历史申诉',
                           isDark: isDark,
                           onTap: () => Navigator.push(
                                   context,

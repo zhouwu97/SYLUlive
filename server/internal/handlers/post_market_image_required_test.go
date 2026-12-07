@@ -137,6 +137,89 @@ func TestMarketLostFoundDetails(t *testing.T) {
 	require.EqualValues(t, 1, imageCount)
 }
 
+func TestMarketTypeChangeTightensOrSetsExpiry(t *testing.T) {
+	db := newMarketTagsTestDB(t)
+	user := createMarketTagsTestUser(t, db, "20261208")
+	h := NewPostHandler(db, "", "")
+	image := createMarketTagsTestImage(t, db, user.ID)
+
+	exposureForm := marketImageRequiredForm("exposure")
+	createResp := performMarketContactRequest(t, h.Create, user.ID, 0, exposureForm)
+	require.Equal(t, http.StatusCreated, createResp.Code, createResp.Body.String())
+	var post models.Post
+	require.NoError(t, json.Unmarshal(createResp.Body.Bytes(), &post))
+	require.Nil(t, post.MarketExpiresAt)
+
+	sellForm := marketImageRequiredForm("sell")
+	sellForm.Set("file_ids", strconv.FormatUint(uint64(image.ID), 10))
+	updateResp := performMarketContactRequest(t, h.Update, user.ID, post.ID, sellForm)
+	require.Equal(t, http.StatusOK, updateResp.Code, updateResp.Body.String())
+	require.NoError(t, db.First(&post, post.ID).Error)
+	require.NotNil(t, post.MarketExpiresAt)
+	require.WithinDuration(t, post.CreatedAt.Add(30*24*time.Hour), *post.MarketExpiresAt, time.Second)
+
+	buyForm := marketImageRequiredForm("buy")
+	buyForm.Set("file_ids", strconv.FormatUint(uint64(image.ID), 10))
+	updateResp = performMarketContactRequest(t, h.Update, user.ID, post.ID, buyForm)
+	require.Equal(t, http.StatusOK, updateResp.Code, updateResp.Body.String())
+	require.NoError(t, db.First(&post, post.ID).Error)
+	require.NotNil(t, post.MarketExpiresAt)
+	require.WithinDuration(t, post.CreatedAt.Add(14*24*time.Hour), *post.MarketExpiresAt, time.Second)
+
+	// 从较短的 buy 切回较长的 sell 时不得推迟既有截止时间。
+	beforeDeadline := *post.MarketExpiresAt
+	updateResp = performMarketContactRequest(t, h.Update, user.ID, post.ID, sellForm)
+	require.Equal(t, http.StatusOK, updateResp.Code, updateResp.Body.String())
+	require.NoError(t, db.First(&post, post.ID).Error)
+	require.True(t, beforeDeadline.Equal(*post.MarketExpiresAt))
+}
+
+func TestMarketRenewReturnsStructuredDenialCode(t *testing.T) {
+	db := newMarketTagsTestDB(t)
+	user := createMarketTagsTestUser(t, db, "20261209")
+	h := NewPostHandler(db, "", "")
+	image := createMarketTagsTestImage(t, db, user.ID)
+	form := marketImageRequiredForm("sell")
+	form.Set("file_ids", strconv.FormatUint(uint64(image.ID), 10))
+	createResp := performMarketContactRequest(t, h.Create, user.ID, 0, form)
+	require.Equal(t, http.StatusCreated, createResp.Code, createResp.Body.String())
+	var post models.Post
+	require.NoError(t, json.Unmarshal(createResp.Body.Bytes(), &post))
+
+	require.NoError(t, db.Where("user_id = ?", user.ID).Delete(&models.AcademicIdentityBinding{}).Error)
+	require.NoError(t, db.Where("user_id = ?", user.ID).Delete(&models.AcademicAccountConfig{}).Error)
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]any{
+		"edu_bound":           false,
+		"edu_authorized":      false,
+		"student_verified_at": nil,
+	}).Error)
+
+	id := strconv.FormatUint(uint64(post.ID), 10)
+	renew := func() *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Params = gin.Params{{Key: "id", Value: id}}
+		c.Set("user_id", user.ID)
+		c.Request = httptest.NewRequest(http.MethodPatch, "/api/posts/"+id+"/status", strings.NewReader(`{"status":"normal"}`))
+		c.Request.Header.Set("Content-Type", "application/json")
+		h.UpdateStatus(c)
+		return recorder
+	}
+
+	recorder := renew()
+	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, "market_student_unverified", body["code"])
+
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", user.ID).Update("account_status", "disabled").Error)
+	recorder = renew()
+	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
+	body = map[string]string{}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, "market_account_restricted", body["code"])
+}
+
 func TestCreateMarketPostRequiresImage(t *testing.T) {
 	db := newMarketTagsTestDB(t)
 	user := createMarketTagsTestUser(t, db, "20260901")

@@ -1689,10 +1689,14 @@ class PostProvider extends ChangeNotifier {
     }
   }
 
+  String? _lastStatusError;
+  String? get lastStatusError => _lastStatusError;
+
   Future<Post?> updatePostStatus({
     required int postId,
     required String status,
   }) async {
+    _lastStatusError = null;
     final actionKey = 'post-status:$postId:$status';
     final idempotencyKey =
         _idempotencyKeys[actionKey] ??= newIdempotencyKey('post-status');
@@ -1713,8 +1717,10 @@ class PostProvider extends ChangeNotifier {
         return updated;
       }
     } on DioException catch (e) {
-      debugPrint('更新帖子状态失败: ${AppFeedback.dioErrorMessage(e)}');
+      _lastStatusError = AppFeedback.dioErrorMessage(e, fallback: '更新帖子状态失败');
+      debugPrint('更新帖子状态失败: $_lastStatusError');
     } catch (e) {
+      _lastStatusError = '更新帖子状态失败';
       debugPrint('更新帖子状态失败: $e');
     }
     return null;

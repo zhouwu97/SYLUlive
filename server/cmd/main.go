@@ -921,7 +921,7 @@ func main() {
 			waterTeamHandler.NotifyDeadlineSoon()
 		}
 	}()
-	go handlers.RunMarketExpiryReminders(appCtx, db)
+	marketExpiryRemindersDone := handlers.StartMarketExpiryReminders(appCtx, db)
 
 	replyHandler := handlers.NewReplyHandler(db, cfg.JPushAppKey, cfg.JPushMasterSecret, securityEvents)
 
@@ -2150,8 +2150,6 @@ func main() {
 			log.Println("校园猫视觉配置不完整或无效，识图关闭")
 		}
 		campuscats.Register(appCtx, r, db, cfg.JWTSecret, vision)
-	} else {
-		campuscats.RegisterMap(r, false)
 	}
 
 	// 举报路由
@@ -3029,6 +3027,7 @@ func main() {
 	if lotteryCron != nil {
 		lotteryCron.Wait()
 	}
+	<-marketExpiryRemindersDone
 	if serveErr != nil {
 		log.Fatal("服务器运行失败:", serveErr)
 	}

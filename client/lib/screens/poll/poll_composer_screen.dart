@@ -148,7 +148,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
   Future<void> _pickImages() async {
     final remaining = 3 - _existingImages.length - _newImages.length;
     if (remaining <= 0) return;
-    final picked = await ImagePicker().pickMultiImage(imageQuality: 88);
+    final picked = await ImagePicker().pickMultiImage();
     if (!mounted) return;
     setState(() {
       for (final image in picked.take(remaining)) {

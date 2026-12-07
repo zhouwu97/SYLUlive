@@ -120,9 +120,9 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
     try {
       final XFile? image = await _imagePicker.pickImage(
         source: source,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 85,
+        maxWidth: 3200,
+        maxHeight: 3200,
+        imageQuality: 92,
         requestFullMetadata: false,
       );
 

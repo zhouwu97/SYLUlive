@@ -472,11 +472,8 @@ class _PostReplyComposerState extends State<PostReplyComposer>
     setState(() => _pickingImage = true);
     try {
       final image = await (widget.pickImage?.call() ??
-          ImagePicker().pickImage(
-            source: ImageSource.gallery,
-            imageQuality: 88,
-            maxWidth: 2048,
-          ));
+          // 原图交给 PublicImageCompressor，仅超 5MB 时才高质量重编码。
+          ImagePicker().pickImage(source: ImageSource.gallery));
       if (image != null && mounted) controller.selectLocalImage(image);
     } catch (error) {
       if (!mounted) return;

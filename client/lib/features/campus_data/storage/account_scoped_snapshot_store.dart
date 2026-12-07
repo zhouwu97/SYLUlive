@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:pointycastle/export.dart';
 import '../../../platform/contracts/secure_store.dart';
@@ -193,25 +193,12 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
     if (payloadBytes.length > _maxPayloadBytes) {
       throw const PersonalSnapshotStoreException('个人数据快照超过本地容量限制');
     }
-    final contentHash = sha256.convert(payloadBytes).toString();
     final sourceFingerprint = await _sourceFingerprintForWrite(
       normalizedSystem,
       normalizedAccount,
     );
     final fetchedAtUtc = (fetchedAt ?? DateTime.now()).toUtc();
     final expiresAtUtc = expiresAt?.toUtc();
-
-    final plaintext = jsonEncode(<String, dynamic>{
-      'app_user_id': _accountHash,
-      'source_account_fingerprint': sourceFingerprint,
-      'data_type': type.storageValue,
-      'schema_version': schemaVersion,
-      'encryption_version': encryptionVersion,
-      'fetched_at': fetchedAtUtc.toIso8601String(),
-      'expires_at': expiresAtUtc?.toIso8601String(),
-      'content_hash': contentHash,
-      'payload_json': payloadJson,
-    });
 
     final key = await _loadOrCreateSecret(
       keyName: _storageKey,
@@ -221,26 +208,37 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
     if (nonce.length != _nonceLength) {
       throw const PersonalSnapshotStoreException('无法生成个人数据加密随机数');
     }
-    final ciphertext = _processGcm(
-      encrypting: true,
-      key: key,
-      nonce: nonce,
-      aad: _aad(type),
-      input: Uint8List.fromList(utf8.encode(plaintext)),
+    final envelopeBytes = await _runCrypto(
+      _sealSnapshot,
+      (
+        payloadJson: payloadJson,
+        payloadBytes: payloadBytes,
+        record: <String, Object?>{
+          'app_user_id': _accountHash,
+          'source_account_fingerprint': sourceFingerprint,
+          'data_type': type.storageValue,
+          'schema_version': schemaVersion,
+          'encryption_version': encryptionVersion,
+          'fetched_at': fetchedAtUtc.toIso8601String(),
+          'expires_at': expiresAtUtc?.toIso8601String(),
+        },
+        envelope: <String, Object?>{
+          'envelope_version': envelopeVersion,
+          'encryption_version': encryptionVersion,
+          'account_hash': _storageHash,
+          'data_type': type.storageValue,
+          'nonce': base64Encode(nonce),
+        },
+        key: key,
+        nonce: nonce,
+        aad: _aad(type),
+      ),
+      payloadBytes.length,
     );
-
-    final envelope = jsonEncode(<String, dynamic>{
-      'envelope_version': envelopeVersion,
-      'encryption_version': encryptionVersion,
-      'account_hash': _storageHash,
-      'data_type': type.storageValue,
-      'nonce': base64Encode(nonce),
-      'ciphertext': base64Encode(ciphertext),
-    });
     await _fileBackend.write(
       accountHash: _storageHash,
       type: type,
-      bytes: Uint8List.fromList(utf8.encode(envelope)),
+      bytes: envelopeBytes,
     );
   }
 
@@ -257,46 +255,33 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
     if (encrypted == null || encrypted.isEmpty) return null;
 
     try {
-      final envelopeValue = jsonDecode(utf8.decode(encrypted));
-      if (envelopeValue is! Map) {
-        throw const FormatException('密文信封格式错误');
-      }
-      final envelope = Map<String, dynamic>.from(envelopeValue);
-      _validateEnvelope(envelope, type);
-
       // DEK 缺失（或已随密文级损坏自愈清理）：该 namespace 不再有可读密文，
       // 清掉该类型残留密文并返回无缓存，交给上层重新拉取重建，而不是让
       // 用户无限重试 restoreFailed。这里不能再进 _mutate 队列：read 可能
       // 已在某个 _mutate 任务内被调用（如 deleteMatchingSource），内层排队
       // 会互相等待死锁；此清理只发生在 namespace 已整体作废时，竞争无害。
+      // 密钥先读出再交给解密任务；信封校验仍先于“密钥缺失”判断。
       final key = await _readExistingSecret(
         keyName: _storageKey,
         expectedLength: _keyLength,
       );
-      if (key == null) {
+      final opened = await _runCrypto(
+        _openSnapshot,
+        (
+          encrypted: encrypted,
+          key: key,
+          aad: _aad(type),
+          storageHash: _storageHash,
+          accountHash: _accountHash,
+          dataType: type.storageValue,
+        ),
+        encrypted.length,
+      );
+      if (opened == null) {
         await _fileBackend.deleteType(accountHash: _storageHash, type: type);
         return null;
       }
-
-      final nonce = base64Decode(envelope['nonce'] as String);
-      final ciphertext = base64Decode(envelope['ciphertext'] as String);
-      if (nonce.length != _nonceLength || ciphertext.length <= _tagBits ~/ 8) {
-        throw const FormatException('密文参数错误');
-      }
-      final plaintext = _processGcm(
-        encrypting: false,
-        key: key,
-        nonce: nonce,
-        aad: _aad(type),
-        input: ciphertext,
-      );
-
-      final recordValue = jsonDecode(utf8.decode(plaintext));
-      if (recordValue is! Map) {
-        throw const FormatException('个人数据内容格式错误');
-      }
-      final record = Map<String, dynamic>.from(recordValue);
-      _validateRecord(record, type);
+      final record = opened.record;
 
       final expectedSource = await _sourceFingerprintForRead(
         sourceSystem.trim().toLowerCase(),
@@ -306,14 +291,10 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
         return null;
       }
 
-      final payloadJson = record['payload_json'] as String;
-      final actualHash = sha256.convert(utf8.encode(payloadJson)).toString();
-      if (record['content_hash'] != actualHash) {
+      final actualHash = opened.contentHash;
+      final payloadValue = opened.payload;
+      if (record['content_hash'] != actualHash || payloadValue == null) {
         throw const FormatException('个人数据内容哈希不匹配');
-      }
-      final payloadValue = jsonDecode(payloadJson);
-      if (payloadValue is! Map) {
-        throw const FormatException('个人数据 Payload 格式错误');
       }
 
       final fetchedAt = DateTime.tryParse(
@@ -513,33 +494,15 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
     }
   }
 
-  void _validateEnvelope(Map<String, dynamic> envelope, PersonalDataType type) {
-    final valid = envelope['envelope_version'] == envelopeVersion &&
-        envelope['encryption_version'] == encryptionVersion &&
-        envelope['account_hash'] == _storageHash &&
-        envelope['data_type'] == type.storageValue &&
-        envelope['nonce'] is String &&
-        envelope['ciphertext'] is String;
-    if (!valid) {
-      throw const FormatException('密文信封归属校验失败');
-    }
-  }
+  /// 小快照直接在当前 isolate 处理；后台 isolate 的启动开销只值得花在大快照上。
+  static const int _backgroundCryptoBytes = 32 * 1024;
 
-  void _validateRecord(Map<String, dynamic> record, PersonalDataType type) {
-    final valid = record['app_user_id'] == _accountHash &&
-        record['data_type'] == type.storageValue &&
-        record['schema_version'] is int &&
-        (record['schema_version'] as int) > 0 &&
-        record['encryption_version'] == encryptionVersion &&
-        record['source_account_fingerprint'] is String &&
-        record['fetched_at'] is String &&
-        (record['expires_at'] == null || record['expires_at'] is String) &&
-        record['content_hash'] is String &&
-        record['payload_json'] is String;
-    if (!valid) {
-      throw const FormatException('个人数据内容归属校验失败');
-    }
-  }
+  /// pointycastle 的 AES-GCM 是纯 Dart 实现，几百 KB 的成绩快照要数百毫秒，
+  /// 在 UI isolate 上执行会让动画整段停住。
+  static Future<R> _runCrypto<Q, R>(R Function(Q) work, Q input, int bytes) =>
+      bytes < _backgroundCryptoBytes
+          ? Future.sync(() => work(input))
+          : compute(work, input);
 
   Uint8List _aad(PersonalDataType type) {
     return Uint8List.fromList(
@@ -550,7 +513,7 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
     );
   }
 
-  Uint8List _processGcm({
+  static Uint8List _processGcm({
     required bool encrypting,
     required Uint8List key,
     required Uint8List nonce,
@@ -591,4 +554,121 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
       List<int>.generate(length, (_) => random.nextInt(256)),
     );
   }
+}
+
+typedef _SealInput = ({
+  String payloadJson,
+  Uint8List payloadBytes,
+  Map<String, Object?> record,
+  Map<String, Object?> envelope,
+  Uint8List key,
+  Uint8List nonce,
+  Uint8List aad,
+});
+
+/// 摘要、记录序列化、AES-GCM 与信封编码；纯计算，可在后台 isolate 执行。
+Uint8List _sealSnapshot(_SealInput input) {
+  final plaintext = jsonEncode(<String, Object?>{
+    ...input.record,
+    'content_hash': sha256.convert(input.payloadBytes).toString(),
+    'payload_json': input.payloadJson,
+  });
+  final ciphertext = AesGcmAccountScopedSnapshotStore._processGcm(
+    encrypting: true,
+    key: input.key,
+    nonce: input.nonce,
+    aad: input.aad,
+    input: Uint8List.fromList(utf8.encode(plaintext)),
+  );
+  final envelope = jsonEncode(<String, Object?>{
+    ...input.envelope,
+    'ciphertext': base64Encode(ciphertext),
+  });
+  return Uint8List.fromList(utf8.encode(envelope));
+}
+
+typedef _OpenInput = ({
+  Uint8List encrypted,
+  Uint8List? key,
+  Uint8List aad,
+  String storageHash,
+  String accountHash,
+  String dataType,
+});
+
+typedef _OpenedSnapshot = ({
+  Map<String, dynamic> record,
+  String contentHash,
+  Map<String, dynamic>? payload,
+});
+
+/// 校验信封、解密并解析记录；密钥缺失时返回 null。
+/// 内容哈希不符时 payload 为 null，由调用方在来源指纹核对后拒绝。
+_OpenedSnapshot? _openSnapshot(_OpenInput input) {
+  final envelopeValue = jsonDecode(utf8.decode(input.encrypted));
+  if (envelopeValue is! Map) {
+    throw const FormatException('密文信封格式错误');
+  }
+  final envelopeValid = envelopeValue['envelope_version'] ==
+          AesGcmAccountScopedSnapshotStore.envelopeVersion &&
+      envelopeValue['encryption_version'] ==
+          AesGcmAccountScopedSnapshotStore.encryptionVersion &&
+      envelopeValue['account_hash'] == input.storageHash &&
+      envelopeValue['data_type'] == input.dataType &&
+      envelopeValue['nonce'] is String &&
+      envelopeValue['ciphertext'] is String;
+  if (!envelopeValid) {
+    throw const FormatException('密文信封归属校验失败');
+  }
+  final key = input.key;
+  if (key == null) return null;
+
+  final nonce = base64Decode(envelopeValue['nonce'] as String);
+  final ciphertext = base64Decode(envelopeValue['ciphertext'] as String);
+  if (nonce.length != AesGcmAccountScopedSnapshotStore._nonceLength ||
+      ciphertext.length <= AesGcmAccountScopedSnapshotStore._tagBits ~/ 8) {
+    throw const FormatException('密文参数错误');
+  }
+  final plaintext = AesGcmAccountScopedSnapshotStore._processGcm(
+    encrypting: false,
+    key: key,
+    nonce: nonce,
+    aad: input.aad,
+    input: ciphertext,
+  );
+
+  final recordValue = jsonDecode(utf8.decode(plaintext));
+  if (recordValue is! Map) {
+    throw const FormatException('个人数据内容格式错误');
+  }
+  final record = Map<String, dynamic>.from(recordValue);
+  final recordValid = record['app_user_id'] == input.accountHash &&
+      record['data_type'] == input.dataType &&
+      record['schema_version'] is int &&
+      (record['schema_version'] as int) > 0 &&
+      record['encryption_version'] ==
+          AesGcmAccountScopedSnapshotStore.encryptionVersion &&
+      record['source_account_fingerprint'] is String &&
+      record['fetched_at'] is String &&
+      (record['expires_at'] == null || record['expires_at'] is String) &&
+      record['content_hash'] is String &&
+      record['payload_json'] is String;
+  if (!recordValid) {
+    throw const FormatException('个人数据内容归属校验失败');
+  }
+
+  final payloadJson = record.remove('payload_json') as String;
+  final contentHash = sha256.convert(utf8.encode(payloadJson)).toString();
+  if (record['content_hash'] != contentHash) {
+    return (record: record, contentHash: contentHash, payload: null);
+  }
+  final payloadValue = jsonDecode(payloadJson);
+  if (payloadValue is! Map) {
+    throw const FormatException('个人数据 Payload 格式错误');
+  }
+  return (
+    record: record,
+    contentHash: contentHash,
+    payload: Map<String, dynamic>.from(payloadValue),
+  );
 }

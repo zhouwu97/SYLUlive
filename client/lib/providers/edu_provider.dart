@@ -1227,6 +1227,7 @@ class EduProvider extends ChangeNotifier {
     int semester, {
     bool forceRefresh = false,
     bool background = false,
+    Map<String, Map<String, dynamic>>? batchWrites,
   }) async {
     final requestUserId = _userId;
     final sourceAccountId = _studentId.trim();
@@ -1240,6 +1241,9 @@ class EduProvider extends ChangeNotifier {
     if (!forceRefresh) {
       final cached = _gradeDetailCache[key];
       if (cached != null) return OperationResult.ok(cached);
+    }
+    // 批量预取时调用方已一次性载入本地明细，内存未命中即本地没有，不再逐门解密整份快照。
+    if (!forceRefresh && batchWrites == null) {
       final store = _academicCacheStoreFor(
         appUserId: requestUserId,
         sourceAccountId: sourceAccountId,
@@ -1277,11 +1281,15 @@ class EduProvider extends ChangeNotifier {
       }
       final value = EduGradeDetail.fromJson(detail.toJson());
       _gradeDetailCache[key] = value;
+      if (batchWrites != null) {
+        batchWrites[key] = detail.toJson();
+        return OperationResult.ok(value);
+      }
       try {
         await _academicCacheStoreFor(
           appUserId: requestUserId,
           sourceAccountId: sourceAccountId,
-        )?.writeGradeDetail(key: key, detail: detail.toJson());
+        )?.writeGradeDetails({key: detail.toJson()});
       } catch (error) {
         debugPrint('保存成绩详情失败: ${error.runtimeType}');
         return OperationResult(
@@ -1321,13 +1329,34 @@ class EduProvider extends ChangeNotifier {
     final source = _activeAcademicSourceKind;
     final generation = controller.contextGeneration;
     if (initialDelay > Duration.zero) await Future<void>.delayed(initialDelay);
+    bool sameContext() =>
+        _isSameAcademicContext(user, account, source) &&
+        controller.contextGeneration == generation;
+    await _persistenceReady;
+    final store =
+        _academicCacheStoreFor(appUserId: user, sourceAccountId: account);
+    // 每次读写都要整份解密快照：开头一次载入已存明细，结尾一次写回新明细。
+    try {
+      final snapshot = await store?.readSnapshot();
+      if (!sameContext()) return;
+      snapshot?.gradeDetails.forEach((key, raw) => _gradeDetailCache
+          .putIfAbsent(key, () => EduGradeDetail.fromJson(raw)));
+    } catch (error) {
+      debugPrint('读取加密成绩详情失败: ${error.runtimeType}');
+      return;
+    }
+    final fetched = <String, Map<String, dynamic>>{};
     for (final grade in grades) {
-      if (!_isSameAcademicContext(user, account, source) ||
-          controller.contextGeneration != generation) {
-        return;
-      }
-      await _fetchGradeDetail(grade, year, semester, background: true);
+      if (!sameContext()) return;
+      await _fetchGradeDetail(grade, year, semester,
+          background: true, batchWrites: fetched);
       await Future<void>.delayed(const Duration(milliseconds: 80));
+    }
+    if (!sameContext()) return;
+    try {
+      await store?.writeGradeDetails(fetched);
+    } catch (error) {
+      debugPrint('保存成绩详情失败: ${error.runtimeType}');
     }
   }
 

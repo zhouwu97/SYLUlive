@@ -1957,7 +1957,14 @@ class _ShuitieScreenState extends State<ShuitieScreen>
         : SystemUiOverlayStyle.dark;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: statusStyle.copyWith(statusBarColor: Colors.transparent),
+      // light/dark 常量自带黑色导航栏；首页铺到屏幕底部，必须显式透明，否则整个 App 底部出现黑边。
+      value: statusStyle.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
       child: SafeArea(
         top: !immersive,
         bottom: false,

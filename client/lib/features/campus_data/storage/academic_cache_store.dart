@@ -363,10 +363,11 @@ class AcademicCacheStore {
     return detail == null ? null : Map<String, dynamic>.from(detail);
   }
 
-  Future<void> writeGradeDetail({
-    required String key,
-    required Map<String, dynamic> detail,
-  }) async {
+  /// 每次写入都要整份解密、重加密快照；预取多门课时合并成一次写入。
+  Future<void> writeGradeDetails(
+    Map<String, Map<String, dynamic>> entries,
+  ) async {
+    if (entries.isEmpty) return;
     await AcademicPersistenceRegistry.waitUntilReady(appUserId);
     if (!persistenceGate.allowPersonalDataPersistence) {
       return;
@@ -375,7 +376,7 @@ class AcademicCacheStore {
     await _serializeMutation(() async {
       final payload = await _readPayload() ?? _emptyPayload();
       final details = _copyAcademicMapOfMaps(payload['grade_details']);
-      details[key] = _copyAcademicMap(detail);
+      entries.forEach((key, detail) => details[key] = _copyAcademicMap(detail));
       payload['grade_details'] = details;
       await _writePayload(payload);
     });

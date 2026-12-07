@@ -795,10 +795,13 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     _jsonCtrl = TextEditingController();
     _selectedSemester = exam?.semester ?? widget.currentSemester;
     _examDate = exam?.startTime ?? now;
-    _startTime = TimeOfDay.fromDateTime(exam?.startTime ?? now);
-    _endTime = TimeOfDay.fromDateTime(
-      exam?.endTime ?? now.add(const Duration(hours: 2)),
-    );
+    // 新建默认 9:00–11:00；用“当前+2 小时”在 22 点后会跨零点，提交被判结束早于开始。
+    _startTime = exam == null
+        ? const TimeOfDay(hour: 9, minute: 0)
+        : TimeOfDay.fromDateTime(exam.startTime);
+    _endTime = exam == null
+        ? const TimeOfDay(hour: 11, minute: 0)
+        : TimeOfDay.fromDateTime(exam.endTime);
     _isAiMode = exam == null;
   }
 

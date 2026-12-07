@@ -76,8 +76,14 @@ class _ExamPaperPreviewScreenState extends State<ExamPaperPreviewScreen> {
           key: PdfDocumentRefKey('exam-paper-preview', [request]),
           fileSize: bytes.length,
           read: (buffer, position, size) {
-            buffer.setRange(0, size, bytes, position);
-            return size;
+            if (position < 0 || position >= bytes.length || size <= 0) {
+              return 0;
+            }
+            final count = position + size > bytes.length
+                ? bytes.length - position
+                : size;
+            buffer.setRange(0, count, bytes, position);
+            return count;
           },
         );
       });

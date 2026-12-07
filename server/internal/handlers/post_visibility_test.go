@@ -241,6 +241,38 @@ func TestMarketExpiryFiltersPublicSectionsAndSearch(t *testing.T) {
 	require.Equal(t, *old.MarketExpiresAt, *same.MarketExpiresAt)
 }
 
+func TestMarketLostFoundPinnedOrderPrecedesEventTime(t *testing.T) {
+	db := newPostFeedTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.Topic{}, &models.PostTopic{}))
+	h := NewPostHandler(db, "", "")
+	author := seedFeedAuthor(t, db)
+	now := time.Now().UTC()
+
+	pinned := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "置顶失物")
+	require.NoError(t, db.Model(&pinned).Updates(map[string]any{
+		"post_type":         "lost",
+		"lost_found_at":     now.Add(-48 * time.Hour),
+		"market_expires_at": now.Add(24 * time.Hour),
+		"is_pinned":         true,
+		"pinned_until":      now.Add(24 * time.Hour),
+		"pinned_weight":     50,
+	}).Error)
+
+	newer := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "最新失物")
+	require.NoError(t, db.Model(&newer).Updates(map[string]any{
+		"post_type":         "lost",
+		"lost_found_at":     now.Add(-time.Hour),
+		"market_expires_at": now.Add(24 * time.Hour),
+	}).Error)
+
+	response := getListRequest(t, h, 0, "board=2&type=lost_found")
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	posts := decodeFeedList(t, response).Posts
+	require.Len(t, posts, 2)
+	require.Equal(t, pinned.ID, posts[0].ID)
+	require.Equal(t, newer.ID, posts[1].ID)
+}
+
 func TestMarketListingTypesMatchAcrossClients(t *testing.T) {
 	db := newPostFeedTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Topic{}, &models.PostTopic{}))

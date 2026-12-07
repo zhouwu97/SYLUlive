@@ -217,6 +217,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
   final AsyncActionGuard _replyActionGuard = AsyncActionGuard();
   late final Listenable _replyComposerActivity;
   bool _isSending = false;
+  bool _isRenewingMarketPost = false;
   String? _replyIdempotencyKey;
   String? _replyIdempotencyFingerprint;
   final Map<String, List<int>> _replyUploadedFileIds = <String, List<int>>{};
@@ -1986,6 +1987,102 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
     }
   }
 
+  Future<void> _renewMarketPost() async {
+    final post = _post;
+    if (post == null || _isRenewingMarketPost) return;
+    final postProvider = context.read<PostProvider>();
+    setState(() => _isRenewingMarketPost = true);
+    try {
+      final updated = await postProvider.updatePostStatus(
+        postId: post.id,
+        status: 'normal',
+      );
+      if (!mounted || _post?.id != post.id) return;
+      if (updated != null) {
+        setState(() => _post = updated);
+        AppFeedback.showSnackBar(context, '已续期，当前发布已恢复到公共集市');
+      } else {
+        AppFeedback.showSnackBar(
+          context,
+          postProvider.lastStatusError ?? '续期失败，请稍后重试',
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRenewingMarketPost = false);
+      }
+    }
+  }
+
+  Widget _buildMarketExpiryBanner(Post post, bool isDark) {
+    if (post.boardId != 2 ||
+        post.status != 'normal' ||
+        (!post.isMarketExpired && !post.isMarketExpiring)) {
+      return const SizedBox.shrink();
+    }
+    final expired = post.isMarketExpired;
+    final isOwner = _isCurrentUserPostOwner();
+    final expiresAt = post.marketExpiresAt?.toLocal();
+    final deadlineText = expiresAt == null
+        ? ''
+        : '${expiresAt.month.toString().padLeft(2, '0')}-${expiresAt.day.toString().padLeft(2, '0')} '
+            '${expiresAt.hour.toString().padLeft(2, '0')}:${expiresAt.minute.toString().padLeft(2, '0')}';
+    final accent = expired
+        ? (isDark ? const Color(0xFFFF8A80) : const Color(0xFFB91C1C))
+        : (isDark ? const Color(0xFFFFC857) : const Color(0xFF9A6700));
+    final message = expired
+        ? '该发布已过期，当前不再展示在公共集市列表'
+        : '该发布即将到期${deadlineText.isNotEmpty ? '（截止 $deadlineText）' : ''}';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        key: const ValueKey('market-expiry-banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: accent.withValues(alpha: isDark ? 0.35 : 0.25),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              expired ? Icons.event_busy_outlined : Icons.schedule_outlined,
+              size: 18,
+              color: accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: accent,
+                ),
+              ),
+            ),
+            if (isOwner) ...[
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _isRenewingMarketPost ? null : _renewMarketPost,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(64, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(_isRenewingMarketPost ? '续期中…' : '续期'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -2704,6 +2801,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   _buildModerationBanner(isDark),
+                                  _buildMarketExpiryBanner(p, isDark),
                                   if (p.title.isNotEmpty) ...[
                                     PostContentLinkText(
                                       text: p.title,
@@ -2880,6 +2978,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> with RouteAware {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 _buildModerationBanner(isDark),
+                                _buildMarketExpiryBanner(p, isDark),
                                 if (p.title.isNotEmpty) ...[
                                   PostContentLinkText(
                                     text: p.title,

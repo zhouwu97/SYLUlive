@@ -342,6 +342,7 @@ class Post {
       status == 'normal' && (marketExpiresAt?.isAfter(DateTime.now()) == false);
   bool get isMarketExpiring =>
       status == 'normal' &&
+      !isMarketExpired &&
       marketExpiresAt != null &&
       marketExpiresAt!.difference(DateTime.now()) <= const Duration(days: 3);
   final int? waterTagId;

@@ -501,6 +501,7 @@ func TestMapProxy(t *testing.T) {
 
 func TestMarketCampusMapWithoutCatFeed(t *testing.T) {
 	t.Setenv("CAMPUS_CATS_AMAP_JS_KEY", "")
+	t.Setenv("CAMPUS_CATS_AMAP_ANDROID_KEY", " android-test-key ")
 	r := gin.New()
 	RegisterMap(r, false)
 	for _, area := range CampusAreas {
@@ -515,6 +516,7 @@ func TestMarketCampusMapWithoutCatFeed(t *testing.T) {
 		{"/cats/map", http.StatusNotFound, ""},
 		{"/cats/map?mode=pick", http.StatusOK, "market-campus-area"},
 		{"/cats/api/areas", http.StatusOK, "central"},
+		{"/cats/api/map-config", http.StatusOK, `"android_key":"android-test-key"`},
 	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, route.path, nil))

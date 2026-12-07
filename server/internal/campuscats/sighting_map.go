@@ -48,6 +48,15 @@ func RegisterMap(r *gin.Engine, sightingsEnabled bool) {
 		}{key, pick, CampusAreas})
 	})
 	public.GET("/api/areas", func(c *gin.Context) { c.JSON(http.StatusOK, CampusAreas) })
+	// 原生底图 Key 由高德控制台按包名与签名证书绑定，非机密；由服务端下发以便换 Key 不必重新发版。
+	nativeKeys := gin.H{
+		"android_key": strings.TrimSpace(os.Getenv("CAMPUS_CATS_AMAP_ANDROID_KEY")),
+		"ios_key":     strings.TrimSpace(os.Getenv("CAMPUS_CATS_AMAP_IOS_KEY")),
+	}
+	public.GET("/api/map-config", func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, nativeKeys)
+	})
 }
 
 var mapCallback = regexp.MustCompile(`^[a-zA-Z_$][a-zA-Z0-9_$]*(\.[a-zA-Z_$][a-zA-Z0-9_$]*)*$`)

@@ -30,21 +30,13 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Build for iPhone and iPad
         shell: bash
-        env:
-          CAMPUS_CATS_AMAP_IOS_KEY: ${{ secrets.CAMPUS_CATS_AMAP_IOS_KEY }}
         run: |
           xcodebuild -version
           pod --version
           # iOS uses the numeric version. The build number identifies the beta.
           build_name=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' pubspec.yaml)
           test -n "$build_name"
-          map_args=()
-          if [[ -n "$CAMPUS_CATS_AMAP_IOS_KEY" ]]; then
-            umask 077
-            jq -n '{CAMPUS_CATS_AMAP_IOS_KEY:env.CAMPUS_CATS_AMAP_IOS_KEY}' > "$RUNNER_TEMP/amap-ios.json"
-            map_args+=("--dart-define-from-file=$RUNNER_TEMP/amap-ios.json")
-          fi
-          flutter build ios "${map_args[@]}" --release --no-codesign --no-pub --build-name "$build_name"
+          flutter build ios --release --no-codesign --no-pub --build-name "$build_name"
       - name: Package and verify unsigned IPA
         shell: bash
         run: |

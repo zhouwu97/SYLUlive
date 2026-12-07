@@ -208,6 +208,6 @@ test/           单元、组件、集成和 golden 测试
 
 ### 校园猫原生目击地图
 
-Android 通过原生 TextureMapView，iOS 通过 MAMapView 渲染；Web 仍使用 JS API。这三种 Key 不能混用。原生 Key 在构建时注入，不提交版本库。本机 Android 构建脚本默认读取 `%LOCALAPPDATA%\SYLUlive\build-config\amap-android.json`（也可设置 `AMAP_ANDROID_DEFINES_FILE` 指向自己的文件）；内容为仅含 `CAMPUS_CATS_AMAP_ANDROID_KEY` 的 JSON 对象。手动构建可传 `flutter build apk --target-platform android-arm64 --dart-define-from-file=<该文件路径>`。新版高德库不包含 x86_64 原生库，AVD 应使用支持 ARM 转译的镜像及 ARM64 安装包。
+Android 通过原生 TextureMapView，iOS 通过 MAMapView 渲染；Web 仍使用 JS API。这三种 Key 不能混用。原生 Key 不进构建，由服务端 `/cats/api/map-config` 按平台下发（配置见 server/README.md），App 在进程内缓存，取不到时只显示目击列表。新版高德库不包含 x86_64 原生库，AVD 应使用支持 ARM 转译的镜像及 ARM64 安装包。
 
-iOS 使用仅含 `CAMPUS_CATS_AMAP_IOS_KEY` 的同格式文件：`flutter build ios --dart-define-from-file=<文件路径>`。iOS 工作流从同名 Actions secret 生成构建参数。不配置 Key 时保留目击列表，不回退为移动端 WebView。原生底图不申请用户定位；仅在同意 SDK 说明后初始化，地图保留高德标识与审图号。iOS 采用官方 NO-IDFA 组件，应用隐私清单合并[官方地图与基础库清单](https://lbs.amap.com/api/ios-sdk/download/)。
+不配置 Key 时保留目击列表，不回退为移动端 WebView。原生底图不申请用户定位；仅在同意 SDK 说明后初始化，地图保留高德标识与审图号。iOS 采用官方 NO-IDFA 组件，应用隐私清单合并[官方地图与基础库清单](https://lbs.amap.com/api/ios-sdk/download/)。

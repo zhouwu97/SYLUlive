@@ -407,9 +407,7 @@ try {
     }
     $apk = Join-Path $clientRoot 'build\app\outputs\flutter-apk\app-release.apk'
     if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk }
-    $mapDefines = if ($env:AMAP_ANDROID_DEFINES_FILE) { $env:AMAP_ANDROID_DEFINES_FILE } else { Join-Path $env:LOCALAPPDATA 'SYLUlive/build-config/amap-android.json' }
-    $mapArgs = if (Test-Path -LiteralPath $mapDefines -PathType Leaf) { @("--dart-define-from-file=$mapDefines") } else { @() }
-    flutter build apk @mapArgs --release --target-platform android-arm64 `
+    flutter build apk --release --target-platform android-arm64 `
         --build-name="$versionName" `
         --build-number="$versionCode" `
         --dart-define="APP_API_URL=$ApiUrl" `

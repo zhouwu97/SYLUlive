@@ -53,7 +53,7 @@ go run ./cmd
 
 `CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 等校园猫业务表。识图单独配置 `AI_VISION_BASE_URL=https://shenlijixie.online/v1` 和 `AI_VISION_API_KEY`，不读取主站聊天密钥，不要求启用沈理 AI、校园 Agent 或 RAG，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
 
-网页地图入口为 `/cats/map`。Android、iOS 使用各自的高德原生 SDK 和平台 Key，直接读取公开目击 API；本段 JS Key 仅用于网页版。已归档且授权公开近似地点的目击可按页查看；不依赖底图 Key。启用高德底图时，在 Go 进程环境注入 `CAMPUS_CATS_AMAP_JS_KEY` 与 `CAMPUS_CATS_AMAP_SECURITY_CODE`，为新 Web 端 JS Key 配置地图页域名白名单，同时使用站点中的 `/_AMapService/` 初始化和转换代理。不要使用公开展示过的密钥。清空地图配置并重启 Go 可单独关闭底图；已有地点列为可空的增量迁移，回退不删表或列。
+网页地图入口为 `/cats/map`。Android、iOS 使用各自的高德原生 SDK，直接读取公开目击 API；原生 Key 由 Go 进程环境的 `CAMPUS_CATS_AMAP_ANDROID_KEY`、`CAMPUS_CATS_AMAP_IOS_KEY` 提供，经公开接口 `/cats/api/map-config` 下发给 App，换 Key 或清空后重启 Go 即生效，不必重新发版。原生 Key 在高德控制台按包名与签名证书（iOS 为 Bundle ID）绑定，不属于机密。本段 JS Key 仅用于网页版。已归档且授权公开近似地点的目击可按页查看；不依赖底图 Key。启用高德底图时，在 Go 进程环境注入 `CAMPUS_CATS_AMAP_JS_KEY` 与 `CAMPUS_CATS_AMAP_SECURITY_CODE`，为新 Web 端 JS Key 配置地图页域名白名单，同时使用站点中的 `/_AMapService/` 初始化和转换代理。不要使用公开展示过的密钥。清空地图配置并重启 Go 可单独关闭底图；已有地点列为可空的增量迁移，回退不删表或列。
 
 回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
 

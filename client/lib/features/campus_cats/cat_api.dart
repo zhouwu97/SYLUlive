@@ -261,6 +261,13 @@ class CatApi {
     );
   }
 
+  /// 当前平台的高德原生底图 Key，由服务端下发；未配置时为空串。
+  Future<String> nativeMapKey({required bool android}) async {
+    final data =
+        (await dio.get<CatJson>(publicUrl('/cats/api/map-config'))).data;
+    return (data?[android ? 'android_key' : 'ios_key'] as String? ?? '').trim();
+  }
+
   Future<CatPage<CatSighting>> feed(CancelToken cancel,
           {int after = 0, String? afterSeen, bool located = false}) async =>
       CatPage.read(

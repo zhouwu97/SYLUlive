@@ -22,9 +22,8 @@ class CatSightingMapScreen extends StatefulWidget {
 }
 
 class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
-  static const androidKey =
-      String.fromEnvironment('CAMPUS_CATS_AMAP_ANDROID_KEY');
-  static const iosKey = String.fromEnvironment('CAMPUS_CATS_AMAP_IOS_KEY');
+  /// 进程内缓存服务端下发的 Key，再次进入地图不重复请求。
+  static String? _cachedKey;
   final _cursors = <({int after, String? seen})>[(after: 0, seen: null)];
   CancelToken? _request;
   CatPage<CatSighting>? _page;
@@ -32,12 +31,24 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
   int? _selected;
   bool _consent = false;
   String? _error;
+  String _key = _cachedKey ?? '';
 
-  String get _key => AppPlatforms.current.isAndroid ? androidKey : iosKey;
   @override
   void initState() {
     super.initState();
     _load(0);
+    if (_cachedKey == null) _loadKey();
+  }
+
+  Future<void> _loadKey() async {
+    try {
+      final key = await widget.api
+          .nativeMapKey(android: AppPlatforms.current.isAndroid);
+      _cachedKey = key;
+      if (mounted) setState(() => _key = key);
+    } catch (_) {
+      // 取不到 Key 时只显示目击列表，下次进入再试。
+    }
   }
 
   @override
@@ -119,9 +130,10 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                           : ListView(padding: catPadding, children: [
                               if (!_consent || _key.isEmpty) ...[
                                 const Text('公开目击仅显示约百米的地点，不代表猫咪实时位置。'),
-                                if (_key.isEmpty)
-                                  const Text('本构建未配置高德原生 Key，仍可浏览目击。')
-                                else ...[
+                                if (_key.isEmpty) ...[
+                                  if (_cachedKey != null)
+                                    const Text('暂未开启高德底图，仍可浏览目击。'),
+                                ] else ...[
                                   const Text(
                                       '显示底图将启用北京高德图强科技有限公司的高德地图 SDK，处理公开近似地点、IP、网络及设备信息。本页不请求你的位置。'),
                                   Wrap(spacing: 8, children: [

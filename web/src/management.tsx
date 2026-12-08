@@ -172,7 +172,7 @@ function ReleaseForm({item={}}:{item?:Entity}){
       {name:'delivery_mode',label:'分发方式',value:mode,options:[['direct_package','直传安装包'],['external_market','外部应用市场链接']]},
       {name:'version_name',label:'版本名称',required:true},
       {name:'version_code',label:'版本号（正整数）',type:'number',min:1,required:true},
-      ...(mode==='external_market'?[{name:'action_url',label:'应用市场地址',required:true}]:[{name:'package',label:'安装包文件',type:'file',required:true}]),
+      ...(mode==='external_market'?[{name:'action_url',label:'应用市场地址',required:true}]:[{name:'apk',label:'安装包文件',type:'file',required:true}]),
     ] as Field[]):[]),
     ...(!item.id||item.status==='draft'?([
       {name:'title',label:'更新标题',value:item.title,required:true},

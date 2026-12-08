@@ -23,8 +23,8 @@ test('版本草稿仅发送一次安装包文件',async({page})=>{
   await dialog.getByRole('button',{name:'保存',exact:true}).click();
   await expect(dialog).toHaveCount(0);
   expect(body.match(/filename="fixture.apk"/g)).toHaveLength(1);
-  expect(body).toContain('name="package"');
-  expect(body).not.toContain('name="apk"');
+  expect(body).toContain('name="apk"');
+  expect(body).not.toContain('name="package"');
 });
 
 test('主题新版投稿仅列本人作品，失败保留选择并复用幂等键',async({page})=>{

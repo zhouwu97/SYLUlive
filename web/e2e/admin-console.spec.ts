@@ -1,6 +1,43 @@
 import {test, expect, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
+test('主题审核保留失败草稿、校验驳回原因并禁止本人审核', async ({page}) => {
+  const pending = [{id:'theme-other',name:'合成主题',version:3,authorUserId:2,status:'pending',license:'personal-use',minAppVersion:'1.7.20'},
+    {id:'theme-own',name:'本人主题',version:1,authorUserId:900,status:'pending'}];
+  const writes: unknown[] = [];
+  await page.route('**/api/**', async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成管理员',role:'admin'}});
+    if(path==='/api/admin/themes')return route.fulfill({json:{items:pending}});
+    if(path.endsWith('/preview/light')||path.endsWith('/preview/dark'))return route.fulfill({status:404});
+    if(path==='/api/admin/themes/theme-other/review'){
+      writes.push(route.request().postDataJSON());
+      if(writes.length===1)return route.fulfill({status:503,json:{error:'审核暂时不可用'}});
+      pending.shift();return route.fulfill({json:{status:'approved'}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=themes');
+  await page.getByText('合成主题 · v3',{exact:true}).locator('..').locator('..').getByRole('button',{name:'处理'}).click();
+  let dialog=page.getByRole('dialog',{name:'主题审核'});
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog.getByRole('alert').filter({hasText:'请选择驳回原因'})).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await dialog.getByRole('combobox',{name:/^审核决定/}).selectOption('approve');
+  await dialog.getByRole('textbox',{name:/^审核说明/}).fill('已完成本机试用');
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog.getByRole('alert').filter({hasText:'审核暂时不可用'})).toBeVisible();
+  await expect(dialog.getByRole('textbox',{name:/^审核说明/})).toHaveValue('已完成本机试用');
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([{approve:true,note:'已完成本机试用'},{approve:true,note:'已完成本机试用'}]);
+  await page.getByRole('button',{name:'处理',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'主题审核'});
+  await expect(dialog.getByText('管理员不能审核自己的投稿，请交由其他管理员处理。')).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'提交主题审核'})).toHaveCount(0);
+});
+
 test('校园猫审核核对裁剪图，驳回失败保留原因，成功后刷新队列', async ({page}, info) => {
   const base = '/api/admin/campus-cats/reviews';
   const sample = process.env.CAMPUS_CATS_QA_PHOTO;

@@ -413,3 +413,7 @@
 .security-block-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .security-block-box .btn { justify-self: start; }
 .security-block-box .field input { min-height: 40px; }
+.theme-review-previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.theme-review-previews figure { margin: 0; }
+.theme-review-previews img { display: block; width: 100%; height: auto; border-radius: 12px; }
+.theme-review-previews img[hidden] { display: none; }

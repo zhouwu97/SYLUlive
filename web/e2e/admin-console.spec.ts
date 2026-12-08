@@ -1,6 +1,36 @@
 import {test, expect, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
+test('主题新版投稿仅列本人作品，失败保留选择并复用幂等键',async({page})=>{
+  const requests:string[]=[];
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成管理员',role:'admin'}});
+    if(path==='/api/users/900/themes')return route.fulfill({json:{items:[{familyId:'own-family',name:'本人作品',version:2,source:'official'}]}});
+    if(path==='/api/themes/submissions'){
+      requests.push(route.request().postData()!);
+      return requests.length===1?route.fulfill({status:503,json:{error:'投稿暂时不可用'}}):route.fulfill({json:{name:'本人作品',version:3}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=themes');
+  await page.getByRole('button',{name:'提交我的主题新版'}).click();
+  const dialog=page.getByRole('dialog',{name:'提交主题新版本'});
+  await expect(dialog.getByRole('combobox')).toHaveValue('own-family');
+  await dialog.locator('input[type=file]').setInputFiles({name:'fixture.sltheme',mimeType:'application/zip',buffer:Buffer.from('test fixture')});
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button',{name:'提交新版审核'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('投稿暂时不可用');
+  await dialog.getByRole('button',{name:'提交新版审核'}).click();
+  await expect(dialog).toHaveCount(0);
+  const field=(body:string,name:string)=>body.match(new RegExp('name="'+name+'"\\r\\n\\r\\n([^\\r]+)'))?.[1];
+  expect(requests).toHaveLength(2);
+  expect(field(requests[0],'source')).toBe('official');
+  expect(field(requests[0],'rightsConfirmed')).toBe('true');
+  expect(field(requests[0],'idempotencyKey')).toBeTruthy();
+  expect(field(requests[1],'idempotencyKey')).toBe(field(requests[0],'idempotencyKey'));
+});
+
 test('主题审核保留失败草稿、校验驳回原因并禁止本人审核', async ({page}) => {
   const pending = [{id:'theme-other',name:'合成主题',version:3,authorUserId:2,status:'pending',license:'personal-use',minAppVersion:'1.7.20'},
     {id:'theme-own',name:'本人主题',version:1,authorUserId:900,status:'pending'}];

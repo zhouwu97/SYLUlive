@@ -143,6 +143,7 @@ function Queue({kind}:{kind:string}){
   return <>
     <Head level={2} title={meta[0]} description={meta[2]}>
       {!q.isPending&&!q.error&&<span className="admin-count">共 {list.length} 条</span>}
+      {kind==='themes'&&<button className="btn" onClick={()=>ui.open('提交主题新版本',<ThemeVersionSubmission/>)}>提交我的主题新版</button>}
       <button className="btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>刷新</button>
     </Head>
     {kind==='reports'&&<div className="admin-filter"><Tabs value={filter} tabs={reportFilters} onChange={status=>setParams({tab:kind,status})}/></div>}
@@ -286,4 +287,24 @@ function ThemeReview({item}:{item:Entity}){
       await ui.act(async()=>{},approve?'主题已审核通过并上架':'主题已驳回');ui.close();
     }}/>}
   </div>;
+}
+
+function ThemeVersionSubmission(){
+  const auth=useAuth(),ui=useUI();
+  const q=useApi(`/api/users/${auth.user!.id}/themes`),key=useRef(crypto.randomUUID());
+  const works=rows(q.data,'items');
+  return <QueryState query={q}>{works.length?<div onChange={()=>{key.current=crypto.randomUUID();}}>
+    <p>为本人已上架作品提交新版本。素材说明沿用包内清单；提交后需由其他管理员审核。</p>
+    <Form submit="提交新版审核" fields={[
+      {name:'familyId',label:'我的主题作品',options:works.map(item=>[item.familyId,`${item.name} · 当前 v${item.version}`]),required:true},
+      {name:'package',label:'新版主题包',type:'file',accept:'.sltheme',required:true},
+      {name:'rightsConfirmed',label:'我拥有全部素材的使用权',type:'checkbox',required:true,value:'true'},
+    ]} onSubmit={async(data,form)=>{
+      const work=works.find(item=>item.familyId===data.familyId)!;
+      form.set('idempotencyKey',key.current);
+      form.set('source',work.source);
+      const created=await write('/api/themes/submissions',form);
+      await ui.act(async()=>{},`《${created.name}》v${created.version} 已提交审核`);ui.close();
+    }}/>
+  </div>:<Empty title="当前账号没有已上架的主题作品"/>}</QueryState>;
 }

@@ -1,6 +1,32 @@
 import {test, expect, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
+test('版本草稿仅发送一次安装包文件',async({page})=>{
+  let body='';
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成超管',role:'super_admin'}});
+    if(path==='/api/super/app-releases'&&route.request().method()==='POST'){
+      body=route.request().postData()!;return route.fulfill({json:{id:16,status:'draft'}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=releases');
+  await page.getByRole('button',{name:'新增版本草稿'}).click();
+  const dialog=page.getByRole('dialog',{name:'版本管理'});
+  await dialog.getByRole('textbox',{name:'版本名称',exact:true}).fill('1.7.21');
+  await dialog.getByRole('spinbutton',{name:/版本号（正整数）/}).fill('1735');
+  await dialog.getByRole('textbox',{name:'更新标题',exact:true}).fill('合成版本更新');
+  await dialog.getByRole('textbox',{name:'更新说明',exact:true}).fill('合成说明');
+  await dialog.getByRole('spinbutton',{name:'最低支持版本号'}).fill('1726');
+  await dialog.locator('input[type=file]').setInputFiles({name:'fixture.apk',mimeType:'application/octet-stream',buffer:Buffer.from('synthetic apk')});
+  await dialog.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(body.match(/filename="fixture.apk"/g)).toHaveLength(1);
+  expect(body).toContain('name="package"');
+  expect(body).not.toContain('name="apk"');
+});
+
 test('主题新版投稿仅列本人作品，失败保留选择并复用幂等键',async({page})=>{
   const requests:string[]=[];
   await page.route('**/api/**',async route=>{

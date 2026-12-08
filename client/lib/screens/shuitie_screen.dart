@@ -1060,26 +1060,41 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   }
 
   void _openWaterSectionDirectoryKeepingPanel() {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => const WaterSectionDirectoryScreen(),
-      ),
-    );
+    _openPageKeepingPanel(const WaterSectionDirectoryScreen());
   }
 
   void _openWaterSectionKeepingPanel(WaterSection section) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => WaterCategoryFeedRoute.fromSection(section),
-      ),
-    );
+    _openPageKeepingPanel(WaterCategoryFeedRoute.fromSection(section));
   }
 
   /// 打开页面但不关闭校园服务侧边栏：直接在 rootNavigator 上 push，
   /// 返回时露出下方仍在的侧边栏。与社区版块入口行为一致。
   void _openPageKeepingPanel(Widget page) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(builder: (_) => page),
+    Navigator.of(context, rootNavigator: true).push(_panelRoute(page));
+  }
+
+  /// 侧边栏只占屏宽 86%，页面一旦带透明度过渡（含系统预测返回松手后的
+  /// 淡出），侧边栏、遮罩和首页会透过页面叠出残影；因此整页不透明地横向
+  /// 滑入滑出。
+  Route<T> _panelRoute<T>(Widget page) {
+    return PageRouteBuilder<T>(
+      transitionDuration: AppMotion.page,
+      reverseTransitionDuration: AppMotion.page,
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (context, animation, _, child) {
+        if (AppMotion.reducedMotion(context)) return child;
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: AppMotion.incoming,
+            reverseCurve: AppMotion.outgoing,
+          )),
+          child: child,
+        );
+      },
     );
   }
 
@@ -1097,44 +1112,12 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     });
   }
 
-  /// 打开成绩页（保留侧边栏），保留原有的渐入+轻位移+缩放动画与登录判断。
+  /// 打开成绩页（保留侧边栏），未登录时先去登录页。
   void _openGradeKeepingPanel() {
     final auth = context.read<AuthProvider>();
-    if (!auth.isLoggedIn || auth.user == null) {
-      _openPageKeepingPanel(const LoginScreen());
-      return;
-    }
-
-    Navigator.of(context, rootNavigator: true).push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 260),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, __, ___) => const EduGradeScreen(),
-        transitionsBuilder: (_, animation, __, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: AppMotion.incoming,
-            reverseCurve: AppMotion.outgoing,
-          );
-          return AppSurfaceFadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.035),
-                end: Offset.zero,
-              ).animate(curved),
-              child: ScaleTransition(
-                scale: Tween<double>(
-                  begin: 0.995,
-                  end: 1.0,
-                ).animate(curved),
-                child: child,
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    _openPageKeepingPanel(auth.isLoggedIn && auth.user != null
+        ? const EduGradeScreen()
+        : const LoginScreen());
   }
 
   Future<void> _openHomeServicePanel() async {
@@ -1235,10 +1218,8 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   Future<void> _openAnnouncements() async {
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => AnnouncementScreen(
-          onAnnouncementRead: _handleAnnouncementRead,
-        ),
+      _panelRoute<void>(
+        AnnouncementScreen(onAnnouncementRead: _handleAnnouncementRead),
       ),
     );
     if (mounted) await _loadAnnouncements();

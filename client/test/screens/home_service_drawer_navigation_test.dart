@@ -10,6 +10,7 @@ import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/exam_schedule_screen.dart';
+import 'package:shenliyuan/screens/login_screen.dart';
 import 'package:shenliyuan/screens/shuitie_screen.dart';
 import 'package:shenliyuan/widgets/home_service_drawer.dart';
 import 'package:visibility_detector/visibility_detector.dart';
@@ -189,6 +190,30 @@ void main() {
 
     expect(find.text('更多服务'), findsOneWidget,
         reason: '第二次进入服务页返回后侧栏不能被关闭');
+  });
+
+  testWidgets('侧栏打开的页面返回时整页横向滑出，不淡出露出侧栏', (tester) async {
+    await _pumpHome(tester);
+    await _openPanel(tester);
+    await tester.tap(find.text('成绩查询'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final page = find.byType(LoginScreen);
+    expect(tester.getTopLeft(page).dx, inExclusiveRange(0, 400));
+    final fades = find.ancestor(
+      of: page,
+      matching: find.byWidgetPredicate((widget) =>
+          (widget is Opacity && widget.opacity < 1) ||
+          (widget is FadeTransition && widget.opacity.value < 1)),
+    );
+    expect(fades, findsNothing, reason: '页面半透明会让下方侧栏透出形成残影');
+
+    await tester.pumpAndSettle();
+    expect(find.text('更多服务'), findsOneWidget);
   });
 
   testWidgets('返回转场未结束就点其他服务项不会误关侧栏', (tester) async {

@@ -7,9 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../platform/app_platform.dart';
+import '../../platform/contracts/external_navigator.dart';
 import '../../services/request_id.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_dialog.dart';
@@ -139,7 +139,7 @@ class _CatRecognitionState extends State<CatRecognition> {
     var opened = false;
     try {
       opened = AppPlatforms.current.isIOS
-          ? await launchUrl(Uri.parse('app-settings:'))
+          ? await ExternalNavigator.current().open(Uri.parse('app-settings:'))
           : await const MethodChannel('shenliyuan/app_permissions')
                   .invokeMethod<bool>('openSettings') ==
               true;

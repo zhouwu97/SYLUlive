@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../platform/app_platform.dart';
+import '../../platform/contracts/external_navigator.dart';
 import 'cat_api.dart';
 import 'cat_layout.dart';
 
@@ -144,11 +144,10 @@ class _CatSightingMapScreenState extends State<CatSightingMapScreen> {
                                         label: const Text('同意并显示高德地图')),
                                     TextButton(
                                         onPressed: () async {
-                                          final ok = await launchUrl(
-                                              Uri.parse(
-                                                  'https://lbs.amap.com/pages/privacy/'),
-                                              mode: LaunchMode
-                                                  .externalApplication);
+                                          final ok = await ExternalNavigator
+                                                  .current()
+                                              .open(Uri.parse(
+                                                  'https://lbs.amap.com/pages/privacy/'));
                                           if (!ok && context.mounted) {
                                             catMessage(context, '未能打开高德隐私政策');
                                           }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../platform/app_platform.dart';
 import '../../platform/contracts/external_navigator.dart';
@@ -321,10 +320,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   return;
                 }
                 try {
-                  final opened = AppPlatforms.current.isOhos
-                      ? await ExternalNavigator.current().open(url)
-                      : await launchUrl(url,
-                          mode: LaunchMode.externalApplication);
+                  final opened = await ExternalNavigator.current().open(url);
                   if (opened) return;
                 } on Exception {
                   // 系统未提供可用浏览器时，保留当前图鉴与重试入口。

@@ -14,6 +14,9 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/app_bootstrap.dart' show getSharedDio;
 import 'package:shenliyuan/screens/campus_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_screen.dart';
+import 'package:shenliyuan/features/campus_cats/cat_api.dart';
+import 'package:shenliyuan/features/campus_cats/cat_sighting_map_screen.dart';
+import 'package:shenliyuan/platform/contracts/external_navigator.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/platform/app_platform.dart';
@@ -22,6 +25,18 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import '../helpers/emoji_flow_qa.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/mock_public_image_http.dart';
+
+class _ExternalNavigator implements ExternalNavigator {
+  _ExternalNavigator(this.opened);
+  final bool opened;
+  final urls = <Uri>[];
+
+  @override
+  Future<bool> open(Uri uri) async {
+    urls.add(uri);
+    return opened;
+  }
+}
 
 class _Auth extends AuthProvider {
   _Auth(super.dio) : super(loadStoredAuth: false);
@@ -112,6 +127,42 @@ Future<void> _capture(
 void main() {
   setUpAll(loadEmojiQAFonts);
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
+
+  for (final opened in [true, false]) {
+    testWidgets('高德隐私政策通过平台导航打开，结果 $opened', (tester) async {
+      final navigator = _ExternalNavigator(opened);
+      ExternalNavigator.register(navigator);
+      AppPlatforms.currentOverrides = AppPlatform.android;
+      addTearDown(() {
+        ExternalNavigator.register(const UnsupportedExternalNavigator());
+        AppPlatforms.currentOverrides = null;
+      });
+      final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api'));
+      addTearDown(() => dio.close(force: true));
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        handler.resolve(Response(
+          requestOptions: options,
+          statusCode: 200,
+          data: options.path.endsWith('/map-config')
+              ? {'android_key': 'fixture-map-key'}
+              : {'sightings': <Object>[], 'next_after_id': 0},
+        ));
+      }));
+      await tester.pumpWidget(GoldenTestApp(
+        home: CatSightingMapScreen(
+          api: CatApi(dio),
+          openCat: (_, __) async {},
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('高德隐私政策'));
+      await tester.pumpAndSettle();
+      expect(
+          navigator.urls, [Uri.parse('https://lbs.amap.com/pages/privacy/')]);
+      expect(find.text('未能打开高德隐私政策'), opened ? findsNothing : findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   Future<void> exercisePublication(
       WidgetTester tester, bool gps, bool shareLocation) async {

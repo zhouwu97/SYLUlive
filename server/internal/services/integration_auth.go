@@ -546,8 +546,18 @@ func (s *IntegrationAuthService) RefreshWithRequest(ctx context.Context, raw, re
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&cred, "id = ?", snapshot.ID).Error; err != nil {
 			return err
 		}
-		if b.Epoch != cred.Epoch || s.bindingValid(tx, b, user) != nil {
+		if b.Epoch != cred.Epoch {
 			outcome = integrationError("invalid_grant", 400)
+			return nil
+		}
+		if err := s.bindingValid(tx, b, user); err != nil {
+			var problem *IntegrationError
+			// 新版协议待确认只暂停续期；不能让客户端将仍有效的刷新凭据删除。
+			if errors.As(err, &problem) && problem.Code != "legal_consent_required" {
+				outcome = integrationError("invalid_grant", 400)
+			} else {
+				outcome = err
+			}
 			return nil
 		}
 		if cred.UsedAt != nil {

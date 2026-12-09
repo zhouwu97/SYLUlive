@@ -292,6 +292,44 @@ class BusinessClient:
         await self._access()
         return (self.tokens or {}).get("scope", "")
 
+    async def request_legal_consent(self):
+        async with self.lock:
+            if self.pending and self.pending.get("upgrade") and not self.pending.get("terminal"):
+                raise IntegrationProblem("authorization_pending")
+            if not self.tokens:
+                raise IntegrationProblem("connect_first")
+            body = await self._request("POST", "/api/oauth/legal-consent/challenge", data={
+                "client_id": CLIENT_ID, "refresh_token": self.tokens["refresh_token"],
+            })
+            body = self._legal_response(body)
+            if (body["base_required"] or body["edu_required"]) and not body["expires_in"]:
+                raise IntegrationProblem("invalid_response")
+            return body
+
+    async def accept_legal_consent(self, nonce, version, agreement_type, *, generation):
+        async with self.lock:
+            if generation != self.generation or not self.tokens:
+                raise IntegrationProblem("authorization_changed")
+            body = await self._request("POST", "/api/oauth/legal-consent/decision", data={
+                "client_id": CLIENT_ID, "refresh_token": self.tokens["refresh_token"],
+                "nonce": nonce, "version": version, "agreement_type": agreement_type, "accepted": "true",
+            })
+            return self._legal_response(body)
+
+    @staticmethod
+    def _legal_response(body):
+        if (not isinstance(body.get("version"), str)
+                or not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", body["version"])
+                or type(body.get("base_required")) is not bool
+                or type(body.get("edu_required")) is not bool
+                or type(body.get("expires_in")) is not int
+                or not 0 <= body["expires_in"] <= 600):
+            raise IntegrationProblem("invalid_response")
+        if body["expires_in"] and (not isinstance(body.get("nonce"), str)
+                or not re.fullmatch(r"lc_[A-Za-z0-9_-]{20,100}", body["nonce"])):
+            raise IntegrationProblem("invalid_response")
+        return body
+
     async def call(self, method, path, *, params=None, payload=None, files=None):
         generation = self.generation
         access = await self._access()

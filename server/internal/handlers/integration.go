@@ -48,6 +48,8 @@ func (h *IntegrationHandler) Register(r *gin.Engine, jwtSecret string) {
 	protocol.POST("/device_authorization/cancel", h.CancelDeviceAuthorization)
 	protocol.POST("/token", h.Token)
 	protocol.POST("/revoke", h.RevokeToken)
+	protocol.POST("/legal-consent/challenge", h.LegalConsentChallenge)
+	protocol.POST("/legal-consent/decision", h.LegalConsentDecision)
 	owner := r.Group("/api/connected-apps", middleware.AuthMiddleware(h.db, jwtSecret))
 	owner.Use(func(c *gin.Context) { c.Header("Cache-Control", "no-store"); c.Header("Pragma", "no-cache") })
 	owner.GET("", h.List)
@@ -103,6 +105,41 @@ func (h *IntegrationHandler) Register(r *gin.Engine, jwtSecret string) {
 	admin.GET("", h.AdminBindings)
 	admin.GET("/:id/audits", h.AdminAudits)
 	admin.POST("/:id/restrict", h.AdminRestrict)
+}
+
+func (h *IntegrationHandler) LegalConsentChallenge(c *gin.Context) {
+	if !h.protocolLimit(c, "legal_consent", 120) {
+		return
+	}
+	form, err := integrationForm(c, "client_id", "refresh_token")
+	if err != nil || form.Get("client_id") != services.IntegrationClientID {
+		writeIntegrationError(c, &services.IntegrationError{Code: "invalid_request", Status: 400}, true)
+		return
+	}
+	result, err := h.auth.LegalConsentChallenge(c.Request.Context(), form.Get("refresh_token"))
+	if err != nil {
+		writeIntegrationError(c, err, true)
+		return
+	}
+	c.JSON(200, result)
+}
+
+func (h *IntegrationHandler) LegalConsentDecision(c *gin.Context) {
+	if !h.protocolLimit(c, "legal_consent", 120) {
+		return
+	}
+	form, err := integrationForm(c, "client_id", "refresh_token", "nonce", "version", "agreement_type", "accepted")
+	if err != nil || form.Get("client_id") != services.IntegrationClientID || form.Get("accepted") != "true" {
+		writeIntegrationError(c, &services.IntegrationError{Code: "invalid_request", Status: 400}, true)
+		return
+	}
+	result, err := h.auth.AcceptLegalConsent(c.Request.Context(), form.Get("refresh_token"), form.Get("nonce"), form.Get("version"), form.Get("agreement_type"))
+	if err != nil {
+		writeIntegrationError(c, err, true)
+		return
+	}
+	middleware.InvalidateTokenVersionCache(result.OwnerID)
+	c.JSON(200, result)
 }
 
 // CheckIn 只操作令牌所属本人；不提供任意用户签到、补签或日期覆盖入口。

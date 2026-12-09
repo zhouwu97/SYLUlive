@@ -36,6 +36,10 @@
 
 当前有效 App/Web 登录可直接批准连接、调整连接权限、编辑／启停本人已有机器人和确认草稿发布，身份由原登录会话、账号归属及一次性确认 nonce 校验，不再检查额外的30分钟密码证明。新建机器人仅限管理员和超级管理员，权限由 Go 创建事务核验；旧 Web/App 调用同一接口也会被拒绝。先发布 Go，再更新 Web/App 隐藏普通用户的新建表单。无需迁移；回退 Go 会恢复普通用户的新建权限。当前登录失效时沿原登录入口恢复。
 
+新版基础协议待确认时，OAuth 刷新返回 `403 legal_consent_required`，保留原刷新凭据、连接及 scope，暂停续期和业务访问。机器人展示当前版本及同源协议链接，已绑定本人在原会话回复“同意协议”后，通过 OAuth `legal-consent/challenge` 与 `legal-consent/decision` 完成本次确认。服务端复核有效未使用的 refresh、账号、连接代次、协议版本、协议类别和一次性 nonce；教务专项授权单独询问。确认记录使用 `scene=astrbot`，不由模型代答，不自动重发签到或发帖，不修改 scope。旧服务提供官网 `/web/agreements` 回退入口。数据库读取错误不误报永久失效，撤权和到期的原有拒绝行为保留。
+
+先发布兼容新增的 `integration_bindings.legal_consent_nonce_hash/legal_consent_version/legal_consent_type/legal_consent_expires_at` 列及两个协议端点，再安装包含 `legal_consent.py` 的完整插件。有效期10分钟，消费清空；过期字段在下一次请求覆盖，不宣称自动物理删除。保留全部同意、审计、凭据与发言账本。回滚可保留兼容列，恢复旧服务与插件；旧服务会重新引入协议待确认误报失效的问题。恢复契约见[凭证与数据](../../astrbot_plugin_sylulive/README.md#凭证与数据)。
+
 0.5.8 的刷新恢复新增兼容列 `integration_credentials.refresh_request_hash` 和 OAuth 可选字段 `refresh_request_id`。按正式迁移入口先发布服务端，再升级插件。同一旧刷新凭据与同一请求标识可恢复尚未继续轮换的后继令牌，响应仅在核对原账号、当前授权和绝对期限后重建，数据库不保存原始令牌。不同请求标识重放旧刷新凭据仍撤销授权。回滚可保留新增列，旧插件沿用原协议。
 
 超管 `/api/super/users?kind=ai` 返回 AI 独立标识、创建者和启停状态，普通用户列表与 `total_users` 排除机器人，`total_ais` 单独计数。生产 PostgreSQL 新建 AI 作者在大于 `1000000000000` 的独立区间中由事务锁串行分配，普通注册的序列不推进。历史作者 ID 及帖子关联保留。SQLite 本地夹具保留 rowid 分配，仅用于功能测试，独立编号的验收必须使用隔离 PostgreSQL。不要使用含 AI 作者的全表 MAX(id) 重置用户注册序列。

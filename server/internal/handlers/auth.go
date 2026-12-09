@@ -195,27 +195,8 @@ func (input LegalConsentInput) validate(requireEduConsent bool) error {
 
 func recordLegalConsents(tx *gorm.DB, userID uint, input LegalConsentInput, includeEduConsent bool) error {
 	now := time.Now()
-	for _, document := range models.RequiredLegalDocuments(includeEduConsent) {
-		acknowledgementType := "agreement"
-		scope := "account"
-		if document == models.LegalDocumentPrivacyPolicy {
-			acknowledgementType = "acknowledged"
-		}
-		if document == models.LegalDocumentEduDataConsent {
-			acknowledgementType = "separate_consent"
-			scope = "education"
-		}
-		consent := models.UserLegalConsent{
-			UserID: userID, Document: document, Version: models.LegalDocumentVersion,
-			AcknowledgementType: acknowledgementType,
-			Scope:               scope,
-			Scene:               "registration",
-		}
-		if err := tx.Where("user_id = ? AND document = ? AND version = ?", userID, document, models.LegalDocumentVersion).
-			Assign(map[string]interface{}{"accepted_at": now, "revoked_at": nil}).
-			FirstOrCreate(&consent).Error; err != nil {
-			return err
-		}
+	if err := models.RecordLegalDocuments(tx, userID, models.RequiredLegalDocuments(includeEduConsent), "registration", now); err != nil {
+		return err
 	}
 	// 兼容旧客户端一次性提交的六项确认：保留历史证据，但明确标记为捆绑告知，不能作为新的独立授权。
 	legacyDocuments := map[string]bool{

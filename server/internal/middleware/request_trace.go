@@ -137,7 +137,8 @@ func RequestTraceMiddleware() gin.HandlerFunc {
 
 func isOAuthProtocolPath(path string) bool {
 	switch path {
-	case "/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke":
+	case "/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke",
+		"/api/oauth/legal-consent/challenge", "/api/oauth/legal-consent/decision":
 		return true
 	default:
 		return false

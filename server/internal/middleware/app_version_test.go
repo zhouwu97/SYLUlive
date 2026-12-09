@@ -131,7 +131,7 @@ func TestAppVersionMiddlewareSeparatesAssistantAndAndroidEndpoints(t *testing.T)
 	db := newAppVersionTestDB(t)
 	createPublishedRelease(t, db, 1603, 1602)
 	r := newAppVersionRouter(db, false)
-	for _, path := range []string{"/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke", "/api/connected-apps", "/api/connected-apps/device-requests/lookup", "/api/integrations/v1/binding"} {
+	for _, path := range []string{"/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke", "/api/oauth/legal-consent/challenge", "/api/oauth/legal-consent/decision", "/api/connected-apps", "/api/connected-apps/device-requests/lookup", "/api/integrations/v1/binding"} {
 		r.GET(path, func(c *gin.Context) { c.Status(http.StatusUnauthorized) })
 		response := httptest.NewRecorder()
 		r.ServeHTTP(response, appVersionRequest(http.MethodGet, path, ""))

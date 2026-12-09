@@ -12,8 +12,8 @@ import (
 
 func TestRequestTraceMiddlewarePreservesOAuthProtocolErrors(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	for _, path := range []string{"/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke"} {
-		for _, code := range []string{"invalid_client", "authorization_pending", "slow_down", "expired_token", "access_denied"} {
+	for _, path := range []string{"/api/oauth/device_authorization", "/api/oauth/token", "/api/oauth/revoke", "/api/oauth/legal-consent/challenge", "/api/oauth/legal-consent/decision"} {
+		for _, code := range []string{"invalid_client", "authorization_pending", "slow_down", "expired_token", "access_denied", "legal_consent_changed", "legal_consent_expired", "confirmation_required"} {
 			t.Run(path+"/"+code, func(t *testing.T) {
 				router := gin.New()
 				router.Use(RequestTraceMiddleware())

@@ -143,7 +143,7 @@ def test_star_class_is_discovered_by_native_sdk_without_legacy_registration():
 
 def test_connection_error_does_not_claim_a_publish_was_attempted():
     cls = importlib.import_module("astrbot_plugin_sylulive.main").SYLUlivePlugin
-    text = cls.problem(IntegrationProblem("network_unavailable"))
+    text = cls.__new__(cls).problem(IntegrationProblem("network_unavailable"))
     assert "发布结果" not in text
 
 

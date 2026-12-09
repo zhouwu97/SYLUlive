@@ -681,6 +681,8 @@ FEED-H1 加固：
 | `POST /api/connected-apps/bot` | 本人当前有效 App 登录；新建仅限管理员／超级管理员 | `{name,avatar,enabled,policy}`；一人一个。普通用户新建返回 `403 admin_required`，已存在的本人机器人仍可编辑、启用或暂停。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
 | `GET /api/integrations/v1/bot/policy` | `community:read` | 仅返回本连接对应bot的ID、启停和policy，不含创建者私有资料；无bot返回null |
 | `GET /api/integrations/v1/binding` | scoped Bearer | `profile:read_minimal`，账号 ID 与昵称、授权范围 |
+| `POST /api/oauth/legal-consent/challenge` | `client_id` 与当前有效未使用的 `refresh_token` 表单 | 返回当前 `version`、10分钟 `nonce`、`expires_in`、`base_required`、`edu_required`；只展示不记录同意，不轮换凭据 |
+| `POST /api/oauth/legal-consent/decision` | 同上及本人明确确认 | 表单另含 `nonce`、`version`、`agreement_type=base/education`、`accepted=true`；只接受已展示的同类当前版本，消费 nonce 并原子保存 `scene=astrbot` 同意及审计，基础协议不捆绑教务专项授权 |
 | `GET /api/integrations/v1/community/posts` | `community:read` | `query`、`after_id`、`limit`（1至20），最近/搜索公开普通水帖 |
 | `GET /api/integrations/v1/community/posts/:id` | 同上 | 文字详情、`post_id`、`source_version`；`data` 就是帖子 DTO |
 | `GET /api/integrations/v1/community/posts/:id/replies` | 同上 | 评论分页，`after_id` 与 `limit` |

@@ -25,6 +25,86 @@ class Store:
 
 
 @pytest.mark.asyncio
+async def test_chat_legal_consent_uses_existing_refresh_and_explicit_version_without_rotating():
+    calls = []
+    challenge = {"version": "fixture-v2", "nonce": "lc_" + "a" * 32, "expires_in": 600,
+                 "base_required": True, "edu_required": False}
+    def respond(request):
+        form = parse_qs(request.content.decode())
+        calls.append((request.url.path, form))
+        assert "Authorization" not in request.headers
+        assert form["refresh_token"] == ["sr_synthetic"]
+        if request.url.path.endswith("challenge"):
+            return httpx.Response(200, json=challenge)
+        assert form["accepted"] == ["true"] and form["version"] == ["fixture-v2"]
+        assert form["nonce"] == [challenge["nonce"]] and form["agreement_type"] == ["base"]
+        return httpx.Response(200, json={**challenge, "expires_in": 0, "base_required": False})
+    store = Store()
+    client = BusinessClient("https://fixture.invalid", store, transport=httpx.MockTransport(respond))
+    client._save(tokens())
+    client.tokens["expires_at"] = 0
+    try:
+        shown = await client.request_legal_consent()
+        assert len(calls) == 1
+        await client.accept_legal_consent(shown["nonce"], shown["version"], "base", generation=client.generation)
+        assert client.tokens["refresh_token"] == "sr_synthetic" and len(calls) == 2
+        client.generation += 1
+        with pytest.raises(IntegrationProblem, match="authorization_changed"):
+            await client.accept_legal_consent(shown["nonce"], shown["version"], "base", generation=0)
+        assert len(calls) == 2
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"version": "bad\nversion"}, {"nonce": "invalid"}, {"expires_in": 0}, {"base_required": "yes"}])
+async def test_chat_legal_consent_rejects_invalid_network_challenge(change):
+    body = {"version": "fixture-v2", "nonce": "lc_" + "a" * 32, "expires_in": 600,
+            "base_required": True, "edu_required": False, **change}
+    client = BusinessClient("https://fixture.invalid", Store(), transport=httpx.MockTransport(lambda request: httpx.Response(200, json=body)))
+    client._save(tokens())
+    try:
+        with pytest.raises(IntegrationProblem, match="invalid_response"):
+            await client.request_legal_consent()
+        assert client.tokens
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+async def test_updated_legal_consent_preserves_refresh_across_restart():
+    accepted, requests = False, []
+
+    def respond(request):
+        requests.append(request)
+        if request.url.path.endswith("/token"):
+            if not accepted:
+                return httpx.Response(403, json={"error": "legal_consent_required"})
+            return httpx.Response(200, json=tokens())
+        return httpx.Response(200, json={"ok": True})
+
+    store = Store()
+    client = BusinessClient("https://fixture.invalid", store, transport=httpx.MockTransport(respond))
+    client._save(tokens())
+    client.tokens["expires_at"] = 0
+    try:
+        with pytest.raises(IntegrationProblem, match="legal_consent_required"):
+            await client.call("GET", "/binding")
+        assert store.value["refresh_token"] == "sr_synthetic"
+        assert len(requests) == 1
+    finally:
+        await client.close()
+    accepted = True
+    restarted = BusinessClient("https://fixture.invalid", store, transport=httpx.MockTransport(respond))
+    try:
+        assert await restarted.call("GET", "/binding") == {"ok": True}
+        refreshes = [parse_qs(r.content.decode()) for r in requests if r.url.path.endswith("/token")]
+        assert refreshes[0] == refreshes[1]
+    finally:
+        await restarted.close()
+
+
+@pytest.mark.asyncio
 async def test_refresh_lost_response_reuses_saved_request_after_restart():
     seen = []
     def respond(request):

@@ -693,6 +693,26 @@ func TestThemePackValidatorTable(t *testing.T) {
 			wantCode: ThemeCodeAssetMissing,
 		},
 		{
+			name: "引用加载分镜缺失返回 theme_asset_missing",
+			build: func() ([]byte, ThemeMetadataOverrides) {
+				m := defaultValidManifest()
+				m["dark"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/missing.png"}
+				return buildTestThemeZip(t, m, defaultValidAssets()), ThemeMetadataOverrides{}
+			},
+			wantCode: ThemeCodeAssetMissing,
+		},
+		{
+			name: "加载分镜尺寸错误返回 theme_image_invalid",
+			build: func() ([]byte, ThemeMetadataOverrides) {
+				m := defaultValidManifest()
+				m["light"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/loading.png"}
+				assets := defaultValidAssets()
+				assets["decorations/loading.png"] = testAssetSpec{Width: 1024, Height: 743}
+				return buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{}
+			},
+			wantCode: ThemeCodeImageInvalid,
+		},
+		{
 			name: "预览图尺寸不等于 1080x2340 返回 theme_image_invalid",
 			build: func() ([]byte, ThemeMetadataOverrides) {
 				assets := defaultValidAssets()
@@ -830,6 +850,8 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 		},
 	}
 	light := m["light"].(map[string]any)
+	light["illustrations"] = map[string]any{"loading": "decorations/loading_light.webp"}
+	m["dark"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/loading_dark.png"}
 	light["cardStyle"] = map[string]any{
 		"borderWidth": 1.5,
 		"shadow":      "medium",
@@ -872,13 +894,23 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 		},
 	}
 
+	firstInk := color.NRGBA{R: 30, G: 70, B: 130, A: 100}
+	lastInk := color.NRGBA{R: 70, G: 110, B: 200, A: 190}
+	darkAtlas := image.NewNRGBA(image.Rect(0, 0, 1024, 744))
+	darkAtlas.SetNRGBA(1, 1, firstInk)
+	darkAtlas.SetNRGBA(769, 621, lastInk)
+	var darkAtlasPNG bytes.Buffer
+	require.NoError(t, png.Encode(&darkAtlasPNG, darkAtlas))
+
 	assets := map[string]testAssetSpec{
-		"preview/light.png":         {Width: 1080, Height: 2340, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 240, G: 248, B: 255, A: 255}},
-		"preview/dark.png":          {Width: 1080, Height: 2340, Format: "webp", Color: color.NRGBA{R: 18, G: 20, B: 24, A: 255}},
-		"wallpaper/sea_bg.webp":     {Width: 64, Height: 64, Format: "webp", Color: color.NRGBA{R: 40, G: 110, B: 180, A: 255}},
-		"decorations/hdr_bg.jpg":    {Width: 1200, Height: 600, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 80, G: 140, B: 200, A: 255}},
-		"decorations/st_first.webp": {Width: 48, Height: 48, Format: "webp", Color: color.NRGBA{R: 255, G: 200, B: 80, A: 180}},
-		"decorations/st_alpha.png":  {Width: 48, Height: 48, Format: "png", Color: color.NRGBA{R: 255, G: 100, B: 120, A: 128}},
+		"preview/light.png":              {Width: 1080, Height: 2340, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 240, G: 248, B: 255, A: 255}},
+		"preview/dark.png":               {Width: 1080, Height: 2340, Format: "webp", Color: color.NRGBA{R: 18, G: 20, B: 24, A: 255}},
+		"wallpaper/sea_bg.webp":          {Width: 64, Height: 64, Format: "webp", Color: color.NRGBA{R: 40, G: 110, B: 180, A: 255}},
+		"decorations/hdr_bg.jpg":         {Width: 1200, Height: 600, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 80, G: 140, B: 200, A: 255}},
+		"decorations/st_first.webp":      {Width: 48, Height: 48, Format: "webp", Color: color.NRGBA{R: 255, G: 200, B: 80, A: 180}},
+		"decorations/st_alpha.png":       {Width: 48, Height: 48, Format: "png", Color: color.NRGBA{R: 255, G: 100, B: 120, A: 128}},
+		"decorations/loading_light.webp": {Width: 1024, Height: 744, Format: "webp", Color: firstInk},
+		"decorations/loading_dark.png":   {RawData: darkAtlasPNG.Bytes()},
 	}
 	// preview/light 路径改为 .jpg 以匹配 jpeg_exif_xmp 输入后缀
 	m["preview"].(map[string]any)["light"] = "preview/light.jpg"
@@ -969,6 +1001,23 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 	_, _, _, a16 := decodedSticker.At(10, 10).RGBA()
 	alpha8 := a16 >> 8
 	require.InDelta(t, 128, int(alpha8), 2)
+
+	for _, tc := range []struct {
+		mode string
+		last color.NRGBA
+	}{
+		{"light", firstInk},
+		{"dark", lastInk},
+	} {
+		ill := storedManifest[tc.mode].(map[string]any)["illustrations"]
+		assetPath := "decorations/loading_" + tc.mode + ".png"
+		require.Equal(t, map[string]any{"loading": assetPath}, ill)
+		atlas, err := png.Decode(bytes.NewReader(entryBytes[assetPath]))
+		require.NoError(t, err)
+		require.Equal(t, image.Rect(0, 0, 1024, 744), atlas.Bounds())
+		require.Equal(t, firstInk, color.NRGBAModel.Convert(atlas.At(1, 1)))
+		require.Equal(t, tc.last, color.NRGBAModel.Convert(atlas.At(769, 621)))
+	}
 }
 
 func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {

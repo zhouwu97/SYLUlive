@@ -39,6 +39,9 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@latest
       - name: Scan Go dependencies
         run: govulncheck ./...
+      - name: Scan standalone MCP dependencies
+        working-directory: _mcp
+        run: govulncheck ./...
 
   pip-audit:
     name: Python dependency audit

@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 /// 治理候选置信度
 enum GovernanceConfidence {
@@ -467,8 +466,14 @@ class TeacherMergeRecordItem {
       loserId: (json['loser_id'] as num?)?.toInt() ?? 0,
       keeperName: json['keeper_name_snapshot']?.toString() ?? json['keeper_name']?.toString() ?? '',
       loserName: json['loser_name_snapshot']?.toString() ?? json['loser_name']?.toString() ?? '',
-      keeperSubject: json['keeper_subject_name_snapshot']?.toString() ?? json['keeper_subject']?.toString() ?? '',
-      loserSubject: json['loser_subject_name_snapshot']?.toString() ?? json['loser_subject']?.toString() ?? '',
+      keeperSubject: json['subject_name']?.toString() ??
+          json['keeper_subject_name_snapshot']?.toString() ??
+          json['keeper_subject']?.toString() ??
+          '',
+      loserSubject: json['loser_course']?.toString() ??
+          json['loser_subject_name_snapshot']?.toString() ??
+          json['loser_subject']?.toString() ??
+          '',
       migratedRatings: (json['migrated_ratings'] as num?)?.toInt() ?? 0,
       softDeletedRatings: (json['soft_deleted_ratings'] as num?)?.toInt() ?? 0,
       migratedVotes: (json['migrated_votes'] as num?)?.toInt() ?? 0,
@@ -478,7 +483,8 @@ class TeacherMergeRecordItem {
       courseAliasesAdded: (json['course_aliases_added'] as num?)?.toInt() ?? 0,
       adminId: (json['admin_id'] as num?)?.toInt() ?? 0,
       adminName: json['admin_name']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      createdAt:
+          DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal(),
     );
   }
 }
@@ -615,6 +621,7 @@ class CourseMergePreviewResult {
   final int totalVotesMigrating;
   final int totalSubmissionsRelinked;
   final List<String> courseAliasesToCreate;
+  final int? teacherAliasesAdded;
 
   const CourseMergePreviewResult({
     this.snapshotToken = '',
@@ -631,6 +638,7 @@ class CourseMergePreviewResult {
     this.totalVotesMigrating = 0,
     this.totalSubmissionsRelinked = 0,
     this.courseAliasesToCreate = const [],
+    this.teacherAliasesAdded,
   });
 
   factory CourseMergePreviewResult.fromJson(Map<String, dynamic> json) {
@@ -666,6 +674,8 @@ class CourseMergePreviewResult {
       totalVotesMigrating: (json['total_votes_migrating'] as num?)?.toInt() ?? 0,
       totalSubmissionsRelinked: (json['total_submissions_relinked'] as num?)?.toInt() ?? 0,
       courseAliasesToCreate: rawAliases,
+      teacherAliasesAdded:
+          (json['total_teacher_aliases_to_create'] as num?)?.toInt(),
     );
   }
 
@@ -674,7 +684,6 @@ class CourseMergePreviewResult {
   int get votesMigrated => totalVotesMigrating;
   int get submissionsSuperseded => totalSubmissionsRelinked;
   int get courseAliasesAdded => courseAliasesToCreate.length;
-  int get teacherAliasesAdded => pairedTeacherMerges.length;
   List<String> get ratingConflicts => conflicts;
 }
 
@@ -719,7 +728,6 @@ class GovernanceCourseItem {
 class GovernanceApiErrorMapper {
   static String format(dynamic error, {String fallback = '操作失败，请稍后重试'}) {
     if (error is DioException) {
-      debugPrint('GovernanceApiError: type=${error.type}, status=${error.response?.statusCode}, data=${error.response?.data}');
       final statusCode = error.response?.statusCode;
       if (statusCode == 401) {
         return '登录状态已失效，请重新登录';

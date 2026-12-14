@@ -9,6 +9,7 @@ import (
 	"shenliyuan/internal/models"
 
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -612,6 +613,80 @@ func TestPendingTeacherMergeSubmissions(t *testing.T) {
 	}
 }
 
+func TestCourseMergeAliasCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, from, final string
+		existing          bool
+		want              int
+	}{
+		{"同名", "张三", "张三", false, 0},
+		{"同名改名", "张三", "张老师", false, 1},
+		{"两条原名", "张三教授", "张老师", false, 2},
+		{"重挂已有别名", "张三教授", "张老师", true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newGovIntentFixture(t)
+			require.NoError(t, f.db.Model(f.loserC).Updates(map[string]any{
+				"name": tc.from, "name_normalized": models.NormalizeTeacherName(tc.from),
+			}).Error)
+			if tc.existing {
+				require.NoError(t, f.db.Create(&models.TeacherAlias{
+					TeacherID: f.loserC.ID, CourseSubjectID: f.subjectB.ID, Alias: f.keeperA.Name,
+					NormalizedAlias: f.keeperA.NameNormalized, Source: "admin",
+				}).Error)
+			}
+			input := CourseMergeInput{
+				KeeperSubjectID: f.subjectA.ID, LoserSubjectIDs: []uint{f.subjectB.ID},
+				FinalCourseName: "数学基础", Reason: "统一名称",
+				TeacherPairs: []CourseMergeTeacherPair{{
+					LoserTeacherID: f.loserC.ID, KeeperTeacherID: f.keeperA.ID, FinalTeacherName: tc.final,
+				}},
+			}
+			preview, err := f.service().PreviewCourseMerge(input)
+			require.NoError(t, err)
+			require.True(t, preview.MergeAllowed, preview.Conflicts)
+			require.Equal(t, tc.want, preview.TotalTeacherAliasesToCreate)
+			require.ElementsMatch(t, []string{f.subjectA.Name, f.subjectB.Name}, preview.CourseAliasesToCreate)
+			input.SnapshotToken = preview.SnapshotToken
+			_, err = f.service().CourseMerge(f.admin.ID, input)
+			require.NoError(t, err)
+			var added int64
+			require.NoError(t, f.db.Model(&models.TeacherAlias{}).Where("teacher_id = ? AND source = ?", f.keeperA.ID, "merge").Count(&added).Error)
+			require.Equal(t, int64(tc.want), added)
+			var pair, course models.TeacherMergeRecord
+			require.NoError(t, f.db.Where("action = ?", "course_teacher_merge").First(&pair).Error)
+			require.NoError(t, f.db.Where("action = ?", "course_merge").First(&course).Error)
+			require.Equal(t, tc.want, pair.TeacherAliasesAdded)
+			require.Equal(t, len(preview.CourseAliasesToCreate), course.CourseAliasesAdded)
+		})
+	}
+
+	t.Run("多门课改名只计一次目标旧名，重挂的原名不重复计数", func(t *testing.T) {
+		f := newGovIntentFixture(t)
+		third := models.CourseSubject{Name: "代数基础", NormalizedName: "代数基础", Verified: true}
+		require.NoError(t, f.db.Create(&third).Error)
+		require.NoError(t, f.db.Create(&models.CourseSubjectAlias{
+			CourseSubjectID: third.ID, Alias: third.Name, NormalizedAlias: third.NormalizedName,
+		}).Error)
+		input := CourseMergeInput{
+			KeeperSubjectID: f.subjectA.ID, LoserSubjectIDs: []uint{third.ID, f.subjectB.ID},
+			FinalCourseName: "数学基础", Reason: "统一名称",
+		}
+		preview, err := f.service().PreviewCourseMerge(input)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{f.subjectA.Name, f.subjectB.Name}, preview.CourseAliasesToCreate)
+		input.SnapshotToken = preview.SnapshotToken
+		_, err = f.service().CourseMerge(f.admin.ID, input)
+		require.NoError(t, err)
+		var counts []int
+		require.NoError(t, f.db.Model(&models.TeacherMergeRecord{}).Order("loser_id").Pluck("course_aliases_added", &counts).Error)
+		require.Equal(t, []int{2, 0}, counts)
+		var total int64
+		require.NoError(t, f.db.Model(&models.CourseSubjectAlias{}).Where("course_subject_id = ?", f.subjectA.ID).Count(&total).Error)
+		require.Equal(t, int64(3), total)
+	})
+}
+
 // TestCourseMergeWorkflow 测试完整课程合并：保留不同教师，仅合并指定配对教师，软合并课程，登记别名
 func TestCourseMergeWorkflow(t *testing.T) {
 	db := newGovTestDB(t)
@@ -1079,7 +1154,7 @@ func TestCourseMergeSubmissionDedupKeyAndRepeatRating(t *testing.T) {
 		LoserSubjectIDs: []uint{sLoser.ID},
 		FinalCourseName: "高等数学A1",
 		TeacherPairs: []CourseMergeTeacherPair{
-			{KeeperTeacherID: tKeeper.ID, LoserTeacherID: tLoser.ID, FinalTeacherName: "李四"},
+			{KeeperTeacherID: tKeeper.ID, LoserTeacherID: tLoser.ID, FinalTeacherName: "李四（数学系）"},
 		},
 		Reason: "合并学科与教师",
 	}
@@ -1099,7 +1174,8 @@ func TestCourseMergeSubmissionDedupKeyAndRepeatRating(t *testing.T) {
 	// 检查旧提交的 DedupKey 是否已更新为新课程与新教师的规范去重键
 	var migratedSub models.CourseEvaluationSubmission
 	db.First(&migratedSub, initialSub.ID)
-	expectedDedupKey := models.CourseEvaluationDedupKey(user.ID, sKeeper.Name, tKeeper.Name)
+	require.Equal(t, previewInput.TeacherPairs[0].FinalTeacherName, migratedSub.TeacherName)
+	expectedDedupKey := models.CourseEvaluationDedupKey(user.ID, sKeeper.Name, previewInput.TeacherPairs[0].FinalTeacherName)
 	if migratedSub.DedupKey != expectedDedupKey {
 		t.Fatalf("迁移后的提交 DedupKey 应更新为 %q, 实际: %q", expectedDedupKey, migratedSub.DedupKey)
 	}
@@ -1110,6 +1186,7 @@ func TestCourseMergeSubmissionDedupKeyAndRepeatRating(t *testing.T) {
 	if err != nil {
 		t.Fatalf("合并后再次评分失败 (可能触发了唯一约束): %v", err)
 	}
+	require.Equal(t, initialSub.ID, updatedSub.ID)
 	if updatedSub.Star != 5 {
 		t.Fatalf("再次评分分数应为5, 实际: %d", updatedSub.Star)
 	}
@@ -1122,6 +1199,55 @@ func TestCourseMergeSubmissionDedupKeyAndRepeatRating(t *testing.T) {
 	}
 	if userRatings[0].Star != 5 {
 		t.Fatalf("评分未更新为5星, 实际: %d", userRatings[0].Star)
+	}
+}
+
+func TestMergeRollsBackWhenCanonicalSubmissionUpdateFails(t *testing.T) {
+	for _, kind := range []string{"teacher", "course"} {
+		t.Run(kind, func(t *testing.T) {
+			db := newGovTestDB(t)
+			service := NewTeacherGovernanceService(db)
+			admin := models.User{Role: models.RoleAdmin, Nickname: "admin"}
+			first := models.CourseSubject{Name: "高数", NormalizedName: "高数", Verified: true}
+			second := models.CourseSubject{Name: "高数一", NormalizedName: "高数一", Verified: true}
+			require.NoError(t, db.Create(&admin).Error)
+			require.NoError(t, db.Create(&first).Error)
+			require.NoError(t, db.Create(&second).Error)
+			keeper := models.Teacher{Name: "马甲", NameNormalized: "马甲", Course: first.Name, CourseSubjectID: &first.ID, Verified: true}
+			loser := models.Teacher{Name: "马乙", NameNormalized: "马乙", Course: first.Name, CourseSubjectID: &first.ID, Verified: true}
+			require.NoError(t, db.Create(&keeper).Error)
+			require.NoError(t, db.Create(&loser).Error)
+			sub := models.CourseEvaluationSubmission{UserID: 8, TeacherID: &keeper.ID, TeacherName: keeper.Name, CourseSubjectID: &first.ID, CourseSubjectName: first.Name,
+				DedupKey: models.CourseEvaluationDedupKey(8, first.Name, keeper.Name), Status: models.CourseEvaluationStatusPending}
+			require.NoError(t, db.Create(&sub).Error)
+			require.NoError(t, db.Exec("CREATE TRIGGER fail_submission BEFORE UPDATE ON course_evaluation_submissions BEGIN SELECT RAISE(ABORT, 'write denied'); END").Error)
+			var execute func() error
+			if kind == "teacher" {
+				input := MergeInput{KeeperID: keeper.ID, LoserIDs: []uint{loser.ID}, FinalTeacherName: "马丙", Reason: "规范姓名"}
+				plan, err := service.PreviewMerge(input)
+				require.NoError(t, err)
+				input.SnapshotToken = plan.SnapshotToken
+				execute = func() error { _, err := service.Merge(admin.ID, input); return err }
+			} else {
+				input := CourseMergeInput{KeeperSubjectID: first.ID, LoserSubjectIDs: []uint{second.ID}, FinalCourseName: "高等数学", Reason: "规范课程"}
+				plan, err := service.PreviewCourseMerge(input)
+				require.NoError(t, err)
+				input.SnapshotToken = plan.SnapshotToken
+				execute = func() error { _, err := service.CourseMerge(admin.ID, input); return err }
+			}
+			require.Error(t, execute())
+			var count int64
+			for _, model := range []any{&models.TeacherMergeRecord{}, &models.AdminLog{}, &models.TeacherAlias{}, &models.CourseSubjectAlias{}} {
+				require.NoError(t, db.Model(model).Count(&count).Error)
+				require.Zero(t, count)
+			}
+			require.NoError(t, db.Exec("DROP TRIGGER fail_submission").Error)
+			require.NoError(t, execute())
+			var updated models.CourseEvaluationSubmission
+			require.NoError(t, db.First(&updated, sub.ID).Error)
+			require.NotEqual(t, sub.DedupKey, updated.DedupKey)
+			require.Equal(t, models.CourseEvaluationDedupKey(updated.UserID, updated.CourseSubjectName, updated.TeacherName), updated.DedupKey)
+		})
 	}
 }
 

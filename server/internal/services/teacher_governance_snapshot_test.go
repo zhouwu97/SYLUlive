@@ -345,6 +345,33 @@ func TestGovernanceTokenIgnoresSemanticallyIrrelevantOrder(t *testing.T) {
 }
 
 // GOV-02/GOV-03：最终名称、评价与投票任一变化，旧凭证都必须失效。
+func TestTeacherMergeRejectsRenamedEntityWithUnchangedTimestamp(t *testing.T) {
+	for _, kind := range []string{"teacher", "subject"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newGovIntentFixture(t)
+			svc := f.service()
+			input := f.teacherMergeInput()
+			preview, err := svc.PreviewMerge(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var entity any = f.loserB
+			if kind == "subject" {
+				entity = f.subjectA
+			}
+			if err := f.db.Model(entity).UpdateColumn("name", "已重新命名").Error; err != nil {
+				t.Fatal(err)
+			}
+			input.SnapshotToken = preview.SnapshotToken
+			_, err = svc.Merge(f.admin.ID, input)
+			requireStaleToken(t, err)
+			if f.mergedInto(t, f.loserB.ID) != nil {
+				t.Fatal("过期预览不得合并教师")
+			}
+		})
+	}
+}
+
 func TestTeacherMergeTokenBindsNameAndRatingState(t *testing.T) {
 	f := newGovIntentFixture(t)
 	svc := f.service()

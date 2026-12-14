@@ -434,7 +434,10 @@ class ScheduleCacheStore {
     required List<Map<String, dynamic>> courses,
     required List<Map<String, dynamic>> baseCourses,
     required List<Map<String, dynamic>> manualCourses,
+    Iterable<int>? hiddenCourseIds,
   }) {
+    final hidden = hiddenCourseIds?.where((id) => id > 0).toSet().toList()
+      ?..sort();
     return _mutateTerm(
       year: year,
       semester: semester,
@@ -442,22 +445,10 @@ class ScheduleCacheStore {
         courses: _copyMapList(courses, '课程'),
         baseCourses: _copyMapList(baseCourses, '原始教务课程'),
         manualCourses: _copyMapList(manualCourses, '自定义课程'),
+        hiddenCourseIds: hidden,
         sourceSnapshotPresent: true,
       ),
       clearNeedsResync: true,
-    );
-  }
-
-  Future<void> writeHiddenCourseIds({
-    required String year,
-    required int semester,
-    required Iterable<int> hiddenCourseIds,
-  }) {
-    final ids = hiddenCourseIds.where((id) => id > 0).toSet().toList()..sort();
-    return _mutateTerm(
-      year: year,
-      semester: semester,
-      update: (current) => current.copyWith(hiddenCourseIds: ids),
     );
   }
 

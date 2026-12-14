@@ -22,6 +22,7 @@ class _FaultInjectableFileBackend extends MemoryPersonalSnapshotFileBackend {
   bool failNextReadAfterFirstWrite = false;
   bool failAllReadsAfterFirstWrite = false;
   bool _failNextWrite = false;
+  void Function()? beforeWrite;
 
   int readCount = 0;
   int writeCount = 0;
@@ -77,6 +78,7 @@ class _FaultInjectableFileBackend extends MemoryPersonalSnapshotFileBackend {
     required PersonalDataType type,
     required Uint8List bytes,
   }) async {
+    beforeWrite?.call();
     if (_failNextWrite) {
       _failNextWrite = false;
       throw StateError('测试：本地课表快照写入失败');
@@ -306,6 +308,37 @@ void main() {
     expect(await provider.switchTerm(termA), isTrue);
     expect(provider.courses.single.name, '学期 A 课程');
     expect(provider.semesterStart, startA);
+  });
+
+  test('导入目标学期时写入选中项失败，保留旧学期、课程和开学周', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    files.armNextWriteFailure();
+    expect(
+        await provider.applyFetchedCoursesForTerm(term: termA, rawCourses: []),
+        0);
+    expect(provider.currentTerm.id, termB.id);
+    expect(provider.courses.single.name, '学期 B 课程');
+    expect(provider.semesterStart, startB);
+    expect(provider.isLoading, isFalse);
+  });
+
+  test('删除自定义课程写入期间退出，旧操作不得恢复退出前的课程', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    final custom = await provider.addCustomCourse(
+        name: '本机自习',
+        weekday: 3,
+        startSection: 1,
+        endSection: 2,
+        startWeek: 1,
+        endWeek: 3);
+    files.beforeWrite = provider.clearAllUserState;
+    await expectLater(provider.removeCustomCourse(custom.id), throwsStateError);
+    expect(provider.userId, isNull);
+    expect(provider.courses, isEmpty);
+    expect(provider.manualCourses, isEmpty);
+    expect(provider.resolvedMeetings, isEmpty);
   });
 
   test('SCHED-04 目标学期明确缺失与合法空快照都与读取失败可区分，且 loading 正常结束', () async {

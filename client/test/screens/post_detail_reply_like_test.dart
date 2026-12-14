@@ -9,6 +9,8 @@ import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
 
+import '../helpers/golden_viewport.dart';
+
 /// 可控 FakeDio：按场景返回回复列表 / 点赞结果 / 失败。
 class LikeScenarioDio extends Fake implements Dio {
   LikeScenarioDio({
@@ -23,6 +25,7 @@ class LikeScenarioDio extends Fake implements Dio {
   final Duration likeDelay;
   final List<Map<String, dynamic>> replies;
 
+  List<Map<String, dynamic>> children = [];
   int likeRequests = 0;
   int unlikeRequests = 0;
   String? lastPath;
@@ -40,11 +43,12 @@ class LikeScenarioDio extends Fake implements Dio {
     lastPath = path;
     lastQuery = queryParameters;
     if (path.startsWith('/posts/200/replies')) {
+      final items = path.endsWith('/children') ? children : replies;
       return Response<T>(
         requestOptions: RequestOptions(path: path),
         data: {
-          'replies': replies,
-          'total': replies.length,
+          'replies': items,
+          'total': items.length,
           'next_cursor': '',
         } as dynamic,
       );
@@ -168,7 +172,8 @@ class LikeTestAuthProvider extends Fake
   Dio get dio => _dio;
 }
 
-class LikeTestPostProvider extends Fake with ChangeNotifier
+class LikeTestPostProvider extends Fake
+    with ChangeNotifier
     implements PostProvider {
   LikeTestPostProvider(this._dio);
   final LikeScenarioDio _dio;
@@ -211,7 +216,8 @@ class LikeTestThemeProvider extends ThemeProvider {
   LikeTestThemeProvider() : super(loadOnStart: false);
 }
 
-Map<String, dynamic> replyJson(int id, {int likeCount = 12, bool isLiked = false}) {
+Map<String, dynamic> replyJson(int id,
+    {int likeCount = 12, bool isLiked = false}) {
   return {
     'id': id,
     'post_id': 200,
@@ -264,6 +270,32 @@ Future<LikeScenarioDio> pumpDetailWithReply(WidgetTester tester,
 }
 
 void main() {
+  testWidgets('只在楼中楼补拉到的回复支持连续点赞和取消', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    final dio = LikeScenarioDio(replies: [
+      {...replyJson(1), 'child_reply_count': 2},
+      replyJson(2),
+    ])
+      ..children = [
+        {...replyJson(3, likeCount: 5), 'parent_reply_id': 1},
+      ];
+    await pumpDetailWithReply(tester, dio: dio);
+    await tester.tap(find.textContaining('评论内容 2'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(const ValueKey('reply-thread-surface'));
+    Finder inside(Finder match) => find.descendant(of: sheet, matching: match);
+    await tester.ensureVisible(inside(find.text('5')));
+    await tester.pumpAndSettle();
+    await tester.tap(inside(find.byIcon(Icons.favorite_border)).last);
+    await tester.pumpAndSettle();
+    expect(inside(find.text('6')), findsOneWidget);
+    await tester.tap(inside(find.byIcon(Icons.favorite)));
+    await tester.pumpAndSettle();
+    expect(inside(find.text('5')), findsOneWidget);
+    expect((dio.likeRequests, dio.unlikeRequests), (1, 1));
+  });
+
   testWidgets('成功：♡12 → 点击 → 立即 ♥13 → 2xx → 保持 ♥13', (tester) async {
     final dio = await pumpDetailWithReply(tester);
 

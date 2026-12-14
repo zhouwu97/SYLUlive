@@ -21,7 +21,7 @@ import '../../services/poll_service.dart';
 import '../../services/post_reply_service.dart';
 import '../../services/post_reply_reads.dart';
 import '../../services/reply_notification_session.dart';
-import '../../services/idempotency_key.dart';
+import '../../services/publish_session_scope.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/app_action_popup_menu.dart';
 import '../../widgets/post_reply/post_reply_list.dart';
@@ -76,8 +76,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   bool _loadingMoreReplies = false;
   int _replyRequestVersion = 0;
   bool _sending = false;
-  String? _replyIdempotencyKey;
-  String? _replyIdempotencyFingerprint;
   late final PollService _service;
   late final PostReplyService _replyService;
   final _replyAnchorKeys = <int, GlobalKey>{};
@@ -234,7 +232,9 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         if (_postReads?.session.isCurrent(auth) != true) {
           _postReads?.dispose();
           _postReads = PostReplyReads(auth, postId,
-              targetReplyId: _notificationSession.isCurrent(auth) ? widget.targetReplyId : null);
+              targetReplyId: _notificationSession.isCurrent(auth)
+                  ? widget.targetReplyId
+                  : null);
         }
         unawaited(_postReads!.refresh());
       }
@@ -366,17 +366,13 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         mounted &&
         auth.user?.id == accountId &&
         auth.accountSessionEpoch == epoch;
-    final fingerprint = _replyFingerprint(_post!.id, draft);
-    if (_replyIdempotencyFingerprint != fingerprint) {
-      _replyIdempotencyFingerprint = fingerprint;
-      _replyIdempotencyKey = newIdempotencyKey('reply');
-    }
     setState(() => _sending = true);
     try {
       final reply = await _replyService.submit(
         _post!.id,
         draft,
-        idempotencyKey: _replyIdempotencyKey,
+        session: PublishSessionScope(
+            accountId: accountId!, accountSessionEpoch: epoch),
       );
       if (!mounted || !current()) return null;
       setState(() {
@@ -392,8 +388,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       });
       context.read<PostProvider>().applyExternalPostUpdate(_post!);
       context.read<PollProvider>().applyExternalPostUpdate(_post!);
-      _replyIdempotencyKey = null;
-      _replyIdempotencyFingerprint = null;
       return reply;
     } on DioException catch (error) {
       if (mounted && current()) {
@@ -413,11 +407,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       if (mounted) setState(() => _sending = false);
     }
   }
-
-  String _replyFingerprint(int postId, PostReplyDraft draft) =>
-      '$postId|${draft.text}|${draft.parentReplyId}|${draft.replyToUserId}|'
-      '${draft.replyToReplyId}|${draft.sticker?.id}|${draft.favoriteImage?.key}|'
-      '${draft.localImage?.path}';
 
   void _openLogin() {
     Navigator.of(context).pushNamed('/login');

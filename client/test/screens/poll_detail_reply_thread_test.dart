@@ -81,8 +81,14 @@ Map<String, dynamic> _reply(int id, String content, {bool root = false}) => {
       },
     };
 
-class _ThreadAuth extends AuthProvider {
-  _ThreadAuth(super.dio) : super(loadStoredAuth: false);
+class _ThreadAuth extends Fake with ChangeNotifier implements AuthProvider {
+  _ThreadAuth(this.dio);
+  @override
+  final Dio dio;
+  @override
+  String? get token => null;
+  @override
+  int get sessionGeneration => epoch;
   int? account;
   int epoch = 0;
 
@@ -299,6 +305,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(sheetInput).controller!.text, '我的后续回复');
     final request = fixture.requests.lastWhere((r) => r.method == 'POST');
+    expect(request.extra, containsPair('expectedAuthUserId', 7));
+    expect(request.extra, containsPair('expectedAuthSessionEpoch', 0));
     final fields = Map.fromEntries((request.data as FormData).fields);
     expect(fields['parent_reply_id'], '21');
     expect(fields['reply_to_reply_id'], '24');

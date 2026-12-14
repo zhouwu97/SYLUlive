@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import '../features/emoji/application/emoji_recent_manager.dart';
 import '../features/emoji/adapters/builtin_sticker_adapter.dart';
@@ -14,6 +15,7 @@ import '../models/reply.dart';
 import 'async_action_guard.dart';
 import 'idempotency_key.dart';
 import 'post_reply_cache.dart';
+import 'publish_session_scope.dart';
 import '../utils/public_image_compressor.dart';
 
 class PostReplyService {
@@ -32,8 +34,23 @@ class PostReplyService {
     int postId,
     PostReplyDraft draft, {
     String? idempotencyKey,
+    PublishSessionScope? session,
   }) {
-    final actionKey = _replyActionKey(postId, draft);
+    final actionKey = jsonEncode([
+      session?.accountId,
+      session?.accountSessionEpoch,
+      postId,
+      draft.text,
+      draft.parentReplyId,
+      draft.replyToUserId,
+      draft.replyToReplyId,
+      draft.mentionUserIds,
+      draft.sticker?.id,
+      draft.emojiAsset?.assetKey,
+      draft.emojiAsset?.packId,
+      draft.favoriteImage?.imageUrl,
+      draft.localImage?.path,
+    ]);
     final recentAccount = _recentManager.userId;
     return _actionGuard.run<Reply>(actionKey, () async {
       final suppliedKey = idempotencyKey?.trim();
@@ -43,6 +60,7 @@ class PostReplyService {
       final reply = await _submitOnce(
         postId,
         draft,
+        session: session,
         actionKey: actionKey,
         idempotencyKey: requestKey,
       );
@@ -69,6 +87,7 @@ class PostReplyService {
   Future<Reply> _submitOnce(
     int postId,
     PostReplyDraft draft, {
+    required PublishSessionScope? session,
     required String actionKey,
     required String idempotencyKey,
   }) async {
@@ -87,17 +106,14 @@ class PostReplyService {
         cachedFileIds == null ? <int>[] : List<int>.from(cachedFileIds);
     if (cachedFileIds == null) {
       if (draft.localImage != null) {
-        fileIds.add(
-          await _uploadLocalImage(
-            draft.localImage!.path,
-            draft.localImage!.name,
-          ),
-        );
+        fileIds.add(await _uploadPublicImage(draft.localImage!, session));
       } else if (draft.favoriteImage != null) {
-        fileIds.add(await _uploadFavoriteImage(draft.favoriteImage!.imageUrl));
+        fileIds.add(
+            await _uploadFavoriteImage(draft.favoriteImage!.imageUrl, session));
       }
       _uploadedFileIds[actionKey] = List<int>.from(fileIds);
     }
+    final targetId = draft.replyToReplyId ?? draft.parentReplyId;
     final response = await _dio.post(
       '/posts/$postId/replies',
       data: FormData.fromMap({
@@ -112,25 +128,20 @@ class PostReplyService {
           'parent_reply_id': draft.parentReplyId.toString(),
         if (draft.replyToUserId != null)
           'reply_to_user_id': draft.replyToUserId.toString(),
-        if (draft.replyToReplyId != null)
-          'reply_to_reply_id': draft.replyToReplyId.toString(),
+        if (targetId != null) 'reply_to_reply_id': targetId.toString(),
         if (draft.mentionUserIds.isNotEmpty)
           'mention_user_ids': draft.mentionUserIds.join(','),
       }),
-      options: _writeOptions(idempotencyKey),
+      options: Options(
+          extra: session?.requestExtra,
+          headers: {'Idempotency-Key': idempotencyKey}),
     );
     PostReplyCache.forClient(_dio).invalidate();
     return Reply.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
-  String _replyActionKey(int postId, PostReplyDraft draft) {
-    return 'reply:$postId:${draft.text}:${draft.parentReplyId}:'
-        '${draft.replyToUserId}:${draft.replyToReplyId}:'
-        '${draft.sticker?.id}:${draft.favoriteImage?.imageUrl}:'
-        '${draft.localImage?.path}';
-  }
-
-  Future<int> _uploadFavoriteImage(String? rawImageUrl) async {
+  Future<int> _uploadFavoriteImage(
+      String? rawImageUrl, PublishSessionScope? session) async {
     final imageUrl = rawImageUrl?.trim();
     if (imageUrl == null || imageUrl.isEmpty) {
       throw StateError('收藏图片地址为空');
@@ -143,14 +154,11 @@ class PostReplyService {
     final fileName = segments.isEmpty || segments.last.trim().isEmpty
         ? 'favorite-image.jpg'
         : segments.last.trim();
-    return _uploadPublicImage(XFile(file.path, name: fileName));
+    return _uploadPublicImage(XFile(file.path, name: fileName), session);
   }
 
-  Future<int> _uploadLocalImage(String path, String fileName) async {
-    return _uploadPublicImage(XFile(path, name: fileName));
-  }
-
-  Future<int> _uploadPublicImage(XFile source) async {
+  Future<int> _uploadPublicImage(
+      XFile source, PublishSessionScope? session) async {
     final prepared = await _publicImageCompressor.prepare(source);
     try {
       final uploadFile = prepared.file;
@@ -164,6 +172,7 @@ class PostReplyService {
             );
       final response = await _dio.post(
         '/upload',
+        options: Options(extra: session?.requestExtra),
         data: FormData.fromMap({'file': multipart}),
       );
       final rawFileId =
@@ -186,11 +195,5 @@ class PostReplyService {
       return const <String, String>{};
     }
     return <String, String>{'Authorization': authorization};
-  }
-
-  Options? _writeOptions(String? idempotencyKey) {
-    final key = idempotencyKey?.trim();
-    if (key == null || key.isEmpty) return null;
-    return Options(headers: <String, dynamic>{'Idempotency-Key': key});
   }
 }

@@ -7,6 +7,7 @@ import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
 import 'package:shenliyuan/controllers/post_reply_composer_controller.dart';
 import 'package:shenliyuan/services/post_reply_service.dart';
+import 'package:shenliyuan/services/publish_session_scope.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ void main() {
 
     final dio = Dio();
     final requestPaths = <String>[];
+    final sessions = <Map<String, dynamic>>[];
     String? submittedFileIds;
     String? submittedAssetKey;
     String? submittedPackId;
@@ -27,6 +29,7 @@ void main() {
       InterceptorsWrapper(
         onRequest: (options, handler) {
           requestPaths.add(options.path);
+          sessions.add(options.extra);
           if (options.path == '/upload') {
             handler.resolve(
               Response(
@@ -73,13 +76,36 @@ void main() {
             const EmojiAssetRef(assetKey: 'official:test:a', packId: 'test'),
         localImage: XFile(imageFile.path, name: 'reply.jpg'),
       ),
+      session: const PublishSessionScope(accountId: 1, accountSessionEpoch: 7),
     );
 
+    expect(sessions, everyElement(containsPair('expectedAuthUserId', 1)));
+    expect(sessions, everyElement(containsPair('expectedAuthSessionEpoch', 7)));
     expect(requestPaths, ['/upload', '/posts/8/replies']);
     expect(submittedFileIds, '73');
     expect(submittedAssetKey, 'official:test:a');
     expect(submittedPackId, 'test');
     expect(reply.id, 9);
+  });
+
+  test('失败后只对同会话同草稿复用幂等键，修改提及或切号单独发送', () async {
+    final dio = Dio();
+    final keys = <String>[];
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      keys.add(options.headers['Idempotency-Key'] as String);
+      handler.reject(DioException(requestOptions: options));
+    }));
+    final replies = PostReplyService(dio);
+    for (final (epoch, mention) in [(7, 2), (7, 2), (7, 3), (8, 2)]) {
+      await expectLater(
+          replies.submit(
+              8, PostReplyDraft(text: '@同名', mentionUserIds: [mention]),
+              session: PublishSessionScope(
+                  accountId: 1, accountSessionEpoch: epoch)),
+          throwsA(isA<DioException>()));
+    }
+    expect(keys[0], keys[1]);
+    expect(keys.toSet(), hasLength(3));
   });
 
   test('5MiB 内 JPEG 评论图片保留原始质量与字节', () async {

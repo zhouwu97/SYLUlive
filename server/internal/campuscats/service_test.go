@@ -88,7 +88,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	router.Use(middleware.RequestBodyLimitMiddleware(1<<20, middleware.BodyLimitRule{
 		Prefix: "/api/campus-cats/recognitions", Limit: BodyLimit,
 	}))
-	Register(t.Context(), router, db, jwtSecret, provider)
+	t.Cleanup(Register(t.Context(), router, db, jwtSecret, provider))
 	request := func(method, path, token string, body any, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		data, err := json.Marshal(body)

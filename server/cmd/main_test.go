@@ -5,12 +5,23 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 
 	"shenliyuan/internal/ai"
 	"shenliyuan/internal/ai/mcpclient"
 	"shenliyuan/internal/config"
+	"shenliyuan/internal/middleware"
+	"shenliyuan/internal/models"
 )
 
 func TestCampusCatVisionWithoutMainAI(t *testing.T) {
@@ -133,4 +144,98 @@ func TestServeUntilShutdownUsesDeadlineAndWaitsForServer(t *testing.T) {
 	if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 2*time.Second {
 		t.Fatalf("Shutdown 应使用两秒内的期限: %v", deadline)
 	}
+}
+
+func TestNewSeedHasOneFixedLoginAndKeepsItsPassword(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AccountLoginAlias{}, &models.RefreshToken{}))
+	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "first"))
+	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "next"))
+	var user models.User
+	require.NoError(t, db.First(&user, "student_id = ?", "seed").Error)
+	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte("first")))
+	var aliases []models.AccountLoginAlias
+	require.NoError(t, db.Where("value = ?", "seed").Find(&aliases).Error)
+	require.Len(t, aliases, 1)
+	require.Equal(t, user.ID, aliases[0].UserID)
+	require.Nil(t, user.StudentVerifiedAt, "应用种子不能在下次启动时转成学校认证")
+	require.NoError(t, db.Delete(&aliases[0]).Error)
+	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "unrelated"))
+	var fixed int64
+	require.NoError(t, db.Model(&models.AccountLoginAlias{}).Where("user_id = ?", user.ID).Count(&fixed).Error)
+	require.Zero(t, fixed)
+	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "first"))
+	require.NoError(t, db.Model(&models.AccountLoginAlias{}).Where("user_id = ?", user.ID).Count(&fixed).Error)
+	require.EqualValues(t, 1, fixed)
+	require.NoError(t, db.Create(&models.AccountLoginAlias{UserID: user.ID, Value: "taken", Source: "legacy_binding_snapshot"}).Error)
+	require.Error(t, ensureSystemSuperAdmin(db, "taken", "unused"))
+	var count int64
+	require.NoError(t, db.Model(&models.User{}).Where("student_id = ?", "taken").Count(&count).Error)
+	require.Zero(t, count)
+}
+
+func TestTeacherGovernanceRoutesEnforceBothPrefixes(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}))
+	user := models.User{StudentID: "ordinary", Role: models.RoleUser, PasswordHash: "hash"}
+	require.NoError(t, db.Create(&user).Error)
+	cfg := &config.Config{JWTSecret: strings.Repeat("unit-test-key-", 4)}
+	token, err := middleware.GenerateToken(user.ID, string(user.Role), user.TokenVersion, cfg.JWTSecret)
+	require.NoError(t, err)
+	r := gin.New()
+	api := routes{engine: r, db: db, cfg: cfg}
+	api.registerTeacherGovernance()
+	for _, prefix := range []string{"/api/admin/teacher-governance", "/api/api/admin/teacher-governance"} {
+		for _, endpoint := range []string{
+			"GET /teachers", "GET /merge-records", "GET /aliases", "GET /alias-targets", "GET /courses", "GET /duplicate-groups",
+			"POST /aliases", "DELETE /aliases/1", "POST /merge-preview", "POST /merge", "POST /course-merge-preview", "POST /course-merge",
+		} {
+			method, path, _ := strings.Cut(endpoint, " ")
+			for _, tc := range []struct {
+				token  string
+				status int
+			}{{"", 401}, {token, 403}} {
+				req := httptest.NewRequest(method, prefix+path, nil)
+				if tc.token != "" {
+					req.Header.Set("Authorization", "Bearer "+tc.token)
+				}
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+				require.Equal(t, tc.status, w.Code, "%s %s", method, prefix+path)
+				if tc.token != "" {
+					require.NotContains(t, w.Body.String(), "legal_consent")
+				}
+			}
+		}
+	}
+	missing := httptest.NewRecorder()
+	r.ServeHTTP(missing, httptest.NewRequest("GET", "/api/admin/teacher-governance/not-found", nil))
+	require.Equal(t, http.StatusNotFound, missing.Code)
+}
+
+func TestBackgroundShutdownDrainsActiveRunAndStopsTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		bg := &backgroundTasks{ctx: ctx}
+		started, finish := make(chan struct{}), make(chan struct{})
+		runs := 0
+		bg.every(time.Hour, func(time.Time) {
+			runs++
+			close(started)
+			<-finish
+		})
+		<-started
+		cancel()
+		stopped := false
+		go func() { bg.wait(); stopped = true }()
+		synctest.Wait()
+		require.False(t, stopped)
+		close(finish)
+		synctest.Wait()
+		require.True(t, stopped)
+		time.Sleep(2 * time.Hour)
+		require.Equal(t, 1, runs)
+	})
 }

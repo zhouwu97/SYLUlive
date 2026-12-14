@@ -28,6 +28,16 @@ jobs:
           EVENT_BEFORE: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/check-go-format.sh
+      - name: Check size of changed files
+        if: always()
+        continue-on-error: true
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          python3 -m unittest discover -s scripts/tests -p test_change_size.py
+          python3 scripts/check_change_size.py --ci
 
   server:
     runs-on: ubuntu-latest
@@ -239,29 +249,8 @@ jobs:
           flutter test
       - name: Verify public legal documents match the App
         run: dart run tool/export_legal_documents.dart --check
-      - run: flutter analyze
-      # 全仓提示已清零，默认 fatal 规则阻止回流；保留关键路径清单供变更审阅。
-      - name: Analyze reliability-critical surfaces
-        run: >-
-          flutter analyze
-          lib/screens/market_screen.dart
-          lib/screens/poll/poll_detail_screen.dart
-          lib/screens/notifications_screen.dart
-          lib/screens/admin_panel_screen.dart
-          lib/screens/admin_candidates_screen.dart
-          lib/services/app_resume_coordinator.dart
-          lib/services/retry_interceptor.dart
-          lib/services/root_page_state_service.dart
-          lib/services/keep_alive_service.dart
-          lib/widgets/bottom_nav.dart
-          lib/screens/image_viewer_screen.dart
-          lib/providers/poll_provider.dart
-          lib/providers/major_provider.dart
-          lib/providers/teacher_provider.dart
-          lib/providers/social_provider.dart
-          lib/screens/my_content_screen.dart
-          lib/screens/major_detail_screen.dart
-          lib/screens/social_list_screen.dart
+      # 整个客户端一次分析，包含拆分后的 part 文件，沿用默认 fatal 规则。
+      - run: flutter analyze --no-pub
       - name: Test academic protocol package
         working-directory: experiments/jiaowu_dart_poc
         run: |

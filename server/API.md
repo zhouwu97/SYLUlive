@@ -33,6 +33,11 @@
 - **内容类型 (Content-Type)**: `application/json` (除文件上传外)
 - **鉴权方式 (Authentication)**: 大部分接口依赖 JWT 进行鉴权，通过 `Authorization: Bearer <token>` 传递。
 
+### 身份与写入重试
+
+- 必需登录的接口在当前请求核验签名、账号、角色、令牌版本和适用的协议状态。令牌带 `session_id` 时还要求该用户的同一设备会话族仍有效。撤销先于本次鉴权查询提交时，旧设备请求返回 401。账号风险封禁或强制协议限制返回 403。身份数据读取失败返回 503。公开接口的可选登录校验未通过时按访客处理。
+- 使用全局 `Idempotency-Key` 的写请求在读取历史响应前执行同一份身份判断。同账号、同角色、同键、同方法与路径、同请求内容才重放已完成结果。角色已改变，或重试跨越旧版和新版且已存的请求指纹不匹配时，返回 409 `idempotency_key_reused`。客户端先查询原操作结果，禁止自动换键重复提交。业务自行处理幂等的接口仍依各自契约执行。
+
 ### 社区页面上下文（只读增量）
 
 现有 `POST /api/ai/runs` 的 `context.context_refs` 增加 `post`、`reply` 两种引用，ID 为十进制字符串。仅在服务端开启 `AI_COMMUNITY_READ_ENABLED` 且相应读取工具已注册时接受；继续使用当前 JWT 身份和现有 AI 额度。
@@ -500,6 +505,19 @@ FEED-H1 加固：
 | `GET` | `/api/super/stats` | 获取系统整体统计大盘数据 |
 
 管理用户摘要中的 `student_id` 依次取可信身份学号、最近更新的有效云端配置学号、旧登录账号字段。`academic_configured` 仅表示存在有效配置，`student_verified` 在管理摘要中保留为历史身份投影，不能作为业务准入依据；食堂评价、集市发布和试卷库统一按 `edu_authorized`（兼容旧 `edu_bound`）判断教务认证准入，登记配置或仅本机连接不授予权限。搜索包含所有有效云端配置学号，已删除配置不用于搜索或展示。本机连接尚未同步时服务端无法据此登记；管理接口不返回学校密码、Cookie 或会话，公开用户接口也不增加学号。
+
+### 教师与课程合并
+
+管理员使用 `/api/admin/teacher-governance`。保留旧客户端的 `/api/api/admin/teacher-governance` 前缀，两者执行相同的登录和管理员权限检查。
+
+| 操作 | 预览 | 执行 |
+| --- | --- | --- |
+| 教师合并 | `POST /merge-preview` | `POST /merge` |
+| 课程合并 | `POST /course-merge-preview` | `POST /course-merge` |
+
+确认预览后提交同一份输入和服务端签发的 `snapshot_token`。课程合并中的 `teacher_pairs` 固定每对来源教师、保留教师及最终姓名。修改名称或配对需重新预览。教师、课程归属及相关数据变化时，执行事务拒绝旧快照并返回 409 `GOVERNANCE_SNAPSHOT_STALE`。升级前生成的旧版预览也需重新获取。写入失败时合并与审计一起回滚。
+
+课程合并预览的 `course_aliases_to_create` 和 `total_teacher_aliases_to_create` 分别给出待新增的课程别名列表与教师别名总数，已有别名重挂不计入新增。同名教师合并且保留原名时，新增教师别名数为 0。目标课程改名时，旧名只在该批次的一条课程记录中计数。处理记录的 `loser_course` 和 `subject_name` 分别表示原课程和保留课程。
 
 ### 安全中心
 

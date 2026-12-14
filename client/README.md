@@ -200,6 +200,13 @@ lib/
 test/           单元、组件、集成和 golden 测试
 ```
 
+### 课表、帖子详情和教师治理
+
+- [课表页面](lib/screens/course_schedule_screen.dart) 保留周视图和生命周期。编辑、导入、存档与提醒在 [schedule](lib/screens/schedule/) 内处理。[课表状态](lib/providers/course_schedule_provider.dart) 按登录用户、教务来源与学期管理快照。来源课程、自定义课程、隐藏记录和显示结果在同一份加密快照内写入。粘贴 JSON 只支持整批添加，确认覆盖会移除重叠旧课的全部周次。课程块按当前底色和透明度校验自选字色，难以分辨时使用黑白字，保留原设置。
+- [帖子详情](lib/screens/post_detail_screen.dart) 按帖子和登录会话隔离页面状态。[评论列表](lib/screens/post_detail/reply_timeline.dart) 处理排序、分页、迟到响应与点赞。[回复服务](lib/services/post_reply_service.dart) 负责帖子、集市和投票的附件上传与提交。
+- 未绑定教务时，课表空态的“打开教务系统”进入教务入口。绑定前不创建个人学期存档。
+- [教师治理](lib/screens/admin_teacher_governance_screen.dart) 的各页签在 [teacher_governance](lib/screens/teacher_governance/) 中管理自己的查询、分页和预览。修改合并对象或名称后重新预览，账号或权限变化时旧操作失效。课程和别名搜索在更换关键词时清空旧选项，失败后可原地重试。课程合并预览按服务端的 `total_teacher_aliases_to_create` 显示新增教师别名数，旧服务缺少此字段时显示“未提供”。
+
 完整的仓库文档入口见 [`../docs/README.md`](../docs/README.md)。
 
 ## 原教务绑定自动同步

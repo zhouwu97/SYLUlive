@@ -41,7 +41,6 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	userToken := func(role models.Role) (uint, string) {
 		user := models.User{PasswordHash: "fixture-only", Role: role, AccountStatus: "active"}
 		require.NoError(t, db.Create(&user).Error)
-		middleware.InvalidateTokenVersionCache(user.ID)
 		token, err := middleware.GenerateToken(user.ID, string(user.Role), 0, jwtSecret)
 		require.NoError(t, err)
 		return user.ID, token

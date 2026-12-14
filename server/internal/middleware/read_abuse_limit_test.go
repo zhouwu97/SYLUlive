@@ -126,8 +126,6 @@ func TestCommunityReadQuotaSharedExit(t *testing.T) {
 	for i := 1; i <= 60; i++ {
 		user := models.User{ID: uint(10000 + i), PasswordHash: "test", Nickname: fmt.Sprint(i), Role: models.RoleUser}
 		require.NoError(t, db.Create(&user).Error)
-		InvalidateTokenVersionCache(user.ID)
-		t.Cleanup(func() { InvalidateTokenVersionCache(user.ID) })
 		token, err := GenerateToken(user.ID, string(user.Role), 0, "test-read-quota")
 		require.NoError(t, err)
 		if i == 1 {

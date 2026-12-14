@@ -27,9 +27,6 @@ func TestIntegrationManagementHTTPRoleIsolationRestrictionAndNoPrivateBypass(t *
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() {
 		pool.Close()
-		for _, id := range []uint{61001, 61002} {
-			middleware.InvalidateTokenVersionCache(id)
-		}
 	})
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.RefreshToken{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{}, &models.IntegrationAudit{}, &models.IntegrationRateBucket{}, &models.AIUserPermission{}, &models.AcademicSnapshot{}, &models.PersonalUploadedSnapshot{}))
 	const secret = "isolated-integration-http"

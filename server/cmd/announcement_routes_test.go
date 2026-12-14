@@ -82,8 +82,6 @@ func TestAnnouncementAliasAccessAndReadState(t *testing.T) {
 			token := func(role models.Role) string {
 				user := models.User{PasswordHash: "fixture", Role: role, Nickname: string(role)}
 				require.NoError(t, db.Create(&user).Error)
-				middleware.InvalidateTokenVersionCache(user.ID)
-				t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 				for _, doc := range models.RequiredLegalDocuments(false) {
 					require.NoError(t, db.Create(&models.UserLegalConsent{UserID: user.ID, Document: doc, Version: models.LegalDocumentVersion}).Error)
 				}

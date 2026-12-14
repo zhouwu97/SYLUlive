@@ -32,8 +32,6 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 	for _, id := range []uint{1, 2, 3} {
 		if err := db.Create(&models.Post{ID: id, AuthorID: user.ID, Status: models.PostStatusNormal}).Error; err != nil {
 			t.Fatal(err)

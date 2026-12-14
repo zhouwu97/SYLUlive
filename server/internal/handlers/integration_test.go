@@ -29,7 +29,7 @@ func TestIntegrationHTTPAuthorizationReadDraftPublishRevoke(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = sqlDB.Close(); middleware.InvalidateTokenVersionCache(91234) })
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.RefreshToken{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{}, &models.IntegrationAudit{}, &models.IntegrationRateBucket{}, &models.Post{}, &models.Reply{}, &models.WaterSection{}, &models.WaterSectionMute{}))
 	const owner = 91234
 	const recipient = 91235
@@ -45,7 +45,6 @@ func TestIntegrationHTTPAuthorizationReadDraftPublishRevoke(t *testing.T) {
 		}
 		require.NoError(t, db.Create(&models.UserLegalConsent{UserID: owner, Document: doc, Version: models.LegalDocumentVersion, AcceptedAt: time.Now(), AcknowledgementType: ack}).Error)
 	}
-	middleware.InvalidateTokenVersionCache(owner)
 	r := gin.New()
 	// 使用生产全局中间件，防止标准 OAuth 错误被改写或网页/插件被 APK 版本策略拦截。
 	r.Use(middleware.RequestTraceMiddleware(), middleware.AppVersionMiddleware(db, true, false))

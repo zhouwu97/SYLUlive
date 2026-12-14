@@ -46,8 +46,6 @@ func newReauthenticationFixture(t *testing.T, db *gorm.DB) reauthenticationFixtu
 	u := models.User{PasswordHash: string(hash), Role: models.RoleUser, AccountStatus: "active"}
 	require.NoError(t, db.Create(&u).Error)
 	acceptBaseLegalConsents(t, db, u.ID)
-	middleware.InvalidateTokenVersionCache(u.ID)
-	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(u.ID) })
 	h := NewAuthHandler(db, "reauthentication-test-key")
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/api/login", nil)

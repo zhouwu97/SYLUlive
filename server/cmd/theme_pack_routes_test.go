@@ -157,10 +157,8 @@ func newThemeRouteFixtureOpt(t *testing.T, buildZip bool) *themeRouteFixture {
 	}
 	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_report_target ON reports (reporter_id, target_type, target_id, target_key) WHERE status = 'pending'`).Error)
 
-	middleware.InvalidateTokenVersionCache(0)
 	middleware.SetLegalConsentEnforcement(middleware.LegalConsentEnforcementOff)
 	t.Cleanup(func() {
-		middleware.InvalidateTokenVersionCache(0)
 		middleware.SetLegalConsentEnforcement(middleware.LegalConsentEnforcementSoft)
 	})
 

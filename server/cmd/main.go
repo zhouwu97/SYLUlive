@@ -792,6 +792,7 @@ func main() {
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
 		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},
+		middleware.BodyLimitRule{Prefix: "/api/ai/exam-import", Limit: handlers.ScheduleImportBodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: campuscats.BodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
@@ -2907,6 +2908,7 @@ func main() {
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
 		aiCapabilities.GET("/permissions/overview", aiUserPermissionHandler.Overview(aiCapabilitiesHandler, competitionHandler))
 		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
+		aiCapabilities.POST("/exam-import", middleware.ExamImportRateLimit(), handlers.NewExamImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
 		aiCapabilities.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
 		aiCapabilities.POST("/action-drafts/calendar-event", userCalendarHandler.CreateCalendarEventDraft)

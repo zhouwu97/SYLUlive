@@ -163,7 +163,7 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, governanceErr(CodeTeacherNotFound, "目标教师不存在", nil)
 		}
-		return nil, governanceErr(CodeTeacherNotFound, "读取目标教师失败", err)
+		return nil, govSnapshotReadError(govSnapStageTeachers, err)
 	}
 	if keeper.MergedIntoID != nil {
 		return nil, governanceErr(CodeTeacherAlreadyMerged, "目标教师已被合并，不能作为合并目标", nil)
@@ -196,22 +196,11 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		registerAliases = *input.RegisterAliasesCompat
 	}
 
-	ratingCount := func(teacherID uint) int {
-		var count int64
-		db.Model(&models.TeacherRating{}).
-			Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", teacherID, "normal").
-			Count(&count)
-		return int(count)
+	keeperView, err := teacherViewOf(db, keeper)
+	if err != nil {
+		return nil, err
 	}
-	pendingCount := func(teacherID uint) int {
-		var count int64
-		db.Model(&models.CourseEvaluationSubmission{}).
-			Where("teacher_id = ? AND status = ?", teacherID, models.CourseEvaluationStatusPending).
-			Count(&count)
-		return int(count)
-	}
-
-	plan.Keeper = teacherViewOf(db, keeper, ratingCount(keeper.ID), pendingCount(keeper.ID))
+	plan.Keeper = keeperView
 
 	finalTName := strings.TrimSpace(input.FinalTeacherName)
 	if finalTName != "" {
@@ -223,6 +212,9 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 			var conflictT models.Teacher
 			err := db.Where("course_subject_id = ? AND name_normalized = ? AND id != ? AND merged_into_id IS NULL",
 				keeperSubjectID, normalizedFinal, keeper.ID).First(&conflictT).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, govSnapshotReadError(govSnapStageTeachers, err)
+			}
 			if err == nil && !loserSet[conflictT.ID] {
 				msg := fmt.Sprintf("最终教师姓名 %q 与同一学科下已有活动教师 %q(#%d) 冲突", finalTName, conflictT.Name, conflictT.ID)
 				plan.Conflicts = append(plan.Conflicts, msg)
@@ -235,7 +227,9 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 
 	// 读取 keeper 上的所有活动评价（按 user_id 索引，供冲突比对）
 	var keeperRatings []models.TeacherRating
-	db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", keeper.ID, "normal").Find(&keeperRatings)
+	if err := db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", keeper.ID, "normal").Find(&keeperRatings).Error; err != nil {
+		return nil, govSnapshotReadError(govSnapStageRatings, err)
+	}
 	keeperRatingsByUser := map[uint]models.TeacherRating{}
 	for _, r := range keeperRatings {
 		keeperRatingsByUser[r.UserID] = r
@@ -243,8 +237,10 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 
 	// 汇总所有 loser 的所有活动评价
 	var allLoserRatings []models.TeacherRating
-	db.Where("teacher_id IN ? AND deleted_at IS NULL AND status = ?", uniqueLosers, "normal").
-		Order("created_at DESC, id DESC").Find(&allLoserRatings)
+	if err := db.Where("teacher_id IN ? AND deleted_at IS NULL AND status = ?", uniqueLosers, "normal").
+		Order("created_at DESC, id DESC").Find(&allLoserRatings).Error; err != nil {
+		return nil, govSnapshotReadError(govSnapStageRatings, err)
+	}
 	loserRatingsByUser := map[uint][]models.TeacherRating{}
 	for _, r := range allLoserRatings {
 		loserRatingsByUser[r.UserID] = append(loserRatingsByUser[r.UserID], r)
@@ -286,6 +282,8 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		nickname := ""
 		if err := db.Select("nickname").First(&userObj, userID).Error; err == nil {
 			nickname = userObj.Nickname
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, govSnapshotReadError("nickname", err)
 		}
 
 		firstLoserRating := lRatings[0]
@@ -317,27 +315,22 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		var winnerSub models.CourseEvaluationSubmission
 		if err := db.Where("teacher_rating_id = ?", winner.ID).First(&winnerSub).Error; err == nil {
 			detail.WinnerSubmissionID = &winnerSub.ID
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, govSnapshotReadError(govSnapStageSubmissions, err)
 		}
 		plan.RatingConflicts = append(plan.RatingConflicts, detail)
 
 		// 统计投票去重与迁移
-		ratingIDs := make([]uint, 0, len(allCandidateRatings))
+		targets := make(map[uint]uint, len(allCandidateRatings))
 		for _, r := range allCandidateRatings {
-			ratingIDs = append(ratingIDs, r.ID)
+			targets[r.ID] = winner.ID
 		}
-		var votes []models.TeacherRatingVote
-		db.Where("rating_id IN ?", ratingIDs).Order("updated_at DESC, id DESC").Find(&votes)
-		seenVoters := map[uint]bool{}
-		for _, v := range votes {
-			if seenVoters[v.UserID] {
-				plan.TotalVoteConflictsDeduped++
-			} else {
-				seenVoters[v.UserID] = true
-				if v.RatingID != winner.ID {
-					plan.TotalVotesMigrated++
-				}
-			}
+		moved, duplicates, err := models.PlanTeacherRatingVotes(db, targets)
+		if err != nil {
+			return nil, govSnapshotReadError(govSnapStageVotes, err)
 		}
+		plan.TotalVoteConflictsDeduped += len(duplicates)
+		plan.TotalVotesMigrated += len(moved)
 
 		// 统计提交记录归并与 superseded 数量
 		loserRatingIDs := make([]uint, 0, len(allCandidateRatings)-1)
@@ -347,15 +340,19 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 			}
 		}
 		var supersededCount int64
-		db.Model(&models.CourseEvaluationSubmission{}).Where("teacher_rating_id IN ?", loserRatingIDs).Count(&supersededCount)
+		if err := db.Model(&models.CourseEvaluationSubmission{}).Where("teacher_rating_id IN ?", loserRatingIDs).Count(&supersededCount).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageSubmissions, err)
+		}
 		plan.TotalSubmissionsSuperseded += int(supersededCount)
 	}
 
 	// 统计普通提交迁移数量
 	var normalSubCount int64
-	db.Model(&models.CourseEvaluationSubmission{}).
+	if err := db.Model(&models.CourseEvaluationSubmission{}).
 		Where("teacher_id IN ? AND status <> ?", uniqueLosers, models.CourseEvaluationStatusSuperseded).
-		Count(&normalSubCount)
+		Count(&normalSubCount).Error; err != nil {
+		return nil, govSnapshotReadError(govSnapStageSubmissions, err)
+	}
 	plan.TotalSubmissionsMigrated = int(normalSubCount)
 
 	// 分析各个 loser
@@ -371,14 +368,18 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return nil, governanceErr(CodeTeacherNotFound, fmt.Sprintf("被合并教师 #%d 不存在", loserID), nil)
 			}
-			return nil, governanceErr(CodeTeacherNotFound, "读取被合并教师失败", err)
+			return nil, govSnapshotReadError(govSnapStageTeachers, err)
+		}
+		loserView, err := teacherViewOf(db, loser)
+		if err != nil {
+			return nil, err
 		}
 		queriedLosers = append(queriedLosers, loser)
 		if loser.MergedIntoID != nil {
 			if *loser.MergedIntoID == keeper.ID {
 				plan.IdempotentLosers = append(plan.IdempotentLosers, loser.ID)
 				plan.Losers = append(plan.Losers, loserPlan{
-					Teacher:       teacherViewOf(db, loser, ratingCount(loser.ID), pendingCount(loser.ID)),
+					Teacher:       loserView,
 					AlreadyMerged: true,
 				})
 				continue
@@ -397,9 +398,11 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 			} else if decision.MergeSubjectEntity {
 				// 情况 B：教师 + 课程一起合并，检查原课程是否仍有其他活动教师
 				var leftoverCount int64
-				db.Model(&models.Teacher{}).
+				if err := db.Model(&models.Teacher{}).
 					Where("course_subject_id = ? AND merged_into_id IS NULL AND id NOT IN ?", loserSubj, uniqueLosers).
-					Count(&leftoverCount)
+					Count(&leftoverCount).Error; err != nil {
+					return nil, govSnapshotReadError(govSnapStageTeachers, err)
+				}
 				if leftoverCount > 0 {
 					msg := fmt.Sprintf("原课程仍有 %d 位活动教师，不满足课程合并条件（仅在 loser 课程无其他活动教师时允许合并）", leftoverCount)
 					plan.Conflicts = append(plan.Conflicts, msg)
@@ -411,7 +414,9 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		}
 
 		var lRatingsThisLoser []models.TeacherRating
-		db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", loser.ID, "normal").Find(&lRatingsThisLoser)
+		if err := db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", loser.ID, "normal").Find(&lRatingsThisLoser).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageRatings, err)
+		}
 		lpMigrated := 0
 		lpSoftDeleted := 0
 		lpMovedVotes := 0
@@ -436,28 +441,34 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 				} else {
 					lpSoftDeleted++
 					var vc int64
-					db.Model(&models.TeacherRatingVote{}).Where("rating_id = ?", r.ID).Count(&vc)
+					if err := db.Model(&models.TeacherRatingVote{}).Where("rating_id = ?", r.ID).Count(&vc).Error; err != nil {
+						return nil, govSnapshotReadError(govSnapStageVotes, err)
+					}
 					lpMovedVotes += int(vc)
 				}
 			}
 		}
 
 		var relinkedSubCount, supersededSubCount int64
-		db.Model(&models.CourseEvaluationSubmission{}).
+		if err := db.Model(&models.CourseEvaluationSubmission{}).
 			Where("teacher_id = ? AND status <> ?", loser.ID, models.CourseEvaluationStatusSuperseded).
-			Count(&relinkedSubCount)
+			Count(&relinkedSubCount).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageSubmissions, err)
+		}
 		var thisLoserRatingIDs []uint
 		for _, r := range lRatingsThisLoser {
 			thisLoserRatingIDs = append(thisLoserRatingIDs, r.ID)
 		}
 		if len(thisLoserRatingIDs) > 0 {
-			db.Model(&models.CourseEvaluationSubmission{}).
+			if err := db.Model(&models.CourseEvaluationSubmission{}).
 				Where("teacher_id = ? AND teacher_rating_id IN ?", loser.ID, thisLoserRatingIDs).
-				Count(&supersededSubCount)
+				Count(&supersededSubCount).Error; err != nil {
+				return nil, govSnapshotReadError(govSnapStageSubmissions, err)
+			}
 		}
 
 		lp := loserPlan{
-			Teacher:               teacherViewOf(db, loser, ratingCount(loser.ID), pendingCount(loser.ID)),
+			Teacher:               loserView,
 			ActiveRatings:         len(lRatingsThisLoser),
 			MigratedRatings:       lpMigrated,
 			SoftDeletedRatings:    lpSoftDeleted,

@@ -26,7 +26,7 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 		return nil, governanceErr(CodeGovernanceSnapshotRequired, "请先重新预览合并影响", nil)
 	}
 
-	plan, err := s.buildMergePlan(s.db, input)
+	plan, err := s.PreviewMerge(input)
 	if err != nil {
 		return nil, err
 	}
@@ -46,32 +46,35 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 	allIDs := append([]uint{intent.KeeperID}, intent.LoserIDs...)
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
+		subjectIDs := []uint{derefUint(plan.Keeper.SubjectID)}
+		for _, lp := range plan.Losers {
+			subjectIDs = append(subjectIDs, derefUint(lp.Teacher.SubjectID))
+		}
+		for _, cmp := range plan.CourseMerges {
+			subjectIDs = append(subjectIDs, cmp.LoserSubjectID)
+		}
+		if _, err := lockGovernanceSubjects(tx, subjectIDs); err != nil {
+			return err
+		}
 		lockedTeachers, err := lockGovernanceTeachers(tx, allIDs)
 		if err != nil {
 			return err
 		}
 
-		// 1b. 幂等重试：若所有请求的 loser 已经并入当前 keeper，说明上一次操作
-		// 已成功（典型为响应在途中断后客户端重试），直接返回成功而不因 snapshot
-		// 漂移误报 GOVERNANCE_SNAPSHOT_STALE。
-		if len(intent.LoserIDs) > 0 {
-			allIdempotent := true
-			for _, id := range intent.LoserIDs {
-				lt, ok := lockedTeachers[id]
-				if !ok || lt.MergedIntoID == nil || *lt.MergedIntoID != intent.KeeperID {
-					allIdempotent = false
-					break
-				}
-			}
-			if allIdempotent {
-				return nil
-			}
-		}
-
 		// 2. 校验 snapshot_token：数据快照与操作意图都要与管理员确认的那次预览一致
-		currentDataDigest, currentOperationDigest, snapshotErr := computeTeacherMergeDigests(tx, input)
+		currentDataDigest, currentOperationDigest, snapshotErr := computeTeacherMergeDigests(lockedSnapshot(tx), input)
 		if snapshotErr != nil {
 			return snapshotErr
+		}
+		// 全部来源都已合并时不能执行新的改名或课程决策，只能确认原批次。
+		if len(plan.IdempotentLosers) == len(intent.LoserIDs) {
+			if plan.Keeper.Name != lockedTeachers[intent.KeeperID].Name {
+				return governanceErr(CodeTeacherAlreadyMerged, "教师已合并，请核对当前教师姓名", nil)
+			}
+			if err := verifyGovernanceSnapshotToken(plan.SnapshotToken, currentDataDigest, currentOperationDigest); err != nil {
+				return err
+			}
+			return verifyTeacherReplay(tx, adminID, input, plan, currentOperationDigest)
 		}
 		if err := verifyGovernanceSnapshotToken(input.SnapshotToken, currentDataDigest, currentOperationDigest); err != nil {
 			return err
@@ -79,20 +82,16 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 
 		// 2b. 自定义最终教师名称更新
 		originalKeeperName := lockedTeachers[input.KeeperID].Name
-		finalTName := strings.TrimSpace(input.FinalTeacherName)
+		finalTName := intent.FinalTeacherName
 		if finalTName == "" {
 			finalTName = originalKeeperName
 		}
 
 		keeperSubject := derefUint(plan.Keeper.SubjectID)
-		registerAliases := true
-		if input.RegisterTeacherAliases != nil {
-			registerAliases = *input.RegisterTeacherAliases
-		} else if input.RegisterAliasesCompat != nil {
-			registerAliases = *input.RegisterAliasesCompat
-		}
+		registerAliases := intent.RegisterAliases
 
 		// 2c. 先合并归档全部 loser 教师，释放唯一名称占用
+		receipt := input.SnapshotToken
 		for i := range plan.Losers {
 			lp := &plan.Losers[i]
 			if lp.AlreadyMerged {
@@ -138,10 +137,12 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 				TeacherAliasesAdded:       tAliasCount,
 				AdminID:                   adminID,
 				AdminName:                 adminName,
+				MergeReceipt:              receipt,
 				Action:                    "teacher_merge",
 				Reason:                    input.Reason,
 				CreatedAt:                 time.Now(),
 			}
+			receipt = ""
 			if err := tx.Create(&record).Error; err != nil {
 				return governanceErr(CodeTeacherNotFound, "写入合并记录失败", err)
 			}
@@ -276,14 +277,9 @@ func (s *TeacherGovernanceService) MergePendingTeacherInto(adminID, pendingID, k
 			return governanceErr(CodeTeacherGovernanceStateConflict, "待审教师状态已变更，请刷新后重试", nil)
 		}
 
-		// 6. 重挂提交记录
-		if err := tx.Model(&models.CourseEvaluationSubmission{}).
-			Where("teacher_id = ?", pending.ID).
-			Updates(map[string]interface{}{
-				"teacher_id":   keeper.ID,
-				"teacher_name": keeper.Name,
-			}).Error; err != nil {
-			return governanceErr(CodeTeacherNotFound, "重挂待审教师提交记录失败", err)
+		moved, superseded, err := moveTeacherSubmissions(tx, pending.ID, keeper)
+		if err != nil {
+			return err
 		}
 
 		// 7. 登记别名
@@ -304,6 +300,8 @@ func (s *TeacherGovernanceService) MergePendingTeacherInto(adminID, pendingID, k
 			BatchID:                   batchID,
 			KeeperID:                  keeper.ID,
 			LoserID:                   pending.ID,
+			MigratedSubmissions:       moved,
+			SupersededSubmissions:     superseded,
 			KeeperNameSnapshot:        keeper.Name,
 			LoserNameSnapshot:         pending.Name,
 			KeeperSubjectNameSnapshot: keeper.Course,
@@ -328,4 +326,23 @@ func (s *TeacherGovernanceService) MergePendingTeacherInto(adminID, pendingID, k
 		return "", err
 	}
 	return keeperName, nil
+}
+
+// 已并入的来源只允许查询同一操作的结果。兼容原请求重发和基于当前数据重新预览。
+func verifyTeacherReplay(tx *gorm.DB, adminID uint, input MergeInput, plan *MergePlan, operation string) error {
+	var record models.TeacherMergeRecord
+	result := tx.Select("merge_receipt", "keeper_name_snapshot").
+		Where("action = ? AND admin_id = ? AND keeper_id = ? AND loser_id IN ? AND reason = ? AND merge_receipt <> ''", "teacher_merge", adminID, input.KeeperID, plan.IdempotentLosers, input.Reason).
+		Order("id DESC").Limit(1).Find(&record)
+	if result.Error != nil {
+		return governanceErr(CodeTeacherGovernanceInternalError, "读取教师合并记录失败", result.Error)
+	}
+	_, savedOperation, _ := strings.Cut(record.MergeReceipt, govSnapshotTokenSeparator)
+	if savedOperation != operation || record.KeeperNameSnapshot != plan.Keeper.Name {
+		return governanceErr(CodeTeacherAlreadyMerged, "教师已合并，请核对原操作记录", nil)
+	}
+	if input.SnapshotToken != record.MergeReceipt && input.SnapshotToken != plan.SnapshotToken {
+		return governanceErr(CodeGovernanceSnapshotStale, "与已执行的合并方案不一致，请核对原操作记录", nil)
+	}
+	return nil
 }

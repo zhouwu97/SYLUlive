@@ -488,7 +488,7 @@ func (s *CourseEvaluationService) Update(userID, submissionID uint, raw UpdateCo
 			}
 			return courseEvalErr(CodeCourseEvaluationSubjectUnavailable, "读取评价记录失败", err)
 		}
-		if raw.Revision != submission.Revision {
+		if submission.Status == models.CourseEvaluationStatusSuperseded || raw.Revision != submission.Revision {
 			return courseEvalErr(CodeCourseEvaluationRevisionConflict, "评价已被更新，请刷新后重试", nil)
 		}
 		input = canonicalizeTargetNames(tx, input)
@@ -624,6 +624,13 @@ func (s *CourseEvaluationService) applySubmission(tx *gorm.DB, submission *model
 		submission.TeacherRatingID = nil
 		submission.TeacherID = nil
 	} else {
+		// 待审核投稿不会走评分写入。它也必须和课程或教师归并串行，避免归并后出现指向旧实体的新记录。
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("merged_into_id IS NULL").First(subject, subject.ID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, courseEvalErr(CodeCourseEvaluationConflict, "课程已被合并，请刷新后重试", err)
+			}
+			return nil, err
+		}
 		submission.CourseSubjectID = &subject.ID
 		submission.CourseSubjectName = subject.Name
 		submission.ProposedCourseName = ""
@@ -641,6 +648,14 @@ func (s *CourseEvaluationService) applySubmission(tx *gorm.DB, submission *model
 		input.CourseName = subject.Name
 	}
 	if teacher != nil {
+		if !subject.Verified || !teacher.Verified {
+			if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("merged_into_id IS NULL AND course_subject_id = ?", subject.ID).First(teacher, teacher.ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil, courseEvalErr(CodeCourseEvaluationConflict, "教师归属已改变，请刷新后重试", err)
+				}
+				return nil, err
+			}
+		}
 		input.TeacherName = teacher.Name
 	}
 	submission.DedupKey = models.CourseEvaluationDedupKey(

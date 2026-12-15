@@ -1,14 +1,14 @@
 package services
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 
 	"shenliyuan/internal/models"
 )
@@ -26,96 +26,48 @@ func (s *TeacherGovernanceService) CourseMerge(adminID uint, input CourseMergeIn
 	// 本身无语义也统一排序，避免「校验 A 列表、执行 B 列表」。
 	input = normalizeCourseMergeInput(input)
 
-	// 幂等重试检查：若请求的所有 loser 课程已全部并入当前 keeper，直接返回成功
-	if len(input.LoserSubjectIDs) > 0 {
-		var loserSubjects []models.CourseSubject
-		if err := s.db.Where("id IN ?", input.LoserSubjectIDs).Find(&loserSubjects).Error; err == nil && len(loserSubjects) == len(input.LoserSubjectIDs) {
-			allMergedIntoKeeper := true
-			for _, ls := range loserSubjects {
-				if ls.MergedIntoID == nil || *ls.MergedIntoID != input.KeeperSubjectID {
-					allMergedIntoKeeper = false
-					break
-				}
-			}
-			if allMergedIntoKeeper {
-				return &CourseMergePreviewResult{
-					MergeAllowed:    true,
-					FinalCourseName: input.FinalCourseName,
-					KeeperSubject: CourseSubjectSummary{
-						ID: input.KeeperSubjectID,
-					},
-				}, nil
-			}
-		}
+	if input.KeeperSubjectID == 0 || len(input.LoserSubjectIDs) == 0 {
+		return nil, governanceErr(CodeTeacherGovernanceInvalidInput, "必须指定保留课程与至少一门被合并课程", nil)
 	}
-
 	if strings.TrimSpace(input.SnapshotToken) == "" {
 		return nil, governanceErr(CodeGovernanceSnapshotRequired, "请先重新预览合并影响", nil)
 	}
 
-	plan, err := s.buildCourseMergePlan(s.db, input)
-	if err != nil {
-		return nil, err
-	}
-	if !plan.MergeAllowed || len(plan.Conflicts) > 0 {
-		return nil, governanceErrWithDetails(CodeMergeRatingConflict, "存在阻断性冲突，无法执行合并: "+plan.BlockReason, map[string]interface{}{
-			"conflicts": plan.Conflicts,
-		})
-	}
-
+	var plan *CourseMergePreviewResult
 	adminName := governanceAdminName(s.db, adminID)
 
 	batchID := fmt.Sprintf("course-merge-%d", time.Now().UnixNano())
 
 	allSubjectIDs := append([]uint{input.KeeperSubjectID}, input.LoserSubjectIDs...)
-	sort.Slice(allSubjectIDs, func(i, j int) bool { return allSubjectIDs[i] < allSubjectIDs[j] })
 
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		// 1. 严格按 ID 顺序锁定涉及的课程实体
-		lockedSubjects := make(map[uint]models.CourseSubject, len(allSubjectIDs))
-		for _, id := range allSubjectIDs {
-			var locked models.CourseSubject
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&locked, id).Error; err != nil {
-				return governanceErr(CodeTeacherNotFound, fmt.Sprintf("锁定课程 #%d 失败", id), err)
-			}
-			lockedSubjects[id] = locked
-		}
-
-		// 1b. 幂等检查
-		allIdempotent := true
-		for _, id := range input.LoserSubjectIDs {
-			ls, ok := lockedSubjects[id]
-			if !ok || ls.MergedIntoID == nil || *ls.MergedIntoID != input.KeeperSubjectID {
-				allIdempotent = false
-				break
-			}
-		}
-		if allIdempotent {
-			return nil
-		}
-
-		// 2. 锁定涉及的全部教师（在校验快照前先持锁，避免并发修改竞态）
-		var allTeacherIDs []uint
-		for _, p := range plan.PairedTeacherMerges {
-			allTeacherIDs = append(allTeacherIDs, p.KeeperTeacherID, p.LoserTeacherID)
-		}
-		for _, mt := range plan.MigratingTeachers {
-			allTeacherIDs = append(allTeacherIDs, mt.TeacherID)
-		}
-		lockedTeachersMap, err := lockGovernanceTeachers(tx, allTeacherIDs)
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		lockedSubjects, err := lockGovernanceSubjects(tx, allSubjectIDs)
 		if err != nil {
 			return err
 		}
-
-		// 3. SnapshotToken 校验（持锁后核验，确保执行的是管理员确认的数据状态与操作方案）
-		currentDataDigest, currentOperationDigest, snapshotErr := computeCourseMergeDigests(tx, input)
-		if snapshotErr != nil {
-			return snapshotErr
-		}
-		if err := verifyGovernanceSnapshotToken(input.SnapshotToken, currentDataDigest, currentOperationDigest); err != nil {
+		first := lockedSubjects[input.LoserSubjectIDs[0]]
+		if first.MergedIntoID != nil {
+			var err error
+			plan, err = replayCourseMerge(tx, adminID, input)
 			return err
 		}
 
+		// 先持锁复核全部关联行，含未显式配对的保留方教师，再按这份状态生成执行计划。
+		data, operation, err := computeCourseMergeDigests(lockedSnapshot(tx), input)
+		if err != nil {
+			return err
+		}
+		if err := verifyGovernanceSnapshotToken(input.SnapshotToken, data, operation); err != nil {
+			return err
+		}
+		plan, err = planStandaloneCourseMerge(tx, input)
+		if err != nil {
+			return err
+		}
+		if !plan.MergeAllowed || len(plan.Conflicts) > 0 {
+			return governanceErrWithDetails(CodeMergeRatingConflict, "存在阻断性冲突，无法执行合并: "+plan.BlockReason, map[string]any{"conflicts": plan.Conflicts})
+		}
+		plan.SnapshotToken = input.SnapshotToken
 		keeperSubject := lockedSubjects[input.KeeperSubjectID]
 		finalCourseName := plan.FinalCourseName
 
@@ -175,16 +127,7 @@ func (s *TeacherGovernanceService) CourseMerge(adminID uint, input CourseMergeIn
 				}
 			}
 
-			loserSubjName := ""
-			if lt, ok := lockedTeachersMap[p.LoserTeacherID]; ok && lt.CourseSubjectID != nil {
-				if ls, okSub := lockedSubjects[*lt.CourseSubjectID]; okSub {
-					loserSubjName = ls.Name
-				}
-			}
-			if loserSubjName == "" {
-				loserSubjName = p.LoserTeacherName
-			}
-
+			loserSubjName := lockedSubjects[p.loserSubjectID].Name
 			record := models.TeacherMergeRecord{
 				BatchID:                   batchID,
 				KeeperID:                  p.KeeperTeacherID,
@@ -260,6 +203,13 @@ func (s *TeacherGovernanceService) CourseMerge(adminID uint, input CourseMergeIn
 				Reason:                    input.Reason,
 				CreatedAt:                 time.Now(),
 			}
+			if i == 0 {
+				body, err := json.Marshal(plan)
+				if err != nil {
+					return err
+				}
+				cRecord.MergeReceipt = string(body)
+			}
 			if err := tx.Create(&cRecord).Error; err != nil {
 				return governanceErr(CodeTeacherNotFound, "写入课程合并记录失败", err)
 			}
@@ -327,4 +277,29 @@ func mergeCourseSubjectEntity(tx *gorm.DB, cmp courseMergePlan) error {
 	}
 
 	return nil
+}
+
+// 重放只接受同一管理员确认的同一份快照。每批首条审计对应排序后的最小来源 ID。
+func replayCourseMerge(tx *gorm.DB, adminID uint, input CourseMergeInput) (*CourseMergePreviewResult, error) {
+	var record models.TeacherMergeRecord
+	err := tx.Select("merge_receipt", "reason").Where("action = ? AND admin_id = ? AND keeper_id = ? AND loser_id = ?", "course_merge", adminID, input.KeeperSubjectID, input.LoserSubjectIDs[0]).First(&record).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, governanceErr(CodeTeacherGovernanceInternalError, "读取合并记录失败", err)
+	}
+	if record.MergeReceipt == "" || record.Reason != input.Reason {
+		return nil, governanceErr(CodeTeacherAlreadyMerged, "课程已合并，请核对原操作记录", nil)
+	}
+	var result CourseMergePreviewResult
+	if err := json.Unmarshal([]byte(record.MergeReceipt), &result); err != nil {
+		return nil, governanceErr(CodeTeacherGovernanceInternalError, "读取合并结果失败", err)
+	}
+	operation, err := hashGovernanceIntent(normalizeCourseMergeIntent(input))
+	if err != nil {
+		return nil, err
+	}
+	_, savedOperation, _ := strings.Cut(result.SnapshotToken, govSnapshotTokenSeparator)
+	if input.SnapshotToken != result.SnapshotToken || operation != savedOperation {
+		return nil, governanceErr(CodeGovernanceSnapshotStale, "与已执行的合并方案不一致，请核对原操作记录", nil)
+	}
+	return &result, nil
 }

@@ -1,6 +1,8 @@
 package services
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 
@@ -78,7 +80,6 @@ type TeacherGovernanceService struct {
 }
 
 func NewTeacherGovernanceService(db *gorm.DB) *TeacherGovernanceService {
-	registerGovSnapshotFaultCallback(db)
 	return &TeacherGovernanceService{db: db}
 }
 
@@ -87,7 +88,7 @@ func (s *TeacherGovernanceService) PreviewMerge(input MergeInput) (*MergePlan, e
 	if s == nil || s.db == nil {
 		return nil, governanceErr(CodeTeacherNotFound, "治理服务不可用", nil)
 	}
-	return s.buildMergePlan(s.db, input)
+	return readGovernancePlan(s.db, input, s.buildMergePlan)
 }
 
 // PreviewCourseMerge 独立课程合并预览
@@ -95,7 +96,7 @@ func (s *TeacherGovernanceService) PreviewCourseMerge(input CourseMergeInput) (*
 	if s == nil || s.db == nil {
 		return nil, governanceErr(CodeTeacherNotFound, "治理服务不可用", nil)
 	}
-	return s.buildCourseMergePlan(s.db, input)
+	return readGovernancePlan(s.db, input, s.buildCourseMergePlan)
 }
 
 func derefUint(v *uint) uint {
@@ -132,4 +133,39 @@ func governanceAdminName(db *gorm.DB, adminID uint) string {
 		return ""
 	}
 	return admin.Nickname
+}
+
+// 预览的统计和确认凭证必须来自同一数据库快照。
+func readGovernancePlan[I, P any](db *gorm.DB, input I, build func(*gorm.DB, I) (*P, error)) (*P, error) {
+	var plan *P
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		plan, err = build(tx, input)
+		return err
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// 两种合并先按课程 ID、再按教师 ID 加锁。评价编辑可先占用投稿行，子记录遇到竞争时中止本次合并。
+func lockGovernanceSubjects(tx *gorm.DB, ids []uint) (map[uint]models.CourseSubject, error) {
+	ids = govSortedUniqueIDs(ids, 0)
+	locked := make(map[uint]models.CourseSubject, len(ids))
+	for _, id := range ids {
+		var subject models.CourseSubject
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&subject, id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, governanceErr(CodeTeacherNotFound, fmt.Sprintf("课程 #%d 不存在", id), err)
+			}
+			return nil, govSnapshotReadError(govSnapStageSubjects, err)
+		}
+		locked[id] = subject
+	}
+	return locked, nil
+}
+
+func lockedSnapshot(tx *gorm.DB) *gorm.DB {
+	return tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "NOWAIT"}).Session(&gorm.Session{})
 }

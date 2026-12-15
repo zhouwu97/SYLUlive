@@ -417,39 +417,40 @@ func (s *TeacherGovernanceService) SearchAliasTargets(targetType, q string, limi
 	return out, nil
 }
 
-func teacherViewOf(db *gorm.DB, t models.Teacher, ratingCount, pendingCount int) GovernanceTeacherView {
-	subjName := ""
-	subjVerified := false
-	if t.CourseSubjectID != nil && *t.CourseSubjectID != 0 {
-		var cs models.CourseSubject
-		if err := db.Select("name", "verified").First(&cs, *t.CourseSubjectID).Error; err == nil {
-			subjName = cs.Name
-			subjVerified = cs.Verified
-		}
+func teacherViewOf(db *gorm.DB, t models.Teacher) (GovernanceTeacherView, error) {
+	var ratingCount, pendingCount, aliasCount int64
+	if err := db.Model(&models.TeacherRating{}).Where("teacher_id = ? AND status = ?", t.ID, "normal").Count(&ratingCount).Error; err != nil {
+		return GovernanceTeacherView{}, govSnapshotReadError(govSnapStageRatings, err)
 	}
-	var aliasCount int64
-	if t.CourseSubjectID != nil && *t.CourseSubjectID != 0 {
-		db.Model(&models.TeacherAlias{}).
-			Where("teacher_id = ? AND course_subject_id = ?", t.ID, *t.CourseSubjectID).
-			Count(&aliasCount)
+	if err := db.Model(&models.CourseEvaluationSubmission{}).Where("teacher_id = ? AND status = ?", t.ID, models.CourseEvaluationStatusPending).Count(&pendingCount).Error; err != nil {
+		return GovernanceTeacherView{}, govSnapshotReadError(govSnapStageSubmissions, err)
+	}
+	var cs models.CourseSubject
+	if derefUint(t.CourseSubjectID) != 0 {
+		if err := db.Select("name", "verified").First(&cs, *t.CourseSubjectID).Error; err != nil {
+			return GovernanceTeacherView{}, govSnapshotReadError(govSnapStageSubjects, err)
+		}
+		if err := db.Model(&models.TeacherAlias{}).Where("teacher_id = ? AND course_subject_id = ?", t.ID, *t.CourseSubjectID).Count(&aliasCount).Error; err != nil {
+			return GovernanceTeacherView{}, govSnapshotReadError(govSnapStageTeacherAliases, err)
+		}
 	}
 	return GovernanceTeacherView{
 		ID:                     t.ID,
 		Name:                   t.Name,
 		Course:                 t.Course,
 		SubjectID:              t.CourseSubjectID,
-		SubjectName:            subjName,
-		SubjectNameCompat:      subjName,
-		SubjectVerified:        subjVerified,
-		SubjectVerifiedCompat:  subjVerified,
+		SubjectName:            cs.Name,
+		SubjectNameCompat:      cs.Name,
+		SubjectVerified:        cs.Verified,
+		SubjectVerifiedCompat:  cs.Verified,
 		AliasCount:             int(aliasCount),
 		Verified:               t.Verified,
 		CanonicalSource:        t.CanonicalSource,
-		RatingCount:            ratingCount,
-		PendingSubmissionCount: pendingCount,
-		PendingCount:           pendingCount,
+		RatingCount:            int(ratingCount),
+		PendingSubmissionCount: int(pendingCount),
+		PendingCount:           int(pendingCount),
 		CreatedAt:              t.CreatedAt,
 		MergedIntoID:           t.MergedIntoID,
 		IsMerged:               t.MergedIntoID != nil,
-	}
+	}, nil
 }

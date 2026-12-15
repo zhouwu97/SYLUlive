@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash"
 	"sort"
 	"strings"
 	"time"
@@ -53,27 +55,9 @@ var (
 	}
 )
 
-// govSnapshotFaultKey 把单条语句标记为「注入失败的读取」，只对打了标的语句生效。
-const govSnapshotFaultKey = "gov:snapshot-read-fault"
-
 // govSnapshotReadFault 是测试注入点：非 nil 时按阶段让真实查询失败。
 // 生产路径永不设置它，快照读取因此始终只看到 gorm 自己的错误。
 var govSnapshotReadFault func(stage string) error
-
-// registerGovSnapshotFaultCallback 注册注入钩子。它只在语句带 govSnapshotFaultKey
-// 时把错误写进 gorm 的错误通道，因此对生产查询是空操作。
-// Find 走 query 回调链、Scan 走 row 回调链，两条都要挂。
-func registerGovSnapshotFaultCallback(db *gorm.DB) {
-	fault := func(d *gorm.DB) {
-		if value, ok := d.Get(govSnapshotFaultKey); ok {
-			if injected, isErr := value.(error); isErr {
-				d.AddError(injected)
-			}
-		}
-	}
-	_ = db.Callback().Query().Before("gorm:query").Register("gov:snapshot_read_fault", fault)
-	_ = db.Callback().Row().Before("gorm:row").Register("gov:snapshot_read_fault", fault)
-}
 
 // govSnapshotReader 统一快照读取的错误传播：结果只有「读成功」和「带阶段名的错误」
 // 两种，查询失败不会被当成空结果，避免预览建立在不完整数据上。
@@ -87,7 +71,7 @@ func (r govSnapshotReader) prepare(stage, table string, query interface{}, args 
 	tx = tx.Where(query, args...)
 	if govSnapshotReadFault != nil {
 		if injected := govSnapshotReadFault(stage); injected != nil {
-			tx = tx.Set(govSnapshotFaultKey, injected)
+			tx.AddError(injected)
 		}
 	}
 	return tx
@@ -111,6 +95,10 @@ func (r govSnapshotReader) scan(stage, table string, dest interface{}, query int
 
 // govSnapshotReadError 只带阶段名与底层错误，不拼接评价正文或用户身份等敏感内容。
 func govSnapshotReadError(stage string, err error) error {
+	var pg interface{ SQLState() string }
+	if errors.As(err, &pg) && pg.SQLState() == "55P03" {
+		return governanceErr(CodeTeacherGovernanceStateConflict, "正在处理相关数据，请重新预览", err)
+	}
 	return governanceErr(CodeTeacherGovernanceInternalError,
 		"读取治理快照数据失败，请稍后重试", fmt.Errorf("stage=%s: %w", stage, err))
 }
@@ -334,35 +322,14 @@ func computeTeacherMergeDataDigest(snap govSnapshotReader, intent governanceTeac
 			derefUint(t.MergedIntoID), t.Verified, derefUint(t.CourseSubjectID))
 	}
 
-	// 活动评价明细：id/user_id/teacher_id/created_at/updated_at/status。
-	// 管理员的 Preview 展示与执行结果都依赖这些字段，必须进入快照。
-	var ratings []models.TeacherRating
-	if err := snap.find(govSnapStageRatings, &ratings, "teacher_id IN ? AND deleted_at IS NULL", allIDs); err != nil {
+	var mergingSubjects []uint
+	for _, change := range intent.SubjectMerges {
+		if change.MergeSubjectEntity {
+			mergingSubjects = append(mergingSubjects, change.LoserSubjectID, change.KeeperSubjectID)
+		}
+	}
+	if err := digestEvaluations(h, snap, allIDs, mergingSubjects); err != nil {
 		return "", err
-	}
-	ratingIDs := make([]uint, 0, len(ratings))
-	for _, r := range ratings {
-		fmt.Fprintf(h, "R:%d:%d:%d:%d:%d:%s;", r.ID, r.UserID, r.TeacherID, r.CreatedAt.UnixNano(), r.UpdatedAt.UnixNano(), r.Status)
-		ratingIDs = append(ratingIDs, r.ID)
-	}
-
-	// 投票明细：id/rating_id/user_id/vote_type/updated_at。
-	var votes []models.TeacherRatingVote
-	if err := snap.find(govSnapStageVotes, &votes, "rating_id IN ?", ratingIDs); err != nil {
-		return "", err
-	}
-	for _, v := range votes {
-		fmt.Fprintf(h, "V:%d:%d:%d:%s:%d;", v.ID, v.RatingID, v.UserID, v.VoteType, v.UpdatedAt.UnixNano())
-	}
-
-	// 提交明细：id/teacher_id/teacher_rating_id/status/revision/updated_at。
-	var subs []models.CourseEvaluationSubmission
-	if err := snap.find(govSnapStageSubmissions, &subs, "teacher_id IN ?", allIDs); err != nil {
-		return "", err
-	}
-	for _, s := range subs {
-		fmt.Fprintf(h, "S:%d:%d:%d:%s:%d:%d;", s.ID, derefUint(s.TeacherID), derefUint(s.TeacherRatingID),
-			s.Status, s.Revision, s.UpdatedAt.UnixNano())
 	}
 
 	// 别名明细：实际指向的教师也必须进快照，只哈希别名文本挡不住改指向。
@@ -375,15 +342,11 @@ func computeTeacherMergeDataDigest(snap govSnapshotReader, intent governanceTeac
 			a.CreatedAt.UnixNano(), a.NormalizedAlias, a.Source)
 	}
 
-	// 学科实体状态：id/verified/updated_at。
-	subjectIDs := make([]uint, 0, len(teachers))
-	seenSubj := map[uint]bool{}
+	subjectIDs := mergingSubjects
 	for _, t := range teachers {
-		if t.CourseSubjectID != nil && !seenSubj[*t.CourseSubjectID] {
-			seenSubj[*t.CourseSubjectID] = true
-			subjectIDs = append(subjectIDs, *t.CourseSubjectID)
-		}
+		subjectIDs = append(subjectIDs, derefUint(t.CourseSubjectID))
 	}
+	subjectIDs = govSortedUniqueIDs(subjectIDs, 0)
 	var subjects []models.CourseSubject
 	if err := snap.find(govSnapStageSubjects, &subjects, "id IN ?", subjectIDs); err != nil {
 		return "", err
@@ -454,22 +417,8 @@ func computeCourseMergeDataDigest(snap govSnapshotReader, intent governanceCours
 		fmt.Fprintf(h, "A:%d:%d:%d:%s;", a.ID, a.CourseSubjectID, a.CreatedAt.UnixNano(), a.NormalizedAlias)
 	}
 
-	var ratings []models.TeacherRating
-	if err := snap.find(govSnapStageRatings, &ratings, "teacher_id IN ? AND deleted_at IS NULL", allTeacherIDs); err != nil {
+	if err := digestEvaluations(h, snap, allTeacherIDs, allSubjectIDs); err != nil {
 		return "", err
-	}
-	ratingIDs := make([]uint, 0, len(ratings))
-	for _, r := range ratings {
-		fmt.Fprintf(h, "R:%d:%d:%d:%d:%d;", r.ID, r.TeacherID, r.UserID, r.Star, r.UpdatedAt.UnixNano())
-		ratingIDs = append(ratingIDs, r.ID)
-	}
-
-	var votes []models.TeacherRatingVote
-	if err := snap.find(govSnapStageVotes, &votes, "rating_id IN ?", ratingIDs); err != nil {
-		return "", err
-	}
-	for _, v := range votes {
-		fmt.Fprintf(h, "V:%d:%d:%d:%s:%d;", v.ID, v.RatingID, v.UserID, v.VoteType, v.UpdatedAt.UnixNano())
 	}
 
 	var teacherAliases []models.TeacherAlias
@@ -480,15 +429,33 @@ func computeCourseMergeDataDigest(snap govSnapshotReader, intent governanceCours
 		fmt.Fprintf(h, "TA:%d:%d:%d:%d:%s;", ta.ID, ta.TeacherID, ta.CourseSubjectID, ta.CreatedAt.UnixNano(), ta.NormalizedAlias)
 	}
 
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// 载入会改变取舍或归属的明细。执行时每次查询按主键顺序同时锁住这些行。
+func digestEvaluations(h hash.Hash, snap govSnapshotReader, teacherIDs, subjectIDs []uint) error {
+	var ratings []models.TeacherRating
+	if err := snap.find(govSnapStageRatings, &ratings, "teacher_id IN ?", teacherIDs); err != nil {
+		return err
+	}
+	ratingIDs := make([]uint, 0, len(ratings))
+	for _, r := range ratings {
+		fmt.Fprintf(h, "R:%d:%d:%d:%d:%d:%d:%q:%q;", r.ID, r.UserID, r.TeacherID, r.Star, r.CreatedAt.UnixNano(), r.UpdatedAt.UnixNano(), r.Status, r.Comment)
+		ratingIDs = append(ratingIDs, r.ID)
+	}
+	var votes []models.TeacherRatingVote
+	if err := snap.find(govSnapStageVotes, &votes, "rating_id IN ?", ratingIDs); err != nil {
+		return err
+	}
+	for _, v := range votes {
+		fmt.Fprintf(h, "V:%d:%d:%d:%s:%d;", v.ID, v.RatingID, v.UserID, v.VoteType, v.UpdatedAt.UnixNano())
+	}
 	var subs []models.CourseEvaluationSubmission
-	if err := snap.find(govSnapStageSubmissions, &subs,
-		"course_subject_id IN ? OR teacher_id IN ?", allSubjectIDs, allTeacherIDs); err != nil {
-		return "", err
+	if err := snap.find(govSnapStageSubmissions, &subs, "course_subject_id IN ? OR teacher_id IN ?", subjectIDs, teacherIDs); err != nil {
+		return err
 	}
 	for _, s := range subs {
-		fmt.Fprintf(h, "Sub:%d:%d:%d:%d:%s:%d:%d;", s.ID, derefUint(s.TeacherID), derefUint(s.CourseSubjectID),
-			derefUint(s.TeacherRatingID), s.Status, s.Revision, s.UpdatedAt.UnixNano())
+		fmt.Fprintf(h, "Sub:%d:%d:%d:%d:%d:%q:%q:%q:%s:%d:%d;", s.ID, s.UserID, derefUint(s.TeacherID), derefUint(s.CourseSubjectID), derefUint(s.TeacherRatingID), s.CourseSubjectName, s.TeacherName, s.DedupKey, s.Status, s.Revision, s.UpdatedAt.UnixNano())
 	}
-
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return nil
 }

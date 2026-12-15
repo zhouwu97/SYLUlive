@@ -19,3 +19,14 @@ func requireIntegrationEnv(t *testing.T, reason string) {
 	}
 	t.Skip(reason)
 }
+
+func TestGovernancePostgres(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_DSN")
+	if dsn == "" || os.Getenv("ALLOW_DESTRUCTIVE_INTEGRATION_TESTS") != "1" {
+		requireIntegrationEnv(t, "治理并发测试需要独立的 TEST_DATABASE_DSN 和 ALLOW_DESTRUCTIVE_INTEGRATION_TESTS=1")
+	}
+	db := prepareGovernanceDB(t, openIsolatedPostgres(t, dsn))
+	exerciseTeacherMergeWithUniqueIndex(t, db)
+	exerciseCourseRenameConflict(t, db)
+	exerciseMergeConcurrency(t, db)
+}

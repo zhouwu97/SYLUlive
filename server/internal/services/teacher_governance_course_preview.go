@@ -1,6 +1,7 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -45,6 +46,7 @@ type MigratingTeacherSummary struct {
 }
 
 type PairedTeacherMergeSummary struct {
+	loserSubjectID     uint
 	LoserTeacherID     uint   `json:"loser_teacher_id"`
 	LoserTeacherName   string `json:"loser_teacher_name"`
 	KeeperTeacherID    uint   `json:"keeper_teacher_id"`
@@ -102,6 +104,19 @@ func courseTeacherAliasesToCreate(db *gorm.DB, keeper, loser models.Teacher, fin
 }
 
 func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input CourseMergeInput) (*CourseMergePreviewResult, error) {
+	result, err := planStandaloneCourseMerge(db, input)
+	if err != nil {
+		return nil, err
+	}
+	dataDigest, operationDigest, snapshotErr := computeCourseMergeDigests(db, input)
+	if snapshotErr != nil {
+		return nil, snapshotErr
+	}
+	result.SnapshotToken = governanceSnapshotToken(dataDigest, operationDigest)
+	return result, nil
+}
+
+func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMergePreviewResult, error) {
 	if input.KeeperSubjectID == 0 || len(input.LoserSubjectIDs) == 0 {
 		return nil, governanceErr(CodeTeacherGovernanceInvalidInput, "必须指定保留课程与至少一门被合并课程", nil)
 	}
@@ -131,7 +146,7 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 	}
 
 	var loserSubjects []models.CourseSubject
-	if err := db.Where("id IN ?", uniqueLoserIDs).Find(&loserSubjects).Error; err != nil {
+	if err := db.Where("id IN ?", uniqueLoserIDs).Order("id").Find(&loserSubjects).Error; err != nil {
 		return nil, governanceErr(CodeTeacherNotFound, "读取被合并课程失败", err)
 	}
 	if len(loserSubjects) != len(uniqueLoserIDs) {
@@ -172,72 +187,27 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 			result.MergeAllowed = false
 			result.BlockReason = cMsg
 		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, govSnapshotReadError(govSnapStageSubjects, err)
 	}
 
-	// 统计 keeper 课程数据
-	var keeperTeachers []models.Teacher
-	db.Where("course_subject_id = ? AND merged_into_id IS NULL", keeperSubject.ID).Find(&keeperTeachers)
+	view, keeperTeachers, err := courseMergeSummary(db, keeperSubject)
+	if err != nil {
+		return nil, err
+	}
+	result.KeeperSubject = view
 	keeperTeacherMap := map[uint]models.Teacher{}
-	keeperTeacherIDs := make([]uint, 0, len(keeperTeachers))
 	for _, t := range keeperTeachers {
 		keeperTeacherMap[t.ID] = t
-		keeperTeacherIDs = append(keeperTeacherIDs, t.ID)
 	}
-	var keeperRatingCount int64
-	var keeperAvgStar float64
-	if len(keeperTeacherIDs) > 0 {
-		type statRow struct {
-			TotalRatings int64
-			AvgStar      float64
-		}
-		var stat statRow
-		db.Table("teacher_ratings").
-			Select("COUNT(id) as total_ratings, COALESCE(AVG(star), 0) as avg_star").
-			Where("teacher_id IN ? AND deleted_at IS NULL", keeperTeacherIDs).
-			Scan(&stat)
-		keeperRatingCount = stat.TotalRatings
-		keeperAvgStar = stat.AvgStar
-	}
-	result.KeeperSubject = CourseSubjectSummary{
-		ID:           keeperSubject.ID,
-		Name:         keeperSubject.Name,
-		Verified:     keeperSubject.Verified,
-		TeacherCount: len(keeperTeachers),
-		RatingCount:  int(keeperRatingCount),
-		AverageStar:  math.Round(keeperAvgStar*10) / 10,
-	}
-
-	// 别名与被合并课程统计
+	var allLoserTeachers []models.Teacher
 	for _, ls := range loserSubjects {
-		var lsTeachers []models.Teacher
-		db.Where("course_subject_id = ? AND merged_into_id IS NULL", ls.ID).Find(&lsTeachers)
-		lsTeacherIDs := make([]uint, 0, len(lsTeachers))
-		for _, t := range lsTeachers {
-			lsTeacherIDs = append(lsTeacherIDs, t.ID)
+		summary, teachers, err := courseMergeSummary(db, ls)
+		if err != nil {
+			return nil, err
 		}
-		var lsRatings int64
-		var lsAvgStar float64
-		if len(lsTeacherIDs) > 0 {
-			type statRow struct {
-				TotalRatings int64
-				AvgStar      float64
-			}
-			var stat statRow
-			db.Table("teacher_ratings").
-				Select("COUNT(id) as total_ratings, COALESCE(AVG(star), 0) as avg_star").
-				Where("teacher_id IN ? AND deleted_at IS NULL", lsTeacherIDs).
-				Scan(&stat)
-			lsRatings = stat.TotalRatings
-			lsAvgStar = stat.AvgStar
-		}
-		result.LoserSubjects = append(result.LoserSubjects, CourseSubjectSummary{
-			ID:           ls.ID,
-			Name:         ls.Name,
-			Verified:     ls.Verified,
-			TeacherCount: len(lsTeachers),
-			RatingCount:  int(lsRatings),
-			AverageStar:  math.Round(lsAvgStar*10) / 10,
-		})
+		allLoserTeachers = append(allLoserTeachers, teachers...)
+		result.LoserSubjects = append(result.LoserSubjects, summary)
 
 		aliasPlan, conflictMsg, err := planCourseAliasExcluding(db, ls.Name, keeperSubject.ID, keeperSubject.Name, uniqueLoserIDs)
 		if err != nil {
@@ -268,8 +238,6 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 		}
 	}
 
-	var allLoserTeachers []models.Teacher
-	db.Where("course_subject_id IN ? AND merged_into_id IS NULL", uniqueLoserIDs).Find(&allLoserTeachers)
 	loserTeacherMap := map[uint]models.Teacher{}
 	for _, t := range allLoserTeachers {
 		loserTeacherMap[t.ID] = t
@@ -307,9 +275,13 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 		result.TotalTeacherAliasesToCreate += len(aliases)
 
 		var lRatings []models.TeacherRating
-		db.Where("teacher_id = ? AND deleted_at IS NULL", loserT.ID).Find(&lRatings)
+		if err := db.Where("teacher_id = ? AND deleted_at IS NULL", loserT.ID).Find(&lRatings).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageRatings, err)
+		}
 		var kRatings []models.TeacherRating
-		db.Where("teacher_id = ? AND deleted_at IS NULL", keeperT.ID).Find(&kRatings)
+		if err := db.Where("teacher_id = ? AND deleted_at IS NULL", keeperT.ID).Find(&kRatings).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageRatings, err)
+		}
 		kUserMap := map[uint]models.TeacherRating{}
 		for _, kr := range kRatings {
 			kUserMap[kr.UserID] = kr
@@ -317,38 +289,43 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 
 		migratedRatings := 0
 		softDeletedRatings := 0
+		voteTargets := map[uint]uint{}
 		for _, lr := range lRatings {
 			if kr, exists := kUserMap[lr.UserID]; exists {
 				softDeletedRatings++
+				winner := kr.ID
 				if lr.CreatedAt.After(kr.CreatedAt) || (lr.CreatedAt.Equal(kr.CreatedAt) && lr.ID > kr.ID) {
 					migratedRatings++
+					winner = lr.ID
 				}
+				voteTargets[lr.ID] = winner
+				voteTargets[kr.ID] = winner
 			} else {
 				migratedRatings++
 			}
 		}
 
-		var movedVotes int64
-		db.Model(&models.TeacherRatingVote{}).
-			Joins("JOIN teacher_ratings ON teacher_ratings.id = teacher_rating_votes.rating_id").
-			Where("teacher_ratings.teacher_id = ? AND teacher_ratings.deleted_at IS NULL", loserT.ID).
-			Count(&movedVotes)
+		movedVotes, _, err := models.PlanTeacherRatingVotes(db, voteTargets)
+		if err != nil {
+			return nil, govSnapshotReadError(govSnapStageVotes, err)
+		}
 
 		result.PairedTeacherMerges = append(result.PairedTeacherMerges, PairedTeacherMergeSummary{
 			LoserTeacherID:     loserT.ID,
 			LoserTeacherName:   loserT.Name,
+			loserSubjectID:     derefUint(loserT.CourseSubjectID),
 			KeeperTeacherID:    keeperT.ID,
 			KeeperTeacherName:  keeperT.Name,
 			FinalTeacherName:   finalTName,
 			MigratedRatings:    migratedRatings,
 			SoftDeletedRatings: softDeletedRatings,
-			MigratedVotes:      int(movedVotes),
+			MigratedVotes:      len(movedVotes),
 			aliasesToCreate:    aliases,
 		})
 
 		result.TotalRatingsMigrating += migratedRatings
 		result.TotalRatingsDeduped += softDeletedRatings
-		result.TotalVotesMigrating += int(movedVotes)
+		result.TotalVotesMigrating += len(movedVotes)
 	}
 
 	keeperNormNames := map[string]models.Teacher{}
@@ -379,7 +356,9 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 		}
 
 		var ratingCount int64
-		db.Model(&models.TeacherRating{}).Where("teacher_id = ? AND deleted_at IS NULL", lt.ID).Count(&ratingCount)
+		if err := db.Model(&models.TeacherRating{}).Where("teacher_id = ? AND deleted_at IS NULL", lt.ID).Count(&ratingCount).Error; err != nil {
+			return nil, govSnapshotReadError(govSnapStageRatings, err)
+		}
 
 		result.MigratingTeachers = append(result.MigratingTeachers, MigratingTeacherSummary{
 			TeacherID:   lt.ID,
@@ -392,13 +371,36 @@ func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input Cours
 	}
 
 	var submissionsRelinked int64
-	db.Model(&models.CourseEvaluationSubmission{}).Where("course_subject_id IN ?", uniqueLoserIDs).Count(&submissionsRelinked)
+	if err := db.Model(&models.CourseEvaluationSubmission{}).Where("course_subject_id IN ?", uniqueLoserIDs).Count(&submissionsRelinked).Error; err != nil {
+		return nil, govSnapshotReadError(govSnapStageSubmissions, err)
+	}
 	result.TotalSubmissionsRelinked = int(submissionsRelinked)
 
-	dataDigest, operationDigest, snapshotErr := computeCourseMergeDigests(db, input)
-	if snapshotErr != nil {
-		return nil, snapshotErr
-	}
-	result.SnapshotToken = governanceSnapshotToken(dataDigest, operationDigest)
 	return result, nil
+}
+
+func courseMergeSummary(db *gorm.DB, subject models.CourseSubject) (CourseSubjectSummary, []models.Teacher, error) {
+	view := CourseSubjectSummary{ID: subject.ID, Name: subject.Name, Verified: subject.Verified}
+	var teachers []models.Teacher
+	if err := db.Where("course_subject_id = ? AND merged_into_id IS NULL", subject.ID).Order("id").Find(&teachers).Error; err != nil {
+		return view, nil, govSnapshotReadError(govSnapStageTeachers, err)
+	}
+	view.TeacherCount = len(teachers)
+	if len(teachers) > 0 {
+		ids := make([]uint, 0, len(teachers))
+		for _, teacher := range teachers {
+			ids = append(ids, teacher.ID)
+		}
+		var stat struct {
+			Total int
+			Mean  float64
+		}
+		if err := db.Table("teacher_ratings").Select("COUNT(id) AS total, COALESCE(AVG(star), 0) AS mean").
+			Where("teacher_id IN ? AND deleted_at IS NULL", ids).Scan(&stat).Error; err != nil {
+			return view, nil, govSnapshotReadError(govSnapStageRatings, err)
+		}
+		view.RatingCount = stat.Total
+		view.AverageStar = math.Round(stat.Mean*10) / 10
+	}
+	return view, teachers, nil
 }

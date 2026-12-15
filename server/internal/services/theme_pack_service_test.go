@@ -1188,17 +1188,7 @@ func TestThemePackPostgresAutoMigrateAndConcurrency(t *testing.T) {
 	if dsn == "" {
 		t.Skip("未设置 THEME_TEST_PG_DSN，跳过隔离 PostgreSQL 锁语义测试")
 	}
-	// 并发连接共享本轮独立 schema，固定账号与幂等键不会污染其他轮次。
-	cfg, err := pgx.ParseConfig(dsn)
-	require.NoError(t, err)
-	schema := "theme_pack_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	cfg.RuntimeParams["search_path"] = schema
-	sqlDB := stdlib.OpenDB(*cfg)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.Exec("CREATE SCHEMA "+schema).Error)
-	t.Cleanup(func() { require.NoError(t, db.Exec("DROP SCHEMA "+schema+" CASCADE").Error) })
+	db := openIsolatedPostgres(t, dsn)
 
 	// 验证首次与重复启动 AutoMigrate 均幂等无错
 	for i := 0; i < 2; i++ {
@@ -1320,4 +1310,23 @@ func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T)
 	require.Equal(t, uint(11), audit[0].AdminID)
 	require.Equal(t, item.FamilyID, audit[0].Target)
 	require.Contains(t, audit[0].Detail, commit)
+}
+
+func openIsolatedPostgres(t *testing.T, dsn string) *gorm.DB {
+	t.Helper()
+	// 并发连接共享本轮独立 schema，固定账号与幂等键不会污染其他轮次。
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	schema := "isolated_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	cfg.RuntimeParams["search_path"] = schema
+	sqlDB := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
+	require.NoError(t, err)
+	var dbName string
+	require.NoError(t, db.Raw("SELECT current_database()").Scan(&dbName).Error)
+	require.True(t, strings.HasSuffix(strings.ToLower(dbName), "_test"), "独立集成测试需要 *_test 数据库")
+	require.NoError(t, db.Exec("CREATE SCHEMA "+schema).Error)
+	t.Cleanup(func() { require.NoError(t, db.Exec("DROP SCHEMA "+schema+" CASCADE").Error) })
+	return db
 }

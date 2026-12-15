@@ -50,7 +50,9 @@ func planTeacherAlias(db *gorm.DB, subjectID uint, alias string, targetID uint, 
 			return item, "", nil
 		}
 		var owner models.Teacher
-		_ = db.Select("name").First(&owner, existing.TeacherID).Error
+		if err := db.Select("name").First(&owner, existing.TeacherID).Error; err != nil {
+			return item, "", govSnapshotReadError("alias_owner", err)
+		}
 		msg := fmt.Sprintf("别名 %q 已指向教师 %q(#%d)，无法重定向至 %q", alias, owner.Name, existing.TeacherID, targetName)
 		item.Status = "conflict"
 		item.Conflict = msg
@@ -119,7 +121,9 @@ func planCourseAliasExcluding(db *gorm.DB, alias string, keeperSubjectID uint, k
 			return item, "", nil
 		}
 		var owner models.CourseSubject
-		_ = db.Select("name").First(&owner, existing.CourseSubjectID).Error
+		if err := db.Select("name").First(&owner, existing.CourseSubjectID).Error; err != nil {
+			return item, "", govSnapshotReadError("alias_owner", err)
+		}
 		msg := fmt.Sprintf("课程别名 %q 已指向学科 %q(#%d)，无法重定向至 %q", alias, owner.Name, existing.CourseSubjectID, keeperSubjectName)
 		item.Status = "conflict"
 		item.Conflict = msg

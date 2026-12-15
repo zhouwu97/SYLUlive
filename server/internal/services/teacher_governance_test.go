@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,6 +24,11 @@ func newGovTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("创建内存数据库失败: %v", err)
 	}
+	return prepareGovernanceDB(t, db)
+}
+
+func prepareGovernanceDB(t *testing.T, db *gorm.DB) *gorm.DB {
+	t.Helper()
 	if err := db.AutoMigrate(
 		&models.User{},
 		&models.CourseSubject{},
@@ -478,7 +484,11 @@ func TestPendingTeacherMergeInto(t *testing.T) {
 
 // TestTeacherGovernanceMergeWithUniqueIndex 验证 loser-wins 评价冲突在生产唯一索引下不会违约
 func TestTeacherGovernanceMergeWithUniqueIndex(t *testing.T) {
-	db := newGovTestDB(t) // 已包含 uq_teacher_rating_user 唯一索引
+	exerciseTeacherMergeWithUniqueIndex(t, newGovTestDB(t))
+}
+
+func exerciseTeacherMergeWithUniqueIndex(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	svc := NewTeacherGovernanceService(db)
 
 	admin := models.User{Nickname: "管理员", Role: "admin"}
@@ -496,8 +506,16 @@ func TestTeacherGovernanceMergeWithUniqueIndex(t *testing.T) {
 	// 用户 301: keeper 上有旧评价, loser 上有新评价 → loser 评价胜出
 	rKeeperOld := models.TeacherRating{TeacherID: keeper.ID, UserID: 301, Star: 2, Comment: "旧的keeper评价", Status: "normal", CreatedAt: now.Add(-2 * time.Hour)}
 	rLoserNew := models.TeacherRating{TeacherID: loser.ID, UserID: 301, Star: 5, Comment: "新的loser评价", Status: "normal", CreatedAt: now}
-	db.Create(&rKeeperOld)
-	db.Create(&rLoserNew)
+	require.NoError(t, db.Create(&models.User{ID: 301, StudentID: "rating-301", Role: models.RoleUser}).Error)
+	require.NoError(t, db.Create(&rKeeperOld).Error)
+	require.NoError(t, db.Create(&rLoserNew).Error)
+
+	old := addPublishedSubmission(t, db, keeper, &rKeeperOld)
+	winner := addPublishedSubmission(t, db, loser, &rLoserNew)
+	// 被归档评价上的最新投票需要先释放目标方旧票的唯一键。
+	newest := models.TeacherRatingVote{RatingID: rKeeperOld.ID, UserID: 305, VoteType: "up", UpdatedAt: now}
+	require.NoError(t, db.Create(&newest).Error)
+	require.NoError(t, db.Create(&models.TeacherRatingVote{RatingID: rLoserNew.ID, UserID: 305, VoteType: "down", UpdatedAt: now.Add(-time.Hour)}).Error)
 
 	// 关键：此时执行合并时，如果先 UPDATE loser.teacher_id = keeper 再 soft-delete keeper rating，
 	// 会暂时存在两条活动的 (keeper.ID, 301)，违反唯一索引。正确顺序是先软删 keeper rating 再 repoint loser。
@@ -521,6 +539,21 @@ func TestTeacherGovernanceMergeWithUniqueIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Merge 在唯一索引下执行失败（P0 回归）: %v", err)
 	}
+
+	var current, history models.CourseEvaluationSubmission
+	require.NoError(t, db.First(&current, winner.ID).Error)
+	require.NoError(t, db.First(&history, old.ID).Error)
+	require.Equal(t, old.DedupKey, current.DedupKey)
+	require.Equal(t, models.CourseEvaluationStatusPublished, current.Status)
+	require.Equal(t, models.CourseEvaluationStatusSuperseded, history.Status)
+	require.Equal(t, &winner.ID, history.SupersededBySubmissionID)
+	require.Equal(t, old.Comment, history.Comment)
+	var votes []models.TeacherRatingVote
+	require.NoError(t, db.Where("rating_id IN ?", []uint{rKeeperOld.ID, rLoserNew.ID}).Find(&votes).Error)
+	require.Len(t, votes, 1)
+	require.Equal(t, newest.ID, votes[0].ID)
+	require.Equal(t, rLoserNew.ID, votes[0].RatingID)
+	require.WithinDuration(t, newest.UpdatedAt, votes[0].UpdatedAt, time.Microsecond)
 
 	// 验证结果：keeper 旧评价已软删，loser 新评价已 repoint 到 keeper
 	var checkKeeperRating, checkLoserRating models.TeacherRating
@@ -729,6 +762,13 @@ func TestCourseMergeWorkflow(t *testing.T) {
 	db.Create(&r2_103)
 	db.Create(&r3_101)
 	db.Create(&r4_105)
+	// r1_102 只改教师归属，其投票不换评价。r1_101 的旧票因同人新票被去重。
+	require.NoError(t, db.Create(&[]models.TeacherRatingVote{
+		{RatingID: r1_102.ID, UserID: 201, VoteType: "up"},
+		{RatingID: r1_101.ID, UserID: 201, VoteType: "up", UpdatedAt: tEarly},
+		{RatingID: r3_101.ID, UserID: 201, VoteType: "down", UpdatedAt: tLate},
+		{RatingID: r1_101.ID, UserID: 202, VoteType: "up", UpdatedAt: tEarly},
+	}).Error)
 
 	// 1. 预览课程合并
 	previewInput := CourseMergeInput{
@@ -776,6 +816,12 @@ func TestCourseMergeWorkflow(t *testing.T) {
 	if !execResult.MergeAllowed {
 		t.Fatalf("合并执行结果异常")
 	}
+
+	require.Equal(t, 1, preview.TotalVotesMigrating)
+	require.Equal(t, 1, execResult.PairedTeacherMerges[0].MigratedVotes)
+	retry, err := svc.CourseMerge(admin.ID, mergeInput)
+	require.NoError(t, err)
+	require.Equal(t, 1, retry.TotalVotesMigrating)
 
 	// 3. 验证课程实体与别名状态
 	var checkLoserSubject, checkKeeperSubject models.CourseSubject
@@ -835,10 +881,28 @@ func TestCourseMergeWorkflow(t *testing.T) {
 	}
 
 	// 7. 幂等性测试：再次提交相同合并请求，应安全通过不报错
-	_, err = svc.CourseMerge(admin.ID, mergeInput)
-	if err != nil {
-		t.Fatalf("重复执行课程合并应幂等成功，实际报错: %v", err)
+	replay, err := svc.CourseMerge(admin.ID, mergeInput)
+	require.NoError(t, err)
+	require.Equal(t, execResult.TotalRatingsDeduped, replay.TotalRatingsDeduped)
+	require.Equal(t, execResult.MigratingTeachers, replay.MigratingTeachers)
+	require.Equal(t, execResult.FinalCourseName, replay.FinalCourseName)
+	for _, change := range []func(*CourseMergeInput){
+		func(in *CourseMergeInput) { in.FinalCourseName = "未执行的名称" },
+		func(in *CourseMergeInput) { in.TeacherPairs = nil },
+		func(in *CourseMergeInput) { in.SnapshotToken = "" },
+		func(in *CourseMergeInput) { in.SnapshotToken = "forged" },
+	} {
+		other := mergeInput
+		change(&other)
+		got, err := svc.CourseMerge(admin.ID, other)
+		require.Error(t, err)
+		require.Nil(t, got)
 	}
+	_, err = svc.CourseMerge(admin.ID+1, mergeInput)
+	require.Error(t, err)
+	var records int64
+	require.NoError(t, db.Model(&models.TeacherMergeRecord{}).Count(&records).Error)
+	require.EqualValues(t, 2, records)
 }
 
 // TestCourseAliasSelfConflictResolution 验证第二处问题：课程合并过程中，原课程登记为别名时不再被自身阻断
@@ -1641,4 +1705,124 @@ func TestTeacherMergeIdempotentRetryAndBoundary(t *testing.T) {
 			}
 		}
 	}
+}
+
+func addPublishedSubmission(t *testing.T, db *gorm.DB, teacher models.Teacher, rating *models.TeacherRating) models.CourseEvaluationSubmission {
+	t.Helper()
+	s := models.CourseEvaluationSubmission{UserID: rating.UserID, TeacherID: &teacher.ID, TeacherName: teacher.Name,
+		CourseName: teacher.Course, CourseSubjectName: teacher.Course, CourseSubjectID: teacher.CourseSubjectID,
+		Status: models.CourseEvaluationStatusPublished, TeacherRatingID: &rating.ID, Star: rating.Star, Comment: rating.Comment,
+		DedupKey: models.CourseEvaluationDedupKey(rating.UserID, teacher.Course, teacher.Name)}
+	require.NoError(t, db.Create(&s).Error)
+	require.NoError(t, db.Model(rating).Update("course_evaluation_submission_id", s.ID).Error)
+	return s
+}
+
+func TestCourseRenameSubmissionCollision(t *testing.T) {
+	exerciseCourseRenameConflict(t, newGovTestDB(t))
+}
+
+func exerciseCourseRenameConflict(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	keeper := models.CourseSubject{Name: "基础概率", NormalizedName: "基础概率", Verified: true}
+	loser := models.CourseSubject{Name: "概率论", NormalizedName: "概率论", Verified: true}
+	require.NoError(t, db.Create(&keeper).Error)
+	require.NoError(t, db.Create(&loser).Error)
+	post := func(c models.CourseSubject) models.CourseEvaluationSubmission {
+		sub := models.CourseEvaluationSubmission{UserID: 301, TeacherName: "待审核", CourseName: c.Name, CourseSubjectName: c.Name, CourseSubjectID: &c.ID, Comment: c.Name, Star: 4, DedupKey: models.CourseEvaluationDedupKey(301, c.Name, "待审核")}
+		require.NoError(t, db.Create(&sub).Error)
+		return sub
+	}
+	incoming, kept := post(loser), post(keeper)
+	svc := NewTeacherGovernanceService(db)
+	input := CourseMergeInput{KeeperSubjectID: keeper.ID, LoserSubjectIDs: []uint{loser.ID}, FinalCourseName: loser.Name}
+	p, err := svc.PreviewCourseMerge(input)
+	require.NoError(t, err)
+	input.SnapshotToken = p.SnapshotToken
+	_, err = svc.CourseMerge(1, input)
+	require.NoError(t, err)
+	var active, archived models.CourseEvaluationSubmission
+	require.NoError(t, db.Where("user_id = ? AND dedup_key = ?", 301, incoming.DedupKey).First(&active).Error)
+	require.Equal(t, kept.ID, active.ID)
+	require.Equal(t, loser.Name, active.CourseSubjectName)
+	require.NoError(t, db.First(&archived, incoming.ID).Error)
+	require.Equal(t, models.CourseEvaluationStatusSuperseded, archived.Status)
+	require.Equal(t, &kept.ID, archived.SupersededBySubmissionID)
+	require.Equal(t, incoming.Comment, archived.Comment)
+}
+
+// 在首笔迁移前暂停已复核快照的事务。独立连接必须遇到锁冲突，不能读旧状态后提交。
+func exerciseMergeConcurrency(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	a := models.CourseSubject{Name: "并发课程甲", NormalizedName: "并发课程甲", Verified: true}
+	b := models.CourseSubject{Name: "并发课程乙", NormalizedName: "并发课程乙", Verified: true}
+	require.NoError(t, db.Create(&a).Error)
+	require.NoError(t, db.Create(&b).Error)
+	keeper := models.Teacher{Name: "目标", NameNormalized: "目标", Course: a.Name, CourseSubjectID: &a.ID, Verified: true}
+	loser := models.Teacher{Name: "来源", NameNormalized: "来源", Course: a.Name, CourseSubjectID: &a.ID, Verified: true}
+	require.NoError(t, db.Create(&keeper).Error)
+	require.NoError(t, db.Create(&loser).Error)
+	require.NoError(t, db.Create(&models.User{ID: 302, StudentID: "rating-302", Role: models.RoleUser}).Error)
+	r := models.TeacherRating{TeacherID: loser.ID, UserID: 301, Status: "normal", Star: 5, Comment: "保留原文"}
+	require.NoError(t, db.Create(&r).Error)
+	sub := addPublishedSubmission(t, db, loser, &r)
+	vote := models.TeacherRatingVote{RatingID: r.ID, UserID: 302, VoteType: "up"}
+	require.NoError(t, db.Create(&vote).Error)
+	svc := NewTeacherGovernanceService(db)
+	in := MergeInput{KeeperID: keeper.ID, LoserIDs: []uint{loser.ID}}
+	p, err := svc.PreviewMerge(in)
+	require.NoError(t, err)
+	in.SnapshotToken = p.SnapshotToken
+	cross := CourseMergeInput{KeeperSubjectID: b.ID, LoserSubjectIDs: []uint{a.ID}}
+	cp, err := svc.PreviewCourseMerge(cross)
+	require.NoError(t, err)
+	cross.SnapshotToken = cp.SnapshotToken
+	start, release := make(chan struct{}), make(chan struct{})
+	var paused atomic.Bool
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register("test:merge_barrier", func(q *gorm.DB) {
+		if q.Statement.Table == "teacher_ratings" && paused.CompareAndSwap(false, true) {
+			close(start)
+			<-release
+		}
+	}))
+	done := make(chan error, 1)
+	go func() { _, err := svc.Merge(1, in); done <- err }()
+	select {
+	case <-start:
+	case err := <-done:
+		t.Fatalf("未到达写入阶段 %v", err)
+	case <-time.After(10 * time.Second):
+		close(release)
+		t.Fatal("等待合并写入超时")
+	}
+	func() {
+		defer close(release)
+		probe := func(name string, write func(*gorm.DB) error) {
+			t.Helper()
+			err := db.Transaction(func(tx *gorm.DB) error {
+				if err := tx.Exec("SET LOCAL lock_timeout = '200ms'").Error; err != nil {
+					return err
+				}
+				return write(tx)
+			})
+			var state interface{ SQLState() string }
+			if !errors.As(err, &state) || state.SQLState() != "55P03" {
+				t.Errorf("%s 应等待持锁事务，实际 %v", name, err)
+			}
+		}
+		probe("编辑投稿", func(tx *gorm.DB) error { return tx.Model(&sub).Update("comment", "不应落库").Error })
+		probe("修改投票", func(tx *gorm.DB) error { return tx.Model(&vote).Update("vote_type", "down").Error })
+		probe("用户投票", func(tx *gorm.DB) error { _, err := ToggleRatingVote(tx, "teacher", r.ID, 302, "none"); return err })
+		probe("并发评价", func(tx *gorm.DB) error {
+			_, err := NewCourseEvaluationService(tx).RateVerifiedTeacher(302, loser.ID, 4, "并发评价内容")
+			return err
+		})
+		probe("另一管理员归并课程", func(tx *gorm.DB) error { _, err := NewTeacherGovernanceService(tx).CourseMerge(2, cross); return err })
+	}()
+	require.NoError(t, <-done)
+	require.NoError(t, db.First(&sub, sub.ID).Error)
+	require.Equal(t, "保留原文", sub.Comment)
+	require.Equal(t, &keeper.ID, sub.TeacherID)
+	_, err = svc.CourseMerge(2, cross)
+	require.Error(t, err, "与教师归并重叠的旧预览必须失效")
 }

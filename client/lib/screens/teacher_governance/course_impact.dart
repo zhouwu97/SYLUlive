@@ -90,14 +90,14 @@ class _CourseImpact extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '独立迁入教师',
                         '${p.migratingTeachers.length} 位',
                         isDark,
                       ),
                     ),
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '合并教师对数',
                         '${p.pairedTeacherMerges.length} 对',
                         isDark,
@@ -109,14 +109,14 @@ class _CourseImpact extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '迁移评价总数',
                         '${p.ratingsMigrated} 条',
                         isDark,
                       ),
                     ),
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '冲突去重归档',
                         '${p.ratingsSoftDeleted} 条',
                         isDark,
@@ -129,14 +129,14 @@ class _CourseImpact extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '迁移投票记录',
                         '${p.votesMigrated} 票',
                         isDark,
                       ),
                     ),
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '归并待审/提交',
                         '${p.submissionsSuperseded} 条',
                         isDark,
@@ -148,14 +148,14 @@ class _CourseImpact extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '课程别名注册',
                         '${p.courseAliasesAdded} 个',
                         isDark,
                       ),
                     ),
                     Expanded(
-                      child: _buildMetricItem(
+                      child: buildMergeMetric(
                         '教师别名注册',
                         p.teacherAliasesAdded == null
                             ? '未提供'

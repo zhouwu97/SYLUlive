@@ -25,14 +25,8 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
   final TextEditingController _courseMergeReasonCtrl =
       TextEditingController(text: '学科与课程名称规范化合并');
 
-  List<TeacherGovernanceTeacherItem> _sourceCourseTeachers = [];
-  List<TeacherGovernanceTeacherItem> _targetCourseTeachers = [];
+  CourseTeacherSelection? _teachers;
   bool _isLoadingCourseTeachers = false;
-
-  // 教师对应关系: sourceTeacherId -> targetTeacherId? (null 表示独立保留为新教师)
-  final Map<int, int?> _courseTeacherPairings = {};
-  // 合并后的教师名称: sourceTeacherId -> finalTeacherName
-  final Map<int, String> _courseTeacherFinalNames = {};
 
   CourseMergeReview? _review;
   bool _isLoadingCoursePreview = false;
@@ -69,10 +63,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       _targetCourse = temp;
       _courseMergeStep = 0;
       _review = null;
-      _courseTeacherPairings.clear();
-      _courseTeacherFinalNames.clear();
-      _sourceCourseTeachers.clear();
-      _targetCourseTeachers.clear();
+      _teachers = null;
     });
   }
 
@@ -106,26 +97,8 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       final [sourceItems, targetItems] = result;
 
       setState(() {
-        _sourceCourseTeachers = sourceItems;
-        _targetCourseTeachers = targetItems;
+        _teachers = CourseTeacherSelection(sourceItems, targetItems);
         _finalCourseNameCtrl.text = _targetCourse!.name;
-        _courseTeacherPairings.clear();
-        _courseTeacherFinalNames.clear();
-
-        // 默认匹配策略：若源课程教师与目标课程教师完全同名，预选配对；否则独立迁入
-        for (final st in _sourceCourseTeachers) {
-          final matchedTarget = _targetCourseTeachers
-              .where((tt) =>
-                  tt.name.trim().toLowerCase() == st.name.trim().toLowerCase())
-              .firstOrNull;
-          if (matchedTarget != null) {
-            _courseTeacherPairings[st.id] = matchedTarget.id;
-            _courseTeacherFinalNames[st.id] = matchedTarget.name;
-          } else {
-            _courseTeacherPairings[st.id] = null; // 独立迁入保留
-            _courseTeacherFinalNames[st.id] = st.name;
-          }
-        }
 
         _isLoadingCourseTeachers = false;
         _courseMergeStep = 1;
@@ -172,8 +145,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
         loserId: _sourceCourse!.id,
         finalName: finalName,
         reason: reason,
-        pairings: _courseTeacherPairings,
-        names: _courseTeacherFinalNames,
+        teacherPairs: _teachers!.selected,
       );
       if (!mounted || requestGeneration != _coursePreviewGeneration) return;
       setState(() {
@@ -258,10 +230,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
         _sourceCourse = null;
         _targetCourse = null;
         _review = null;
-        _sourceCourseTeachers.clear();
-        _targetCourseTeachers.clear();
-        _courseTeacherPairings.clear();
-        _courseTeacherFinalNames.clear();
+        _teachers = null;
       });
     } on DioException catch (e) {
       if (!mounted) return;
@@ -536,207 +505,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
 
           const AppCardDivider(height: 24),
 
-          // 2. 授课教师迁移与合并方案
-          Row(
-            children: [
-              Text(
-                '2. 授课教师迁移与合并规划',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : AppColors.textPrimaryLight,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: AppColors.brandPrimary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${_sourceCourseTeachers.length} 位源教师',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.brandPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '源课程下的不同教师迁入目标后将独立保留；若确认为同一位教师，请选择合并目标并去重评价：',
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white60 : Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          if (_sourceCourseTeachers.isEmpty) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color:
-                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: const Text(
-                '原课程下暂无活动授课教师，合并将直接归并课程实体元数据并重定向旧 ID。',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ] else ...[
-            ..._sourceCourseTeachers.map((st) {
-              final pairedTargetId = _courseTeacherPairings[st.id];
-              final isPaired = pairedTargetId != null;
-
-              return AppCard(
-                margin: const EdgeInsets.only(bottom: 10),
-                color: isDark ? AppColors.surfaceSecondaryDark : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  side: BorderSide(
-                    color: isPaired
-                        ? AppColors.brandPrimary.withValues(alpha: 0.5)
-                        : (isDark
-                            ? Colors.white12
-                            : AppColors.borderNormalLight),
-                    width: isPaired ? 1.5 : 1,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 12,
-                            child: Text(st.name.isNotEmpty ? st.name[0] : '?',
-                                style: const TextStyle(fontSize: 11)),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            st.name,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '#${st.id} · ${st.ratingCount} 条评价',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? Colors.white60 : Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      // 单选：独立迁入 vs 合并
-                      Row(
-                        children: [
-                          ChoiceChip(
-                            label: const Text('独立迁入目标课程 (推荐)'),
-                            selected: !isPaired,
-                            onSelected: (val) {
-                              if (val) {
-                                setState(() {
-                                  _courseTeacherPairings[st.id] = null;
-                                  _courseTeacherFinalNames[st.id] = st.name;
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                          ChoiceChip(
-                            label: const Text('与目标教师合并'),
-                            selected: isPaired,
-                            onSelected: (val) {
-                              if (val && _targetCourseTeachers.isNotEmpty) {
-                                setState(() {
-                                  // 选第一个或名字同名的目标教师
-                                  final match = _targetCourseTeachers
-                                      .where((tt) =>
-                                          tt.name.trim() == st.name.trim())
-                                      .firstOrNull;
-                                  final chosen =
-                                      match ?? _targetCourseTeachers.first;
-                                  _courseTeacherPairings[st.id] = chosen.id;
-                                  _courseTeacherFinalNames[st.id] = chosen.name;
-                                });
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      if (isPaired) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              DropdownButtonFormField<int>(
-                                initialValue: pairedTargetId,
-                                decoration: const InputDecoration(
-                                  labelText: '选择目标保留教师',
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                ),
-                                items: _targetCourseTeachers.map((tt) {
-                                  return DropdownMenuItem<int>(
-                                    value: tt.id,
-                                    child: Text(
-                                        '${tt.name} (#${tt.id}, ${tt.ratingCount} 评价)'),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() {
-                                      _courseTeacherPairings[st.id] = val;
-                                      final target = _targetCourseTeachers
-                                          .firstWhere((tt) => tt.id == val);
-                                      _courseTeacherFinalNames[st.id] =
-                                          target.name;
-                                    });
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                initialValue:
-                                    _courseTeacherFinalNames[st.id] ?? st.name,
-                                decoration: const InputDecoration(
-                                  labelText: '合并后教师规范姓名',
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                ),
-                                onChanged: (val) {
-                                  _courseTeacherFinalNames[st.id] = val;
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-
+          CourseTeacherEditor(selection: _teachers!),
           const AppCardDivider(height: 24),
 
           // 3. 合并原因

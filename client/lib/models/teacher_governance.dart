@@ -239,6 +239,17 @@ class GovernanceCourseMergePlan {
   }
 }
 
+/// 治理操作必须有服务端明确授权的快照，不能用历史展示模型的缺省值提交。
+Map<String, dynamic> readMergePreview(Object? data) {
+  if (data is! Map<String, dynamic> ||
+      data['merge_allowed'] is! bool ||
+      data['snapshot_token'] is! String ||
+      (data['snapshot_token'] as String).trim().isEmpty) {
+    throw const FormatException('预览缺少有效快照');
+  }
+  return data;
+}
+
 /// 合并预览结果
 class GovernanceMergePreviewResult {
   final int keeperId;

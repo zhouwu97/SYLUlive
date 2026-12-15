@@ -526,7 +526,14 @@ void main() {
           });
         case 'course-merge':
           submitted = options.data;
-          return _json({'snapshot_token': 'confirmed', 'merge_allowed': true});
+          return _json({
+            'snapshot_token': 'confirmed',
+            'merge_allowed': true,
+            'keeper_subject': {'id': 2, 'name': '高等数学'},
+            'loser_subjects': [
+              {'id': 1, 'name': '高数'}
+            ],
+          });
         default:
           return _json({'items': []});
       }

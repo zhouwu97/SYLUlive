@@ -1,28 +1,38 @@
-part of '../admin_teacher_governance_screen.dart';
+import 'dart:async';
 
-class _TeacherMergeBottomSheet extends StatefulWidget {
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/teacher_governance.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/teacher_merge.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_radius.dart';
+import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_glass_button_style.dart';
+import 'merge_impact.dart';
+
+class TeacherMergeBottomSheet extends StatefulWidget {
   final List<TeacherGovernanceTeacherItem> teachers;
   final int? initialKeeperId;
   final VoidCallback onSuccess;
 
-  const _TeacherMergeBottomSheet({
+  const TeacherMergeBottomSheet({
+    super.key,
     required this.teachers,
     this.initialKeeperId,
     required this.onSuccess,
   });
 
   @override
-  State<_TeacherMergeBottomSheet> createState() =>
+  State<TeacherMergeBottomSheet> createState() =>
       _TeacherMergeBottomSheetState();
 }
 
-enum CrossSubjectDecision {
-  unselected,
-  teacherOnly,
-  mergeSubject,
-}
-
-class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
+class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
   late int _keeperId;
   bool _registerAliases = true;
   CrossSubjectDecision _crossSubjectDecision = CrossSubjectDecision.unselected;
@@ -44,7 +54,8 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
 
   bool _isLoadingPreview = false;
   String? _previewError;
-  GovernanceMergePreviewResult? _preview;
+  TeacherMergeReview? _review;
+  GovernanceMergePreviewResult? get _preview => _review?.impact;
   bool _isSubmitting = false;
   int _previewGeneration = 0;
   Timer? _previewDebounce;
@@ -77,88 +88,30 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
     super.dispose();
   }
 
-  List<int> get _loserIds {
-    return widget.teachers
-        .where((t) => t.id != _keeperId)
-        .map((t) => t.id)
-        .toList();
-  }
-
   Future<void> _fetchPreview() async {
     if (!mounted) return;
     _previewDebounce?.cancel();
-    final previousPreview = _preview;
     final requestGeneration = ++_previewGeneration;
     setState(() {
       _isLoadingPreview = true;
       _previewError = null;
-      _preview = null;
+      _review = null;
     });
 
     try {
-      final dio = context.read<AuthProvider>().dio;
-      List<Map<String, dynamic>>? courseMergesPayload;
-      if (_crossSubjectDecision != CrossSubjectDecision.unselected) {
-        final mergeEntity =
-            _crossSubjectDecision == CrossSubjectDecision.mergeSubject;
-        if (previousPreview != null &&
-            previousPreview.courseMerges.isNotEmpty) {
-          courseMergesPayload = previousPreview.courseMerges
-              .map((cm) => {
-                    'loser_subject_id': cm.loserSubjectId,
-                    'keeper_subject_id': cm.keeperSubjectId,
-                    'merge_subject_entity': mergeEntity,
-                  })
-              .toList();
-        } else {
-          final keeper = widget.teachers.firstWhere(
-            (t) => t.id == _keeperId,
-            orElse: () => widget.teachers.first,
-          );
-          final keeperSubj = keeper.subjectId;
-          final loserSubjs = widget.teachers
-              .where((t) => t.id != _keeperId && t.subjectId != keeperSubj)
-              .map((t) => t.subjectId)
-              .toSet();
-          if (loserSubjs.isNotEmpty) {
-            courseMergesPayload = loserSubjs
-                .map((sid) => {
-                      'loser_subject_id': sid,
-                      'keeper_subject_id': keeperSubj,
-                      'merge_subject_entity': mergeEntity,
-                    })
-                .toList();
-          }
-        }
-      }
-
-      final payload = {
-        'keeper_id': _keeperId,
-        'loser_ids': _loserIds,
-        'register_teacher_aliases': _registerAliases,
-        'final_teacher_name': _finalTeacherNameCtrl.text.trim(),
-        if (courseMergesPayload != null) 'course_merges': courseMergesPayload,
-      };
-
-      final res = await dio.post(
-        '/admin/teacher-governance/merge-preview',
-        data: payload,
+      final review = await TeacherMergeReview.preview(
+        context.read<AuthProvider>().dio,
+        teachers: widget.teachers,
+        keeperId: _keeperId,
+        finalName: _finalTeacherNameCtrl.text,
+        registerAliases: _registerAliases,
+        decision: _crossSubjectDecision,
       );
       if (!mounted || requestGeneration != _previewGeneration) return;
-      final data = res.data;
-      if (data is Map) {
-        setState(() {
-          _preview = GovernanceMergePreviewResult.fromJson(
-            Map<String, dynamic>.from(data),
-          );
-          _isLoadingPreview = false;
-        });
-      } else {
-        setState(() {
-          _previewError = '预览响应格式异常';
-          _isLoadingPreview = false;
-        });
-      }
+      setState(() {
+        _review = review;
+        _isLoadingPreview = false;
+      });
     } on DioException catch (e) {
       if (!mounted || requestGeneration != _previewGeneration) return;
       final err = e.response?.data is Map ? e.response?.data['error'] : null;
@@ -170,7 +123,7 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
       if (!mounted || requestGeneration != _previewGeneration) return;
       setState(() {
         _isLoadingPreview = false;
-        _previewError = '预览异常: $e';
+        _previewError = e is FormatException ? e.message : '预览结果异常，请重试';
       });
     }
   }
@@ -181,7 +134,7 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
     _previewDebounce?.cancel();
     _previewGeneration++;
     setState(() {
-      _preview = null;
+      _review = null;
       _previewError = null;
       _isLoadingPreview = false;
     });
@@ -190,7 +143,8 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
   }
 
   Future<void> _submitMerge() async {
-    if (_preview == null || !_preview!.mergeAllowed) return;
+    final review = _review;
+    if (review == null || !review.impact.mergeAllowed || _isSubmitting) return;
     if (_isCrossSubject &&
         _crossSubjectDecision == CrossSubjectDecision.unselected) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -219,40 +173,18 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
     });
 
     try {
-      final dio = context.read<AuthProvider>().dio;
-      final mergeEntity =
-          _crossSubjectDecision == CrossSubjectDecision.mergeSubject;
-      final courseMergesPayload = (_preview?.courseMerges ?? const [])
-          .map((cm) => {
-                'loser_subject_id': cm.loserSubjectId,
-                'keeper_subject_id': cm.keeperSubjectId,
-                'merge_subject_entity': mergeEntity,
-              })
-          .toList();
-
-      final payload = {
-        'keeper_id': _keeperId,
-        'loser_ids': _loserIds,
-        'snapshot_token': _preview!.snapshotToken,
-        'register_teacher_aliases': _registerAliases,
-        'final_teacher_name': finalName,
-        'reason': reason,
-        'course_merges': courseMergesPayload,
-      };
-
-      final res = await dio.post(
-        '/admin/teacher-governance/merge',
-        data: payload,
-      );
+      await review.execute(reason);
       if (!mounted) return;
-      final msg = res.data is Map && res.data['message'] != null
-          ? res.data['message'].toString()
-          : '合并成功';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.green),
+        const SnackBar(content: Text('合并成功'), backgroundColor: Colors.green),
       );
       Navigator.pop(context);
       widget.onSuccess();
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: Colors.orange),
+      );
     } on DioException catch (e) {
       if (!mounted) return;
       final data = e.response?.data;
@@ -292,10 +224,16 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    return AbsorbPointer(
+      absorbing: _isSubmitting,
+      child: _buildSheet(context),
+    );
+  }
+
+  Widget _buildSheet(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final finalName = _finalTeacherNameCtrl.text.trim();
-
     return AppCardSurface(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.88,
@@ -364,6 +302,8 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
                       if (val != null && val != _keeperId) {
                         setState(() {
                           _keeperId = val;
+                          _crossSubjectDecision =
+                              CrossSubjectDecision.unselected;
                           final selected =
                               widget.teachers.firstWhere((t) => t.id == val);
                           _finalTeacherNameCtrl.text = selected.name;
@@ -483,7 +423,7 @@ class _TeacherMergeBottomSheetState extends State<_TeacherMergeBottomSheet> {
                       ),
                     ),
                   ] else if (_preview != null) ...[
-                    _buildPreviewImpactCard(_preview!, isDark),
+                    buildTeacherMergeImpact(_preview!, isDark),
                   ],
 
                   const SizedBox(height: 16),

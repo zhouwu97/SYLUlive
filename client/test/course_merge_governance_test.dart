@@ -7,8 +7,18 @@ void main() {
   test('课程合并只提交已确认的教师配对，缺失回执不能显示成功', () async {
     final dio = Dio();
     final requests = <RequestOptions>[];
-    final pairs = <int, int?>{8: 4, 12: null};
-    final names = {8: ' 刘老师 '};
+    final pairs = CourseTeacherSelection(
+      const [
+        TeacherGovernanceTeacherItem(id: 8, name: '刘老师'),
+        TeacherGovernanceTeacherItem(id: 12, name: '张老师'),
+      ],
+      const [
+        TeacherGovernanceTeacherItem(id: 4, name: ' 刘老师 '),
+        TeacherGovernanceTeacherItem(id: 5, name: '张老师'),
+        TeacherGovernanceTeacherItem(id: 6, name: '张老师'),
+      ],
+    );
+    expect(pairs[12], isNull, reason: '同名候选有多位，不能默认合并到第一位');
     final body = <String, dynamic>{
       'merge_allowed': true,
       'snapshot_token': 'preview-17',
@@ -29,11 +39,14 @@ void main() {
         loserId: 2,
         finalName: '数学',
         reason: '重复',
-        pairings: pairs,
-        names: names);
+        teacherPairs: pairs.selected);
     final review = await preview();
-    pairs[8] = 5;
-    names[8] = '修改后的名称';
+    pairs.select(8, pairs.targets[1]);
+    expect(pairs[8]!.finalTeacherName, '张老师');
+    pairs.rename(8, '修改后的名称');
+    expect(pairs[8]!.finalTeacherName, '修改后的名称');
+    pairs.select(8, null);
+    expect(pairs.selected, isEmpty);
     response = '';
     await expectLater(review.execute(), throwsFormatException);
     expect(requests.first.path, endsWith('/course-merge-preview'));
@@ -53,8 +66,23 @@ void main() {
         }
       ],
     });
-    response = {...body, 'snapshot_token': 'another'};
-    await expectLater(review.execute(), throwsFormatException);
+    for (final invalid in [
+      {...body, 'snapshot_token': 'another'},
+      {
+        ...body,
+        'keeper_subject': {'id': 2}
+      },
+      {
+        ...body,
+        'loser_subjects': [
+          {'id': 3}
+        ]
+      },
+      {...body, 'loser_subjects': []},
+    ]) {
+      response = invalid;
+      await expectLater(review.execute(), throwsFormatException);
+    }
     response = body;
     await review.execute();
     response = {...body, 'snapshot_token': ''};

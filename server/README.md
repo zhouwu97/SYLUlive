@@ -16,9 +16,9 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 | 维护目标 | 入口和边界 |
 | --- | --- |
 | 新库、老库和索引 | [数据库](cmd/database.go)、[迁移](cmd/migrations.go)、[索引](cmd/schema_indexes.go)。新库判断在自动建表前完成 |
-| 登录种子 | [admin_seed.go](cmd/admin_seed.go) 在同一事务建立管理员和固定登录别名。旧库只有在原超管仍处于活动状态、没有其他别名和已验证邮箱且密码与配置相符时补别名。保留已有密码，登录别名不授予教务身份 |
-| 接口和权限 | [全局中间件](cmd/router.go)、[依赖及路由](cmd/routes.go) 和各业务的 `*_routes.go`。路由前缀、开关和鉴权顺序需要一起验证 |
-| 任务和停服 | [任务](cmd/background_tasks.go)、[HTTP 服务](cmd/http_server.go)。停止接收新请求后等待在途请求和受管任务退出，再关闭数据库池 |
+| 登录种子 | [admin_seed.go](cmd/admin_seed.go) 在学校身份回填前核实账号、别名和绑定。冲突会中止启动，保留已有角色和密码。带旧学号标记的首次升级见[超管核验流程](../docs/ops/super-admin-handoff.md) |
+| 接口和权限 | [全局中间件](cmd/router.go)、[路由依赖](cmd/routes.go) 和各业务的 `*_routes.go`。写入去重挂在权限检查之后。只有提供资源读取复核的业务路由才重放正文，详见 [API 契约](API.md#身份与写入重试) |
+| 任务和停服 | [任务](cmd/background_tasks.go)、[HTTP 服务](cmd/http_server.go)。停止信号触发任务取消，HTTP 排空、受管任务退出和延迟清理共用 10 秒上限。超时进程以非零状态退出 |
 | 教师与课程治理 | [入口和错误码](internal/services/teacher_governance_service.go)、[预览快照](internal/services/teacher_governance_snapshot.go)、[教师合并](internal/services/teacher_governance_teacher_merge.go) 和 [课程合并](internal/services/teacher_governance_course_merge.go) |
 
 跨进程撤权、旧幂等键和回退时的注意事项见[认证运维](../docs/ops/auth-security.md)。

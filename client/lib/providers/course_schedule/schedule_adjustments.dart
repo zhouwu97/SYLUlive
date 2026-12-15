@@ -73,22 +73,21 @@ mixin _ScheduleAdjustments on _ScheduleState {
     );
   }
 
-  Future<void> _applySavedOverrides(
-      CourseTerm term, String? accountId, int generation) async {
-    final savedOverrides = await _overrideRepository.loadOverrides(
-      semesterId: term.id,
-      accountId: accountId,
-    );
-    _ensureMutationGeneration(generation);
-    _overrides = savedOverrides;
-    _syncResolvedSchedule();
-    try {
-      await _persistResolvedScheduleOrThrow();
-    } catch (e) {
-      debugPrint('调整规则已保存，更新展示快照失败: ${e.runtimeType}');
+  Future<void> _saveRules(List<ScheduleOverride> rules, int generation) async {
+    final plan = _plan(rules: rules);
+    await _commitEdit(plan, generation);
+  }
+
+  Future<void> _saveRule(ScheduleOverride rule, int generation) {
+    if (rule.semesterId != currentTerm.id) throw StateError('调课规则不属于当前学期');
+    final rules = List<ScheduleOverride>.from(_overrides);
+    final index = rules.indexWhere((e) => e.id == rule.id);
+    if (index == -1) {
+      rules.add(rule);
+    } else {
+      rules[index] = rule;
     }
-    _ensureMutationGeneration(generation);
-    notifyListeners();
+    return _saveRules(rules, generation);
   }
 
   Future<ScheduleOverride> createRescheduleOverride({
@@ -111,7 +110,6 @@ mixin _ScheduleAdjustments on _ScheduleState {
   }) async {
     final generation = _contextGeneration;
     final term = currentTerm;
-    final accountId = _sourceAccountId;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
     final effectiveId =
@@ -162,23 +160,7 @@ mixin _ScheduleAdjustments on _ScheduleState {
       updatedAt: DateTime.now(),
     );
 
-    // 先完整解析候选课表，校验通过后才落盘。
-    _scheduleResolver.resolve(
-      baseSchedule: _visibleBaseSchedule,
-      overrides: [..._overrides.where((o) => o.id != effectiveId), override],
-      manualCourses: _manualCourses,
-      semesterId: term.id,
-      totalTeachingWeeks: term.maxWeek,
-    );
-    final persisted = await _overrideRepository.upsertOverride(
-      override: override,
-      accountId: accountId,
-    );
-    _ensureMutationGeneration(generation);
-    if (!persisted) {
-      throw StateError('调课规则保存失败，请稍后重试');
-    }
-    await _applySavedOverrides(term, accountId, generation);
+    await _saveRule(override, generation);
     return override;
   }
 
@@ -192,7 +174,6 @@ mixin _ScheduleAdjustments on _ScheduleState {
   }) async {
     final generation = _contextGeneration;
     final term = currentTerm;
-    final accountId = _sourceAccountId;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
     final source = _requireSourceMeeting(
@@ -283,17 +264,7 @@ mixin _ScheduleAdjustments on _ScheduleState {
         }
       }
     }
-    _scheduleResolver.resolve(
-        baseSchedule: _visibleBaseSchedule,
-        overrides: updated,
-        manualCourses: _manualCourses,
-        semesterId: term.id,
-        totalTeachingWeeks: term.maxWeek);
-    final persisted = await _overrideRepository.saveOverrides(
-        semesterId: term.id, accountId: accountId, overrides: updated);
-    _ensureMutationGeneration(generation);
-    if (!persisted) throw StateError('删除课程保存失败，请稍后重试');
-    await _applySavedOverrides(term, accountId, generation);
+    await _saveRules(updated, generation);
     return cancellation;
   }
 
@@ -309,7 +280,6 @@ mixin _ScheduleAdjustments on _ScheduleState {
   }) async {
     final generation = _contextGeneration;
     final term = currentTerm;
-    final accountId = _sourceAccountId;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
     final effectiveId =
@@ -329,15 +299,7 @@ mixin _ScheduleAdjustments on _ScheduleState {
       updatedAt: DateTime.now(),
     );
 
-    final persisted = await _overrideRepository.upsertOverride(
-      override: override,
-      accountId: accountId,
-    );
-    _ensureMutationGeneration(generation);
-    if (!persisted) {
-      throw StateError('教室调整保存失败，请稍后重试');
-    }
-    await _applySavedOverrides(term, accountId, generation);
+    await _saveRule(override, generation);
     return override;
   }
 
@@ -347,27 +309,15 @@ mixin _ScheduleAdjustments on _ScheduleState {
     bool allowConflict = false,
   }) async {
     final generation = _contextGeneration;
-    final term = currentTerm;
-    final accountId = _sourceAccountId;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
-    final persisted = await _overrideRepository.upsertOverride(
-      override: updated,
-      accountId: accountId,
-    );
-    _ensureMutationGeneration(generation);
-    if (!persisted) {
-      throw StateError('调课规则保存失败，请稍后重试');
-    }
-    await _applySavedOverrides(term, accountId, generation);
+    await _saveRule(updated, generation);
     return updated;
   }
 
   /// 恢复教务原课 (Section 25: 删除 Override，重跑 Resolver)
   Future<void> restoreBaseMeeting(String overrideId) async {
     final generation = _contextGeneration;
-    final term = currentTerm;
-    final accountId = _sourceAccountId;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
     final overrideIdx = _overrides.indexWhere((o) => o.id == overrideId);
@@ -381,16 +331,8 @@ mixin _ScheduleAdjustments on _ScheduleState {
     if (!hasBaseMeeting && targetOverride.type != ScheduleOverrideType.cancel) {
       throw StateError('当前没有对应课程的原始教务快照，无法恢复原安排，请重新同步教务');
     }
-    final persisted = await _overrideRepository.deleteOverride(
-      overrideId: overrideId,
-      semesterId: term.id,
-      accountId: accountId,
-    );
-    _ensureMutationGeneration(generation);
-    if (!persisted) {
-      throw StateError('恢复原安排失败，请稍后重试');
-    }
-    await _applySavedOverrides(term, accountId, generation);
+    await _saveRules(
+        _overrides.where((o) => o.id != overrideId).toList(), generation);
   }
 
   /// 重新确认变更后的课表调整 (Section 10 & 17)

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/models/schedule/course.dart';
 import 'package:shenliyuan/models/schedule/course_source.dart';
@@ -7,6 +8,8 @@ import 'package:shenliyuan/models/schedule/schedule_override.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/repositories/schedule_override_repository.dart';
+
+import 'helpers/schedule_write_fixture.dart';
 
 Course _course(
         {String key = 'course',
@@ -51,27 +54,8 @@ ScheduleOverride _override(
       updatedAt: DateTime(2026),
     );
 
-class _FailingPreferences extends MemoryPreferencesStore {
-  bool fail = true;
-  @override
-  Future<bool> setString(String key, String value) async =>
-      fail ? false : await super.setString(key, value);
-}
-
-class _DelayedPreferences extends MemoryPreferencesStore {
-  Completer<bool>? pending;
-  final started = Completer<void>();
-  @override
-  Future<bool> setString(String key, String value) async {
-    if (pending != null && key.startsWith('schedule_overrides_v1_')) {
-      if (!started.isCompleted) started.complete();
-      if (!await pending!.future) return false;
-    }
-    return super.setString(key, value);
-  }
-}
-
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => AppPreferencesStore.setCustomInstance(MemoryPreferencesStore()));
   tearDown(() => AppPreferencesStore.setCustomInstance(null));
   test('新规则往返持久化，保留周次平移和同课程合并', () async {
@@ -85,8 +69,8 @@ void main() {
   });
 
   test('目标越界不能落盘，保存失败后可重试，编辑时恢复旧规则的源周', () async {
-    final provider = CourseScheduleProvider();
-    addTearDown(provider.dispose);
+    final files = ControlledScheduleFiles();
+    final provider = await connectedScheduleProvider(files);
     final base = _course().copyWith(semesterId: provider.currentTerm.id);
     provider.setBaseScheduleForTesting([base]);
     Future<ScheduleOverride> save(
@@ -105,11 +89,10 @@ void main() {
         );
     await expectLater(save(offset: -9), throwsStateError);
     expect(provider.overrides, isEmpty);
-    final preferences = _FailingPreferences();
-    AppPreferencesStore.setCustomInstance(preferences);
+    files.failWrites = true;
     await expectLater(save(), throwsStateError);
     expect(provider.overrides, isEmpty);
-    preferences.fail = false;
+    files.failWrites = false;
     final saved = await save();
     expect(provider.courses.where((c) => c.weeks.contains(8)), hasLength(1));
     final preview = provider.previewReschedule(
@@ -283,45 +266,54 @@ void main() {
   });
 
   test('删除保存失败不拆散原调整，重试成功后只删除所选周', () async {
-    final preferences = _FailingPreferences()..fail = false;
-    AppPreferencesStore.setCustomInstance(preferences);
-    final provider = CourseScheduleProvider();
-    addTearDown(provider.dispose);
-    provider.setBaseScheduleForTesting([_course().copyWith(semesterId: provider.currentTerm.id)]);
-    final old = await provider.createRescheduleOverride(courseKey: 'course', meetingKey: 'meeting',
-        affectedWeeks: {9, 10}, toWeekday: 2, toStartSection: 5, toEndSection: 6,
+    final files = ControlledScheduleFiles();
+    final provider = await connectedScheduleProvider(files);
+    provider.setBaseScheduleForTesting(
+        [_course().copyWith(semesterId: provider.currentTerm.id)]);
+    final old = await provider.createRescheduleOverride(
+        courseKey: 'course',
+        meetingKey: 'meeting',
+        affectedWeeks: {9, 10},
+        toWeekday: 2,
+        toStartSection: 5,
+        toEndSection: 6,
         sourceSnapshotHash: _course().meetings.single.computeSnapshotHash());
-    preferences.fail = true;
+    final persisted = Map.of(files.values);
+    files.failWrites = true;
     Future<ScheduleOverride> remove() => provider.createCancelOverride(
-        courseKey: 'course', meetingKey: 'meeting', affectedWeeks: {9},
-        sourceSnapshotHash: old.sourceSnapshotHash, overrideId: old.id);
+        courseKey: 'course',
+        meetingKey: 'meeting',
+        affectedWeeks: {9},
+        sourceSnapshotHash: old.sourceSnapshotHash,
+        overrideId: old.id);
     await expectLater(remove(), throwsStateError);
     expect(provider.overrides.single.affectedWeeks, {9, 10});
-    final persisted = await ScheduleOverrideRepository().loadOverrides(semesterId: provider.currentTerm.id);
-    expect(persisted.single.affectedWeeks, {9, 10});
-    preferences.fail = false;
+    expect(files.values, persisted);
+    files.failWrites = false;
     await remove();
-    expect(provider.overrides.firstWhere((o) => o.id == old.id).affectedWeeks, {10});
+    expect(provider.overrides.firstWhere((o) => o.id == old.id).affectedWeeks,
+        {10});
   });
 
   for (final restoring in [false, true]) {
     test('${restoring ? '恢复' : '删除'}保存期间切换会话，不回填旧课表', () async {
-      final preferences = _DelayedPreferences();
-      AppPreferencesStore.setCustomInstance(preferences);
-      final provider = CourseScheduleProvider();
-      addTearDown(provider.dispose);
-      provider.setBaseScheduleForTesting([_course().copyWith(semesterId: provider.currentTerm.id)]);
+      final files = ControlledScheduleFiles();
+      final provider = await connectedScheduleProvider(files);
+      provider.setBaseScheduleForTesting(
+          [_course().copyWith(semesterId: provider.currentTerm.id)]);
       Future<ScheduleOverride> remove() => provider.createCancelOverride(
-          courseKey: 'course', meetingKey: 'meeting', affectedWeeks: {9},
+          courseKey: 'course',
+          meetingKey: 'meeting',
+          affectedWeeks: {9},
           sourceSnapshotHash: _course().meetings.single.computeSnapshotHash());
       String? id;
       if (restoring) id = (await remove()).id;
-      preferences.pending = Completer<bool>();
+      files.pending = Completer<bool>();
       final pending = restoring ? provider.restoreBaseMeeting(id!) : remove();
       final rejected = expectLater(pending, throwsStateError);
-      await preferences.started.future;
+      await files.started.future;
       provider.clearAllUserState();
-      preferences.pending!.complete(true);
+      files.pending!.complete(true);
       await rejected;
       expect(provider.courses, isEmpty);
       expect(provider.overrides, isEmpty);

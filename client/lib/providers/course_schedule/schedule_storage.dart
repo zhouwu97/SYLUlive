@@ -9,6 +9,7 @@ class _ScheduleOperationContext {
     required this.store,
     required this.storeReady,
     required this.term,
+    required this.originalTerm,
     required this.year,
     required this.semester,
     this.providerTermId,
@@ -20,6 +21,7 @@ class _ScheduleOperationContext {
   final ScheduleCacheStore? store;
   final Future<void> storeReady;
   final CourseTerm term;
+  final CourseTerm originalTerm;
   final String year;
   final int semester;
   final String? providerTermId;
@@ -92,71 +94,44 @@ extension _ScheduleStorage on _ScheduleState {
     }
   }
 
-  Future<bool> _saveOperationCourses(
-    _ScheduleOperationContext context,
-    List<CourseBlock> courses,
-  ) async {
-    return _saveOperationCoursesSnapshot(
-      context,
-      courses: courses,
-      baseCourses: _baseSchedule,
-      manualCourses: _manualCourses,
-      hiddenCourseIds: _hiddenCourseIds,
-    );
+  Future<List<ScheduleOverride>> _readRules(_ScheduleOperationContext operation,
+      ScheduleTermSnapshot? snapshot) async {
+    final rules = snapshot?.overrides;
+    if (rules != null) return rules.map(ScheduleOverride.fromJson).toList();
+    if (snapshot == null) return [];
+    return _overrideRepository.loadOverrides(
+        semesterId: operation.term.id, accountId: operation.sourceAccountId);
   }
 
-  Future<bool> _saveOperationCoursesSnapshot(
-    _ScheduleOperationContext context, {
-    required List<CourseBlock> courses,
-    required List<Course> baseCourses,
-    required List<Course> manualCourses,
-    required Iterable<int> hiddenCourseIds,
+  Future<bool> _savePlan(
+    _ScheduleOperationContext operation,
+    SchedulePlan plan, {
+    bool selectTerm = false,
+    bool clearArchive = false,
+    String? activeArchiveId,
   }) async {
-    final store = await _resolveOperationStore(context);
+    final store = await _resolveOperationStore(operation);
     if (store == null) return false;
     try {
-      final targetSemesterId = context.term.id;
-
-      // 学期一致性校验：确保存入底层快照的课程均属于当前操作的目标学期，绝不跨学期串入
-      final validBaseCourses = baseCourses
-          .where((course) =>
-              course.semesterId.isEmpty ||
-              course.semesterId == targetSemesterId)
-          .toList(growable: false);
-      if (baseCourses.any(
-          (c) => c.semesterId.isNotEmpty && c.semesterId != targetSemesterId)) {
-        debugPrint(
-            '拦截到跨学期 baseCourses 残留：目标学期=$targetSemesterId, 忽略学期=${baseCourses.map((c) => c.semesterId).where((s) => s != targetSemesterId).toSet()}');
-      }
-
-      final validManualCourses = manualCourses
-          .where((course) =>
-              course.semesterId.isEmpty ||
-              course.semesterId == targetSemesterId)
-          .toList(growable: false);
-      if (manualCourses.any(
-          (c) => c.semesterId.isNotEmpty && c.semesterId != targetSemesterId)) {
-        debugPrint(
-            '拦截到跨学期 manualCourses 残留：目标学期=$targetSemesterId, 忽略学期=${manualCourses.map((c) => c.semesterId).where((s) => s != targetSemesterId).toSet()}');
-      }
-
-      final baseBlocks = _courseModelsToBlocks(validBaseCourses);
-      final manualBlocks = _courseModelsToBlocks(validManualCourses);
       await store.writeSourceCourses(
-        year: context.year,
-        semester: context.semester,
-        courses:
-            courses.map((course) => course.toJson()).toList(growable: false),
-        baseCourses:
-            baseBlocks.map((course) => course.toJson()).toList(growable: false),
-        hiddenCourseIds: hiddenCourseIds,
-        manualCourses: manualBlocks
+        year: operation.year,
+        semester: operation.semester,
+        selectedTerm: selectTerm ? plan.term.toJson() : null,
+        courses: plan.courses.map((course) => course.toJson()).toList(),
+        baseCourses: _courseModelsToBlocks(plan.base)
             .map((course) => course.toJson())
-            .toList(growable: false),
+            .toList(),
+        manualCourses: _courseModelsToBlocks(plan.manual)
+            .map((course) => course.toJson())
+            .toList(),
+        hiddenCourseIds: plan.hidden,
+        overrides: plan.overrides.map((rule) => rule.toJson()).toList(),
+        clearActiveArchive: clearArchive,
+        activeArchiveId: activeArchiveId,
       );
-      return _isCurrentOperation(context);
+      return _isCurrentOperation(operation);
     } catch (error) {
-      debugPrint('保存加密课程失败: ${error.runtimeType}');
+      debugPrint('保存加密课表失败: ${error.runtimeType}');
       return false;
     }
   }
@@ -195,23 +170,6 @@ extension _ScheduleStorage on _ScheduleState {
     }
   }
 
-  Future<bool> _clearOperationActiveArchive(
-    _ScheduleOperationContext context,
-  ) async {
-    final store = await _resolveOperationStore(context);
-    if (store == null) return false;
-    try {
-      await store.clearActiveArchive(
-        year: context.year,
-        semester: context.semester,
-      );
-      return _isCurrentOperation(context);
-    } catch (error) {
-      debugPrint('清除加密课表存档状态失败: ${error.runtimeType}');
-      return false;
-    }
-  }
-
   Future<bool> _clearOperationCourses(
     _ScheduleOperationContext context,
   ) async {
@@ -226,19 +184,6 @@ extension _ScheduleStorage on _ScheduleState {
     } catch (error) {
       debugPrint('清除加密课程失败: ${error.runtimeType}');
       return false;
-    }
-  }
-
-  /// 保存课程到当前账号和来源账号绑定的 AES-GCM 保险箱。
-  Future<bool> _saveToCache(List<CourseBlock> courses) async {
-    final operation = _captureOperationContext();
-    if (operation == null) return false;
-    return _saveOperationCourses(operation, courses);
-  }
-
-  Future<void> _persistResolvedScheduleOrThrow() async {
-    if (_userId != null && !await _saveToCache(_courses)) {
-      throw StateError('课表保存失败，请稍后重试');
     }
   }
 

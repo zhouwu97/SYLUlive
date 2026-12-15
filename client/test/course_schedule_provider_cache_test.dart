@@ -377,6 +377,58 @@ void main() {
     expect(snapshot?.courses.single['period_label'], '上午3');
   });
 
+  test('旧版调课规则迁入快照后，清空规则再冷启动也不回读旧偏好', () async {
+    const student = '2403130233';
+    final provider = createProvider()..syncSessionContext('1001', student);
+    addTearDown(provider.dispose);
+    await provider.applyFetchedCourses([
+      {
+        'name': '高数',
+        'time': 1,
+        'end_time': 2,
+        'week_day': 1,
+        'weeks': [1, 2]
+      }
+    ]);
+    final term = provider.currentTerm;
+    final cache = ScheduleCacheStore(
+      appUserId: '1001',
+      sourceAccountId: student,
+      snapshotStore: createSnapshotStore('1001'),
+    );
+    final initial =
+        (await cache.readTerm(year: term.year, semester: term.semester))!;
+    final course = provider.baseSchedule.single;
+    final meeting = course.meetings.single;
+    final rule = await provider.createCancelOverride(
+      courseKey: course.courseKey,
+      meetingKey: meeting.meetingKey,
+      affectedWeeks: {1},
+      sourceSnapshotHash: meeting.computeSnapshotHash(),
+    );
+    final legacy = ScheduleOverrideRepository();
+    await legacy.saveOverrides(
+        semesterId: term.id, accountId: student, overrides: [rule]);
+    files.values.clear();
+    await cache.writeSourceCourses(
+        year: term.year,
+        semester: term.semester,
+        courses: initial.courses,
+        baseCourses: initial.baseCourses,
+        manualCourses: []);
+    final upgraded = createProvider()..syncSessionContext('1001', student);
+    addTearDown(upgraded.dispose);
+    await upgraded.retryLocalRestore();
+    expect(upgraded.courses.single.weeks, [2]);
+    await upgraded.restoreBaseMeeting(rule.id);
+    expect(upgraded.courses.single.weeks, [1, 2]);
+    final cold = createProvider()..syncSessionContext('1001', student);
+    addTearDown(cold.dispose);
+    await cold.retryLocalRestore();
+    expect(cold.overrides, isEmpty);
+    expect(cold.courses.single.weeks, [1, 2]);
+  });
+
   test('研究生固定相邻节次归并并保留逐行标签', () async {
     final provider = createProvider()..syncSessionContext('1001', 'G-PAIR');
 
@@ -652,7 +704,7 @@ void main() {
     );
   });
 
-  test('载入存档回滚无法完整落盘时明确提示并保留原内存课表', () async {
+  test('载入存档快照保存失败时保留原课程和活动状态', () async {
     final provider = createProvider()..syncSessionContext('1001', 'G-PAIR');
     addTearDown(provider.dispose);
     await provider.applyFetchedCourses([
@@ -681,7 +733,7 @@ void main() {
       throwsA(isA<StateError>().having(
         (error) => error.message,
         'message',
-        contains('原课表恢复未完成'),
+        contains('无法保存完整课表状态'),
       )),
     );
     expect(provider.courses.single.name, '原课表课程');
@@ -826,7 +878,7 @@ void main() {
     controller.dispose();
   });
 
-  test('课程获取成功但保险箱写入失败时明确提示未持久化', () async {
+  test('首次同步无法持久化时不发布未保存的课表', () async {
     final repository = _FakeCourseRepository(
       courses: CourseFetchResult(
         source: CourseSource.mobile,
@@ -858,7 +910,8 @@ void main() {
 
     await provider.loadCourses(forceRefresh: true);
 
-    expect(provider.courses.single.name, '数据结构');
+    expect(provider.courses, isEmpty);
+    expect(provider.baseSchedule, isEmpty);
     expect(provider.errorMessage, '课程已获取，但未能安全保存，请稍后重试');
     expect(provider.isLoading, isFalse);
     provider.dispose();
@@ -1202,7 +1255,7 @@ void main() {
     expect(provider.semesterStart, startB);
   });
 
-  test('P2: 注入第二阶段快照存储失败，自定义课程回滚内存，调课规则保留可恢复状态', () async {
+  test('快照写入失败不发布自定义课程或调课规则，成功重试后可完整冷启动恢复', () async {
     final provider = createProvider()..syncSessionContext('1001', '2403130233');
     for (var i = 0; i < 20 && !provider.isSessionReady; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
@@ -1254,37 +1307,56 @@ void main() {
     expect(provider.courses.any((c) => c.name == '失败的自定义课'), isFalse);
     expect(provider.manualCourses, isEmpty);
 
-    // Case 2: 调课规则写入成功（规则库成功），但第二阶段展示快照失败
-    // 规则是事实来源，整次调课不应整体崩溃报错，且内存中应用新规则、规则库保留落盘
-    final override = await provider.createRescheduleOverride(
-      courseKey: initialCourseKey,
-      meetingKey: initialMeetingKey,
-      affectedWeeks: {1, 2},
-      toWeekday: 5,
-      toStartSection: 3,
-      toEndSection: 4,
-      toRoom: '新教室505',
-      sourceSnapshotHash: hash,
-    );
-    expect(override, isNotNull);
-    expect(provider.overrides, hasLength(1));
-    expect(
-      provider.courses.any((c) => c.weekday == 5 && c.startSection == 3),
-      isTrue,
-    );
+    final before = Map.of(files.values);
+    Future<void> adjust() async {
+      await provider.createRescheduleOverride(
+        courseKey: initialCourseKey,
+        meetingKey: initialMeetingKey,
+        affectedWeeks: {1, 2},
+        toWeekday: 5,
+        toStartSection: 3,
+        toEndSection: 4,
+        toRoom: '新教室505',
+        sourceSnapshotHash: hash,
+      );
+    }
 
-    // 恢复正常写入
+    await expectLater(adjust(), throwsStateError);
+    expect(provider.overrides, isEmpty);
+    expect(provider.courses.single.weekday, 1);
+    expect(files.values, before);
     files.failWrites = false;
+    await adjust();
+    expect(provider.overrides.single.toWeekday, 5);
+    expect(
+        await ScheduleOverrideRepository()
+            .loadOverrides(semesterId: term.id, accountId: '2403130233'),
+        isEmpty);
 
-    // 重新从规则库加载，确保规则确实成功持久化
-    final overrideRepo = ScheduleOverrideRepository();
-    final savedOverrides = await overrideRepo.loadOverrides(
-      semesterId: term.id,
-      accountId: '2403130233',
-    );
-    expect(savedOverrides, hasLength(1));
-    expect(savedOverrides.first.toWeekday, 5);
-    expect(savedOverrides.first.toStartSection, 3);
+    final committed = Map.of(files.values);
+    files.failWrites = true;
+    final imported = await provider.applyFetchedCourses([
+      {
+        'name': '更新失败的课程',
+        'time': 5,
+        'end_time': 6,
+        'week_day': 3,
+        'weeks': [1, 2, 3]
+      },
+    ]);
+    expect(imported, 0);
+    expect(provider.courses.every((c) => c.name == '大学物理'), isTrue);
+    expect(provider.baseSchedule.single.meetings.single.weekday, 1);
+    expect(provider.overrides.single.isActive, isTrue);
+    expect(files.values, committed);
+    files.failWrites = false;
+    final restored = createProvider()..syncSessionContext('1001', '2403130233');
+    addTearDown(restored.dispose);
+    await restored.retryLocalRestore();
+    expect(restored.overrides.single.id, provider.overrides.single.id);
+    expect(restored.courses.any((c) => c.weekday == 5 && c.startSection == 3),
+        isTrue);
+    expect(restored.courses.every((c) => c.name == '大学物理'), isTrue);
 
     provider.dispose();
   });

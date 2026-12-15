@@ -55,63 +55,24 @@ extension _ScheduleRestore on _ScheduleState {
     return _captureOperationContext(term)!;
   }
 
-  /// 用固定操作上下文的学期提交来源模型。
-  ///
-  /// [termId] 必须来自发起该次操作的学期，不能用 await 之后可能已经变化的
-  /// [_currentTerm]——否则切学期过程中读到的来源快照会被当成新学期数据。
-  bool _restoreSourceModels(
-    ScheduleTermSnapshot? snapshot, {
-    String? termId,
-  }) {
-    final base = snapshot?.baseCourses ?? const <Map<String, dynamic>>[];
-    final manual = snapshot?.manualCourses ?? const <Map<String, dynamic>>[];
-    if (snapshot?.sourceSnapshotPresent == true) {
-      final currentTermId = termId ?? currentTerm.id;
-      final filteredBase = base
-          .map(CourseBlock.fromJson)
-          .where((b) =>
-              b.courseKey == null ||
-              !b.courseKey!.contains(':') ||
-              b.courseKey!.split(':')[1] == currentTermId)
-          .toList(growable: false);
-      final filteredManual = manual
-          .map(CourseBlock.fromJson)
-          .where((b) =>
-              b.courseKey == null ||
-              !b.courseKey!.contains(':') ||
-              b.courseKey!.split(':')[1] == currentTermId)
-          .toList(growable: false);
-
-      // 已保存的展示课表非空，而原始快照无法匹配当前学期时，不能把
-      // 空解析结果当作成功恢复再覆盖磁盘。保留展示并禁止编辑，等待重同步。
-      if (snapshot!.courses.isNotEmpty &&
-          filteredBase.isEmpty &&
-          filteredManual.isEmpty) {
-        _baseSchedule = [];
-        _manualCourses = [];
-        _sourceTrustKnown = true;
-        _legacyCacheRequiresResync = true;
-        return false;
-      }
-
-      final restoredBase = _convertToCourses(
-        filteredBase,
-        currentTermId,
-      );
-
-      final restoredManual = _convertToCourses(filteredManual, currentTermId,
-          source: CourseSource.manual);
-
-      _baseSchedule = restoredBase;
-      _manualCourses = restoredManual;
-      _sourceTrustKnown = true;
-      _legacyCacheRequiresResync = false;
-      return true;
+  ({List<Course> base, List<Course> manual})? _sourceModels(
+      ScheduleTermSnapshot? snapshot, String termId) {
+    if (snapshot == null || !snapshot.sourceSnapshotPresent) return null;
+    List<CourseBlock> matching(List<Map<String, dynamic>> data) => data
+        .map(CourseBlock.fromJson)
+        .where((b) =>
+            b.courseKey == null ||
+            !b.courseKey!.contains(':') ||
+            b.courseKey!.split(':')[1] == termId)
+        .toList();
+    final base = matching(snapshot.baseCourses);
+    final manual = matching(snapshot.manualCourses);
+    if (snapshot.courses.isNotEmpty && base.isEmpty && manual.isEmpty) {
+      return null;
     }
-    _baseSchedule = [];
-    _manualCourses = [];
-    _sourceTrustKnown = true;
-    _legacyCacheRequiresResync = true;
-    return false;
+    return (
+      base: _convertToCourses(base, termId),
+      manual: _convertToCourses(manual, termId, source: CourseSource.manual)
+    );
   }
 }

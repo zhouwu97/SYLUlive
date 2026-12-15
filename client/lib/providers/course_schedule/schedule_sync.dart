@@ -26,11 +26,7 @@ mixin _ScheduleSync on _ScheduleState {
     final cached = snapshot == null || snapshot.courses.isEmpty
         ? const <CourseBlock>[]
         : snapshot.courses.map(CourseBlock.fromJson).toList();
-    final loadedOverrides = await _overrideRepository.loadOverrides(
-      semesterId: operation.term.id,
-      accountId:
-          operation.sourceAccountId.isEmpty ? null : operation.sourceAccountId,
-    );
+    final loadedOverrides = await _readRules(operation, snapshot);
     if (!_isCurrentOperation(operation)) return false;
     // 全部停课后展示为空，仍须恢复来源和删除规则，供用户撤销删除。
     if (cached.isEmpty &&
@@ -51,20 +47,30 @@ mixin _ScheduleSync on _ScheduleState {
     // 一律使用固定操作上下文中的学期与来源账号，不在 await 之后重新读取可变字段。
     final termId = operation.term.id;
     _hiddenCourseIds = snapshot!.hiddenCourseIds.toSet();
-    final sourceRestored = _restoreSourceModels(snapshot, termId: termId);
+    final source = _sourceModels(snapshot, termId);
+    final sourceRestored = source != null;
     _overrides = loadedOverrides;
-    if (sourceRestored) {
-      _syncResolvedSchedule();
+    if (source != null) {
+      final plan = SchedulePlan(
+          term: currentTerm,
+          base: source.base,
+          manual: source.manual,
+          overrides: loadedOverrides,
+          hidden: _hiddenCourseIds);
+      _publishPlan(plan);
+      if (plan.courses.length != cached.length) {
+        await _savePlan(operation, plan);
+        if (!_isCurrentOperation(operation)) return false;
+      }
     } else {
+      _baseSchedule = [];
+      _manualCourses = [];
+      _resolvedMeetings = [];
+      _sourceTrustKnown = true;
+      _legacyCacheRequiresResync = true;
       _courses = coalesced;
       _buildGrid();
       _errorMessage = '旧版课表缺少原始快照，请重新同步教务后再恢复调课';
-    }
-    if (sourceRestored && _courses.length != cached.length) {
-      await _saveToCache(_courses);
-      // 落盘同样让出控制权：写盘后必须再次校验，
-      // 避免旧操作覆盖新学期的 loading/error 状态并发出错误的通知。
-      if (!_isCurrentOperation(operation)) return false;
     }
     _isLoading = false;
     if (sourceRestored) _errorMessage = null;
@@ -76,11 +82,13 @@ mixin _ScheduleSync on _ScheduleState {
     List<Map<String, dynamic>> rawCourses, {
     bool resetHidden = false,
   }) async {
+    if (_scheduleWritePending) return 0;
     final courses = _parseImport(rawCourses);
     if (rawCourses.isNotEmpty && courses.isEmpty) return 0;
     final operation = _captureOperationContext();
     if (operation == null || operation.store == null) return 0;
-    return _applyCourses(operation, courses, resetHidden: resetHidden);
+    return _runScheduleChange(
+        0, () => _applyCourses(operation, courses, resetHidden: resetHidden));
   }
 
   List<CourseBlock> _parseImport(List<Map<String, dynamic>> rawCourses) {
@@ -104,72 +112,65 @@ mixin _ScheduleSync on _ScheduleState {
     required bool resetHidden,
     bool restoreTerm = false,
   }) async {
-    final ScheduleTermSnapshot? snapshot;
     try {
-      snapshot = await _readTermSnapshotStrict(operation);
+      final snapshot = await _readTermSnapshotStrict(operation);
+      if (!_isCurrentOperation(operation)) return 0;
+      final rules = await _readRules(operation, snapshot);
+      if (!_isCurrentOperation(operation)) return 0;
+      final term = operation.term;
+      final sources = _sourceModels(snapshot, term.id);
+      final hidden =
+          resetHidden ? <int>{} : snapshot?.hiddenCourseIds.toSet() ?? <int>{};
+      final visible = _visibleImportedCourses(fetchedCourses, hidden);
+      final reconciliation = _meetingReconciler.reconcile(
+        oldBaseSchedule:
+            sources?.base ?? (restoreTerm ? <Course>[] : _baseSchedule),
+        newEduCourses: _convertToCourses(visible, term.id),
+        existingOverrides: rules,
+        semesterId: term.id,
+      );
+      final manual = sources?.manual ??
+          (restoreTerm
+              ? _convertToCourses(
+                  (snapshot?.courses ?? const <Map<String, dynamic>>[])
+                      .map(CourseBlock.fromJson)
+                      .where((c) => c.id < 0),
+                  term.id,
+                  source: CourseSource.manual)
+              : _manualCourses);
+      final plan = SchedulePlan(
+          term: term,
+          base: reconciliation.reconciledCourses,
+          manual: manual,
+          overrides: reconciliation.updatedOverrides,
+          hidden: hidden);
+      if (!await _savePlan(operation, plan,
+          selectTerm: restoreTerm, clearArchive: true)) {
+        if (_isCurrentOperation(operation)) {
+          _errorMessage = '课程已获取，但未能安全保存，请稍后重试';
+          notifyListeners();
+        }
+        return 0;
+      }
+      if (!_isCurrentOperation(operation)) return 0;
+      if (restoreTerm) {
+        _currentTerm = term;
+        _commitSemesterStart(snapshot);
+        _restoreArchiveList(snapshot);
+        _sessionPhase = ScheduleSessionPhase.ready;
+      }
+      _isLoading = false;
+      _errorMessage = null;
+      _publishPlan(plan);
+      notifyListeners();
+      return visible.length;
     } on _ScheduleLocalReadFailure {
       if (_isCurrentOperation(operation)) {
-        if (restoreTerm) _sessionPhase = ScheduleSessionPhase.restoreFailed;
         _errorMessage = '本机课表暂时无法读取，已保存的数据未删除';
         notifyListeners();
       }
       return 0;
     }
-    if (!_isCurrentOperation(operation)) return 0;
-    if (restoreTerm) {
-      _sessionPhase = ScheduleSessionPhase.ready;
-      _commitSemesterStart(snapshot);
-      _restoreArchiveList(snapshot);
-      _courses = _coalesceGraduateCourses(
-        snapshot?.courses.map(CourseBlock.fromJson) ?? const <CourseBlock>[],
-      );
-      _buildGrid();
-      _restoreSourceModels(snapshot);
-    }
-    final hidden =
-        resetHidden ? <int>{} : snapshot?.hiddenCourseIds.toSet() ?? <int>{};
-    final visible = _visibleImportedCourses(fetchedCourses, hidden);
-    final termId = operation.term.id;
-    final rules = await _overrideRepository.loadOverrides(
-        semesterId: termId, accountId: operation.sourceAccountId);
-    if (!_isCurrentOperation(operation)) return 0;
-    final reconciliation = _meetingReconciler.reconcile(
-      oldBaseSchedule: _baseSchedule,
-      newEduCourses: _convertToCourses(visible, termId),
-      existingOverrides: rules,
-      semesterId: termId,
-    );
-    final saved = await _overrideRepository.saveOverrides(
-        semesterId: termId,
-        overrides: reconciliation.updatedOverrides,
-        accountId: operation.sourceAccountId);
-    if (!_isCurrentOperation(operation)) return 0;
-    if (!saved) {
-      _errorMessage = '调课规则保存失败，请稍后重试';
-      notifyListeners();
-      return 0;
-    }
-    _baseSchedule = reconciliation.reconciledCourses;
-    _overrides = reconciliation.updatedOverrides;
-    _hiddenCourseIds = hidden;
-    _populateManualCoursesFromBlocks(_courses.where((c) => c.id < 0));
-    _syncResolvedSchedule();
-    _legacyCacheRequiresResync = false;
-    _sourceTrustKnown = true;
-    _isLoading = false;
-    _errorMessage = null;
-    if (!await _saveOperationCourses(operation, _courses)) {
-      if (_isCurrentOperation(operation)) {
-        _errorMessage = '课程已获取，但未能安全保存，请稍后重试';
-        notifyListeners();
-      }
-      return 0;
-    }
-    if (!_isCurrentOperation(operation)) return 0;
-    await _clearOperationActiveArchive(operation);
-    if (!_isCurrentOperation(operation)) return 0;
-    notifyListeners();
-    return visible.length;
   }
 
   /// 拉取课程。默认优先缓存。
@@ -183,16 +184,13 @@ mixin _ScheduleSync on _ScheduleState {
     bool isManualRefresh = false,
   }) async {
     final operation = _captureOperationContext();
-    if (operation == null || operation.store == null) return;
+    if (_scheduleWritePending || operation == null || operation.store == null) {
+      return;
+    }
     if (await _resolveOperationStore(operation) == null) return;
 
-    if (isManualRefresh) {
-      await _clearOperationActiveArchive(operation);
-      if (!_isCurrentOperation(operation)) return;
-    }
-
-    // 保留刷新前的课程数据作为备份
-    final backupCourses = List<CourseBlock>.from(_courses);
+    await _sessionRestoreFuture;
+    if (!_isCurrentOperation(operation) || _scheduleWritePending) return;
 
     final snapshot = await _loadOperationSnapshot(operation);
     if (!_isCurrentOperation(operation)) return;
@@ -220,12 +218,6 @@ mixin _ScheduleSync on _ScheduleState {
     if (activeArchiveId != null && !isManualRefresh) {
       debugPrint('当前处于课表存档模式，跳过后台静默同步');
       return;
-    }
-
-    final hidden = snapshot?.hiddenCourseIds.toSet() ?? <int>{};
-    if (forceRefresh && clearUi) {
-      _courses = [];
-      _gridData = {};
     }
 
     _isLoading = true;
@@ -259,12 +251,12 @@ mixin _ScheduleSync on _ScheduleState {
             if (!_isCurrentOperation(operation)) return;
 
             if (fetched.courses.isNotEmpty ||
-                backupCourses.isEmpty ||
+                _courses.isEmpty ||
                 isManualRefresh) {
-              final parsed = fetched.courses
+              imported = fetched.courses
                   .map(_rawCourseToFetchedMap)
-                  .map(_courseFromFetchedMap);
-              imported = _visibleImportedCourses(parsed, hidden);
+                  .map(_courseFromFetchedMap)
+                  .toList();
             }
           }
         } on AcademicFailure catch (error) {
@@ -279,29 +271,11 @@ mixin _ScheduleSync on _ScheduleState {
     }
     if (!_isCurrentOperation(operation)) return;
 
-    if (imported != null) {
-      final rules = await _overrideRepository.loadOverrides(
-          semesterId: operation.term.id, accountId: operation.sourceAccountId);
+    if (imported != null && !_scheduleWritePending) {
+      await _runScheduleChange(
+          0, () => _applyCourses(operation, imported!, resetHidden: false));
       if (!_isCurrentOperation(operation)) return;
-      _overrides = rules;
-      _hiddenCourseIds = hidden;
-      _baseSchedule = _convertToCourses(imported, operation.term.id);
-      _populateManualCoursesFromBlocks(backupCourses.where((c) => c.id < 0));
-      _sourceTrustKnown = true;
-      _legacyCacheRequiresResync = false;
-
-      _syncResolvedSchedule();
-
-      final persisted = await _saveOperationCourses(operation, _courses);
-      if (!_isCurrentOperation(operation)) return;
-      if (!persisted) {
-        _errorMessage = '课程已获取，但未能安全保存，请稍后重试';
-      }
-    } else if (backupCourses.isNotEmpty) {
-      _courses = backupCourses;
-      _buildGrid();
     }
-
     _isLoading = false;
     notifyListeners();
     _syncWidget(); // 更新桌面小部件

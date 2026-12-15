@@ -115,10 +115,10 @@ mixin _ManualCourses on _ScheduleState {
 
   Future<void> _saveNewCustomCourses(List<CourseBlock> added, int generation,
           {Set<int> replaceIds = const {}}) =>
-      _saveManualChange(generation, () {
-        if (replaceIds.isNotEmpty) _removeCourses(replaceIds);
-        _courses.insertAll(0, added);
-      });
+      _saveManualChange(generation, (draft) {
+        draft.removeWhere((c) => replaceIds.contains(c.id));
+        draft.insertAll(0, added);
+      }, hidden: replaceIds);
 
   /// 编辑自定义课程
   Future<CourseBlock> editCustomCourse({
@@ -168,7 +168,7 @@ mixin _ManualCourses on _ScheduleState {
       meetingKey: oldCourse.meetingKey,
     );
 
-    await _saveManualChange(generation, () => _courses[idx] = course);
+    await _saveManualChange(generation, (draft) => draft[idx] = course);
     return course;
   }
 
@@ -176,39 +176,24 @@ mixin _ManualCourses on _ScheduleState {
     final generation = _contextGeneration;
     await _ensureTrustedSourceForMutation();
     _ensureMutationGeneration(generation);
-    await _saveManualChange(generation, () => _removeCourses({courseId}));
+    await _saveManualChange(
+        generation, (draft) => draft.removeWhere((c) => c.id == courseId),
+        hidden: {courseId});
   }
 
-  void _removeCourses(Set<int> ids) {
-    _courses.removeWhere((course) => ids.contains(course.id));
-    _hiddenCourseIds.addAll(ids.where((id) => id > 0));
-  }
-
-  Future<void> _saveManualChange(int generation, VoidCallback change) async {
-    final previousCourses = List<CourseBlock>.from(_courses);
-    final previousManual = List<Course>.from(_manualCourses);
-    final previousResolved = List<ResolvedMeeting>.from(_resolvedMeetings);
-    final previousHidden = Set<int>.from(_hiddenCourseIds);
-
-    try {
-      change();
-      _populateManualCoursesFromBlocks(_courses.where((c) => c.id < 0));
-      _syncResolvedSchedule();
-      await _persistResolvedScheduleOrThrow();
-      _ensureMutationGeneration(generation);
-
-      notifyListeners();
-    } catch (e) {
-      if (_disposed || generation != _contextGeneration) rethrow;
-
-      _courses = previousCourses;
-      _manualCourses = previousManual;
-      _resolvedMeetings = previousResolved;
-      _hiddenCourseIds = previousHidden;
-      _buildGrid();
-      _syncWidget();
-      rethrow;
-    }
+  Future<void> _saveManualChange(
+      int generation, void Function(List<CourseBlock>) change,
+      {Set<int> hidden = const {}}) async {
+    final draft = List<CourseBlock>.from(_courses);
+    change(draft);
+    final manual = _convertToCourses(
+        draft.where((c) => c.id < 0), currentTerm.id,
+        source: CourseSource.manual);
+    await _commitEdit(
+        _plan(
+            manual: manual,
+            hidden: {..._hiddenCourseIds, ...hidden.where((id) => id > 0)}),
+        generation);
   }
 
   void _validateManualCourse(String name, int weekday, int start, int end,

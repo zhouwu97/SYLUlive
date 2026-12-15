@@ -29,6 +29,7 @@ import '../models/schedule/meeting.dart';
 import '../models/schedule/schedule_override.dart';
 import '../models/schedule/resolved_meeting.dart';
 import '../services/schedule/schedule_resolver.dart';
+import '../services/schedule/schedule_plan.dart';
 import '../services/schedule/meeting_reconciler.dart';
 import '../services/schedule/schedule_conflict_service.dart';
 import '../repositories/schedule_override_repository.dart';
@@ -120,6 +121,7 @@ class CourseScheduleProvider extends _ScheduleState
 
     _clearTermState();
     _sessionRestoreFuture = Future<void>.value();
+    _scheduleWritePending = false;
 
     _lastFetchedAt = null;
     _userId = normalizedUserId;
@@ -165,6 +167,7 @@ class CourseScheduleProvider extends _ScheduleState
 
   /// 打开当前会话的保险箱并完成一次本地恢复。
   Future<void> retryLocalRestore() async {
+    if (_scheduleWritePending) return _sessionRestoreFuture;
     final store = _scheduleStore;
     if (store == null || _disposed) return;
     final generation = ++_contextGeneration;
@@ -245,6 +248,7 @@ class CourseScheduleProvider extends _ScheduleState
           term.title.trim().isEmpty) {
         return;
       }
+      if (term.id != currentTerm.id) _clearTermState();
       _currentTerm = term;
     } catch (error) {
       debugPrint('恢复课表选中学期失败: ${error.runtimeType}');
@@ -260,6 +264,7 @@ class CourseScheduleProvider extends _ScheduleState
     _scheduleStore = null;
     _scheduleStoreReady = Future<void>.value();
     _sessionRestoreFuture = Future<void>.value();
+    _scheduleWritePending = false;
     _sessionPhase = ScheduleSessionPhase.resolvingIdentity;
 
     _clearTermState();
@@ -280,6 +285,7 @@ class CourseScheduleProvider extends _ScheduleState
 
   /// 清除当前学期的加密课程，但保留同学期的用户存档和隐藏状态。
   Future<void> clearCache() async {
+    _requireIdleSchedule();
     final operation = _captureOperationContext();
     if (operation == null) return;
     await _clearOperationCourses(operation);
@@ -287,6 +293,7 @@ class CourseScheduleProvider extends _ScheduleState
 
   /// 设置学期起始日期（周一），持久化到加密课表快照。
   Future<void> setSemesterStart(DateTime date) async {
+    _requireIdleSchedule();
     final operation = _captureOperationContext();
     if (operation == null || operation.store == null) return;
 
@@ -326,31 +333,26 @@ class CourseScheduleProvider extends _ScheduleState
     );
   }
 
-  /// 只有选中学期成功写入时才清空原课程；过时的操作不能回滚新会话。
   Future<_ScheduleOperationContext?> _selectStoredTerm(CourseTerm term) async {
-    if (_userId == null || _scheduleStore == null) return null;
-    _contextGeneration++;
-    final previousTerm = _currentTerm;
-    _currentTerm = term;
-    final operation = _captureOperationContext(term)!;
-    if (!await _saveOperationSelectedTerm(operation, term)) {
-      if (_isCurrentOperation(operation)) {
-        _currentTerm = previousTerm;
+    final current = _captureOperationContext()!;
+    if (!await _saveOperationSelectedTerm(current, term)) {
+      if (_isCurrentOperation(current)) {
         _errorMessage = '本机课表暂时无法切换学期，请稍后重试';
-        _sessionPhase = ScheduleSessionPhase.ready;
         _isLoading = false;
-        notifyListeners();
       }
       return null;
     }
-    if (!_isCurrentOperation(operation)) return null;
+    if (!_isCurrentOperation(current)) return null;
     _clearTermState();
-    return operation;
+    _currentTerm = term;
+    return _captureOperationContext();
   }
 
-  Future<bool> switchTerm(CourseTerm term, {bool loadCache = true}) async {
-    if (_userId == null) return false;
+  Future<bool> switchTerm(CourseTerm term, {bool loadCache = true}) =>
+      _runScheduleChange(false, () => _switchTerm(term, loadCache),
+          selectingTerm: true);
 
+  Future<bool> _switchTerm(CourseTerm term, bool loadCache) async {
     final selected = _currentTerm;
     if (selected != null &&
         selected.year == term.year &&
@@ -428,6 +430,7 @@ class CourseScheduleProvider extends _ScheduleState
     final term = buildTerm(year, semester);
 
     if (!clearCurrent &&
+        !_scheduleWritePending &&
         currentTerm.year == year &&
         currentTerm.semester == semester) {
       final generation = _contextGeneration;
@@ -455,9 +458,11 @@ class CourseScheduleProvider extends _ScheduleState
 
     final fetched = _parseImport(rawCourses);
     if (rawCourses.isNotEmpty && fetched.isEmpty) return 0;
-    final operation = await _selectStoredTerm(term);
-    if (operation == null || !_isCurrentOperation(operation)) return 0;
-    return _applyCourses(operation, fetched,
-        resetHidden: resetHidden, restoreTerm: true);
+    return _runScheduleChange(0, () async {
+      final operation = _captureOperationContext(term);
+      if (operation == null) return 0;
+      return _applyCourses(operation, fetched,
+          resetHidden: resetHidden, restoreTerm: true);
+    }, selectingTerm: true);
   }
 }

@@ -25,6 +25,7 @@ abstract class _ScheduleState extends ChangeNotifier {
   bool _sourceTrustKnown = false;
   Future<void> _sessionRestoreFuture = Future<void>.value();
   bool _disposed = false;
+  bool _scheduleWritePending = false;
 
   // 学期管理
   CourseTerm? _currentTerm = CourseTermCatalog.inferCurrentTerm();
@@ -83,7 +84,9 @@ abstract class _ScheduleState extends ChangeNotifier {
   int get contextGeneration => _contextGeneration;
   bool get legacyCacheRequiresResync => _legacyCacheRequiresResync;
   bool get canMutateSchedule =>
-      _sourceTrustKnown && !_legacyCacheRequiresResync;
+      !_scheduleWritePending &&
+      _sourceTrustKnown &&
+      !_legacyCacheRequiresResync;
 
   /// 研究生 Provider 的节次标签不是本科课表的数字时钟，布局必须保留
   /// Provider 行序；即使当前学期没有课程，也不能回退到本科时间轴。
@@ -159,6 +162,7 @@ abstract class _ScheduleState extends ChangeNotifier {
       store: _scheduleStore,
       storeReady: _scheduleStoreReady,
       term: selectedTerm,
+      originalTerm: currentTerm,
       year: selectedTerm.year,
       semester: selectedTerm.semester,
       providerTermId: selectedTerm.providerTermId,
@@ -171,45 +175,89 @@ abstract class _ScheduleState extends ChangeNotifier {
         context.appUserId == _userId &&
         context.sourceAccountId == (_sourceAccountId ?? '') &&
         identical(context.store, _scheduleStore) &&
-        context.year == selectedYear &&
-        context.semester == selectedSemester &&
-        context.providerTermId == currentTerm.providerTermId;
+        context.originalTerm.year == currentTerm.year &&
+        context.originalTerm.semester == currentTerm.semester &&
+        context.originalTerm.providerTermId == currentTerm.providerTermId;
   }
 
-  /// 预览和最终解析共用可见的教务原始安排。
-  List<Course> get _visibleBaseSchedule => _baseSchedule
-      .map((course) {
-        final meetings = course.meetings
-            .where((meeting) =>
-                meeting.sourceCourseId == null ||
-                !_hiddenCourseIds.contains(meeting.sourceCourseId))
-            .toList(growable: false);
-        return meetings.isEmpty ? null : course.copyWith(meetings: meetings);
-      })
-      .whereType<Course>()
-      .toList(growable: false);
+  List<Course> get _visibleBaseSchedule =>
+      SchedulePlan.visibleCourses(_baseSchedule, _hiddenCourseIds);
 
-  /// 重新解析课表并更新内存中的 _courses 与桌面小部件。
-  void _syncResolvedSchedule() {
-    final termId = currentTerm.id;
-    final resolved = _scheduleResolver.resolve(
-      baseSchedule: _visibleBaseSchedule,
-      overrides: _overrides,
-      manualCourses: _manualCourses,
-      semesterId: termId,
-      totalTeachingWeeks: currentTerm.maxWeek,
-    );
-    _resolvedMeetings = resolved;
+  SchedulePlan _plan(
+          {List<ScheduleOverride>? rules,
+          List<Course>? manual,
+          Set<int>? hidden}) =>
+      SchedulePlan(
+          term: currentTerm,
+          base: _baseSchedule,
+          manual: manual ?? _manualCourses,
+          overrides: rules ?? _overrides,
+          hidden: hidden ?? _hiddenCourseIds);
 
-    _courses = resolved.map(CourseBlock.fromResolvedMeeting).toList();
-
+  void _publishPlan(SchedulePlan plan) {
+    _baseSchedule = plan.base;
+    _manualCourses = plan.manual;
+    _hiddenCourseIds = plan.hidden;
+    _overrides = plan.overrides;
+    _resolvedMeetings = plan.meetings;
+    _courses = plan.courses;
+    _legacyCacheRequiresResync = false;
+    _sourceTrustKnown = true;
     _buildGrid();
     _syncWidget();
   }
 
-  void _populateManualCoursesFromBlocks(Iterable<CourseBlock> blocks) {
-    _manualCourses =
-        _convertToCourses(blocks, currentTerm.id, source: CourseSource.manual);
+  void _requireIdleSchedule() {
+    if (_scheduleWritePending) throw StateError('正在更新课表，请稍后再修改');
+  }
+
+  // 选择学期可以依序等待。编辑基于当前展示的快照，不能排队后再用旧草稿覆盖新内容。
+  Future<T> _runScheduleChange<T>(T cancelled, Future<T> Function() change,
+      {bool selectingTerm = false}) async {
+    final store = _scheduleStore;
+    if (_disposed || store == null) return cancelled;
+    if (!selectingTerm) _requireIdleSchedule();
+    final previous = _sessionRestoreFuture;
+    final done = Completer<void>();
+    _sessionRestoreFuture = done.future;
+    _scheduleWritePending = true;
+    try {
+      notifyListeners();
+      await previous;
+      if (_disposed || !identical(store, _scheduleStore)) return cancelled;
+      if (selectingTerm) _contextGeneration++;
+      final result = await change();
+      if (selectingTerm && !identical(_sessionRestoreFuture, done.future)) {
+        return cancelled;
+      }
+      return result;
+    } finally {
+      done.complete();
+      if (!_disposed && identical(_sessionRestoreFuture, done.future)) {
+        _scheduleWritePending = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _commitEdit(SchedulePlan plan, int generation) async {
+    final operation = _captureOperationContext();
+    if (operation == null) {
+      _ensureMutationGeneration(generation);
+      _publishPlan(plan);
+      notifyListeners();
+      return;
+    }
+    final saved = await _runScheduleChange(false, () async {
+      if (!await _savePlan(operation, plan)) return false;
+      _ensureMutationGeneration(generation);
+      _publishPlan(plan);
+      return true;
+    });
+    if (!saved) {
+      _ensureMutationGeneration(generation);
+      throw StateError('设备未能写入课表快照');
+    }
   }
 
   void _ensureMutationGeneration(int generation) {
@@ -235,6 +283,7 @@ abstract class _ScheduleState extends ChangeNotifier {
       course.isActiveInWeek(academicWeek);
 
   Future<void> _ensureTrustedSourceForMutation() async {
+    _requireIdleSchedule();
     await _sessionRestoreFuture;
     if (!_sourceTrustKnown || _legacyCacheRequiresResync) {
       throw StateError('旧版课表缺少原始快照，请先重新同步教务后再修改课表');

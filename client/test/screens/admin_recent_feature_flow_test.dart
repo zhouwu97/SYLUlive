@@ -250,6 +250,52 @@ void main() {
     expect(find.text('仅管理员可访问教师与课程治理'), findsOneWidget);
   });
 
+  testWidgets('协议错误拒绝整页，重试只将合法空数组展示为空态', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    final responses = <Object>[
+      {'data': []},
+      {'teachers': null, 'items': []},
+      {
+        'teachers': [
+          {'id': 9, 'name': '不能显示的半页数据'},
+          false
+        ]
+      },
+      {
+        'teachers': [
+          {'name': '缺少编号'}
+        ]
+      },
+      {
+        'teachers': [
+          {'id': 5, 'name': false}
+        ]
+      },
+      {'teachers': [], 'has_more': true},
+      {'teachers': []},
+    ];
+    final adapter = _CallbackAdapter((options) async {
+      if (options.path == '/version') {
+        return _json({
+          'capabilities': {'teacher_governance_v1': true}
+        });
+      }
+      return _json(responses.removeAt(0));
+    });
+    await tester.pumpWidget(
+        _app(const AdminTeacherGovernanceScreen(initialTab: 1), adapter));
+    await tester.pumpAndSettle();
+    while (responses.isNotEmpty) {
+      expect(find.text('治理数据格式错误，请重试'), findsOneWidget);
+      expect(find.text('未找到符合条件的教师'), findsNothing);
+      expect(find.text('不能显示的半页数据'), findsNothing);
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('未找到符合条件的教师'), findsOneWidget);
+    expect(find.text('重试'), findsNothing);
+  });
+
   testWidgets('治理搜索使旧分页失效，失败重试后能够从空列表恢复', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.phone390x844);
     final oldPage = Completer<ResponseBody>();
@@ -321,7 +367,9 @@ void main() {
           'capabilities': {'teacher_governance_v1': true}
         });
       }
-      if (!options.path.endsWith('/alias-targets')) return _json({'items': []});
+      if (!options.path.endsWith('/alias-targets')) {
+        return _json({'aliases': []});
+      }
       if (options.queryParameters['q'] == null) return old.future;
       expect(options.queryParameters['q'], '林');
       if (++attempts == 1) return _json({'error': '检索失败'}, statusCode: 503);
@@ -369,6 +417,7 @@ void main() {
         'records': [
           for (final course in [true, false])
             {
+              'id': course ? 1 : 2,
               'batch_id': 'batch',
               'action': course ? 'course_merge' : 'course_teacher_merge',
               'keeper_name': course ? '高等数学' : '李四',

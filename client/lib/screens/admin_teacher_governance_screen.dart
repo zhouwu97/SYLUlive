@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/teacher_governance.dart';
+import '../services/governance_lists.dart';
 import '../providers/auth_provider.dart';
 import '../providers/course_subject_provider.dart';
 import '../providers/teacher_provider.dart';

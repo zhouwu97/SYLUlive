@@ -72,7 +72,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
     int? cursor;
     while (true) {
       final page =
-          await _readTeachers(dio, token, subjectId: id, cursor: cursor);
+          await readGovernanceTeachers(dio, token, subjectId: id, cursor: cursor);
       rows.addAll(page.items);
       if (!page.hasMore) return rows;
       if (page.nextCursor == null || page.nextCursor == cursor) {

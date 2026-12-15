@@ -1,50 +1,5 @@
 part of '../admin_teacher_governance_screen.dart';
 
-List<dynamic> _extractList(dynamic data, String primaryKey) {
-  if (data is List) return data;
-  if (data is Map) {
-    final val =
-        data[primaryKey] ?? data['items'] ?? data['data'] ?? data['list'];
-    if (val is List) return val;
-  }
-  return const [];
-}
-
-Future<GovernancePageResult<T>> _readGovernancePage<T>(Dio dio, String resource,
-    String key, T Function(Map<String, dynamic>) decode,
-    {required CancelToken token,
-    Map<String, dynamic> params = const {}}) async {
-  final response = await dio.get('/admin/teacher-governance/$resource',
-      queryParameters: {'limit': 50, ...params}, cancelToken: token);
-  final data = response.data;
-  final rows =
-      _extractList(data, key).whereType<Map<String, dynamic>>().toList();
-  final cursor = data is Map ? (data['next_cursor'] as num?)?.toInt() : null;
-  return GovernancePageResult<T>(
-    items: rows.map(decode).toList(),
-    hasMore: data is Map && data['has_more'] == true,
-    nextCursor: cursor ?? (rows.lastOrNull?['id'] as num?)?.toInt(),
-  );
-}
-
-Future<GovernancePageResult<TeacherGovernanceTeacherItem>> _readTeachers(
-  Dio dio,
-  CancelToken token, {
-  int? cursor,
-  int? subjectId,
-  String query = '',
-  bool includeMerged = false,
-}) =>
-    _readGovernancePage(
-        dio, 'teachers', 'teachers', TeacherGovernanceTeacherItem.fromJson,
-        token: token,
-        params: {
-          'include_merged': includeMerged,
-          if (query.trim().isNotEmpty) 'q': query.trim(),
-          if (cursor != null) 'cursor': cursor,
-          if (subjectId != null) 'subject_id': subjectId,
-        });
-
 abstract class _GovernanceListTab extends StatefulWidget {
   const _GovernanceListTab({required this.revision});
   final int revision;
@@ -190,18 +145,13 @@ abstract class _GovernancePickerState<W extends StatefulWidget, T>
     final query = _controller.text.trim();
     final token = _request = CancelToken();
     try {
-      final response = await context.read<AuthProvider>().dio.get(
-            '/admin/teacher-governance/$_resource',
-            queryParameters: {..._filters, if (query.isNotEmpty) 'q': query},
-            cancelToken: token,
-          );
+      final page = await readGovernancePage(
+          context.read<AuthProvider>().dio, _resource, _decode,
+          token: token,
+          params: {..._filters, if (query.isNotEmpty) 'q': query});
       if (!mounted || token.isCancelled) return;
-      final items = _extractList(response.data, _resource)
-          .whereType<Map<String, dynamic>>()
-          .map(_decode)
-          .toList();
       setState(() {
-        _options = items;
+        _options = page.items;
         _isLoading = false;
       });
     } catch (error) {

@@ -29,7 +29,15 @@ class _Auth extends FakeAuthProvider {
                 }
               : {
                   'groups': List.generate(
-                      24, (i) => {'id': '$i', 'course_name': '测试课程$i'})
+                      24,
+                      (i) => {
+                            'id': '$i',
+                            'course_name': '测试课程$i',
+                            'teachers': [
+                              {'id': 2 * i + 1, 'name': '张老师'},
+                              {'id': 2 * i + 2, 'name': '张教授'},
+                            ]
+                          })
                 }));
     }));
   @override

@@ -24,7 +24,7 @@ class _TeachersTabState
   @override
   Future<GovernancePageResult<TeacherGovernanceTeacherItem>> _fetch(
           Dio dio, CancelToken token, int page, int? cursor) =>
-      _readTeachers(dio, token,
+      readGovernanceTeachers(dio, token,
           cursor: cursor,
           query: _teacherSearchQuery,
           includeMerged: _includeMerged);

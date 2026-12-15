@@ -17,7 +17,7 @@ class _AliasesTabState
   Future<GovernancePageResult<GovernanceAliasItem>> _fetch(
       Dio dio, CancelToken token, int page, int? cursor) {
     final type = _aliasType;
-    return _readGovernancePage(dio, 'aliases', 'aliases',
+    return readGovernancePage(dio, 'aliases',
         (json) => GovernanceAliasItem.fromJson(json, defaultType: type),
         token: token,
         params: {

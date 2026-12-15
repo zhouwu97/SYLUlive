@@ -46,15 +46,12 @@ class _DuplicatesTabState extends State<_DuplicatesTab>
     });
     try {
       final dio = context.read<AuthProvider>().dio;
-      final res = await dio.get('/admin/teacher-governance/duplicate-groups',
-          cancelToken: token);
+      final groups = await readGovernancePage(
+          dio, 'duplicate-groups', TeacherGovernanceCandidateGroup.fromJson,
+          token: token);
       if (!mounted || token.isCancelled) return;
-      final items = _extractList(res.data, 'groups');
       setState(() {
-        _candidateGroups = items
-            .whereType<Map<String, dynamic>>()
-            .map(TeacherGovernanceCandidateGroup.fromJson)
-            .toList();
+        _candidateGroups = groups.items;
         _isLoadingGroups = false;
       });
       widget.onCount(_candidateGroups.length);

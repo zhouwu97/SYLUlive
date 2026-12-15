@@ -13,8 +13,7 @@ class _RecordsTabState
   @override
   Future<GovernancePageResult<TeacherMergeRecordItem>> _fetch(
           Dio dio, CancelToken token, int page, int? cursor) =>
-      _readGovernancePage(
-          dio, 'merge-records', 'records', TeacherMergeRecordItem.fromJson,
+      readGovernancePage(dio, 'merge-records', TeacherMergeRecordItem.fromJson,
           token: token, params: {if (cursor != null) 'cursor': cursor});
 
   @override

@@ -145,7 +145,7 @@ class TeacherGovernanceCandidateGroup {
       mergeBlockReason: json['merge_block_reason']?.toString() ?? json['block_reason']?.toString() ?? (isMergeable ? '' : json['note']?.toString() ?? ''),
       suggestedKeeperId: (json['suggested_keeper_id'] as num?)?.toInt() ?? 0,
       teachers: rawTeachers
-          .whereType<Map<String, dynamic>>()
+          .cast<Map<String, dynamic>>()
           .map(TeacherGovernanceTeacherItem.fromJson)
           .toList(),
       teacherAliasSuggestions: aliasSuggestions,
@@ -727,6 +727,7 @@ class GovernanceCourseItem {
 /// 避免直接在页面抛出 DioException 堆栈细节，同时在控制台保留 Debug 日志。
 class GovernanceApiErrorMapper {
   static String format(dynamic error, {String fallback = '操作失败，请稍后重试'}) {
+    if (error is FormatException) return '治理数据格式错误，请重试';
     if (error is DioException) {
       final statusCode = error.response?.statusCode;
       if (statusCode == 401) {

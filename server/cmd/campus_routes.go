@@ -47,7 +47,7 @@ func (api routes) registerLottery() {
 	// 抽奖路由（统一要求登录访问）
 
 	lotteryGroup := r.Group("/api/lottery")
-	lotteryGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	lotteryGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		lotteryGroup.GET("/current", lotteryHandler.GetCurrent)
 		lotteryGroup.GET("/history", lotteryHandler.GetHistory)
@@ -55,7 +55,7 @@ func (api routes) registerLottery() {
 	}
 
 	lotteryAdminGroup := r.Group("/api/admin/lottery")
-	lotteryAdminGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware())
+	lotteryAdminGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.idempotency())
 	{
 		lotteryAdminGroup.POST("/:id/draw", lotteryHandler.Draw)
 	}
@@ -84,7 +84,7 @@ func (api routes) registerCampus(campusSyncServices []*services.CampusSyncServic
 	}
 
 	calendarAdmin := r.Group("/api/admin/campus-calendars")
-	calendarAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	calendarAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		calendarAdmin.POST("/preview", campusCalendarHandler.Preview)
 		calendarAdmin.POST("", campusCalendarHandler.CreateDraft)
@@ -93,7 +93,7 @@ func (api routes) registerCampus(campusSyncServices []*services.CampusSyncServic
 	}
 
 	classPeriodAdmin := r.Group("/api/admin/class-period-profiles")
-	classPeriodAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	classPeriodAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		classPeriodAdmin.POST("", classPeriodProfileHandler.Create)
 		classPeriodAdmin.GET("", classPeriodProfileHandler.List)

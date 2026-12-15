@@ -18,7 +18,7 @@ func (api routes) registerTeachers(teacherHandler *handlers.TeacherHandler) {
 	}
 
 	teacherAdmin := teacher.Group("")
-	teacherAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	teacherAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		teacherAdmin.GET("/pending", teacherHandler.GetPending)
 		teacherAdmin.GET("/logs", teacherHandler.GetLogs)
@@ -31,12 +31,13 @@ func (api routes) registerTeachers(teacherHandler *handlers.TeacherHandler) {
 	r.POST("/api/admin/teachers/:id/merge-into",
 		middleware.AuthMiddleware(db, cfg.JWTSecret),
 		middleware.AdminMiddleware(),
+		api.idempotency(),
 		teacherHandler.MergeInto)
 
 	api.registerTeacherGovernance()
 
 	teacherAuth := teacher.Group("")
-	teacherAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	teacherAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		teacherAuth.GET("/:id", teacherHandler.GetDetail)
 		teacherAuth.POST("", teacherHandler.Create)
@@ -47,7 +48,7 @@ func (api routes) registerTeachers(teacherHandler *handlers.TeacherHandler) {
 	}
 
 	teacherAdminVotes := teacher.Group("")
-	teacherAdminVotes.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	teacherAdminVotes.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		teacherAdminVotes.POST("/admin/:id/vote-remove", teacherHandler.VoteRemoveAdmin)
 		teacherAdminVotes.GET("/admin/:id/votes", teacherHandler.GetAdminVotes)
@@ -60,7 +61,7 @@ func (api routes) registerTeacherGovernance() {
 	// 教师与课程数据治理路由 (§22)
 	teacherGovernanceHandler := handlers.NewTeacherGovernanceHandler(db)
 	registerTeacherGovernance := func(group *gin.RouterGroup) {
-		group.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+		group.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 		{
 			group.GET("/duplicate-groups", teacherGovernanceHandler.ListDuplicateGroups)
 			group.POST("/merge-preview", teacherGovernanceHandler.PreviewMerge)
@@ -97,20 +98,20 @@ func (api routes) registerCourseEvaluations() {
 	}
 
 	courseEvaluationAuth := r.Group("/api/course-evaluations")
-	courseEvaluationAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	courseEvaluationAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		courseEvaluationAuth.POST("", courseEvaluationHandler.Submit)
 	}
 
 	userCourseEvaluation := r.Group("/api/user/course-evaluations")
-	userCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	userCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		userCourseEvaluation.GET("", courseEvaluationHandler.ListMine)
 		userCourseEvaluation.PATCH("/:id", courseEvaluationHandler.Update)
 	}
 
 	adminCourseEvaluation := r.Group("/api/admin/course-evaluations")
-	adminCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	adminCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		adminCourseEvaluation.GET("/pending", courseEvaluationHandler.ListPending)
 		adminCourseEvaluation.PUT("/:id/approve", courseEvaluationHandler.Approve)

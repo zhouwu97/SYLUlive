@@ -57,7 +57,7 @@ func newEmojiPackRoutesFixture(t *testing.T) *emojiPackRouteFixture {
 	f := &emojiPackRouteFixture{db: db, router: gin.New(), dir: t.TempDir(), tokens: map[uint]string{}}
 	f.router.Use(middleware.RequestBodyLimitMiddleware(1<<20,
 		middleware.BodyLimitRule{Prefix: "/api/emoji/submissions", Limit: services.EmojiPackMaxUploadBytes}))
-	f.router.Use(middleware.IdempotencyMiddlewareWithJWT(db, "emoji-test-secret"))
+
 	for id, role := range map[uint]models.Role{1: models.RoleUser, 2: models.RoleUser, 3: models.RoleAdmin} {
 		require.NoError(t, db.Create(&models.User{ID: id, PasswordHash: "fixture", Role: role, Nickname: fmt.Sprintf("user-%d", id)}).Error)
 		require.NoError(t, db.Create(&models.EmojiCreator{UserID: id, Description: "隔离测试创作者", Status: models.EmojiCreatorActive, Version: 1}).Error)

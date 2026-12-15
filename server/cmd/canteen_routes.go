@@ -39,7 +39,7 @@ func (api routes) registerCanteens(canteenHandler *handlers.CanteenHandler) {
 	}
 
 	canteenAdmin := canteen.Group("")
-	canteenAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	canteenAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		canteenAdmin.GET("/pending", canteenHandler.AdminListPending)
 		canteenAdmin.GET("/admin-list", canteenHandler.AdminListCanteens)
@@ -61,21 +61,21 @@ func (api routes) registerCanteens(canteenHandler *handlers.CanteenHandler) {
 		canteenAdmin.GET("/:id/admin-dishes", canteenDishPhotoAdminHandler.AdminListDishes)
 	}
 
-	canteenAuth := canteen.Group("")
+	canteenWrite := canteen.Group("", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
 
 	// 食堂评价、评分与菜品实拍同样是公开展示的用户内容，必须与帖子走同一道
 	// 社区规则门禁（此前按路径前缀白名单的写法漏掉了整个 /api/canteens）。
-	canteenAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	canteenAuth := canteenWrite.Group("", api.idempotency())
 	{
 		canteenAuth.POST("", canteenHandler.Create)
 		canteenAuth.POST("/:id/rate", canteenHandler.Rate)
-		canteenAuth.POST("/:id/reviews", canteenHandler.CreateReview)
-		canteenAuth.PATCH("/reviews/:reviewId", canteenHandler.UpdateReview)
+		canteenWrite.POST("/:id/reviews", api.resourceWrite("review", canteenHandler.CanReplayReview), canteenHandler.CreateReview)
+		canteenWrite.PATCH("/reviews/:reviewId", api.resourceWrite("review", canteenHandler.CanReplayReview), canteenHandler.UpdateReview)
 		canteenAuth.GET("/reviews/:reviewId/edit-context", canteenHandler.GetReviewEditContext)
 		canteenAuth.DELETE("/reviews/:reviewId", canteenHandler.DeleteReview)
 		canteenAuth.DELETE("/ratings/:ratingId", canteenHandler.DeleteLegacyRating)
 		canteenAuth.PUT("/reviews/:reviewId/vote", canteenHandler.VoteReview)
-		canteenAuth.POST("/dishes/:dishId/reviews", canteenHandler.CreateDishReview)
+		canteenWrite.POST("/dishes/:dishId/reviews", api.resourceWrite("review", canteenHandler.CanReplayDishReview), canteenHandler.CreateDishReview)
 		canteenAuth.PUT("/ratings/:ratingId/vote", canteenHandler.VoteRating)
 		// 学生上传菜品实拍
 		canteenAuth.POST("/:id/dish-photos", canteenDishPhotoHandler.SubmitDishPhoto)
@@ -86,6 +86,6 @@ func (api routes) registerCanteens(canteenHandler *handlers.CanteenHandler) {
 	// 评价编辑的语义化别名，供新客户端按计划文档使用；旧 /canteens/reviews/:reviewId 保留。
 	canteenReviewAuth := r.Group("/api/canteen-reviews")
 	canteenReviewAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
-	canteenReviewAuth.PATCH("/:reviewId", canteenHandler.UpdateReview)
-	canteenReviewAuth.DELETE("/:reviewId", canteenHandler.DeleteReview)
+	canteenReviewAuth.PATCH("/:reviewId", api.resourceWrite("review", canteenHandler.CanReplayReview), canteenHandler.UpdateReview)
+	canteenReviewAuth.DELETE("/:reviewId", api.idempotency(), canteenHandler.DeleteReview)
 }

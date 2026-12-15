@@ -24,7 +24,7 @@ func (api routes) registerWaterSections() {
 
 	// 水帖版块关注相关（需要登录）
 	waterFollow := r.Group("/api/water/sections")
-	waterFollow.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	waterFollow.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		// 注意: /followed 必须在 /:slug 之前以防冲突
 		waterFollow.GET("/followed", waterSectionHandler.GetFollowedSections)
@@ -36,7 +36,7 @@ func (api routes) registerWaterSections() {
 
 	// 水帖版主管理接口（仅 admin/super_admin）
 	adminWater := r.Group("/api/admin/water/sections/:slug/moderators")
-	adminWater.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	adminWater.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		adminWater.GET("", waterModeratorHandler.GetModerators)
 		adminWater.POST("", waterModeratorHandler.AssignModerator)
@@ -45,7 +45,7 @@ func (api routes) registerWaterSections() {
 	}
 
 	adminWaterReviews := r.Group("/api/admin/water/section-icon-reviews")
-	adminWaterReviews.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	adminWaterReviews.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		adminWaterReviews.GET("", waterSectionHandler.AdminListSectionIconReviews)
 		adminWaterReviews.POST("/:id/approve", waterSectionHandler.AdminApproveSectionIconReview)
@@ -56,25 +56,25 @@ func (api routes) registerWaterSections() {
 	waterMod := r.Group("/api/water/sections/:slug")
 	waterMod.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-		waterMod.PATCH("", waterSectionHandler.Update)
-		waterMod.PATCH("/level-titles", waterSectionHandler.UpdateLevelTitles)
-		waterMod.POST("/tags", waterSectionHandler.CreateTag)
-		waterMod.PATCH("/tags/:tag_id/status", waterSectionHandler.UpdateTagStatus)
-		waterMod.PATCH("/tags/:tag_id", waterSectionHandler.UpdateTag)
-		waterMod.POST("/posts/:post_id/pin", waterModerationHandler.PinPost)
-		waterMod.DELETE("/posts/:post_id/pin", waterModerationHandler.UnpinPost)
-		waterMod.POST("/posts/:post_id/feature", waterModerationHandler.FeaturePost)
-		waterMod.DELETE("/posts/:post_id/feature", waterModerationHandler.UnfeaturePost)
-		waterMod.DELETE("/posts/:post_id/moderate", waterModerationHandler.DeletePost)
-		waterMod.POST("/posts/:post_id/restore", waterModerationHandler.RestorePost)
-		waterMod.POST("/users/:user_id/mute", waterModerationHandler.MuteUser)
-		waterMod.DELETE("/users/:user_id/mute", waterModerationHandler.UnmuteUser)
+		waterMod.PATCH("", api.resourceWrite("section", waterSectionHandler.CanReplaySection), waterSectionHandler.Update)
+		waterMod.PATCH("/level-titles", api.idempotency(), waterSectionHandler.UpdateLevelTitles)
+		waterMod.POST("/tags", api.idempotency(), waterSectionHandler.CreateTag)
+		waterMod.PATCH("/tags/:tag_id/status", api.idempotency(), waterSectionHandler.UpdateTagStatus)
+		waterMod.PATCH("/tags/:tag_id", api.idempotency(), waterSectionHandler.UpdateTag)
+		waterMod.POST("/posts/:post_id/pin", api.idempotency(), waterModerationHandler.PinPost)
+		waterMod.DELETE("/posts/:post_id/pin", api.idempotency(), waterModerationHandler.UnpinPost)
+		waterMod.POST("/posts/:post_id/feature", api.idempotency(), waterModerationHandler.FeaturePost)
+		waterMod.DELETE("/posts/:post_id/feature", api.idempotency(), waterModerationHandler.UnfeaturePost)
+		waterMod.DELETE("/posts/:post_id/moderate", api.idempotency(), waterModerationHandler.DeletePost)
+		waterMod.POST("/posts/:post_id/restore", api.idempotency(), waterModerationHandler.RestorePost)
+		waterMod.POST("/users/:user_id/mute", api.idempotency(), waterModerationHandler.MuteUser)
+		waterMod.DELETE("/users/:user_id/mute", api.idempotency(), waterModerationHandler.UnmuteUser)
 		waterMod.GET("/mutes", waterModerationHandler.ListMutes)
 		waterMod.GET("/moderation/logs", waterModerationHandler.ListLogs)
 		// 版块图标提交是含有文字与图片、会公开展示的用户内容，需与帖子同门禁。
-		waterMod.POST("/icon-review", middleware.RequireCommunityRules(db), waterSectionHandler.SubmitSectionIconReview)
+		waterMod.POST("/icon-review", middleware.RequireCommunityRules(db), api.idempotency(), waterSectionHandler.SubmitSectionIconReview)
 		waterMod.GET("/icon-review/current", waterSectionHandler.GetCurrentSectionIconReview)
-		waterMod.POST("/icon-review/:id/cancel", middleware.RequireCommunityRules(db), waterSectionHandler.CancelSectionIconReview)
+		waterMod.POST("/icon-review/:id/cancel", middleware.RequireCommunityRules(db), api.idempotency(), waterSectionHandler.CancelSectionIconReview)
 	}
 }
 
@@ -83,36 +83,38 @@ func (api routes) registerTeams(waterTeamHandler *handlers.WaterTeamHandler) {
 
 	waterTeam := r.Group("/api/water/team")
 	waterTeam.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	waterWrites := waterTeam.Group("", api.idempotency())
 	{
-		waterTeam.POST("/recruitments/:id/apply", waterTeamHandler.Apply)
+		waterTeam.POST("/recruitments/:id/apply", api.resourceWrite("", waterTeamHandler.CanReplayApplication), waterTeamHandler.Apply)
 		waterTeam.GET("/recruitments/:id/applications", waterTeamHandler.GetRecruitmentApplications)
-		waterTeam.POST("/applications/:id/accept", waterTeamHandler.Accept)
-		waterTeam.POST("/applications/:id/reject", waterTeamHandler.Reject)
-		waterTeam.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
-		waterTeam.POST("/applications/:id/leave", waterTeamHandler.Leave)
-		waterTeam.POST("/applications/:id/remove", waterTeamHandler.Remove)
+		waterWrites.POST("/applications/:id/accept", waterTeamHandler.Accept)
+		waterWrites.POST("/applications/:id/reject", waterTeamHandler.Reject)
+		waterWrites.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
+		waterWrites.POST("/applications/:id/leave", waterTeamHandler.Leave)
+		waterWrites.POST("/applications/:id/remove", waterTeamHandler.Remove)
 		waterTeam.GET("/my_applications", waterTeamHandler.GetMyApplications)
-		waterTeam.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
+		waterWrites.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
 	}
 
 	// 独立组队 API — /api/team/...
 	teamAuth := r.Group("/api/team")
 	teamAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	teamWrites := teamAuth.Group("", api.idempotency())
 	{
-		teamAuth.POST("/recruitments", waterTeamHandler.CreateTeamRecruitment)
-		teamAuth.PATCH("/recruitments/:id", waterTeamHandler.UpdateTeamRecruitment)
-		teamAuth.DELETE("/recruitments/:id", waterTeamHandler.DeleteTeamRecruitment)
+		teamAuth.POST("/recruitments", api.resourceWrite("recruitment", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.CreateTeamRecruitment)
+		teamWrites.PATCH("/recruitments/:id", waterTeamHandler.UpdateTeamRecruitment)
+		teamWrites.DELETE("/recruitments/:id", waterTeamHandler.DeleteTeamRecruitment)
 		teamAuth.GET("/recruitments/mine", waterTeamHandler.GetMyTeamRecruitments)
 		// 申请相关（复用旧 Handler 方法）
-		teamAuth.POST("/recruitments/:id/apply", waterTeamHandler.Apply)
+		teamAuth.POST("/recruitments/:id/apply", api.resourceWrite("", waterTeamHandler.CanReplayApplication), waterTeamHandler.Apply)
 		teamAuth.GET("/recruitments/:id/applications", waterTeamHandler.GetRecruitmentApplications)
-		teamAuth.POST("/applications/:id/accept", waterTeamHandler.Accept)
-		teamAuth.POST("/applications/:id/reject", waterTeamHandler.Reject)
-		teamAuth.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
-		teamAuth.POST("/applications/:id/leave", waterTeamHandler.Leave)
-		teamAuth.POST("/applications/:id/remove", waterTeamHandler.Remove)
+		teamWrites.POST("/applications/:id/accept", waterTeamHandler.Accept)
+		teamWrites.POST("/applications/:id/reject", waterTeamHandler.Reject)
+		teamWrites.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
+		teamWrites.POST("/applications/:id/leave", waterTeamHandler.Leave)
+		teamWrites.POST("/applications/:id/remove", waterTeamHandler.Remove)
 		teamAuth.GET("/my_applications", waterTeamHandler.GetMyApplications)
-		teamAuth.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
+		teamWrites.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
 	}
 
 	teamPublic := r.Group("/api/team")

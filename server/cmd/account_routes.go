@@ -57,8 +57,8 @@ func (api routes) registerAccounts(school schoolServices, account accountHandler
 
 	// 用户路由
 
-	user := r.Group("/api/user")
-	user.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	accountRoutes := r.Group("/api/user", middleware.AuthMiddleware(db, cfg.JWTSecret))
+	user := accountRoutes.Group("", api.idempotency())
 	{
 		user.GET("/profile", userHandler.GetProfile)
 		user.GET("/canteen-reviews", canteenHandler.GetMyCanteenReviews)
@@ -84,7 +84,7 @@ func (api routes) registerAccounts(school schoolServices, account accountHandler
 		user.GET("/privacy/export", privacyHandler.ExportMyData)
 		user.DELETE("/privacy/consents", privacyHandler.WithdrawConsent)
 		user.DELETE("/account", privacyHandler.CancelAccount)
-		user.DELETE("/edu-binding", api.withSchoolRetirement(privacyHandler.UnbindEdu)...)
+		accountRoutes.DELETE("/edu-binding", api.withSchoolRetirement(api.idempotency(), privacyHandler.UnbindEdu)...)
 		user.GET("/invitations", account.invitations.GetPending)
 		user.POST("/invitations/:id/accept", account.invitations.Accept)
 		user.POST("/invitations/:id/reject", account.invitations.Reject)
@@ -117,16 +117,16 @@ func (api routes) registerAccounts(school schoolServices, account accountHandler
 		user.POST("/competition-calendar/import-json/preview", competitionHandler.PreviewCalendarJSONImport)
 		user.POST("/competition-calendar/import-json/commit", competitionHandler.CommitCalendarJSONImport)
 		user.GET("/calendar/events", school.calendar.ListEvents)
-		user.POST("/calendar/events", school.calendar.CreateEvent)
-		user.PATCH("/calendar/events/:id", school.calendar.UpdateEvent)
+		accountRoutes.POST("/calendar/events", api.resourceWrite("", school.calendar.CanReplayEvent), school.calendar.CreateEvent)
+		accountRoutes.PATCH("/calendar/events/:id", api.resourceWrite("", school.calendar.CanReplayEvent), school.calendar.UpdateEvent)
 		user.DELETE("/calendar/events/:id", school.calendar.DeleteEvent)
 		user.GET("/calendar/events/:id/reminders", school.calendar.ListReminders)
-		user.POST("/calendar/events/:id/reminders", school.calendar.CreateReminder)
+		accountRoutes.POST("/calendar/events/:id/reminders", api.resourceWrite("", school.calendar.CanReplayReminder), school.calendar.CreateReminder)
 		user.DELETE("/calendar/events/:id/reminders/:reminder_id", school.calendar.DeleteReminder)
 		user.GET("/calendar/unified", school.calendar.Unified)
 		user.GET("/calendar-action-drafts/:id", school.calendar.GetCalendarEventDraft)
-		user.POST("/calendar-action-drafts/:id/confirm", school.calendar.ConfirmCalendarEventDraft)
-		user.POST("/calendar-action-drafts/:id/cancel", school.calendar.CancelCalendarEventDraft)
+		accountRoutes.POST("/calendar-action-drafts/:id/confirm", school.calendar.ConfirmCalendarEventDraft)
+		accountRoutes.POST("/calendar-action-drafts/:id/cancel", school.calendar.CancelCalendarEventDraft)
 		user.GET("/competitions/state", competitionHandler.GetUserCompetitionState)
 		user.GET("/competitions/dashboard", competitionHandler.GetCompetitionDashboard)
 		user.GET("/competition-preference", competitionHandler.GetCompetitionPreference)
@@ -151,8 +151,8 @@ func (api routes) registerAccounts(school schoolServices, account accountHandler
 			}
 		}
 		user.GET("/ai-action-drafts/:id", competitionHandler.GetAIActionDraft)
-		user.POST("/ai-action-drafts/:id/confirm", competitionHandler.ConfirmAIActionDraft)
-		user.POST("/ai-action-drafts/:id/cancel", competitionHandler.CancelAIActionDraft)
+		accountRoutes.POST("/ai-action-drafts/:id/confirm", competitionHandler.ConfirmAIActionDraft)
+		accountRoutes.POST("/ai-action-drafts/:id/cancel", competitionHandler.CancelAIActionDraft)
 		user.GET("/featured-applications", community.posts.GetMyFeaturedApplications)
 		user.GET("/collaboration-applications/sent", community.posts.GetMyCollaborationApplicationsSent)
 		user.GET("/collaboration-applications/received", community.posts.GetMyCollaborationApplicationsReceived)
@@ -170,7 +170,7 @@ func (api routes) registerAccounts(school schoolServices, account accountHandler
 	}
 
 	privacyAdmin := r.Group("/api/admin/privacy")
-	privacyAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	privacyAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		privacyAdmin.GET("/requests", privacyHandler.ListRequestsForAdmin)
 		privacyAdmin.PUT("/requests/:id", privacyHandler.HandleRequest)

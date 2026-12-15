@@ -48,8 +48,8 @@ func (api routes) registerUploads(uploadHandler *handlers.UploadHandler) {
 	r, db, cfg := api.engine, api.db, api.cfg
 
 	// 上传路由
-	r.POST("/api/upload", middleware.AuthMiddleware(db, cfg.JWTSecret), uploadHandler.Upload)
-	r.POST("/api/upload_multiple", middleware.AuthMiddleware(db, cfg.JWTSecret), uploadHandler.UploadMultiple)
+	r.POST("/api/upload", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), uploadHandler.Upload)
+	r.POST("/api/upload_multiple", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), uploadHandler.UploadMultiple)
 }
 
 func (api routes) registerIntegrations() *handlers.IntegrationHandler {

@@ -86,7 +86,7 @@ func (api routes) registerExamPapers(examPaperHandler *handlers.ExamPaperHandler
 	// 试卷库路由：统一登录校验，普通用户由处理器继续校验教务认证。
 
 	examPapers := r.Group("/api/exam-papers")
-	examPapers.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	examPapers.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		examPapers.GET("", examPaperHandler.List)
 		examPapers.GET("/my-submissions", examPaperHandler.MySubmissions)

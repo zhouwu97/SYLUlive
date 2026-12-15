@@ -135,19 +135,12 @@ func OptionalAuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
 
 func withIdentity(db *gorm.DB, jwtSecret string, required bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		value, ok := c.Get("idempotency_request_auth")
-		var auth requestAuth
-		if ok {
-			auth = value.(requestAuth)
-		} else {
-			auth = authenticate(c, db, jwtSecret)
-		}
+		auth := authenticate(c, db, jwtSecret)
 		if auth.claims != nil {
 			c.Set("user_id", auth.claims.UserID)
 			c.Set("role", auth.claims.Role)
 			c.Set("session_id", auth.claims.SessionID)
 		} else if required {
-			c.Set("idempotency_auth_rejected", true)
 			writeAPIError(c, auth.status, auth.code, auth.message)
 			c.Abort()
 			return

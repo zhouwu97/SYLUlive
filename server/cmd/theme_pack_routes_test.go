@@ -178,7 +178,6 @@ func newThemeRouteFixtureOpt(t *testing.T, buildZip bool) *themeRouteFixture {
 		1<<20,
 		middleware.BodyLimitRule{Prefix: "/api/themes/submissions", Limit: services.ThemePackMaxRequestBodyBytes},
 	))
-	f.router.Use(middleware.IdempotencyMiddlewareWithJWT(db, secret))
 
 	for id, role := range map[uint]models.Role{
 		1: models.RoleUser,

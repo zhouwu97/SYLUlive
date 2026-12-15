@@ -22,3 +22,12 @@ func (api routes) withSchoolRetirement(handlers ...gin.HandlerFunc) []gin.Handle
 	}
 	return handlers
 }
+
+// 写入幂等必须放在该路由的全部身份、角色、社区和功能权限检查之后。
+func (api routes) idempotency() gin.HandlerFunc {
+	return middleware.IdempotencyMiddlewareWithJWT(api.db, api.cfg.JWTSecret)
+}
+
+func (api routes) resourceWrite(field string, check middleware.ReplayCheck) gin.HandlerFunc {
+	return middleware.IdempotencyWithReplayCheck(api.db, api.cfg.JWTSecret, field, check)
+}

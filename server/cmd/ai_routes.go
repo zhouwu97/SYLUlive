@@ -69,7 +69,7 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 	}
 
 	knowledgeAdmin := r.Group("/api/admin/ai/knowledge")
-	knowledgeAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	knowledgeAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		knowledgeAdmin.POST("/import", knowledgeHandler.Import)
 		knowledgeAdmin.POST("/release", knowledgeHandler.ReleaseBatch)
@@ -85,7 +85,7 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 	}
 
 	adminAI := r.Group("/api/admin/ai")
-	adminAI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	adminAI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	adminAI.GET("/metrics", adminAIHandler.GetMetrics)
 	adminAI.GET("/gray-dashboard", adminAIHandler.GetGrayDashboard)
 	adminAI.GET("/regression-candidates", adminAIHandler.ListRegressionCandidates)
@@ -100,22 +100,23 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 
-	aiCapabilities := r.Group("/api/ai")
-	aiCapabilities.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	aiRoutes := r.Group("/api/ai", middleware.AuthMiddleware(db, cfg.JWTSecret))
+	aiCapabilities := aiRoutes.Group("", api.idempotency())
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
 		aiCapabilities.GET("/permissions/overview", aiUserPermissionHandler.Overview(aiCapabilitiesHandler, competitionHandler))
 		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
-		aiCapabilities.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
-		aiCapabilities.POST("/action-drafts/calendar-event", school.calendar.CreateCalendarEventDraft)
-		aiCapabilities.POST("/action-drafts/calendar-reminder", school.calendar.CreateCalendarReminderDraft)
+		aiRoutes.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
+		aiRoutes.POST("/action-drafts/calendar-event", school.calendar.CreateCalendarEventDraft)
+		aiRoutes.POST("/action-drafts/calendar-reminder", school.calendar.CreateCalendarReminderDraft)
 	}
 	if aiRuntimeHandler != nil {
 		aiProtected := r.Group("/api/ai")
 		aiProtected.Use(
 			middleware.AuthMiddleware(db, cfg.JWTSecret),
 			middleware.AIAccessMiddleware(cfg.AIEnabled),
+			api.idempotency(),
 		)
 		{
 			aiProtected.DELETE("/observability", aiRuntimeHandler.DeleteUserObservability)

@@ -41,9 +41,9 @@ func (api routes) registerNotifications(community communityHandlers) {
 	r.GET("/api/notifications/replies/unread", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadReplyNotifications)
 	r.GET("/api/notifications/unread-count", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadCount)
 	r.GET("/api/notifications/unread_count", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadCount) // keep for backwards compatibility just in case
-	r.POST("/api/notifications/read", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.MarkAllRead)
-	r.POST("/api/notifications/replies/read", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.MarkAllRepliesRead)
-	r.POST("/api/notifications/read-selected", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.MarkSelectedRead)
+	r.POST("/api/notifications/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkAllRead)
+	r.POST("/api/notifications/replies/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkAllRepliesRead)
+	r.POST("/api/notifications/read-selected", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkSelectedRead)
 }
 
 func (api routes) registerPostReads(community communityHandlers) gin.HandlerFunc {
@@ -80,10 +80,10 @@ func (api routes) registerPostReads(community communityHandlers) gin.HandlerFunc
 func (api routes) registerCollaboration(community communityHandlers) {
 	r, db, cfg := api.engine, api.db, api.cfg
 
-	r.POST("/api/collaboration-applications/:id/approve", middleware.AuthMiddleware(db, cfg.JWTSecret), community.posts.ApproveCollaborationApplication)
-	r.POST("/api/collaboration-applications/:id/reject", middleware.AuthMiddleware(db, cfg.JWTSecret), community.posts.RejectCollaborationApplication)
-	r.POST("/api/revision-proposals/:id/approve", middleware.AuthMiddleware(db, cfg.JWTSecret), community.posts.ApproveRevisionProposal)
-	r.POST("/api/revision-proposals/:id/reject", middleware.AuthMiddleware(db, cfg.JWTSecret), community.posts.RejectRevisionProposal)
+	r.POST("/api/collaboration-applications/:id/approve", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.posts.ApproveCollaborationApplication)
+	r.POST("/api/collaboration-applications/:id/reject", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.posts.RejectCollaborationApplication)
+	r.POST("/api/revision-proposals/:id/approve", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.posts.ApproveRevisionProposal)
+	r.POST("/api/revision-proposals/:id/reject", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.posts.RejectRevisionProposal)
 }
 
 func (api routes) registerPolls() {
@@ -103,11 +103,11 @@ func (api routes) registerPolls() {
 	pollsAuth := r.Group("/api/polls")
 	pollsAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-		pollsAuth.POST("", middleware.RequireCommunityRules(db), pollHandler.Create)
-		pollsAuth.PUT("/:id", middleware.RequireCommunityRules(db), pollHandler.Update)
-		pollsAuth.DELETE("/:id", pollHandler.Delete)
-		pollsAuth.PUT("/:id/ballot", pollHandler.PutBallot)
-		pollsAuth.POST("/:id/close", pollHandler.Close)
+		pollsAuth.POST("", middleware.RequireCommunityRules(db), api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Create)
+		pollsAuth.PUT("/:id", middleware.RequireCommunityRules(db), api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Update)
+		pollsAuth.DELETE("/:id", api.idempotency(), pollHandler.Delete)
+		pollsAuth.PUT("/:id/ballot", api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.PutBallot)
+		pollsAuth.POST("/:id/close", api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Close)
 	}
 	r.GET("/api/me/polls", middleware.AuthMiddleware(db, cfg.JWTSecret), pollHandler.ListMine)
 }
@@ -118,25 +118,25 @@ func (api routes) registerPostWrites(community communityHandlers, postReads gin.
 	postsAuth := r.Group("/api/posts")
 	postsAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), postReads, middleware.RequireCommunityRules(db))
 	{
-		postsAuth.POST("", community.posts.Create)
-		postsAuth.PUT("/:id", community.posts.Update)
-		postsAuth.PATCH("/:id/status", community.posts.UpdateStatus)
-		postsAuth.DELETE("/:id", community.posts.Delete)
-		postsAuth.POST("/:id/featured-applications", community.posts.CreateFeaturedApplication)
+		postsAuth.POST("", api.resourceWrite("", community.posts.CanReplayPost), community.posts.Create)
+		postsAuth.PUT("/:id", api.resourceWrite("", community.posts.CanReplayPost), community.posts.Update)
+		postsAuth.PATCH("/:id/status", api.resourceWrite("", community.posts.CanReplayPost), community.posts.UpdateStatus)
+		postsAuth.DELETE("/:id", api.idempotency(), community.posts.Delete)
+		postsAuth.POST("/:id/featured-applications", api.idempotency(), community.posts.CreateFeaturedApplication)
 		postsAuth.GET("/:id/featured-application-status", community.posts.GetFeaturedApplicationStatus)
-		postsAuth.POST("/:id/collaboration-applications", community.posts.CreateCollaborationApplication)
-		postsAuth.POST("/:id/revision-proposals", community.posts.CreateRevisionProposal)
-		postsAuth.POST("/:id/replies", community.replies.Create)
-		registerPostBookmarkWriteRoutes(postsAuth, community.posts)
-		postsAuth.POST("/:id/appeal", handlers.RetiredCourt)
-		postsAuth.POST("/:id/rectification-review", community.governance.SubmitRectification)
+		postsAuth.POST("/:id/collaboration-applications", api.idempotency(), community.posts.CreateCollaborationApplication)
+		postsAuth.POST("/:id/revision-proposals", api.idempotency(), community.posts.CreateRevisionProposal)
+		postsAuth.POST("/:id/replies", api.resourceWrite("", community.replies.CanReplayReply), community.replies.Create)
+		registerPostBookmarkWriteRoutes(postsAuth.Group("", api.idempotency()), community.posts)
+		postsAuth.POST("/:id/appeal", api.idempotency(), handlers.RetiredCourt)
+		postsAuth.POST("/:id/rectification-review", api.idempotency(), community.governance.SubmitRectification)
 		postsAuth.GET("/:id/notifications/unread", community.notifications.GetPostUnreadReplyNotifications)
 	}
 
 	// 回复路由（带认证）
 
 	replies := r.Group("/api/replies")
-	replies.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	replies.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db), api.idempotency())
 	{
 		replies.DELETE("/:id", community.replies.Delete)
 		replies.GET("/me", community.replies.GetMeList)
@@ -145,7 +145,7 @@ func (api routes) registerPostWrites(community communityHandlers, postReads gin.
 	// 点赞路由
 
 	like := r.Group("/api")
-	like.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	like.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db), api.idempotency())
 	{
 		like.POST("/posts/:id/like", community.likes.LikePost)
 		like.DELETE("/posts/:id/like", community.likes.UnlikePost)
@@ -163,7 +163,7 @@ func (api routes) registerFeed() {
 	// Feed 推荐路由（FEED-1 用户控制 + FEED-2 行为事件采集）
 
 	feed := r.Group("/api/feed")
-	feed.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	feed.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		feed.PUT("/posts/:post_id/not-interested", feedHandler.MarkNotInterested)
 		feed.DELETE("/posts/:post_id/not-interested", feedHandler.UndoNotInterested)

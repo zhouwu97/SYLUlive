@@ -134,8 +134,5 @@ func newRouter(db *gorm.DB, cfg *config.Config, securityEvents *services.Securit
 		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: campuscats.BodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))
-	// 只有显式携带 Idempotency-Key 的写请求才会建立记录；无键旧客户端保持兼容。
-	r.Use(middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret))
-
 	return r
 }

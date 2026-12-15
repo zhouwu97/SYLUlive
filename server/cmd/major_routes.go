@@ -18,7 +18,7 @@ func (api routes) registerMajors() {
 	}
 
 	majorAdmin := major.Group("")
-	majorAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	majorAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		majorAdmin.GET("/pending", majorHandler.GetPending)
 		majorAdmin.PUT("/:id/verify", majorHandler.Verify)
@@ -27,7 +27,7 @@ func (api routes) registerMajors() {
 	}
 
 	majorAuth := major.Group("")
-	majorAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	majorAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		majorAuth.GET("/:id", majorHandler.GetDetail)
 		majorAuth.POST("", majorHandler.Create)

@@ -12,7 +12,7 @@ func (api routes) registerAdmin(account accountHandlers, community communityHand
 
 	// 管理员邀请路由
 	admin := r.Group("/api/admin")
-	admin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	admin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		admin.GET("/security/overview", api.security.admin.Overview)
 		admin.GET("/security/events", api.security.admin.ListEvents)
@@ -57,7 +57,7 @@ func (api routes) registerAdmin(account accountHandlers, community communityHand
 	}
 
 	adminSuper := r.Group("/api/admin")
-	adminSuper.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware())
+	adminSuper.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.idempotency())
 	{
 		adminSuper.POST("/promote", account.invitations.DirectPromote)
 		adminSuper.GET("/competition-awards/verifications", competitionHandler.ListCompetitionAwardVerifications)
@@ -76,7 +76,7 @@ func (api routes) registerSuperAdmin(account accountHandlers, school schoolServi
 	// 超级管理员路由
 
 	superAdmin := r.Group("/api/super")
-	superAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware())
+	superAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.idempotency())
 	{
 		// 学生身份依据盘点：只读，用来把 legacy_migration 的真实规模搞清楚再决定要不要收紧。
 		superAdmin.GET("/academic-identity/verification-inventory", school.identity.VerificationInventory)

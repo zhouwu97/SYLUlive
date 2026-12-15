@@ -16,7 +16,7 @@ func (api routes) registerDeviceRoutes(school schoolServices, aiUserPermissionHa
 	// C3 完成后不再暴露个人学校设备桥接；保留代码与数据模型用于历史迁移。
 	if !cfg.SchoolDeviceCapabilityCut {
 		deviceAPI := r.Group("/api/device")
-		deviceAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+		deviceAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 		{
 			deviceAPI.PUT("/registration", school.devices.Register)
 			deviceAPI.GET("/jobs/pending", school.devices.Pending)
@@ -34,7 +34,7 @@ func (api routes) registerDeviceRoutes(school schoolServices, aiUserPermissionHa
 	if cfg.SchoolAuthorityRetired {
 		personalSnapshotsAPI.Use(middleware.SchoolAuthorityRetiredMiddleware)
 	}
-	personalSnapshotsAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	personalSnapshotsAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		personalSnapshotsAPI.PUT("/erke", personalSnapshotHandler.PutErke)
 		personalSnapshotsAPI.GET("/erke", personalSnapshotHandler.GetErke)
@@ -42,14 +42,14 @@ func (api routes) registerDeviceRoutes(school schoolServices, aiUserPermissionHa
 	}
 
 	personalDataAccessAPI := r.Group("/api/ai/personal-data-access")
-	personalDataAccessAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	personalDataAccessAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		personalDataAccessAPI.GET("", aiUserPermissionHandler.List)
 		personalDataAccessAPI.PUT("", aiUserPermissionHandler.Update)
 	}
 
 	permissionModeAPI := r.Group("/api/ai/permissions/mode")
-	permissionModeAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	permissionModeAPI.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
 	{
 		permissionModeAPI.GET("", aiUserPermissionHandler.GetMode)
 		permissionModeAPI.PUT("", aiUserPermissionHandler.SetMode)

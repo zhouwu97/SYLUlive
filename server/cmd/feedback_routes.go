@@ -15,13 +15,13 @@ func (api routes) registerFeedback() {
 	feedbackTicketHandler.SetSecurityEventService(api.security.events)
 
 	// 用户反馈路由（旧版兼容）
-	r.POST("/api/feedback", middleware.OptionalAuthMiddleware(db, cfg.JWTSecret), feedbackHandler.Submit)
+	r.POST("/api/feedback", middleware.OptionalAuthMiddleware(db, cfg.JWTSecret), middleware.IdempotencyForOptionalAuth(db, cfg.JWTSecret), feedbackHandler.Submit)
 
 	// 反馈工单系统（用户端）
-	feedbackGroup := r.Group("/api/feedback")
-	feedbackGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	feedback := r.Group("/api/feedback", middleware.AuthMiddleware(db, cfg.JWTSecret))
+	feedbackGroup := feedback.Group("", api.idempotency())
 	{
-		feedbackGroup.POST("/tickets", feedbackTicketHandler.CreateTicket)
+		feedback.POST("/tickets", api.resourceWrite("ticket", feedbackTicketHandler.CanReplayTicket), feedbackTicketHandler.CreateTicket)
 		feedbackGroup.GET("/tickets", feedbackTicketHandler.ListMyTickets)
 		feedbackGroup.GET("/tickets/unread-count", feedbackTicketHandler.GetUnreadCount)
 		feedbackGroup.GET("/tickets/:id", feedbackTicketHandler.GetTicketDetail)
@@ -33,7 +33,7 @@ func (api routes) registerFeedback() {
 
 	// 反馈工单系统（管理员端）
 	feedbackAdmin := r.Group("/api/admin/feedback")
-	feedbackAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
+	feedbackAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
 	{
 		feedbackAdmin.GET("/tickets", feedbackTicketHandler.AdminListTickets)
 		feedbackAdmin.GET("/tickets/stats", feedbackTicketHandler.AdminGetStats)
@@ -49,5 +49,5 @@ func (api routes) registerFeedback() {
 
 	tutorialHandler := handlers.NewTutorialHandler(db)
 	r.GET("/api/tutorial/:key", tutorialHandler.Get)
-	r.PUT("/api/tutorial/:key", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), tutorialHandler.Update)
+	r.PUT("/api/tutorial/:key", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency(), tutorialHandler.Update)
 }

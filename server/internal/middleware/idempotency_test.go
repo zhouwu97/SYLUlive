@@ -196,7 +196,7 @@ func TestConcurrentIdempotentWritesKeepAuthRejection(t *testing.T) {
 		}
 	}))
 	r := gin.New()
-	r.Use(IdempotencyMiddlewareWithJWT(db, "secret"))
+	r.Use(IdempotencyMiddleware(db))
 	r.POST("/write", func(c *gin.Context) {
 		enter.Do(func() {
 			close(started)
@@ -343,7 +343,7 @@ func TestIdempotencyMiddlewareWithJWTKeepsUserScopeAcrossTokenRotation(t *testin
 	require.NotEqual(t, tokenOne, tokenTwo)
 	var calls atomic.Int32
 	router := gin.New()
-	router.Use(IdempotencyMiddlewareWithJWT(db, "idempotency-secret"))
+	router.Use(AuthMiddleware(db, "idempotency-secret"), IdempotencyMiddlewareWithJWT(db, "idempotency-secret"))
 	router.POST("/write", func(c *gin.Context) {
 		calls.Add(1)
 		c.JSON(http.StatusCreated, gin.H{"created": true})
@@ -364,6 +364,42 @@ func TestIdempotencyMiddlewareWithJWTKeepsUserScopeAcrossTokenRotation(t *testin
 	if calls.Load() != 1 {
 		t.Fatalf("token rotation changed user scope and duplicated action: calls=%d", calls.Load())
 	}
+}
+
+func TestIdempotencyUpgradeKeepsOldReservationWithoutEncouragingNewKeys(t *testing.T) {
+	db := openIdempotencyTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}))
+	user := models.User{Role: models.RoleUser, StudentID: "upgrading", AccountStatus: "active"}
+	require.NoError(t, db.Create(&user).Error)
+	token, err := GenerateToken(user.ID, string(user.Role), user.TokenVersion, "secret")
+	require.NoError(t, err)
+	r := gin.New()
+	called := 0
+	create := func(c *gin.Context) { called++; c.String(201, "new") }
+	auth, write := AuthMiddleware(db, "secret"), IdempotencyMiddlewareWithJWT(db, "secret")
+	r.POST("/write", auth, write, create)
+	r.POST("/misordered", write, auth, create)
+	request := func(path, key, body string) *httptest.ResponseRecorder {
+		req := requestWithKey("POST", path, key, body)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		return res
+	}
+	for _, state := range []string{models.IdempotencyStateProcessing, models.IdempotencyStateCompleted, models.IdempotencyStateFailed} {
+		record := models.IdempotencyRecord{Scope: fmt.Sprintf("user:%d", user.ID), Key: state, Method: "POST", Path: "/write",
+			RequestHash: sha256Hex([]byte("POST\n/write\n{}")), State: state, ResponseBody: []byte("private"), ExpiresAt: time.Now().Add(time.Hour)}
+		require.NoError(t, db.Create(&record).Error)
+		res := request("/write", state, "{}")
+		require.Equal(t, 409, res.Code)
+		require.Contains(t, res.Body.String(), "idempotency_legacy_conflict")
+		require.NotContains(t, res.Body.String(), "private")
+	}
+	require.Equal(t, 401, request("/misordered", "guard", "{}").Code)
+	require.Zero(t, called)
+	require.Equal(t, 201, request("/write", "current", "{}").Code)
+	require.Contains(t, request("/write", "current", "[]").Body.String(), "idempotency_key_reused")
+	require.Equal(t, 1, called)
 }
 
 func TestUserReplayRequiresCurrentAuthorization(t *testing.T) {
@@ -394,9 +430,8 @@ func TestUserReplayRequiresCurrentAuthorization(t *testing.T) {
 			token, err := GenerateToken(user.ID, string(user.Role), user.TokenVersion, "secret", "family")
 			require.NoError(t, err)
 			r := gin.New()
-			r.Use(IdempotencyMiddlewareWithJWT(db, "secret"))
 			calls := 0
-			r.POST("/write", AuthMiddleware(db, "secret"), AdminMiddleware(), func(c *gin.Context) {
+			r.POST("/write", AuthMiddleware(db, "secret"), AdminMiddleware(), IdempotencyMiddlewareWithJWT(db, "secret"), func(c *gin.Context) {
 				calls++
 				c.String(201, "admin result")
 			})
@@ -411,7 +446,13 @@ func TestUserReplayRequiresCurrentAuthorization(t *testing.T) {
 				return res
 			}
 			require.Equal(t, 201, request("POST", "/write", "original").Code)
-			require.Equal(t, "true", request("POST", "/write", "original").Header().Get("Idempotency-Replay"))
+			receipt := request("POST", "/write", "original")
+			require.Equal(t, "body-omitted", receipt.Header().Get("Idempotency-Replay"))
+			require.Empty(t, receipt.Body.String())
+			var stored models.IdempotencyRecord
+			require.NoError(t, db.First(&stored).Error)
+			require.True(t, stored.ResponseBodyOmitted)
+			require.Empty(t, stored.ResponseBody)
 			require.Equal(t, fmt.Sprint(user.ID), request("GET", "/public", "").Body.String())
 
 			// 模拟另一进程已提交变更，本进程不会收到失效通知。
@@ -427,7 +468,7 @@ func TestUserReplayRequiresCurrentAuthorization(t *testing.T) {
 				token, err = GenerateToken(user.ID, string(models.RoleUser), user.TokenVersion, "secret", "family")
 				require.NoError(t, err)
 				retry := request("POST", "/write", "original")
-				require.Equal(t, http.StatusConflict, retry.Code)
+				require.Equal(t, http.StatusForbidden, retry.Code, "新角色的路由权限检查优先于旧键冲突")
 				require.NotContains(t, retry.Body.String(), "admin result")
 				require.Empty(t, retry.Header().Get("Idempotency-Replay"))
 				require.Equal(t, http.StatusForbidden, request("POST", "/write", "other").Code)
@@ -463,7 +504,7 @@ func TestIdempotencyMiddlewareCapsActiveKeysPerScope(t *testing.T) {
 	router := newIdempotencyTestRouter(t, db, func(c *gin.Context) {
 		// 用业务处理器一次性造满额度，验证后续新的唯一键会被挡住。
 		if c.GetHeader("Idempotency-Key") == "seed" {
-			scope, _ := idempotencyPrincipal(c, nil, "")
+			scope, _ := idempotencyPrincipal(c)
 			rows := make([]models.IdempotencyRecord, 0, idempotencyMaxActiveRecordsPerScope)
 			for i := 0; i < idempotencyMaxActiveRecordsPerScope; i++ {
 				rows = append(rows, models.IdempotencyRecord{
@@ -605,5 +646,98 @@ func TestIdempotencyMiddlewareKeepsUncertainServerFailure(t *testing.T) {
 	}
 	if writes.Load() != 1 {
 		t.Fatalf("业务写入次数 = %d", writes.Load())
+	}
+}
+
+func TestIdempotencyNeverCapturesSessionEndpoints(t *testing.T) {
+	db := openIdempotencyTestDB(t)
+	r := gin.New()
+	r.Use(IdempotencyMiddlewareWithJWT(db, "secret"))
+	for _, path := range []string{"/api/login", "/api/login_edu", "/api/auth/refresh", "/api/refresh", "/api/register", "/api/register/email", "/api/register_with_edu", "/api/auth/reauthenticate", "/api/change_password", "/api/user/email", "/api/user/invitations/2/accept", "/api/password/email/reset", "/api/student-identity/challenge"} {
+		calls := 0
+		r.POST(path, func(c *gin.Context) { calls++; c.JSON(200, gin.H{"refresh_token": "transient-session"}) })
+		for i := 0; i < 2; i++ {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, requestWithKey("POST", path+"?version=1", "session", "{}"))
+			require.Equal(t, 200, w.Code)
+			require.Empty(t, w.Header().Get("Idempotency-Replay"), path)
+		}
+		require.Equal(t, 2, calls)
+	}
+	var rows int64
+	require.NoError(t, db.Model(&models.IdempotencyRecord{}).Count(&rows).Error)
+	require.Zero(t, rows)
+}
+
+func TestIdempotencyWaitRechecksPermissionBeforeClaimOrReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name, change string
+		committed    bool
+	}{
+		{"role after release", "UPDATE users SET role = 'user'", false},
+		{"logout before replay", "UPDATE refresh_tokens SET revoked_at=CURRENT_TIMESTAMP", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := openIdempotencyTestDB(t)
+			require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.RefreshToken{}))
+			user := models.User{Role: models.RoleAdmin, StudentID: "owner", AccountStatus: "active"}
+			require.NoError(t, db.Create(&user).Error)
+			require.NoError(t, db.Create(&models.RefreshToken{UserID: user.ID, TokenFamily: "family", TokenHash: "test", ExpiresAt: time.Now().Add(time.Hour)}).Error)
+			token, err := GenerateToken(user.ID, string(user.Role), user.TokenVersion, "secret", "family")
+			require.NoError(t, err)
+			seen := make(chan struct{})
+			var once sync.Once
+			require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:waiter", func(q *gorm.DB) {
+				if row, ok := q.Statement.Dest.(*models.IdempotencyRecord); ok && row.State == models.IdempotencyStateProcessing {
+					once.Do(func() { close(seen) })
+				}
+			}))
+			started, release := make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			r := gin.New()
+			r.POST("/write", AuthMiddleware(db, "secret"), AdminMiddleware(), IdempotencyMiddlewareWithJWT(db, "secret"), func(c *gin.Context) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+					if !tc.committed {
+						c.Status(422)
+						return
+					}
+				}
+				c.String(201, "private")
+			})
+			send := func(done chan *httptest.ResponseRecorder) {
+				w := httptest.NewRecorder()
+				req := requestWithKey("POST", "/write", "same", "{}")
+				req.Header.Set("Authorization", "Bearer "+token)
+				r.ServeHTTP(w, req)
+				done <- w
+			}
+			first, second := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+			go send(first)
+			select {
+			case <-started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("first write did not start")
+			}
+			go send(second)
+			select {
+			case <-seen:
+			case <-time.After(5 * time.Second):
+				close(release)
+				t.Fatal("no pending write observed")
+			}
+			err = db.Exec(tc.change).Error
+			close(release)
+			require.NoError(t, err)
+			<-first
+			response := <-second
+			require.Equal(t, http.StatusUnauthorized, response.Code, response.Body.String())
+			require.Empty(t, response.Header().Get("Idempotency-Replay"))
+			require.EqualValues(t, 1, calls.Load())
+			var pending int64
+			require.NoError(t, db.Model(&models.IdempotencyRecord{}).Where("state = ?", models.IdempotencyStateProcessing).Count(&pending).Error)
+			require.Zero(t, pending)
+		})
 	}
 }

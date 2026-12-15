@@ -31,7 +31,7 @@ func registerThemePackRoutes(r *gin.Engine, db *gorm.DB, uploadDir, jwtSecret st
 	submissions.POST("", middleware.RequireCommunityRules(db), h.Submit)
 	submissions.GET("/:id/package", h.ServePrivatePackage)
 	submissions.GET("/:id/preview/:mode", h.ServePrivatePreview)
-	submissions.POST("/:id/withdraw", h.Withdraw)
+	submissions.POST("/:id/withdraw", middleware.IdempotencyMiddlewareWithJWT(db, jwtSecret), h.Withdraw)
 
 	themes.GET("/:familyId", h.GetDetail)
 	themes.GET("/:familyId/versions/:version/package", h.ServePublicPackage)
@@ -49,7 +49,7 @@ func registerThemePackRoutes(r *gin.Engine, db *gorm.DB, uploadDir, jwtSecret st
 		c.Redirect(http.StatusFound, "/web/theme/"+parsed.String())
 	})
 
-	admin := r.Group("/api/admin/themes", middleware.AuthMiddleware(db, jwtSecret), middleware.AdminMiddleware())
+	admin := r.Group("/api/admin/themes", middleware.AuthMiddleware(db, jwtSecret), middleware.AdminMiddleware(), middleware.IdempotencyMiddlewareWithJWT(db, jwtSecret))
 	admin.GET("", h.AdminList)
 	admin.POST("/:id/review", h.AdminReview)
 	// Gin 要求同一父节点下的参数名保持一致，因此下架路径使用 /:id/remove 并在 handler 内读取该参数。

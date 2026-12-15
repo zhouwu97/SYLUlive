@@ -1630,9 +1630,10 @@ void main() {
         for (final mode in ['light', 'dark']) {
           final loading =
               themeProvider.appearance.group(ThemeGroup.decoration)?[mode]
-                  ?['illustrations']?['loading'] as String;
-          expect(loading, endsWith('.png'));
-          expect(await File(loading).exists(), isTrue);
+                  ?['illustrations']?['loading'];
+          expect(loading, endsWith('.png'),
+              reason: '$mode 商城回包须保留规范化的加载图集，请使用支持分镜的服务端');
+          expect(await File(loading as String).exists(), isTrue);
         }
         expect(
           themeProvider.appearance.group(ThemeGroup.layout)?['value']?['home']

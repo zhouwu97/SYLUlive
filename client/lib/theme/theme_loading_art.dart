@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -62,7 +63,8 @@ class _ThemeLoadingArtState extends State<ThemeLoadingArt>
     _image = null;
     _ticker.stop();
     _frame = 0;
-    _stream = stream..addListener(_listener);
+    _stream = stream;
+    stream.addListener(_listener);
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
@@ -73,8 +75,19 @@ class _ThemeLoadingArtState extends State<ThemeLoadingArt>
 
   void _onError(Object error, StackTrace? stack) {
     _image?.dispose();
+    // 非空损坏文件解码失败后仍会占用待加载缓存，同一路径修复后应能重新加载。
+    unawaited(widget.image
+        .evict(configuration: createLocalImageConfiguration(context)));
     setState(() => _image = null);
     _updatePlayback();
+    if (widget.onCompleted == null) return;
+    // 失败可在添加监听时同步返回。等构建完成再收起首屏，不能关闭已替换的图集。
+    final failed = _stream;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_stream, failed) && _image == null) {
+        widget.onCompleted?.call();
+      }
+    });
   }
 
   void _updatePlayback() {

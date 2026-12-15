@@ -150,6 +150,7 @@ void main() {
               ))),
         ),
       ));
+      if (waitImages) await tester.pump(kThemeAnimationDuration);
       for (var i = 0; waitImages && i < 10; i++) {
         await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 10)));
@@ -197,6 +198,11 @@ void main() {
     await show(goodPath, waitImages: false);
     await show(badPath);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await show(null);
+    expect(imageCache.statusForKey(FileImage(File(badPath))).untracked, isTrue);
+    await tester.runAsync(() => File(goodPath).copy(badPath));
+    await show(badPath);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     await show(goodPath);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     await show(null);
@@ -259,6 +265,36 @@ void main() {
     expect(signature, findsNothing);
     await show(4);
     expect(signature, findsNothing);
+  });
+
+  testWidgets('首屏图集解码失败时自动移除动画并释放监听，首页仍可操作', (tester) async {
+    final file = File(path.join(temp.path, 'broken-launch.png'));
+    await tester.runAsync(() => file.writeAsBytes([1, 2, 3]));
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(extensions: [
+        AppThemeStyle(loadingIllustration: file.path),
+      ]),
+      home: ThemeLaunch(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps++,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    ));
+    final signature = find.byKey(const ValueKey('theme-launch-art'));
+    expect(signature, findsOneWidget);
+    for (var i = 0; i < 30 && signature.evaluate().isNotEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(signature, findsNothing);
+    expect(imageCache.statusForKey(FileImage(file)).live, isFalse);
+    await tester.tapAt(const Offset(400, 30));
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('下拉加载分镜只跟随本次刷新，取消不发请求，完成后保留滚动位置', (tester) async {

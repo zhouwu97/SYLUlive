@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -530,19 +531,37 @@ func exerciseTeacherMergeWithUniqueIndex(t *testing.T, db *gorm.DB) {
 		t.Fatalf("应检测到 1 位冲突用户评价，实际 %d", preview.RatingConflictsCount)
 	}
 
-	// 执行合并 - 这是关键测试点：如果更新顺序错误将直接因唯一索引报错
-	_, err = svc.Merge(admin.ID, MergeInput{
-		KeeperID:      keeper.ID,
-		LoserIDs:      []uint{loser.ID},
-		SnapshotToken: preview.SnapshotToken,
-	})
-	if err != nil {
-		t.Fatalf("Merge 在唯一索引下执行失败（P0 回归）: %v", err)
-	}
+	input := MergeInput{KeeperID: keeper.ID, LoserIDs: []uint{loser.ID}, SnapshotToken: preview.SnapshotToken}
+	receipt, err := svc.Merge(admin.ID, input)
+	require.NoError(t, err)
+	require.Equal(t, 1, receipt.TotalRatingsMigrated)
+	require.Equal(t, 1, receipt.TotalRatingsSoftDeleted)
+	require.Equal(t, 1, receipt.TotalVotesMigrated)
+	require.Equal(t, 1, receipt.TotalSubmissionsMigrated)
+	require.Equal(t, 1, receipt.TotalSubmissionsSuperseded)
+	var audit models.TeacherMergeRecord
+	require.NoError(t, db.Where("action = ? AND loser_id = ?", "teacher_merge", loser.ID).First(&audit).Error)
+	require.NotContains(t, audit.MergeReceipt, rKeeperOld.Comment)
+	require.NotContains(t, audit.MergeReceipt, rLoserNew.Comment)
+	require.Empty(t, receipt.Losers[0].DuplicateUsers)
+	require.NoError(t, db.Create(&models.TeacherAlias{TeacherID: keeper.ID, CourseSubjectID: s1.ID, Alias: "新别称", NormalizedAlias: "新别称", Source: "admin"}).Error)
+	again, err := svc.Merge(admin.ID, input)
+	require.NoError(t, err)
+	original, err := json.Marshal(receipt)
+	require.NoError(t, err)
+	repeated, err := json.Marshal(again)
+	require.NoError(t, err)
+	require.JSONEq(t, string(original), string(repeated))
 
 	var current, history models.CourseEvaluationSubmission
 	require.NoError(t, db.First(&current, winner.ID).Error)
 	require.NoError(t, db.First(&history, old.ID).Error)
+	require.Greater(t, current.Revision, winner.Revision)
+	require.Greater(t, history.Revision, old.Revision)
+	_, err = NewCourseEvaluationService(db).Update(current.UserID, current.ID, UpdateCourseEvaluationInput{
+		CourseName: current.CourseSubjectName, TeacherName: current.TeacherName, Star: 3, Revision: winner.Revision,
+	})
+	assertCourseEvaluationCode(t, err, CodeCourseEvaluationRevisionConflict)
 	require.Equal(t, old.DedupKey, current.DedupKey)
 	require.Equal(t, models.CourseEvaluationStatusPublished, current.Status)
 	require.Equal(t, models.CourseEvaluationStatusSuperseded, history.Status)
@@ -1734,13 +1753,17 @@ func exerciseCourseRenameConflict(t *testing.T, db *gorm.DB) {
 		return sub
 	}
 	incoming, kept := post(loser), post(keeper)
+	historical := models.CourseEvaluationSubmission{UserID: 302, TeacherName: "历史", CourseSubjectID: &loser.ID, CourseSubjectName: loser.Name, Status: models.CourseEvaluationStatusSuperseded, DedupKey: "superseded:history"}
+	require.NoError(t, db.Create(&historical).Error)
 	svc := NewTeacherGovernanceService(db)
 	input := CourseMergeInput{KeeperSubjectID: keeper.ID, LoserSubjectIDs: []uint{loser.ID}, FinalCourseName: loser.Name}
 	p, err := svc.PreviewCourseMerge(input)
 	require.NoError(t, err)
+	require.Equal(t, 1, p.TotalSubmissionsRelinked)
 	input.SnapshotToken = p.SnapshotToken
-	_, err = svc.CourseMerge(1, input)
+	receipt, err := svc.CourseMerge(1, input)
 	require.NoError(t, err)
+	require.Equal(t, p.TotalSubmissionsRelinked, receipt.TotalSubmissionsRelinked)
 	var active, archived models.CourseEvaluationSubmission
 	require.NoError(t, db.Where("user_id = ? AND dedup_key = ?", 301, incoming.DedupKey).First(&active).Error)
 	require.Equal(t, kept.ID, active.ID)
@@ -1749,6 +1772,12 @@ func exerciseCourseRenameConflict(t *testing.T, db *gorm.DB) {
 	require.Equal(t, models.CourseEvaluationStatusSuperseded, archived.Status)
 	require.Equal(t, &kept.ID, archived.SupersededBySubmissionID)
 	require.Equal(t, incoming.Comment, archived.Comment)
+	require.Greater(t, active.Revision, kept.Revision)
+	require.Greater(t, archived.Revision, incoming.Revision)
+	var untouched models.CourseEvaluationSubmission
+	require.NoError(t, db.First(&untouched, historical.ID).Error)
+	require.Equal(t, loser.ID, *untouched.CourseSubjectID)
+	require.Equal(t, historical.Revision, untouched.Revision)
 }
 
 // 在首笔迁移前暂停已复核快照的事务。独立连接必须遇到锁冲突，不能读旧状态后提交。
@@ -1825,4 +1854,38 @@ func exerciseMergeConcurrency(t *testing.T, db *gorm.DB) {
 	require.Equal(t, &keeper.ID, sub.TeacherID)
 	_, err = svc.CourseMerge(2, cross)
 	require.Error(t, err, "与教师归并重叠的旧预览必须失效")
+}
+
+// 被隐藏但未软删除的评价仍占用唯一键。相同时间按主键选出保留方。
+func TestTeacherMergeCountsHiddenRatings(t *testing.T) {
+	f := newGovIntentFixture(t)
+	now := time.Now().UTC()
+	hidden := models.TeacherRating{TeacherID: f.loserB.ID, UserID: 411, CreatedAt: now, Star: 2, Status: "hidden", Comment: "不可公开的原文"}
+	kept := models.TeacherRating{TeacherID: f.keeperA.ID, UserID: 411, CreatedAt: now, Star: 4, Status: "normal"}
+	require.NoError(t, f.db.Create(&hidden).Error)
+	require.NoError(t, f.db.Create(&kept).Error)
+	old := addPublishedSubmission(t, f.db, *f.loserB, &hidden)
+	current := addPublishedSubmission(t, f.db, *f.keeperA, &kept)
+	require.NoError(t, f.db.Create(&models.TeacherRatingVote{RatingID: hidden.ID, UserID: 412, VoteType: "up"}).Error)
+	input := MergeInput{KeeperID: f.keeperA.ID, LoserIDs: []uint{f.loserB.ID}}
+	plan, err := f.service().PreviewMerge(input)
+	require.NoError(t, err)
+	raw, err := json.Marshal(plan)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), hidden.Comment)
+	input.SnapshotToken = plan.SnapshotToken
+	receipt, err := f.service().Merge(f.admin.ID, input)
+	require.NoError(t, err)
+	for _, p := range []*MergePlan{plan, receipt} {
+		require.Equal(t, 0, p.TotalRatingsMigrated)
+		require.Equal(t, 1, p.TotalRatingsSoftDeleted)
+		require.Equal(t, 1, p.TotalVotesMigrated)
+		require.Equal(t, 0, p.TotalSubmissionsMigrated)
+		require.Equal(t, 1, p.TotalSubmissionsSuperseded)
+		require.Equal(t, 0, p.Losers[0].RelinkedSubmissions)
+		require.Equal(t, 1, p.Losers[0].SupersededSubmissions)
+	}
+	require.NoError(t, f.db.First(&old, old.ID).Error)
+	require.Equal(t, models.CourseEvaluationStatusSuperseded, old.Status)
+	require.Equal(t, &current.ID, old.SupersededBySubmissionID)
 }

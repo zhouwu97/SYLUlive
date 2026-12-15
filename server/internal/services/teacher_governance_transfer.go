@@ -17,6 +17,14 @@ type loserExecutionStats struct {
 	SupersededSubmissions int
 }
 
+// 教师与课程合并都按创建时间和主键降序保留同一人的最新评价。
+func newerTeacherRating(a, b models.TeacherRating) bool {
+	if a.CreatedAt.Equal(b.CreatedAt) {
+		return a.ID > b.ID
+	}
+	return a.CreatedAt.After(b.CreatedAt)
+}
+
 func mergeSingleTeacher(tx *gorm.DB, adminID, keeperID, loserID uint) (loserExecutionStats, error) {
 	var stats loserExecutionStats
 	if keeperID == loserID {
@@ -47,8 +55,7 @@ func mergeSingleTeacher(tx *gorm.DB, adminID, keeperID, loserID uint) (loserExec
 			// 存在冲突
 			var winnerID, loserRatingID uint
 			winnerIsLoser := false
-			if keeperRating.CreatedAt.After(rating.CreatedAt) ||
-				(keeperRating.CreatedAt.Equal(rating.CreatedAt) && keeperRating.ID > rating.ID) {
+			if newerTeacherRating(keeperRating, rating) {
 				winnerID = keeperRating.ID
 				loserRatingID = rating.ID
 			} else {
@@ -169,6 +176,7 @@ func supersedeSubmissionsOfDeletedRating(tx *gorm.DB, deletedRatingID, surviving
 	superseded := 0
 	for _, sub := range loserSubs {
 		if err := tx.Model(&models.CourseEvaluationSubmission{}).Where("id = ?", sub.ID).Updates(map[string]interface{}{
+			"revision":                    gorm.Expr("revision + 1"),
 			"status":                      models.CourseEvaluationStatusSuperseded,
 			"dedup_key":                   models.SupersededEvaluationKey(),
 			"teacher_id":                  keeperID,

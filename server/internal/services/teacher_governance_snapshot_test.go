@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -231,16 +232,20 @@ func TestTeacherMergeIdenticalRetryDoesNotDuplicateAudit(t *testing.T) {
 	}
 	input := f.teacherMergeInput()
 	input.SnapshotToken = preview.SnapshotToken
-	if _, err := svc.Merge(f.admin.ID, input); err != nil {
-		t.Fatalf("首次合并失败: %v", err)
-	}
+	first, err := svc.Merge(f.admin.ID, input)
+	require.NoError(t, err)
+	require.Equal(t, 1, first.TotalRatingsMigrated)
 
 	recordsAfterFirst := countGovRows(t, f, &models.TeacherMergeRecord{})
 	logsAfterFirst := countGovRows(t, f, &models.AdminLog{})
 
-	if _, err := svc.Merge(f.admin.ID, input); err != nil {
-		t.Fatalf("相同意图重试应幂等成功，实际报错: %v", err)
-	}
+	retry, err := svc.Merge(f.admin.ID, input)
+	require.NoError(t, err)
+	before, err := json.Marshal(first)
+	require.NoError(t, err)
+	after, err := json.Marshal(retry)
+	require.NoError(t, err)
+	require.JSONEq(t, string(before), string(after))
 	changed := input
 	changed.FinalTeacherName = "从未执行的改名"
 	_, err = svc.Merge(f.admin.ID, changed)
@@ -574,6 +579,63 @@ func TestGovernancePreviewStopsOnFailedStatistics(t *testing.T) {
 			require.ErrorAs(t, err, &business)
 			require.Equal(t, CodeTeacherGovernanceInternalError, business.Code)
 			require.ErrorIs(t, err, govInjectedReadFailure)
+		})
+	}
+}
+
+func TestTeacherMergeStaleCourseAlias(t *testing.T) {
+	f := newGovIntentFixture(t)
+	in := MergeInput{KeeperID: f.keeperA.ID, LoserIDs: []uint{f.loserC.ID}, CourseMerges: []CourseMergeDecision{{
+		LoserSubjectID: f.subjectB.ID, KeeperSubjectID: f.subjectA.ID, MergeSubjectEntity: true,
+	}}}
+	svc := f.service()
+	p, err := svc.PreviewMerge(in)
+	require.NoError(t, err)
+	require.True(t, p.MergeAllowed)
+	in.SnapshotToken = p.SnapshotToken
+	alias := models.CourseSubjectAlias{CourseSubjectID: f.subjectB.ID, Alias: "线代B", NormalizedAlias: models.NormalizeCourseSubjectName("线代B")}
+	require.NoError(t, f.db.Create(&alias).Error)
+	_, err = svc.Merge(f.admin.ID, in)
+	requireStaleToken(t, err)
+	require.Zero(t, countGovRows(t, f, &models.TeacherMergeRecord{}))
+}
+
+func TestCourseMergeFinalTeacherNames(t *testing.T) {
+	for _, scenario := range []string{"pair", "incoming", "alias", "two_pairs", "incoming_alias"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := newGovIntentFixture(t)
+			in := CourseMergeInput{KeeperSubjectID: f.subjectA.ID, LoserSubjectIDs: []uint{f.subjectB.ID}}
+			pair := CourseMergeTeacherPair{LoserTeacherID: f.loserC.ID, KeeperTeacherID: f.keeperA.ID, FinalTeacherName: f.loserB.Name}
+			switch scenario {
+			case "incoming", "two_pairs":
+				subject := models.CourseSubject{Name: "代数B", NormalizedName: models.NormalizeCourseSubjectName("代数B")}
+				require.NoError(t, f.db.Create(&subject).Error)
+				third := models.Teacher{Course: subject.Name, CourseSubjectID: &subject.ID, Name: f.loserC.Name, NameNormalized: f.loserC.NameNormalized, Verified: true}
+				require.NoError(t, f.db.Create(&third).Error)
+				in.LoserSubjectIDs = append(in.LoserSubjectIDs, subject.ID)
+				if scenario == "two_pairs" {
+					pair.FinalTeacherName = "张新"
+					in.TeacherPairs = []CourseMergeTeacherPair{pair, {LoserTeacherID: third.ID, KeeperTeacherID: f.loserB.ID, FinalTeacherName: " 张新 "}}
+				}
+			case "incoming_alias":
+				require.NoError(t, f.db.Create(&models.TeacherAlias{TeacherID: f.loserC.ID, CourseSubjectID: f.subjectB.ID, Alias: f.keeperA.Name, NormalizedAlias: f.keeperA.NameNormalized, Source: "admin"}).Error)
+			default:
+				if scenario == "alias" {
+					pair.FinalTeacherName = f.alias.Alias
+				}
+				in.TeacherPairs = []CourseMergeTeacherPair{pair}
+			}
+			svc := f.service()
+			preview, err := svc.PreviewCourseMerge(in)
+			require.NoError(t, err)
+			require.False(t, preview.MergeAllowed)
+			require.NotEmpty(t, preview.Conflicts)
+			in.SnapshotToken = preview.SnapshotToken
+			_, err = svc.CourseMerge(f.admin.ID, in)
+			var conflict *TeacherGovernanceError
+			require.ErrorAs(t, err, &conflict)
+			require.Equal(t, CodeMergeRatingConflict, conflict.Code)
+			require.Zero(t, countGovRows(t, f, &models.TeacherMergeRecord{}))
 		})
 	}
 }

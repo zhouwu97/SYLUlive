@@ -1,7 +1,66 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/services/course_merge.dart';
 import 'package:shenliyuan/models/teacher_governance.dart';
 
 void main() {
+  test('课程合并只提交已确认的教师配对，缺失回执不能显示成功', () async {
+    final dio = Dio();
+    final requests = <RequestOptions>[];
+    final pairs = <int, int?>{8: 4, 12: null};
+    final names = {8: ' 刘老师 '};
+    final body = <String, dynamic>{
+      'merge_allowed': true,
+      'snapshot_token': 'preview-17',
+      'keeper_subject': {'id': 1, 'name': '数学'},
+      'loser_subjects': [
+        {'id': 2, 'name': '数分'}
+      ],
+      'final_course_name': '数学',
+    };
+    Object? response = body;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      requests.add(request);
+      handler.resolve(
+          Response(requestOptions: request, statusCode: 200, data: response));
+    }));
+    Future<CourseMergeReview> preview() => CourseMergeReview.preview(dio,
+        keeperId: 1,
+        loserId: 2,
+        finalName: '数学',
+        reason: '重复',
+        pairings: pairs,
+        names: names);
+    final review = await preview();
+    pairs[8] = 5;
+    names[8] = '修改后的名称';
+    response = '';
+    await expectLater(review.execute(), throwsFormatException);
+    expect(requests.first.path, endsWith('/course-merge-preview'));
+    expect(requests.last.path, endsWith('/course-merge'));
+    expect(requests.first.data, isNot(contains('register_course_aliases')));
+    expect(requests.last.data, {
+      'reason': '重复',
+      'keeper_subject_id': 1,
+      'loser_subject_ids': [2],
+      'final_course_name': '数学',
+      'snapshot_token': 'preview-17',
+      'teacher_pairs': [
+        {
+          'loser_teacher_id': 8,
+          'keeper_teacher_id': 4,
+          'final_teacher_name': '刘老师'
+        }
+      ],
+    });
+    response = {...body, 'snapshot_token': 'another'};
+    await expectLater(review.execute(), throwsFormatException);
+    response = body;
+    await review.execute();
+    response = {...body, 'snapshot_token': ''};
+    await expectLater(preview(), throwsFormatException);
+  });
+
   group('Course & Teacher Governance Unit Tests', () {
     test('CourseMergePreviewResult deserializes and exposes impact getters',
         () {

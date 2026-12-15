@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -26,6 +27,15 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 		return nil, governanceErr(CodeGovernanceSnapshotRequired, "请先重新预览合并影响", nil)
 	}
 
+	intent := normalizeTeacherMergeIntent(input)
+	// 原请求只读取原执行回执。之后的新评价或别名不应改变这次操作的统计。
+	saved, err := teacherMergeReceipt(s.db, adminID, input, intent)
+	if err != nil {
+		return nil, err
+	}
+	if saved != nil && input.SnapshotToken == saved.SnapshotToken {
+		return saved, nil
+	}
 	plan, err := s.PreviewMerge(input)
 	if err != nil {
 		return nil, err
@@ -42,7 +52,6 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 
 	// 执行使用与预览同一套归一化输入：keeper/loser 角色、去重排序后的 loser、
 	// 最终名称与课程决策都从同一个意图里取，避免「校验的是 A 列表、执行的是 B 列表」。
-	intent := normalizeTeacherMergeIntent(input)
 	allIDs := append([]uint{intent.KeeperID}, intent.LoserIDs...)
 
 	err = s.db.Transaction(func(tx *gorm.DB) error {
@@ -74,7 +83,19 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 			if err := verifyGovernanceSnapshotToken(plan.SnapshotToken, currentDataDigest, currentOperationDigest); err != nil {
 				return err
 			}
-			return verifyTeacherReplay(tx, adminID, input, plan, currentOperationDigest)
+			if saved == nil || saved.Keeper.Name != plan.Keeper.Name {
+				return governanceErr(CodeTeacherAlreadyMerged, "教师已合并，请核对原操作记录", nil)
+			}
+			if input.SnapshotToken != plan.SnapshotToken {
+				return governanceErr(CodeGovernanceSnapshotStale, "与已执行的合并方案不一致，请核对原操作记录", nil)
+			}
+			// 新预览仍展示已经合并的标记，统计取自原批次。
+			saved.IdempotentLosers = plan.IdempotentLosers
+			for i := range saved.Losers {
+				saved.Losers[i].AlreadyMerged = true
+			}
+			plan = saved
+			return nil
 		}
 		if err := verifyGovernanceSnapshotToken(input.SnapshotToken, currentDataDigest, currentOperationDigest); err != nil {
 			return err
@@ -91,9 +112,15 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 		registerAliases := intent.RegisterAliases
 
 		// 2c. 先合并归档全部 loser 教师，释放唯一名称占用
-		receipt := input.SnapshotToken
+		var receiptID uint
+		// 冲突正文和用户标识只在预览展示，不复制到审计回执。
+		plan.RatingConflicts = nil
+		plan.RatingConflictDetails = nil
+		plan.TotalSubmissionsMigrated = 0
+		plan.TotalSubmissionsSuperseded = 0
 		for i := range plan.Losers {
 			lp := &plan.Losers[i]
+			lp.DuplicateUsers = nil
 			if lp.AlreadyMerged {
 				continue
 			}
@@ -106,6 +133,8 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 			lp.MovedVotes = stats.MovedVotes
 			lp.RelinkedSubmissions = stats.RelinkedSubmissions
 			lp.SupersededSubmissions = stats.SupersededSubmissions
+			plan.TotalSubmissionsMigrated += stats.RelinkedSubmissions
+			plan.TotalSubmissionsSuperseded += stats.SupersededSubmissions
 
 			aliasAdded := false
 			if registerAliases && models.NormalizeTeacherName(lp.Teacher.Name) != models.NormalizeTeacherName(finalTName) {
@@ -137,14 +166,15 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 				TeacherAliasesAdded:       tAliasCount,
 				AdminID:                   adminID,
 				AdminName:                 adminName,
-				MergeReceipt:              receipt,
 				Action:                    "teacher_merge",
 				Reason:                    input.Reason,
 				CreatedAt:                 time.Now(),
 			}
-			receipt = ""
 			if err := tx.Create(&record).Error; err != nil {
 				return governanceErr(CodeTeacherNotFound, "写入合并记录失败", err)
+			}
+			if receiptID == 0 {
+				receiptID = record.ID
 			}
 		}
 
@@ -169,6 +199,14 @@ func (s *TeacherGovernanceService) Merge(adminID uint, input MergeInput) (*Merge
 			if err := mergeCourseSubjectEntity(tx, cmp); err != nil {
 				return err
 			}
+		}
+
+		body, err := json.Marshal(plan)
+		if err != nil {
+			return err
+		}
+		if err := tx.Model(&models.TeacherMergeRecord{}).Where("id = ?", receiptID).UpdateColumn("merge_receipt", string(body)).Error; err != nil {
+			return governanceErr(CodeTeacherGovernanceInternalError, "保存教师合并回执失败", err)
 		}
 
 		logDetail := fmt.Sprintf("批次 %s：并入 %d 位教师", batchID, len(plan.Losers)-len(plan.IdempotentLosers))
@@ -329,20 +367,27 @@ func (s *TeacherGovernanceService) MergePendingTeacherInto(adminID, pendingID, k
 }
 
 // 已并入的来源只允许查询同一操作的结果。兼容原请求重发和基于当前数据重新预览。
-func verifyTeacherReplay(tx *gorm.DB, adminID uint, input MergeInput, plan *MergePlan, operation string) error {
+func teacherMergeReceipt(db *gorm.DB, adminID uint, input MergeInput, intent governanceTeacherMergeIntent) (*MergePlan, error) {
 	var record models.TeacherMergeRecord
-	result := tx.Select("merge_receipt", "keeper_name_snapshot").
-		Where("action = ? AND admin_id = ? AND keeper_id = ? AND loser_id IN ? AND reason = ? AND merge_receipt <> ''", "teacher_merge", adminID, input.KeeperID, plan.IdempotentLosers, input.Reason).
-		Order("id DESC").Limit(1).Find(&record)
+	result := db.Select("merge_receipt").Where("action = ? AND admin_id = ? AND keeper_id = ? AND loser_id IN ? AND reason = ? AND merge_receipt <> ''", "teacher_merge", adminID, input.KeeperID, intent.LoserIDs, input.Reason).Order("id DESC").Limit(1).Find(&record)
 	if result.Error != nil {
-		return governanceErr(CodeTeacherGovernanceInternalError, "读取教师合并记录失败", result.Error)
+		return nil, governanceErr(CodeTeacherGovernanceInternalError, "读取教师合并记录失败", result.Error)
 	}
-	_, savedOperation, _ := strings.Cut(record.MergeReceipt, govSnapshotTokenSeparator)
-	if savedOperation != operation || record.KeeperNameSnapshot != plan.Keeper.Name {
-		return governanceErr(CodeTeacherAlreadyMerged, "教师已合并，请核对原操作记录", nil)
+	// 旧批次只持有凭证，不能推算丢失的历史结果。
+	if !strings.HasPrefix(record.MergeReceipt, "{") {
+		return nil, nil
 	}
-	if input.SnapshotToken != record.MergeReceipt && input.SnapshotToken != plan.SnapshotToken {
-		return governanceErr(CodeGovernanceSnapshotStale, "与已执行的合并方案不一致，请核对原操作记录", nil)
+	var saved MergePlan
+	if err := json.Unmarshal([]byte(record.MergeReceipt), &saved); err != nil {
+		return nil, governanceErr(CodeTeacherGovernanceInternalError, "读取教师合并结果失败", err)
 	}
-	return nil
+	operation, err := hashGovernanceIntent(intent)
+	if err != nil {
+		return nil, err
+	}
+	_, savedOperation, _ := strings.Cut(saved.SnapshotToken, govSnapshotTokenSeparator)
+	if operation != savedOperation {
+		return nil, nil
+	}
+	return &saved, nil
 }

@@ -445,7 +445,7 @@ void main() {
   testWidgets('课程治理加载全部教师，按已确认的同一配对提交', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.tabletPortrait834x1194);
     Map<String, dynamic>? preview, submitted;
-    var searches = 0;
+    var searches = 0, previews = 0;
     final adapter = _CallbackAdapter((options) async {
       if (options.path == '/version') {
         return _json({
@@ -494,6 +494,7 @@ void main() {
             'next_cursor': 1
           });
         case 'course-merge-preview':
+          if (++previews == 1) return _json({});
           preview = options.data;
           return _json({
             'snapshot_token': 'confirmed',
@@ -525,7 +526,7 @@ void main() {
           });
         case 'course-merge':
           submitted = options.data;
-          return _json({'message': '课程合并成功'});
+          return _json({'snapshot_token': 'confirmed', 'merge_allowed': true});
         default:
           return _json({'items': []});
       }
@@ -562,6 +563,11 @@ void main() {
     await tester.pumpAndSettle();
     await tap('下一步：确认名称与教师对应关系');
     await tap('下一步：计算影响并预览');
+    expect(find.text('预览缺少有效快照'), findsOneWidget);
+    expect(submitted, isNull);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tap('下一步：计算影响并预览');
     expect(find.text('1 位'), findsOneWidget);
     expect(find.text('1 对'), findsOneWidget);
     expect(find.text('0 个'), findsOneWidget);
@@ -576,6 +582,6 @@ void main() {
     await tap('确认合并为「高等数学」');
     await tap('确认合并为「高等数学」');
     expect(submitted, {...?preview, 'snapshot_token': 'confirmed'});
-    expect(find.text('课程合并成功'), findsOneWidget);
+    expect(find.text('课程合并成功！'), findsOneWidget);
   });
 }

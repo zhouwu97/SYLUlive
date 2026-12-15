@@ -261,6 +261,7 @@ class HomeWidgetService {
   }
 
   static Future<void> syncCourseData(CourseScheduleProvider provider) async {
+    if (provider.isMemoryOnly) return;
     final generation = provider.contextGeneration;
     await AcademicAuxiliaryOwnership.write(
         'widget', provider.academicIdentity, () => _syncCourseData(provider),

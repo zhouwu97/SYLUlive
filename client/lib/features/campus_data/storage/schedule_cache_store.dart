@@ -10,6 +10,9 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../../academic/storage/academic_persistence_gate.dart';
 import '../../academic/storage/academic_connection_store.dart';
 
+/// 仅用户主动关闭本机保存时可以选择临时展示。实际文件错误继续抛给调用方。
+enum ScheduleWriteResult { persisted, memoryOnly, rejected, stale, failed }
+
 /// 已验证来源账号的单学期课表快照。
 ///
 /// 课程、隐藏状态、学期起始日期和用户创建的存档共同保存在同一份加密
@@ -276,7 +279,10 @@ class ScheduleCacheStore {
         persistenceGate =
             persistenceGate ?? RegistryAcademicPersistenceGate(appUserId);
 
-  static const int schemaVersion = 1;
+  // v1 客户端重写学期时会丢弃内嵌调课规则。写入 v2 后旧版必须走已有的版本拒绝路径。
+  static const int schemaVersion = 2;
+  static bool _readableVersion(int version) =>
+      version == 1 || version == schemaVersion;
   static const Duration _expiry = Duration(days: 14);
 
   static final Map<String, Future<void>> _mutationTails =
@@ -353,7 +359,7 @@ class ScheduleCacheStore {
       sourceAccountId: sourceAccountId,
     );
     if (encryptedSnapshot == null) return null;
-    if (encryptedSnapshot.schemaVersion != schemaVersion) {
+    if (!_readableVersion(encryptedSnapshot.schemaVersion)) {
       throw const PersonalSnapshotStoreException('课表密文快照版本不受支持');
     }
     final rawTerms = encryptedSnapshot.payload['terms'];
@@ -409,7 +415,8 @@ class ScheduleCacheStore {
   }
 
   /// 保存当前身份选中的完整学期；与课程共用同一份加密快照和账号命名空间。
-  Future<void> writeSelectedTerm(Map<String, dynamic> selectedTerm) async {
+  Future<ScheduleWriteResult> writeSelectedTerm(
+      Map<String, dynamic> selectedTerm) async {
     final normalized = Map<String, dynamic>.from(selectedTerm);
     final id = normalized['id']?.toString().trim() ?? '';
     final year = normalized['year']?.toString().trim() ?? '';
@@ -423,12 +430,10 @@ class ScheduleCacheStore {
         semester % 1 != 0) {
       throw const PersonalSnapshotStoreException('选中学期参数无效');
     }
-    await _mutateVault(
-      (terms) => _writeTerms(terms, selectedTerm: normalized),
-    );
+    return _mutateVault(selectedTerm: normalized);
   }
 
-  Future<void> writeCourses({
+  Future<ScheduleWriteResult> writeCourses({
     required String year,
     required int semester,
     required List<Map<String, dynamic>> courses,
@@ -443,7 +448,7 @@ class ScheduleCacheStore {
   }
 
   /// 保存展示结果及其来源快照。来源字段为新增字段，旧密文仍可按 courses 回退读取。
-  Future<void> writeSourceCourses({
+  Future<ScheduleWriteResult> writeSourceCourses({
     required String year,
     required int semester,
     required List<Map<String, dynamic>> courses,
@@ -475,7 +480,7 @@ class ScheduleCacheStore {
     );
   }
 
-  Future<void> writeSemesterStart({
+  Future<ScheduleWriteResult> writeSemesterStart({
     required String year,
     required int semester,
     required DateTime semesterStart,
@@ -493,11 +498,23 @@ class ScheduleCacheStore {
     );
   }
 
+  Future<void> _mutateArchive({
+    required String year,
+    required int semester,
+    required ScheduleTermSnapshot Function(ScheduleTermSnapshot current) update,
+  }) async {
+    final result =
+        await _mutateTerm(year: year, semester: semester, update: update);
+    if (result != ScheduleWriteResult.persisted) {
+      throw const PersonalSnapshotStoreException('当前账号无法保存课表存档');
+    }
+  }
+
   Future<void> clearActiveArchive({
     required String year,
     required int semester,
   }) {
-    return _mutateTerm(
+    return _mutateArchive(
       year: year,
       semester: semester,
       update: (current) => current.copyWith(clearActiveArchive: true),
@@ -509,22 +526,7 @@ class ScheduleCacheStore {
     required int semester,
     required ScheduleArchiveSnapshot archive,
   }) {
-    if (!persistenceGate.allowPersonalDataPersistence) {
-      throw const PersonalSnapshotStoreException('未开启本机资料保存，课表存档未写入');
-    }
-    final namespace = identityNamespace;
-    final preferences = AppPreferencesStore.maybeInstance;
-    if (namespace != null &&
-        preferences != null &&
-        AcademicConnectionStore.blocksSnapshotWrite(
-          preferences: preferences,
-          appUserId: appUserId,
-          studentId: sourceAccountId,
-          identityNamespace: namespace,
-        )) {
-      throw const PersonalSnapshotStoreException('账号本地数据正在清理，课表存档未写入');
-    }
-    return _mutateTerm(
+    return _mutateArchive(
       year: year,
       semester: semester,
       update: (current) {
@@ -544,7 +546,7 @@ class ScheduleCacheStore {
   }) {
     final normalizedId = archiveId.trim();
     if (normalizedId.isEmpty) return Future<void>.value();
-    return _mutateTerm(
+    return _mutateArchive(
       year: year,
       semester: semester,
       update: (current) => current.copyWith(
@@ -567,7 +569,7 @@ class ScheduleCacheStore {
     if (normalizedId.isEmpty || normalizedName.isEmpty) {
       return Future<void>.value();
     }
-    return _mutateTerm(
+    return _mutateArchive(
       year: year,
       semester: semester,
       update: (current) => current.copyWith(
@@ -591,7 +593,7 @@ class ScheduleCacheStore {
     if (normalizedId.isEmpty) {
       throw ArgumentError.value(archiveId, 'archiveId');
     }
-    return _mutateTerm(
+    return _mutateArchive(
       year: year,
       semester: semester,
       update: (current) {
@@ -603,7 +605,8 @@ class ScheduleCacheStore {
     );
   }
 
-  Future<void> clearCourses({required String year, required int semester}) {
+  Future<ScheduleWriteResult> clearCourses(
+      {required String year, required int semester}) {
     return _mutateTerm(
       year: year,
       semester: semester,
@@ -669,38 +672,29 @@ class ScheduleCacheStore {
     await _snapshotStore.close();
   }
 
-  Future<void> _mutateTerm({
+  Future<ScheduleWriteResult> _mutateTerm({
     required String year,
     required int semester,
     required ScheduleTermSnapshot Function(ScheduleTermSnapshot current) update,
     bool clearNeedsResync = false,
     Map<String, dynamic>? selectedTerm,
   }) async {
-    await AcademicPersistenceRegistry.waitUntilReady(appUserId);
-    final canWrite = persistenceGate.allowPersonalDataPersistence;
-    if (!canWrite) {
-      return;
-    }
-    if (!_hasValidNamespace) {
-      throw StateError('课表缓存缺少有效的账号命名空间');
-    }
     final termId = _termId(year, semester);
-    await _serializeMutation(() async {
-      _invalidateSnapshotMemo();
-      final terms = await _readTerms();
-      final rawCurrent = terms[termId];
-      if (rawCurrent != null && rawCurrent is! Map) {
-        throw const PersonalSnapshotStoreException('课表密文快照格式错误');
-      }
-      final current = rawCurrent == null
-          ? ScheduleTermSnapshot()
-          : ScheduleTermSnapshot.fromPayload(
-              Map<String, dynamic>.from(rawCurrent as Map),
-            );
-      terms[termId] = update(current).toPayload();
-      await _writeTerms(terms, selectedTerm: selectedTerm);
-    });
-    if (clearNeedsResync) {
+    final result = await _mutateVault(
+        selectedTerm: selectedTerm,
+        update: (terms) {
+          final rawCurrent = terms[termId];
+          if (rawCurrent != null && rawCurrent is! Map) {
+            throw const PersonalSnapshotStoreException('课表密文快照格式错误');
+          }
+          final current = rawCurrent == null
+              ? ScheduleTermSnapshot()
+              : ScheduleTermSnapshot.fromPayload(
+                  Map<String, dynamic>.from(rawCurrent as Map),
+                );
+          terms[termId] = update(current).toPayload();
+        });
+    if (result == ScheduleWriteResult.persisted && clearNeedsResync) {
       // 课程与规则已写进同一份密文，清除旧版提示失败不能让页面回到旧课表。
       try {
         await _clearNeedsResync();
@@ -708,50 +702,12 @@ class ScheduleCacheStore {
         debugPrint('清除旧课表同步提示失败: ${error.runtimeType}');
       }
     }
+    return result;
   }
 
-  Future<Map<String, dynamic>> _readTerms() async {
-    await AcademicPersistenceRegistry.waitUntilReady(appUserId);
-    final snapshot = await _snapshotStore.read(
-      type: PersonalDataType.schedule,
-      sourceSystem: sourceSystem,
-      sourceAccountId: sourceAccountId,
-    );
-    if (snapshot == null) return <String, dynamic>{};
-    if (snapshot.schemaVersion != schemaVersion) {
-      throw const PersonalSnapshotStoreException('课表密文快照版本不受支持');
-    }
-    final terms = snapshot.payload['terms'];
-    if (terms is! Map) {
-      throw const PersonalSnapshotStoreException('课表密文快照格式错误');
-    }
-    return Map<String, dynamic>.from(terms);
-  }
-
-  Future<void> _writeTerms(
-    Map<String, dynamic> terms, {
-    Map<String, dynamic>? selectedTerm,
-  }) async {
-    final existing = await _snapshotStore.read(
-      type: PersonalDataType.schedule,
-      sourceSystem: sourceSystem,
-      sourceAccountId: sourceAccountId,
-    );
-    final existingSelected = existing?.payload['selected_term'];
-    if (selectedTerm == null && existingSelected is Map) {
-      selectedTerm = Map<String, dynamic>.from(existingSelected);
-    }
-    if (terms.isEmpty && selectedTerm == null) {
-      await _snapshotStore.deleteType(PersonalDataType.schedule);
-      return;
-    }
-    final now = DateTime.now().toUtc();
-    final payload = <String, dynamic>{
-      'terms': terms,
-    };
-    if (selectedTerm != null) payload['selected_term'] = selectedTerm;
+  ScheduleWriteResult? _writeBlock(AppPreferencesStore? preferences) {
+    if (_closed) return ScheduleWriteResult.stale;
     final namespace = identityNamespace;
-    final preferences = AppPreferencesStore.maybeInstance;
     if (namespace != null &&
         preferences != null &&
         AcademicConnectionStore.blocksSnapshotWrite(
@@ -760,31 +716,64 @@ class ScheduleCacheStore {
           studentId: sourceAccountId,
           identityNamespace: namespace,
         )) {
-      return;
+      return ScheduleWriteResult.rejected;
     }
-    await _snapshotStore.write(
-      type: PersonalDataType.schedule,
-      schemaVersion: schemaVersion,
-      sourceSystem: sourceSystem,
-      sourceAccountId: sourceAccountId,
-      fetchedAt: existing?.fetchedAt ?? now,
-      expiresAt: existing?.expiresAt ?? now.add(_expiry),
-      payload: payload,
-    );
+    if (persistenceGate.allowPersonalDataPersistence) return null;
+    return persistenceGate.memoryOnly
+        ? ScheduleWriteResult.memoryOnly
+        : ScheduleWriteResult.rejected;
   }
 
-  Future<void> _mutateVault(
-    Future<void> Function(Map<String, dynamic> terms) update,
-  ) async {
+  Future<ScheduleWriteResult> _mutateVault({
+    void Function(Map<String, dynamic> terms)? update,
+    Map<String, dynamic>? selectedTerm,
+  }) async {
+    if (!_hasValidNamespace) return ScheduleWriteResult.rejected;
     await AcademicPersistenceRegistry.waitUntilReady(appUserId);
-    if (!persistenceGate.allowPersonalDataPersistence) return;
-    if (!_hasValidNamespace) {
-      throw StateError('课表缓存缺少有效的账号命名空间');
-    }
-    await _serializeMutation(() async {
+    final preferences =
+        identityNamespace == null ? null : await _preferencesLoader();
+    return _serializeMutation(() async {
+      final denied = _writeBlock(preferences);
+      if (denied != null) return denied;
+      final existing = await _snapshotStore.read(
+        type: PersonalDataType.schedule,
+        sourceSystem: sourceSystem,
+        sourceAccountId: sourceAccountId,
+      );
+      // 等待设备 IO 期间连接可能已被解绑或进入清理，不能把这次请求改作临时展示。
+      final invalidated = _writeBlock(preferences);
+      if (invalidated != null) {
+        return invalidated == ScheduleWriteResult.stale
+            ? invalidated
+            : ScheduleWriteResult.rejected;
+      }
+      if (existing != null && !_readableVersion(existing.schemaVersion)) {
+        throw const PersonalSnapshotStoreException('课表密文快照版本不受支持');
+      }
+      final rawTerms = existing == null ? const {} : existing.payload['terms'];
+      if (rawTerms is! Map) {
+        throw const PersonalSnapshotStoreException('课表密文快照格式错误');
+      }
+      final terms = Map<String, dynamic>.from(rawTerms);
+      update?.call(terms);
+      final selected = selectedTerm ?? existing?.payload['selected_term'];
+      final now = DateTime.now().toUtc();
       _invalidateSnapshotMemo();
-      final terms = await _readTerms();
-      await update(terms);
+      await _snapshotStore.write(
+        type: PersonalDataType.schedule,
+        schemaVersion: schemaVersion,
+        sourceSystem: sourceSystem,
+        sourceAccountId: sourceAccountId,
+        fetchedAt: existing?.fetchedAt ?? now,
+        expiresAt: existing?.expiresAt ?? now.add(_expiry),
+        payload: {
+          'terms': terms,
+          if (selected is Map) 'selected_term': selected,
+        },
+      );
+      return _writeBlock(preferences) == null
+          ? ScheduleWriteResult.persisted
+          : ScheduleWriteResult.stale;
     });
   }
 

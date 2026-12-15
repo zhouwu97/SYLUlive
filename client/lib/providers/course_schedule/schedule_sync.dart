@@ -144,8 +144,10 @@ mixin _ScheduleSync on _ScheduleState {
           manual: manual,
           overrides: reconciliation.updatedOverrides,
           hidden: hidden);
-      if (!await _savePlan(operation, plan,
-          selectTerm: restoreTerm, clearArchive: true)) {
+      final result = await _savePlan(operation, plan,
+          selectTerm: restoreTerm, clearArchive: true);
+      if (result != ScheduleWriteResult.persisted &&
+          result != ScheduleWriteResult.memoryOnly) {
         if (_isCurrentOperation(operation)) {
           _errorMessage = '课程已获取，但未能安全保存，请稍后重试';
           notifyListeners();
@@ -161,7 +163,7 @@ mixin _ScheduleSync on _ScheduleState {
       }
       _isLoading = false;
       _errorMessage = null;
-      _publishPlan(plan);
+      _publishPlan(plan, memoryOnly: result == ScheduleWriteResult.memoryOnly);
       notifyListeners();
       return visible.length;
     } on _ScheduleLocalReadFailure {

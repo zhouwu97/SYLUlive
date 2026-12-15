@@ -367,22 +367,21 @@ class EduProvider extends ChangeNotifier {
       store: storage,
     );
     await prefs.migrateLegacyPreferences();
-    var enabled = prefs.saveAcademicData;
     if (!prefs.hasMigrated && sourceAccountId.isNotEmpty) {
       // 是否存在旧快照不能覆盖用户选择，也不能关闭新账号的课表保存能力。
       await prefs.markMigrated();
     }
-    if (prefs.cleanupPending) enabled = false;
     if (_userId != userId ||
         contextKey != _persistenceContextKey ||
         identity != _academicSessionController?.identity) {
       return;
     }
-    if (identity != null &&
-        AcademicConnectionStore(identity, storage).cleanupPending) {
-      enabled = false;
-    }
-    AcademicPersistenceRegistry.set(userId, enabled: enabled);
+    final blocked = prefs.cleanupPending ||
+        (identity != null &&
+            AcademicConnectionStore(identity, storage).cleanupPending);
+    AcademicPersistenceRegistry.set(userId,
+        enabled: !blocked && prefs.saveAcademicData,
+        memoryOnly: !blocked && !prefs.saveAcademicData);
   }
 
   /// 将教务会话状态投影到旧 Provider 的兼容字段。

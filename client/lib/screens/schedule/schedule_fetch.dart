@@ -167,17 +167,19 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            reminderError != null
-                ? '课表已拉取，但课程提醒同步失败；课表数据已保存。'
-                : bindingWarning != null
-                    ? '课表已拉取，但教务身份暂未同步；联网后会自动重试。'
-                    : '课表已拉取。首次导入请点击顶部“设置周数”，选择开学第一天。',
+            sc.isMemoryOnly
+                ? '本机保存已关闭，课表仅供本次查看'
+                : reminderError != null
+                    ? '课表已拉取，但课程提醒同步失败；课表数据已保存。'
+                    : bindingWarning != null
+                        ? '课表已拉取，但教务身份暂未同步；联网后会自动重试。'
+                        : '课表已拉取。首次导入请点击顶部“设置周数”，选择开学第一天。',
           ),
           duration: const Duration(seconds: 4),
         ),
       );
 
-      _showFetchSuccess(context, sc.courses.length);
+      if (!sc.isMemoryOnly) _showFetchSuccess(context, sc.courses.length);
     } on TimeoutException {
       if (mounted && context.mounted && current()) {
         closeProgress();
@@ -405,7 +407,11 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            sameTerm ? '当前学期课表已刷新' : '已拉取并切换到 ${sc.currentTerm.title}',
+            sc.isMemoryOnly
+                ? '本机保存已关闭，课表仅供本次查看'
+                : sameTerm
+                    ? '当前学期课表已刷新'
+                    : '已拉取并切换到 ${sc.currentTerm.title}',
           ),
         ),
       );

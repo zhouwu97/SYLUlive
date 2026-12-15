@@ -85,8 +85,18 @@ void main() {
             sourceAccountId: identity.studentId,
             identityNamespace: identity.storageId,
             snapshotStore: vault());
-        await schedule().writeCourses(
+        await preferences.setBool(
+            AccountCacheNamespace.scheduleNeedsResync(identity.appUserId,
+                identityNamespace: identity.storageId),
+            true);
+        final written = await schedule().writeCourses(
             year: '2026', semester: 3, courses: [_coursePayload(name: '重连课程')]);
+        expect(
+            written,
+            allowed
+                ? ScheduleWriteResult.persisted
+                : ScheduleWriteResult.rejected);
+        expect(await schedule().needsResync(), !allowed);
         await academic().writeGrades(year: '2026', semester: 3, grades: [
           {'name': '合成成绩', 'score': 90}
         ]);
@@ -221,8 +231,29 @@ void main() {
     );
     final updated = await store.readSnapshot();
     expect(updated?.terms['2026_3']?.courses.single['name'], '更新课程');
-    expect(snapshotStore.readCount, readsBeforeWrite + 3,
+    expect(snapshotStore.readCount, readsBeforeWrite + 2,
         reason: '写入读改写和写后首次读取都不能复用旧 Memo');
+  });
+
+  test('课表读改写期间撤销许可，旧请求不能转为临时导入或写盘', () async {
+    final vault = YieldingPersonalSnapshotStore();
+    final store = ScheduleCacheStore(
+      appUserId: 'app-user-a',
+      sourceAccountId: '20240001',
+      snapshotStore: vault,
+    );
+    final pending = store.writeCourses(
+      year: '2026',
+      semester: 3,
+      courses: [_coursePayload(name: '未授权')],
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(vault.readCount, 1);
+    AcademicPersistenceRegistry.set('app-user-a',
+        enabled: false, memoryOnly: true);
+    expect(await pending, ScheduleWriteResult.rejected);
+    AcademicPersistenceRegistry.set('app-user-a', enabled: true);
+    expect(await store.readSnapshot(), isNull);
   });
 
   test('clearAll 后不能返回旧 Memo，close 后禁止重新填充', () async {

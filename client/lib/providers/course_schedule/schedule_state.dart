@@ -22,6 +22,8 @@ abstract class _ScheduleState extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   bool _legacyCacheRequiresResync = false;
+  bool _memoryOnly = false;
+  bool get isMemoryOnly => _memoryOnly;
   bool _sourceTrustKnown = false;
   Future<void> _sessionRestoreFuture = Future<void>.value();
   bool _disposed = false;
@@ -85,6 +87,7 @@ abstract class _ScheduleState extends ChangeNotifier {
   bool get legacyCacheRequiresResync => _legacyCacheRequiresResync;
   bool get canMutateSchedule =>
       !_scheduleWritePending &&
+      !_memoryOnly &&
       _sourceTrustKnown &&
       !_legacyCacheRequiresResync;
 
@@ -137,6 +140,7 @@ abstract class _ScheduleState extends ChangeNotifier {
   void _syncWidget();
 
   void _clearTermState() {
+    _memoryOnly = false;
     _courses = [];
     _gridData = {};
     _baseSchedule = [];
@@ -194,14 +198,15 @@ abstract class _ScheduleState extends ChangeNotifier {
           overrides: rules ?? _overrides,
           hidden: hidden ?? _hiddenCourseIds);
 
-  void _publishPlan(SchedulePlan plan) {
+  void _publishPlan(SchedulePlan plan, {bool memoryOnly = false}) {
+    _memoryOnly = memoryOnly;
     _baseSchedule = plan.base;
     _manualCourses = plan.manual;
     _hiddenCourseIds = plan.hidden;
     _overrides = plan.overrides;
     _resolvedMeetings = plan.meetings;
     _courses = plan.courses;
-    _legacyCacheRequiresResync = false;
+    if (!memoryOnly) _legacyCacheRequiresResync = false;
     _sourceTrustKnown = true;
     _buildGrid();
     _syncWidget();
@@ -249,7 +254,9 @@ abstract class _ScheduleState extends ChangeNotifier {
       return;
     }
     final saved = await _runScheduleChange(false, () async {
-      if (!await _savePlan(operation, plan)) return false;
+      if (await _savePlan(operation, plan) != ScheduleWriteResult.persisted) {
+        return false;
+      }
       _ensureMutationGeneration(generation);
       _publishPlan(plan);
       return true;
@@ -285,6 +292,7 @@ abstract class _ScheduleState extends ChangeNotifier {
   Future<void> _ensureTrustedSourceForMutation() async {
     _requireIdleSchedule();
     await _sessionRestoreFuture;
+    if (_memoryOnly) throw StateError('当前课表仅供临时查看，请先开启本机保存并重新拉取');
     if (!_sourceTrustKnown || _legacyCacheRequiresResync) {
       throw StateError('旧版课表缺少原始快照，请先重新同步教务后再修改课表');
     }

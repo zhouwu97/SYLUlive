@@ -48,6 +48,10 @@ final class AcademicPersistencePolicy extends ChangeNotifier
       !preferences.cleanupPending;
   @override
   bool get allowPersonalDataRead => allowPersonalDataPersistence;
+  @override
+  bool get memoryOnly =>
+      _loaded && !preferences.saveAcademicData && !preferences.cleanupPending;
+
   bool get saveAcademicData => preferences.saveAcademicData;
   bool get cleanupPending => preferences.cleanupPending;
 
@@ -71,7 +75,8 @@ final class AcademicPersistencePolicy extends ChangeNotifier
 
   /// 只有所有清理动作成功后才把开关切换为关闭，避免 UI 与磁盘状态分离。
   Future<void> disableAndClear() async {
-    _loaded = true;
+    _loaded = false;
+    AcademicPersistenceRegistry.set(preferences.appUserId, enabled: false);
     try {
       await academicStore?.clearAll();
       await scheduleStore?.clearAll();
@@ -79,9 +84,11 @@ final class AcademicPersistencePolicy extends ChangeNotifier
       await preferences.setSaveAcademicData(false);
       await preferences.setCleanupPending(false);
       await preferences.markMigrated();
+      _loaded = true;
       AcademicPersistenceRegistry.set(
         preferences.appUserId,
         enabled: false,
+        memoryOnly: true,
       );
     } catch (error) {
       try {

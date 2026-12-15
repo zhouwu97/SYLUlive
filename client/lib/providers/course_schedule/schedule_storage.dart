@@ -103,7 +103,7 @@ extension _ScheduleStorage on _ScheduleState {
         semesterId: operation.term.id, accountId: operation.sourceAccountId);
   }
 
-  Future<bool> _savePlan(
+  Future<ScheduleWriteResult> _savePlan(
     _ScheduleOperationContext operation,
     SchedulePlan plan, {
     bool selectTerm = false,
@@ -111,9 +111,9 @@ extension _ScheduleStorage on _ScheduleState {
     String? activeArchiveId,
   }) async {
     final store = await _resolveOperationStore(operation);
-    if (store == null) return false;
+    if (store == null) return ScheduleWriteResult.stale;
     try {
-      await store.writeSourceCourses(
+      final result = await store.writeSourceCourses(
         year: operation.year,
         semester: operation.semester,
         selectedTerm: selectTerm ? plan.term.toJson() : null,
@@ -129,10 +129,12 @@ extension _ScheduleStorage on _ScheduleState {
         clearActiveArchive: clearArchive,
         activeArchiveId: activeArchiveId,
       );
-      return _isCurrentOperation(operation);
+      return _isCurrentOperation(operation)
+          ? result
+          : ScheduleWriteResult.stale;
     } catch (error) {
       debugPrint('保存加密课表失败: ${error.runtimeType}');
-      return false;
+      return ScheduleWriteResult.failed;
     }
   }
 
@@ -143,12 +145,13 @@ extension _ScheduleStorage on _ScheduleState {
     final store = await _resolveOperationStore(context);
     if (store == null) return false;
     try {
-      await store.writeSemesterStart(
+      final result = await store.writeSemesterStart(
         year: context.year,
         semester: context.semester,
         semesterStart: semesterStart,
       );
-      return _isCurrentOperation(context);
+      return result == ScheduleWriteResult.persisted &&
+          _isCurrentOperation(context);
     } catch (error) {
       debugPrint('保存加密学期起始日期失败: ${error.runtimeType}');
       return false;
@@ -162,8 +165,9 @@ extension _ScheduleStorage on _ScheduleState {
     final store = await _resolveOperationStore(context);
     if (store == null) return false;
     try {
-      await store.writeSelectedTerm(term.toJson());
-      return _isCurrentOperation(context);
+      final result = await store.writeSelectedTerm(term.toJson());
+      return result == ScheduleWriteResult.persisted &&
+          _isCurrentOperation(context);
     } catch (error) {
       debugPrint('保存加密选中学期失败: ${error.runtimeType}');
       return false;
@@ -176,11 +180,12 @@ extension _ScheduleStorage on _ScheduleState {
     final store = await _resolveOperationStore(context);
     if (store == null) return false;
     try {
-      await store.clearCourses(
+      final result = await store.clearCourses(
         year: context.year,
         semester: context.semester,
       );
-      return _isCurrentOperation(context);
+      return result == ScheduleWriteResult.persisted &&
+          _isCurrentOperation(context);
     } catch (error) {
       debugPrint('清除加密课程失败: ${error.runtimeType}');
       return false;

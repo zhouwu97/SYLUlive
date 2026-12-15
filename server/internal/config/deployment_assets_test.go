@@ -98,6 +98,7 @@ func TestDeploymentAssetsSupportExamPaperUpload(t *testing.T) {
 		"JWT_SECRET=",
 		"SUPER_ADMIN_ID=",
 		"SUPER_ADMIN_PASSWORD=",
+		"SUPER_ADMIN_LEGACY_USER_ID=",
 		"ACCOUNT_IDENTITY_READ_MODE=legacy",
 		"SCHOOL_AUTHORITY_RETIRED=false",
 		"SCHOOL_DEVICE_CAPABILITY_CUT=true",
@@ -118,6 +119,9 @@ func TestDeploymentAssetsSupportExamPaperUpload(t *testing.T) {
 	}
 	if !strings.Contains(composeText, "AI_UNLIMITED_STUDENT_IDS=${AI_UNLIMITED_STUDENT_IDS:-}") {
 		t.Fatal("Docker Compose 的不限额账号默认值必须为空")
+	}
+	if !strings.Contains(deploymentServiceBody(t, composeText, "server"), "SUPER_ADMIN_LEGACY_USER_ID=${SUPER_ADMIN_LEGACY_USER_ID:-}") {
+		t.Fatal("Docker Compose 必须向 Go 服务传递经核验的旧超管主键，默认留空")
 	}
 	if !strings.Contains(composeText, "ACCOUNT_IDENTITY_READ_MODE=${ACCOUNT_IDENTITY_READ_MODE:-legacy}") {
 		t.Fatal("Docker Compose 的账号 Identity 读路径必须默认保持 legacy")

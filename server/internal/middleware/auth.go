@@ -43,7 +43,7 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// 全局幂等中间件先于路由执行。授权结论仅在这次请求内共享，不能跨请求沿用。
+// 路由鉴权先于幂等检查。授权结论仅在这次请求内共享，重放前重新核验。
 type requestAuth struct {
 	claims  *Claims
 	status  int
@@ -77,14 +77,23 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 	var state struct {
 		models.User
 		SessionActive bool
+		AcceptedCount int64
 	}
-	const columns = "id, token_version, role, account_status, banned_until, banned_permanently, legal_consent_revoked_at, edu_authorized"
-	query := db.Session(&gorm.Session{SkipHooks: true}).Model(&models.User{}).Select(columns)
+	columns := "id, token_version, role, account_status, banned_until, banned_permanently, legal_consent_revoked_at, edu_authorized"
+	var args []any
 	if claims.SessionID != "" {
 		active := db.Model(&models.RefreshToken{}).Select("1").
 			Where("user_id = ? AND token_family = ? AND revoked_at IS NULL AND expires_at > ?", claims.UserID, claims.SessionID, now)
-		query = query.Select(columns+", EXISTS (?) AS session_active", active)
+		columns += ", EXISTS (?) AS session_active"
+		args = append(args, active)
 	}
+	checkConsent := legalConsentEnforcement != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c)
+	if checkConsent {
+		// 同一条语句内按账号当前教务授权选择文档集合，避免读取期间发生状态切换。
+		columns += ", CASE WHEN edu_authorized THEN (?) ELSE (?) END AS accepted_count"
+		args = append(args, models.RequiredConsentCount(db, claims.UserID, true), models.RequiredConsentCount(db, claims.UserID, false))
+	}
+	query := db.Session(&gorm.Session{SkipHooks: true}).Model(&models.User{}).Select(columns, args...)
 	if err := query.Where("id = ?", claims.UserID).Take(&state).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return denied(http.StatusUnauthorized, "authentication_required", "用户不存在")
@@ -106,11 +115,8 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 	if claims.SessionID != "" && !state.SessionActive {
 		return denied(http.StatusUnauthorized, "session_revoked", "当前设备登录已退出")
 	}
-	if legalConsentEnforcement != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c) {
-		consent, err := models.LegalConsentStateForUser(db, state.User)
-		if err != nil {
-			return denied(http.StatusServiceUnavailable, "auth_service_unavailable", "认证服务暂时不可用")
-		}
+	if checkConsent {
+		consent := state.User.ConsentState(state.AcceptedCount)
 		if consent != models.LegalConsentStateActive {
 			if legalConsentEnforcement == LegalConsentEnforcementHard {
 				if consent == models.LegalConsentStateRequired {

@@ -127,13 +127,10 @@ func (h *FeedbackTicketHandler) loadFeedbackConversation(
 	ticketID uint,
 	visibleToUserOnly bool,
 ) ([]models.FeedbackMessage, *feedbackInitialSubmissionResponse, error) {
-	query := h.db.Where("ticket_id = ?", ticketID).
+	query := h.feedbackMessages(visibleToUserOnly).Where("ticket_id = ?", ticketID).
 		Preload("Attachments.File").
 		Preload("Sender").
 		Order("created_at ASC, id ASC")
-	if visibleToUserOnly {
-		query = query.Where("visible_to_user = ?", true)
-	}
 
 	var allMessages []models.FeedbackMessage
 	if err := query.Find(&allMessages).Error; err != nil {
@@ -406,7 +403,7 @@ func (h *FeedbackTicketHandler) ListMyTickets(c *gin.Context) {
 	}
 	offset := (page - 1) * limit
 
-	query := h.db.Model(&models.FeedbackTicket{}).Where("user_id = ?", userID)
+	query := h.ownedTickets(userID)
 
 	switch statusGroup {
 	case "processing":
@@ -480,7 +477,7 @@ func (h *FeedbackTicketHandler) GetTicketDetail(c *gin.Context) {
 	ticketID := c.Param("id")
 
 	var ticket models.FeedbackTicket
-	if err := h.db.Where("id = ? AND user_id = ?", ticketID, userID).First(&ticket).Error; err != nil {
+	if err := h.ownedTickets(userID).Where("id = ?", ticketID).First(&ticket).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "工单不存在或无权查看"})
 			return
@@ -585,7 +582,7 @@ func (h *FeedbackTicketHandler) AddMessage(c *gin.Context) {
 	ticketID := c.Param("id")
 
 	var ticket models.FeedbackTicket
-	if err := h.db.Where("id = ? AND user_id = ?", ticketID, userID).First(&ticket).Error; err != nil {
+	if err := h.ownedTickets(userID).Where("id = ?", ticketID).First(&ticket).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "工单不存在或无权访问"})
 		return
 	}
@@ -759,7 +756,7 @@ func (h *FeedbackTicketHandler) ReopenTicket(c *gin.Context) {
 	ticketID := c.Param("id")
 
 	var ticket models.FeedbackTicket
-	if err := h.db.Where("id = ? AND user_id = ?", ticketID, userID).First(&ticket).Error; err != nil {
+	if err := h.ownedTickets(userID).Where("id = ?", ticketID).First(&ticket).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "工单不存在或无权访问"})
 		return
 	}
@@ -872,7 +869,7 @@ func (h *FeedbackTicketHandler) ConfirmResolved(c *gin.Context) {
 	ticketID := c.Param("id")
 
 	var ticket models.FeedbackTicket
-	if err := h.db.Where("id = ? AND user_id = ?", ticketID, userID).First(&ticket).Error; err != nil {
+	if err := h.ownedTickets(userID).Where("id = ?", ticketID).First(&ticket).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "工单不存在或无权访问"})
 		return
 	}
@@ -1126,4 +1123,16 @@ func sanitizeDiagnosticsJSON(raw string) (string, error) {
 		return "{}", nil
 	}
 	return string(out), nil
+}
+
+func (h *FeedbackTicketHandler) ownedTickets(userID uint) *gorm.DB {
+	return h.db.Model(&models.FeedbackTicket{}).Where("user_id = ?", userID)
+}
+
+func (h *FeedbackTicketHandler) feedbackMessages(visibleToUserOnly bool) *gorm.DB {
+	q := h.db.Model(&models.FeedbackMessage{})
+	if visibleToUserOnly {
+		q = q.Where("visible_to_user = ?", true)
+	}
+	return q
 }

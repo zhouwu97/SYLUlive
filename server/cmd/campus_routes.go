@@ -47,15 +47,15 @@ func (api routes) registerLottery() {
 	// 抽奖路由（统一要求登录访问）
 
 	lotteryGroup := r.Group("/api/lottery")
-	lotteryGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
+	lotteryGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
 		lotteryGroup.GET("/current", lotteryHandler.GetCurrent)
 		lotteryGroup.GET("/history", lotteryHandler.GetHistory)
-		lotteryGroup.POST("/:id/join", lotteryHandler.Join)
+		lotteryGroup.POST("/:id/join", api.resourceWrite(":id", lotteryHandler.CanReplayJoin), lotteryHandler.Join)
 	}
 
 	lotteryAdminGroup := r.Group("/api/admin/lottery")
-	lotteryAdminGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.idempotency())
+	lotteryAdminGroup.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.receiptWrite())
 	{
 		lotteryAdminGroup.POST("/:id/draw", lotteryHandler.Draw)
 	}

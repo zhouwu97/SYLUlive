@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/middleware"
@@ -24,7 +24,7 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.Post{}, &models.Reply{}, &models.Like{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.Post{}, &models.Reply{}, &models.Like{}, &models.Conversation{}, &models.Message{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := models.EnsureIdempotencySchema(db); err != nil {
@@ -51,8 +51,18 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	// 内容门禁与 main.go 的挂载方式保持一致：只挂在"发布内容"的路由上，
 	// 已读标记不挂（它不是发布内容）。
 	api.POST("/posts/:id/like", middleware.RequireCommunityRules(db), NewLikeHandler(db).LikePost)
+
+	conv := models.Conversation{User1ID: user.ID, User2ID: 2}
+	require.NoError(t, db.Create(&conv).Error)
 	sent := 0
-	api.POST("/messages/:id", middleware.RequireCommunityRules(db), middleware.IdempotencyMiddlewareWithJWT(db, "secret"), func(c *gin.Context) { sent++; c.JSON(http.StatusCreated, gin.H{"id": sent}) })
+	api.POST("/messages/:user_id", middleware.RequireCommunityRules(db),
+		middleware.IdempotencyWithReplayCheck(db, "secret", "", NewMessageHandler(db).CanReplayMessage),
+		func(c *gin.Context) {
+			sent++
+			message := models.Message{ConversationID: conv.ID, SenderID: user.ID}
+			require.NoError(t, db.Create(&message).Error)
+			c.JSON(http.StatusCreated, gin.H{"id": message.ID})
+		})
 	api.POST("/messages/conversations/:id/read", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	request := func(path, body string, status int) {
 		t.Helper()

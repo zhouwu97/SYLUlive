@@ -41,9 +41,9 @@ func (api routes) registerNotifications(community communityHandlers) {
 	r.GET("/api/notifications/replies/unread", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadReplyNotifications)
 	r.GET("/api/notifications/unread-count", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadCount)
 	r.GET("/api/notifications/unread_count", middleware.AuthMiddleware(db, cfg.JWTSecret), community.notifications.GetUnreadCount) // keep for backwards compatibility just in case
-	r.POST("/api/notifications/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkAllRead)
-	r.POST("/api/notifications/replies/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkAllRepliesRead)
-	r.POST("/api/notifications/read-selected", middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency(), community.notifications.MarkSelectedRead)
+	r.POST("/api/notifications/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.receiptWrite(), community.notifications.MarkAllRead)
+	r.POST("/api/notifications/replies/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.receiptWrite(), community.notifications.MarkAllRepliesRead)
+	r.POST("/api/notifications/read-selected", middleware.AuthMiddleware(db, cfg.JWTSecret), api.receiptWrite(), community.notifications.MarkSelectedRead)
 }
 
 func (api routes) registerPostReads(community communityHandlers) gin.HandlerFunc {
@@ -105,7 +105,7 @@ func (api routes) registerPolls() {
 	{
 		pollsAuth.POST("", middleware.RequireCommunityRules(db), api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Create)
 		pollsAuth.PUT("/:id", middleware.RequireCommunityRules(db), api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Update)
-		pollsAuth.DELETE("/:id", api.idempotency(), pollHandler.Delete)
+		pollsAuth.DELETE("/:id", api.resourceWrite(":id", pollHandler.CanReplayPoll), pollHandler.Delete)
 		pollsAuth.PUT("/:id/ballot", api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.PutBallot)
 		pollsAuth.POST("/:id/close", api.resourceWrite("", pollHandler.CanReplayPoll), pollHandler.Close)
 	}
@@ -121,7 +121,7 @@ func (api routes) registerPostWrites(community communityHandlers, postReads gin.
 		postsAuth.POST("", api.resourceWrite("", community.posts.CanReplayPost), community.posts.Create)
 		postsAuth.PUT("/:id", api.resourceWrite("", community.posts.CanReplayPost), community.posts.Update)
 		postsAuth.PATCH("/:id/status", api.resourceWrite("", community.posts.CanReplayPost), community.posts.UpdateStatus)
-		postsAuth.DELETE("/:id", api.idempotency(), community.posts.Delete)
+		postsAuth.DELETE("/:id", api.resourceWrite(":id", community.posts.CanReplayPost), community.posts.Delete)
 		postsAuth.POST("/:id/featured-applications", api.idempotency(), community.posts.CreateFeaturedApplication)
 		postsAuth.GET("/:id/featured-application-status", community.posts.GetFeaturedApplicationStatus)
 		postsAuth.POST("/:id/collaboration-applications", api.idempotency(), community.posts.CreateCollaborationApplication)
@@ -136,9 +136,9 @@ func (api routes) registerPostWrites(community communityHandlers, postReads gin.
 	// 回复路由（带认证）
 
 	replies := r.Group("/api/replies")
-	replies.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db), api.idempotency())
+	replies.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
 	{
-		replies.DELETE("/:id", community.replies.Delete)
+		replies.DELETE("/:id", api.resourceWrite(":id", community.replies.CanReplayReply), community.replies.Delete)
 		replies.GET("/me", community.replies.GetMeList)
 	}
 

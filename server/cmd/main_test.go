@@ -433,9 +433,21 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 		&models.Post{ID: 2, AuthorID: 2, Status: models.PostStatusNormal},
 		&models.Post{ID: 3, AuthorID: 2, ContentKind: models.PostContentKindPoll, Status: models.PostStatusNormal},
 		&models.Poll{ID: 7, PostID: 3, Status: models.PollStatusActive},
+		&models.Post{ID: 4, AuthorID: user.ID, Status: models.PostStatusDeleted},
+		&models.Post{ID: 5, AuthorID: user.ID, ContentKind: models.PostContentKindPoll, Status: models.PostStatusDeleted},
+		&models.Poll{ID: 8, PostID: 5, Status: models.PollStatusDeleted},
+		&models.Reply{ID: 6, AuthorID: user.ID, PostID: 2, Status: models.ReplyStatusDeleted},
 		&models.UserCalendarEvent{ID: 1, UserID: user.ID}, &models.UserCalendarReminder{ID: 1, UserID: user.ID, EventID: 1},
 		&models.FeedbackTicket{ID: 1, UserID: user.ID},
+		&models.FeedbackMessage{ID: 1, TicketID: 1, SenderID: user.ID, VisibleToUser: true},
+		&models.CourseEvaluationSubmission{ID: 1, UserID: user.ID, DedupKey: "t03", Revision: 1},
+		&models.UserCompetitionCalendar{ID: 1, UserID: user.ID},
+		&models.UserCompetitionCalendarItem{ID: 1, CalendarID: 1, UserID: user.ID},
+		&models.Report{ID: 1, ReporterID: user.ID},
+		&models.LotteryParticipant{ID: 1, LotteryID: 1, UserID: user.ID, Weight: 2},
 		&models.WaterTeamRecruitment{ID: 1, PostID: 1},
+		&models.WaterTeamRecruitment{ID: 4, PostID: 4},
+		&models.WaterTeamApplication{ID: 3, PostID: 1, OwnerID: user.ID, ApplicantID: 2, RecruitmentID: 1},
 		&models.WaterTeamApplication{ID: 1, PostID: 2, ApplicantID: user.ID, RecruitmentID: 2},
 		&models.CanteenReviewEvent{ID: 1, UserID: user.ID, Status: models.ReviewEventStatusActive},
 		&models.CanteenDishReviewEvent{ID: 1, UserID: user.ID, Status: models.ReviewEventStatusActive},
@@ -448,10 +460,13 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 	token, err := middleware.GenerateToken(user.ID, string(user.Role), user.TokenVersion, cfg.JWTSecret)
 	require.NoError(t, err)
 	api := routes{engine: gin.New(), db: db, cfg: cfg}
-	community := communityHandlers{posts: handlers.NewPostHandler(db, "", "")}
+	community := communityHandlers{posts: handlers.NewPostHandler(db, "", ""), replies: handlers.NewReplyHandler(db, "", "")}
 	canteen := handlers.NewCanteenHandler(db)
 	api.registerPostWrites(community, func(c *gin.Context) { c.Next() })
-	api.registerAccounts(schoolServices{calendar: handlers.NewUserCalendarHandler(db)}, accountHandlers{}, community, canteen, nil)
+	api.registerAccounts(schoolServices{calendar: handlers.NewUserCalendarHandler(db)}, accountHandlers{}, community, canteen, handlers.NewCompetitionHandler(db))
+	api.registerCourseEvaluations()
+	api.registerModeration(community)
+	api.registerLottery()
 	api.registerCanteens(canteen)
 	api.registerFeedback()
 	api.registerTeams(handlers.NewWaterTeamHandler(db))
@@ -459,6 +474,7 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 	// 私信组还会启动后台任务，这里只挂发送链路。
 	msg := handlers.NewMessageHandler(db)
 	api.engine.POST("/api/messages/:user_id", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db), api.resourceWrite("", msg.CanReplayMessage), msg.Send)
+	api.engine.POST("/api/messages/conversations/:id/read", middleware.AuthMiddleware(db, cfg.JWTSecret), api.resourceWrite(":id", msg.CanReplayRead), msg.MarkRead)
 	request := func(r *gin.Engine, method, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -478,6 +494,18 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 		require.Equal(t, http.StatusGone, w.Code)
 		require.Empty(t, w.Header().Get("Idempotency-Replay"))
 	})
+	for _, path := range []string{"/api/user/competition-calendar/items/reorder", "/api/lottery/1/join", "/api/messages/conversations/1/read"} {
+		t.Run("acknowledgement"+path, func(t *testing.T) {
+			initial := gin.New()
+			initial.POST(path, middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.IdempotencyMiddleware(db), func(c *gin.Context) {
+				c.JSON(200, gin.H{"message": "ok", "weight": 2})
+			})
+			original := request(initial, "POST", path)
+			replay := request(api.engine, "POST", path)
+			require.Equal(t, 200, replay.Code, replay.Body.String())
+			require.JSONEq(t, original.Body.String(), replay.Body.String())
+		})
+	}
 	cases := []struct {
 		method, path, field string
 		id                  uint
@@ -487,8 +515,24 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 		{"POST", "/api/user/calendar/events", "", 1},
 		{"POST", "/api/user/calendar/events/1/reminders", "", 1},
 		{"POST", "/api/feedback/tickets", "ticket", 1},
+		{"POST", "/api/feedback/tickets/1/messages", "message", 1},
+		{"POST", "/api/feedback/tickets/1/reopen", "ticket", 1},
+		{"POST", "/api/course-evaluations", "", 1},
+		{"PATCH", "/api/user/course-evaluations/1", "", 1},
+		{"POST", "/api/user/competition-calendar/init", "", 1},
+		{"POST", "/api/user/competition-calendar/items", "", 1},
+		{"POST", "/api/user/competition-calendar/items/copy-from-official/5", "item", 1},
+		{"POST", "/api/reports", "", 1},
 		{"POST", "/api/team/recruitments", "recruitment", 1},
 		{"POST", "/api/team/recruitments/2/apply", "", 1},
+		{"PATCH", "/api/team/recruitments/1", "", 1},
+		{"PATCH", "/api/water/team/recruitments/1/status", "post", 1},
+		{"POST", "/api/team/applications/3/accept", "", 3},
+		{"POST", "/api/water/team/applications/1/leave", "", 1},
+		{"DELETE", "/api/team/recruitments/4", "", 4},
+		{"DELETE", "/api/posts/4", "", 4},
+		{"DELETE", "/api/polls/8", "", 8},
+		{"DELETE", "/api/replies/6", "", 6},
 		{"POST", "/api/canteens/1/reviews", "review", 1},
 		{"POST", "/api/canteens/dishes/2/reviews", "review", 1},
 		{"POST", "/api/messages/2", "", 1},
@@ -512,12 +556,24 @@ func TestResourceReplayUsesCurrentAccess(t *testing.T) {
 	}
 	require.NoError(t, db.Model(&models.Post{}).Where("id IN ?", []uint{1, 2}).Update("status", models.PostStatusModeratedHidden).Error)
 	require.NoError(t, db.Model(&models.Poll{}).Where("id = ?", 7).Update("status", models.PollStatusDeleted).Error)
+	require.NoError(t, db.Model(&models.Post{}).Where("id IN ?", []uint{4, 5}).Update("author_id", 2).Error)
+	require.NoError(t, db.Model(&models.Reply{}).Where("id = ?", 6).Update("author_id", 2).Error)
 	// 删除日历事件不会联动软删提醒，原提醒的读取也须失效。
 	require.NoError(t, db.Delete(&models.UserCalendarEvent{}, 1).Error)
-	for _, row := range []any{&models.FeedbackTicket{}, &models.CanteenReviewEvent{}, &models.CanteenDishReviewEvent{}} {
+	require.NoError(t, db.Model(&models.FeedbackMessage{}).Where("id = ?", 1).Update("visible_to_user", false).Error)
+	require.Equal(t, 403, request(api.engine, "POST", "/api/feedback/tickets/1/messages").Code)
+	// 历史淘汰项没有存活投稿时，superseded_by_submission_id 为空，仍应停止重放。
+	require.NoError(t, db.Model(&models.CourseEvaluationSubmission{}).Where("id = ?", 1).Update("status", models.CourseEvaluationStatusSuperseded).Error)
+	require.Equal(t, http.StatusForbidden, request(api.engine, "POST", "/api/course-evaluations").Code)
+	require.NoError(t, db.Model(&models.CourseEvaluationSubmission{}).Where("id = ?", 1).Update("status", models.CourseEvaluationStatusPending).Error)
+	require.NoError(t, db.Model(&models.Report{}).Where("id = ?", 1).Update("reporter_id", 2).Error)
+	for _, row := range []any{&models.FeedbackTicket{}, &models.CourseEvaluationSubmission{}, &models.UserCompetitionCalendar{}, &models.CanteenReviewEvent{}, &models.CanteenDishReviewEvent{}} {
 		require.NoError(t, db.Model(row).Where("id = ?", 1).Update("user_id", 2).Error)
 	}
 	require.NoError(t, db.Model(&models.Conversation{}).Where("id = ?", 1).Update("user1_id", 3).Error)
+	require.Equal(t, 403, request(api.engine, "POST", "/api/messages/conversations/1/read").Code)
+	require.NoError(t, db.Delete(&models.LotteryParticipant{}, 1).Error)
+	require.Equal(t, 403, request(api.engine, "POST", "/api/lottery/1/join").Code)
 	for _, tc := range cases {
 		t.Run(strings.TrimPrefix(tc.path, "/api/")+"/denied", func(t *testing.T) {
 			denied := request(api.engine, tc.method, tc.path)

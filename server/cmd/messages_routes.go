@@ -28,7 +28,7 @@ func (api routes) registerMessages(bg *backgroundTasks) {
 		messages.GET("/:user_id/send-state", messageHandler.GetSendState)
 		// 只有"发出私信"是发布内容；已读标记、会话拉取不触发社区规则确认。
 		messages.POST("/:user_id", middleware.RequireCommunityRules(db), api.resourceWrite("", messageHandler.CanReplayMessage), messageHandler.Send)
-		messages.POST("/conversations/:id/read", api.idempotency(), messageHandler.MarkRead)
+		messages.POST("/conversations/:id/read", api.resourceWrite(":id", messageHandler.CanReplayRead), messageHandler.MarkRead)
 		messages.GET("/unread_count", messageHandler.GetUnreadCount)
 	}
 

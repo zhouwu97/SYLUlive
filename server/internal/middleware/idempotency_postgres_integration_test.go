@@ -3,6 +3,7 @@
 package middleware
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -276,4 +277,29 @@ func TestIdempotencyMiddlewarePostgresLastQuotaSlot(t *testing.T) {
 	require.NotEmpty(t, replay.Header().Get("Idempotency-Replay"))
 	require.EqualValues(t, 1, calls.Load())
 	require.Equal(t, 201, httptestResponse(t, router, "POST", "/write", "independent", "other", "{}").Code)
+}
+
+func TestIdempotencyMiddlewarePostgresLockDeadline(t *testing.T) {
+	db, cleanup := openIdempotencyPostgresTestDB(t)
+	defer cleanup()
+	blocker := db.Begin()
+	require.NoError(t, blocker.Error)
+	defer blocker.Rollback()
+	require.NoError(t, blocker.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "idempotency:user:blocked").Error)
+	writes := 0
+	router := newPostgresIdempotencyRouter(db, func(c *gin.Context) { writes++; c.Status(204) })
+	req := requestWithKey("POST", "/write", "waiting", "{}")
+	req.Header.Set("X-Test-User", "blocked")
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req.WithContext(ctx))
+	require.Less(t, time.Since(started), 2*time.Second)
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "idempotency_request_in_progress")
+	require.Zero(t, writes)
+	require.NoError(t, blocker.Rollback().Error)
+	require.Equal(t, 204, httptestResponse(t, router, "POST", "/write", "waiting", "blocked", "{}").Code)
+	require.Equal(t, 1, writes)
 }

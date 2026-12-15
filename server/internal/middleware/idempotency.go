@@ -4,34 +4,35 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"shenliyuan/internal/models"
 )
 
 const (
-	idempotencyMaxKeyLength = 200
-	idempotencyMaxBodySize  = 1 << 20
-	idempotencyWaitTimeout  = 30 * time.Second
-	idempotencyInitialPoll  = 100 * time.Millisecond
-	idempotencyMaxPoll      = time.Second
+	idempotencyMaxKeyLength    = 200
+	idempotencyMaxBodySize     = 1 << 20
+	idempotencyWaitTimeout     = 30 * time.Second
+	idempotencyFinalizeTimeout = 3 * time.Second
+	idempotencyInitialPoll     = 100 * time.Millisecond
+	idempotencyMaxPoll         = time.Second
 	// idempotencyMaxResponseSize 是成功响应体的缓存上限。中间件自己也要有界：
 	// 没有上限时，一个返回大 JSON 的写接口能把内存和 bytea 一起撑起来。
 	idempotencyMaxResponseSize = 256 << 10
-	// 单个账号或匿名来源的未过期幂等记录必须有上限，避免持续生成唯一键把
+	// 各登录账号分别限额，匿名请求共用未过期记录上限，避免持续生成唯一键把
 	// 响应缓存表撑大。重复提交已有键仍允许走重放，不会误伤正常重试。
 	idempotencyMaxActiveRecordsPerScope = 1000
 )
@@ -101,14 +102,19 @@ func IdempotencyMiddleware(db *gorm.DB) gin.HandlerFunc {
 	return idempotencyMiddleware(db, idempotencyPolicy{storeBody: true})
 }
 
-// IdempotencyMiddlewareWithJWT 放在路由权限门禁之后。没有资源复核方法时只保留完成状态。
+// IdempotencyMiddlewareWithJWT 放在路由权限门禁之后。缺少资源复核时只保留状态，要求调用方回查。
 func IdempotencyMiddlewareWithJWT(db *gorm.DB, secret string) gin.HandlerFunc {
 	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret})
 }
 
-// IdempotencyForOptionalAuth 仅供允许匿名的写接口使用。已登录请求在获得执行权时仍需复核身份。
+// IdempotencyForReceipt 仅用于不含凭证、个人数据或按资源授权字段的操作回执。
+func IdempotencyForReceipt(db *gorm.DB, secret string) gin.HandlerFunc {
+	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret, storeBody: true})
+}
+
+// IdempotencyForOptionalAuth 仅用于旧版反馈的固定确认消息，匿名请求共用总额。
 func IdempotencyForOptionalAuth(db *gorm.DB, secret string) gin.HandlerFunc {
-	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret, allowAnonymous: true})
+	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret, allowAnonymous: true, storeBody: true})
 }
 
 // ReplayCheck 根据已提交的资源 ID 验证当前读权限，不能再次执行业务写入。
@@ -161,7 +167,7 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 			c.Abort()
 			return
 		}
-		scope, role := idempotencyPrincipal(c)
+		scope := idempotencyPrincipal(c)
 
 		// 评论的文字和已上传附件 ID 也使用 multipart；沿用大小上限，不能按格式一律拒绝。
 		if c.Request.ContentLength > idempotencyMaxBodySize {
@@ -194,21 +200,19 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 
 		method := strings.ToUpper(c.Request.Method)
 		path := c.Request.URL.RequestURI()
-		// 角色变化后保留原键的去重能力，但不能在路由鉴权前重放旧角色的响应。
-		requestIdentity := method + "\n" + path + "\n"
-		if role != "" {
-			requestIdentity = role + "\n" + requestIdentity
-		}
-		requestHash := sha256Hex([]byte(requestIdentity +
-			string(canonicalIdempotencyBody(c.GetHeader("Content-Type"), body))))
+		// 主体由 scope 隔离。角色由当前路由和资源复核决定，不参与操作身份。
+		identity := method + "\n" + path + "\n" + string(canonicalIdempotencyBody(c.GetHeader("Content-Type"), body))
+		sum := sha256.Sum256([]byte(identity))
+		// 自带版本且不超过旧表 64 字符，旧实例不会在路由鉴权前重放新版回执。
+		requestHash := "v2." + base64.RawURLEncoding.EncodeToString(sum[:])
 		expiresAt := time.Now().UTC().Add(24 * time.Hour)
 		record := models.IdempotencyRecord{
 			Scope: scope, Key: key, Method: method, Path: path,
-			RequestHash: requestHash, RoleBound: role != "", State: models.IdempotencyStateProcessing,
+			RequestHash: requestHash, State: models.IdempotencyStateProcessing,
 			ExpiresAt: expiresAt,
 		}
 
-		if !claimIdempotentWrite(c, db, &record, policy) {
+		if !claimIdempotentWrite(c, db, &record, policy, identity) {
 			return
 		}
 
@@ -217,12 +221,16 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 		defer func() {
 			c.Writer = capture.ResponseWriter
 			if recovered := recover(); recovered != nil {
-				markIdempotencyFailed(db, record.ID)
+				failedDB, cancel := idempotencyFinalizer(c.Request.Context(), db)
+				defer cancel()
+				markIdempotencyFailed(failedDB, record.ID)
 				panic(recovered)
 			}
 		}()
 
 		c.Next()
+		finalDB, cancel := idempotencyFinalizer(c.Request.Context(), db)
+		defer cancel()
 		status := capture.Status()
 		if status <= 0 {
 			status = http.StatusOK
@@ -230,34 +238,19 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 		switch classifyIdempotentOutcome(status,
 			c.GetBool(idempotencyCtxCommitted), c.GetBool(idempotencyCtxSafeToRetry)) {
 		case idempotencyOutcomeRetryable:
-			releaseIdempotency(c, db, record.ID)
+			releaseIdempotency(finalDB, record.ID)
 			return
 		case idempotencyOutcomeUnknown:
-			markIdempotencyFailed(db, record.ID)
+			markIdempotencyFailed(finalDB, record.ID)
 			return
 		}
-		updates := map[string]interface{}{
-			"state":         models.IdempotencyStateCompleted,
-			"response_code": status,
-			"content_type":  capture.Header().Get("Content-Type"),
-			"response_body": capture.storedBody(),
-		}
+
+		contentType := capture.Header().Get("Content-Type")
 		if capture.omitBody {
-			updates["response_body"] = []byte(nil)
-			updates["content_type"] = ""
-			updates["response_body_omitted"] = true
+			contentType = ""
 		}
-		result := db.Model(&models.IdempotencyRecord{}).
-			Where("id = ? AND state = ?", record.ID, models.IdempotencyStateProcessing).
-			Updates(updates)
-		if result.Error != nil {
-			// 首个请求仍然返回业务响应，但日志会提示运维：后续重试无法重放。
-			log.Printf("[IDEMPOTENCY_RESPONSE_STORE_FAILED] record_id=%d err=%v", record.ID, result.Error)
-		} else if result.RowsAffected != 1 {
-			// 清理任务或故障恢复已经接管了这条记录时，不能让迟到的业务响应
-			// 把 failed 状态改回 completed，避免状态机倒退。
-			log.Printf("[IDEMPOTENCY_RESPONSE_STATE_CHANGED] record_id=%d rows=%d", record.ID, result.RowsAffected)
-		}
+		omitted := capture.omitBody && capture.Size() > 0
+		completeIdempotency(finalDB, record.ID, status, contentType, capture.storedBody(), omitted)
 	}
 }
 
@@ -270,11 +263,16 @@ func isIdempotentWriteMethod(method string) bool {
 	}
 }
 
-func idempotencyPrincipal(c *gin.Context) (scope, role string) {
+func idempotencyPrincipal(c *gin.Context) string {
 	if userID, ok := c.Get("user_id"); ok {
-		return fmt.Sprintf("user:%v", userID), c.GetString("role")
+		return fmt.Sprintf("user:%v", userID)
 	}
-	// 匿名反馈使用凭据摘要或 IP 与 User-Agent 划分作用域。
+	// 可选认证已把无效凭据降为匿名。客户端自报的凭据和 UA 不能决定新配额。
+	return "credential:" + sha256Hex([]byte("anonymous:"+c.ClientIP()))
+}
+
+// 仅识别升级前未过期的匿名操作，不使用旧身份重放正文。
+func legacyAnonymousScope(c *gin.Context) string {
 	credential := strings.TrimSpace(c.GetHeader("Authorization"))
 	if credential == "" {
 		if cookie, err := c.Request.Cookie("jwt"); err == nil {
@@ -284,61 +282,61 @@ func idempotencyPrincipal(c *gin.Context) (scope, role string) {
 	if credential == "" {
 		credential = c.ClientIP() + "\n" + c.GetHeader("User-Agent")
 	}
-	return "credential:" + sha256Hex([]byte(credential)), ""
+	return "credential:" + sha256Hex([]byte(credential))
+}
+
+func abortIdempotencyWait(c *gin.Context) {
+	if errors.Is(c.Request.Context().Err(), context.Canceled) {
+		c.Abort()
+		return
+	}
+	c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+		"code":    "idempotency_request_in_progress",
+		"message": "请求确认超时，请稍后使用原请求重试",
+	})
 }
 
 func abortIdempotencyStoreError(c *gin.Context) {
+	if c.Request.Context().Err() != nil {
+		abortIdempotencyWait(c)
+		return
+	}
 	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{
 		"code":    "idempotency_store_unavailable",
 		"message": "请求幂等状态暂不可用",
 	})
 }
 
-var errIdempotencyQuota = errors.New("idempotency scope limit")
-
-// PostgreSQL 的事务锁只覆盖同一主体的占位和计数。SQLite 由首条 INSERT 取得写锁。
-// 冲突键直接进入查询路径，达到上限仍可重放；占位超额则随事务回滚。
-func reserveIdempotency(db *gorm.DB, pending *models.IdempotencyRecord) (bool, error) {
-	var created bool
-	err := db.Transaction(func(tx *gorm.DB) error {
-		if tx.Dialector.Name() == "postgres" {
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "idempotency:"+pending.Scope).Error; err != nil {
-				return err
-			}
-		}
-		result := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "scope"}, {Name: "idempotency_key"}, {Name: "method"}, {Name: "path"}},
-			DoNothing: true,
-		}).Create(pending)
-		if result.Error != nil || result.RowsAffected == 0 {
-			return result.Error
-		}
-		var active int64
-		if err := tx.Model(&models.IdempotencyRecord{}).Where("scope = ? AND expires_at > ?", pending.Scope, time.Now().UTC()).Count(&active).Error; err != nil {
-			return err
-		}
-		if active > idempotencyMaxActiveRecordsPerScope {
-			return errIdempotencyQuota
-		}
-		created = true
-		return nil
-	})
-	return created, err
-}
-
 // 等待者在前一个请求释放占位后，仍须重新取得名额。
-func claimIdempotentWrite(c *gin.Context, db *gorm.DB, pending *models.IdempotencyRecord, policy idempotencyPolicy) bool {
-	ctx := c.Request.Context()
+func claimIdempotentWrite(c *gin.Context, db *gorm.DB, pending *models.IdempotencyRecord, policy idempotencyPolicy, identity string) bool {
+	original := c.Request
+	ctx, cancel := context.WithTimeout(original.Context(), idempotencyWaitTimeout)
+	defer cancel()
+	// 复核函数也从请求上下文派生查询。业务 handler 仍使用原请求的生命周期。
+	c.Request = original.WithContext(ctx)
+	defer func() { c.Request = original }()
 	db = db.WithContext(ctx)
-	deadline := time.Now().Add(idempotencyWaitTimeout)
-	pollInterval := idempotencyInitialPoll
-	tryCreate := true
-	for time.Now().Before(deadline) {
-		if ctx.Err() != nil {
-			c.Abort()
+	if policy.allowAnonymous && strings.HasPrefix(pending.Scope, "credential:") {
+		var count int64
+		if err := matchingIdempotency(db, legacyAnonymousScope(c), pending).Count(&count).Error; err != nil {
+			abortIdempotencyStoreError(c)
 			return false
 		}
-		if tryCreate {
+		if count != 0 {
+			abortLegacyIdempotency(c)
+			return false
+		}
+	}
+	pollInterval := idempotencyInitialPoll
+	var roleHash string
+	for ctx.Err() == nil {
+		var record models.IdempotencyRecord
+		result := matchingIdempotency(db, pending.Scope, pending).Limit(1).Find(&record)
+		if result.Error != nil {
+			abortIdempotencyStoreError(c)
+			return false
+		}
+		if result.RowsAffected == 0 {
 			created, err := reserveIdempotency(db, pending)
 			if errors.Is(err, errIdempotencyQuota) {
 				c.Header("Retry-After", "3600")
@@ -351,38 +349,34 @@ func claimIdempotentWrite(c *gin.Context, db *gorm.DB, pending *models.Idempoten
 			}
 			if created {
 				if !recheckWriteIdentity(c, db, policy.secret, pending.Scope) {
-					releaseIdempotency(c, db, pending.ID)
+					releaseDB, cancel := idempotencyFinalizer(c.Request.Context(), db)
+					defer cancel()
+					releaseIdempotency(releaseDB, pending.ID)
 					return false
 				}
 				return true
 			}
-		}
-
-		var record models.IdempotencyRecord
-		result := db.Where(
-			"scope = ? AND idempotency_key = ? AND method = ? AND path = ?",
-			pending.Scope, pending.Key, pending.Method, pending.Path,
-		).Limit(1).Find(&record)
-		if result.Error != nil {
-			abortIdempotencyStoreError(c)
-			return false
-		}
-		if result.RowsAffected == 0 {
-			tryCreate = true
 			continue
 		}
 		if record.State == models.IdempotencyStateCompleted && !recheckWriteIdentity(c, db, policy.secret, pending.Scope) {
 			return false
 		}
-		if respondToIdempotencyRecord(c, db, &record, pending.RequestHash, policy) {
+		expected := pending.RequestHash
+		if record.RoleBound {
+			// 仅上一版的记录包含当时角色。角色变更与内容变更无法区分时需要先核对结果。
+			if roleHash == "" {
+				roleHash = sha256Hex([]byte(c.GetString("role") + "\n" + identity))
+			}
+			expected = roleHash
+		}
+		if respondToIdempotencyRecord(c, db, &record, expected, policy) {
 			return false
 		}
-		tryCreate = false
 		timer := time.NewTimer(pollInterval)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			c.Abort()
+			abortIdempotencyWait(c)
 			return false
 		case <-timer.C:
 		}
@@ -393,20 +387,25 @@ func claimIdempotentWrite(c *gin.Context, db *gorm.DB, pending *models.Idempoten
 			}
 		}
 	}
-	c.AbortWithStatusJSON(http.StatusConflict, gin.H{
-		"code":    "idempotency_request_in_progress",
-		"message": "相同请求仍在处理中，请稍后重试",
-	})
+	abortIdempotencyWait(c)
 	return false
+}
+
+func abortLegacyIdempotency(c *gin.Context) {
+	c.AbortWithStatusJSON(http.StatusConflict, gin.H{
+		"code":    "idempotency_legacy_conflict",
+		"message": "原请求使用旧版校验方式，请刷新核对处理结果，勿重复提交",
+	})
+}
+
+func abortIdempotencyReadback(c *gin.Context) {
+	c.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "idempotency_result_unavailable", "message": "写入已完成，请刷新查看结果"})
 }
 
 func respondToIdempotencyRecord(c *gin.Context, db *gorm.DB, record *models.IdempotencyRecord, requestHash string, policy idempotencyPolicy) bool {
 	if record.RequestHash != requestHash {
-		if strings.HasPrefix(record.Scope, "user:") && policy.secret != "" && !record.RoleBound {
-			c.AbortWithStatusJSON(http.StatusConflict, gin.H{
-				"code":    "idempotency_legacy_conflict",
-				"message": "原请求使用旧版校验方式，请刷新核对处理结果，勿重复提交",
-			})
+		if !strings.HasPrefix(record.RequestHash, "v2.") {
+			abortLegacyIdempotency(c)
 			return true
 		}
 		c.AbortWithStatusJSON(http.StatusConflict, gin.H{
@@ -417,16 +416,14 @@ func respondToIdempotencyRecord(c *gin.Context, db *gorm.DB, record *models.Idem
 	}
 	switch record.State {
 	case models.IdempotencyStateCompleted:
-		if !policy.storeBody || record.ResponseBodyOmitted {
-			// 写入已提交，调用方按状态码重新读取详情。
-			c.Header("Idempotency-Replay", "body-omitted")
-			c.AbortWithStatus(record.ResponseCode)
+		if record.ResponseCode != http.StatusNoContent && (record.ResponseBodyOmitted || (!policy.storeBody && len(record.ResponseBody) > 0)) {
+			abortIdempotencyReadback(c)
 			return true
 		}
-		if policy.check != nil {
-			id := policy.resourceID(record.ResponseBody)
+		if policy.check != nil && record.ResponseCode != http.StatusNoContent {
+			id := policy.resourceID(c, record.ResponseBody)
 			if id == 0 {
-				c.AbortWithStatusJSON(http.StatusConflict, gin.H{"code": "idempotency_result_unavailable", "message": "写入已完成，请刷新查看结果"})
+				abortIdempotencyReadback(c)
 				return true
 			}
 			allowed, err := policy.check(c, id)
@@ -456,9 +453,7 @@ func respondToIdempotencyRecord(c *gin.Context, db *gorm.DB, record *models.Idem
 		return true
 	case models.IdempotencyStateProcessing:
 		if !record.ExpiresAt.IsZero() && time.Now().After(record.ExpiresAt) {
-			_ = db.Model(&models.IdempotencyRecord{}).
-				Where("id = ? AND state = ?", record.ID, models.IdempotencyStateProcessing).
-				Update("state", models.IdempotencyStateFailed).Error
+			markIdempotencyFailed(db, record.ID)
 			c.AbortWithStatusJSON(http.StatusConflict, gin.H{
 				"code":    "idempotency_request_expired",
 				"message": "上一次请求超时，请刷新核对处理结果，勿重复提交",
@@ -467,13 +462,6 @@ func respondToIdempotencyRecord(c *gin.Context, db *gorm.DB, record *models.Idem
 		}
 	}
 	return false
-}
-
-func markIdempotencyFailed(db *gorm.DB, id uint) {
-	if err := db.Model(&models.IdempotencyRecord{}).Where("id = ?", id).
-		Update("state", models.IdempotencyStateFailed).Error; err != nil {
-		log.Printf("[IDEMPOTENCY_FAILURE_STATE_STORE_FAILED] record_id=%d err=%v", id, err)
-	}
 }
 
 func sha256Hex(value []byte) string {
@@ -578,13 +566,15 @@ func recheckWriteIdentity(c *gin.Context, db *gorm.DB, secret, scope string) boo
 	return !c.GetBool("community_rules_checked") || checkCommunityRules(c, db)
 }
 
-func releaseIdempotency(c *gin.Context, db *gorm.DB, id uint) {
-	if err := db.WithContext(context.WithoutCancel(c.Request.Context())).Where("id = ? AND state = ?", id, models.IdempotencyStateProcessing).Delete(&models.IdempotencyRecord{}).Error; err != nil {
-		log.Printf("[IDEMPOTENCY_RELEASE_FAILED] record_id=%d err=%v", id, err)
+func (p idempotencyPolicy) resourceID(c *gin.Context, body []byte) uint {
+	// 标记已读、参与抽奖的回执不含资源 ID，使用与写入相同的路由参数。
+	if strings.HasPrefix(p.field, ":") {
+		id, err := strconv.ParseUint(c.Param(p.field[1:]), 10, strconv.IntSize)
+		if err != nil {
+			return 0
+		}
+		return uint(id)
 	}
-}
-
-func (p idempotencyPolicy) resourceID(body []byte) uint {
 	if p.field != "" {
 		var envelope map[string]json.RawMessage
 		if json.Unmarshal(body, &envelope) != nil {

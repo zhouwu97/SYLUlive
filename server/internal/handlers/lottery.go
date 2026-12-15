@@ -234,7 +234,7 @@ func (h *LotteryHandler) GetCurrent(c *gin.Context) {
 		var user models.User
 		if err := h.db.Select("id", "exp").First(&user, userID).Error; err == nil {
 			var p models.LotteryParticipant
-			if err := h.db.Where("lottery_id = ? AND user_id = ?", event.ID, userID).First(&p).Error; err == nil {
+			if err := h.participation(event.ID, userID).First(&p).Error; err == nil {
 				joined = true
 				if event.Status == models.LotteryStatusOngoing {
 					myWeight = services.CalculateLotteryWeightByLevel(user.Exp)
@@ -436,4 +436,8 @@ func (h *LotteryHandler) Draw(c *gin.Context) {
 	)
 
 	c.JSON(http.StatusOK, gin.H{"message": "开奖成功"})
+}
+
+func (h *LotteryHandler) participation(eventID, userID uint) *gorm.DB {
+	return h.db.Model(&models.LotteryParticipant{}).Where("lottery_id = ? AND user_id = ?", eventID, userID)
 }

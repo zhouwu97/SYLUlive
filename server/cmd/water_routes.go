@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/gin-gonic/gin"
+
 	"shenliyuan/internal/handlers"
 	"shenliyuan/internal/middleware"
 )
@@ -81,40 +83,26 @@ func (api routes) registerWaterSections() {
 func (api routes) registerTeams(waterTeamHandler *handlers.WaterTeamHandler) {
 	r, db, cfg := api.engine, api.db, api.cfg
 
-	waterTeam := r.Group("/api/water/team")
-	waterTeam.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
-	waterWrites := waterTeam.Group("", api.idempotency())
-	{
-		waterTeam.POST("/recruitments/:id/apply", api.resourceWrite("", waterTeamHandler.CanReplayApplication), waterTeamHandler.Apply)
-		waterTeam.GET("/recruitments/:id/applications", waterTeamHandler.GetRecruitmentApplications)
-		waterWrites.POST("/applications/:id/accept", waterTeamHandler.Accept)
-		waterWrites.POST("/applications/:id/reject", waterTeamHandler.Reject)
-		waterWrites.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
-		waterWrites.POST("/applications/:id/leave", waterTeamHandler.Leave)
-		waterWrites.POST("/applications/:id/remove", waterTeamHandler.Remove)
-		waterTeam.GET("/my_applications", waterTeamHandler.GetMyApplications)
-		waterWrites.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
-	}
+	team := r.Group("/api/team", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	team.POST("/recruitments", api.resourceWrite("recruitment", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.CreateTeamRecruitment)
+	team.PATCH("/recruitments/:id", api.resourceWrite(":id", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.UpdateTeamRecruitment)
+	team.DELETE("/recruitments/:id", api.resourceWrite(":id", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.DeleteTeamRecruitment)
+	team.GET("/recruitments/mine", waterTeamHandler.GetMyTeamRecruitments)
 
-	// 独立组队 API — /api/team/...
-	teamAuth := r.Group("/api/team")
-	teamAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
-	teamWrites := teamAuth.Group("", api.idempotency())
-	{
-		teamAuth.POST("/recruitments", api.resourceWrite("recruitment", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.CreateTeamRecruitment)
-		teamWrites.PATCH("/recruitments/:id", waterTeamHandler.UpdateTeamRecruitment)
-		teamWrites.DELETE("/recruitments/:id", waterTeamHandler.DeleteTeamRecruitment)
-		teamAuth.GET("/recruitments/mine", waterTeamHandler.GetMyTeamRecruitments)
-		// 申请相关（复用旧 Handler 方法）
-		teamAuth.POST("/recruitments/:id/apply", api.resourceWrite("", waterTeamHandler.CanReplayApplication), waterTeamHandler.Apply)
-		teamAuth.GET("/recruitments/:id/applications", waterTeamHandler.GetRecruitmentApplications)
-		teamWrites.POST("/applications/:id/accept", waterTeamHandler.Accept)
-		teamWrites.POST("/applications/:id/reject", waterTeamHandler.Reject)
-		teamWrites.POST("/applications/:id/cancel", waterTeamHandler.Cancel)
-		teamWrites.POST("/applications/:id/leave", waterTeamHandler.Leave)
-		teamWrites.POST("/applications/:id/remove", waterTeamHandler.Remove)
-		teamAuth.GET("/my_applications", waterTeamHandler.GetMyApplications)
-		teamWrites.PATCH("/recruitments/:id/status", waterTeamHandler.UpdateRecruitmentStatus)
+	// 两个入口共用同一套申请人、队长和招募权限。
+	waterTeam := r.Group("/api/water/team", middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.RequireCommunityRules(db))
+	for _, group := range []*gin.RouterGroup{waterTeam, team} {
+		owner := api.resourceWrite(":id", waterTeamHandler.CanReplayApplicationReview)
+		applicant := api.resourceWrite(":id", waterTeamHandler.CanReplayApplication)
+		group.POST("/recruitments/:id/apply", api.resourceWrite("", waterTeamHandler.CanReplayApplication), waterTeamHandler.Apply)
+		group.GET("/recruitments/:id/applications", waterTeamHandler.GetRecruitmentApplications)
+		group.POST("/applications/:id/accept", owner, waterTeamHandler.Accept)
+		group.POST("/applications/:id/reject", owner, waterTeamHandler.Reject)
+		group.POST("/applications/:id/cancel", applicant, waterTeamHandler.Cancel)
+		group.POST("/applications/:id/leave", applicant, waterTeamHandler.Leave)
+		group.POST("/applications/:id/remove", owner, waterTeamHandler.Remove)
+		group.GET("/my_applications", waterTeamHandler.GetMyApplications)
+		group.PATCH("/recruitments/:id/status", api.resourceWrite(":id", waterTeamHandler.CanReplayRecruitment), waterTeamHandler.UpdateRecruitmentStatus)
 	}
 
 	teamPublic := r.Group("/api/team")

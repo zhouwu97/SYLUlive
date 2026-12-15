@@ -273,6 +273,31 @@ func TestAuthMiddlewareRequiresEduDataConsentForAuthorizedUser(t *testing.T) {
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("valid edu consent should pass: status=%d body=%s", response.Code, response.Body.String())
 	}
+	// 同一请求必须从同一个数据库快照读取账号状态与必需授权，切换教务状态不应混用两种文档集合。
+	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Update("edu_authorized", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	queries := 0
+	if err := db.Callback().Query().After("gorm:query").Register("test:auth-reads", func(tx *gorm.DB) {
+		if !tx.DryRun {
+			queries++
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent || queries != 1 {
+		t.Fatalf("base consent: status=%d reads=%d", response.Code, queries)
+	}
+	if err := db.Model(&models.UserLegalConsent{}).Where("user_id = ? AND document = ?", user.ID, models.LegalDocumentPrivacyPolicy).Update("revoked_at", time.Now()).Error; err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "legal_consent_required") {
+		t.Fatalf("extra edu consent cannot replace privacy consent: %d", response.Code)
+	}
 }
 
 func TestOptionalAuthMiddlewareOffModePreservesIdentity(t *testing.T) {

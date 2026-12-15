@@ -31,3 +31,8 @@ func (api routes) idempotency() gin.HandlerFunc {
 func (api routes) resourceWrite(field string, check middleware.ReplayCheck) gin.HandlerFunc {
 	return middleware.IdempotencyWithReplayCheck(api.db, api.cfg.JWTSecret, field, check)
 }
+
+// 仅用于路由权限即完整读取权限的回执。返回资源对象时使用 resourceWrite。
+func (api routes) receiptWrite() gin.HandlerFunc {
+	return middleware.IdempotencyForReceipt(api.db, api.cfg.JWTSecret)
+}

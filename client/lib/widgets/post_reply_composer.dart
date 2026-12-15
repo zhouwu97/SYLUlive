@@ -26,6 +26,14 @@ typedef PostReplySubmitCallback = Future<bool> Function(PostReplyDraft draft);
 typedef PostReplyImagePicker = Future<XFile?> Function();
 
 class PostReplyComposer extends StatefulWidget {
+  static Future<bool> confirmResend(BuildContext context) =>
+      AppFeedback.confirmDanger(
+        context,
+        title: '请先核对上次评论',
+        message: '上次发送没有可用回执。请取消并刷新评论列表核对。继续会另发一条评论。',
+        confirmText: '已核对，另发一条',
+      );
+
   const PostReplyComposer({
     super.key,
     required this.controller,

@@ -390,19 +390,11 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     } on DioException catch (e) {
       if (!_ownsWriteScope(auth, scope)) return;
       if (!mounted || sendGeneration != _sendGeneration) return;
-      final code = _idempotencyCode(e);
-      // 键已不能代表同一条消息时丢弃它：下一次发送算新的一条，
-      // 否则用户改了内容也永远提交不上去。其余失败保留键，网络恢复后可原样重试。
-      if (idempotencyOutcomeFor(code) == IdempotencyOutcome.exhausted) {
-        _pendingMessage = null;
-      }
-      if (mounted) {
-        AppFeedback.showSnackBar(
-          context,
-          '发送失败: ${idempotencyUserMessage(code, AppFeedback.dioErrorMessage(e, fallback: '请稍后重试'))}',
-          isError: true,
-        );
-      }
+      AppFeedback.showSnackBar(
+        context,
+        AppFeedback.dioErrorMessage(e, fallback: '发送失败，请稍后重试'),
+        isError: true,
+      );
     } catch (e) {
       if (mounted &&
           _ownsWriteScope(auth, scope) &&
@@ -414,16 +406,6 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
         setState(() => _sending = false);
       }
     }
-  }
-
-  /// 从响应体读取稳定的业务错误码，用于判断幂等键的去留。
-  String? _idempotencyCode(DioException error) {
-    final data = error.response?.data;
-    if (data is Map) {
-      final code = data['code']?.toString().trim();
-      if (code != null && code.isNotEmpty) return code;
-    }
-    return null;
   }
 
   Future<void> _pickAndUploadImage() async {

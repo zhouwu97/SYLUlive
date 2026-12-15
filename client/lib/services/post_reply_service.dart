@@ -1,5 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 import '../features/emoji/application/emoji_recent_manager.dart';
 import '../features/emoji/adapters/builtin_sticker_adapter.dart';
 import '../features/emoji/adapters/favorite_item_adapter.dart';
@@ -17,6 +19,10 @@ import 'reply_submission_store.dart';
 import 'post_reply_cache.dart';
 import 'publish_session_scope.dart';
 import '../utils/public_image_compressor.dart';
+
+export 'reply_submission_store.dart' show ReplyReviewRequired;
+
+typedef _ImageUpload = ({Uint8List bytes, String name});
 
 class PostReplyService {
   PostReplyService(this._dio,
@@ -36,7 +42,11 @@ class PostReplyService {
     PostReplyDraft draft, {
     String? idempotencyKey,
     PublishSessionScope? session,
-  }) {
+    Future<bool> Function()? confirmResend,
+  }) async {
+    final recentAccount = _recentManager.userId;
+    final local =
+        draft.localImage == null ? null : await _prepare(draft.localImage!);
     final action = jsonEncode([
       postId,
       draft.text.trim(),
@@ -48,19 +58,22 @@ class PostReplyService {
       draft.emojiAsset?.assetKey,
       draft.emojiAsset?.packId,
       draft.favoriteImage?.imageUrl,
-      draft.localImage?.path,
+      // 同一路径可被覆盖。只比较本次实际上传的字节，路径不进入待确认记录。
+      if (local == null)
+        null
+      else
+        {'sha256': sha256.convert(local.bytes).toString()},
     ]);
-    final recentAccount = _recentManager.userId;
     final store = session == null ? _unscoped : _submissions;
     return store
         .submit<Reply>(
       session: session,
+      postId: postId,
+      confirmResend: confirmResend,
       action: action,
       suppliedKey: idempotencyKey,
       upload: () async {
-        if (draft.localImage != null) {
-          return _uploadPublicImage(draft.localImage!, session);
-        }
+        if (local != null) return _uploadPublicImage(local, session);
         if (draft.favoriteImage != null) {
           return _uploadFavoriteImage(draft.favoriteImage!.imageUrl, session);
         }
@@ -128,7 +141,11 @@ class PostReplyService {
           headers: {'Idempotency-Key': pending.key}),
     );
     PostReplyCache.forClient(_dio).invalidate();
-    return Reply.fromJson(Map<String, dynamic>.from(response.data as Map));
+    final data = response.data;
+    if (data is! Map || data['id'] is! int || data['id'] <= 0) {
+      throw const FormatException('未收到有效评论回执，请刷新核对');
+    }
+    return Reply.fromJson(Map<String, dynamic>.from(data));
   }
 
   Future<int> _uploadFavoriteImage(
@@ -145,39 +162,40 @@ class PostReplyService {
     final fileName = segments.isEmpty || segments.last.trim().isEmpty
         ? 'favorite-image.jpg'
         : segments.last.trim();
-    return _uploadPublicImage(XFile(file.path, name: fileName), session);
+    return _uploadPublicImage(
+        await _prepare(XFile(file.path, name: fileName)), session);
   }
 
-  Future<int> _uploadPublicImage(
-      XFile source, PublishSessionScope? session) async {
+  Future<_ImageUpload> _prepare(XFile source) async {
     final prepared = await _publicImageCompressor.prepare(source);
     try {
-      final uploadFile = prepared.file;
-      final path = uploadFile.path;
-      final hasUsablePath = path.isNotEmpty && await File(path).exists();
-      final multipart = hasUsablePath
-          ? await MultipartFile.fromFile(path, filename: uploadFile.name)
-          : MultipartFile.fromBytes(
-              await uploadFile.readAsBytes(),
-              filename: uploadFile.name,
-            );
-      final response = await _dio.post(
-        '/upload',
-        options: Options(extra: session?.requestExtra),
-        data: FormData.fromMap({'file': multipart}),
+      return (
+        bytes: await prepared.file.readAsBytes(),
+        name: prepared.file.name
       );
-      final rawFileId =
-          response.data is Map ? (response.data as Map)['file_id'] : null;
-      final fileId = rawFileId is num
-          ? rawFileId.toInt()
-          : int.tryParse(rawFileId?.toString() ?? '');
-      if (fileId == null || fileId <= 0) {
-        throw StateError('服务器未返回有效图片 ID');
-      }
-      return fileId;
     } finally {
       await prepared.dispose();
     }
+  }
+
+  Future<int> _uploadPublicImage(
+      _ImageUpload upload, PublishSessionScope? session) async {
+    final multipart =
+        MultipartFile.fromBytes(upload.bytes, filename: upload.name);
+    final response = await _dio.post(
+      '/upload',
+      options: Options(extra: session?.requestExtra),
+      data: FormData.fromMap({'file': multipart}),
+    );
+    final rawFileId =
+        response.data is Map ? (response.data as Map)['file_id'] : null;
+    final fileId = rawFileId is num
+        ? rawFileId.toInt()
+        : int.tryParse(rawFileId?.toString() ?? '');
+    if (fileId == null || fileId <= 0) {
+      throw StateError('服务器未返回有效图片 ID');
+    }
+    return fileId;
   }
 
   Map<String, String> _authHeaders() {

@@ -33,9 +33,17 @@ extension _ReplyActions on _PostDetailScreenState {
       created = await _replyService.submit(
         _screen.postId,
         draft,
+        confirmResend: () async =>
+            mounted &&
+            _timeline.isCurrent &&
+            await PostReplyComposer.confirmResend(context) &&
+            mounted &&
+            _timeline.isCurrent,
         session: PublishSessionScope(
             accountId: user.id, accountSessionEpoch: _timeline.session.$2),
       );
+    } on ReplyReviewRequired {
+      return null;
     } finally {
       if (mounted && _timeline.isCurrent && temporaryId != null) {
         _timeline.finishDraft(temporaryId, created);
@@ -66,7 +74,9 @@ extension _ReplyActions on _PostDetailScreenState {
       return false;
     } catch (error) {
       if (mounted && _timeline.isCurrent) {
-        AppFeedback.showSnackBar(context, '评论发送失败', isError: true);
+        AppFeedback.showSnackBar(
+            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论发送失败',
+            isError: true);
       }
 
       return false;

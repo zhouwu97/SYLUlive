@@ -10,7 +10,7 @@ final class _ReplyTimeline extends ChangeNotifier {
   final int postId;
   final (int?, int) session;
   final PostReplyCache _cache;
-  final _likes = <int, ({bool liked, bool pending})>{};
+  final likes = ReplyLikeState();
   final _optimistic = <int, Reply>{};
   int _version = 0;
   bool _closed = false;
@@ -29,10 +29,10 @@ final class _ReplyTimeline extends ChangeNotifier {
   int get total => (_serverTotal ?? 0) + _optimistic.length;
   bool get hasMore => _cursor != null;
   bool get isCurrent => !_closed && _detailSession(auth) == session;
-  bool likePending(int id) => _likes[id]?.pending ?? false;
-  // 楼中楼补拉的回复不在主列表里，两个入口共享本轮点赞结果。
-  Reply withCurrentLike(Reply reply) =>
-      _withLike(reply, _likes[reply.id]?.liked);
+  void observeThread(Iterable<Reply> replies, int version) {
+    likes.observe(replies, version);
+    notifyListeners();
+  }
 
   int? get cachedCount =>
       (_scopedCache.peek(postId, sort)?.data['total'] as num?)?.toInt();
@@ -64,16 +64,16 @@ final class _ReplyTimeline extends ChangeNotifier {
     loadingMore = more;
     if (force && !more) {
       cache.invalidate();
-      _likes.removeWhere((_, value) => !value.pending);
     }
     try {
       final cached = more ? null : cache.peek(postId, sort);
       if (cached != null) _apply(cached.data, more: false);
       notifyListeners();
+      final read = likes.startRead();
       final data = await cache.load(postId, sort,
           cursor: more ? _cursor : null, force: force);
       if (!current()) return false;
-      if (!identical(data, cached?.data)) _apply(data, more: more);
+      if (!identical(data, cached?.data)) _apply(data, more: more, read: read);
       return true;
     } catch (_) {
       if (current()) {
@@ -90,12 +90,11 @@ final class _ReplyTimeline extends ChangeNotifier {
     }
   }
 
-  void _apply(Map<String, dynamic> data, {required bool more}) {
+  void _apply(Map<String, dynamic> data, {required bool more, int read = 0}) {
     final known = more ? replies.map((r) => r.id).toSet() : <int>{};
     final page = (data['replies'] as List)
         .map((e) => Reply.fromJson(e as Map<String, dynamic>))
         .where((r) => known.add(r.id))
-        .map(withCurrentLike)
         .toList();
     final next = data['next_cursor'] as String?;
     final joined = [if (more) ...replies, ...page];
@@ -104,6 +103,7 @@ final class _ReplyTimeline extends ChangeNotifier {
     _cursor = next != null && next.isNotEmpty && (!more || next != _cursor)
         ? next
         : null;
+    likes.observe(page, read);
     _replace(joined);
   }
 
@@ -162,33 +162,18 @@ final class _ReplyTimeline extends ChangeNotifier {
     notifyListeners();
   }
 
-  Reply _withLike(Reply reply, bool? liked) {
-    if (liked == null || reply.isLiked == liked) return reply;
-    return reply.copyWith(
-        isLiked: liked,
-        likeCount: (reply.likeCount + (liked ? 1 : -1)).clamp(0, 1 << 30));
-  }
-
-  void _like(Reply reply, bool liked, {required bool pending}) {
-    _likes[reply.id] = (liked: liked, pending: pending);
-    final i = replies.indexWhere((r) => r.id == reply.id);
-    if (i >= 0) {
-      replies[i] = _withLike(replies[i], liked);
-      _replace(replies);
-    }
-    notifyListeners();
-  }
-
   Future<ReplyLikeRequestResult?> toggleLike(
       Reply reply, PostProvider posts) async {
-    if (!isCurrent || likePending(reply.id)) return null;
-    final target = !reply.isLiked;
-    _like(reply, target, pending: true);
-    final result = target
+    if (!isCurrent) return null;
+    final previous = likes.begin(reply);
+    if (previous == null) return null;
+    notifyListeners();
+    final result = !previous.isLiked
         ? await posts.likeReply(reply.id)
         : await posts.unlikeReply(reply.id);
     if (!isCurrent) return null;
-    _like(reply, result.success ? target : reply.isLiked, pending: false);
+    likes.finish(previous, success: result.success);
+    notifyListeners();
     return result;
   }
 }

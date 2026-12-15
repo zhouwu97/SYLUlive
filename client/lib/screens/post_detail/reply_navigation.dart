@@ -21,6 +21,7 @@ extension _ReplyNavigation on _PostDetailScreenState {
     // 不再盲翻分页页。
     final Reply target;
     final Reply root;
+    final read = _timeline.likes.startRead();
     try {
       final resp =
           await _dio.get('/posts/${_screen.postId}/replies/$targetId/context');
@@ -47,6 +48,7 @@ extension _ReplyNavigation on _PostDetailScreenState {
       return;
     }
     // 目标是根评论本身时打开线程 sheet；子回复目标则锚定到该条并高亮。
+    _timeline.observeThread([root, target], read);
     final anchored = target.parentReplyId != null;
     await _showReplyThreadSheet(
       parentReply: root,

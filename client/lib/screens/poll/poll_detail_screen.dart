@@ -99,7 +99,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
     _notificationSession = ReplyNotificationSession.capture(auth);
     final dio = auth.dio;
     _service = PollService(dio);
-    _replyService = PostReplyService(dio);
+    _replyService = context.read<PostReplyService?>() ?? PostReplyService(dio);
     _reload();
   }
 

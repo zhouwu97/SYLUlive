@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
+import 'package:shenliyuan/models/reply.dart';
+import 'package:shenliyuan/services/reply_like_state.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
@@ -21,7 +23,8 @@ class LikeScenarioDio extends Fake implements Dio {
   });
 
   final bool likeShouldFail;
-  final bool likeConflict;
+  bool likeConflict;
+  int pageReads = 0;
   final Duration likeDelay;
   final List<Map<String, dynamic>> replies;
 
@@ -43,6 +46,7 @@ class LikeScenarioDio extends Fake implements Dio {
     lastPath = path;
     lastQuery = queryParameters;
     if (path.startsWith('/posts/200/replies')) {
+      if (!path.endsWith('/children')) pageReads++;
       final items = path.endsWith('/children') ? children : replies;
       return Response<T>(
         requestOptions: RequestOptions(path: path),
@@ -270,6 +274,23 @@ Future<LikeScenarioDio> pumpDetailWithReply(WidgetTester tester,
 }
 
 void main() {
+  test('迟到的读取不能撤销点赞，服务端确认后可同步其他设备的变化', () {
+    final likes = ReplyLikeState();
+    final old = Reply.fromJson(replyJson(3, likeCount: 5));
+    final previous = likes.begin(old)!;
+    final delayed = likes.startRead();
+    likes.finish(previous, success: true);
+    likes.observe([old], likes.startRead());
+    expect(likes.current(old).likeCount, 6);
+    likes.observe(
+        [old.copyWith(isLiked: true, likeCount: 8)], likes.startRead());
+    likes.observe([old], delayed);
+    expect(likes.current(old).likeCount, 8);
+    likes.observe([old], likes.startRead());
+    expect(likes.current(old).likeCount, 5);
+    expect(likes.current(old).isLiked, isFalse);
+  });
+
   testWidgets('只在楼中楼补拉到的回复支持连续点赞和取消', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.phone390x844);
     final dio = LikeScenarioDio(replies: [
@@ -290,10 +311,18 @@ void main() {
     await tester.tap(inside(find.byIcon(Icons.favorite_border)).last);
     await tester.pumpAndSettle();
     expect(inside(find.text('6')), findsOneWidget);
+    // 另一条评论冲突会触发主列表强刷，强刷结果中没有第 3 条。
+    final reads = dio.pageReads;
+    dio.likeConflict = true;
+    await tester.tap(inside(find.byIcon(Icons.favorite_border)).first);
+    await tester.pumpAndSettle();
+    expect(dio.pageReads, greaterThan(reads));
+    expect(inside(find.text('6')), findsOneWidget);
+    dio.likeConflict = false;
     await tester.tap(inside(find.byIcon(Icons.favorite)));
     await tester.pumpAndSettle();
     expect(inside(find.text('5')), findsOneWidget);
-    expect((dio.likeRequests, dio.unlikeRequests), (1, 1));
+    expect((dio.likeRequests, dio.unlikeRequests), (2, 1));
   });
 
   testWidgets('成功：♡12 → 点击 → 立即 ♥13 → 2xx → 保持 ♥13', (tester) async {

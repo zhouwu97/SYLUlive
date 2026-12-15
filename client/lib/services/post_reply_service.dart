@@ -12,22 +12,23 @@ import 'package:image_picker/image_picker.dart';
 import '../config/api_constants.dart';
 import '../controllers/post_reply_composer_controller.dart';
 import '../models/reply.dart';
-import 'async_action_guard.dart';
-import 'idempotency_key.dart';
+import '../platform/contracts/blob_store.dart';
+import 'reply_submission_store.dart';
 import 'post_reply_cache.dart';
 import 'publish_session_scope.dart';
 import '../utils/public_image_compressor.dart';
 
 class PostReplyService {
-  PostReplyService(this._dio, {EmojiRecentManager? recentManager})
-      : _recentManager = recentManager ?? EmojiRecentManager.instance;
+  PostReplyService(this._dio,
+      {EmojiRecentManager? recentManager, ReplySubmissionStore? submissions})
+      : _recentManager = recentManager ?? EmojiRecentManager.instance,
+        _submissions = submissions ?? ReplySubmissionStore.shared;
 
   final EmojiRecentManager _recentManager;
 
   final Dio _dio;
-  final AsyncActionGuard _actionGuard = AsyncActionGuard();
-  final Map<String, String> _idempotencyKeys = <String, String>{};
-  final Map<String, List<int>> _uploadedFileIds = <String, List<int>>{};
+  final ReplySubmissionStore _submissions;
+  late final _unscoped = ReplySubmissionStore(MemoryBlobStore());
   final PublicImageCompressor _publicImageCompressor = PublicImageCompressor();
 
   Future<Reply> submit(
@@ -36,11 +37,9 @@ class PostReplyService {
     String? idempotencyKey,
     PublishSessionScope? session,
   }) {
-    final actionKey = jsonEncode([
-      session?.accountId,
-      session?.accountSessionEpoch,
+    final action = jsonEncode([
       postId,
-      draft.text,
+      draft.text.trim(),
       draft.parentReplyId,
       draft.replyToUserId,
       draft.replyToReplyId,
@@ -52,20 +51,25 @@ class PostReplyService {
       draft.localImage?.path,
     ]);
     final recentAccount = _recentManager.userId;
-    return _actionGuard.run<Reply>(actionKey, () async {
-      final suppliedKey = idempotencyKey?.trim();
-      final requestKey = suppliedKey == null || suppliedKey.isEmpty
-          ? (_idempotencyKeys[actionKey] ??= newIdempotencyKey('reply'))
-          : suppliedKey;
-      final reply = await _submitOnce(
-        postId,
-        draft,
-        session: session,
-        actionKey: actionKey,
-        idempotencyKey: requestKey,
-      );
-      _idempotencyKeys.remove(actionKey);
-      _uploadedFileIds.remove(actionKey);
+    final store = session == null ? _unscoped : _submissions;
+    return store
+        .submit<Reply>(
+      session: session,
+      action: action,
+      suppliedKey: idempotencyKey,
+      upload: () async {
+        if (draft.localImage != null) {
+          return _uploadPublicImage(draft.localImage!, session);
+        }
+        if (draft.favoriteImage != null) {
+          return _uploadFavoriteImage(draft.favoriteImage!.imageUrl, session);
+        }
+        return null;
+      },
+      send: (pending) =>
+          _submitOnce(postId, draft, session: session, pending: pending),
+    )
+        .then((reply) async {
       await _recentManager.recordConfirmed([
         ...EmojiRecentManager.unicodeIn(draft.text),
         if (draft.emojiAsset != null) draft.emojiAsset!,
@@ -88,8 +92,7 @@ class PostReplyService {
     int postId,
     PostReplyDraft draft, {
     required PublishSessionScope? session,
-    required String actionKey,
-    required String idempotencyKey,
+    required PendingReply pending,
   }) async {
     final adapted = draft.sticker != null
         ? BuiltinStickerAdapter().adapt(draft.sticker!)
@@ -101,18 +104,6 @@ class PostReplyService {
             ? null
             : EmojiAssetRef(
                 assetKey: adapted.key.serialized, packId: adapted.key.packId));
-    final cachedFileIds = _uploadedFileIds[actionKey];
-    final fileIds =
-        cachedFileIds == null ? <int>[] : List<int>.from(cachedFileIds);
-    if (cachedFileIds == null) {
-      if (draft.localImage != null) {
-        fileIds.add(await _uploadPublicImage(draft.localImage!, session));
-      } else if (draft.favoriteImage != null) {
-        fileIds.add(
-            await _uploadFavoriteImage(draft.favoriteImage!.imageUrl, session));
-      }
-      _uploadedFileIds[actionKey] = List<int>.from(fileIds);
-    }
     final targetId = draft.replyToReplyId ?? draft.parentReplyId;
     final response = await _dio.post(
       '/posts/$postId/replies',
@@ -123,7 +114,7 @@ class PostReplyService {
           'asset_key': asset.assetKey,
           if (asset.packId != null) 'pack_id': asset.packId,
         },
-        if (fileIds.isNotEmpty) 'file_ids': fileIds.join(','),
+        if (pending.fileId != null) 'file_ids': pending.fileId.toString(),
         if (draft.parentReplyId != null)
           'parent_reply_id': draft.parentReplyId.toString(),
         if (draft.replyToUserId != null)
@@ -134,7 +125,7 @@ class PostReplyService {
       }),
       options: Options(
           extra: session?.requestExtra,
-          headers: {'Idempotency-Key': idempotencyKey}),
+          headers: {'Idempotency-Key': pending.key}),
     );
     PostReplyCache.forClient(_dio).invalidate();
     return Reply.fromJson(Map<String, dynamic>.from(response.data as Map));

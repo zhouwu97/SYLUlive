@@ -31,6 +31,7 @@ import '../services/emoji_favorite_service.dart';
 import '../services/post_reply_cache.dart';
 import '../services/post_reply_service.dart';
 import '../services/post_reply_reads.dart';
+import '../services/reply_like_state.dart';
 import '../services/publish_session_scope.dart';
 import '../services/reply_notification_session.dart';
 import '../services/root_page_state_service.dart';
@@ -223,7 +224,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
 
     _timeline = _ReplyTimeline(auth, _screen.postId)
       ..addListener(_onRepliesChanged);
-    _replyService = PostReplyService(_dio);
+    _replyService = context.read<PostReplyService?>() ?? PostReplyService(_dio);
 
     if (auth.isLoggedIn && auth.user != null) {
       _postReads = PostReplyReads(auth, _screen.postId,

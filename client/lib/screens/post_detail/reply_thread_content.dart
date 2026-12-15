@@ -382,11 +382,8 @@ extension _ReplyThreadContent on _PostDetailScreenState {
     return ListenableBuilder(
         listenable: _timeline,
         builder: (context, _) {
-          final r = _timeline.replies
-                  .where((item) => item.id == reply.id)
-                  .firstOrNull ??
-              _timeline.withCurrentLike(reply);
-          final pending = _timeline.likePending(reply.id);
+          final r = _timeline.likes.current(reply);
+          final pending = _timeline.likes.pending(reply.id);
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,

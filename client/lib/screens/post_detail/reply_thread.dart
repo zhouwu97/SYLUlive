@@ -47,6 +47,7 @@ extension _ReplyThread on _PostDetailScreenState {
       sheetChildrenError = false;
       sheetUpdater?.call();
       try {
+        final read = _timeline.likes.startRead();
         final resp = await _dio.get(
           '/posts/${_screen.postId}/replies/${parentReply.id}/children',
           queryParameters: {
@@ -68,6 +69,7 @@ extension _ReplyThread on _PostDetailScreenState {
             .toList();
         if (fetched.isNotEmpty) unawaited(_postReads?.refresh());
         final next = data['next_cursor'] as String?;
+        _timeline.observeThread(fetched, read);
         final known = sheetChildren.map((r) => r.id).toSet();
         sheetChildren.addAll(fetched.where((r) => known.add(r.id)));
         sheetChildrenCursor = (next != null && next.isNotEmpty) ? next : null;

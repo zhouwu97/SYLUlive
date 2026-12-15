@@ -331,7 +331,7 @@ extension _ReplyList on _PostDetailScreenState {
       reply: r,
       isDark: isDark,
       child: PostReplyItem(
-        reply: r,
+        reply: _timeline.likes.current(r),
         onReply: () => _openReplyComposer(
           parentReplyId: r.id,
           replyToName: r.author?.nickname,
@@ -348,7 +348,7 @@ extension _ReplyList on _PostDetailScreenState {
         onStickerLongPress: _showStickerFavoriteAction,
         onImageLongPress: _showImageFavoriteAction,
         onLike: () => _toggleReplyLike(r),
-        likePending: _timeline.likePending(r.id),
+        likePending: _timeline.likes.pending(r.id),
       ),
     );
   }

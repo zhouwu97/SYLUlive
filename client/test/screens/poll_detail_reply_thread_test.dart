@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:shenliyuan/platform/contracts/blob_store.dart';
+import 'package:shenliyuan/services/post_reply_service.dart';
+import 'package:shenliyuan/services/reply_submission_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -187,6 +190,10 @@ Widget _screen(_Fixture fixture,
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: fixture.auth),
+        Provider<PostReplyService>(
+          create: (_) => PostReplyService(fixture.dio,
+              submissions: ReplySubmissionStore(MemoryBlobStore())),
+        ),
         ChangeNotifierProvider(
             create: (_) => PollProvider(PollService(fixture.dio))),
         ChangeNotifierProvider(create: (_) => PostProvider(fixture.dio)),

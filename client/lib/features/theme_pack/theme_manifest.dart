@@ -81,6 +81,10 @@ bool hasHeaderDecoration(Map? decoration) =>
 /// 本机文件仅在 parse 边界校验；安装后的规范数据直接读取。
 class ThemeManifest {
   const ThemeManifest.fromStored(this.data);
+
+  static final _idPattern = RegExp(
+      r'^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$');
+  static bool isValidId(String id) => _idPattern.hasMatch(id);
   final Map<String, dynamic> data;
 
   /// 可挂角饰的位置：首页帖子卡片、校园页头卡、校园通知卡、校园服务宫格、首页发帖按钮。
@@ -254,9 +258,7 @@ class ThemeManifest {
       if (installed[i] > required[i]) break;
     }
     final id = parser.text(source['id'], 'id', 36, 36);
-    if (!RegExp(
-            r'^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$')
-        .hasMatch(id)) {
+    if (!isValidId(id)) {
       parser.invalid('id');
     }
     final version = source['version'];

@@ -122,6 +122,7 @@ Future<Uint8List> _buildValidPackBytes({
   String name = '海盐蓝',
   String seedHex = '#2F7FD8',
   bool immersiveAndDecorated = false,
+  bool withLoading = true,
 }) async {
   Directory? assetDir;
   try {
@@ -136,17 +137,19 @@ Future<Uint8List> _buildValidPackBytes({
 
     if (immersiveAndDecorated) {
       assetDir = await Directory.systemTemp.createTemp('sltheme-p4-assets-');
-      final atlasPath = p.join(assetDir.path, 'loading.png');
-      final atlas = img.Image(width: 1024, height: 744, numChannels: 4);
-      img.fillRect(atlas,
-          x1: 20,
-          y1: 20,
-          x2: 80,
-          y2: 80,
-          color: img.ColorRgba8(47, 127, 216, 180));
-      await File(atlasPath).writeAsBytes(img.encodePng(atlas));
-      state.light.decorations['illustrations'] = {'loading': atlasPath};
-      state.dark.decorations['illustrations'] = {'loading': atlasPath};
+      if (withLoading) {
+        final atlasPath = p.join(assetDir.path, 'loading.png');
+        final atlas = img.Image(width: 1024, height: 744, numChannels: 4);
+        img.fillRect(atlas,
+            x1: 20,
+            y1: 20,
+            x2: 80,
+            y2: 80,
+            color: img.ColorRgba8(47, 127, 216, 180));
+        await File(atlasPath).writeAsBytes(img.encodePng(atlas));
+        state.light.decorations['illustrations'] = {'loading': atlasPath};
+        state.dark.decorations['illustrations'] = {'loading': atlasPath};
+      }
       final wallImg = img.Image(width: 1200, height: 480);
       img.fill(wallImg, color: img.ColorRgb8(230, 242, 255));
       final wallPath = p.join(assetDir.path, 'wall.png');
@@ -603,6 +606,63 @@ void main() {
     expect(hitCount, 4);
   });
 
+  test('商城下载先核对目录边界，再核对包内身份，失败不会占用下次安装', () async {
+    var requests = 0;
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
+    dio.httpClientAdapter = _StreamStubAdapter((options) async {
+      requests++;
+      return ResponseBody.fromBytes(sharedPackBytes, 200);
+    });
+    final dl = ThemePackDownloadManager(
+      store: store,
+      repository: ThemeStoreRepository(dio),
+    );
+    Future<InstalledTheme> install(ThemeCatalogItem item) =>
+        dl.downloadAndInstall(
+            item: item, provider: themeProvider, appVersion: '1.7.12');
+    final size = sharedPackBytes.length;
+    final valid =
+        _fakeCatalogItem(packageSize: size, packageSha256: sharedPackSha256);
+    for (final item in [
+      _fakeCatalogItem(packageSize: size),
+      _fakeCatalogItem(packageSha256: sharedPackSha256),
+      _fakeCatalogItem(
+          packageSize: ThemePackCodec.maxPackageBytes + 1,
+          packageSha256: sharedPackSha256),
+      _fakeCatalogItem(
+          familyId: 'invalid-id',
+          packageSize: size,
+          packageSha256: sharedPackSha256),
+    ]) {
+      await expectLater(install(item), throwsA(isA<ThemePackError>()));
+    }
+    expect(requests, 0);
+    for (final item in [
+      _fakeCatalogItem(packageSize: size - 1, packageSha256: sharedPackSha256),
+      _fakeCatalogItem(
+          version: 2, packageSize: size, packageSha256: sharedPackSha256),
+      _fakeCatalogItem(
+          familyId: 'eeeeeeee-2222-4333-8444-555555555555',
+          packageSize: size,
+          packageSha256: sharedPackSha256),
+    ]) {
+      await expectLater(install(item), throwsA(isA<ThemePackError>()));
+      expect(dl.activeTaskForFamily(item.familyId), isNull);
+    }
+    expect(await store.list(), isEmpty);
+    final downloads = Directory(p.join(temp.path, 'themes', 'downloads'));
+    expect(await downloads.list().toList(), isEmpty);
+
+    final cancelled = expectLater(install(valid), throwsA(isA<DioException>()));
+    await dl.cancel(valid.familyId, valid.version);
+    await cancelled;
+    final retry = install(valid);
+    await expectLater(install(valid), throwsA(isA<ThemePackError>()));
+    expect((await retry).manifest.id, valid.familyId);
+    expect(requests, 4);
+    expect(dl.activeTaskForFamily(valid.familyId), isNull);
+  });
+
   test('下载器：严格请求目录 packageUrl，SHA-256 不一致与中途取消均立即清理 .part', () async {
     final requestedUrls = <String>[];
     final streamCtrl = StreamController<Uint8List>();
@@ -611,6 +671,15 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
     dio.httpClientAdapter = _StreamStubAdapter((options) async {
       requestedUrls.add(options.uri.toString());
+      if (mode == 'resume') {
+        expect(options.headers['Range'], 'bytes=512-');
+        final bytes = Uint8List.sublistView(sharedPackBytes, 512);
+        return ResponseBody.fromBytes(bytes, 206, headers: {
+          'content-range': [
+            'bytes 512-${sharedPackBytes.length - 1}/${sharedPackBytes.length}'
+          ],
+        });
+      }
       if (mode == 'cancel_stream') {
         return ResponseBody(
           streamCtrl.stream,
@@ -679,6 +748,16 @@ void main() {
     await canceled;
     expect(await partFile.exists(), isFalse);
     await streamCtrl.close();
+
+    mode = 'resume';
+    await partFile.writeAsBytes(Uint8List.sublistView(sharedPackBytes, 0, 512));
+    final resumed = await downloader.downloadAndInstall(
+      item: goodItem,
+      provider: themeProvider,
+      appVersion: '1.7.12',
+    );
+    expect(resumed.manifest.id, familyId);
+    expect(await partFile.exists(), isFalse);
   });
 
   testWidgets('商城内置经典主题离线应用、取消、失败重试与筛选', (tester) async {
@@ -1663,6 +1742,7 @@ void main() {
           name: '海盐蓝环回',
           seedHex: '#1D6FD1',
           immersiveAndDecorated: true,
+          withLoading: false,
         );
         final subV2 = await repoA.submit(
           packageBytes: v2Pack,
@@ -1694,6 +1774,13 @@ void main() {
           ThemeGroup.applicable,
         );
         expect(themeProvider.isThemeVersionActive(familyId, 2), isTrue);
+        for (final mode in ['light', 'dark']) {
+          final applied =
+              themeProvider.appearance.group(ThemeGroup.decoration)?[mode];
+          expect(applied?['home']?['stickers'], hasLength(2));
+          expect(applied?['illustrations']?['loading'], isNull,
+              reason: '切到无分镜的商城版本时不能沿用上一版的动效');
+        }
 
         // 步骤 7：管理员下架该主题 -> 客户端 C 已安装副本继续可用，商城列表不再返回
         await repoAdmin.adminRemove(

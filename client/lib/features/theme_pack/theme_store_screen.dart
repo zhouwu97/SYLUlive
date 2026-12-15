@@ -1707,9 +1707,10 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
           const SizedBox(width: 12),
           OutlinedButton(
             key: const ValueKey('theme-detail-cancel-download'),
-            onPressed: () => unawaited(
-              _downloader!.cancel(item.familyId, activeTask.version),
-            ),
+            onPressed: activeTask.status == ThemeDownloadStatus.downloading
+                ? () => unawaited(
+                    _downloader!.cancel(item.familyId, activeTask.version))
+                : null,
             child: const Text('取消'),
           ),
         ],

@@ -700,6 +700,8 @@ class ThemeDownloadTask {
   ThemeDownloadStatus status;
   int receivedBytes;
   String? error;
+  final _token = CancelToken();
+  final _finished = Completer<void>();
 
   double? get progress =>
       totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : null;
@@ -726,8 +728,6 @@ class ThemePackDownloadManager extends ChangeNotifier {
   final ThemeStoreRepository repository;
 
   final Map<String, ThemeDownloadTask> tasks = {};
-  final Map<String, CancelToken> _cancelTokens = {};
-  final Map<String, String> _partPaths = {};
 
   static String taskKey(String familyId, int version) =>
       '${familyId.toLowerCase()}@$version';
@@ -755,20 +755,11 @@ class ThemePackDownloadManager extends ChangeNotifier {
   }
 
   Future<void> cancel(String familyId, int version) async {
-    final key = taskKey(familyId, version);
-    final token = _cancelTokens.remove(key);
-    token?.cancel('用户取消下载');
-    tasks.remove(key);
-    final savedPath = _partPaths.remove(key);
-    final partFile = savedPath != null
-        ? File(savedPath)
-        : await _partFileFor(familyId, version);
-    if (await partFile.exists()) {
-      try {
-        await partFile.delete();
-      } catch (_) {}
-    }
-    notifyListeners();
+    final task = taskFor(familyId, version);
+    if (task == null || task.status != ThemeDownloadStatus.downloading) return;
+    task._token.cancel('用户取消下载');
+    // 写流关闭并清理临时文件后，下一次下载才能复用同一路径。
+    await task._finished.future;
   }
 
   Future<InstalledTheme> downloadAndInstall({
@@ -776,38 +767,42 @@ class ThemePackDownloadManager extends ChangeNotifier {
     required ThemeProvider provider,
     required String appVersion,
   }) async {
+    if (!ThemeManifest.isValidId(item.familyId) || item.version < 1) {
+      throw const ThemePackError('theme_manifest_invalid');
+    }
     final key = taskKey(item.familyId, item.version);
-    if (_cancelTokens.containsKey(key)) {
+    final active = tasks[key];
+    if (active != null && !active._finished.isCompleted) {
       throw const ThemePackError('theme_conflict', 'download', '正在下载中');
     }
-    final existing = await provider.themePacks.findInstalledVersion(
-      item.familyId,
-      item.version,
-    );
-    if (existing != null) {
-      return InstalledTheme(
-        existing.manifest,
-        existing.directory,
-        existing.installedAt,
-        source: item.source,
-        familyId: item.familyId,
-      );
-    }
-
-    final token = CancelToken();
-    _cancelTokens[key] = token;
+    // 查本机版本也是异步操作，在首次等待前占用该版本。
     final task = ThemeDownloadTask(
       familyId: item.familyId,
       version: item.version,
       totalBytes: item.packageSize,
     );
     tasks[key] = task;
-    notifyListeners();
-
-    final partFile = await _partFileFor(item.familyId, item.version);
-    _partPaths[key] = partFile.path;
-
+    final token = task._token;
+    File? partFile;
+    var resume = false;
     try {
+      final existing = await provider.themePacks.findInstalledVersion(
+        item.familyId,
+        item.version,
+      );
+      if (token.isCancelled) throw token.cancelError!;
+      if (existing != null) {
+        return InstalledTheme(
+          existing.manifest,
+          existing.directory,
+          existing.installedAt,
+          source: item.source,
+          familyId: item.familyId,
+        );
+      }
+
+      notifyListeners();
+      partFile = await _partFileFor(item.familyId, item.version);
       final bytes = await _downloadWithResumeAndVerifySha256(
         packageUrl: item.packageUrl,
         expectedSize: item.packageSize,
@@ -819,20 +814,15 @@ class ThemePackDownloadManager extends ChangeNotifier {
           notifyListeners();
         },
       );
-      if (token.isCancelled) {
-        throw DioException.requestCancelled(
-          requestOptions: RequestOptions(path: item.packageUrl),
-          reason: 'cancelled',
-        );
-      }
-
-      task.status = ThemeDownloadStatus.installing;
-      notifyListeners();
-
+      if (token.isCancelled) throw token.cancelError!;
       final prepared = await ThemePackCodec.decodeStorePackage(
         bytes,
         appVersion: appVersion,
       );
+      if (token.isCancelled) throw token.cancelError!;
+      _checkIdentity(prepared, item.familyId, item.version);
+      task.status = ThemeDownloadStatus.installing;
+      notifyListeners();
       final name = ThemeAppearanceExporter.sanitizeFileName(
           item.name, fallback: item.familyId);
       await ThemeDownloads.save('$name-v${item.version}.sltheme', bytes);
@@ -842,31 +832,35 @@ class ThemePackDownloadManager extends ChangeNotifier {
         familyId: item.familyId,
       );
       task.status = ThemeDownloadStatus.completed;
-      if (await partFile.exists()) {
-        try {
-          await partFile.delete();
-        } catch (_) {}
-      }
-      tasks.remove(key);
       return installed;
     } catch (e) {
-      if (token.isCancelled ||
-          (e is DioException && e.type == DioExceptionType.cancel)) {
-        if (await partFile.exists()) {
-          try {
-            await partFile.delete();
-          } catch (_) {}
-        }
-        tasks.remove(key);
-        rethrow;
+      if (!token.isCancelled) {
+        resume = e is DioException && e.type != DioExceptionType.cancel;
+        task.status = ThemeDownloadStatus.failed;
+        task.error = e is ThemePackError ? e.message : '下载或校验失败，请重试';
       }
-      task.status = ThemeDownloadStatus.failed;
-      task.error = e is ThemePackError ? e.message : '下载或校验失败，请重试';
       rethrow;
     } finally {
-      _cancelTokens.remove(key);
-      _partPaths.remove(key);
+      if (!resume && partFile != null) await _discardPart(partFile);
+      if (task.status != ThemeDownloadStatus.failed) tasks.remove(key);
+      task._finished.complete();
       notifyListeners();
+    }
+  }
+
+  static Future<void> _discardPart(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } on FileSystemException {
+      // 安装已完成时，临时文件清理失败不能改变安装结果。
+    }
+  }
+
+  static void _checkIdentity(
+      PreparedThemePack pack, String familyId, int version) {
+    if (pack.manifest.id.toLowerCase() != familyId.toLowerCase() ||
+        pack.manifest.version != version) {
+      throw const ThemePackError('theme_manifest_invalid', 'id');
     }
   }
 
@@ -877,6 +871,9 @@ class ThemePackDownloadManager extends ChangeNotifier {
     required PublishSessionScope session,
     CancelToken? cancelToken,
   }) async {
+    if (!ThemeManifest.isValidId(submission.id)) {
+      throw const ThemePackError('theme_manifest_invalid', 'id');
+    }
     final root = await store.directory;
     final dir = await Directory(p.join(root.path, 'downloads')).create(
       recursive: true,
@@ -892,13 +889,13 @@ class ThemePackDownloadManager extends ChangeNotifier {
         token: tok,
         extra: session.requestExtra,
       );
-      return ThemePackCodec.decodeStorePackage(bytes, appVersion: appVersion);
+      final pack = await ThemePackCodec.decodeStorePackage(bytes,
+          appVersion: appVersion);
+      if (tok.isCancelled) throw tok.cancelError!;
+      _checkIdentity(pack, submission.familyId, submission.version);
+      return pack;
     } finally {
-      if (await partFile.exists()) {
-        try {
-          await partFile.delete();
-        } catch (_) {}
-      }
+      await _discardPart(partFile);
     }
   }
 
@@ -911,14 +908,21 @@ class ThemePackDownloadManager extends ChangeNotifier {
     Map<String, dynamic>? extra,
     void Function(int receivedBytes)? onProgress,
   }) async {
+    if (expectedSize > ThemePackCodec.maxPackageBytes) {
+      throw const ThemePackError('theme_too_large', 'package');
+    }
+    if (expectedSize <= 0 ||
+        !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(expectedSha256)) {
+      throw const ThemePackError('theme_manifest_invalid', 'package');
+    }
     final resolvedUri = Uri.parse(repository.resolveUrl(packageUrl));
     var offset = await partFile.exists() ? await partFile.length() : 0;
-    if (expectedSize > 0 && offset > expectedSize) {
+    if (offset > expectedSize) {
       await partFile.delete();
       offset = 0;
     }
 
-    if (expectedSize <= 0 || offset < expectedSize) {
+    if (offset < expectedSize) {
       final response = await repository.dio.getUri<ResponseBody>(
         resolvedUri,
         cancelToken: token,
@@ -931,16 +935,16 @@ class ThemePackDownloadManager extends ChangeNotifier {
               ? null
               : {
                   'Range': 'bytes=$offset-',
-                  if (expectedSha256.isNotEmpty)
-                    'If-Range': '"$expectedSha256"',
+                  'If-Range': '"$expectedSha256"',
                 },
           validateStatus: (s) => s == 200 || s == 206,
         ),
       );
       if (response.statusCode == 206) {
         final range = response.headers.value('content-range');
-        if (range == null || !range.startsWith('bytes $offset-')) {
-          offset = 0;
+        if (range != 'bytes $offset-${expectedSize - 1}/$expectedSize') {
+          await response.data!.stream.listen(null).cancel();
+          throw const ThemePackError('theme_zip_invalid', 'range');
         }
       } else {
         offset = 0;
@@ -960,7 +964,7 @@ class ThemePackDownloadManager extends ChangeNotifier {
             );
           }
           received += chunk.length;
-          if (expectedSize > 0 && received > expectedSize) {
+          if (received > expectedSize) {
             throw const ThemePackError('theme_too_large', 'package');
           }
           sink.add(chunk);
@@ -975,24 +979,19 @@ class ThemePackDownloadManager extends ChangeNotifier {
     }
 
     final bytes = await partFile.readAsBytes();
-    if (expectedSize > 0 && bytes.length != expectedSize) {
-      if (await partFile.exists()) await partFile.delete();
+    if (bytes.length != expectedSize) {
       throw const ThemePackError(
         'theme_zip_invalid',
         'size',
         '下载文件长度不完整，已清理损坏副本',
       );
     }
-    if (expectedSha256.isNotEmpty) {
-      final actualSha = sha256.convert(bytes).toString().toLowerCase();
-      if (actualSha != expectedSha256.toLowerCase()) {
-        if (await partFile.exists()) await partFile.delete();
-        throw const ThemePackError(
-          'theme_zip_invalid',
-          'sha256',
-          '主题包完整性校验不一致，已删除损坏文件',
-        );
-      }
+    if (sha256.convert(bytes).toString() != expectedSha256.toLowerCase()) {
+      throw const ThemePackError(
+        'theme_zip_invalid',
+        'sha256',
+        '主题包完整性校验不一致，已删除损坏文件',
+      );
     }
     return bytes;
   }

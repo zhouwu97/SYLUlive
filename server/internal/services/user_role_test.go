@@ -8,21 +8,41 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/middleware"
 	"shenliyuan/internal/models"
 )
 
+func TestUpdateUserRoleRollsBackOnSessionFailure(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.RefreshToken{}))
+	user := models.User{StudentID: "role-transaction", PasswordHash: "hash", Role: models.RoleAdmin, TokenVersion: 4}
+	require.NoError(t, db.Create(&user).Error)
+	require.NoError(t, db.Create(&models.RefreshToken{UserID: user.ID, TokenVersion: 4, TokenHash: "role-change", TokenFamily: "family"}).Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER fail_revoke BEFORE UPDATE ON refresh_tokens BEGIN SELECT RAISE(ABORT, 'revoke failed'); END").Error)
+	require.ErrorContains(t, UpdateUserRoleAndInvalidateToken(db, user.ID, models.RoleUser), "revoke failed")
+	var current models.User
+	require.NoError(t, db.First(&current, user.ID).Error)
+	require.Equal(t, models.RoleAdmin, current.Role)
+	require.Equal(t, 4, current.TokenVersion)
+	require.NoError(t, db.Exec("DROP TRIGGER fail_revoke").Error)
+	require.NoError(t, UpdateUserRoleAndInvalidateToken(db, user.ID, models.RoleUser))
+	var token models.RefreshToken
+	require.NoError(t, db.First(&token).Error)
+	require.NotNil(t, token.RevokedAt)
+}
+
 func TestUpdateUserRoleAndInvalidateTokenExpiresOldJWT(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	middleware.InvalidateTokenVersionCache(0)
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.UserLegalConsent{}); err != nil {
 		t.Fatalf("migrate user and legal consent: %v", err)
 	}
 
@@ -94,13 +114,12 @@ func TestUpdateUserRoleAndInvalidateTokenExpiresOldJWT(t *testing.T) {
 
 func TestUpdateUserRoleAndInvalidateTokenDowngradeExpiresAdminJWT(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	middleware.InvalidateTokenVersionCache(0)
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.UserLegalConsent{}); err != nil {
 		t.Fatalf("migrate user and legal consent: %v", err)
 	}
 

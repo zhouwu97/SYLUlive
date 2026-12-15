@@ -108,7 +108,9 @@ class CourseReminderService {
     required DateTime? semesterStart,
   }) async {
     final prefs = await AppPreferencesStore.getInstance();
-    await prefs.setInt(_advanceMinutesKey, minutes);
+    if (!await prefs.setInt(_advanceMinutesKey, minutes)) {
+      throw StateError('课程提醒时间未保存');
+    }
     if (await isEnabled()) {
       await _reschedule(courses: courses, semesterStart: semesterStart);
     }

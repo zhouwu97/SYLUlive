@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
 	"shenliyuan/internal/models"
 )
 
@@ -238,6 +241,18 @@ func TestTeacherMergeIdenticalRetryDoesNotDuplicateAudit(t *testing.T) {
 	if _, err := svc.Merge(f.admin.ID, input); err != nil {
 		t.Fatalf("相同意图重试应幂等成功，实际报错: %v", err)
 	}
+	changed := input
+	changed.FinalTeacherName = "从未执行的改名"
+	_, err = svc.Merge(f.admin.ID, changed)
+	require.Error(t, err, "已合并不能证明改名成功")
+	changed = input
+	changed.SnapshotToken = "forged"
+	if _, err := svc.Merge(f.admin.ID, changed); err == nil {
+		t.Fatal("已合并不能跳过预览凭证校验")
+	}
+	if _, err := svc.Merge(f.admin.ID+1, input); err == nil {
+		t.Fatal("其他管理员不能重放本次合并")
+	}
 	if got := countGovRows(t, f, &models.TeacherMergeRecord{}); got != recordsAfterFirst {
 		t.Fatalf("重复执行写入了新的合并记录：%d → %d", recordsAfterFirst, got)
 	}
@@ -345,6 +360,33 @@ func TestGovernanceTokenIgnoresSemanticallyIrrelevantOrder(t *testing.T) {
 }
 
 // GOV-02/GOV-03：最终名称、评价与投票任一变化，旧凭证都必须失效。
+func TestTeacherMergeRejectsRenamedEntityWithUnchangedTimestamp(t *testing.T) {
+	for _, kind := range []string{"teacher", "subject"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newGovIntentFixture(t)
+			svc := f.service()
+			input := f.teacherMergeInput()
+			preview, err := svc.PreviewMerge(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var entity any = f.loserB
+			if kind == "subject" {
+				entity = f.subjectA
+			}
+			if err := f.db.Model(entity).UpdateColumn("name", "已重新命名").Error; err != nil {
+				t.Fatal(err)
+			}
+			input.SnapshotToken = preview.SnapshotToken
+			_, err = svc.Merge(f.admin.ID, input)
+			requireStaleToken(t, err)
+			if f.mergedInto(t, f.loserB.ID) != nil {
+				t.Fatal("过期预览不得合并教师")
+			}
+		})
+	}
+}
+
 func TestTeacherMergeTokenBindsNameAndRatingState(t *testing.T) {
 	f := newGovIntentFixture(t)
 	svc := f.service()
@@ -496,5 +538,42 @@ func TestCourseMergeTokenIgnoresPairOrder(t *testing.T) {
 	}
 	if merged := f.mergedInto(t, f.loserC.ID); merged == nil || *merged != f.keeperA.ID {
 		t.Fatalf("配对未被执行，loserC 指向 %v", merged)
+	}
+}
+
+func TestGovernancePreviewStopsOnFailedStatistics(t *testing.T) {
+	for _, tc := range []struct {
+		table  string
+		course bool
+	}{
+		{"teacher_rating_votes", true}, {"course_evaluation_submissions", true}, {"teachers", true}, {"teacher_ratings", false},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			f := newGovIntentFixture(t)
+			f.seedGovSnapshotRows(t)
+			fail := true
+			require.NoError(t, f.db.Callback().Query().Before("gorm:query").Register("test:failed_stats", func(q *gorm.DB) {
+				if fail && q.Statement.Table == tc.table {
+					fail = false
+					q.AddError(govInjectedReadFailure)
+				}
+			}))
+			var err error
+			if tc.course {
+				input := CourseMergeInput{KeeperSubjectID: f.subjectA.ID, LoserSubjectIDs: []uint{f.subjectB.ID},
+					TeacherPairs: []CourseMergeTeacherPair{{LoserTeacherID: f.loserC.ID, KeeperTeacherID: f.keeperA.ID}}}
+				var plan *CourseMergePreviewResult
+				plan, err = f.service().PreviewCourseMerge(input)
+				require.Nil(t, plan)
+			} else {
+				var plan *MergePlan
+				plan, err = f.service().PreviewMerge(f.teacherMergeInput())
+				require.Nil(t, plan)
+			}
+			var business *TeacherGovernanceError
+			require.ErrorAs(t, err, &business)
+			require.Equal(t, CodeTeacherGovernanceInternalError, business.Code)
+			require.ErrorIs(t, err, govInjectedReadFailure)
+		})
 	}
 }

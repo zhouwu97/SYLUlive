@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/models"
@@ -120,46 +121,38 @@ func TestAdminMiddlewareErrorIncludesMachineCode(t *testing.T) {
 	}
 }
 
-func TestTokenVersionCacheUsesTTL(t *testing.T) {
-	clearTokenVersionCacheForTest()
+func TestLegacyTokenUsesCurrentVersionWithoutLocalInvalidation(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}))
+	user := models.User{StudentID: "version-user", PasswordHash: "hash", TokenVersion: 1}
+	require.NoError(t, db.Create(&user).Error)
+	router := gin.New()
+	router.GET("/private", AuthMiddleware(db, "secret"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	request := func(version int) *httptest.ResponseRecorder {
+		token, err := GenerateToken(user.ID, string(user.Role), version, "secret")
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodGet, "/private", nil)
+		req.AddCookie(&http.Cookie{Name: "jwt", Value: token})
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		return res
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}); err != nil {
-		t.Fatalf("migrate user: %v", err)
-	}
-	user := models.User{
-		ID:           1,
-		StudentID:    "student-1",
-		PasswordHash: "hash",
-		TokenVersion: 1,
-	}
-	if err := db.Create(&user).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
-
-	version, err := getCachedTokenVersion(db, user.ID)
-	if err != nil || version != 1 {
-		t.Fatalf("first version=%d err=%v", version, err)
-	}
-	if err := db.Model(&models.User{}).Where("id = ?", user.ID).Update("token_version", 2).Error; err != nil {
-		t.Fatalf("update token version: %v", err)
-	}
-	version, err = getCachedTokenVersion(db, user.ID)
-	if err != nil || version != 1 {
-		t.Fatalf("cached version=%d err=%v", version, err)
-	}
-
-	clearTokenVersionCacheForTest()
-	version, err = getCachedTokenVersion(db, user.ID)
-	if err != nil || version != 2 {
-		t.Fatalf("refreshed version=%d err=%v", version, err)
-	}
+	require.Equal(t, 204, request(1).Code)
+	require.NoError(t, db.Model(&user).Update("token_version", 2).Error)
+	res := request(1)
+	require.Equal(t, 401, res.Code)
+	require.Contains(t, res.Body.String(), "token_version_expired")
+	require.Equal(t, 204, request(2).Code)
+	require.NoError(t, db.Migrator().RenameTable("users", "offline_users"))
+	unavailable := request(2)
+	require.Equal(t, http.StatusServiceUnavailable, unavailable.Code)
+	require.Contains(t, unavailable.Body.String(), "auth_service_unavailable")
+	require.NoError(t, db.Migrator().RenameTable("offline_users", "users"))
+	require.Equal(t, http.StatusNoContent, request(2).Code)
 }
 
 func TestAuthMiddlewareHardModeBlocksRevokedConsentButKeepsPrivacyAccess(t *testing.T) {
-	clearTokenVersionCacheForTest()
 	previousMode := legalConsentEnforcement
 	SetLegalConsentEnforcement(LegalConsentEnforcementHard)
 	defer SetLegalConsentEnforcement(previousMode)
@@ -201,7 +194,6 @@ func TestAuthMiddlewareHardModeBlocksRevokedConsentButKeepsPrivacyAccess(t *test
 }
 
 func TestAuthMiddlewareSoftModeAllowsLegacyUser(t *testing.T) {
-	clearTokenVersionCacheForTest()
 	previousMode := legalConsentEnforcement
 	SetLegalConsentEnforcement(LegalConsentEnforcementSoft)
 	defer SetLegalConsentEnforcement(previousMode)
@@ -233,7 +225,6 @@ func TestAuthMiddlewareSoftModeAllowsLegacyUser(t *testing.T) {
 }
 
 func TestAuthMiddlewareRequiresEduDataConsentForAuthorizedUser(t *testing.T) {
-	clearTokenVersionCacheForTest()
 	previousMode := legalConsentEnforcement
 	SetLegalConsentEnforcement(LegalConsentEnforcementHard)
 	defer SetLegalConsentEnforcement(previousMode)
@@ -277,7 +268,6 @@ func TestAuthMiddlewareRequiresEduDataConsentForAuthorizedUser(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("create edu consent: %v", err)
 	}
-	clearTokenVersionCacheForTest()
 	response = httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusNoContent {
@@ -302,7 +292,6 @@ func TestOptionalAuthMiddlewareHardModeKeepsActiveUserIdentity(t *testing.T) {
 }
 
 func TestRevokedSessionIsRejectedByRequiredAndOptionalAuth(t *testing.T) {
-	clearTokenVersionCacheForTest()
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -353,7 +342,6 @@ func TestRevokedSessionIsRejectedByRequiredAndOptionalAuth(t *testing.T) {
 
 func assertOptionalAuthIdentity(t *testing.T, enforcement string, consentState models.LegalConsentState, wantIdentity bool) {
 	t.Helper()
-	clearTokenVersionCacheForTest()
 	previousMode := legalConsentEnforcement
 	SetLegalConsentEnforcement(enforcement)
 	defer SetLegalConsentEnforcement(previousMode)

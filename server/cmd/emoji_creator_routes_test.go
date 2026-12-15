@@ -95,7 +95,7 @@ func TestEmojiCreatorApplicationPermissionAndRevocation(t *testing.T) {
 	require.Equal(t, 200, apply("补充授权说明后申请恢复", 3))
 	require.Equal(t, 200, review(3, 4, "approve", ""))
 	require.Equal(t, 200, f.review(pack.ID, "approve", "", 3).Code)
-	require.NoError(t, f.db.Model(&models.User{}).Where("id = ?", 3).Update("role", models.RoleUser).Error)
+	f.demoteAdmin(t, "/api/admin/emoji-creators")
 	require.Equal(t, 403, f.request("GET", "/api/admin/emoji-creators", 3, nil, nil).Code)
 }
 

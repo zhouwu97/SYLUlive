@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:shenliyuan/platform/contracts/blob_store.dart';
+import 'package:shenliyuan/services/post_reply_service.dart';
+import 'package:shenliyuan/services/reply_submission_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -81,8 +84,14 @@ Map<String, dynamic> _reply(int id, String content, {bool root = false}) => {
       },
     };
 
-class _ThreadAuth extends AuthProvider {
-  _ThreadAuth(super.dio) : super(loadStoredAuth: false);
+class _ThreadAuth extends Fake with ChangeNotifier implements AuthProvider {
+  _ThreadAuth(this.dio);
+  @override
+  final Dio dio;
+  @override
+  String? get token => null;
+  @override
+  int get sessionGeneration => epoch;
   int? account;
   int epoch = 0;
 
@@ -181,6 +190,10 @@ Widget _screen(_Fixture fixture,
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: fixture.auth),
+        Provider<PostReplyService>(
+          create: (_) => PostReplyService(fixture.dio,
+              submissions: ReplySubmissionStore(MemoryBlobStore())),
+        ),
         ChangeNotifierProvider(
             create: (_) => PollProvider(PollService(fixture.dio))),
         ChangeNotifierProvider(create: (_) => PostProvider(fixture.dio)),
@@ -299,6 +312,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(sheetInput).controller!.text, '我的后续回复');
     final request = fixture.requests.lastWhere((r) => r.method == 'POST');
+    expect(request.extra, containsPair('expectedAuthUserId', 7));
+    expect(request.extra, containsPair('expectedAuthSessionEpoch', 0));
     final fields = Map.fromEntries((request.data as FormData).fields);
     expect(fields['parent_reply_id'], '21');
     expect(fields['reply_to_reply_id'], '24');

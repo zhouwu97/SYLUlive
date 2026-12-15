@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'account_cache_namespace.dart';
 import 'account_scoped_snapshot_store.dart';
 import 'personal_snapshot_models.dart';
@@ -18,6 +20,7 @@ class ScheduleTermSnapshot {
     List<Map<String, dynamic>> baseCourses = const <Map<String, dynamic>>[],
     List<Map<String, dynamic>> manualCourses = const <Map<String, dynamic>>[],
     List<int> hiddenCourseIds = const <int>[],
+    List<Map<String, dynamic>>? overrides,
     this.semesterStart,
     List<ScheduleArchiveSnapshot> archives = const <ScheduleArchiveSnapshot>[],
     this.activeArchiveId,
@@ -28,6 +31,9 @@ class ScheduleTermSnapshot {
             List<Map<String, dynamic>>.unmodifiable(baseCourses.map(_copyMap)),
         manualCourses = List<Map<String, dynamic>>.unmodifiable(
             manualCourses.map(_copyMap)),
+        overrides = overrides == null
+            ? null
+            : List<Map<String, dynamic>>.unmodifiable(overrides.map(_copyMap)),
         hiddenCourseIds = List<int>.unmodifiable(hiddenCourseIds),
         archives = List<ScheduleArchiveSnapshot>.unmodifiable(archives);
 
@@ -36,6 +42,8 @@ class ScheduleTermSnapshot {
   /// 原始教务与自定义课程快照，展示调整结果不得覆盖这两份来源数据。
   final List<Map<String, dynamic>> baseCourses;
   final List<Map<String, dynamic>> manualCourses;
+  // 缺失代表旧版分开存储，空数组代表用户已经清空全部调整。
+  final List<Map<String, dynamic>>? overrides;
   final List<int> hiddenCourseIds;
   final DateTime? semesterStart;
   final List<ScheduleArchiveSnapshot> archives;
@@ -49,6 +57,7 @@ class ScheduleTermSnapshot {
     List<Map<String, dynamic>>? baseCourses,
     List<Map<String, dynamic>>? manualCourses,
     List<int>? hiddenCourseIds,
+    List<Map<String, dynamic>>? overrides,
     DateTime? semesterStart,
     bool clearSemesterStart = false,
     List<ScheduleArchiveSnapshot>? archives,
@@ -61,6 +70,7 @@ class ScheduleTermSnapshot {
       baseCourses: baseCourses ?? this.baseCourses,
       manualCourses: manualCourses ?? this.manualCourses,
       hiddenCourseIds: hiddenCourseIds ?? this.hiddenCourseIds,
+      overrides: overrides ?? this.overrides,
       semesterStart:
           clearSemesterStart ? null : (semesterStart ?? this.semesterStart),
       archives: archives ?? this.archives,
@@ -75,6 +85,8 @@ class ScheduleTermSnapshot {
     final payload = <String, dynamic>{
       'courses': courses.map(_copyMap).toList(growable: false),
       'hidden_course_ids': List<int>.from(hiddenCourseIds),
+      if (overrides != null)
+        'overrides': overrides!.map(_copyMap).toList(growable: false),
       'semester_start': semesterStart?.toUtc().toIso8601String(),
       'archives': archives.map((archive) => archive.toPayload()).toList(),
       'active_archive_id': activeArchiveId,
@@ -137,6 +149,9 @@ class ScheduleTermSnapshot {
     return ScheduleTermSnapshot(
       courses: courses,
       baseCourses: baseCourses,
+      overrides: payload.containsKey('overrides')
+          ? _copyMapList(payload['overrides'], '调课规则')
+          : null,
       manualCourses: manualCourses,
       hiddenCourseIds: hiddenCourseIds,
       semesterStart: semesterStart,
@@ -434,30 +449,29 @@ class ScheduleCacheStore {
     required List<Map<String, dynamic>> courses,
     required List<Map<String, dynamic>> baseCourses,
     required List<Map<String, dynamic>> manualCourses,
+    Iterable<int>? hiddenCourseIds,
+    List<Map<String, dynamic>>? overrides,
+    Map<String, dynamic>? selectedTerm,
+    String? activeArchiveId,
+    bool clearActiveArchive = false,
   }) {
+    final hidden = hiddenCourseIds?.where((id) => id > 0).toSet().toList()
+      ?..sort();
     return _mutateTerm(
+      selectedTerm: selectedTerm,
       year: year,
       semester: semester,
       update: (current) => current.copyWith(
         courses: _copyMapList(courses, '课程'),
         baseCourses: _copyMapList(baseCourses, '原始教务课程'),
         manualCourses: _copyMapList(manualCourses, '自定义课程'),
+        hiddenCourseIds: hidden,
+        overrides: overrides,
+        activeArchiveId: activeArchiveId,
+        clearActiveArchive: clearActiveArchive,
         sourceSnapshotPresent: true,
       ),
       clearNeedsResync: true,
-    );
-  }
-
-  Future<void> writeHiddenCourseIds({
-    required String year,
-    required int semester,
-    required Iterable<int> hiddenCourseIds,
-  }) {
-    final ids = hiddenCourseIds.where((id) => id > 0).toSet().toList()..sort();
-    return _mutateTerm(
-      year: year,
-      semester: semester,
-      update: (current) => current.copyWith(hiddenCourseIds: ids),
     );
   }
 
@@ -597,6 +611,7 @@ class ScheduleCacheStore {
         courses: const <Map<String, dynamic>>[],
         baseCourses: const <Map<String, dynamic>>[],
         manualCourses: const <Map<String, dynamic>>[],
+        overrides: const [],
         sourceSnapshotPresent: true,
         clearActiveArchive: true,
       ),
@@ -659,6 +674,7 @@ class ScheduleCacheStore {
     required int semester,
     required ScheduleTermSnapshot Function(ScheduleTermSnapshot current) update,
     bool clearNeedsResync = false,
+    Map<String, dynamic>? selectedTerm,
   }) async {
     await AcademicPersistenceRegistry.waitUntilReady(appUserId);
     final canWrite = persistenceGate.allowPersonalDataPersistence;
@@ -682,9 +698,16 @@ class ScheduleCacheStore {
               Map<String, dynamic>.from(rawCurrent as Map),
             );
       terms[termId] = update(current).toPayload();
-      await _writeTerms(terms);
+      await _writeTerms(terms, selectedTerm: selectedTerm);
     });
-    if (clearNeedsResync) await _clearNeedsResync();
+    if (clearNeedsResync) {
+      // 课程与规则已写进同一份密文，清除旧版提示失败不能让页面回到旧课表。
+      try {
+        await _clearNeedsResync();
+      } catch (error) {
+        debugPrint('清除旧课表同步提示失败: ${error.runtimeType}');
+      }
+    }
   }
 
   Future<Map<String, dynamic>> _readTerms() async {

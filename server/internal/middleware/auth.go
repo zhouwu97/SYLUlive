@@ -2,12 +2,10 @@ package middleware
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,25 +13,6 @@ import (
 	"gorm.io/gorm"
 	"shenliyuan/internal/models"
 )
-
-const tokenVersionCacheTTL = 60 * time.Second
-
-type cachedSessionState struct {
-	tokenVersion      int
-	role              models.Role
-	accountStatus     string
-	bannedUntil       *time.Time
-	bannedPermanently bool
-	legalConsentState models.LegalConsentState
-	expiresAt         time.Time
-}
-
-var tokenVersionCache = struct {
-	sync.Mutex
-	values map[uint]cachedSessionState
-}{
-	values: make(map[uint]cachedSessionState),
-}
 
 const (
 	LegalConsentEnforcementOff  = "off"
@@ -64,207 +43,110 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// AuthMiddleware JWT认证中间件
-func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// 只有通过所有前置门禁才清除此标记，避免幂等层永久重放认证拒绝。
-		c.Set("idempotency_auth_rejected", true)
-		tokenString := tokenFromRequest(c)
+// 全局幂等中间件先于路由执行。授权结论仅在这次请求内共享，不能跨请求沿用。
+type requestAuth struct {
+	claims  *Claims
+	status  int
+	code    string
+	message string
+}
 
-		if tokenString == "" {
-			writeAPIError(c, http.StatusUnauthorized, "authentication_required", "未登录")
-			c.Abort()
-			return
-		}
-		claims := &Claims{}
+func denied(status int, code, message string) requestAuth {
+	return requestAuth{status: status, code: code, message: message}
+}
 
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			if token.Method != jwt.SigningMethodHS256 {
-				return nil, fmt.Errorf("unexpected JWT signing method")
-			}
-			return []byte(jwtSecret), nil
-		}, jwtValidMethods)
-
-		if err != nil || !token.Valid {
-			writeAPIError(c, http.StatusUnauthorized, "invalid_token", "无效的令牌")
-			c.Abort()
-			return
-		}
-
-		// 会话状态同时承载令牌版本和授权状态，避免业务接口分别遗漏校验。
-		state, err := getCachedSessionState(db, claims.UserID)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				writeAPIError(c, http.StatusUnauthorized, "authentication_required", "用户不存在")
-			} else {
-				writeAPIError(c, http.StatusServiceUnavailable, "auth_service_unavailable", "认证服务暂时不可用")
-			}
-			c.Abort()
-			return
-		}
-		if message := (models.User{BannedUntil: state.bannedUntil, BannedPermanently: state.bannedPermanently}).AccountBanMessage(time.Now()); message != "" {
-			writeAPIError(c, http.StatusForbidden, "account_banned", message)
-			c.Abort()
-			return
-		}
-		if state.tokenVersion != claims.TokenVersion {
-			writeAPIError(c, http.StatusUnauthorized, "token_version_expired", "账号状态已更新，请重新登录")
-			c.Abort()
-			return
-		}
-		if state.role != models.Role(claims.Role) {
-			writeAPIError(c, http.StatusUnauthorized, "role_changed", "账号权限已更新，请重新登录")
-			c.Abort()
-			return
-		}
-		if state.accountStatus != "" && state.accountStatus != "active" {
-			writeAPIError(c, http.StatusUnauthorized, "account_unavailable", "账号当前不可用")
-			c.Abort()
-			return
-		}
-		if claims.SessionID != "" {
-			active, err := isSessionActive(db, claims.UserID, claims.SessionID)
-			if err != nil {
-				writeAPIError(c, http.StatusServiceUnavailable, "auth_service_unavailable", "认证服务暂时不可用")
-				c.Abort()
-				return
-			}
-			if !active {
-				writeAPIError(c, http.StatusUnauthorized, "session_revoked", "当前设备登录已退出")
-				c.Abort()
-				return
-			}
-		}
-
-		c.Set("user_id", claims.UserID)
-		c.Set("role", string(state.role))
-		c.Set("session_id", claims.SessionID)
-		// 社区规则确认门禁不在这里按路径前缀猜，而是由 RequireCommunityRules
-		// 显式挂在需要门禁的路由组上（见 community_rules.go）。
-		if state.legalConsentState != models.LegalConsentStateActive && !isLegalConsentExemptRequest(c) {
-			switch legalConsentEnforcement {
-			case LegalConsentEnforcementHard:
-				if state.legalConsentState == models.LegalConsentStateRequired {
-					writeAPIError(c, http.StatusForbidden, "legal_consent_required", "请先确认最新协议与隐私政策")
-				} else {
-					writeAPIError(c, http.StatusForbidden, "legal_consent_withdrawn", "授权已撤销，当前功能不可用")
-				}
-				c.Abort()
-				return
-			case LegalConsentEnforcementSoft:
-				log.Printf("[LEGAL_CONSENT_SOFT] user_id=%d method=%s route=%s state=%s client_version=%q", claims.UserID, c.Request.Method, c.Request.URL.Path, state.legalConsentState, clientVersion(c))
-			}
-		}
-		c.Set("idempotency_auth_rejected", false)
-		c.Next()
+func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
+	raw := tokenFromRequest(c)
+	if raw == "" {
+		return denied(http.StatusUnauthorized, "authentication_required", "未登录")
 	}
-}
-
-// OptionalAuthMiddleware 可选JWT认证中间件。hard 模式下未授权用户访问公开接口时按匿名处理。
-func OptionalAuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tokenString := tokenFromRequest(c)
-
-		if tokenString != "" {
-			claims := &Claims{}
-			token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-				if token.Method != jwt.SigningMethodHS256 {
-					return nil, fmt.Errorf("unexpected JWT signing method")
-				}
-				return []byte(jwtSecret), nil
-			}, jwtValidMethods)
-			if err == nil && token.Valid {
-				if state, err := getCachedSessionState(db, claims.UserID); err == nil {
-					if state.tokenVersion != claims.TokenVersion || state.role != models.Role(claims.Role) ||
-						(models.User{BannedUntil: state.bannedUntil, BannedPermanently: state.bannedPermanently}).AccountBanMessage(time.Now()) != "" {
-						c.Next()
-						return
-					}
-					if state.accountStatus != "" && state.accountStatus != "active" {
-						c.Next()
-						return
-					}
-					if claims.SessionID != "" {
-						active, sessionErr := isSessionActive(db, claims.UserID, claims.SessionID)
-						if sessionErr != nil || !active {
-							c.Next()
-							return
-						}
-					}
-					if state.legalConsentState != models.LegalConsentStateActive && legalConsentEnforcement == LegalConsentEnforcementSoft {
-						log.Printf("[LEGAL_CONSENT_SOFT] optional user_id=%d method=%s route=%s state=%s client_version=%q", claims.UserID, c.Request.Method, c.Request.URL.Path, state.legalConsentState, clientVersion(c))
-					}
-					if legalConsentEnforcement != LegalConsentEnforcementHard || state.legalConsentState == models.LegalConsentStateActive {
-						c.Set("user_id", claims.UserID)
-						c.Set("role", string(state.role))
-						c.Set("session_id", claims.SessionID)
-					}
-				}
-			}
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(raw, claims, func(token *jwt.Token) (any, error) {
+		if token.Method != jwt.SigningMethodHS256 {
+			return nil, errors.New("unexpected JWT signing method")
 		}
-		c.Next()
+		return []byte(secret), nil
+	}, jwtValidMethods)
+	if err != nil || !token.Valid || claims.UserID == 0 {
+		return denied(http.StatusUnauthorized, "invalid_token", "无效的令牌")
 	}
-}
 
-func isSessionActive(db *gorm.DB, userID uint, sessionID string) (bool, error) {
-	var active int64
-	err := db.Model(&models.RefreshToken{}).
-		Where("user_id = ? AND token_family = ? AND revoked_at IS NULL AND expires_at > ?", userID, sessionID, time.Now()).
-		Count(&active).Error
-	return active > 0, err
-}
-
-func getCachedTokenVersion(db *gorm.DB, userID uint) (int, error) {
-	state, err := getCachedSessionState(db, userID)
-	return state.tokenVersion, err
-}
-
-func getCachedSessionState(db *gorm.DB, userID uint) (cachedSessionState, error) {
+	db = db.WithContext(c.Request.Context())
 	now := time.Now()
-	tokenVersionCache.Lock()
-	if cached, ok := tokenVersionCache.values[userID]; ok && now.Before(cached.expiresAt) {
-		tokenVersionCache.Unlock()
-		return cached, nil
+	// 与账号状态一起读取会话族，只查鉴权所需字段，跳过公开资料的 AfterFind 关联查询。
+	var state struct {
+		models.User
+		SessionActive bool
 	}
-	tokenVersionCache.Unlock()
-
-	var user models.User
-	if err := db.Select("id", "token_version", "role", "account_status", "banned_until", "banned_permanently", "legal_consent_revoked_at", "edu_authorized").First(&user, userID).Error; err != nil {
-		return cachedSessionState{}, err
+	const columns = "id, token_version, role, account_status, banned_until, banned_permanently, legal_consent_revoked_at, edu_authorized"
+	query := db.Session(&gorm.Session{SkipHooks: true}).Model(&models.User{}).Select(columns)
+	if claims.SessionID != "" {
+		active := db.Model(&models.RefreshToken{}).Select("1").
+			Where("user_id = ? AND token_family = ? AND revoked_at IS NULL AND expires_at > ?", claims.UserID, claims.SessionID, now)
+		query = query.Select(columns+", EXISTS (?) AS session_active", active)
 	}
-	legalConsentState, err := models.LegalConsentStateForUser(db, user)
-	if err != nil {
-		return cachedSessionState{}, err
+	if err := query.Where("id = ?", claims.UserID).Take(&state).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return denied(http.StatusUnauthorized, "authentication_required", "用户不存在")
+		}
+		return denied(http.StatusServiceUnavailable, "auth_service_unavailable", "认证服务暂时不可用")
 	}
-
-	state := cachedSessionState{
-		tokenVersion:      user.TokenVersion,
-		role:              user.Role,
-		accountStatus:     user.AccountStatus,
-		bannedUntil:       user.BannedUntil,
-		bannedPermanently: user.BannedPermanently,
-		legalConsentState: legalConsentState,
-		expiresAt:         now.Add(tokenVersionCacheTTL),
+	if message := state.AccountBanMessage(now); message != "" {
+		return denied(http.StatusForbidden, "account_banned", message)
 	}
-	tokenVersionCache.Lock()
-	tokenVersionCache.values[userID] = state
-	tokenVersionCache.Unlock()
-	return state, nil
+	if state.TokenVersion != claims.TokenVersion {
+		return denied(http.StatusUnauthorized, "token_version_expired", "账号状态已更新，请重新登录")
+	}
+	if state.Role != models.Role(claims.Role) {
+		return denied(http.StatusUnauthorized, "role_changed", "账号权限已更新，请重新登录")
+	}
+	if state.AccountStatus != "" && state.AccountStatus != "active" {
+		return denied(http.StatusUnauthorized, "account_unavailable", "账号当前不可用")
+	}
+	if claims.SessionID != "" && !state.SessionActive {
+		return denied(http.StatusUnauthorized, "session_revoked", "当前设备登录已退出")
+	}
+	if legalConsentEnforcement != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c) {
+		consent, err := models.LegalConsentStateForUser(db, state.User)
+		if err != nil {
+			return denied(http.StatusServiceUnavailable, "auth_service_unavailable", "认证服务暂时不可用")
+		}
+		if consent != models.LegalConsentStateActive {
+			if legalConsentEnforcement == LegalConsentEnforcementHard {
+				if consent == models.LegalConsentStateRequired {
+					return denied(http.StatusForbidden, "legal_consent_required", "请先确认最新协议与隐私政策")
+				}
+				return denied(http.StatusForbidden, "legal_consent_withdrawn", "授权已撤销，当前功能不可用")
+			}
+			log.Printf("[LEGAL_CONSENT_SOFT] user_id=%d method=%s route=%s state=%s client_version=%q", claims.UserID, c.Request.Method, c.Request.URL.Path, consent, clientVersion(c))
+		}
+	}
+	return requestAuth{claims: claims}
 }
 
-func clearTokenVersionCacheForTest() {
-	InvalidateTokenVersionCache(0)
+func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
+	return withIdentity(db, jwtSecret, true)
 }
 
-// InvalidateTokenVersionCache 清除指定用户的令牌版本缓存。
-func InvalidateTokenVersionCache(userID uint) {
-	tokenVersionCache.Lock()
-	if userID == 0 {
-		tokenVersionCache.values = make(map[uint]cachedSessionState)
-	} else {
-		delete(tokenVersionCache.values, userID)
+// OptionalAuthMiddleware 公开路由对无效、撤销或未通过协议门禁的身份按匿名处理。
+func OptionalAuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
+	return withIdentity(db, jwtSecret, false)
+}
+
+func withIdentity(db *gorm.DB, jwtSecret string, required bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		auth := authenticate(c, db, jwtSecret)
+		if auth.claims != nil {
+			c.Set("user_id", auth.claims.UserID)
+			c.Set("role", auth.claims.Role)
+			c.Set("session_id", auth.claims.SessionID)
+		} else if required {
+			writeAPIError(c, auth.status, auth.code, auth.message)
+			c.Abort()
+			return
+		}
+		c.Next()
 	}
-	tokenVersionCache.Unlock()
 }
 
 // isLegalConsentExemptRequest 使用精确的 Method + Path 白名单，受限账号仅可办理隐私权利和退出操作。

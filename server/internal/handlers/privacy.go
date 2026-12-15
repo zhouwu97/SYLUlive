@@ -15,7 +15,6 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"shenliyuan/internal/middleware"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
 )
@@ -331,7 +330,6 @@ func (h *PrivacyHandler) WithdrawConsent(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "撤销同意失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(userID)
 	c.JSON(http.StatusOK, gin.H{
 		"message":                 "已撤销全部授权，相关功能已停止使用",
 		"legal_consents_active":   false,
@@ -376,7 +374,6 @@ func (h *PrivacyHandler) UnbindEdu(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "解除教务绑定失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(userID)
 	c.JSON(http.StatusOK, gin.H{
 		"message":         "已解除教务绑定，远端凭证清理中",
 		"edu_bound":       false,
@@ -499,7 +496,6 @@ func (h *PrivacyHandler) CancelAccount(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "账号注销失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(userID)
 	c.JSON(http.StatusOK, gin.H{"message": "账号已注销并完成本地身份信息匿名化，相关远端清理任务已排队", "cleanup_pending": needsEduCredentialCleanup})
 }
 
@@ -663,7 +659,7 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 	if err := models.DeleteCampusCatData(tx, userID); err != nil {
 		return err
 	}
-	if err := revokeRefreshTokensForUser(tx, userID); err != nil {
+	if err := services.RevokeUserSessions(tx, userID); err != nil {
 		return err
 	}
 	return tx.Create(&models.PersonalDataRequest{

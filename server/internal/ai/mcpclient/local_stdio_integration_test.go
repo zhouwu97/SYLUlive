@@ -39,16 +39,7 @@ func TestLocalStdioIntegration(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	require.NoError(t, client.Connect(ctx))
-	require.True(t, client.Healthy())
-
-	definitions, err := client.ListTools(ctx)
-	require.NoError(t, err)
-	require.Equal(t, []string{
-		"analyze_academic_snapshot",
-		"compare_competitions",
-		"plan_student_week",
-	}, remoteToolNames(definitions))
+	requireProductionStdioHandshake(t, ctx, client)
 
 	for _, call := range []struct {
 		name      string

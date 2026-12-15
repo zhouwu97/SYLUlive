@@ -41,7 +41,6 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	userToken := func(role models.Role) (uint, string) {
 		user := models.User{PasswordHash: "fixture-only", Role: role, AccountStatus: "active"}
 		require.NoError(t, db.Create(&user).Error)
-		middleware.InvalidateTokenVersionCache(user.ID)
 		token, err := middleware.GenerateToken(user.ID, string(user.Role), 0, jwtSecret)
 		require.NoError(t, err)
 		return user.ID, token
@@ -89,7 +88,7 @@ func TestCampusCatsPostgresAPI(t *testing.T) {
 	router.Use(middleware.RequestBodyLimitMiddleware(1<<20, middleware.BodyLimitRule{
 		Prefix: "/api/campus-cats/recognitions", Limit: BodyLimit,
 	}))
-	Register(t.Context(), router, db, jwtSecret, provider)
+	t.Cleanup(Register(t.Context(), router, db, jwtSecret, provider))
 	request := func(method, path, token string, body any, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		data, err := json.Marshal(body)

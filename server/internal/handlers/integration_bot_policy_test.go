@@ -24,7 +24,6 @@ const managedBotTestSecret = "synthetic-bot-policy-secret"
 
 func managedBotTestJWT(t *testing.T, db *gorm.DB, role models.Role) string {
 	t.Helper()
-	middleware.InvalidateTokenVersionCache(managedBotTestOwner)
 	login, _ := gin.CreateTestContext(httptest.NewRecorder())
 	login.Request = httptest.NewRequest("POST", "/api/login", nil)
 	_, family, err := issueRefreshSessionForDB(db, managedBotTestOwner, login)
@@ -42,7 +41,7 @@ func newManagedBotHTTPFixture(t *testing.T, role models.Role) (*gorm.DB, string,
 	pool, _ := db.DB()
 	pool.SetMaxOpenConns(1)
 	const owner = managedBotTestOwner
-	t.Cleanup(func() { _ = pool.Close(); middleware.InvalidateTokenVersionCache(owner) })
+	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.ManagedBot{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationAction{}, &models.IntegrationRateBucket{}, &models.WaterSection{}, &models.Post{}, &models.Reply{}, &models.PostImage{}, &models.ReplyImage{}, &models.File{}))
 	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "公开创建者", Role: role, AccountStatus: "active", PasswordHash: "synthetic"}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
@@ -92,8 +91,14 @@ func TestManagedBotHTTPCreateRequiresAdmin(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(status.Body.Bytes(), &data))
 			if tc.revoke {
-				// 模拟角色刚撤销而鉴权缓存尚未更新，创建事务仍须读取当前角色。
-				require.NoError(t, db.Model(&models.User{}).Where("id = ?", managedBotTestOwner).Update("role", models.RoleUser).Error)
+				// 让角色变更发生在鉴权读取之后，创建事务必须复核在途请求的权限。
+				revoked := false
+				require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:revoke_after_identity", func(tx *gorm.DB) {
+					if tx.Statement.Table == "users" && !revoked {
+						revoked = true
+						require.NoError(t, db.Model(&models.User{}).Where("id = ?", managedBotTestOwner).Update("role", models.RoleUser).Error)
+					}
+				}))
 			}
 			response := send("POST", path, jwt, map[string]interface{}{"name": "合成机器人", "enabled": false})
 			var actors, bots int64
@@ -101,6 +106,11 @@ func TestManagedBotHTTPCreateRequiresAdmin(t *testing.T) {
 			require.NoError(t, db.Model(&models.ManagedBot{}).Count(&bots).Error)
 			t.Logf("POST %d %s; actors=%d bots=%d", response.Code, response.Body.String(), actors, bots)
 			require.Equal(t, tc.want, response.Code, response.Body.String())
+			if tc.revoke {
+				stale := send("GET", path, jwt, nil)
+				require.Equal(t, 401, stale.Code)
+				require.Contains(t, stale.Body.String(), "role_changed")
+			}
 			require.NotNil(t, data.CanCreate)
 			require.Equal(t, tc.role != models.RoleUser, *data.CanCreate)
 			if tc.want == 403 {

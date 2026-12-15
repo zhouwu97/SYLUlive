@@ -116,6 +116,32 @@ void main() {
     }
   }
 
+  test('规则和课程已提交后，清除旧版提示失败不改变保存结果', () async {
+    final store = ScheduleCacheStore(
+      appUserId: 'app-user-a',
+      sourceAccountId: '20240001',
+      snapshotStore: createVault('app-user-a'),
+      preferencesLoader: () async => throw StateError('偏好存储暂时不可用'),
+    );
+    final course = _coursePayload(name: '离散数学');
+    await store.writeSourceCourses(
+      year: '2026',
+      semester: 3,
+      courses: [course],
+      baseCourses: [course],
+      manualCourses: const [],
+      overrides: const [],
+    );
+    final reopened = ScheduleCacheStore(
+      appUserId: 'app-user-a',
+      sourceAccountId: '20240001',
+      snapshotStore: createVault('app-user-a'),
+    );
+    final snapshot = await reopened.readTerm(year: '2026', semester: 3);
+    expect(snapshot?.courses.single['name'], '离散数学');
+    expect(snapshot?.overrides, isEmpty);
+  });
+
   test('课表按 App 用户和来源账号隔离，密文不含课程明文', () async {
     final owner = ScheduleCacheStore(
       appUserId: 'app-user-a',

@@ -42,7 +42,7 @@ class _ScheduleAppearanceProvider extends ThemeProvider {
   final ThemeAppearance appearance;
 }
 
-class _FailingDisplayPreferences extends MemoryPreferencesStore {
+class _FailingSchedulePreferences extends MemoryPreferencesStore {
   bool fail = true;
 
   @override
@@ -50,6 +50,12 @@ class _FailingDisplayPreferences extends MemoryPreferencesStore {
       fail && key == 'schedule_text_color'
           ? false
           : await super.setString(key, value);
+
+  @override
+  Future<bool> setInt(String key, int value) async =>
+      fail && key == 'course_reminder_advance_minutes'
+          ? false
+          : await super.setInt(key, value);
 }
 
 /// 无延迟的内存快照存储。不能用 YieldingPersonalSnapshotStore：
@@ -225,6 +231,12 @@ void main() {
   });
   setUp(() {
     AcademicPersistenceRegistry.set('1', enabled: true);
+    const widgets = MethodChannel('shenliyuan/widget');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgets, (call) async => null);
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(widgets, null));
   });
 
   tearDown(() {
@@ -232,13 +244,68 @@ void main() {
     AppPreferencesStore.setCustomInstance(null);
   });
 
+  Future<void> openArchives(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('课表存档'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('存档面板从空列表更新，读取失败后可重试载入', (tester) async {
+    final store = _MemorySnapshotStore();
+    final page = await _pumpCourse(tester, memoryStore: store);
+    await openArchives(tester);
+    expect(find.text('暂无存档'), findsOneWidget);
+    await _captureDisplay(tester, 'archive-empty');
+    const name = '学期初的原始课表';
+    await page.scheduleProvider.saveCurrentAsArchive(name);
+    await tester.pumpAndSettle();
+    expect(find.text('暂无存档'), findsNothing);
+    await tester.ensureVisible(find.text(name));
+    await tester.pumpAndSettle();
+    await _captureDisplay(tester, 'archive-list');
+    final pending = Completer<bool>();
+    store.pendingWrite = pending;
+    await tester.tap(find.text(name));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    store.pendingWrite = null;
+    pending.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('载入存档失败，请重试'), findsOneWidget);
+    expect(find.text(name), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(name));
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsNothing);
+    expect(page.scheduleProvider.courses.single.name, '高等数学');
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
+  testWidgets('存档命名期间切换学期，不得把原学期操作提交到新学期', (tester) async {
+    final page = await _pumpCourse(tester,
+        themeMode: ThemeMode.dark,
+        physicalSize: const Size(360, 780),
+        textScaleFactor: 1.3);
+    final sc = page.scheduleProvider;
+    await openArchives(tester);
+    await tester.tap(find.text('保存当前课表为新存档'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存为存档'), findsOneWidget);
+    await _captureDisplay(tester, 'archive-name-dark');
+    await sc.switchTerm(sc.buildTerm('2020', 1));
+    await tester.pumpAndSettle();
+    expect(find.text('保存为存档'), findsNothing);
+    expect(find.text('课表存档'), findsNothing);
+    expect(sc.archives, isEmpty);
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
+
   testWidgets('应用主题同步课表颜色选择，手动调整、重新应用和撤销保持真实颜色', (tester) async {
-    const widgets = MethodChannel('shenliyuan/widget');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(widgets, (call) async => null);
-    addTearDown(() => TestDefaultBinaryMessengerBinding
-        .instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(widgets, null));
     final directory = await tester.runAsync(
         () => Directory.systemTemp.createTemp('schedule-theme-sync-'));
     addTearDown(() => directory!.delete(recursive: true));
@@ -382,9 +449,42 @@ void main() {
     await _disposeCourse(tester, page);
   });
 
+  testWidgets('提醒时间保存失败保留原值，当前设置页可以再次选择', (tester) async {
+    final page = await _pumpCourse(tester);
+    final prefs = _FailingSchedulePreferences();
+    AppPreferencesStore.setCustomInstance(prefs);
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('课表设置'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('提醒时间'));
+    await tester.pumpAndSettle();
+    await _captureDisplay(tester, 'reminder-initial');
+
+    Future<void> selectMinutes() async {
+      await tester.tap(find.text('提醒时间'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('提前 15 分钟'));
+      await tester.pumpAndSettle();
+    }
+
+    await selectMinutes();
+    expect(find.text('操作失败，请重试'), findsOneWidget);
+    expect(find.text('提前 5 分钟'), findsOneWidget);
+    await _captureDisplay(tester, 'reminder-error');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    prefs.fail = false;
+    await selectMinutes();
+    expect(prefs.getInt('course_reminder_advance_minutes'), 15);
+    expect(find.text('提前 15 分钟'), findsOneWidget);
+    await _captureDisplay(tester, 'reminder-recovered');
+    await _disposeCourse(tester, page);
+  });
+
   testWidgets('颜色保存失败显示原选择并可重试，取消选择不保存', (tester) async {
     final page = await _pumpCourse(tester);
-    final prefs = _FailingDisplayPreferences();
+    final prefs = _FailingSchedulePreferences();
     AppPreferencesStore.setCustomInstance(prefs);
     await _openDisplaySettings(tester);
     await _selectDisplayColor(tester, '课表文字颜色', '深色');
@@ -434,6 +534,14 @@ void main() {
             },
         ],
       );
+      final foreground = mode == ThemeMode.dark
+          ? Colors.white
+          : ScheduleColorOption.dark.color;
+      for (final name in ['课程1', '课程2']) {
+        expect(tester.widget<Text>(find.text(name)).style!.color, foreground);
+      }
+      final prefs = await AppPreferencesStore.getInstance();
+      expect(prefs.getString('schedule_text_color'), 'dark');
       expect(_courseDecoration(tester, '课程1').color,
           ScheduleColorOption.blue.color);
       expect(_courseDecoration(tester, '课程2').color, const Color(0xFF9E9E9E));
@@ -447,6 +555,64 @@ void main() {
       await _disposeCourse(tester, page);
     });
   }
+
+  testWidgets('粘贴 JSON 只在整批有效且保存成功后覆盖旧课，保留离散周', (tester) async {
+    final store = _MemorySnapshotStore();
+    final page = await _pumpCourse(tester, memoryStore: store);
+    final schedule = page.scheduleProvider;
+    await schedule.applyFetchedCourses([
+      {
+        'name': '原有课程',
+        'time': 1,
+        'end_time': 2,
+        'week_day': 1,
+        'weeks': [1, 2],
+      }
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加自定义课程'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('粘贴 JSON'));
+    await tester.pumpAndSettle();
+    Future<void> submit(String json) async {
+      await tester.enterText(find.byType(TextField).last, json);
+      await tester.tap(find.text('解析并导入'));
+      await tester.pumpAndSettle();
+    }
+
+    const course = '{"name":"补课","weeks":[1,3],"dayOfWeek":1,'
+        '"startNode":1,"endNode":2}';
+    final writesBefore = store.writes;
+    await submit('{"courses":[$course,{"name":"残缺课程"}]}');
+    expect(find.text('覆盖原有'), findsNothing);
+    expect(store.writes, writesBefore);
+    expect(schedule.courses.single.name, '原有课程');
+
+    const valid = '{"action":"add","courses":[$course]}';
+    await submit(valid);
+    store.pendingWrite = Completer<bool>()..complete(false);
+    await tester.tap(find.text('覆盖原有'));
+    await tester.pumpAndSettle();
+    expect(schedule.courses.single.name, '原有课程');
+    expect(find.text('解析并导入'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    store.pendingWrite = null;
+    await submit(valid);
+    final beforeRetry = store.writes;
+    await tester.tap(find.text('覆盖原有'));
+    await tester.pumpAndSettle();
+    expect(store.writes, beforeRetry + 1);
+    expect(schedule.courses.single.name, '补课');
+    expect(schedule.courses.single.weeks, [1, 3]);
+    expect(find.text('解析并导入'), findsNothing);
+    await schedule.loadCachedCoursesIfAvailable();
+    expect(schedule.courses.single.name, '补课');
+    expect(tester.takeException(), isNull);
+    await _disposeCourse(tester, page);
+  });
 
   testWidgets('手动添加显示保存状态，失败提示留在弹窗中，重试后立即关闭并显示课程', (tester) async {
     final store = _MemorySnapshotStore();

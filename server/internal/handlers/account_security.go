@@ -238,9 +238,7 @@ func (h *AuthHandler) UpdateUserEmail(c *gin.Context) {
 		if bcrypt.CompareHashAndPassword([]byte(lockedUser.PasswordHash), []byte(input.Password)) != nil {
 			return errors.New("APP 密码错误")
 		}
-		if err := tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]interface{}{
-			"email": email, "email_verified_at": now, "token_version": gorm.Expr("token_version + 1"),
-		}).Error; err != nil {
+		if err := services.UpdateUserAndRevokeSessions(tx, userID, map[string]any{"email": email, "email_verified_at": now}); err != nil {
 			return err
 		}
 		return tx.Model(&models.EmailVerificationChallenge{}).
@@ -258,8 +256,6 @@ func (h *AuthHandler) UpdateUserEmail(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新邮箱失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	revokeRefreshTokensForUser(h.db, user.ID)
 	if err := h.db.First(&user, user.ID).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "刷新账号信息失败"})
 		return
@@ -313,9 +309,7 @@ func (h *AuthHandler) DeleteUserEmail(c *gin.Context) {
 		if lockedUser.Email == "" || lockedUser.EmailVerifiedAt == nil || !studentLogin {
 			return errors.New("邮箱是当前账号唯一有效登录身份，只允许更换邮箱")
 		}
-		if err := tx.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]interface{}{
-			"email": "", "email_verified_at": nil, "token_version": gorm.Expr("token_version + 1"),
-		}).Error; err != nil {
+		if err := services.UpdateUserAndRevokeSessions(tx, user.ID, map[string]any{"email": "", "email_verified_at": nil}); err != nil {
 			return err
 		}
 		return tx.Model(&models.EmailVerificationChallenge{}).
@@ -337,8 +331,6 @@ func (h *AuthHandler) DeleteUserEmail(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "解除邮箱失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	revokeRefreshTokensForUser(h.db, user.ID)
 	if err := h.db.First(&user, user.ID).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "刷新账号信息失败"})
 		return
@@ -418,9 +410,7 @@ func (h *AuthHandler) ResetPasswordByEmail(c *gin.Context) {
 		if user.Email != email || user.EmailVerifiedAt == nil {
 			return errors.New("邮箱不可用于密码找回")
 		}
-		return tx.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]interface{}{
-			"password_hash": string(hash), "token_version": gorm.Expr("token_version + 1"),
-		}).Error
+		return services.UpdateUserAndRevokeSessions(tx, user.ID, map[string]any{"password_hash": string(hash)})
 	}); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "邮箱不可用于密码找回"})
@@ -437,8 +427,6 @@ func (h *AuthHandler) ResetPasswordByEmail(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "密码重置失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	revokeRefreshTokensForUser(h.db, user.ID)
 	h.clearUserLoginFailures(user)
 	auditMetadata, _ := json.Marshal(map[string]interface{}{
 		"request_id": middleware.RequestID(c), "consume_source_hash": securitySourceFingerprint(h.security, c.ClientIP()),

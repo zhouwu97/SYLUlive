@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
+import 'package:shenliyuan/platform/contracts/blob_store.dart';
+import 'package:shenliyuan/services/post_reply_service.dart';
+import 'package:shenliyuan/services/reply_submission_store.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
@@ -126,6 +129,10 @@ Widget _app(
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
+      Provider<PostReplyService>(
+        create: (_) => PostReplyService(dio,
+            submissions: ReplySubmissionStore(MemoryBlobStore())),
+      ),
       ChangeNotifierProvider<PostProvider>.value(
         value: PostProvider(dio, enableCache: false),
       ),

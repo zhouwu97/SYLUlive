@@ -9,6 +9,20 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 - Python RAG 服务处理允许的校园公共知识；个人教务凭据、Cookie 和原始学校响应不得进入 RAG。
 - python-edu-service 是迁移期兼容组件。SCHOOL_AUTHORITY_RETIRED、SCHOOL_ACADEMIC_ROUTES_RETIRED 和客户端能力探测共同决定旧链路状态。
 
+### 服务启动与业务入口
+
+从 `server/` 运行 `go run ./cmd` 或 `go build ./cmd`。整个 `cmd` 目录组成同一个入口包。启动顺序见 [main.go](cmd/main.go)。
+
+| 维护目标 | 入口和边界 |
+| --- | --- |
+| 新库、老库和索引 | [数据库](cmd/database.go)、[迁移](cmd/migrations.go)、[索引](cmd/schema_indexes.go)。新库判断在自动建表前完成 |
+| 登录种子 | [admin_seed.go](cmd/admin_seed.go) 在学校身份回填前核实账号、别名和绑定。冲突会中止启动，保留已有角色和密码。带旧学号标记的首次升级见[超管核验流程](../docs/ops/super-admin-handoff.md) |
+| 接口和权限 | [全局中间件](cmd/router.go)、[路由依赖](cmd/routes.go) 和各业务的 `*_routes.go`。写入去重挂在权限检查之后。只有提供资源读取复核的业务路由才重放正文，详见 [API 契约](API.md#身份与写入重试) |
+| 任务和停服 | [任务](cmd/background_tasks.go)、[HTTP 服务](cmd/http_server.go)。停止信号触发任务取消，HTTP 排空、受管任务退出和延迟清理共用 10 秒上限。超时进程以非零状态退出 |
+| 教师与课程治理 | [入口和错误码](internal/services/teacher_governance_service.go)、[预览快照](internal/services/teacher_governance_snapshot.go)、[教师合并](internal/services/teacher_governance_teacher_merge.go) 和 [课程合并](internal/services/teacher_governance_course_merge.go) |
+
+跨进程撤权、旧幂等键和回退时的注意事项见[认证运维](../docs/ops/auth-security.md)。
+
 ## AstrBot 个人授权插件
 
 逐账号后台运行由常驻 AstrBot 执行，Go 使用 `managed_bots.revision/runtime_json` 保存规则版本和最新非正文状态。`/api/connected-apps/bot/runtime` 只返回本人状态，集成心跳 `/api/integrations/v1/bot/runtime` 只接受有效绑定及公开阅读授权；执行占用与策略版本在发布事务中再次校验。新列为兼容新增，旧 bot 默认不获得写权限；接口与迁移／回滚顺序见 [API](API.md) 和[运维入口](../docs/ops/astrbot-integrations.md)。

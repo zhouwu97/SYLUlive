@@ -3,7 +3,8 @@ import 'package:shenliyuan/models/teacher_governance.dart';
 
 void main() {
   group('Course & Teacher Governance Unit Tests', () {
-    test('CourseMergePreviewResult deserializes and exposes impact getters', () {
+    test('CourseMergePreviewResult deserializes and exposes impact getters',
+        () {
       final json = {
         'snapshot_token': 'test-snapshot-token-xyz',
         'merge_allowed': true,
@@ -48,6 +49,7 @@ void main() {
         'total_votes_migrating': 15,
         'total_submissions_relinked': 3,
         'course_aliases_to_create': ['高数（上）'],
+        'total_teacher_aliases_to_create': 1,
         'conflicts': ['发现 2 组用户同时评价过合并目标与候选'],
       };
 
@@ -74,7 +76,8 @@ void main() {
       expect(result.ratingConflicts.length, 1);
     });
 
-    test('GovernanceCourseItem parses isMerged and mergedIntoId accurately', () {
+    test('GovernanceCourseItem parses isMerged and mergedIntoId accurately',
+        () {
       final activeJson = {
         'id': 10,
         'name': '大学物理',
@@ -102,7 +105,8 @@ void main() {
       expect(mergedCourse.mergedIntoId, 10);
     });
 
-    test('Cross-search teacher selection retention pattern prevents data loss', () {
+    test('Cross-search teacher selection retention pattern prevents data loss',
+        () {
       // Simulation of the Map<int, TeacherGovernanceTeacherItem> selection store
       final selectedMap = <int, TeacherGovernanceTeacherItem>{};
 

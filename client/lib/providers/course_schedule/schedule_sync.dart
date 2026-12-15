@@ -43,37 +43,44 @@ mixin _ScheduleSync on _ScheduleState {
       _legacyCacheRequiresResync = false;
       return false;
     }
-    final coalesced = _coalesceGraduateCourses(cached);
-    // 一律使用固定操作上下文中的学期与来源账号，不在 await 之后重新读取可变字段。
-    final termId = operation.term.id;
-    _hiddenCourseIds = snapshot!.hiddenCourseIds.toSet();
-    final source = _sourceModels(snapshot, termId);
-    final sourceRestored = source != null;
-    _overrides = loadedOverrides;
+    final hidden = snapshot!.hiddenCourseIds.toSet();
+    final source = _sourceModels(snapshot, operation.term.id);
     if (source != null) {
       final plan = SchedulePlan(
           term: currentTerm,
           base: source.base,
           manual: source.manual,
           overrides: loadedOverrides,
-          hidden: _hiddenCourseIds);
-      _publishPlan(plan);
-      if (plan.courses.length != cached.length) {
-        await _savePlan(operation, plan);
+          hidden: hidden);
+      // 部分周停课、换教室等调整不会改变课程块数量。首次迁入时规则和课程须同时落盘。
+      final migrateRules =
+          snapshot.overrides == null && loadedOverrides.isNotEmpty;
+      if (migrateRules || plan.courses.length != cached.length) {
+        final result = await _savePlan(operation, plan);
         if (!_isCurrentOperation(operation)) return false;
+        if (result != ScheduleWriteResult.persisted) {
+          _isLoading = false;
+          _sessionPhase = ScheduleSessionPhase.restoreFailed;
+          _errorMessage = '本机课表未能安全保存，已保留原数据，请重试恢复';
+          notifyListeners();
+          return false;
+        }
       }
+      _publishPlan(plan);
+      _errorMessage = null;
     } else {
+      _hiddenCourseIds = hidden;
+      _overrides = loadedOverrides;
       _baseSchedule = [];
       _manualCourses = [];
       _resolvedMeetings = [];
       _sourceTrustKnown = true;
       _legacyCacheRequiresResync = true;
-      _courses = coalesced;
+      _courses = _coalesceGraduateCourses(cached);
       _buildGrid();
       _errorMessage = '旧版课表缺少原始快照，请重新同步教务后再恢复调课';
     }
     _isLoading = false;
-    if (sourceRestored) _errorMessage = null;
     notifyListeners();
     return true;
   }

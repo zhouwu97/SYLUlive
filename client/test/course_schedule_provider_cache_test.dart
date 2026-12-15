@@ -486,11 +486,34 @@ void main() {
         },
       },
     );
+    final beforeUpgrade = Map.of(files.values);
+    files.failWrites = true;
     final upgraded = createProvider()..syncSessionContext('1001', student);
     addTearDown(upgraded.dispose);
     await upgraded.retryLocalRestore();
+    expect(files.values, beforeUpgrade);
+    expect(upgraded.sessionPhase, ScheduleSessionPhase.restoreFailed);
+    expect(upgraded.errorMessage, contains('保存'));
+    expect(upgraded.courses, isEmpty);
+    expect(upgraded.overrides, isEmpty);
+
+    files.failWrites = false;
+    await upgraded.retryLocalRestore();
+    expect(upgraded.courses.single.weeks, [2]);
+    // 取消一周没有改变课程块数量，首次恢复也须把规则和课程一起提交。
+    final migrated = await createSnapshotStore('1001').read(
+        type: PersonalDataType.schedule,
+        sourceSystem: 'edu',
+        sourceAccountId: student);
+    expect(migrated!.schemaVersion, 2);
+    await legacy.saveOverrides(
+        semesterId: term.id, accountId: student, overrides: []);
+    await upgraded.retryLocalRestore();
+    expect(upgraded.overrides.single.id, rule.id);
     expect(upgraded.courses.single.weeks, [2]);
     await upgraded.restoreBaseMeeting(rule.id);
+    await legacy.saveOverrides(
+        semesterId: term.id, accountId: student, overrides: [rule]);
     expect(upgraded.courses.single.weeks, [1, 2]);
     final snapshot = await createSnapshotStore('1001').read(
         type: PersonalDataType.schedule,

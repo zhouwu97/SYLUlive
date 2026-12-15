@@ -211,7 +211,10 @@ class CourseScheduleProvider extends _ScheduleState
 
       await loadCachedCoursesIfAvailable();
 
-      if (!_isCurrentSession(generation, store)) return;
+      if (!_isCurrentSession(generation, store) ||
+          _sessionPhase == ScheduleSessionPhase.restoreFailed) {
+        return;
+      }
       _sessionPhase = ScheduleSessionPhase.ready;
       notifyListeners();
     } catch (error) {
@@ -412,7 +415,10 @@ class CourseScheduleProvider extends _ScheduleState
       }
     }
 
-    if (!_isCurrentOperation(operation)) return false;
+    if (!_isCurrentOperation(operation) ||
+        _sessionPhase == ScheduleSessionPhase.restoreFailed) {
+      return false;
+    }
     _isLoading = false;
     // 只有当前操作成功提交后，才把这次切换标记为 ready。
     _sessionPhase = ScheduleSessionPhase.ready;

@@ -1777,7 +1777,9 @@ void main() {
         for (final mode in ['light', 'dark']) {
           final applied =
               themeProvider.appearance.group(ThemeGroup.decoration)?[mode];
-          expect(applied?['home']?['stickers'], hasLength(2));
+          expect(applied?['home']?['stickers'],
+              mode == 'light' ? hasLength(2) : isNull,
+              reason: '只有浅色模式配置了两张贴纸');
           expect(applied?['illustrations']?['loading'], isNull,
               reason: '切到无分镜的商城版本时不能沿用上一版的动效');
         }

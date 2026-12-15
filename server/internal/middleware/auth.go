@@ -82,16 +82,17 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 	columns := "id, token_version, role, account_status, banned_until, banned_permanently, legal_consent_revoked_at, edu_authorized"
 	var args []any
 	if claims.SessionID != "" {
-		active := db.Model(&models.RefreshToken{}).Select("1").
-			Where("user_id = ? AND token_family = ? AND revoked_at IS NULL AND expires_at > ?", claims.UserID, claims.SessionID, now)
-		columns += ", EXISTS (?) AS session_active"
-		args = append(args, active)
+		columns += `, EXISTS (SELECT 1 FROM refresh_tokens
+			WHERE user_id = users.id AND token_family = ? AND revoked_at IS NULL AND expires_at > ?) AS session_active`
+		args = append(args, claims.SessionID, now)
 	}
 	checkConsent := legalConsentEnforcement != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c)
 	if checkConsent {
-		// 同一条语句内按账号当前教务授权选择文档集合，避免读取期间发生状态切换。
-		columns += ", CASE WHEN edu_authorized THEN (?) ELSE (?) END AS accepted_count"
-		args = append(args, models.RequiredConsentCount(db, claims.UserID, true), models.RequiredConsentCount(db, claims.UserID, false))
+		// 用同一行的教务状态过滤签署记录，避免为两套文档分别构造子查询。
+		consents := models.RequiredConsentCount(db, claims.UserID, true).
+			Where("users.edu_authorized OR document <> ?", models.LegalDocumentEduDataConsent)
+		columns += ", (?) AS accepted_count"
+		args = append(args, consents)
 	}
 	query := db.Session(&gorm.Session{SkipHooks: true}).Model(&models.User{}).Select(columns, args...)
 	if err := query.Where("id = ?", claims.UserID).Take(&state).Error; err != nil {

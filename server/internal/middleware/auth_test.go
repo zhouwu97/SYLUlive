@@ -248,6 +248,15 @@ func TestAuthMiddlewareRequiresEduDataConsentForAuthorizedUser(t *testing.T) {
 			t.Fatalf("create base consent %s: %v", document, err)
 		}
 	}
+	// 不同场景的重复签署和旧版本都不能补足当前必签文档。
+	for _, record := range []models.UserLegalConsent{
+		{UserID: user.ID, Document: models.LegalDocumentUserAgreement, Version: models.LegalDocumentVersion, AcceptedAt: time.Now(), Scene: "login"},
+		{UserID: user.ID, Document: models.LegalDocumentEduDataConsent, Version: "previous", AcceptedAt: time.Now(), Scene: "edu_binding"},
+	} {
+		if err := db.Create(&record).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	token, err := GenerateToken(user.ID, string(models.RoleUser), user.TokenVersion, "secret")
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
@@ -346,6 +355,24 @@ func TestRevokedSessionIsRejectedByRequiredAndOptionalAuth(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/private", nil)
 	request.Header.Set("Authorization", "Bearer "+token)
 	response := httptest.NewRecorder()
+	now := time.Now()
+	for _, session := range []models.RefreshToken{
+		{UserID: user.ID + 1, TokenFamily: "revoked-family", TokenHash: "other-user", ExpiresAt: now.Add(time.Hour)},
+		{UserID: user.ID, TokenFamily: "revoked-family", TokenHash: "expired", ExpiresAt: now.Add(-time.Hour)},
+		{UserID: user.ID, TokenFamily: "revoked-family", TokenHash: "current", ExpiresAt: now.Add(time.Hour)},
+	} {
+		if err := db.Create(&session).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	required.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("active session: status=%d body=%s", response.Code, response.Body.String())
+	}
+	if err := db.Model(&models.RefreshToken{}).Where("token_hash = ?", "current").Update("revoked_at", now).Error; err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
 	required.ServeHTTP(response, request)
 	if response.Code != http.StatusUnauthorized || !strings.Contains(response.Body.String(), "session_revoked") {
 		t.Fatalf("required auth accepted revoked session: status=%d body=%s", response.Code, response.Body.String())

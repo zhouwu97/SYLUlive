@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -21,6 +22,8 @@ import 'package:shenliyuan/features/theme_pack/theme_workshop_screen.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_theme_style.dart';
+import 'package:shenliyuan/widgets/state_placeholder.dart';
 import 'package:shenliyuan/widgets/post_card.dart';
 
 import '../helpers/emoji_flow_qa.dart'
@@ -69,7 +72,7 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  testWidgets('工坊预览显示主题的空态和失败插画，加载和权限仍保留状态图标', (tester) async {
+  testWidgets('工坊空态与失败展示对应插画，无分镜时加载和权限保留原图标', (tester) async {
     final imagePath = path.join(temp.path, 'state.png');
     await tester.runAsync(() => File(imagePath).writeAsBytes(themeImage(64, 64)));
     final appearance = ThemeAppearance({
@@ -110,6 +113,199 @@ void main() {
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('共享加载分镜逐帧播放，减少动态效果固定首帧，切换坏图后恢复进度指示', (tester) async {
+    final atlas = img.Image(width: 1024, height: 744, numChannels: 4);
+    for (var frame = 0; frame < 24; frame++) {
+      img.fillRect(atlas,
+          x1: (frame % 4) * 256,
+          y1: (frame ~/ 4) * 124,
+          x2: (frame % 4 + 1) * 256 - 1,
+          y2: (frame ~/ 4 + 1) * 124 - 1,
+          color: img.ColorRgba8(frame * 10, 80, 100, 255));
+    }
+    final goodPath = path.join(temp.path, 'atlas.png');
+    final badPath = path.join(temp.path, 'broken.png');
+    await tester.runAsync(() async {
+      await File(goodPath).writeAsBytes(img.encodePng(atlas));
+      await File(badPath).writeAsBytes([1, 2, 3]);
+    });
+    final boundary = GlobalKey();
+    Future<void> show(String? file,
+        {bool reduced = false,
+        bool tick = true,
+        bool waitImages = true}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme:
+            ThemeData(extensions: [AppThemeStyle(loadingIllustration: file)]),
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: TickerMode(
+              enabled: tick,
+              child: Scaffold(
+                  body: RepaintBoundary(
+                key: boundary,
+                child: const StatePlaceholder(title: '正在加载', loading: true),
+              ))),
+        ),
+      ));
+      for (var i = 0; waitImages && i < 10; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump();
+    }
+
+    Future<int> redAtFrameCenter() async {
+      final art = find.byKey(const ValueKey('theme-state-art-loading'));
+      final center =
+          tester.getCenter(art) - tester.getTopLeft(find.byKey(boundary));
+      final image = await tester.runAsync(() => (boundary.currentContext!
+              .findRenderObject()! as RenderRepaintBoundary)
+          .toImage(pixelRatio: 1));
+      final bytes = await tester.runAsync(() => image!.toByteData());
+      final red = bytes!
+          .getUint8((center.dy.floor() * image!.width + center.dx.floor()) * 4);
+      image.dispose();
+      return red;
+    }
+
+    await show(goodPath);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final before = await redAtFrameCenter();
+    await tester.pump(const Duration(milliseconds: 500));
+    final after = await redAtFrameCenter();
+    expect(after, isNot(before));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(await redAtFrameCenter(), after);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(await redAtFrameCenter(), isNot(after));
+    await show(goodPath, reduced: true);
+    expect(await redAtFrameCenter(), 0);
+    await tester.pump(const Duration(seconds: 1));
+    expect(await redAtFrameCenter(), 0);
+    await show(goodPath, tick: false);
+    final paused = await redAtFrameCenter();
+    await tester.pump(const Duration(seconds: 1));
+    expect(await redAtFrameCenter(), paused);
+    await FileImage(File(goodPath)).evict();
+    await show(goodPath, waitImages: false);
+    await show(badPath);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await show(goodPath);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await show(null);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('首屏签名只播一次，触摸直接到达页面，切换主题不会重新播放', (tester) async {
+    final atlas = path.join(temp.path, 'launch.png');
+    await tester
+        .runAsync(() => File(atlas).writeAsBytes(themeImage(1024, 744)));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    await tester.runAsync(() => precacheImage(
+        FileImage(File(atlas)), tester.element(find.byType(Scaffold))));
+    await tester.pumpWidget(const SizedBox.shrink());
+    var taps = 0;
+    Future<void> show(int launch,
+        {bool reduced = false, bool themed = true}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(extensions: [
+          AppThemeStyle(loadingIllustration: themed ? atlas : null),
+        ]),
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: ThemeLaunch(
+            key: ValueKey(launch),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => taps++,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    final signature = find.byKey(const ValueKey('theme-launch-art'));
+    await show(1);
+    expect(signature, findsOneWidget);
+    await tester.tapAt(const Offset(400, 30));
+    await tester.pump();
+    expect(taps, 1);
+    expect(signature, findsNothing);
+    await show(2);
+    expect(signature, findsOneWidget);
+    await tester.pump();
+    // 冷启动时首帧解码和布局占用多秒，也不能直接跳过整段笔迹。
+    await tester.pump(const Duration(seconds: 3));
+    expect(signature, findsOneWidget);
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 90));
+    }
+    await tester.pump();
+    expect(signature, findsNothing);
+    await show(3, reduced: true);
+    expect(signature, findsNothing);
+    await show(4, themed: false);
+    expect(signature, findsNothing);
+    await show(4);
+    expect(signature, findsNothing);
+  });
+
+  testWidgets('下拉加载分镜只跟随本次刷新，取消不发请求，完成后保留滚动位置', (tester) async {
+    final atlas = path.join(temp.path, 'loading.png');
+    await tester
+        .runAsync(() => File(atlas).writeAsBytes(themeImage(1024, 744)));
+    final pending = Completer<void>();
+    var refreshes = 0;
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    Future<void> show(String? path) => tester.pumpWidget(MaterialApp(
+          theme:
+              ThemeData(extensions: [AppThemeStyle(loadingIllustration: path)]),
+          home: Scaffold(
+            body: ThemeRefreshIndicator(
+              edgeOffset: 68,
+              onRefresh: () {
+                refreshes++;
+                return pending.future;
+              },
+              child: ListView(
+                controller: controller,
+                children: const [SizedBox(height: 1600)],
+              ),
+            ),
+          ),
+        ));
+    final art = find.byKey(const ValueKey('theme-state-art-loading'));
+    await show(atlas);
+    await tester.drag(find.byType(ListView), const Offset(0, 43));
+    await tester.pumpAndSettle();
+    expect(art, findsNothing);
+    expect(refreshes, 0);
+    await tester.drag(find.byType(ListView), const Offset(0, 390));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(refreshes, 1);
+    expect(art, findsOneWidget);
+    expect(tester.getBottomLeft(art).dy, lessThanOrEqualTo(68));
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(art, findsNothing);
+    controller.jumpTo(120);
+    await show(null);
+    await tester.pumpAndSettle();
+    expect(controller.offset, 120);
+    expect(find.byType(RefreshIndicator), findsOneWidget);
   });
 
   testWidgets('沉浸预览从顶边铺图，搜索框和信息卡叠在 hero 上', (tester) async {

@@ -156,6 +156,7 @@ class ThemeAppearance {
       sectionMarkImage: mark?['image'] as String?,
       emptyIllustration: illustrations?['empty'] as String?,
       errorIllustration: illustrations?['error'] as String?,
+      loadingIllustration: illustrations?['loading'] as String?,
       ornaments: {
         for (final entry
             in ((decoration?['ornaments'] as Map?) ?? const {}).entries)

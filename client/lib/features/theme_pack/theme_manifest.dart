@@ -64,7 +64,8 @@ enum ThemeAssetKind {
   font,
   header,
   sticker,
-  illustration
+  illustration,
+  loadingAtlas
 }
 
 class ThemeAsset {
@@ -185,9 +186,13 @@ class ThemeManifest {
       if (tile != null) yield ThemeAsset(tile, ThemeAssetKind.sticker);
       final mark = (v['sectionMark'] as Map?)?['image'] as String?;
       if (mark != null) yield ThemeAsset(mark, ThemeAssetKind.sticker);
-      for (final image in ((v['illustrations'] as Map?) ?? {}).values) {
-        if (image != null) {
-          yield ThemeAsset(image as String, ThemeAssetKind.illustration);
+      for (final entry in ((v['illustrations'] as Map?) ?? {}).entries) {
+        if (entry.value != null) {
+          yield ThemeAsset(
+              entry.value as String,
+              entry.key == 'loading'
+                  ? ThemeAssetKind.loadingAtlas
+                  : ThemeAssetKind.illustration);
         }
       }
       for (final ornament in ((v['ornaments'] as Map?) ?? {}).values) {
@@ -579,7 +584,7 @@ class _ManifestParser {
   Map<String, dynamic> illustrations(Object? value, String field) {
     final v = object(value, field);
     return {
-      for (final key in const ['empty', 'error'])
+      for (final key in const ['empty', 'error', 'loading'])
         if (v[key] != null)
           key: path(v[key], '$field.$key', 'decorations', transparent: true),
     };

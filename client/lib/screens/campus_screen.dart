@@ -386,7 +386,7 @@ class _CampusScreenState extends State<CampusScreen>
         child: ResponsiveContent.page(
           child: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
+        child: ThemeRefreshIndicator(
           onRefresh: () => _loadAll(force: true),
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(

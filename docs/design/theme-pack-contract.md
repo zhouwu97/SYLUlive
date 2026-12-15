@@ -235,6 +235,8 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | `cardArt` | `{image, alignment, width, opacity}`：image 为 `decorations/` 下透明插画（插画限制）；alignment 取 `bottomRight`（默认）、`bottomLeft`、`topRight`、`topLeft`；width 0.2–0.7，占卡片宽度的比例，默认 0.42，最宽 200 逻辑像素；opacity 0.04–0.4，默认 0.14 | 内容卡片（帖子、评论区、说明卡、表单卡等）里的淡底图，画在内容后面并按卡片圆角裁切；胶囊、圆形、弹窗面板和过小的卡片不画 |
 | `serviceIcons` | 键为 `edu`、`canteen`、`ranking`、`team`、`map`、`calendar`（校园服务）和 `erke`、`fitness`、`exam`、`papers`、`sites`、`cloudGame`、`lottery`（工具箱），以及 `menu`、`messages`、`search`（首页顶栏的菜单、消息按钮和搜索框图标），值为 `icons/` 下透明方图（图标限制） | 替换入口图标：服务与工具按 40×40 显示，不再叠加识别色底板；顶栏菜单 26、消息 25、搜索 22 逻辑像素，按原图颜色显示，未读红点仍由 App 绘制。没给的键保持原图标，旧版 App 忽略新增的键 |
 
+支持加载动效的客户端还会读取 `illustrations.loading`。本机主题和保留该素材的商城包使用同一套播放规则。静态 PNG 或 WebP 图集为 1024×744，按 4 列 × 6 行排列，单图上限 1 MiB。共享加载占位、工坊样例、启动等待和首页、集市、校园的下拉刷新按每秒 12 帧循环播放，请求结束即收起。首屏就绪后在页头播放一次，不延迟交互，触摸即收起。恢复深层页面时跳过首屏播放。减少动态效果时仅在加载期间显示首帧，应用进入后台或切到其他标签页后暂停播放。缺少素材或解码失败时保留系统加载提示。旧版客户端忽略该字段。
+
 角饰对象：
 
 | 字段 | 约束 |

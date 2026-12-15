@@ -92,6 +92,46 @@ void main() {
   TypeMatcher<ThemePackError> failsWith(String code) =>
       isA<ThemePackError>().having((error) => error.code, 'code', code);
 
+  test('加载分镜保留明暗引用，拒绝缺图、错误尺寸、损坏图片和超限素材', () async {
+    for (final scenario in ['valid', 'missing', 'size', 'corrupt', 'large']) {
+      final manifest = themeFixture();
+      for (final mode in ['light', 'dark']) {
+        manifest[mode]['illustrations'] = {'loading': 'decorations/$mode.png'};
+      }
+      final files = <String, Uint8List>{
+        for (final mode in ['light', 'dark'])
+          'decorations/$mode.png': themeImage(1024, 744),
+      };
+      String? error;
+      switch (scenario) {
+        case 'missing':
+          files.remove('decorations/dark.png');
+          error = 'theme_asset_missing';
+        case 'size':
+          files['decorations/dark.png'] = themeImage(1024, 743);
+          error = 'theme_image_invalid';
+        case 'corrupt':
+          files['decorations/dark.png'] = Uint8List.fromList([1, 2, 3]);
+          error = 'theme_image_invalid';
+        case 'large':
+          files['decorations/dark.png'] = Uint8List(1024 * 1024 + 1);
+          error = 'theme_image_invalid';
+      }
+      final decode = ThemePackCodec.decode(themeArchive(manifest, files: files),
+          appVersion: '9.0.0');
+      if (error != null) {
+        await expectLater(decode, throwsA(failsWith(error)), reason: scenario);
+      } else {
+        final pack = await decode;
+        for (final mode in ['light', 'dark']) {
+          expect(pack.manifest.data[mode]['illustrations']['loading'],
+              'decorations/$mode.png');
+          expect(pack.contents.containsKey('decorations/$mode.png'), isTrue);
+        }
+      }
+    }
+  });
+
   test('主题卡片接受 0–100% 不透明度，拒绝越界值', () {
     for (final opacity in [-.01, 0.0, .42, .75, 1.0, 1.01]) {
       final json = themeFixture();

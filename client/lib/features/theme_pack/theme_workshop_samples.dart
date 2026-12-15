@@ -505,7 +505,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
       WorkshopSampleState.loading => (
           Icons.hourglass_top_rounded,
           '正在加载${widget.page.label}内容…',
-          '骨架与进度指示器跟随 primary 与 surfaceMuted 语义色',
+          '请稍候，内容加载后会自动显示',
           null,
         ),
       WorkshopSampleState.empty => (
@@ -540,9 +540,13 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.sampleState == WorkshopSampleState.loading)
-            const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+            const ThemeStateArt(
+              loading: true,
+              size: 96,
+              fallback: SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
             )
           else
             ThemeStateArt(

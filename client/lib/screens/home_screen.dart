@@ -106,7 +106,10 @@ class HomeTabKeepAliveStage extends StatelessWidget {
     return ClipRRect(
       child: IndexedStack(
         index: index,
-        children: children,
+        children: [
+          for (var i = 0; i < children.length; i++)
+            TickerMode(enabled: i == index, child: children[i]),
+        ],
       ),
     );
   }
@@ -121,7 +124,12 @@ class StartupNavigationGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: const Center(child: CircularProgressIndicator()),
+      child: const Center(
+        child: ThemeStateArt(
+          loading: true,
+          fallback: CircularProgressIndicator(),
+        ),
+      ),
     );
   }
 }

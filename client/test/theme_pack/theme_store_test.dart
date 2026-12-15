@@ -136,6 +136,17 @@ Future<Uint8List> _buildValidPackBytes({
 
     if (immersiveAndDecorated) {
       assetDir = await Directory.systemTemp.createTemp('sltheme-p4-assets-');
+      final atlasPath = p.join(assetDir.path, 'loading.png');
+      final atlas = img.Image(width: 1024, height: 744, numChannels: 4);
+      img.fillRect(atlas,
+          x1: 20,
+          y1: 20,
+          x2: 80,
+          y2: 80,
+          color: img.ColorRgba8(47, 127, 216, 180));
+      await File(atlasPath).writeAsBytes(img.encodePng(atlas));
+      state.light.decorations['illustrations'] = {'loading': atlasPath};
+      state.dark.decorations['illustrations'] = {'loading': atlasPath};
       final wallImg = img.Image(width: 1200, height: 480);
       img.fill(wallImg, color: img.ColorRgb8(230, 242, 255));
       final wallPath = p.join(assetDir.path, 'wall.png');
@@ -1616,6 +1627,13 @@ void main() {
           ThemeGroup.applicable,
         );
         expect(themeProvider.isThemeVersionActive(familyId, 1), isTrue);
+        for (final mode in ['light', 'dark']) {
+          final loading =
+              themeProvider.appearance.group(ThemeGroup.decoration)?[mode]
+                  ?['illustrations']?['loading'] as String;
+          expect(loading, endsWith('.png'));
+          expect(await File(loading).exists(), isTrue);
+        }
         expect(
           themeProvider.appearance.group(ThemeGroup.layout)?['value']?['home']
               ?['preset'],

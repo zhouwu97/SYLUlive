@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 
 import '../features/theme_pack/theme_presentation.dart';
+import 'theme_loading_art.dart';
 
 /// 主题视觉 V2 的附加参数：识别色协调、区块记号、状态插画和标题字体。
 ///
@@ -17,6 +18,7 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
     this.sectionMarkImage,
     this.emptyIllustration,
     this.errorIllustration,
+    this.loadingIllustration,
     this.titleFontFamily,
     this.ornaments = const {},
     this.serviceIcons = const {},
@@ -36,6 +38,7 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
   final String? sectionMarkImage;
   final String? emptyIllustration;
   final String? errorIllustration;
+  final String? loadingIllustration;
   final String? titleFontFamily;
 
   /// 卡片角饰，键为 postCard／campusHeader／campusNotice／campusServices／fab。
@@ -107,6 +110,7 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
     String? sectionMarkImage,
     String? emptyIllustration,
     String? errorIllustration,
+    String? loadingIllustration,
     String? titleFontFamily,
     Map<String, ThemeOrnamentSpec>? ornaments,
     Map<String, String>? serviceIcons,
@@ -119,6 +123,7 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
         sectionMarkImage: sectionMarkImage ?? this.sectionMarkImage,
         emptyIllustration: emptyIllustration ?? this.emptyIllustration,
         errorIllustration: errorIllustration ?? this.errorIllustration,
+        loadingIllustration: loadingIllustration ?? this.loadingIllustration,
         titleFontFamily: titleFontFamily ?? this.titleFontFamily,
         ornaments: ornaments ?? this.ornaments,
         serviceIcons: serviceIcons ?? this.serviceIcons,
@@ -358,27 +363,46 @@ class ThemeSectionTitle extends StatelessWidget {
   }
 }
 
-/// 空状态、错误状态的图标位：主题提供插画时显示插画，否则显示 [fallback]。
+/// 共享状态的图标位：主题提供插画或加载分镜时显示素材，否则显示 [fallback]。
 class ThemeStateArt extends StatelessWidget {
   const ThemeStateArt({
     super.key,
     required this.fallback,
     this.error = false,
+    this.loading = false,
     this.size = 120,
     this.enabled = true,
   });
 
   final Widget fallback;
   final bool error;
+  final bool loading;
   final double size;
 
-  /// 加载态等不应替换的场景传 false。
+  /// 权限等不应替换的场景传 false。
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     if (!enabled) return fallback;
     final style = AppThemeStyle.of(context);
+    if (loading) {
+      final path = style.loadingIllustration;
+      final provider = path == null
+          ? null
+          : ThemePresentationOverride.maybeOf(context)
+                  ?.assetResolver
+                  ?.call(path) ??
+              style.imageFor(path);
+      return provider == null
+          ? fallback
+          : ThemeLoadingArt(
+              key: const ValueKey('theme-state-art-loading'),
+              image: provider,
+              size: size,
+              fallback: fallback,
+            );
+    }
     final path = error ? style.errorIllustration : style.emptyIllustration;
     final provider = style.imageFor(path);
     if (provider == null) return fallback;
@@ -396,6 +420,144 @@ class ThemeStateArt extends StatelessWidget {
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => fallback,
       ),
+    );
+  }
+}
+
+/// 首屏就绪后播放一次。手势继续交给页面，深层页面恢复不使用该层。
+class ThemeLaunch extends StatefulWidget {
+  const ThemeLaunch({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ThemeLaunch> createState() => _ThemeLaunchState();
+}
+
+class _ThemeLaunchState extends State<ThemeLaunch> {
+  late final _path = AppThemeStyle.of(context).loadingIllustration;
+  bool _finished = false;
+
+  void _dismiss() => setState(() => _finished = true);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_path == null ||
+        _path != AppThemeStyle.of(context).loadingIllustration ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _finished = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_path == null) return widget.child;
+    return Listener(
+      onPointerDown: _finished ? null : (_) => _dismiss(),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (!_finished)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 8,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: ThemeLoadingArt(
+                    key: const ValueKey('theme-launch-art'),
+                    image: FileImage(File(_path!)),
+                    size: 128,
+                    onCompleted: _dismiss,
+                    fallback: const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 保留系统的下拉门槛、手势取消和防重入，主题只替换指示器。
+class ThemeRefreshIndicator extends StatefulWidget {
+  const ThemeRefreshIndicator({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.edgeOffset = 0,
+  });
+
+  final RefreshCallback onRefresh;
+  final Widget child;
+  final double edgeOffset;
+
+  @override
+  State<ThemeRefreshIndicator> createState() => _ThemeRefreshIndicatorState();
+}
+
+class _ThemeRefreshIndicatorState extends State<ThemeRefreshIndicator> {
+  bool _showArt = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppThemeStyle.of(context).loadingIllustration == null) _showArt = false;
+  }
+
+  void _onStatus(RefreshIndicatorStatus? status) {
+    final visible = status == RefreshIndicatorStatus.drag ||
+        status == RefreshIndicatorStatus.armed ||
+        status == RefreshIndicatorStatus.snap ||
+        status == RefreshIndicatorStatus.refresh;
+    if (visible != _showArt) setState(() => _showArt = visible);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final themed = AppThemeStyle.of(context).loadingIllustration != null;
+    // 切换主题时保持列表在相同的元素位置，保留滚动与分页状态。
+    final content = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        if (themed && _showArt)
+          Positioned(
+            left: 0,
+            right: 0,
+            // 系统圆圈从固定控件下方进入，分镜留在状态栏下的页头空间。
+            top: MediaQuery.paddingOf(context).top + 8,
+            child: IgnorePointer(
+              child: Center(
+                child: Semantics(
+                  label: MaterialLocalizations.of(context)
+                      .refreshIndicatorSemanticLabel,
+                  liveRegion: true,
+                  child: const ThemeStateArt(
+                    loading: true,
+                    size: 112,
+                    fallback: RefreshProgressIndicator(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    if (!themed) {
+      return RefreshIndicator(
+        edgeOffset: widget.edgeOffset,
+        onRefresh: widget.onRefresh,
+        child: content,
+      );
+    }
+    return RefreshIndicator.noSpinner(
+      onRefresh: widget.onRefresh,
+      onStatusChange: _onStatus,
+      child: content,
     );
   }
 }

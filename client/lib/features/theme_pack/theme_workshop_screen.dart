@@ -331,7 +331,14 @@ class ThemeWorkshopStateData {
       final decos = <String, Map<String, dynamic>?>{};
       if (decoGroup != null) {
         final modeDeco = decoGroup[mode] as Map? ?? const {};
-        for (final slot in const ['home', 'campus', 'me', 'ornaments', 'serviceIcons']) {
+        for (final slot in const [
+          'home',
+          'campus',
+          'me',
+          'ornaments',
+          'serviceIcons',
+          'illustrations'
+        ]) {
           final item = modeDeco[slot] as Map?;
           if (item != null) decos[slot] = Map<String, dynamic>.from(item);
         }
@@ -678,6 +685,7 @@ class ThemeWorkshopStateData {
 
       final ornaments = v.decorations['ornaments'];
       final serviceIcons = v.decorations['serviceIcons'];
+      final illustrations = v.decorations['illustrations'];
       Map<String, dynamic>? decosOut;
       if (includes(ThemeGroup.decoration) &&
           const ['home', 'campus', 'me'].any((slot) => v.decorations[slot] != null)) {
@@ -733,6 +741,12 @@ class ThemeWorkshopStateData {
             v.cardStyle!.isNotEmpty)
           'cardStyle': v.cardStyle,
         if (decosOut != null) 'decorations': decosOut,
+        if (includes(ThemeGroup.decoration) && illustrations != null)
+          'illustrations': {
+            for (final entry in illustrations.entries)
+              entry.key:
+                  await registerAsset(entry.value as String, 'decorations'),
+          },
         if (includes(ThemeGroup.decoration) && ornaments != null)
           'ornaments': {
             for (final entry in ornaments.entries)

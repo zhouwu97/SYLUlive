@@ -696,7 +696,12 @@ class _MarketScreenState extends State<MarketScreen> {
           );
 
           if (isLoading && allPosts.isEmpty && !hasLoaded) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(
+              child: ThemeStateArt(
+                loading: true,
+                fallback: CircularProgressIndicator(),
+              ),
+            );
           }
 
           final initialError =
@@ -704,7 +709,7 @@ class _MarketScreenState extends State<MarketScreen> {
 
           return Stack(
             children: [
-              RefreshIndicator(
+              ThemeRefreshIndicator(
                 onRefresh: _refreshCurrent,
                 child: CustomScrollView(
                   controller: _scrollController,

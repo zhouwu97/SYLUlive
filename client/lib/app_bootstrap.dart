@@ -102,6 +102,7 @@ import 'widgets/app_update_gate.dart';
 import 'widgets/app_crash_fallback.dart';
 import 'widgets/global_background_wrapper.dart';
 import 'widgets/app_scroll_behavior.dart';
+import 'theme/app_theme_style.dart';
 import 'widgets/startup_recovery_screen.dart';
 import 'widgets/required_legal_consent_dialog.dart';
 import 'features/theme_pack/theme_beta_notice.dart';
@@ -2128,6 +2129,16 @@ class _AppContent extends StatelessWidget {
   }
 }
 
+const _startupLoading = Scaffold(
+  body: Center(
+    child: ThemeStateArt(
+      loading: true,
+      size: 144,
+      fallback: CircularProgressIndicator(),
+    ),
+  ),
+);
+
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
 
@@ -2297,17 +2308,13 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     return Consumer<AuthProvider>(
       builder: (context, authProvider, child) {
         if (!authProvider.isInitialized) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return _startupLoading;
         }
         // 冷启动安全存储临时故障导致登录恢复未决：保持恢复等待界面，
         // 不能当作未登录渲染，否则教务/课表上下文会被当作账号切换清空。
         // AppResumeCoordinator 会在前台恢复时自动重试登录恢复。
         if (authProvider.hasPendingStorageRecovery) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return _startupLoading;
         }
 
         final user = authProvider.user;
@@ -2316,9 +2323,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             !user.legalConsentsActive &&
             user.legalConsentsRequired) {
           _presentRequiredLegalConsentDialog(authProvider);
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return _startupLoading;
         }
 
         if (authProvider.isLoggedIn &&
@@ -2347,9 +2352,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
 
         final tp = context.watch<ThemeProvider>();
         if (!tp.isLoaded) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return _startupLoading;
         }
 
         if (authProvider.isLoggedIn &&
@@ -2376,9 +2379,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             userId > 0) {
           if (_startupPlan == null || _planUserId != userId) {
             _resolveStartupPlan(userId);
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
+            return _startupLoading;
           }
         }
 
@@ -2395,7 +2396,9 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
           initialTab: _startupPlan!.rootTabIndex,
           initialDeepPage: _startupPlan!.deepPage,
         );
-        return ThemeBetaNotice.enabled ? ThemeBetaNotice(child: home) : home;
+        final page =
+            _startupPlan!.deepPage == null ? ThemeLaunch(child: home) : home;
+        return ThemeBetaNotice.enabled ? ThemeBetaNotice(child: page) : page;
       },
     );
   }

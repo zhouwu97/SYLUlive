@@ -2479,7 +2479,7 @@ class _ShuitieScreenState extends State<ShuitieScreen>
           commit: false,
         ));
       },
-      child: RefreshIndicator(
+      child: ThemeRefreshIndicator(
         edgeOffset: immersive
             ? MediaQuery.paddingOf(context).top + _homeControlsHeight
             : 0,

@@ -10,7 +10,7 @@ import (
 	"shenliyuan/internal/services"
 )
 
-func migrateDatabase(db *gorm.DB, cfg *config.Config) {
+func migrateDatabase(db *gorm.DB, cfg *config.Config) error {
 	if err := models.NormalizeConversationPairs(db); err != nil {
 		log.Fatalf("failed to normalize legacy conversations: %v", err)
 	}
@@ -22,6 +22,12 @@ func migrateDatabase(db *gorm.DB, cfg *config.Config) {
 	freshCompetitionCalendar := !db.Migrator().HasTable(&models.UserCompetitionCalendarItem{})
 
 	migrateTables(db)
+	if err := models.EnsureIdempotencySchema(db); err != nil {
+		return err
+	}
+	if err := ensureSystemSuperAdmin(db, cfg); err != nil {
+		return err
+	}
 	if err := models.EnsureCompetitionSignalIndexes(db); err != nil {
 		log.Fatal("竞赛埋点唯一索引迁移失败:", err)
 	}
@@ -205,11 +211,13 @@ func migrateDatabase(db *gorm.DB, cfg *config.Config) {
 
 	// 全表统计回算不应阻塞服务启动；需要修复历史数据时使用独立运维任务执行。
 	log.Println("跳过启动期全表统计回算")
+	return nil
 }
 
 func migrateTables(db *gorm.DB) {
 	if err := db.AutoMigrate(
 		&models.User{},
+		&models.AccountLoginAlias{},
 		&models.AcademicIdentityBinding{},
 		&models.AcademicAccountConfig{},
 		&models.AcademicConfigReceipt{},
@@ -225,7 +233,6 @@ func migrateTables(db *gorm.DB) {
 		&models.SecurityEvent{},
 		&models.SecurityBlock{},
 		&models.AccountSecurityAuditLog{},
-		&models.IdempotencyRecord{},
 		&models.FeedbackSubmission{},
 		&models.LoginThrottleRecord{},
 		&models.RefreshToken{},

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -149,9 +150,9 @@ func TestServeUntilShutdownUsesDeadlineAndWaitsForServer(t *testing.T) {
 func TestNewSeedHasOneFixedLoginAndKeepsItsPassword(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AccountLoginAlias{}, &models.RefreshToken{}))
-	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "first"))
-	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "next"))
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AcademicIdentityBinding{}, &models.AccountLoginAlias{}, &models.RefreshToken{}))
+	require.NoError(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "seed", SuperAdminPass: "first"}))
+	require.NoError(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "seed", SuperAdminPass: "next"}))
 	var user models.User
 	require.NoError(t, db.First(&user, "student_id = ?", "seed").Error)
 	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte("first")))
@@ -161,15 +162,15 @@ func TestNewSeedHasOneFixedLoginAndKeepsItsPassword(t *testing.T) {
 	require.Equal(t, user.ID, aliases[0].UserID)
 	require.Nil(t, user.StudentVerifiedAt, "应用种子不能在下次启动时转成学校认证")
 	require.NoError(t, db.Delete(&aliases[0]).Error)
-	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "unrelated"))
+	require.Error(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "seed", SuperAdminPass: "unrelated"}))
 	var fixed int64
 	require.NoError(t, db.Model(&models.AccountLoginAlias{}).Where("user_id = ?", user.ID).Count(&fixed).Error)
 	require.Zero(t, fixed)
-	require.NoError(t, ensureSystemSuperAdmin(db, "seed", "first"))
+	require.NoError(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "seed", SuperAdminPass: "first"}))
 	require.NoError(t, db.Model(&models.AccountLoginAlias{}).Where("user_id = ?", user.ID).Count(&fixed).Error)
 	require.EqualValues(t, 1, fixed)
 	require.NoError(t, db.Create(&models.AccountLoginAlias{UserID: user.ID, Value: "taken", Source: "legacy_binding_snapshot"}).Error)
-	require.Error(t, ensureSystemSuperAdmin(db, "taken", "unused"))
+	require.Error(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "taken", SuperAdminPass: "unused"}))
 	var count int64
 	require.NoError(t, db.Model(&models.User{}).Where("student_id = ?", "taken").Count(&count).Error)
 	require.Zero(t, count)
@@ -238,4 +239,130 @@ func TestBackgroundShutdownDrainsActiveRunAndStopsTimer(t *testing.T) {
 		time.Sleep(2 * time.Hour)
 		require.Equal(t, 1, runs)
 	})
+}
+
+func TestSeedRefusesConflictingIdentityWithoutChangingAccount(t *testing.T) {
+	now := time.Now()
+	hash, err := bcrypt.GenerateFromPassword([]byte("configured"), bcrypt.MinCost)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name   string
+		change func(*models.User)
+		source string
+	}{
+		{"ordinary", func(u *models.User) { u.Role = models.RoleUser }, ""},
+		{"admin", func(u *models.User) { u.Role = models.RoleAdmin }, ""},
+		{"cancelled", func(u *models.User) { u.AccountStatus = "cancelled"; u.CancelledAt = &now }, "system_seed"},
+		{"banned", func(u *models.User) { u.BannedPermanently = true }, "system_seed"},
+		{"personal alias", func(u *models.User) {}, "legacy_binding_snapshot"},
+		{"academic", func(u *models.User) { u.StudentVerifiedAt = &now }, ""},
+		{"email", func(u *models.User) { u.EmailVerifiedAt = &now }, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+			require.NoError(t, err)
+			require.NoError(t, db.AutoMigrate(&models.User{}, &models.AcademicIdentityBinding{}, &models.AccountLoginAlias{}, &models.RefreshToken{}))
+			user := models.User{Role: models.RoleSuperAdmin, StudentID: "seed", PasswordHash: string(hash), Nickname: "existing", TokenVersion: 8, CreditScore: 65}
+			tc.change(&user)
+			require.NoError(t, db.Create(&user).Error)
+			if tc.source != "" {
+				require.NoError(t, db.Create(&models.AccountLoginAlias{UserID: user.ID, Value: "seed", Source: tc.source}).Error)
+			}
+			var before, after models.User
+			require.NoError(t, db.First(&before, user.ID).Error)
+			require.Error(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: user.StudentID, SuperAdminPass: "configured"}))
+			require.NoError(t, db.First(&after, user.ID).Error)
+			require.Equal(t, before, after)
+			var aliases []models.AccountLoginAlias
+			require.NoError(t, db.Find(&aliases).Error)
+			if tc.source == "" {
+				require.Empty(t, aliases)
+			} else {
+				require.Len(t, aliases, 1)
+				require.Equal(t, tc.source, aliases[0].Source)
+			}
+		})
+	}
+}
+
+func TestLegacySeedNeedsOwnershipBeforeAcademicBackfill(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AcademicIdentityBinding{}, &models.AccountLoginAlias{}))
+	hash, err := bcrypt.GenerateFromPassword([]byte("configured"), bcrypt.MinCost)
+	require.NoError(t, err)
+	now := time.Now()
+	user := models.User{StudentID: "old", Role: models.RoleSuperAdmin, StudentVerifiedAt: &now, PasswordHash: string(hash), TokenVersion: 7}
+	require.NoError(t, db.Create(&user).Error)
+	cfg := &config.Config{SuperAdminID: "old", SuperAdminPass: "configured"}
+	require.Error(t, ensureSystemSuperAdmin(db, cfg))
+	cfg.SuperAdminLegacyUserID = "999"
+	require.Error(t, ensureSystemSuperAdmin(db, cfg))
+	cfg.SuperAdminLegacyUserID = strconv.Itoa(int(user.ID))
+	cfg.SuperAdminPass = "unrelated"
+	require.Error(t, ensureSystemSuperAdmin(db, cfg))
+	cfg.SuperAdminPass = "configured"
+	require.NoError(t, ensureSystemSuperAdmin(db, cfg))
+	require.NoError(t, db.Model(&user).UpdateColumn("student_verified_at", now).Error)
+	cfg.SuperAdminLegacyUserID = ""
+	cfg.SuperAdminPass = "rotated"
+	require.NoError(t, ensureSystemSuperAdmin(db, cfg))
+	var restored models.User
+	require.NoError(t, db.First(&restored, user.ID).Error)
+	require.Nil(t, restored.StudentVerifiedAt)
+	require.Equal(t, string(hash), restored.PasswordHash)
+	require.Equal(t, user.TokenVersion, restored.TokenVersion)
+	var aliases []models.AccountLoginAlias
+	require.NoError(t, db.Find(&aliases).Error)
+	require.Len(t, aliases, 1)
+	require.Equal(t, "system_seed", aliases[0].Source)
+}
+
+func TestSeedRefusesAcademicBindingAndKeepsUnrelatedAdmin(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AcademicIdentityBinding{}, &models.AccountLoginAlias{}, &models.RefreshToken{}))
+	binding := models.AcademicIdentityBinding{StudentID: "reserved", UserID: 41, ProviderID: models.AcademicProviderUndergraduate, VerificationMethod: models.AcademicVerificationMethodSchoolProfile}
+	require.NoError(t, db.Create(&binding).Error)
+	require.Error(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "reserved", SuperAdminPass: "secret"}))
+	var users int64
+	require.NoError(t, db.Model(&models.User{}).Count(&users).Error)
+	require.Zero(t, users)
+
+	old := models.User{StudentID: "admin", Role: models.RoleAdmin, Nickname: "existing", TokenVersion: 9}
+	require.NoError(t, db.Create(&old).Error)
+	require.Error(t, ensureSystemSuperAdmin(db, &config.Config{SuperAdminID: "new-seed", SuperAdminPass: "new-password"}))
+	var loaded models.User
+	require.NoError(t, db.First(&loaded, old.ID).Error)
+	require.Equal(t, models.RoleAdmin, loaded.Role)
+	require.Equal(t, old.TokenVersion, loaded.TokenVersion)
+}
+
+func TestShutdownBudgetIncludesWorkersAndFinalizers(t *testing.T) {
+	for _, phase := range []string{"worker", "close"} {
+		t.Run(phase, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				started := time.Now()
+				cleaned := make(chan struct{})
+				err := runWithShutdownBudget(ctx, 2*time.Second, func() error {
+					bg := &backgroundTasks{ctx: ctx}
+					slow := func() { time.Sleep(2 * time.Second); close(cleaned) }
+					if phase == "worker" {
+						bg.waitFor = append(bg.waitFor, slow)
+					} else {
+						defer slow()
+					}
+					time.Sleep(time.Hour)
+					cancel()
+					time.Sleep(1500 * time.Millisecond) // HTTP 排空已使用部分预算
+					bg.wait()
+					return nil
+				})
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+				require.Equal(t, time.Hour+2*time.Second, time.Since(started))
+				<-cleaned
+			})
+		})
+	}
 }

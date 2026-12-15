@@ -38,7 +38,7 @@ func (b *backgroundTasks) every(interval time.Duration, run func(time.Time)) {
 	})
 }
 
-func (b *backgroundTasks) startMaintenance(db *gorm.DB, waterTeamHandler *handlers.WaterTeamHandler) {
+func (b *backgroundTasks) startMaintenance(db *gorm.DB) {
 	cleanTokens := func(now time.Time) {
 		if err := db.Where("expires_at < ?", now.Add(-7*24*time.Hour)).Delete(&models.RefreshToken{}).Error; err != nil {
 			log.Printf("清理过期刷新凭据失败: %v", err)
@@ -66,6 +66,7 @@ func (b *backgroundTasks) startMaintenance(db *gorm.DB, waterTeamHandler *handle
 	b.wg.Go(func() { cleanIntegrations(time.Now()) })
 	b.every(6*time.Hour, cleanIntegrations)
 
+	waterTeamHandler := handlers.NewWaterTeamHandler(db)
 	waterTeamHandler.NotifyDeadlineSoon()
 	b.every(6*time.Hour, func(time.Time) { waterTeamHandler.NotifyDeadlineSoon() })
 }

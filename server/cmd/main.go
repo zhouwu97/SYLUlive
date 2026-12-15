@@ -23,6 +23,8 @@ var (
 	APIVersion = "v1"
 )
 
+const shutdownBudget = 10 * time.Second
+
 func main() {
 	// 校历、课表、每日经验与竞赛截止时间都按上海自然日计算。初始化失败会让
 	// time.Local 保持容器默认值（通常是 UTC），之后所有"自然日"截断都会静默
@@ -37,7 +39,7 @@ func main() {
 	appCtx, stopApp := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopApp()
 
-	if err := run(appCtx, stopApp, cfg); err != nil {
+	if err := runWithShutdownBudget(appCtx, shutdownBudget, func() error { return run(appCtx, stopApp, cfg) }); err != nil {
 		log.Fatal("服务器运行失败:", err)
 	}
 }
@@ -56,8 +58,7 @@ func run(appCtx context.Context, stopApp context.CancelFunc, cfg *config.Config)
 		return fmt.Errorf("获取数据库连接池失败: %w", err)
 	}
 	defer pool.Close()
-	migrateDatabase(db, cfg)
-	if err := ensureSystemSuperAdmin(db, cfg.SuperAdminID, cfg.SuperAdminPass); err != nil {
+	if err := migrateDatabase(db, cfg); err != nil {
 		return fmt.Errorf("初始化系统超级管理员失败: %w", err)
 	}
 
@@ -87,9 +88,10 @@ func run(appCtx context.Context, stopApp context.CancelFunc, cfg *config.Config)
 	defer runtime.close()
 
 	bg := &backgroundTasks{ctx: appCtx}
-	bg.startMaintenance(db, waterTeamHandler)
-	bg.startAI(db, cfg, runtime)
-	bg.startJobs(db, cfg, school, examStorage, campusSyncServices)
+	jobDB := db.WithContext(appCtx)
+	bg.startMaintenance(jobDB)
+	bg.startAI(jobDB, cfg, runtime)
+	bg.startJobs(jobDB, cfg, school, examStorage, campusSyncServices)
 
 	api.registerAppUpdates(appUpdateHandler)
 	api.registerHealth(runtime)
@@ -137,7 +139,7 @@ func run(appCtx context.Context, stopApp context.CancelFunc, cfg *config.Config)
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	serveErr := serveUntilShutdown(appCtx, server, 10*time.Second)
+	serveErr := serveUntilShutdown(appCtx, server, shutdownBudget)
 	stopApp()
 	bg.wait()
 	return serveErr

@@ -61,6 +61,7 @@ type Config struct {
 	JPushMasterSecret       string // 极光推送 MasterSecret
 	SuperAdminID            string // 超级管理员账号
 	SuperAdminPass          string // 超级管理员密码
+	SuperAdminLegacyUserID  string // 迁移旧版系统账号时由运维核验的用户主键
 
 	CampusCatsEnabled                      bool   // 校园猫 API 独立开关
 	AIVisionModel                          string // 留空只关闭识图，不影响浏览与投票
@@ -693,6 +694,7 @@ func Load() *Config {
 		JPushMasterSecret:                jpushMasterSecret,
 		SuperAdminID:                     superAdminID,
 		SuperAdminPass:                   superAdminPass,
+		SuperAdminLegacyUserID:           os.Getenv("SUPER_ADMIN_LEGACY_USER_ID"),
 
 		CampusCatsEnabled:                      envBool("CAMPUS_CATS_ENABLED", false),
 		AIVisionModel:                          strings.TrimSpace(os.Getenv("AI_VISION_MODEL")),

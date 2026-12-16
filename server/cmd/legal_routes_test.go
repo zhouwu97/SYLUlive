@@ -56,6 +56,7 @@ func TestAppAssetsPublicDownloads(t *testing.T) {
 	(routes{engine: r}).registerAppUpdates(nil)
 	const prefix = "/api/app/assets/v1/"
 	for name, magic := range map[string]string{
+		"map.png":                      "\x89PNG",
 		"tablet_default_landscape.png": "\x89PNG",
 		"wallpaper_custom_01.png":      "\x89PNG",
 		"bg-mobile.webp":               "RIFF",

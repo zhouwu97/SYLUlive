@@ -48,7 +48,10 @@ func (api routes) registerAppUpdates(appUpdateHandler *handlers.AppUpdateHandler
 		c.Header("Cache-Control", "public, max-age=31536000, immutable")
 		c.Header("X-Content-Type-Options", "nosniff")
 	})
-	for _, name := range []string{"wallpaper_custom_01.png", "tablet_default_landscape.png", "bg-mobile.webp", "NotoSansCJKsc-Regular.otf"} {
+	for _, name := range []string{
+		"wallpaper_custom_01.png", "tablet_default_landscape.png", "bg-mobile.webp",
+		"map.png", "NotoSansCJKsc-Regular.otf",
+	} {
 		assets.StaticFileFS("/"+name, "app-assets/v1/"+name, http.FS(staticassets.AppAssets))
 	}
 	{

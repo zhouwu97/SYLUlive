@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/screens/campus_map_tab_page.dart';
+import 'package:shenliyuan/widgets/campus_map_image.dart';
 
 import '../helpers/golden_viewport.dart';
 
@@ -67,17 +68,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('校园地图页面使用更新后的 PNG 地图资源', (tester) async {
+  testWidgets('校园地图按需加载，安装包不含原图', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: CampusMapTabPage()),
     );
+    expect(find.byType(CampusMapImage), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    expect(manifest.listAssets(), isNot(contains('assets/images/map.png')));
+  });
 
-    final image = tester.widget<Image>(find.byType(Image));
-    final provider = image.image as ResizeImage;
-
-    expect(
-      provider.imageProvider,
-      const AssetImage('assets/images/map.png'),
-    );
+  testWidgets('地图下载失败可重试，重建不重复下载，退出后忽略迟到结果', (tester) async {
+    final first = Completer<ImageProvider>();
+    final second = Completer<ImageProvider>();
+    var attempts = 0;
+    Widget build() => MaterialApp(
+          home: Scaffold(
+            body: CampusMapImage(
+              load: () => ++attempts == 1 ? first.future : second.future,
+            ),
+          ),
+        );
+    await tester.pumpWidget(build());
+    await tester.pumpWidget(build());
+    expect(attempts, 1);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    first.completeError(const FormatException('invalid map'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    expect(attempts, 2);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    second.complete(const AssetImage('assets/images/morenbeijing.jpeg'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }

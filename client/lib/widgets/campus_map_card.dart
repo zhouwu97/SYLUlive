@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_surface_transition.dart';
 import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
+import 'campus_map_image.dart';
 import 'glass_container.dart';
 
 class CampusMapCard extends StatelessWidget {
@@ -29,24 +30,23 @@ class CampusMapCard extends StatelessWidget {
               ),
               child: Stack(
                 children: [
-                  SizedBox(
+                  const SizedBox(
                     height: 180,
                     width: double.infinity,
-                    child: Image.asset(
-                      'assets/images/map.png',
-                      fit: BoxFit.cover,
-                    ),
+                    child: CampusMapImage(fit: BoxFit.cover),
                   ),
                   Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.3),
-                          ],
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.3),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -223,11 +223,8 @@ class _MapControlFullscreenOverlayState
                 maxScale: 6.0,
                 panAxis: PanAxis.free,
                 boundaryMargin: const EdgeInsets.all(double.infinity),
-                child: Center(
-                  child: Image.asset(
-                    'assets/images/map.png',
-                    fit: BoxFit.contain,
-                  ),
+                child: const Center(
+                  child: CampusMapImage(),
                 ),
               ),
             ),

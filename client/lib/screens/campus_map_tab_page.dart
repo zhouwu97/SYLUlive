@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../utils/campus_asset_preloader.dart';
+import '../widgets/campus_map_image.dart';
 
 class CampusMapTabPage extends StatefulWidget {
   const CampusMapTabPage({super.key});
@@ -85,14 +85,15 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
                     color: isDark ? Colors.white54 : Colors.black54,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    '双指缩放 · 拖动查看',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? Colors.white60 : Colors.black54,
+                  Expanded(
+                    child: Text(
+                      '双指缩放 · 拖动查看',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark ? Colors.white60 : Colors.black54,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   Tooltip(
                     message: '复位地图',
                     child: IconButton(
@@ -126,37 +127,13 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
                           : const Color(0xFFE2EFEA),
                     ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => InteractiveViewer(
-                      transformationController: _mapController,
-                      minScale: 1,
-                      maxScale: 5,
-                      panEnabled: true,
-                      scaleEnabled: true,
-                      boundaryMargin: const EdgeInsets.all(160),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: SizedBox(
-                          width: constraints.maxWidth,
-                          child: Image(
-                            image: CampusAssetPreloader.mapImage,
-                            fit: BoxFit.contain,
-                            alignment: Alignment.topCenter,
-                            gaplessPlayback: true,
-                            filterQuality: FilterQuality.medium,
-                            frameBuilder: (context, child, frame, wasSync) {
-                              if (wasSync || frame != null) {
-                                return AnimatedOpacity(
-                                  opacity: 1,
-                                  duration: const Duration(milliseconds: 180),
-                                  child: child,
-                                );
-                              }
-                              return _MapLoadingPlaceholder(isDark: isDark);
-                            },
-                          ),
-                        ),
-                      ),
+                  child: InteractiveViewer(
+                    transformationController: _mapController,
+                    minScale: 1,
+                    maxScale: 5,
+                    boundaryMargin: const EdgeInsets.all(160),
+                    child: const SizedBox.expand(
+                      child: CampusMapImage(alignment: Alignment.topCenter),
                     ),
                   ),
                 ),
@@ -164,23 +141,6 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _MapLoadingPlaceholder extends StatelessWidget {
-  const _MapLoadingPlaceholder({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 12908 / 7745,
-      child: ColoredBox(
-        color: isDark ? const Color(0xFF202529) : const Color(0xFFF1F5F3),
-        child: const Center(child: CircularProgressIndicator()),
       ),
     );
   }

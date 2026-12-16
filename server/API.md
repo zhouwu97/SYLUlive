@@ -17,9 +17,9 @@
 
 ## 应用静态资源
 
-`GET/HEAD /api/app/assets/v1/{filename}` 公开提供 `wallpaper_custom_01.png`、`tablet_default_landscape.png`、`bg-mobile.webp` 和 `NotoSansCJKsc-Regular.otf`，支持 Range 请求。目录及其他文件名返回 404。响应允许缓存一年，同一版本的文件内容固定。
+`GET/HEAD /api/app/assets/v1/{filename}` 公开提供校园平面图 `map.png`、`wallpaper_custom_01.png`、`tablet_default_landscape.png`、`bg-mobile.webp` 和 `NotoSansCJKsc-Regular.otf`，支持 Range 请求。目录及其他文件名返回 404。响应允许缓存一年，同一版本的文件内容固定。
 
-资源从 `server/static/app-assets/v1/` 嵌入 Go 二进制，随服务部署。先验证上述四个地址可用，再分发依赖它们的客户端。更新资源时保留旧版路径，供已发布的客户端继续下载。
+资源从 `server/static/app-assets/v1/` 嵌入 Go 二进制，随服务部署。先验证上述五个地址可用，再分发依赖它们的客户端。更新资源时保留旧版路径，供已发布的客户端继续下载。
 
 ## 安全中心预警来源
 

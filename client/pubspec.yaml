@@ -82,7 +82,6 @@ flutter:
   assets:
     - assets/beta-theme/
     - assets/fonts/NotoSansCJK-OFL.txt
-    - assets/images/map.png
     - assets/images/mingfeng.png
     - assets/images/morenbeijing.jpeg
     - assets/images/group_chat_qr.png

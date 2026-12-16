@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jiaowu_dart_poc/jiaowu_dart.dart' hide AcademicCapabilities;
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
 import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
+import 'package:shenliyuan/features/academic/storage/academic_persistence_policy.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
 import 'package:shenliyuan/features/campus_data/storage/account_scoped_snapshot_store.dart';
@@ -15,9 +16,12 @@ import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/models/course_term.dart';
 import 'package:shenliyuan/repositories/schedule_override_repository.dart';
 import 'package:shenliyuan/services/account_session_cleanup_coordinator.dart';
+import 'package:shenliyuan/services/course_reminder_service.dart';
 import 'package:shenliyuan/services/home_widget_service.dart';
 import 'package:shenliyuan/models/home_widget_config.dart';
 import 'package:shenliyuan/platform/app_platform.dart';
+import 'package:shenliyuan/platform/contracts/reminder_notification_client.dart';
+import 'package:shenliyuan/platform/ohos/ohos_reminder_notification_client.dart';
 
 import 'helpers/personal_snapshot_test_fakes.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -404,6 +408,103 @@ void main() {
     expect(await provider.applyFetchedCourses(raw), 1);
     expect(provider.isMemoryOnly, isFalse);
     expect(files.values, isNotEmpty);
+  });
+
+  test('已加载课表关闭保存后恢复和迟到同步不重建课程、考试和提醒，重新启用后才写入', () async {
+    const identity = AcademicIdentityKey(
+      appUserId: '1001',
+      providerId: AcademicProviderId.syluUndergraduate,
+      studentId: '2403130233',
+    );
+    final controller = AcademicSessionController(
+      repository: _FakeCourseRepository(
+        courses: CourseFetchResult(source: CourseSource.mobile, courses: []),
+      ),
+      identity: identity,
+      cleanupCoordinator: AccountSessionCleanupCoordinator(),
+    );
+    addTearDown(controller.dispose);
+    final provider =
+        CourseScheduleProvider(null, createSnapshotStore, null, controller)
+          ..syncSessionContext(identity.appUserId, identity.studentId);
+    addTearDown(provider.dispose);
+    final prefs = await AppPreferencesStore.getInstance();
+    final policy = AcademicPersistencePolicy.forAccount(
+      appUserId: identity.appUserId,
+      identity: identity,
+      preferences: prefs,
+      sourceAccountId: identity.studentId,
+      snapshotStore: createSnapshotStore(identity.appUserId),
+    );
+    addTearDown(policy.close);
+    await policy.load();
+    const channel = MethodChannel('shenliyuan/ohos_reminders');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final previous = ReminderNotificationClient.instance;
+    var scheduled = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'schedule') scheduled++;
+      return call.method != 'cancel';
+    });
+    ReminderNotificationClient.register(OhosReminderNotificationClient());
+    addTearDown(() {
+      ReminderNotificationClient.register(previous);
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await provider.applyFetchedCourses([
+      {'name': '测试课程', 'time': 1, 'end_time': 2, 'week_day': 1, 'weeks': [1]},
+    ]);
+    final reminders = CourseReminderService.instance;
+    final nextWeek = DateTime.now().add(const Duration(days: 7));
+    final exams = [
+      HomeWidgetExamEntry(
+        name: '测试考试',
+        startTime: nextWeek,
+        endTime: nextWeek.add(const Duration(hours: 2)),
+        location: '教室',
+      ),
+    ];
+    Future<void> sync() async {
+      await HomeWidgetService.syncCourseData(provider);
+      await HomeWidgetService.syncExamData(exams, identity: identity);
+      await reminders.setEnabled(true,
+          courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    }
+
+    void expectSynced() {
+      expect(prefs.getString('widget_course_data'), contains('测试课程'));
+      expect(prefs.getString('widget_exam_data'), contains('测试考试'));
+      expect(prefs.getStringList('course_reminder_notification_ids'),
+          hasLength(1));
+    }
+
+    const projections = {
+      'widget_course_data',
+      'widget_exam_data',
+      'course_reminder_notification_ids',
+      'academic_auxiliary_owner_widget',
+      'academic_auxiliary_owner_widget_exam',
+      'academic_auxiliary_owner_reminders',
+    };
+    await sync();
+    expectSynced();
+    await policy.disableAndClear();
+    expect(prefs.getKeys().intersection(projections), isEmpty);
+    expect(provider.isSessionReady, isTrue);
+    expect(provider.courses.single.name, '测试课程');
+    await sync();
+    await reminders.reschedule(
+        courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    expect(prefs.getKeys().intersection(projections), isEmpty);
+    expect(scheduled, 1);
+    await reminders.setEnabled(false,
+        courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    expect(await reminders.isEnabled(), isFalse);
+    await policy.enable();
+    await sync();
+    expectSynced();
+    expect(scheduled, 2);
   });
 
   test('保存许可被撤销后，重新导入不能发布未落盘的课表或切换学期', () async {

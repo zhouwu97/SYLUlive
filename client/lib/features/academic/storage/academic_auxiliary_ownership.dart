@@ -1,6 +1,8 @@
 import '../../../platform/contracts/preferences_store.dart';
 import '../domain/academic_provider.dart';
 import 'academic_connection_store.dart';
+import 'academic_persistence_gate.dart';
+import 'academic_storage_preferences.dart';
 
 /// 提醒和小组件是单槽投影，所有权必须与实际写入、删除串行提交。
 final class AcademicAuxiliaryOwnership {
@@ -24,7 +26,13 @@ final class AcademicAuxiliaryOwnership {
         final prefs = await AppPreferencesStore.getInstance();
         if (isCurrent != null && !isCurrent()) return null;
         if (identity != null) {
-          if (!AcademicConnectionStore(identity, prefs).connected) return null;
+          final settings = AcademicStoragePreferences(
+              appUserId: identity.appUserId, identity: identity, store: prefs);
+          if (!AcademicPersistenceRegistry.allowsWrite(identity.appUserId) ||
+              !settings.allowsDataPersistence ||
+              !AcademicConnectionStore(identity, prefs).connected) {
+            return null;
+          }
           if (!await prefs.setString(
               'academic_auxiliary_owner_$kind', identity.storageId)) {
             throw StateError('记录教务辅助数据归属失败');

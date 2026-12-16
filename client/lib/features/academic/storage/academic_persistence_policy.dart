@@ -82,10 +82,7 @@ final class AcademicPersistencePolicy extends ChangeNotifier
   bool get isSupported => _supported;
   @override
   bool get allowPersonalDataPersistence =>
-      _supported &&
-      _loaded &&
-      preferences.saveAcademicData &&
-      !preferences.cleanupPending;
+      _supported && _loaded && preferences.allowsDataPersistence;
   @override
   bool get allowPersonalDataRead => allowPersonalDataPersistence;
   @override

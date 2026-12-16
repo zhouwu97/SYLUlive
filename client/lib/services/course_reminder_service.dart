@@ -121,25 +121,26 @@ class CourseReminderService {
     return prefs.getStringList(_notificationIdsKey)?.length ?? 0;
   }
 
-  Future<CourseReminderResult> setEnabled(bool enabled, {
-    required List<CourseBlock> courses, required DateTime? semesterStart,
-    AcademicIdentityKey? identity,
-  }) async => await AcademicAuxiliaryOwnership.write('reminders', identity,
-      () => _setEnabled(enabled, courses: courses, semesterStart: semesterStart)) ??
-      const CourseReminderResult(enabled: false, permissionGranted: true,
-          scheduledCount: 0, message: '本机教务已断开');
+  static const _unavailable = CourseReminderResult(
+    enabled: false,
+    permissionGranted: true,
+    scheduledCount: 0,
+    message: '请先连接教务并开启本机资料保存',
+  );
 
-  Future<CourseReminderResult> _setEnabled(
+  Future<CourseReminderResult> setEnabled(
     bool enabled, {
     required List<CourseBlock> courses,
     required DateTime? semesterStart,
+    AcademicIdentityKey? identity,
   }) async {
-    await initialize();
-    final prefs = await AppPreferencesStore.getInstance();
-
     if (!enabled) {
-      await prefs.setBool(_enabledKey, false);
-      await _cancelCourseReminders();
+      await _clearReminders(identity, () async {
+        await initialize();
+        final prefs = await AppPreferencesStore.getInstance();
+        await prefs.setBool(_enabledKey, false);
+        await _cancelCourseReminders();
+      });
       return const CourseReminderResult(
         enabled: false,
         permissionGranted: true,
@@ -147,7 +148,17 @@ class CourseReminderService {
         message: '课程提醒已关闭',
       );
     }
+    return await AcademicAuxiliaryOwnership.write('reminders', identity,
+            () => _enable(courses: courses, semesterStart: semesterStart)) ??
+        _unavailable;
+  }
 
+  Future<CourseReminderResult> _enable({
+    required List<CourseBlock> courses,
+    required DateTime? semesterStart,
+  }) async {
+    await initialize();
+    final prefs = await AppPreferencesStore.getInstance();
     final permissionGranted = await requestPermissions();
     if (!permissionGranted) {
       await prefs.setBool(_enabledKey, false);
@@ -169,8 +180,7 @@ class CourseReminderService {
     AcademicIdentityKey? identity,
   }) async => await AcademicAuxiliaryOwnership.write('reminders', identity,
       () => _reschedule(courses: courses, semesterStart: semesterStart)) ??
-      const CourseReminderResult(enabled: false, permissionGranted: true,
-          scheduledCount: 0, message: '本机教务已断开');
+      _unavailable;
 
   Future<void> clearForIdentity(AcademicIdentityKey identity,
       {bool includeLegacy = false}) => AcademicAuxiliaryOwnership.clear(
@@ -320,14 +330,18 @@ class CourseReminderService {
     );
   }
 
-  Future<void> cancelCourseReminders({AcademicIdentityKey? identity}) async {
+  Future<void> cancelCourseReminders({AcademicIdentityKey? identity}) =>
+      _clearReminders(identity, _cancelCourseReminders);
+
+  Future<void> _clearReminders(
+      AcademicIdentityKey? identity, Future<void> Function() clear) async {
     if (identity != null) {
       await AcademicAuxiliaryOwnership.clear(
-          'reminders', identity, _cancelCourseReminders,
+          'reminders', identity, clear,
           includeLegacy: true);
       return;
     }
-    await AcademicAuxiliaryOwnership.write('reminders', null, _cancelCourseReminders);
+    await AcademicAuxiliaryOwnership.write('reminders', null, clear);
   }
 
   Future<void> _cancelCourseReminders() async {

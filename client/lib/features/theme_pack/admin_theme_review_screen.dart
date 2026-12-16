@@ -621,6 +621,9 @@ class _AdminThemeReviewDetailScreenState
     if (hadSession) {
       // 管理员切号、退出或权限撤回时立即终止私有包试用并清理临时目录。
       _cancelToken?.cancel('会话已变更');
+      _loadedPack = null;
+      _lightPreviewBytes = null;
+      _darkPreviewBytes = null;
       if (_startedPrivateTrialHere) {
         _startedPrivateTrialHere = false;
         final tp = context.read<ThemeProvider?>();
@@ -705,32 +708,34 @@ class _AdminThemeReviewDetailScreenState
     }
     setState(() {
       _loadingTrial = true;
+      _loadedPack = null;
       _error = null;
     });
+    final downloader = ThemePackDownloadManager(
+      store: provider.themePacks,
+      repository: _repo(auth),
+    );
+    final cancelToken = _cancelToken;
     try {
-      final repo = _repo(auth);
-      final downloader = ThemePackDownloadManager.shared(
-        provider.themePacks,
-        repo,
-      );
       final ver = await _resolveAppVersion();
-      final prepared = _loadedPack ??
-          await downloader.downloadPrivatePack(
-            submission: widget.submission,
-            appVersion: ver,
-            session: session,
-          );
+      final prepared = await downloader.downloadPrivatePack(
+        submission: widget.submission,
+        appVersion: ver,
+        session: session,
+        cancelToken: cancelToken,
+      );
       if (!mounted ||
           !SecuritySessionGuard.owns(auth, session, requireAdmin: true)) {
         return;
       }
       _loadedPack = prepared;
+      _startedPrivateTrialHere = true;
       await provider.startTrial(
         pack: prepared,
         groups: ThemeGroup.applicable,
       );
-      _startedPrivateTrialHere = true;
-      if (mounted) {
+      if (mounted &&
+          SecuritySessionGuard.owns(auth, session, requireAdmin: true)) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -739,8 +744,11 @@ class _AdminThemeReviewDetailScreenState
         );
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '加载私有待审主题包失败：$e');
+      if (mounted && _session == session) {
+        setState(() => _error = '加载私有待审主题包失败：$e');
+      }
     } finally {
+      downloader.dispose();
       if (mounted) setState(() => _loadingTrial = false);
     }
   }

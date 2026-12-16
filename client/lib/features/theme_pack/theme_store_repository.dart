@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -874,36 +875,31 @@ class ThemePackDownloadManager extends ChangeNotifier {
     if (!ThemeManifest.isValidId(submission.id)) {
       throw const ThemePackError('theme_manifest_invalid', 'id');
     }
-    final root = await store.directory;
-    final dir = await Directory(p.join(root.path, 'downloads')).create(
-      recursive: true,
-    );
-    final partFile = File(p.join(dir.path, 'priv-${submission.id}.part'));
     final tok = cancelToken ?? CancelToken();
-    try {
-      final bytes = await _downloadWithResumeAndVerifySha256(
-        packageUrl: submission.packageUrl,
-        expectedSize: submission.packageSize,
-        expectedSha256: submission.packageSha256,
-        partFile: partFile,
-        token: tok,
-        extra: session.requestExtra,
-      );
-      final pack = await ThemePackCodec.decodeStorePackage(bytes,
-          appVersion: appVersion);
-      if (tok.isCancelled) throw tok.cancelError!;
-      _checkIdentity(pack, submission.familyId, submission.version);
-      return pack;
-    } finally {
-      await _discardPart(partFile);
-    }
+    // 旧版中断时会留下完整的待审包。私有试用每次都重新鉴权，且不共享磁盘续传文件。
+    final root = await store.directory;
+    await _discardPart(
+        File(p.join(root.path, 'downloads', 'priv-${submission.id}.part')));
+    final bytes = await _downloadWithResumeAndVerifySha256(
+      packageUrl: submission.packageUrl,
+      expectedSize: submission.packageSize,
+      expectedSha256: submission.packageSha256,
+      token: tok,
+      extra: session.requestExtra,
+    );
+    if (tok.isCancelled) throw tok.cancelError!;
+    final pack =
+        await ThemePackCodec.decodeStorePackage(bytes, appVersion: appVersion);
+    if (tok.isCancelled) throw tok.cancelError!;
+    _checkIdentity(pack, submission.familyId, submission.version);
+    return pack;
   }
 
   Future<Uint8List> _downloadWithResumeAndVerifySha256({
     required String packageUrl,
     required int expectedSize,
     required String expectedSha256,
-    required File partFile,
+    File? partFile,
     required CancelToken token,
     Map<String, dynamic>? extra,
     void Function(int receivedBytes)? onProgress,
@@ -916,8 +912,11 @@ class ThemePackDownloadManager extends ChangeNotifier {
       throw const ThemePackError('theme_manifest_invalid', 'package');
     }
     final resolvedUri = Uri.parse(repository.resolveUrl(packageUrl));
-    var offset = await partFile.exists() ? await partFile.length() : 0;
-    if (offset > expectedSize) {
+    final memory = partFile == null ? BytesBuilder(copy: false) : null;
+    var offset = partFile != null && await partFile.exists()
+        ? await partFile.length()
+        : 0;
+    if (partFile != null && offset > expectedSize) {
       await partFile.delete();
       offset = 0;
     }
@@ -951,7 +950,7 @@ class ThemePackDownloadManager extends ChangeNotifier {
       }
 
       onProgress?.call(offset);
-      final sink = partFile.openWrite(
+      final sink = partFile?.openWrite(
         mode: offset == 0 ? FileMode.write : FileMode.append,
       );
       var received = offset;
@@ -967,18 +966,22 @@ class ThemePackDownloadManager extends ChangeNotifier {
           if (received > expectedSize) {
             throw const ThemePackError('theme_too_large', 'package');
           }
-          sink.add(chunk);
+          if (sink == null) {
+            memory!.add(chunk);
+          } else {
+            sink.add(chunk);
+          }
           onProgress?.call(received);
         }
       } finally {
-        await sink.flush();
-        await sink.close();
+        await sink?.flush();
+        await sink?.close();
       }
     } else {
       onProgress?.call(offset);
     }
 
-    final bytes = await partFile.readAsBytes();
+    final bytes = memory?.takeBytes() ?? await partFile!.readAsBytes();
     if (bytes.length != expectedSize) {
       throw const ThemePackError(
         'theme_zip_invalid',

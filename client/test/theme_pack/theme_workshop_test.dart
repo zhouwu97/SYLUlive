@@ -127,9 +127,13 @@ void main() {
     }
     final goodPath = path.join(temp.path, 'atlas.png');
     final badPath = path.join(temp.path, 'broken.png');
+    final wrongSize = path.join(temp.path, 'wrong-size.png');
     await tester.runAsync(() async {
       await File(goodPath).writeAsBytes(img.encodePng(atlas));
       await File(badPath).writeAsBytes([1, 2, 3]);
+      await File(wrongSize).writeAsBytes(
+        img.encodePng(img.Image(width: 1024, height: 743)),
+      );
     });
     final boundary = GlobalKey();
     Future<void> show(String? file,
@@ -196,6 +200,8 @@ void main() {
     expect(await redAtFrameCenter(), paused);
     await FileImage(File(goodPath)).evict();
     await show(goodPath, waitImages: false);
+    await show(wrongSize);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await show(badPath);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await show(null);

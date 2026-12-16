@@ -68,6 +68,11 @@ class _ThemeLoadingArtState extends State<ThemeLoadingArt>
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
+    if (info.image.width != 1024 || info.image.height != 744) {
+      info.dispose();
+      _onError(const FormatException('加载分镜尺寸不符'), null);
+      return;
+    }
     _image?.dispose();
     setState(() => _image = info);
     _updatePlayback();

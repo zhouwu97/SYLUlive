@@ -1582,6 +1582,54 @@ void main() {
     await _settleIo(tester);
   });
 
+  testWidgets('待审包切号或离开详情会取消请求，重新进入后使用新的会话', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
+    final tokens = <CancelToken>[];
+    dio.httpClientAdapter = _StreamStubAdapter((request) {
+      tokens.add(request.cancelToken!);
+      return Completer<ResponseBody>().future;
+    });
+    final auth = _TestAuth(Dio(), id: 3, role: 'admin');
+    final submission = ThemeSubmissionItem.fromJson({
+      'id': '22222222-2222-4222-8222-222222222222',
+      'familyId': sharedPackManifest.id,
+      'name': sharedPackManifest.name,
+      'packageSha256': sharedPackSha256,
+      'packageSize': sharedPackBytes.length,
+      'packageUrl': '/themes/submissions/private/package',
+      'manifest': sharedPackManifest.data,
+    });
+
+    for (final switchUser in [true, false]) {
+      await tester.pumpWidget(_wrapWithProviders(
+        auth: auth,
+        themeProvider: themeProvider,
+        home: AdminThemeReviewDetailScreen(
+          submission: submission,
+          repository: ThemeStoreRepository(dio),
+          appVersion: '1.7.12',
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final button = find.byKey(const ValueKey('admin-theme-start-trial'));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await _settleIo(tester);
+      expect(tokens, hasLength(switchUser ? 1 : 2));
+      expect(tokens.last.isCancelled, isFalse);
+      if (switchUser) {
+        auth.switchUser(id: 4, role: 'admin');
+        await tester.pump();
+        expect(tokens.last.isCancelled, isTrue);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _settleIo(tester, cycles: 2);
+      expect(tokens.last.isCancelled, isTrue);
+      expect(themeProvider.isInTrial, isFalse);
+    }
+  });
+
   testWidgets('本机回环 Go 服务端端到端七步闭环（含沉浸页头、贴纸、私有包试用、版本更新与下架深链）', (tester) async {
     HttpOverrides.global = null;
     _GoLoopbackServer? server;
@@ -1629,11 +1677,44 @@ void main() {
             await repoAdmin.adminList(session: scopeAdmin, status: 'pending');
         final pendingSub1 =
             pendingList.firstWhere((item) => item.id == sub1.id);
-        final privatePack = await dlAdmin.downloadPrivatePack(
-          submission: pendingSub1,
-          appVersion: '1.7.12',
-          session: scopeAdmin,
+        // 模拟旧版本进程在下载结束、清理之前退出。切号后使用同一设备目录。
+        final cached = await repoAdmin.dio.getUri<List<int>>(
+          Uri.parse(repoAdmin.resolveUrl(pendingSub1.packageUrl)),
+          options: Options(responseType: ResponseType.bytes),
         );
+        final downloads = await Directory(p.join(
+          (await storeAdmin.directory).path,
+          'downloads',
+        )).create(recursive: true);
+        final stale =
+            File(p.join(downloads.path, 'priv-${pendingSub1.id}.part'));
+        await stale.writeAsBytes(cached.data!, flush: true);
+        expect(await stale.length(), pendingSub1.packageSize);
+        final other =
+            ThemePackDownloadManager(store: storeAdmin, repository: repoC);
+        await expectLater(
+          other.downloadPrivatePack(
+            submission: pendingSub1,
+            appVersion: '1.7.12',
+            session:
+                const PublishSessionScope(accountId: 2, accountSessionEpoch: 1),
+          ),
+          throwsA(isA<DioException>()
+              .having((e) => e.response?.statusCode, 'status', 404)),
+        );
+        expect(await stale.exists(), isFalse);
+        final copies = await Future.wait([
+          for (var i = 0; i < 2; i++)
+            dlAdmin.downloadPrivatePack(
+              submission: pendingSub1,
+              appVersion: '1.7.12',
+              session: scopeAdmin,
+            ),
+        ]);
+        for (final copy in copies) {
+          expect(copy.manifest.id, pendingSub1.familyId);
+        }
+        final privatePack = copies.first;
         await providerAdmin.startTrial(
           groups: ThemeGroup.applicable,
           pack: privatePack,

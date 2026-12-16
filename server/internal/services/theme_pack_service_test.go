@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -779,6 +780,71 @@ func openSQLiteThemeDB(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AdminLog{}, &models.Notification{}, &models.SystemConfig{}, &models.ThemePack{}))
 	return db
+}
+
+func TestThemePackLoadingAtlasBoundaries(t *testing.T) {
+	// 在 IHDR 后插入合法扩展块。普通 PNG 解码器会忽略 acTL 和 fcTL，不能代替格式检查。
+	chunk := func(name string, data []byte) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		b = append(b, name...)
+		b = append(b, data...)
+		return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b[4:]))
+	}
+	pngData := encodeSolidPNG(t, 1024, 744, color.NRGBA{G: 200, A: 123})
+	ctrl := make([]byte, 26)
+	binary.BigEndian.PutUint32(ctrl[4:], 1024)
+	binary.BigEndian.PutUint32(ctrl[8:], 744)
+	animation := bytes.Join([][]byte{pngData[:33], chunk("acTL", []byte{0, 0, 0, 1, 0, 0, 0, 0}), chunk("fcTL", ctrl), pngData[33:]}, nil)
+	_, err := png.Decode(bytes.NewReader(animation))
+	require.NoError(t, err)
+
+	static := bytes.Join([][]byte{pngData[:33], chunk("tEXt", []byte("Title\x00acTL")), pngData[33:]}, nil)
+	_, _, err = validateAndNormalizeThemeImage(static, themeAssetLoadingAtlas, "decorations/loading.png")
+	require.NoError(t, err)
+
+	// 单帧动画 WebP，画布和帧均为 1024×744。
+	frame := encodeSolidVP8LWebP(1024, 744, color.NRGBA{A: 255})[12:]
+	webp := []byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00\xff\x03\x00\xe7\x02\x00")
+	webp = append(webp, "ANIM\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00ANMF"...)
+	webp = binary.LittleEndian.AppendUint32(webp, uint32(16+len(frame)))
+	webp = append(webp, 0, 0, 0, 0, 0, 0, 255, 3, 0, 231, 2, 0, 100, 0, 0, 0)
+	webp = append(webp, frame...)
+	binary.LittleEndian.PutUint32(webp[4:], uint32(len(webp)-8))
+
+	gray := image.NewGray(image.Rect(0, 0, 1024, 744))
+	_, err = rand.New(rand.NewSource(42)).Read(gray.Pix)
+	require.NoError(t, err)
+	var source bytes.Buffer
+	require.NoError(t, png.Encode(&source, gray))
+	// 带透明色的灰度 PNG 解码为 NRGBA，重新编码后体积超过槽位上限。
+	expanded := bytes.Join([][]byte{source.Bytes()[:33], chunk("tRNS", []byte{0, 0}), source.Bytes()[33:]}, nil)
+	require.Less(t, len(expanded), 1<<20)
+
+	for _, tc := range []struct {
+		name, suffix string
+		data         []byte
+	}{
+		{"truncated", "png", pngData[:len(pngData)-10]},
+		{"oversize", "png", bytes.Join([][]byte{pngData[:33], chunk("tEXt", make([]byte, 1<<20)), pngData[33:]}, nil)},
+		{"apng", "png", animation},
+		{"animated-webp", "webp", webp},
+		{"expanded", "png", expanded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := defaultValidManifest()
+			path := "decorations/loading." + tc.suffix
+			m["light"].(map[string]any)["illustrations"] = map[string]any{"loading": path}
+			assets := defaultValidAssets()
+			assets[path] = testAssetSpec{RawData: tc.data}
+			_, err := ValidateAndNormalizeThemePack(buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{})
+			var te *ThemePackError
+			require.ErrorAs(t, err, &te)
+			require.Equal(t, ThemeCodeImageInvalid, te.Code)
+			if tc.name == "expanded" {
+				require.Contains(t, err.Error(), "转为 PNG")
+			}
+		})
+	}
 }
 
 func TestThemePackNormalizedImageFitsSlot(t *testing.T) {

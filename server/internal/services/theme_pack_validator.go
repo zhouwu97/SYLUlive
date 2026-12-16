@@ -1607,6 +1607,24 @@ func detectThemeImageFormat(data []byte) (string, bool) {
 	return "", false
 }
 
+// PNG 解码器只返回默认图像。APNG 的 acTL 必须出现在首个 IDAT 前，不能在压缩数据内搜索字符串。
+func hasPNGAnimationControl(data []byte) bool {
+	for chunks := data[8:]; len(chunks) >= 12; {
+		switch string(chunks[4:8]) {
+		case "acTL":
+			return true
+		case "IDAT":
+			return false
+		}
+		size := uint64(binary.BigEndian.Uint32(chunks)) + 12
+		if size > uint64(len(chunks)) {
+			break
+		}
+		chunks = chunks[size:]
+	}
+	return false
+}
+
 func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath string) ([]byte, string, error) {
 	imgErr := func() error {
 		return newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, fmt.Sprintf("主题图片不符合要求：%s", assetPath))
@@ -1674,6 +1692,9 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 			return nil, "", imgErr()
 		}
 	case themeAssetLoadingAtlas:
+		if format == "png" && hasPNGAnimationControl(data) {
+			return nil, "", imgErr()
+		}
 		if cfg.Width != 1024 || cfg.Height != 744 {
 			return nil, "", newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, "加载分镜图须为 1024×744")
 		}

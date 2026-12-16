@@ -36,9 +36,17 @@ final class ReplySubmissionStore {
 
   Future<Map<String, dynamic>> _read(int account,
       {bool endSession = false}) async {
-    final raw = await _storage.read('$account');
+    final raw = await _storage.read('$account') ??
+        await _storage.read('review:$account');
     if (raw == null) return {};
     final entries = jsonDecode(raw) as Map<String, dynamic>;
+    if (_markForReview(entries, endSession: endSession)) {
+      await _save(account, entries);
+    }
+    return entries;
+  }
+
+  bool _markForReview(Map<String, dynamic> entries, {required bool endSession}) {
     final now = DateTime.now().millisecondsSinceEpoch;
     final markers = <String>{};
     entries.removeWhere((action, entry) {
@@ -55,20 +63,30 @@ final class ReplySubmissionStore {
       markers.add('review:$post');
       return true;
     });
-    if (markers.isNotEmpty) {
-      // 过期或会话结束后只留该帖核对标记，移除原文、附件和旧幂等键。
-      for (final marker in markers) {
-        entries[marker] = {'expires': 0};
-      }
-      await _storage.write('$account', jsonEncode(entries));
+    for (final marker in markers) {
+      entries[marker] = {'expires': 0};
     }
-    return entries;
+    return markers.isNotEmpty;
+  }
+
+  Future<void> _save(int account, Map<String, dynamic> entries) async {
+    final reviewKey = 'review:$account';
+    if (entries.isEmpty) {
+      await _erase(reviewKey);
+      await _erase('$account');
+      return;
+    }
+    final reviews = Map.of(entries);
+    final hasPending = _markForReview(reviews, endSession: true);
+    if (hasPending) await _storage.write(reviewKey, jsonEncode(reviews));
+    await _storage.write('$account', jsonEncode(entries));
+    if (!hasPending) await _erase(reviewKey);
   }
 
   // 文件系统拒绝删除时清空密文内容，避免下次登录或同文发送读到旧操作。
-  Future<void> _erase(int account) => _storage
-      .delete('$account')
-      .catchError((Object _) => _storage.write('$account', '{}'));
+  Future<void> _erase(String key) => _storage
+      .delete(key)
+      .catchError((Object _) => _storage.write(key, '{}'));
 
   Future<void> clear(int account) => _exclusive(() async {
         _epochs.remove(account);
@@ -76,7 +94,7 @@ final class ReplySubmissionStore {
           await _read(account, endSession: true);
         } catch (_) {
           // 核对标记落盘失败时，退出仍须清除原评论。
-          await _erase(account);
+          await _erase('$account');
           rethrow;
         }
       });
@@ -135,7 +153,7 @@ final class ReplySubmissionStore {
                 .add(const Duration(hours: 24))
                 .millisecondsSinceEpoch,
           };
-          await _storage.write('$account', jsonEncode(entries));
+          await _save(account, entries);
         });
       }
       final T reply;
@@ -175,11 +193,7 @@ final class ReplySubmissionStore {
         } else {
           entries.remove(action);
         }
-        if (entries.isEmpty) {
-          await _erase(account);
-        } else {
-          await _storage.write('$account', jsonEncode(entries));
-        }
+        await _save(account, entries);
       });
     } catch (error) {
       debugPrint('更新待确认评论记录失败: ${error.runtimeType}');

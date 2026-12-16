@@ -21,6 +21,16 @@ class _DeleteFailure extends MemoryBlobStore {
   Future<void> delete(String key) async => throw StateError('清理失败');
 }
 
+class _LogoutWriteFailure extends MemoryBlobStore {
+  bool refuseWrites = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (refuseWrites) throw StateError('退出时核对标记写入失败');
+    await super.write(key, value);
+  }
+}
+
 class _Paths extends PathProviderPlatform {
   _Paths(this.root);
   final String root;
@@ -158,13 +168,20 @@ void main() {
     final encrypted = dir
         .listSync(recursive: true)
         .whereType<File>()
-        .singleWhere((f) => f.path.endsWith('.enc'));
-    final bytes = await encrypted.readAsString();
-    expect(bytes, isNot(contains('你好')));
-    expect(bytes, isNot(contains(keys.first)));
+        .where((file) => file.path.endsWith('.enc'))
+        .toList();
+    expect(encrypted, hasLength(2));
+    for (final file in encrypted) {
+      final bytes = await file.readAsString();
+      expect(bytes, isNot(contains('你好')));
+      expect(bytes, isNot(contains(keys.first)));
+      expect(bytes, isNot(contains('review:8')));
+    }
     expect((await submit()).id, 10);
     expect(uploads, 1);
-    expect(await encrypted.exists(), isFalse);
+    for (final file in encrypted) {
+      expect(await file.exists(), isFalse);
+    }
     expect(keys[0], keys[1]);
     expect((await submit()).id, 11);
     expect(keys[2], isNot(keys[0]));
@@ -345,6 +362,49 @@ void main() {
       expect(storage.values, isEmpty);
     });
   }
+
+  test('退出时核对标记写失败，同号重登拒绝核对不上传不发送，确认后才另发', () async {
+    final storage = _LogoutWriteFailure();
+    var submissions = ReplySubmissionStore(storage);
+    final sent = <PendingReply>[];
+    var uploads = 0;
+    var reviews = 0;
+    Future<void> submit(int account, int epoch, {bool confirm = false}) =>
+        submissions.submit<void>(
+          session: PublishSessionScope(
+              accountId: account, accountSessionEpoch: epoch),
+          postId: 8,
+          action: '未确认的带图评论',
+          suppliedKey: null,
+          upload: () async => ++uploads,
+          send: (pending) async {
+            sent.add(pending);
+            if (sent.length == 1) throw StateError('评论响应丢失');
+          },
+          confirmResend: () async {
+            reviews++;
+            return confirm;
+          },
+        );
+
+    await expectLater(submit(1, 1), throwsStateError);
+    storage.refuseWrites = true;
+    await expectLater(submissions.clear(1), throwsStateError);
+    storage.refuseWrites = false;
+    expect(jsonDecode(storage.values.values.single), {
+      'review:8': {'expires': 0}
+    });
+    submissions = ReplySubmissionStore(storage);
+    await expectLater(submit(1, 3), throwsA(isA<ReplyReviewRequired>()));
+    expect((reviews, uploads, sent.length), (1, 1, 1));
+    await submit(2, 1);
+    expect((reviews, uploads, sent.length), (1, 2, 2));
+    await submit(1, 3, confirm: true);
+    expect((reviews, uploads, sent.length), (2, 3, 3));
+    expect(sent.last.fileId, 3);
+    expect(sent.last.key, isNot(sent.first.key));
+    expect(storage.values, isEmpty);
+  });
 
   test('清理已确认回复失败时，重启后再次同文发送使用新操作', () async {
     final storage = _DeleteFailure();

@@ -227,7 +227,7 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 
 	// 读取 keeper 上的所有活动评价（按 user_id 索引，供冲突比对）
 	var keeperRatings []models.TeacherRating
-	if err := db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", keeper.ID, "normal").Find(&keeperRatings).Error; err != nil {
+	if err := db.Where("teacher_id = ?", keeper.ID).Find(&keeperRatings).Error; err != nil {
 		return nil, govSnapshotReadError(govSnapStageRatings, err)
 	}
 	keeperRatingsByUser := map[uint]models.TeacherRating{}
@@ -237,12 +237,19 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 
 	// 汇总所有 loser 的所有活动评价
 	var allLoserRatings []models.TeacherRating
-	if err := db.Where("teacher_id IN ? AND deleted_at IS NULL AND status = ?", uniqueLosers, "normal").
+	if err := db.Where("teacher_id IN ?", uniqueLosers).
 		Order("created_at DESC, id DESC").Find(&allLoserRatings).Error; err != nil {
 		return nil, govSnapshotReadError(govSnapStageRatings, err)
 	}
+	impact := make(map[uint]*loserPlan, len(uniqueLosers))
+	for _, id := range uniqueLosers {
+		impact[id] = &loserPlan{}
+	}
+	targets := make(map[uint]uint)
+	retiredBy := make(map[uint]uint)
 	loserRatingsByUser := map[uint][]models.TeacherRating{}
 	for _, r := range allLoserRatings {
+		impact[r.TeacherID].ActiveRatings++
 		loserRatingsByUser[r.UserID] = append(loserRatingsByUser[r.UserID], r)
 	}
 
@@ -252,6 +259,7 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		if !hasKeeper && len(lRatings) == 1 {
 			// 无冲突，直接迁移 1 条
 			plan.TotalRatingsMigrated++
+			impact[lRatings[0].TeacherID].MigratedRatings++
 			continue
 		}
 		// 存在冲突（多个 loser 有同用户评价，或者 keeper 与 loser 有同用户评价）
@@ -262,10 +270,7 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		}
 		allCandidateRatings = append(allCandidateRatings, lRatings...)
 		sort.Slice(allCandidateRatings, func(i, j int) bool {
-			if !allCandidateRatings[i].CreatedAt.Equal(allCandidateRatings[j].CreatedAt) {
-				return allCandidateRatings[i].CreatedAt.After(allCandidateRatings[j].CreatedAt)
-			}
-			return allCandidateRatings[i].ID > allCandidateRatings[j].ID
+			return newerTeacherRating(allCandidateRatings[i], allCandidateRatings[j])
 		})
 		winner := allCandidateRatings[0]
 
@@ -273,10 +278,30 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		// 若 keeper 原评价胜出，则 loser 评价全部软删，迁移数为 0。
 		if !hasKeeper || winner.ID != kRating.ID {
 			plan.TotalRatingsMigrated++
+			impact[winner.TeacherID].MigratedRatings++
 		} else {
 			plan.TotalRatingsPreserved++
 		}
 		plan.TotalRatingsSoftDeleted += len(allCandidateRatings) - 1
+		hidden := false
+		for _, rating := range allCandidateRatings {
+			targets[rating.ID] = winner.ID
+			hidden = hidden || rating.Status != "normal"
+			if rating.ID == winner.ID {
+				continue
+			}
+			// 被换下的是保留方原评价时，计入带来胜出评价的来源。
+			source := rating.TeacherID
+			if source == keeper.ID {
+				source = winner.TeacherID
+			}
+			retiredBy[rating.ID] = source
+			impact[source].SoftDeletedRatings++
+		}
+		// 隐藏评价仍占用唯一键，参与冲突计算，不在预览中展示原文和身份。
+		if hidden {
+			continue
+		}
 
 		var userObj models.User
 		nickname := ""
@@ -320,40 +345,33 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 		}
 		plan.RatingConflicts = append(plan.RatingConflicts, detail)
 
-		// 统计投票去重与迁移
-		targets := make(map[uint]uint, len(allCandidateRatings))
-		for _, r := range allCandidateRatings {
-			targets[r.ID] = winner.ID
-		}
-		moved, duplicates, err := models.PlanTeacherRatingVotes(db, targets)
-		if err != nil {
-			return nil, govSnapshotReadError(govSnapStageVotes, err)
-		}
-		plan.TotalVoteConflictsDeduped += len(duplicates)
-		plan.TotalVotesMigrated += len(moved)
-
-		// 统计提交记录归并与 superseded 数量
-		loserRatingIDs := make([]uint, 0, len(allCandidateRatings)-1)
-		for _, r := range allCandidateRatings {
-			if r.ID != winner.ID {
-				loserRatingIDs = append(loserRatingIDs, r.ID)
-			}
-		}
-		var supersededCount int64
-		if err := db.Model(&models.CourseEvaluationSubmission{}).Where("teacher_rating_id IN ?", loserRatingIDs).Count(&supersededCount).Error; err != nil {
-			return nil, govSnapshotReadError(govSnapStageSubmissions, err)
-		}
-		plan.TotalSubmissionsSuperseded += int(supersededCount)
+	}
+	moved, duplicates, err := models.PlanTeacherRatingVotes(db, targets)
+	if err != nil {
+		return nil, govSnapshotReadError(govSnapStageVotes, err)
+	}
+	plan.TotalVotesMigrated = len(moved)
+	plan.TotalVoteConflictsDeduped = len(duplicates)
+	for _, v := range moved {
+		impact[retiredBy[v.RatingID]].MovedVotes++
 	}
 
-	// 统计普通提交迁移数量
-	var normalSubCount int64
-	if err := db.Model(&models.CourseEvaluationSubmission{}).
-		Where("teacher_id IN ? AND status <> ?", uniqueLosers, models.CourseEvaluationStatusSuperseded).
-		Count(&normalSubCount).Error; err != nil {
+	// 归档与迁移互斥。保留方原投稿只在其关联评价被取代时计入。
+	var submissions []models.CourseEvaluationSubmission
+	if err := db.Select("teacher_id", "teacher_rating_id").
+		Where("teacher_id IN ? AND status <> ?", append([]uint{keeper.ID}, uniqueLosers...), models.CourseEvaluationStatusSuperseded).
+		Find(&submissions).Error; err != nil {
 		return nil, govSnapshotReadError(govSnapStageSubmissions, err)
 	}
-	plan.TotalSubmissionsMigrated = int(normalSubCount)
+	for _, s := range submissions {
+		if owner, retired := retiredBy[derefUint(s.TeacherRatingID)]; retired {
+			impact[owner].SupersededSubmissions++
+			plan.TotalSubmissionsSuperseded++
+		} else if *s.TeacherID != keeper.ID {
+			impact[*s.TeacherID].RelinkedSubmissions++
+			plan.TotalSubmissionsMigrated++
+		}
+	}
 
 	// 分析各个 loser
 	mergeIgnoreTeacherIDs := map[uint]bool{keeper.ID: true}
@@ -413,70 +431,9 @@ func (s *TeacherGovernanceService) buildMergePlan(db *gorm.DB, input MergeInput)
 			// 情况 A：hasDecision && !decision.MergeSubjectEntity（仅合并教师，保留各自课程实体，允许合并）
 		}
 
-		var lRatingsThisLoser []models.TeacherRating
-		if err := db.Where("teacher_id = ? AND deleted_at IS NULL AND status = ?", loser.ID, "normal").Find(&lRatingsThisLoser).Error; err != nil {
-			return nil, govSnapshotReadError(govSnapStageRatings, err)
-		}
-		lpMigrated := 0
-		lpSoftDeleted := 0
-		lpMovedVotes := 0
-		for _, r := range lRatingsThisLoser {
-			allRatings := []models.TeacherRating{}
-			if kr, ok := keeperRatingsByUser[r.UserID]; ok {
-				allRatings = append(allRatings, kr)
-			}
-			if lrs, ok := loserRatingsByUser[r.UserID]; ok {
-				allRatings = append(allRatings, lrs...)
-			}
-			sort.Slice(allRatings, func(i, j int) bool {
-				if !allRatings[i].CreatedAt.Equal(allRatings[j].CreatedAt) {
-					return allRatings[i].CreatedAt.After(allRatings[j].CreatedAt)
-				}
-				return allRatings[i].ID > allRatings[j].ID
-			})
-			if len(allRatings) > 0 {
-				winner := allRatings[0]
-				if winner.ID == r.ID {
-					lpMigrated++
-				} else {
-					lpSoftDeleted++
-					var vc int64
-					if err := db.Model(&models.TeacherRatingVote{}).Where("rating_id = ?", r.ID).Count(&vc).Error; err != nil {
-						return nil, govSnapshotReadError(govSnapStageVotes, err)
-					}
-					lpMovedVotes += int(vc)
-				}
-			}
-		}
-
-		var relinkedSubCount, supersededSubCount int64
-		if err := db.Model(&models.CourseEvaluationSubmission{}).
-			Where("teacher_id = ? AND status <> ?", loser.ID, models.CourseEvaluationStatusSuperseded).
-			Count(&relinkedSubCount).Error; err != nil {
-			return nil, govSnapshotReadError(govSnapStageSubmissions, err)
-		}
-		var thisLoserRatingIDs []uint
-		for _, r := range lRatingsThisLoser {
-			thisLoserRatingIDs = append(thisLoserRatingIDs, r.ID)
-		}
-		if len(thisLoserRatingIDs) > 0 {
-			if err := db.Model(&models.CourseEvaluationSubmission{}).
-				Where("teacher_id = ? AND teacher_rating_id IN ?", loser.ID, thisLoserRatingIDs).
-				Count(&supersededSubCount).Error; err != nil {
-				return nil, govSnapshotReadError(govSnapStageSubmissions, err)
-			}
-		}
-
-		lp := loserPlan{
-			Teacher:               loserView,
-			ActiveRatings:         len(lRatingsThisLoser),
-			MigratedRatings:       lpMigrated,
-			SoftDeletedRatings:    lpSoftDeleted,
-			MovedVotes:            lpMovedVotes,
-			RelinkedSubmissions:   int(relinkedSubCount),
-			SupersededSubmissions: int(supersededSubCount),
-		}
-		plan.Losers = append(plan.Losers, lp)
+		lp := impact[loser.ID]
+		lp.Teacher = loserView
+		plan.Losers = append(plan.Losers, *lp)
 
 		// 教师别名规划
 		if registerAliases && models.NormalizeTeacherName(loser.Name) != models.NormalizeTeacherName(keeper.Name) {

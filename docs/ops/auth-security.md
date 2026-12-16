@@ -44,7 +44,8 @@
    对同一个写入键并发请求两个实例。有效请求只执行一次，封禁后返回 403，降权后旧令牌返回 401。另一请求因鉴权拒绝释放占位时，等待方仍须得到对应的拒绝结果。幂等存储本身不可用时返回 500 `idempotency_store_unavailable`，不得执行业务写入。
 2. 升级前保全数据库与配置备份并完成[种子核验](super-admin-handoff.md)。排空旧节点并暂停写流量，由一个新实例完成迁移。旧节点有全局重放逻辑和 60 秒身份缓存，新旧节点不要同时对外提供写入。验证健康、登录、单设备撤销和受限路由后，再逐个接入同版本实例。关注数据库连接等待、P95/P99、鉴权 503 和冲突数量。
 3. 启动迁移为旧记录补 `role_bound=false`，清空凭据类响应正文及内容类型，保留完成状态与键。验证登录与刷新接口旧回执的 `response_body` 已为空，抽查普通业务记录仍在。历史备份仍按敏感凭据材料隔离和轮换，恢复备份后先重跑迁移再开放流量。
-4. 已登录写入以角色参与请求匹配，记录到期时间为 24 小时，实际删除由清理任务完成。旧键跨版本不匹配时新版返回 409 `idempotency_legacy_conflict`，旧版识别不了新指纹时返回 409 `idempotency_key_reused`。先查业务结果和审计，禁止自动换键。等待中的重复请求须在获得执行权时重新核验身份和社区规则。
+4. 新写入使用 `v2.` 指纹，登录账号、方法、完整路径和键确定操作，内容必须匹配。权限始终取当前值。`role_bound=true` 的旧记录仍按旧指纹校验，无法确认同一操作时返回 409 `idempotency_legacy_conflict`。旧二进制遇到新记录返回 409 `idempotency_key_reused` 或 `idempotency_legacy_conflict`。保留原键，核对业务结果和审计。无可用回执时按 [API 契约](../../server/API.md#身份与写入重试) 处理。
+   记录 24 小时到期，按批清理。登录账号各限 1,000 条有效记录，匿名反馈合计限 1,000 条。等待者共用 30 秒数据库查询、锁和复核预算，获得执行权后的业务处理沿用原请求期限。连接断开后更新终态或释放占位单独限时 3 秒。出现 `IDEMPOTENCY_RESPONSE_STORE_FAILED`、`IDEMPOTENCY_FAILURE_STATE_STORE_FAILED` 或 `IDEMPOTENCY_RELEASE_FAILED` 时按记录 ID 对照业务与数据库日志，不删除占位触发重试。
 5. 回退时先排空新节点，保留兼容新增列、审计和已提交业务结果。回退二进制会恢复旧鉴权窗口、旧凭据缓存和种子标记行为。恢复新版本前复查超管绑定和别名、重跑清理并重新验证撤权。涉及已提交的教师或课程合并，按审计记录处理，禁止通过覆盖整个线上数据库来撤销合并。
 
 来源 IP 的静默网站封禁使用生产机已安装的 Fail2Ban，独立 jail 为 `sylulive-manual-web`，配置位于 `/etc/fail2ban/jail.d/sylulive-manual-web.local`。该 jail 只接受维护者显式执行 `fail2ban-client set sylulive-manual-web banip <IP>`，期限为 604800 秒，nftables 对 HTTP/HTTPS 端口直接 drop。到期由 Fail2Ban 自动解除，状态与重启恢复来自其持久数据库。查看使用 `fail2ban-client status sylulive-manual-web`，提前解除使用 `fail2ban-client set sylulive-manual-web unbanip <IP>`。

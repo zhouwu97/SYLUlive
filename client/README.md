@@ -202,10 +202,13 @@ test/           单元、组件、集成和 golden 测试
 
 ### 课表、帖子详情和教师治理
 
-- [课表页面](lib/screens/course_schedule_screen.dart) 保留周视图和生命周期。编辑、导入、存档与提醒在 [schedule](lib/screens/schedule/) 内处理。[课表状态](lib/providers/course_schedule_provider.dart) 按登录用户、教务来源与学期管理快照。[课表计算](lib/services/schedule/schedule_plan.dart) 统一生成显示结果，和来源课程、自定义课程、隐藏记录、调课规则一起写入加密快照。学期切换成功后才发布新状态，失败时保留上一次成功的整份课表。粘贴 JSON 只支持整批添加，确认覆盖会移除重叠旧课的全部周次。课程块按当前底色和透明度校验自选字色，难以分辨时使用黑白字，保留原设置。
-- [帖子详情](lib/screens/post_detail_screen.dart) 按帖子和登录会话隔离页面状态。[评论列表](lib/screens/post_detail/reply_timeline.dart) 处理排序、分页和迟到响应。[点赞状态](lib/services/reply_like_state.dart) 按评论 ID 协调楼中楼、主列表、服务端确认和失败恢复。[回复服务](lib/services/post_reply_service.dart) 负责帖子、集市和投票的附件上传与提交。原生客户端通过[待确认记录](lib/services/reply_submission_store.dart) 在重开页面或重启后复用同一账号、同一内容及附件的原键。用户手动重试，确认发送后清除。Flutter Web 只在当前进程共享。
+- [课表页面](lib/screens/course_schedule_screen.dart) 保留周视图和生命周期。编辑、导入、存档与提醒在 [schedule](lib/screens/schedule/) 内处理。[课表状态](lib/providers/course_schedule_provider.dart) 按登录用户、教务来源与学期管理快照。[课表计算](lib/services/schedule/schedule_plan.dart) 统一生成显示结果，和来源课程、自定义课程、隐藏记录、调课规则一起写入加密快照。粘贴 JSON 只支持整批添加，确认覆盖会移除重叠旧课的全部周次。课程块按当前底色和透明度校验自选字色，难以分辨时使用黑白字，保留原设置。
+- [课表存储](lib/features/campus_data/storage/schedule_cache_store.dart) 区分写入成功、仅内存、策略拒绝、会话失效和存储失败。选中学期、存档和编辑须持久化后才发布，失败保留上次成功的整份课表。用户主动关闭本机保存并完成清理后，教务拉取的数据只供当次查看，不发布到桌面组件或提醒。解绑、正在清理和账号未就绪时禁止以临时展示代替保存。
+- 课表快照读 v1/v2，写 v2。旧快照缺少调课字段时从原规则库恢复。有来源课程和旧规则的学期在首次恢复时整份迁入，即使课程块数量未变也会保存。写入失败保留原密文，重试成功后再展示。明确的空列表表示已经清空。升级前导出并核对重要课表。写入 v2 后不支持原地降级，恢复请安装可读 v2 的版本，避免清空应用数据。
+- [帖子详情](lib/screens/post_detail_screen.dart) 按帖子和登录会话隔离页面状态。[评论列表](lib/screens/post_detail/reply_timeline.dart) 处理排序、分页和迟到响应。[点赞状态](lib/services/reply_like_state.dart) 按评论 ID 协调楼中楼、主列表、服务端确认和失败恢复。写入期间发出的请求不能覆盖本次点赞，写入完成后发起的读取可同步其他设备的新操作。[回复服务](lib/services/post_reply_service.dart) 负责帖子、集市和投票的附件上传与提交。
+- 原生端按账号加密[待确认评论](lib/services/reply_submission_store.dart)，Flutter Web 仅在当前进程共享。24 小时内，用户主动重试相同内容时复用未确认的键和上传 ID，本机图片按实际上传字节判断相同。已确认后同文再发为新操作。[重试判断](lib/services/idempotency_key.dart) 遵循[身份与写入重试](../server/API.md#身份与写入重试)。服务端提示结果未知、空回执或记录过期时先核对帖子，明确确认后才能另发。退出、切号或重新登录后仅保留该账号的帖子核对标记，不保留正文、附件或原提交键。Web 刷新、退出或切号后，先查看帖子再决定是否重发。
 - 未绑定教务时，课表空态的“打开教务系统”进入教务入口。绑定前不创建个人学期存档。
-- [教师治理](lib/screens/admin_teacher_governance_screen.dart) 的各页签在 [teacher_governance](lib/screens/teacher_governance/) 中管理自己的查询、分页和预览。修改合并对象或名称后重新预览，账号或权限变化时旧操作失效。[响应解析](lib/services/governance_lists.dart) 区分空数组与缺字段、类型错误或损坏条目。课程和别名搜索在更换关键词时清空旧选项，失败后可原地重试。课程合并预览按服务端的 `total_teacher_aliases_to_create` 显示新增教师别名数，旧服务缺少此字段时显示“未提供”。
+- [教师治理](lib/screens/admin_teacher_governance_screen.dart) 的各页签在 [teacher_governance](lib/screens/teacher_governance/) 中管理自己的查询、分页和预览。[课程合并](lib/services/course_merge.dart) 只预选目标课程中唯一同名的教师，重名时由管理员在[配对编辑器](lib/screens/teacher_governance/course_teacher_editor.dart)中选择。[教师合并](lib/services/teacher_merge.dart) 记录保留教师、被合并教师和跨课程处理方式。两类合并都按确认过的预览提交，改变合并方案要重新预览。回执缺失、快照或合并对象不一致时先核对处理记录。[响应解析](lib/services/governance_lists.dart) 区分空数组与缺字段、类型错误或损坏条目。课程和别名搜索在更换关键词时清空旧选项，失败后可原地重试。课程合并预览按服务端的 `total_teacher_aliases_to_create` 显示新增教师别名数，旧服务缺少此字段时显示“未提供”。
 
 完整的仓库文档入口见 [`../docs/README.md`](../docs/README.md)。
 

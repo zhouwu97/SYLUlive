@@ -182,7 +182,13 @@ class AesGcmAccountScopedSnapshotStore implements AccountScopedSnapshotStore {
       final connection = AcademicConnectionStore(identity, preferences);
       // 未建立过教务生命周期记录时允许初始化快照；一旦记录存在且已断开，
       // 才由墓碑阻止旧身份数据重新落盘。
-      if (connection.initialized && !connection.connected) return;
+      if (connection.cleanupPending ||
+          (connection.initialized && !connection.connected)) {
+        if (type == PersonalDataType.schedule) {
+          throw const PersonalSnapshotStoreException('教务连接已失效，未写入课表');
+        }
+        return;
+      }
     }
     if (normalizedSystem.isEmpty || normalizedAccount.isEmpty) {
       throw const PersonalSnapshotStoreException('个人数据缺少可校验的来源账号');

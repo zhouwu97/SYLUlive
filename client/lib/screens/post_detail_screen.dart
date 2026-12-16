@@ -28,10 +28,8 @@ import '../providers/water_moderator_provider.dart';
 import '../providers/water_section_provider.dart';
 import '../repositories/browsing_history_repository.dart';
 import '../services/emoji_favorite_service.dart';
-import '../services/post_reply_cache.dart';
 import '../services/post_reply_service.dart';
 import '../services/post_reply_reads.dart';
-import '../services/reply_like_state.dart';
 import '../services/publish_session_scope.dart';
 import '../services/reply_notification_session.dart';
 import '../services/root_page_state_service.dart';
@@ -65,6 +63,7 @@ import '../widgets/responsive_content.dart';
 import 'create_post_screen.dart';
 import 'image_viewer_screen.dart';
 import 'poll/poll_detail_screen.dart';
+import 'post_detail/reply_timeline.dart';
 import 'team/team_recruitment_center_screen.dart';
 import 'team/team_recruitment_detail_screen.dart';
 import 'water_category_feed_route.dart';
@@ -84,7 +83,6 @@ part 'post_detail/reply_list.dart';
 part 'post_detail/reply_navigation.dart';
 part 'post_detail/reply_thread.dart';
 part 'post_detail/reply_thread_content.dart';
-part 'post_detail/reply_timeline.dart';
 part 'post_detail/water_detail.dart';
 
 class PostDetailScreen extends StatefulWidget {
@@ -119,16 +117,13 @@ class PostDetailScreen extends StatefulWidget {
   State<PostDetailScreen> createState() => _PostDetailSession();
 }
 
-(int?, int) _detailSession(AuthProvider auth) {
-  final session = ReplyNotificationSession.capture(auth);
-  return (session.accountId, session.accountEpoch);
-}
-
 class _PostDetailSession extends State<PostDetailScreen> {
-  late final _initialSession = _detailSession(context.read<AuthProvider>());
+  late final _initialSession =
+      ReplyTimeline.sessionOf(context.read<AuthProvider>());
   @override
   Widget build(BuildContext context) {
-    final session = context.select<AuthProvider, (int?, int)>(_detailSession);
+    final session =
+        context.select<AuthProvider, (int?, int)>(ReplyTimeline.sessionOf);
     return _PostDetailView(
         key: ValueKey((widget.postId, session)),
         options: widget,
@@ -149,14 +144,14 @@ class _PostDetailView extends StatefulWidget {
 class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
   PostDetailScreen get _screen => widget.options;
   Post? get _initialPost => widget.initialPost;
-  late final _ReplyTimeline _timeline;
+  late final ReplyTimeline _timeline;
   late final PostReplyService _replyService;
   ModalRoute<void>? _threadRoute;
   void _redraw(VoidCallback update) => setState(update);
   void _onRepliesChanged() {
     setState(() {
       if (_post != null &&
-          _timeline._serverTotal != null &&
+          _timeline.hasTotal &&
           _post!.replyCount != _timeline.total) {
         _post = _post!.copyWith(replyCount: _timeline.total);
       }
@@ -222,7 +217,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
     final auth = context.read<AuthProvider>();
     _dio = auth.dio;
 
-    _timeline = _ReplyTimeline(auth, _screen.postId)
+    _timeline = ReplyTimeline(auth, _screen.postId)
       ..addListener(_onRepliesChanged);
     _replyService = context.read<PostReplyService?>() ?? PostReplyService(_dio);
 

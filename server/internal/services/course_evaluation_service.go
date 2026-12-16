@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -951,6 +952,17 @@ func upsertTeacherRating(tx *gorm.DB, userID, teacherID uint, submission *models
 	}
 }
 
+func (s *CourseEvaluationService) ownSubmissions(userID uint) *gorm.DB {
+	return s.db.Model(&models.CourseEvaluationSubmission{}).Where("user_id = ?", userID)
+}
+
+// CanReadSubmission 用户可查个人记录。已被替代的旧提交不再提供写入回执。
+func (s *CourseEvaluationService) CanReadSubmission(ctx context.Context, userID, id uint) (bool, error) {
+	var count int64
+	err := s.ownSubmissions(userID).WithContext(ctx).Where("id = ? AND status <> ?", id, models.CourseEvaluationStatusSuperseded).Count(&count).Error
+	return count == 1, err
+}
+
 // ListMine 分页读取当前用户的提交记录。
 func (s *CourseEvaluationService) ListMine(userID uint, limit int, cursor string) (*SubmissionPage, error) {
 	if s == nil || s.db == nil {
@@ -959,7 +971,7 @@ func (s *CourseEvaluationService) ListMine(userID uint, limit int, cursor string
 	if userID == 0 {
 		return nil, courseEvalErr(CodeCourseEvaluationForbidden, "请先登录", nil)
 	}
-	query := s.db.Model(&models.CourseEvaluationSubmission{}).Where("user_id = ?", userID)
+	query := s.ownSubmissions(userID)
 	return s.paginate(query, limit, cursor)
 }
 

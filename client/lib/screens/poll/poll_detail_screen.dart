@@ -371,6 +371,11 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       final reply = await _replyService.submit(
         _post!.id,
         draft,
+        confirmResend: () async =>
+            mounted &&
+            current() &&
+            await PostReplyComposer.confirmResend(context) &&
+            current(),
         session: PublishSessionScope(
             accountId: accountId!, accountSessionEpoch: epoch),
       );
@@ -389,6 +394,8 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       context.read<PostProvider>().applyExternalPostUpdate(_post!);
       context.read<PollProvider>().applyExternalPostUpdate(_post!);
       return reply;
+    } on ReplyReviewRequired {
+      return null;
     } on DioException catch (error) {
       if (mounted && current()) {
         AppFeedback.showSnackBar(
@@ -398,9 +405,11 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         );
       }
       return null;
-    } catch (_) {
+    } catch (error) {
       if (mounted && current()) {
-        AppFeedback.showSnackBar(context, '评论失败', isError: true);
+        AppFeedback.showSnackBar(
+            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论失败',
+            isError: true);
       }
       return null;
     } finally {

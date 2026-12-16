@@ -1,7 +1,6 @@
 package services
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -60,6 +59,7 @@ type PairedTeacherMergeSummary struct {
 
 // CourseMergePreviewResult 独立课程合并预览结果
 type CourseMergePreviewResult struct {
+	relinkedIDs                 []uint
 	SnapshotToken               string                      `json:"snapshot_token"`
 	MergeAllowed                bool                        `json:"merge_allowed"`
 	BlockReason                 string                      `json:"block_reason,omitempty"`
@@ -75,32 +75,6 @@ type CourseMergePreviewResult struct {
 	TotalSubmissionsRelinked    int                         `json:"total_submissions_relinked"`
 	CourseAliasesToCreate       []string                    `json:"course_aliases_to_create"`
 	TotalTeacherAliasesToCreate int                         `json:"total_teacher_aliases_to_create"`
-}
-
-// 同名配对、改名后仍为规范名的原名、已有别名重挂都不产生新别名。
-func courseTeacherAliasesToCreate(db *gorm.DB, keeper, loser models.Teacher, finalName string) ([]string, error) {
-	canonical := models.NormalizeTeacherName(finalName)
-	if keeper.Name == finalName && loser.Name == finalName {
-		return nil, nil
-	}
-	var existing []string
-	if err := db.Model(&models.TeacherAlias{}).Where("teacher_id IN ?", []uint{keeper.ID, loser.ID}).
-		Pluck("normalized_alias", &existing).Error; err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{canonical: true, "": true}
-	for _, name := range existing {
-		seen[name] = true
-	}
-	var aliases []string
-	for _, name := range []string{keeper.Name, loser.Name} {
-		normalized := models.NormalizeTeacherName(name)
-		if !seen[normalized] {
-			aliases = append(aliases, name)
-			seen[normalized] = true
-		}
-	}
-	return aliases, nil
 }
 
 func (s *TeacherGovernanceService) buildCourseMergePlan(db *gorm.DB, input CourseMergeInput) (*CourseMergePreviewResult, error) {
@@ -178,17 +152,12 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 	if normFinal == "" {
 		return nil, governanceErr(CodeTeacherGovernanceInvalidInput, "最终课程名称不能为空", nil)
 	}
-	var conflictSubj models.CourseSubject
-	if err := db.Where("normalized_name = ? AND merged_into_id IS NULL", normFinal).First(&conflictSubj).Error; err == nil {
-		isExcluded := conflictSubj.ID == keeperSubject.ID || seenLoserIDs[conflictSubj.ID]
-		if !isExcluded {
-			cMsg := fmt.Sprintf("最终课程名称 %q 与已有课程 %q(#%d) 冲突", finalCourseName, conflictSubj.Name, conflictSubj.ID)
-			result.Conflicts = append(result.Conflicts, cMsg)
-			result.MergeAllowed = false
-			result.BlockReason = cMsg
-		}
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, govSnapshotReadError(govSnapStageSubjects, err)
+	_, message, err := planCourseAliasExcluding(db, finalCourseName, keeperSubject.ID, finalCourseName, uniqueLoserIDs)
+	if err != nil {
+		return nil, err
+	}
+	if message != "" {
+		result.block(message)
 	}
 
 	view, keeperTeachers, err := courseMergeSummary(db, keeperSubject)
@@ -214,9 +183,7 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 			return nil, err
 		}
 		if conflictMsg != "" {
-			result.Conflicts = append(result.Conflicts, conflictMsg)
-			result.MergeAllowed = false
-			result.BlockReason = conflictMsg
+			result.block(conflictMsg)
 		}
 		if aliasPlan.Status == "to_create" {
 			result.CourseAliasesToCreate = append(result.CourseAliasesToCreate, ls.Name)
@@ -229,9 +196,7 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 			return nil, err
 		}
 		if kConflictMsg != "" {
-			result.Conflicts = append(result.Conflicts, kConflictMsg)
-			result.MergeAllowed = false
-			result.BlockReason = kConflictMsg
+			result.block(kConflictMsg)
 		}
 		if kAliasPlan.Status == "to_create" {
 			result.CourseAliasesToCreate = append(result.CourseAliasesToCreate, keeperSubject.Name)
@@ -243,7 +208,8 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 		loserTeacherMap[t.ID] = t
 	}
 
-	pairedLoserIDs := map[uint]bool{}
+	pairedLoserIDs := map[uint]uint{}
+	var retiredRatings []uint
 	pairedKeeperIDs := map[uint]bool{}
 
 	for _, pair := range input.TeacherPairs {
@@ -255,25 +221,19 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 		if !kOk {
 			return nil, governanceErr(CodeTeacherNotFound, fmt.Sprintf("配对目标教师 #%d 不是保留课程下的活动教师", pair.KeeperTeacherID), nil)
 		}
-		if pairedLoserIDs[pair.LoserTeacherID] {
+		if pairedLoserIDs[pair.LoserTeacherID] != 0 {
 			return nil, governanceErr(CodeTeacherGovernanceInvalidInput, fmt.Sprintf("教师 #%d 在配对中重复出现", pair.LoserTeacherID), nil)
 		}
 		if pairedKeeperIDs[pair.KeeperTeacherID] {
 			return nil, governanceErr(CodeTeacherGovernanceInvalidInput, fmt.Sprintf("目标教师 #%d 在配对中被多次指定", pair.KeeperTeacherID), nil)
 		}
-		pairedLoserIDs[pair.LoserTeacherID] = true
+		pairedLoserIDs[pair.LoserTeacherID] = keeperT.ID
 		pairedKeeperIDs[pair.KeeperTeacherID] = true
 
 		finalTName := strings.TrimSpace(pair.FinalTeacherName)
 		if finalTName == "" {
 			finalTName = keeperT.Name
 		}
-		aliases, err := courseTeacherAliasesToCreate(db, keeperT, loserT, finalTName)
-		if err != nil {
-			return nil, err
-		}
-		result.TotalTeacherAliasesToCreate += len(aliases)
-
 		var lRatings []models.TeacherRating
 		if err := db.Where("teacher_id = ? AND deleted_at IS NULL", loserT.ID).Find(&lRatings).Error; err != nil {
 			return nil, govSnapshotReadError(govSnapStageRatings, err)
@@ -294,9 +254,11 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 			if kr, exists := kUserMap[lr.UserID]; exists {
 				softDeletedRatings++
 				winner := kr.ID
-				if lr.CreatedAt.After(kr.CreatedAt) || (lr.CreatedAt.Equal(kr.CreatedAt) && lr.ID > kr.ID) {
+				if newerTeacherRating(lr, kr) {
 					migratedRatings++
 					winner = lr.ID
+				} else {
+					retiredRatings = append(retiredRatings, lr.ID)
 				}
 				voteTargets[lr.ID] = winner
 				voteTargets[kr.ID] = winner
@@ -320,7 +282,6 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 			MigratedRatings:    migratedRatings,
 			SoftDeletedRatings: softDeletedRatings,
 			MigratedVotes:      len(movedVotes),
-			aliasesToCreate:    aliases,
 		})
 
 		result.TotalRatingsMigrating += migratedRatings
@@ -328,25 +289,13 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 		result.TotalVotesMigrating += len(movedVotes)
 	}
 
-	keeperNormNames := map[string]models.Teacher{}
-	for _, kt := range keeperTeachers {
-		if !pairedKeeperIDs[kt.ID] {
-			keeperNormNames[models.NormalizeTeacherName(kt.Name)] = kt
-		}
+	if err := result.planTeacherNames(db, append(keeperTeachers, allLoserTeachers...), pairedLoserIDs); err != nil {
+		return nil, err
 	}
-
 	for _, lt := range allLoserTeachers {
-		if pairedLoserIDs[lt.ID] {
+		if pairedLoserIDs[lt.ID] != 0 {
 			continue
 		}
-		lNorm := models.NormalizeTeacherName(lt.Name)
-		if existKt, exists := keeperNormNames[lNorm]; exists {
-			cMsg := fmt.Sprintf("原课程教师 %q(#%d) 与目标课程教师 %q(#%d) 同名。请在配对中确认为同一教师，或在合并前调整名称。", lt.Name, lt.ID, existKt.Name, existKt.ID)
-			result.Conflicts = append(result.Conflicts, cMsg)
-			result.MergeAllowed = false
-			result.BlockReason = cMsg
-		}
-
 		fromSubjName := ""
 		for _, ls := range loserSubjects {
 			if lt.CourseSubjectID != nil && *lt.CourseSubjectID == ls.ID {
@@ -370,11 +319,15 @@ func planStandaloneCourseMerge(db *gorm.DB, input CourseMergeInput) (*CourseMerg
 		result.TotalRatingsMigrating += int(ratingCount)
 	}
 
-	var submissionsRelinked int64
-	if err := db.Model(&models.CourseEvaluationSubmission{}).Where("course_subject_id IN ?", uniqueLoserIDs).Count(&submissionsRelinked).Error; err != nil {
+	// 已归档的历史投稿及本次配对淘汰的来源评价均不再换课。
+	incoming := db.Model(&models.CourseEvaluationSubmission{}).Where("course_subject_id IN ? AND status <> ?", uniqueLoserIDs, models.CourseEvaluationStatusSuperseded)
+	if len(retiredRatings) > 0 {
+		incoming = incoming.Where("teacher_rating_id IS NULL OR teacher_rating_id NOT IN ?", retiredRatings)
+	}
+	if err := incoming.Pluck("id", &result.relinkedIDs).Error; err != nil {
 		return nil, govSnapshotReadError(govSnapStageSubmissions, err)
 	}
-	result.TotalSubmissionsRelinked = int(submissionsRelinked)
+	result.TotalSubmissionsRelinked = len(result.relinkedIDs)
 
 	return result, nil
 }
@@ -403,4 +356,60 @@ func courseMergeSummary(db *gorm.DB, subject models.CourseSubject) (CourseSubjec
 		view.AverageStar = math.Round(stat.Mean*10) / 10
 	}
 	return view, teachers, nil
+}
+
+func (plan *CourseMergePreviewResult) block(message string) {
+	plan.Conflicts = append(plan.Conflicts, message)
+	plan.MergeAllowed = false
+	plan.BlockReason = message
+}
+
+// 配对前的名字也会保留为别名。规范名、迁入别名和配对新名在目标课程中必须指向同一位教师。
+func (plan *CourseMergePreviewResult) planTeacherNames(db *gorm.DB, teachers []models.Teacher, paired map[uint]uint) error {
+	owners := map[string]uint{}
+	claim := func(id uint, key string) {
+		if target := paired[id]; target != 0 {
+			id = target
+		}
+		if other := owners[key]; other != 0 && other != id {
+			plan.block(fmt.Sprintf("合并后教师 #%d 和 #%d 的姓名或别名 %q 同名，请调整配对或名称", other, id, key))
+			return
+		}
+		owners[key] = id
+	}
+	ids := make([]uint, 0, len(teachers))
+	for _, teacher := range teachers {
+		// 原名保留为规范名或别名，配对双方的名字归同一个最终教师。
+		claim(teacher.ID, models.NormalizeTeacherName(teacher.Name))
+		ids = append(ids, teacher.ID)
+	}
+	var aliases []models.TeacherAlias
+	if err := db.Where("teacher_id IN ?", ids).Order("id").Find(&aliases).Error; err != nil {
+		return govSnapshotReadError(govSnapStageTeacherAliases, err)
+	}
+	existing := map[string]bool{}
+	for _, a := range aliases {
+		key := models.NormalizeTeacherName(a.Alias)
+		claim(a.TeacherID, key)
+		// 历史别名的显示名和唯一索引键均参与冲突检测。
+		if a.NormalizedAlias != "" && a.NormalizedAlias != key {
+			claim(a.TeacherID, a.NormalizedAlias)
+		}
+		existing[a.NormalizedAlias] = true
+	}
+	for i := range plan.PairedTeacherMerges {
+		p := &plan.PairedTeacherMerges[i]
+		final := models.NormalizeTeacherName(p.FinalTeacherName)
+		claim(p.KeeperTeacherID, final)
+		for _, name := range []string{p.KeeperTeacherName, p.LoserTeacherName} {
+			key := models.NormalizeTeacherName(name)
+			if key == "" || key == final || existing[key] {
+				continue
+			}
+			existing[key] = true
+			p.aliasesToCreate = append(p.aliasesToCreate, name)
+			plan.TotalTeacherAliasesToCreate++
+		}
+	}
+	return nil
 }

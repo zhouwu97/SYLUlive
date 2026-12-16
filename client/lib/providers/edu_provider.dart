@@ -8,6 +8,7 @@ import '../features/campus_data/storage/academic_cache_store.dart';
 import '../features/campus_data/storage/account_scoped_snapshot_store.dart';
 import '../features/academic/application/academic_session_controller.dart';
 import '../features/academic/storage/academic_persistence_gate.dart';
+import '../features/academic/storage/academic_persistence_policy.dart';
 import '../features/academic/storage/academic_storage_preferences.dart';
 import '../features/academic/data/mapper/raw_grade_mapper.dart';
 import '../features/academic/domain/academic_failure.dart';
@@ -359,6 +360,10 @@ class EduProvider extends ChangeNotifier {
   ) async {
     final contextKey = _persistenceContextKey;
     final identity = _academicSessionController?.identity;
+    bool isCurrent() =>
+        _userId == userId &&
+        contextKey == _persistenceContextKey &&
+        identity == _academicSessionController?.identity;
     AcademicPersistenceRegistry.set(userId, enabled: false);
     final storage = await AppPreferencesStore.getInstance();
     final prefs = AcademicStoragePreferences(
@@ -367,22 +372,35 @@ class EduProvider extends ChangeNotifier {
       store: storage,
     );
     await prefs.migrateLegacyPreferences();
-    var enabled = prefs.saveAcademicData;
+    if (!isCurrent()) return;
+    if (prefs.cleanupPending) {
+      final recovery = AcademicPersistencePolicy.forAccount(
+        appUserId: userId,
+        identity: identity,
+        sourceAccountId: sourceAccountId,
+        preferences: storage,
+        snapshotStore: _snapshotStoreBuilder?.call(userId),
+      );
+      try {
+        await recovery.load();
+      } catch (error) {
+        debugPrint('教务资料清理未完成，保持读写关闭: ${error.runtimeType}');
+        return;
+      } finally {
+        await recovery.close();
+      }
+    }
     if (!prefs.hasMigrated && sourceAccountId.isNotEmpty) {
       // 是否存在旧快照不能覆盖用户选择，也不能关闭新账号的课表保存能力。
       await prefs.markMigrated();
     }
-    if (prefs.cleanupPending) enabled = false;
-    if (_userId != userId ||
-        contextKey != _persistenceContextKey ||
-        identity != _academicSessionController?.identity) {
-      return;
-    }
-    if (identity != null &&
-        AcademicConnectionStore(identity, storage).cleanupPending) {
-      enabled = false;
-    }
-    AcademicPersistenceRegistry.set(userId, enabled: enabled);
+    if (!isCurrent()) return;
+    final blocked = prefs.cleanupPending ||
+        (identity != null &&
+            AcademicConnectionStore(identity, storage).cleanupPending);
+    AcademicPersistenceRegistry.set(userId,
+        enabled: !blocked && prefs.saveAcademicData,
+        memoryOnly: !blocked && !prefs.saveAcademicData);
   }
 
   /// 将教务会话状态投影到旧 Provider 的兼容字段。

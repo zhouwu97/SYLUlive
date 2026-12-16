@@ -1,12 +1,6 @@
 import '../models/reply.dart';
 
-typedef _Like = ({
-  bool liked,
-  int count,
-  int version,
-  bool pending,
-  bool confirming
-});
+typedef _Like = ({bool liked, int count, int version, bool pending});
 
 /// 仅存活于一个帖子和一次登录。主列表、楼中楼、深链按相同的回复 ID 读写。
 final class ReplyLikeState {
@@ -16,14 +10,11 @@ final class ReplyLikeState {
   int startRead() => ++_version;
   bool pending(int id) => _values[id]?.pending ?? false;
 
-  // 写入前发出的请求、其他排序的缓存以及没有这条回复的分页都不能撤销本次点赞。
+  // 缓存版本为 0。写入完成后发起的读取可同步另一台设备的操作，旧响应不能覆盖它。
   void observe(Iterable<Reply> replies, int version) {
     for (final reply in replies) {
       final old = _values[reply.id];
-      if (old != null &&
-          (old.pending ||
-              old.version >= version ||
-              (old.confirming && old.liked != reply.isLiked))) {
+      if (old != null && (old.pending || old.version >= version)) {
         continue;
       }
       _values[reply.id] = (
@@ -31,7 +22,6 @@ final class ReplyLikeState {
         count: reply.likeCount,
         version: version,
         pending: false,
-        confirming: false
       );
     }
   }
@@ -54,7 +44,6 @@ final class ReplyLikeState {
       count: (previous.likeCount + (liked ? 1 : -1)).clamp(0, 1 << 30),
       version: ++_version,
       pending: true,
-      confirming: false,
     );
     return previous;
   }
@@ -66,7 +55,6 @@ final class ReplyLikeState {
       count: changed.likeCount,
       version: ++_version,
       pending: false,
-      confirming: success
     );
   }
 }

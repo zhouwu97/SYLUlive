@@ -133,6 +133,22 @@ PreparedThemePack _pack(
   });
 }
 
+Future<void> _waitUntil(WidgetTester tester, bool Function() ready,
+    {required String reason}) async {
+  for (var i = 0; i < 200 && !ready(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(ready(), isTrue, reason: reason);
+}
+
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  await _waitUntil(tester, () => finder.evaluate().isNotEmpty,
+      reason: '$finder');
+  expect(finder, findsOneWidget);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -871,20 +887,6 @@ void main() {
   testWidgets('完整文件导入预览、按组应用与重复点击门禁', (tester) async {
     final preferences = _FailingPreferences();
     AppPreferencesStore.setCustomInstance(preferences);
-    Future<void> waitUntil(bool Function() ready, {required String reason}) async {
-      for (var i = 0; i < 200 && !ready(); i++) {
-        await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(ready(), isTrue, reason: reason);
-    }
-
-    Future<void> waitFor(Finder finder) async {
-      await waitUntil(() => finder.evaluate().isNotEmpty, reason: '$finder');
-      expect(finder, findsOneWidget);
-    }
-
     await tester.runAsync(() async {
       await provider.setBackgroundImage('morenbeijing.jpeg');
       await provider.setBottomNavPerformanceMode(BottomNavPerformanceMode.off);
@@ -905,7 +907,7 @@ void main() {
     await tester.tap(find.text('打开导入'));
     await tester.pumpAndSettle();
     await tester.runAsync(() => tester.tap(find.text('选择主题文件')));
-    await waitFor(find.text('应用效果预览'));
+    await _waitFor(tester, find.text('应用效果预览'));
     expect(find.textContaining('本机主题'), findsOneWidget);
 
     final hold = (await tester.runAsync(() async => Completer<void>()))!;
@@ -913,14 +915,15 @@ void main() {
     try {
       await tester.runAsync(() => tester.tap(find.text('保存并应用')));
       final saving = find.widgetWithText(FilledButton, '正在保存…');
-      await waitFor(saving);
+      await _waitFor(tester, saving);
       expect(tester.widget<FilledButton>(saving).onPressed, isNull);
       await tester.tap(saving);
     } finally {
       preferences.hold = null;
       await tester.runAsync(() async => hold.complete());
     }
-    await waitUntil(
+    await _waitUntil(
+      tester,
       () => find.byType(ThemeImportScreen, skipOffstage: false)
           .evaluate().isEmpty,
       reason: '应用后退出导入页',
@@ -936,7 +939,8 @@ void main() {
     expect(confirmation.duration, const Duration(seconds: 5));
     // 撤销包含平台小组件同步，在真实异步区启动并等待，避免遗留到下一用例。
     await tester.runAsync(() => tester.tap(find.text('撤销')));
-    await waitUntil(() => !provider.hasThemeColors, reason: '等待撤销已应用的主题');
+    await _waitUntil(tester, () => !provider.hasThemeColors,
+        reason: '等待撤销已应用的主题');
     expect(provider.hasThemeColors, isFalse);
     expect(provider.backgroundImage, 'morenbeijing.jpeg');
     expect(provider.bottomNavPerformanceMode, BottomNavPerformanceMode.off);
@@ -1236,10 +1240,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('试用'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.text('应用'));
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-    });
+    await tester.runAsync(() => tester.tap(find.text('应用')));
+    // 横条先消失，应用流程完成后才显示提示，需等到此时再卸载页面。
+    await _waitFor(tester, find.text('主题已应用'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('theme-trial-banner')), findsNothing);
     expect(provider.hasThemeColors, isTrue);

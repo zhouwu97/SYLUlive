@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -343,10 +344,12 @@ func TestIdempotencyMiddlewareWithJWTKeepsUserScopeAcrossTokenRotation(t *testin
 	require.NotEqual(t, tokenOne, tokenTwo)
 	var calls atomic.Int32
 	router := gin.New()
-	router.Use(AuthMiddleware(db, "idempotency-secret"), IdempotencyMiddlewareWithJWT(db, "idempotency-secret"))
+	router.Use(AuthMiddleware(db, "idempotency-secret"), IdempotencyWithReplayCheck(db, "idempotency-secret", "", func(c *gin.Context, id uint) (bool, error) {
+		return id == 73 && c.GetUint("user_id") == user.ID, nil
+	}))
 	router.POST("/write", func(c *gin.Context) {
 		calls.Add(1)
-		c.JSON(http.StatusCreated, gin.H{"created": true})
+		c.JSON(http.StatusCreated, gin.H{"created": true, "id": 73})
 	})
 	requestWithToken := func(token string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
@@ -361,6 +364,13 @@ func TestIdempotencyMiddlewareWithJWTKeepsUserScopeAcrossTokenRotation(t *testin
 	if first.Code != http.StatusCreated || retry.Code != http.StatusCreated {
 		t.Fatalf("statuses=%d,%d, want 201,201", first.Code, retry.Code)
 	}
+	require.JSONEq(t, first.Body.String(), retry.Body.String())
+	require.NoError(t, db.Model(&user).Update("role", models.RoleAdmin).Error)
+	promoted, err := GenerateToken(user.ID, string(models.RoleAdmin), user.TokenVersion, "idempotency-secret", "two")
+	require.NoError(t, err)
+	afterRoleChange := requestWithToken(promoted)
+	require.Equal(t, 201, afterRoleChange.Code, afterRoleChange.Body.String())
+	require.JSONEq(t, first.Body.String(), afterRoleChange.Body.String())
 	if calls.Load() != 1 {
 		t.Fatalf("token rotation changed user scope and duplicated action: calls=%d", calls.Load())
 	}
@@ -447,8 +457,9 @@ func TestUserReplayRequiresCurrentAuthorization(t *testing.T) {
 			}
 			require.Equal(t, 201, request("POST", "/write", "original").Code)
 			receipt := request("POST", "/write", "original")
-			require.Equal(t, "body-omitted", receipt.Header().Get("Idempotency-Replay"))
-			require.Empty(t, receipt.Body.String())
+			require.Equal(t, http.StatusConflict, receipt.Code)
+			require.Contains(t, receipt.Body.String(), "idempotency_result_unavailable")
+			require.NotContains(t, receipt.Body.String(), "admin result")
 			var stored models.IdempotencyRecord
 			require.NoError(t, db.First(&stored).Error)
 			require.True(t, stored.ResponseBodyOmitted)
@@ -504,7 +515,7 @@ func TestIdempotencyMiddlewareCapsActiveKeysPerScope(t *testing.T) {
 	router := newIdempotencyTestRouter(t, db, func(c *gin.Context) {
 		// 用业务处理器一次性造满额度，验证后续新的唯一键会被挡住。
 		if c.GetHeader("Idempotency-Key") == "seed" {
-			scope, _ := idempotencyPrincipal(c)
+			scope := idempotencyPrincipal(c)
 			rows := make([]models.IdempotencyRecord, 0, idempotencyMaxActiveRecordsPerScope)
 			for i := 0; i < idempotencyMaxActiveRecordsPerScope; i++ {
 				rows = append(rows, models.IdempotencyRecord{
@@ -740,4 +751,52 @@ func TestIdempotencyWaitRechecksPermissionBeforeClaimOrReplay(t *testing.T) {
 			require.Zero(t, pending)
 		})
 	}
+}
+
+func TestIdempotencyAnonymousSharedBudget(t *testing.T) {
+	db := openIdempotencyTestDB(t)
+	r := gin.New()
+	var writes int
+	r.POST("/feedback", IdempotencyForOptionalAuth(db, "secret"), func(c *gin.Context) {
+		writes++
+		c.Status(http.StatusNoContent)
+	})
+	request := func(ip, agent, key string) *httptest.ResponseRecorder {
+		req := requestWithKey("POST", "/feedback", key, "{}")
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("User-Agent", agent)
+		req.Header.Set("Authorization", "Bearer ignored-"+agent)
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		return res
+	}
+	require.Equal(t, 204, request("192.0.2.10", "first", "one").Code)
+	require.Equal(t, 204, request("192.0.2.10", "second", "one").Code)
+	require.Equal(t, 1, writes)
+	var alerts bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&alerts)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	var first models.IdempotencyRecord
+	require.NoError(t, db.First(&first).Error)
+	fill := func(count int, scope func(int) string) {
+		records := make([]models.IdempotencyRecord, count)
+		for i := range records {
+			records[i] = models.IdempotencyRecord{Scope: scope(i), Key: fmt.Sprintf("fill-%d", i), Method: "POST", Path: "/feedback", RequestHash: "legacy", State: models.IdempotencyStateFailed, ExpiresAt: time.Now().Add(time.Hour)}
+		}
+		require.NoError(t, db.CreateInBatches(records, 100).Error)
+	}
+	fill(anonymousSourceLimit-1, func(int) string { return first.Scope })
+	denied := request("192.0.2.10", "changed", "second")
+	require.Equal(t, 429, denied.Code)
+	require.Contains(t, denied.Body.String(), "idempotency_scope_limit")
+	require.Contains(t, alerts.String(), "bucket=anonymous_source")
+	require.Equal(t, 204, request("192.0.2.11", "next", "another").Code)
+	fill(idempotencyMaxActiveRecordsPerScope-anonymousSourceLimit-1, func(i int) string { return fmt.Sprintf("credential:other-%d", i) })
+	require.Equal(t, 429, request("192.0.2.12", "last", "new").Code)
+	require.Contains(t, alerts.String(), "bucket=anonymous_global")
+	require.NotContains(t, alerts.String(), "192.0.2.")
+	require.NotContains(t, alerts.String(), first.Scope)
+	require.Equal(t, 204, request("192.0.2.10", "third", "one").Code)
+	require.Equal(t, 2, writes)
 }

@@ -46,7 +46,7 @@ const (
 var (
 	govTeacherMergeSnapshotStages = []string{
 		govSnapStageTeachers, govSnapStageRatings, govSnapStageVotes,
-		govSnapStageSubmissions, govSnapStageTeacherAliases, govSnapStageSubjects,
+		govSnapStageSubmissions, govSnapStageTeacherAliases, govSnapStageSubjects, govSnapStageCourseAliases,
 	}
 	govCourseMergeSnapshotStages = []string{
 		govSnapStageSubjects, govSnapStageTeachers, govSnapStageCourseAliases,
@@ -355,7 +355,21 @@ func computeTeacherMergeDataDigest(snap govSnapshotReader, intent governanceTeac
 		fmt.Fprintf(h, "CS:%d:%q:%q:%v:%d:%d;", cs.ID, cs.Name, cs.NormalizedName, cs.Verified, derefUint(cs.MergedIntoID), cs.UpdatedAt.UnixNano())
 	}
 
+	if err := digestCourseAliases(h, snap, subjectIDs); err != nil {
+		return "", err
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func digestCourseAliases(h hash.Hash, snap govSnapshotReader, subjectIDs []uint) error {
+	var aliases []models.CourseSubjectAlias
+	if err := snap.find(govSnapStageCourseAliases, &aliases, "course_subject_id IN ?", subjectIDs); err != nil {
+		return err
+	}
+	for _, a := range aliases {
+		fmt.Fprintf(h, "CA:%d:%d:%d:%q:%q;", a.ID, a.CourseSubjectID, a.CreatedAt.UnixNano(), a.Alias, a.NormalizedAlias)
+	}
+	return nil
 }
 
 // computeCourseMergeDigests 计算课程合并的数据快照摘要与操作意图摘要。
@@ -409,12 +423,8 @@ func computeCourseMergeDataDigest(snap govSnapshotReader, intent governanceCours
 		fmt.Fprintf(h, "T:%d:%q:%q:%q:%d:%v:%d:%d;", t.ID, t.Name, t.NameNormalized, t.Course, derefUint(t.CourseSubjectID), t.Verified, derefUint(t.MergedIntoID), t.UpdatedAt.UnixNano())
 	}
 
-	var aliases []models.CourseSubjectAlias
-	if err := snap.find(govSnapStageCourseAliases, &aliases, "course_subject_id IN ?", allSubjectIDs); err != nil {
+	if err := digestCourseAliases(h, snap, allSubjectIDs); err != nil {
 		return "", err
-	}
-	for _, a := range aliases {
-		fmt.Fprintf(h, "A:%d:%d:%d:%s;", a.ID, a.CourseSubjectID, a.CreatedAt.UnixNano(), a.NormalizedAlias)
 	}
 
 	if err := digestEvaluations(h, snap, allTeacherIDs, allSubjectIDs); err != nil {

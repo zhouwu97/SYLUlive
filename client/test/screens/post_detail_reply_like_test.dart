@@ -280,7 +280,8 @@ void main() {
     final previous = likes.begin(old)!;
     final delayed = likes.startRead();
     likes.finish(previous, success: true);
-    likes.observe([old], likes.startRead());
+    likes.observe([old], delayed);
+    likes.observe([old], 0);
     expect(likes.current(old).likeCount, 6);
     likes.observe(
         [old.copyWith(isLiked: true, likeCount: 8)], likes.startRead());
@@ -289,6 +290,20 @@ void main() {
     likes.observe([old], likes.startRead());
     expect(likes.current(old).likeCount, 5);
     expect(likes.current(old).isLiked, isFalse);
+  });
+
+  test('点赞后另一设备直接取消，首个新请求可以同步相反状态', () {
+    final likes = ReplyLikeState();
+    final old = Reply.fromJson(replyJson(9, likeCount: 2));
+    final previous = likes.begin(old)!;
+    final stale = likes.startRead();
+    likes.finish(previous, success: true);
+    likes.observe([], likes.startRead());
+    expect(likes.current(old).isLiked, isTrue);
+    likes.observe([old.copyWith(likeCount: 4)], likes.startRead());
+    likes.observe([old.copyWith(isLiked: true, likeCount: 3)], stale);
+    expect(likes.current(old).isLiked, isFalse);
+    expect(likes.current(old).likeCount, 4);
   });
 
   testWidgets('只在楼中楼补拉到的回复支持连续点赞和取消', (tester) async {

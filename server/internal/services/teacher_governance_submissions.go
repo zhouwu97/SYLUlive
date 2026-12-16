@@ -50,6 +50,7 @@ func applySubmissionMoves(tx *gorm.DB, subs []models.CourseEvaluationSubmission,
 	superseded := 0
 	for i, sub := range subs {
 		changes := map[string]any{"teacher_id": sub.TeacherID, "teacher_name": sub.TeacherName,
+			"revision":          gorm.Expr("revision + 1"),
 			"course_subject_id": sub.CourseSubjectID, "course_subject_name": sub.CourseSubjectName}
 		if winner := winners[keys[i]]; winner != sub.ID {
 			changes["status"] = models.CourseEvaluationStatusSuperseded

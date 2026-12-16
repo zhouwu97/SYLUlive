@@ -6,17 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jiaowu_dart_poc/jiaowu_dart.dart' hide AcademicCapabilities;
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
 import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
+import 'package:shenliyuan/features/academic/storage/academic_persistence_policy.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
 import 'package:shenliyuan/features/campus_data/storage/account_scoped_snapshot_store.dart';
 import 'package:shenliyuan/features/campus_data/storage/schedule_cache_store.dart';
+import 'package:shenliyuan/features/campus_data/storage/personal_snapshot_models.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/models/course_term.dart';
 import 'package:shenliyuan/repositories/schedule_override_repository.dart';
 import 'package:shenliyuan/services/account_session_cleanup_coordinator.dart';
+import 'package:shenliyuan/services/course_reminder_service.dart';
 import 'package:shenliyuan/services/home_widget_service.dart';
 import 'package:shenliyuan/models/home_widget_config.dart';
 import 'package:shenliyuan/platform/app_platform.dart';
+import 'package:shenliyuan/platform/contracts/reminder_notification_client.dart';
+import 'package:shenliyuan/platform/ohos/ohos_reminder_notification_client.dart';
 
 import 'helpers/personal_snapshot_test_fakes.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -377,6 +382,166 @@ void main() {
     expect(snapshot?.courses.single['period_label'], '上午3');
   });
 
+  test('用户主动关闭本机保存时仅展示已拉取的课表，清理中不接收结果', () async {
+    const student = '2403130233';
+    AcademicPersistenceRegistry.set('1001', enabled: false, memoryOnly: true);
+    final provider = createProvider()..syncSessionContext('1001', student);
+    addTearDown(provider.dispose);
+    final raw = [
+      {
+        'name': '临时展示',
+        'time': 1,
+        'end_time': 2,
+        'week_day': 1,
+        'weeks': [1]
+      }
+    ];
+    expect(await provider.applyFetchedCourses(raw), 1);
+    expect(provider.isMemoryOnly, isTrue);
+    expect(provider.canMutateSchedule, isFalse);
+    expect(provider.courses.single.name, '临时展示');
+    expect(files.values, isEmpty);
+    AcademicPersistenceRegistry.set('1001', enabled: false);
+    expect(await provider.applyFetchedCourses(raw), 0);
+    expect(files.values, isEmpty);
+    AcademicPersistenceRegistry.set('1001', enabled: true);
+    expect(await provider.applyFetchedCourses(raw), 1);
+    expect(provider.isMemoryOnly, isFalse);
+    expect(files.values, isNotEmpty);
+  });
+
+  test('已加载课表关闭保存后恢复和迟到同步不重建课程、考试和提醒，重新启用后才写入', () async {
+    const identity = AcademicIdentityKey(
+      appUserId: '1001',
+      providerId: AcademicProviderId.syluUndergraduate,
+      studentId: '2403130233',
+    );
+    final controller = AcademicSessionController(
+      repository: _FakeCourseRepository(
+        courses: CourseFetchResult(source: CourseSource.mobile, courses: []),
+      ),
+      identity: identity,
+      cleanupCoordinator: AccountSessionCleanupCoordinator(),
+    );
+    addTearDown(controller.dispose);
+    final provider =
+        CourseScheduleProvider(null, createSnapshotStore, null, controller)
+          ..syncSessionContext(identity.appUserId, identity.studentId);
+    addTearDown(provider.dispose);
+    final prefs = await AppPreferencesStore.getInstance();
+    final policy = AcademicPersistencePolicy.forAccount(
+      appUserId: identity.appUserId,
+      identity: identity,
+      preferences: prefs,
+      sourceAccountId: identity.studentId,
+      snapshotStore: createSnapshotStore(identity.appUserId),
+    );
+    addTearDown(policy.close);
+    await policy.load();
+    const channel = MethodChannel('shenliyuan/ohos_reminders');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final previous = ReminderNotificationClient.instance;
+    var scheduled = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'schedule') scheduled++;
+      return call.method != 'cancel';
+    });
+    ReminderNotificationClient.register(OhosReminderNotificationClient());
+    addTearDown(() {
+      ReminderNotificationClient.register(previous);
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await provider.applyFetchedCourses([
+      {'name': '测试课程', 'time': 1, 'end_time': 2, 'week_day': 1, 'weeks': [1]},
+    ]);
+    final reminders = CourseReminderService.instance;
+    final nextWeek = DateTime.now().add(const Duration(days: 7));
+    final exams = [
+      HomeWidgetExamEntry(
+        name: '测试考试',
+        startTime: nextWeek,
+        endTime: nextWeek.add(const Duration(hours: 2)),
+        location: '教室',
+      ),
+    ];
+    Future<void> sync() async {
+      await HomeWidgetService.syncCourseData(provider);
+      await HomeWidgetService.syncExamData(exams, identity: identity);
+      await reminders.setEnabled(true,
+          courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    }
+
+    void expectSynced() {
+      expect(prefs.getString('widget_course_data'), contains('测试课程'));
+      expect(prefs.getString('widget_exam_data'), contains('测试考试'));
+      expect(prefs.getStringList('course_reminder_notification_ids'),
+          hasLength(1));
+    }
+
+    const projections = {
+      'widget_course_data',
+      'widget_exam_data',
+      'course_reminder_notification_ids',
+      'academic_auxiliary_owner_widget',
+      'academic_auxiliary_owner_widget_exam',
+      'academic_auxiliary_owner_reminders',
+    };
+    await sync();
+    expectSynced();
+    await policy.disableAndClear();
+    expect(prefs.getKeys().intersection(projections), isEmpty);
+    expect(provider.isSessionReady, isTrue);
+    expect(provider.courses.single.name, '测试课程');
+    await sync();
+    await reminders.reschedule(
+        courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    expect(prefs.getKeys().intersection(projections), isEmpty);
+    expect(scheduled, 1);
+    await reminders.setEnabled(false,
+        courses: provider.courses, semesterStart: nextWeek, identity: identity);
+    expect(await reminders.isEnabled(), isFalse);
+    await policy.enable();
+    await sync();
+    expectSynced();
+    expect(scheduled, 2);
+  });
+
+  test('保存许可被撤销后，重新导入不能发布未落盘的课表或切换学期', () async {
+    final provider = createProvider()..syncSessionContext('1001', '2403130233');
+    addTearDown(provider.dispose);
+    final payload = [
+      {
+        'name': '原课表',
+        'time': 1,
+        'end_time': 2,
+        'week_day': 1,
+        'weeks': [1]
+      }
+    ];
+    expect(await provider.applyFetchedCourses(payload), 1);
+    final previous = provider.currentTerm;
+    AcademicPersistenceRegistry.clear('1001');
+    const target =
+        CourseTerm(id: '2031_3', year: '2031', semester: 3, title: '2031 学期');
+    final count =
+        await provider.applyFetchedCoursesForTerm(term: target, rawCourses: [
+      {...payload.single, 'name': '新课表'}
+    ]);
+    expect(count, 0);
+    expect(provider.currentTerm.id, previous.id);
+    expect(provider.courses.single.name, '原课表');
+    expect(provider.errorMessage, contains('未能安全保存'));
+    expect(await provider.switchTerm(target), isFalse);
+    expect(provider.currentTerm.id, previous.id);
+    AcademicPersistenceRegistry.set('1001', enabled: true);
+    expect(
+        await provider.applyFetchedCoursesForTerm(
+            term: target, rawCourses: payload),
+        1);
+    expect(provider.currentTerm.id, target.id);
+  });
+
   test('旧版调课规则迁入快照后，清空规则再冷启动也不回读旧偏好', () async {
     const student = '2403130233';
     final provider = createProvider()..syncSessionContext('1001', student);
@@ -410,18 +575,53 @@ void main() {
     await legacy.saveOverrides(
         semesterId: term.id, accountId: student, overrides: [rule]);
     files.values.clear();
-    await cache.writeSourceCourses(
-        year: term.year,
-        semester: term.semester,
-        courses: initial.courses,
-        baseCourses: initial.baseCourses,
-        manualCourses: []);
+    await createSnapshotStore('1001').write(
+      type: PersonalDataType.schedule,
+      schemaVersion: 1,
+      sourceSystem: 'edu',
+      sourceAccountId: student,
+      payload: {
+        'terms': {
+          '${term.year}_${term.semester}': initial.toPayload()
+            ..remove('overrides'),
+        },
+      },
+    );
+    final beforeUpgrade = Map.of(files.values);
+    files.failWrites = true;
     final upgraded = createProvider()..syncSessionContext('1001', student);
     addTearDown(upgraded.dispose);
     await upgraded.retryLocalRestore();
+    expect(files.values, beforeUpgrade);
+    expect(upgraded.sessionPhase, ScheduleSessionPhase.restoreFailed);
+    expect(upgraded.errorMessage, contains('保存'));
+    expect(upgraded.courses, isEmpty);
+    expect(upgraded.overrides, isEmpty);
+
+    files.failWrites = false;
+    await upgraded.retryLocalRestore();
+    expect(upgraded.courses.single.weeks, [2]);
+    // 取消一周没有改变课程块数量，首次恢复也须把规则和课程一起提交。
+    final migrated = await createSnapshotStore('1001').read(
+        type: PersonalDataType.schedule,
+        sourceSystem: 'edu',
+        sourceAccountId: student);
+    expect(migrated!.schemaVersion, 2);
+    await legacy.saveOverrides(
+        semesterId: term.id, accountId: student, overrides: []);
+    await upgraded.retryLocalRestore();
+    expect(upgraded.overrides.single.id, rule.id);
     expect(upgraded.courses.single.weeks, [2]);
     await upgraded.restoreBaseMeeting(rule.id);
+    await legacy.saveOverrides(
+        semesterId: term.id, accountId: student, overrides: [rule]);
     expect(upgraded.courses.single.weeks, [1, 2]);
+    final snapshot = await createSnapshotStore('1001').read(
+        type: PersonalDataType.schedule,
+        sourceSystem: 'edu',
+        sourceAccountId: student);
+    expect(snapshot!.schemaVersion, greaterThan(1),
+        reason: '旧客户端无法保留已清空的规则，不能让它覆盖新快照');
     final cold = createProvider()..syncSessionContext('1001', student);
     addTearDown(cold.dispose);
     await cold.retryLocalRestore();

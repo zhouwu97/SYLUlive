@@ -61,20 +61,20 @@ func (api routes) registerTeacherGovernance() {
 	// 教师与课程数据治理路由 (§22)
 	teacherGovernanceHandler := handlers.NewTeacherGovernanceHandler(db)
 	registerTeacherGovernance := func(group *gin.RouterGroup) {
-		group.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
+		group.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware())
 		{
 			group.GET("/duplicate-groups", teacherGovernanceHandler.ListDuplicateGroups)
 			group.POST("/merge-preview", teacherGovernanceHandler.PreviewMerge)
-			group.POST("/merge", teacherGovernanceHandler.Merge)
+			group.POST("/merge", api.receiptWrite(), teacherGovernanceHandler.Merge)
 			group.POST("/course-merge-preview", teacherGovernanceHandler.PreviewCourseMerge)
-			group.POST("/course-merge", teacherGovernanceHandler.CourseMerge)
+			group.POST("/course-merge", api.receiptWrite(), teacherGovernanceHandler.CourseMerge)
 			group.GET("/courses", teacherGovernanceHandler.SearchCourses)
 			group.GET("/merge-records", teacherGovernanceHandler.ListMergeRecords)
 			group.GET("/teachers", teacherGovernanceHandler.ListTeachers)
 			group.GET("/alias-targets", teacherGovernanceHandler.SearchAliasTargets)
 			group.GET("/aliases", teacherGovernanceHandler.ListAliases)
-			group.POST("/aliases", teacherGovernanceHandler.AddAlias)
-			group.DELETE("/aliases/:id", teacherGovernanceHandler.DeleteAlias)
+			group.POST("/aliases", api.receiptWrite(), teacherGovernanceHandler.AddAlias)
+			group.DELETE("/aliases/:id", api.receiptWrite(), teacherGovernanceHandler.DeleteAlias)
 		}
 	}
 	registerTeacherGovernance(r.Group("/api/admin/teacher-governance"))
@@ -98,16 +98,16 @@ func (api routes) registerCourseEvaluations() {
 	}
 
 	courseEvaluationAuth := r.Group("/api/course-evaluations")
-	courseEvaluationAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
+	courseEvaluationAuth.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-		courseEvaluationAuth.POST("", courseEvaluationHandler.Submit)
+		courseEvaluationAuth.POST("", api.resourceWrite("", courseEvaluationHandler.CanReplaySubmission), courseEvaluationHandler.Submit)
 	}
 
 	userCourseEvaluation := r.Group("/api/user/course-evaluations")
-	userCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), api.idempotency())
+	userCourseEvaluation.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
 		userCourseEvaluation.GET("", courseEvaluationHandler.ListMine)
-		userCourseEvaluation.PATCH("/:id", courseEvaluationHandler.Update)
+		userCourseEvaluation.PATCH("/:id", api.resourceWrite("", courseEvaluationHandler.CanReplaySubmission), courseEvaluationHandler.Update)
 	}
 
 	adminCourseEvaluation := r.Group("/api/admin/course-evaluations")

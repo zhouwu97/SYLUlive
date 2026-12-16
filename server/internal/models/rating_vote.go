@@ -30,12 +30,12 @@ type MajorRatingVote struct {
 
 // PlanTeacherRatingVotes 的 targets 将同一评价人的各条评价（包括胜出行）映射到胜出评价。
 // 每个目标只保留同一投票人最新的选择。整批查询，避免按学生逐一读取投票。
-func PlanTeacherRatingVotes(db *gorm.DB, targets map[uint]uint) (moving, duplicates []uint, err error) {
+func PlanTeacherRatingVotes(db *gorm.DB, targets map[uint]uint) (moving []TeacherRatingVote, duplicates []uint, err error) {
 	if len(targets) == 0 {
 		return nil, nil, nil
 	}
 	var votes []TeacherRatingVote
-	if err := db.Where("rating_id IN ?", slices.Sorted(maps.Keys(targets))).Order("updated_at DESC, id DESC").Find(&votes).Error; err != nil {
+	if err := db.Select("id", "rating_id", "user_id").Where("rating_id IN ?", slices.Sorted(maps.Keys(targets))).Order("updated_at DESC, id DESC").Find(&votes).Error; err != nil {
 		return nil, nil, err
 	}
 	type ballot struct{ ratingID, userID uint }
@@ -49,7 +49,7 @@ func PlanTeacherRatingVotes(db *gorm.DB, targets map[uint]uint) (moving, duplica
 		}
 		seen[key] = true
 		if v.RatingID != target {
-			moving = append(moving, v.ID)
+			moving = append(moving, v)
 		}
 	}
 	return moving, duplicates, nil
@@ -68,7 +68,11 @@ func MergeTeacherRatingVotes(tx *gorm.DB, from, to uint) (int, error) {
 		}
 	}
 	if len(moving) > 0 {
-		if err := tx.Model(&TeacherRatingVote{}).Where("id IN ?", moving).UpdateColumn("rating_id", to).Error; err != nil {
+		ids := make([]uint, len(moving))
+		for i, vote := range moving {
+			ids[i] = vote.ID
+		}
+		if err := tx.Model(&TeacherRatingVote{}).Where("id IN ?", ids).UpdateColumn("rating_id", to).Error; err != nil {
 			return 0, err
 		}
 	}

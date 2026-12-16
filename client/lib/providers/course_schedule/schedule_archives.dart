@@ -106,7 +106,8 @@ mixin _ScheduleArchives on _ScheduleState {
         manual: manual,
         overrides: [],
         hidden: {});
-    if (!await _savePlan(operation, plan, activeArchiveId: archiveId)) {
+    if (await _savePlan(operation, plan, activeArchiveId: archiveId) !=
+        ScheduleWriteResult.persisted) {
       throw StateError('载入存档失败：无法保存完整课表状态');
     }
     _ensureMutationGeneration(operation.generation);

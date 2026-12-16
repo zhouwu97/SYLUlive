@@ -7,7 +7,6 @@ import 'package:jiaowu_dart_poc/jiaowu_dart.dart';
 import '../../../platform/contracts/preferences_store.dart';
 import '../storage/academic_credential_store.dart';
 import '../storage/academic_persistence_policy.dart';
-import '../storage/academic_persistence_gate.dart';
 import '../storage/academic_storage_preferences.dart';
 import '../domain/academic_repository.dart';
 import '../domain/academic_failure.dart';
@@ -15,9 +14,6 @@ import '../domain/academic_provider.dart';
 import '../domain/academic_captcha_submission_policy.dart';
 import '../domain/academic_captcha_recognizer.dart';
 import '../data/academic_identity_client.dart';
-import '../../campus_data/storage/academic_cache_store.dart';
-import '../../campus_data/storage/account_scoped_snapshot_store.dart';
-import '../../campus_data/storage/schedule_cache_store.dart';
 import 'academic_session_controller.dart';
 
 enum AcademicLoginOutcomeKind {
@@ -1141,34 +1137,12 @@ final class AcademicLoginCoordinator {
                 providerId: providerId,
                 studentId: sourceAccountId,
               ));
-    final identityNamespace = identity?.storageId;
-    final sourceSystem =
-        identity?.providerId.value ?? providerId?.value ?? 'edu';
-    final vault = AesGcmAccountScopedSnapshotStore(
-      appUserId: appUserId,
-      identityNamespace: identityNamespace,
-    );
-    return AcademicPersistencePolicy(
+    return AcademicPersistencePolicy.forAccount(
       appUserId: appUserId,
       identity: identity,
+      sourceAccountId: sourceAccountId,
+      sourceSystem: identity?.providerId.value ?? providerId?.value ?? 'edu',
       preferences: prefs,
-      academicStore: AcademicCacheStore(
-        appUserId: appUserId,
-        sourceAccountId: sourceAccountId,
-        sourceSystem: sourceSystem,
-        identityNamespace: identityNamespace,
-        snapshotStore: vault,
-        persistenceGate: RegistryAcademicPersistenceGate(appUserId),
-      ),
-      scheduleStore: ScheduleCacheStore(
-        appUserId: appUserId,
-        sourceAccountId: sourceAccountId,
-        sourceSystem: sourceSystem,
-        identityNamespace: identityNamespace,
-        snapshotStore: vault,
-        persistenceGate: RegistryAcademicPersistenceGate(appUserId),
-      ),
-      auxiliaryCleanup: AcademicPersistencePolicy.clearAuxiliaryData,
     );
   }
 

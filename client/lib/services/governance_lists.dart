@@ -89,3 +89,16 @@ Future<GovernancePageResult<TeacherGovernanceTeacherItem>>
               if (cursor != null) 'cursor': cursor,
               if (subjectId != null) 'subject_id': subjectId,
             });
+
+Future<List<TeacherGovernanceTeacherItem>> readCourseTeachers(
+    Dio dio, int id, CancelToken token) async {
+  final rows = <TeacherGovernanceTeacherItem>[];
+  int? cursor;
+  while (true) {
+    final page =
+        await readGovernanceTeachers(dio, token, subjectId: id, cursor: cursor);
+    rows.addAll(page.items);
+    if (!page.hasMore) return rows;
+    cursor = page.nextCursor;
+  }
+}

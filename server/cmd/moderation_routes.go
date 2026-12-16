@@ -15,7 +15,7 @@ func (api routes) registerModeration(community communityHandlers) {
 	reports := r.Group("/api/reports")
 	reports.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 	{
-		reports.POST("", api.idempotency(), reportHandler.Create)
+		reports.POST("", api.resourceWrite("", reportHandler.CanReplayReport), reportHandler.Create)
 	}
 
 	reportsAdmin := reports.Group("")

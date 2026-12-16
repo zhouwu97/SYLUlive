@@ -53,6 +53,8 @@ final class AcademicStoragePreferences {
   bool get cleanupPending =>
       cleanupPendingKey != null && store.getBool(cleanupPendingKey!) == true;
 
+  bool get allowsDataPersistence => saveAcademicData && !cleanupPending;
+
   /// 将旧账号级选择复制到当前已确认身份；标记保留，完整清理后不得再次导入旧许可。
   Future<void> migrateLegacyPreferences() async {
     final current = identity;

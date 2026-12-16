@@ -2,6 +2,7 @@ part of '../course_schedule_screen.dart';
 
 extension _ScheduleReminders on _CourseScheduleScreenState {
   Future<void> _syncCourseReminders(CourseScheduleProvider sc) async {
+    if (sc.isMemoryOnly) return;
     final generation = sc.contextGeneration;
     final requestId = ++_backgroundStatusRequestId;
     bool current() =>

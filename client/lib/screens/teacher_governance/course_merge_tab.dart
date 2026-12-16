@@ -17,7 +17,6 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
   @override
   bool get wantKeepAlive => true;
   CancelToken? _teacherRequest;
-  Map<String, dynamic>? _previewRequest;
 
   int _courseMergeStep = 0; // 0: 选择对象, 1: 确认名称与教师对应, 2: 预览并执行
   GovernanceCourseItem? _sourceCourse; // 被合并课程 (loser)
@@ -25,21 +24,12 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
   final TextEditingController _finalCourseNameCtrl = TextEditingController();
   final TextEditingController _courseMergeReasonCtrl =
       TextEditingController(text: '学科与课程名称规范化合并');
-  final bool _registerCourseAlias = true;
 
-  List<TeacherGovernanceTeacherItem> _sourceCourseTeachers = [];
-  List<TeacherGovernanceTeacherItem> _targetCourseTeachers = [];
+  CourseTeacherSelection? _teachers;
   bool _isLoadingCourseTeachers = false;
-  String? _courseTeachersError;
 
-  // 教师对应关系: sourceTeacherId -> targetTeacherId? (null 表示独立保留为新教师)
-  final Map<int, int?> _courseTeacherPairings = {};
-  // 合并后的教师名称: sourceTeacherId -> finalTeacherName
-  final Map<int, String> _courseTeacherFinalNames = {};
-
-  CourseMergePreviewResult? _coursePreview;
+  CourseMergeReview? _review;
   bool _isLoadingCoursePreview = false;
-  String? _coursePreviewError;
   bool _isExecutingCourseMerge = false;
   int _coursePreviewGeneration = 0;
 
@@ -66,34 +56,14 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
     super.dispose();
   }
 
-  Future<List<TeacherGovernanceTeacherItem>> _courseTeachers(
-      Dio dio, int id, CancelToken token) async {
-    final rows = <TeacherGovernanceTeacherItem>[];
-    int? cursor;
-    while (true) {
-      final page =
-          await readGovernanceTeachers(dio, token, subjectId: id, cursor: cursor);
-      rows.addAll(page.items);
-      if (!page.hasMore) return rows;
-      if (page.nextCursor == null || page.nextCursor == cursor) {
-        throw const FormatException('教师分页游标无效');
-      }
-      cursor = page.nextCursor;
-    }
-  }
-
   void _swapCourseDirection() {
     setState(() {
       final temp = _sourceCourse;
       _sourceCourse = _targetCourse;
       _targetCourse = temp;
       _courseMergeStep = 0;
-      _coursePreview = null;
-      _coursePreviewError = null;
-      _courseTeacherPairings.clear();
-      _courseTeacherFinalNames.clear();
-      _sourceCourseTeachers.clear();
-      _targetCourseTeachers.clear();
+      _review = null;
+      _teachers = null;
     });
   }
 
@@ -113,50 +83,30 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
 
     setState(() {
       _isLoadingCourseTeachers = true;
-      _courseTeachersError = null;
     });
 
+    _teacherRequest?.cancel();
+    final token = _teacherRequest = CancelToken();
     try {
       final dio = context.read<AuthProvider>().dio;
-      _teacherRequest?.cancel();
-      final token = _teacherRequest = CancelToken();
       final result = await Future.wait([
-        _courseTeachers(dio, _sourceCourse!.id, token),
-        _courseTeachers(dio, _targetCourse!.id, token),
+        readCourseTeachers(dio, _sourceCourse!.id, token),
+        readCourseTeachers(dio, _targetCourse!.id, token),
       ]);
       if (!mounted || token.isCancelled) return;
       final [sourceItems, targetItems] = result;
 
       setState(() {
-        _sourceCourseTeachers = sourceItems;
-        _targetCourseTeachers = targetItems;
+        _teachers = CourseTeacherSelection(sourceItems, targetItems);
         _finalCourseNameCtrl.text = _targetCourse!.name;
-        _courseTeacherPairings.clear();
-        _courseTeacherFinalNames.clear();
-
-        // 默认匹配策略：若源课程教师与目标课程教师完全同名，预选配对；否则独立迁入
-        for (final st in _sourceCourseTeachers) {
-          final matchedTarget = _targetCourseTeachers
-              .where((tt) =>
-                  tt.name.trim().toLowerCase() == st.name.trim().toLowerCase())
-              .firstOrNull;
-          if (matchedTarget != null) {
-            _courseTeacherPairings[st.id] = matchedTarget.id;
-            _courseTeacherFinalNames[st.id] = matchedTarget.name;
-          } else {
-            _courseTeacherPairings[st.id] = null; // 独立迁入保留
-            _courseTeacherFinalNames[st.id] = st.name;
-          }
-        }
 
         _isLoadingCourseTeachers = false;
         _courseMergeStep = 1;
       });
     } catch (e) {
-      if (!mounted || _teacherRequest!.isCancelled) return;
+      if (!mounted || token.isCancelled) return;
       setState(() {
         _isLoadingCourseTeachers = false;
-        _courseTeachersError = '加载课程授课教师失败: $e';
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('加载教师失败: $e'), backgroundColor: Colors.red),
@@ -184,83 +134,46 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
     final requestGeneration = ++_coursePreviewGeneration;
     setState(() {
       _isLoadingCoursePreview = true;
-      _coursePreviewError = null;
-      _coursePreview = null;
+      _review = null;
     });
 
     try {
       final dio = context.read<AuthProvider>().dio;
-      final teacherPairsPayload = <Map<String, dynamic>>[];
-      for (final entry in _courseTeacherPairings.entries) {
-        if (entry.value != null) {
-          final sourceId = entry.key;
-          final targetId = entry.value!;
-          final finalTeacherName =
-              _courseTeacherFinalNames[sourceId]?.trim() ?? '';
-          teacherPairsPayload.add({
-            'loser_teacher_id': sourceId,
-            'keeper_teacher_id': targetId,
-            if (finalTeacherName.isNotEmpty)
-              'final_teacher_name': finalTeacherName,
-          });
-        }
-      }
-
-      final payload = <String, dynamic>{
-        "reason": reason,
-        'keeper_subject_id': _targetCourse!.id,
-        'loser_subject_ids': [_sourceCourse!.id],
-        'final_course_name': finalName,
-        'register_course_aliases': _registerCourseAlias,
-        'teacher_pairs': teacherPairsPayload,
-      };
-
-      final res = await dio.post(
-        '/admin/teacher-governance/course-merge-preview',
-        data: payload,
+      final review = await CourseMergeReview.preview(
+        dio,
+        keeperId: _targetCourse!.id,
+        loserId: _sourceCourse!.id,
+        finalName: finalName,
+        reason: reason,
+        teacherPairs: _teachers!.selected,
       );
-
       if (!mounted || requestGeneration != _coursePreviewGeneration) return;
-      final data = res.data;
-      if (data is Map) {
-        setState(() {
-          _previewRequest = payload;
-          _coursePreview = CourseMergePreviewResult.fromJson(
-            Map<String, dynamic>.from(data),
-          );
-          _isLoadingCoursePreview = false;
-          _courseMergeStep = 2;
-        });
-      } else {
-        setState(() {
-          _isLoadingCoursePreview = false;
-          _coursePreviewError = '预览响应格式异常';
-        });
-      }
-    } on DioException catch (e) {
-      if (!mounted || requestGeneration != _coursePreviewGeneration) return;
-      final err = e.response?.data is Map ? e.response?.data['error'] : null;
       setState(() {
+        _review = review;
         _isLoadingCoursePreview = false;
-        _coursePreviewError = err?.toString() ?? '预览失败: ${e.message}';
+        _courseMergeStep = 2;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_coursePreviewError!),
-          backgroundColor: Colors.red,
-        ),
-      );
     } catch (e) {
       if (!mounted || requestGeneration != _coursePreviewGeneration) return;
       setState(() {
         _isLoadingCoursePreview = false;
-        _coursePreviewError = '预览异常: $e';
+        _courseMergeStep = 1;
       });
+      final message = switch (e) {
+        DioException() => AppFeedback.dioErrorMessage(e, fallback: '预览失败，请重试'),
+        FormatException() => e.message,
+        _ => '预览结果异常，请重新计算',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
+      );
     }
   }
 
   Future<void> _executeCourseMerge() async {
-    if (_coursePreview == null || !_coursePreview!.mergeAllowed) return;
+    final review = _review;
+    if (review == null || _isExecutingCourseMerge) return;
+    final impact = review.impact;
 
     final confirmed = await showAppDialog<bool>(
       context: context,
@@ -270,10 +183,10 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
                 title: const Text('确认执行课程合并'),
                 content: Text(
                   '将把「${_sourceCourse!.name}」(#${_sourceCourse!.id}) 并入「${_targetCourse!.name}」(#${_targetCourse!.id})。\n\n'
-                  '• 合并后课程标准名称：${_coursePreview!.finalCourseName}\n'
-                  '• 独立迁入教师：${_coursePreview!.migratingTeachers.length} 位\n'
-                  '• 教师条目合并：${_coursePreview!.pairedTeacherMerges.length} 对\n'
-                  '• 评价迁移：${_coursePreview!.ratingsMigrated} 条 (去重归档 ${_coursePreview!.ratingsSoftDeleted} 条)\n\n'
+                  '• 合并后课程标准名称：${impact.finalCourseName}\n'
+                  '• 独立迁入教师：${impact.migratingTeachers.length} 位\n'
+                  '• 教师条目合并：${impact.pairedTeacherMerges.length} 对\n'
+                  '• 评价迁移：${impact.ratingsMigrated} 条 (去重归档 ${impact.ratingsSoftDeleted} 条)\n\n'
                   '此操作不可逆，请确认是否继续？',
                 ),
                 actions: [
@@ -289,40 +202,26 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
                         fallbackBackground:
                             Theme.of(context).colorScheme.primary),
                     onPressed: () => Navigator.pop(ctx, true),
-                    child: Text('确认合并为「${_coursePreview!.finalCourseName}」'),
+                    child: Text('确认合并为「${impact.finalCourseName}」'),
                   ),
                 ],
               )),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || review != _review) return;
 
     setState(() {
       _isExecutingCourseMerge = true;
     });
 
     try {
-      final dio = context.read<AuthProvider>().dio;
-// 只执行刚被确认的同一份配对与名称，不能从输入框重建另一份方案。
-      final payload = {
-        ..._previewRequest!,
-        'snapshot_token': _coursePreview!.snapshotToken
-      };
-
-      final res = await dio.post(
-        '/admin/teacher-governance/course-merge',
-        data: payload,
-      );
-
+      await review.execute();
       if (!mounted) return;
-      final msg = res.data is Map && res.data['message'] != null
-          ? res.data['message'].toString()
-          : '课程合并成功！';
 
       widget.onMerged();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.green),
+        const SnackBar(content: Text('课程合并成功！'), backgroundColor: Colors.green),
       );
 
       setState(() {
@@ -330,14 +229,9 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
         _courseMergeStep = 0;
         _sourceCourse = null;
         _targetCourse = null;
-        _coursePreview = null;
-        _sourceCourseTeachers.clear();
-        _targetCourseTeachers.clear();
-        _courseTeacherPairings.clear();
-        _courseTeacherFinalNames.clear();
+        _review = null;
+        _teachers = null;
       });
-
-      _previewRequest = null;
     } on DioException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -345,7 +239,6 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       });
       final data = e.response?.data;
       final code = data is Map ? data['code']?.toString() : null;
-      final err = data is Map ? data['error']?.toString() : null;
 
       if (code == 'GOVERNANCE_SNAPSHOT_STALE') {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -358,7 +251,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(err ?? '课程合并执行失败: ${e.message}'),
+            content: Text(AppFeedback.dioErrorMessage(e, fallback: '课程合并执行失败')),
             backgroundColor: Colors.red,
           ),
         );
@@ -369,7 +262,10 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
         _isExecutingCourseMerge = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('合并执行失败: $e'), backgroundColor: Colors.red),
+        SnackBar(
+            content:
+                Text(e is FormatException ? e.message : '未能确认执行结果，请先核对合并记录'),
+            backgroundColor: Colors.red),
       );
     }
   }
@@ -480,32 +376,6 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_courseTeachersError != null) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.red, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _courseTeachersError!,
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _goToCourseMergeStep1,
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            ),
-          ],
           // 概览
           AppCard(
             margin: EdgeInsets.zero,
@@ -635,207 +505,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
 
           const AppCardDivider(height: 24),
 
-          // 2. 授课教师迁移与合并方案
-          Row(
-            children: [
-              Text(
-                '2. 授课教师迁移与合并规划',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : AppColors.textPrimaryLight,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: AppColors.brandPrimary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '${_sourceCourseTeachers.length} 位源教师',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.brandPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '源课程下的不同教师迁入目标后将独立保留；若确认为同一位教师，请选择合并目标并去重评价：',
-            style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white60 : Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          if (_sourceCourseTeachers.isEmpty) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color:
-                    isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: const Text(
-                '原课程下暂无活动授课教师，合并将直接归并课程实体元数据并重定向旧 ID。',
-                style: TextStyle(fontSize: 12.5),
-              ),
-            ),
-          ] else ...[
-            ..._sourceCourseTeachers.map((st) {
-              final pairedTargetId = _courseTeacherPairings[st.id];
-              final isPaired = pairedTargetId != null;
-
-              return AppCard(
-                margin: const EdgeInsets.only(bottom: 10),
-                color: isDark ? AppColors.surfaceSecondaryDark : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  side: BorderSide(
-                    color: isPaired
-                        ? AppColors.brandPrimary.withValues(alpha: 0.5)
-                        : (isDark
-                            ? Colors.white12
-                            : AppColors.borderNormalLight),
-                    width: isPaired ? 1.5 : 1,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 12,
-                            child: Text(st.name.isNotEmpty ? st.name[0] : '?',
-                                style: const TextStyle(fontSize: 11)),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            st.name,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '#${st.id} · ${st.ratingCount} 条评价',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? Colors.white60 : Colors.black54,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      // 单选：独立迁入 vs 合并
-                      Row(
-                        children: [
-                          ChoiceChip(
-                            label: const Text('独立迁入目标课程 (推荐)'),
-                            selected: !isPaired,
-                            onSelected: (val) {
-                              if (val) {
-                                setState(() {
-                                  _courseTeacherPairings[st.id] = null;
-                                  _courseTeacherFinalNames[st.id] = st.name;
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                          ChoiceChip(
-                            label: const Text('与目标教师合并'),
-                            selected: isPaired,
-                            onSelected: (val) {
-                              if (val && _targetCourseTeachers.isNotEmpty) {
-                                setState(() {
-                                  // 选第一个或名字同名的目标教师
-                                  final match = _targetCourseTeachers
-                                      .where((tt) =>
-                                          tt.name.trim() == st.name.trim())
-                                      .firstOrNull;
-                                  final chosen =
-                                      match ?? _targetCourseTeachers.first;
-                                  _courseTeacherPairings[st.id] = chosen.id;
-                                  _courseTeacherFinalNames[st.id] = chosen.name;
-                                });
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      if (isPaired) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E293B)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              DropdownButtonFormField<int>(
-                                initialValue: pairedTargetId,
-                                decoration: const InputDecoration(
-                                  labelText: '选择目标保留教师',
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                ),
-                                items: _targetCourseTeachers.map((tt) {
-                                  return DropdownMenuItem<int>(
-                                    value: tt.id,
-                                    child: Text(
-                                        '${tt.name} (#${tt.id}, ${tt.ratingCount} 评价)'),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  if (val != null) {
-                                    setState(() {
-                                      _courseTeacherPairings[st.id] = val;
-                                      final target = _targetCourseTeachers
-                                          .firstWhere((tt) => tt.id == val);
-                                      _courseTeacherFinalNames[st.id] =
-                                          target.name;
-                                    });
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                initialValue:
-                                    _courseTeacherFinalNames[st.id] ?? st.name,
-                                decoration: const InputDecoration(
-                                  labelText: '合并后教师规范姓名',
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                ),
-                                onChanged: (val) {
-                                  _courseTeacherFinalNames[st.id] = val;
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
-
+          CourseTeacherEditor(selection: _teachers!),
           const AppCardDivider(height: 24),
 
           // 3. 合并原因
@@ -923,27 +593,19 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (_coursePreviewError != null) {
-      return _buildErrorState(
-        _coursePreviewError!,
-        _fetchCourseMergePreview,
-        isDark,
-      );
-    }
-
-    if (_coursePreview == null) {
+    final review = _review;
+    if (review == null) {
       return const Center(child: Text('无可用预览数据'));
     }
 
     return _CourseImpact(
-        p: _coursePreview!,
+        p: review.impact,
         source: _sourceCourse!,
         target: _targetCourse!,
         executing: _isExecutingCourseMerge,
         onSubmit: _executeCourseMerge,
         onEdit: () => setState(() {
-              _coursePreview = null;
-              _previewRequest = null;
+              _review = null;
               _courseMergeStep = 1;
             }));
   }

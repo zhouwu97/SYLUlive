@@ -1,10 +1,22 @@
-part of '../post_detail_screen.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../models/reply.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/post_provider.dart';
+import '../../services/post_reply_cache.dart';
+import '../../services/reply_like_state.dart';
+import '../../services/reply_notification_session.dart';
 
 /// 一个帖子在一次登录期间的评论。只有当前排序最后发出的请求能提交游标和总数。
-final class _ReplyTimeline extends ChangeNotifier {
-  _ReplyTimeline(this.auth, this.postId)
-      : session = _detailSession(auth),
+final class ReplyTimeline extends ChangeNotifier {
+  ReplyTimeline(this.auth, this.postId)
+      : session = sessionOf(auth),
         _cache = PostReplyCache.forClient(auth.dio);
+
+  static (int?, int) sessionOf(AuthProvider auth) {
+    final session = ReplyNotificationSession.capture(auth);
+    return (session.accountId, session.accountEpoch);
+  }
 
   final AuthProvider auth;
   final int postId;
@@ -26,9 +38,10 @@ final class _ReplyTimeline extends ChangeNotifier {
   final _parents = <int, int>{};
   List<Reply> roots = [];
 
+  bool get hasTotal => _serverTotal != null;
   int get total => (_serverTotal ?? 0) + _optimistic.length;
   bool get hasMore => _cursor != null;
-  bool get isCurrent => !_closed && _detailSession(auth) == session;
+  bool get isCurrent => !_closed && sessionOf(auth) == session;
   void observeThread(Iterable<Reply> replies, int version) {
     likes.observe(replies, version);
     notifyListeners();

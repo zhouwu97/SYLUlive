@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/teacher_governance.dart';
+import '../services/course_merge.dart';
 import '../services/governance_lists.dart';
 import '../providers/auth_provider.dart';
 import '../providers/course_subject_provider.dart';
@@ -13,11 +14,15 @@ import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
+import '../utils/app_feedback.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/app_glass_button_style.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/app_tab_bar_surface.dart';
+import 'teacher_governance/course_teacher_editor.dart';
+import 'teacher_governance/merge_impact.dart';
+import 'teacher_governance/teacher_merge_sheet.dart';
 
 part 'teacher_governance/alias_target_picker.dart';
 part 'teacher_governance/aliases_tab.dart';
@@ -29,7 +34,6 @@ part 'teacher_governance/duplicates_tab.dart';
 part 'teacher_governance/governance_list.dart';
 part 'teacher_governance/governance_widgets.dart';
 part 'teacher_governance/records_tab.dart';
-part 'teacher_governance/teacher_merge_sheet.dart';
 part 'teacher_governance/teachers_tab.dart';
 
 class AdminTeacherGovernanceScreen extends StatelessWidget {
@@ -220,7 +224,7 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
       backgroundColor: Colors.transparent,
       builder: _governanceDialog(
           context,
-          (_) => _TeacherMergeBottomSheet(
+          (_) => TeacherMergeBottomSheet(
                 teachers: teachers,
                 initialKeeperId: initialKeeperId,
                 onSuccess: _onMerge,

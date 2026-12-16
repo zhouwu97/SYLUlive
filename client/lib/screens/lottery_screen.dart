@@ -368,12 +368,6 @@ class _LotteryScreenState extends State<LotteryScreen> {
       _joinIdempotencyEventId = null;
     } on DioException catch (e) {
       if (!mounted || !_ownsAction(session, eventId)) return;
-      final status = e.response?.statusCode;
-      // 后端返回 4xx/5xx 响应后释放旧键，避免 5xx 失败占位锁死后续重试。
-      if (status != null) {
-        _joinIdempotencyKey = null;
-        _joinIdempotencyEventId = null;
-      }
       AppFeedback.showSnackBar(
         context,
         AppFeedback.dioErrorMessage(e, fallback: '参与失败'),
@@ -432,10 +426,6 @@ class _LotteryScreenState extends State<LotteryScreen> {
       await _loadPage(silent: true);
     } on DioException catch (e) {
       if (!mounted || !_ownsAction(session, eventId)) return;
-      if (e.response?.statusCode != null) {
-        _drawIdempotencyKey = null;
-        _drawIdempotencyEventId = null;
-      }
       AppFeedback.showSnackBar(
         context,
         AppFeedback.dioErrorMessage(e, fallback: '开奖失败'),

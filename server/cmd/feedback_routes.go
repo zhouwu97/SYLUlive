@@ -19,21 +19,20 @@ func (api routes) registerFeedback() {
 
 	// 反馈工单系统（用户端）
 	feedback := r.Group("/api/feedback", middleware.AuthMiddleware(db, cfg.JWTSecret))
-	feedbackGroup := feedback.Group("", api.idempotency())
 	{
 		feedback.POST("/tickets", api.resourceWrite("ticket", feedbackTicketHandler.CanReplayTicket), feedbackTicketHandler.CreateTicket)
-		feedbackGroup.GET("/tickets", feedbackTicketHandler.ListMyTickets)
-		feedbackGroup.GET("/tickets/unread-count", feedbackTicketHandler.GetUnreadCount)
-		feedbackGroup.GET("/tickets/:id", feedbackTicketHandler.GetTicketDetail)
-		feedbackGroup.POST("/tickets/:id/messages", feedbackTicketHandler.AddMessage)
-		feedbackGroup.POST("/tickets/:id/reopen", feedbackTicketHandler.ReopenTicket)
-		feedbackGroup.POST("/tickets/:id/confirm-resolved", feedbackTicketHandler.ConfirmResolved)
-		feedbackGroup.GET("/attachments/:file_id", feedbackTicketHandler.ServeAttachment)
+		feedback.GET("/tickets", feedbackTicketHandler.ListMyTickets)
+		feedback.GET("/tickets/unread-count", feedbackTicketHandler.GetUnreadCount)
+		feedback.GET("/tickets/:id", feedbackTicketHandler.GetTicketDetail)
+		feedback.POST("/tickets/:id/messages", api.resourceWrite("message", feedbackTicketHandler.CanReplayTicketMessage), feedbackTicketHandler.AddMessage)
+		feedback.POST("/tickets/:id/reopen", api.resourceWrite("ticket", feedbackTicketHandler.CanReplayTicket), feedbackTicketHandler.ReopenTicket)
+		feedback.POST("/tickets/:id/confirm-resolved", api.resourceWrite("ticket", feedbackTicketHandler.CanReplayTicket), feedbackTicketHandler.ConfirmResolved)
+		feedback.GET("/attachments/:file_id", feedbackTicketHandler.ServeAttachment)
 	}
 
 	// 反馈工单系统（管理员端）
 	feedbackAdmin := r.Group("/api/admin/feedback")
-	feedbackAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.idempotency())
+	feedbackAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.AdminMiddleware(), api.resourceWrite("ticket", feedbackTicketHandler.CanReplayAdminTicket))
 	{
 		feedbackAdmin.GET("/tickets", feedbackTicketHandler.AdminListTickets)
 		feedbackAdmin.GET("/tickets/stats", feedbackTicketHandler.AdminGetStats)

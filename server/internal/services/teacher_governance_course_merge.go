@@ -115,6 +115,9 @@ func (s *TeacherGovernanceService) CourseMerge(adminID uint, input CourseMergeIn
 			if err != nil {
 				return err
 			}
+			if stats.MigratedRatings != p.MigratedRatings || stats.SoftDeletedRatings != p.SoftDeletedRatings || stats.MovedVotes != p.MigratedVotes {
+				return governanceErr(CodeTeacherGovernanceStateConflict, "实际评价或投票迁移与预览不一致，请重新预览", nil)
+			}
 			finalTName := p.FinalTeacherName
 			for _, name := range p.aliasesToCreate {
 				if err := ensureTeacherAlias(tx, keeperSubject.ID, name, p.KeeperTeacherID, finalTName, adminID); err != nil {
@@ -175,6 +178,17 @@ func (s *TeacherGovernanceService) CourseMerge(adminID uint, input CourseMergeIn
 
 		if err := moveCourseSubmissions(tx, keeperSubject.ID, input.LoserSubjectIDs, finalCourseName); err != nil {
 			return err
+		}
+
+		if len(plan.relinkedIDs) > 0 {
+			var moved int64
+			if err := tx.Model(&models.CourseEvaluationSubmission{}).Where("id IN ? AND course_subject_id = ?", plan.relinkedIDs, keeperSubject.ID).Count(&moved).Error; err != nil {
+				return govSnapshotReadError(govSnapStageSubmissions, err)
+			}
+			if int(moved) != plan.TotalSubmissionsRelinked {
+				return governanceErr(CodeTeacherGovernanceStateConflict, "实际迁入的评价与预览不一致，请重新预览", nil)
+			}
+			plan.relinkedIDs = nil
 		}
 
 		// 11. 记录课程合并记录
@@ -252,6 +266,7 @@ func mergeCourseSubjectEntity(tx *gorm.DB, cmp courseMergePlan) error {
 	}
 	if err := tx.Model(&models.CourseEvaluationSubmission{}).Where("course_subject_id = ? AND status = ?", cmp.LoserSubjectID, models.CourseEvaluationStatusSuperseded).
 		Updates(map[string]interface{}{
+			"revision":            gorm.Expr("revision + 1"),
 			"course_subject_id":   cmp.KeeperSubjectID,
 			"course_subject_name": cmp.KeeperSubjectName,
 		}).Error; err != nil {

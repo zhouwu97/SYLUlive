@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shenliyuan/widgets/app_input_surface.dart';
 import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -8,7 +10,7 @@ import '../../widgets/app_page_background.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/device_diagnostics_service.dart';
-import '../../services/request_id.dart';
+import '../../services/idempotency_key.dart';
 import '../../services/publish_session_scope.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
@@ -48,6 +50,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   bool _expandRepro = false;
   bool _isSubmitting = false;
   String? _submitIdempotencyKey;
+  String? _submitFingerprint;
   PublishSessionScope? _submitScope;
 
   DeviceDiagnosticsInfo? _diagInfo;
@@ -163,13 +166,20 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
         data['diagnostics_json'] = _diagInfo!.toJsonString();
       }
 
+      final fingerprint = jsonEncode(data);
+      _submitIdempotencyKey = resolveIdempotencyKey(
+        fingerprint: fingerprint,
+        pendingFingerprint: _submitFingerprint,
+        pendingKey: _submitIdempotencyKey,
+      );
+      _submitFingerprint = fingerprint;
       final response = await auth.dio.post(
         '/feedback/tickets',
         data: data,
         options: Options(
           extra: scope.requestExtra,
           headers: {
-            'Idempotency-Key': _submitIdempotencyKey ??= RequestId.newId(),
+            'Idempotency-Key': _submitIdempotencyKey,
           },
         ),
       );
@@ -194,7 +204,12 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
       if (mounted &&
           scope.owns(
               userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-        AppFeedback.showSnackBar(context, '提交失败：$e', isError: true);
+        AppFeedback.showSnackBar(
+            context,
+            e is DioException
+                ? AppFeedback.dioErrorMessage(e, fallback: '提交失败，请稍后重试')
+                : '提交失败，请稍后重试',
+            isError: true);
       }
     } finally {
       if (mounted) {

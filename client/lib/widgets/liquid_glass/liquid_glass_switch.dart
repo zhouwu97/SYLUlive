@@ -220,8 +220,14 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
           child: CustomPaint(
             key: _paintKey,
             painter: _SwitchPainter(
-              repaint:
-                  Listenable.merge([_motion, _color, _focus, widget.source]),
+              // 静止时画实色滑块，首次采样完成后由交互和动效驱动重绘。
+              repaint: Listenable.merge([
+                _motion,
+                _color,
+                _focus,
+                if (!_ready && enabled && !highContrast && _shader != null)
+                  widget.source,
+              ]),
               motion: _motion,
               color: _color,
               source: widget.source,

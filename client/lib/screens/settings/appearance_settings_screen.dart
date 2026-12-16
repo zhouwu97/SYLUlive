@@ -37,6 +37,27 @@ class AppearanceSettingsScreen extends StatefulWidget {
 
 class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   int _themeSaveGeneration = 0;
+  int _blurGeneration = 0;
+
+  Future<void> _saveBlur(double value) async {
+    final theme = context.read<ThemeProvider>();
+    final generation = ++_blurGeneration;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final saved = await theme.setBackgroundBlur(value);
+    if (!mounted || generation != _blurGeneration || saved) return;
+    messenger.showSnackBar(SnackBar(
+      content: const Text('背景模糊未保存'),
+      action: SnackBarAction(
+        label: '重试',
+        onPressed: () {
+          if (mounted && generation == _blurGeneration) {
+            _saveBlur(theme.backgroundBlur);
+          }
+        },
+      ),
+    ));
+  }
 
   Future<void> _handleThemeModeChange(
     BuildContext context,
@@ -111,6 +132,11 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
             themeProvider.landscapeBackgroundImage != null &&
             bgPath == themeProvider.landscapeBackgroundImage);
 
+    final frameWidth = isLandscapeBg ? 230.0 : 122.0;
+    final frameHeight = isLandscapeBg ? 130.0 : 216.0;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final previewWidth = (frameWidth * dpr).ceil();
+    final previewHeight = (frameHeight * dpr).ceil();
     Widget backgroundWidget;
     if (themeProvider.usesThemeWallpapers &&
         themeProvider.themeWallpaper != null) {
@@ -128,7 +154,12 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 as ImageProvider
             : FileImage(File(bgPath)) as ImageProvider;
         backgroundWidget = Image(
-          image: imageProvider,
+          image: ResizeImage(
+            imageProvider,
+            width: previewWidth,
+            height: previewHeight,
+            policy: ResizeImagePolicy.fit,
+          ),
           fit: BoxFit.cover,
           alignment: Alignment.center,
           errorBuilder: (_, __, ___) => Container(color: pageBgColor),
@@ -138,8 +169,8 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
           imageUrl: bgPath,
           fit: BoxFit.cover,
           alignment: Alignment.center,
-          memCacheWidth: 1024,
-          memCacheHeight: 1024,
+          memCacheWidth: previewWidth,
+          memCacheHeight: previewHeight,
           errorWidget: (_, __, ___) => Container(color: pageBgColor),
         );
       }
@@ -181,9 +212,6 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     }
 
     final cardOpacity = themeProvider.effectiveComponentOpacity;
-
-    final frameWidth = isLandscapeBg ? 230.0 : 122.0;
-    final frameHeight = isLandscapeBg ? 130.0 : 216.0;
 
     return AppCardSurface(
       height: 240,
@@ -470,8 +498,10 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               min: 0,
               max: 30,
               valueLabel: '${themeProvider.backgroundBlur.toInt()}px',
+              semanticFormatterCallback: (value) => '${value.toInt()}px',
+              applyOnRelease: true,
               enabled: customBackgroundActive,
-              onChanged: (val) => themeProvider.setBackgroundBlur(val),
+              onChanged: _saveBlur,
             ),
           ],
         ),

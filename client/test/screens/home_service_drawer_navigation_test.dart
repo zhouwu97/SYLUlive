@@ -30,6 +30,9 @@ class _StubAuthProvider extends ChangeNotifier implements AuthProvider {
   int get sessionGeneration => 0;
 
   @override
+  int get accountSessionEpoch => 0;
+
+  @override
   Dio get dio => client;
 
   @override

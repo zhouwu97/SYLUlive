@@ -310,6 +310,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   double _customComponentOpacityLevel = .65;
   Future<void>? _cardAppearanceWrites;
   int _pendingAppearanceOperations = 0;
+  int _appearanceRevision = 0;
   bool _liquidGlass = true;
   bool _floatingNavBar = true;
   BottomNavStyle _bottomNavStyle = BottomNavStyle.liquidGlass;
@@ -923,27 +924,24 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> setBackgroundBlur(double blur) {
+  Future<bool> setBackgroundBlur(double blur) {
     final value = blur.clamp(0.0, 30.0);
     final brightness = effectiveBrightness;
     final tab = currentHomeTabIndex.value;
     if (_trial != null) {
-      _updateTrialAppearance(appearance.patchWallpaperBlur(brightness, tab, value));
-      return Future<void>.value();
+      _updateTrialAppearance(
+          appearance.patchWallpaperBlur(brightness, tab, value));
+      return Future<bool>.value(true);
     }
     _backgroundBlur = value;
-    _appearance = _appearance.patchWallpaperBlur(brightness, tab, value);
+    ThemeAppearance edit() =>
+        _appearance.patchWallpaperBlur(brightness, tab, value);
+    _appearance = edit();
+    final revision = _appearanceRevision;
     notifyListeners();
-    return _queueAppearanceOperation((prefs) async {
-      if (!await prefs.setDouble(_backgroundBlurKey, value)) {
-        throw const FileSystemException('背景模糊未能保存');
-      }
-      if (_appearance.group(ThemeGroup.wallpapers) != null &&
-          !await _writeCurrentAppearance(
-              prefs, _appearance.patchWallpaperBlur(brightness, tab, value))) {
-        throw const FileSystemException('主题背景模糊未能保存');
-      }
-    });
+    return _queueCardAppearanceWrite((prefs) async =>
+        await prefs.setDouble(_backgroundBlurKey, value) &&
+        await _savePreview(prefs, ThemeGroup.wallpapers, revision, edit));
   }
 
   Future<bool> setComponentOpacityLevel(double value) {
@@ -964,8 +962,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     final oldMode = _frostedGlassPerformanceMode;
     final changed = _componentOpacity != opacity;
     _componentOpacity = opacity;
-    _appearance =
+    ThemeAppearance edit() =>
         _appearance.patchMaterial(brightness, {'componentOpacity': opacity});
+    _appearance = edit();
+    final revision = _appearanceRevision;
     _frostedGlassPerformanceMode = _modeForFrostedGlass(
       _frostedGlass ? _frostedGlassStrength : 0.0,
       componentOpacityLevel,
@@ -986,8 +986,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await prefs.setDouble(_frostedGlassCustomStrengthKey, customStrength),
       ];
       return results.every((saved) => saved) &&
-          await _saveManualMaterial(
-              prefs, brightness, {'componentOpacity': opacity});
+          await _savePreview(prefs, ThemeGroup.material, revision, edit);
     });
   }
 
@@ -1209,7 +1208,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       _trial != null ? Future<bool>.value(true) :
           _persistFrostedGlass(includeOpacity: includeOpacity);
 
-  /// 拖动时立即预览，按顺序保存，避免较早的异步写入覆盖最终强度。
+  /// 确认调节后立即应用，按顺序保存。
   /// 同值也允许保存，供存储失败后重试；设置页可从关闭状态向上拖动启用模糊。
   Future<bool> setFrostedGlassStrength(double value) {
     if (!value.isFinite) return Future<bool>.value(false);
@@ -1239,6 +1238,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<bool> _persistFrostedGlass(
       {bool includeEnabled = true, bool includeOpacity = false}) {
+    final revision = _appearanceRevision;
     final brightness = effectiveBrightness;
     final mode = _frostedGlassPerformanceMode.storageValue;
     final enabled = _frostedGlass;
@@ -1256,10 +1256,14 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (includeOpacity) await prefs.setDouble(_componentOpacityKey, opacity),
       ];
       return results.every((saved) => saved) &&
-          await _saveManualMaterial(prefs, brightness, {
-            'frostedGlass': {'enabled': enabled, 'strength': strength},
-            if (includeOpacity) 'componentOpacity': opacity,
-          });
+          await _savePreview(
+              prefs,
+              ThemeGroup.material,
+              revision,
+              () => _appearance.patchMaterial(brightness, {
+                    'frostedGlass': {'enabled': enabled, 'strength': strength},
+                    if (includeOpacity) 'componentOpacity': opacity,
+                  }));
     });
   }
 
@@ -1325,11 +1329,15 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<bool> _saveManualMaterial(AppPreferencesStore prefs, Brightness mode,
-      Map<String, dynamic> patch) async {
-    if (_appearance.group(ThemeGroup.material) == null) return true;
-    return _writeCurrentAppearance(
-        prefs, _appearance.patchMaterial(mode, patch));
+  // 连续拖动时只保存已显示的快照。若排在前面的换肤刚刚提交，
+  // 那个提交会替换预览，需把用户后做的调节重新应用到新主题。
+  Future<bool> _savePreview(AppPreferencesStore prefs, ThemeGroup group,
+      int revision, ThemeAppearance Function() edit) async {
+    if (_appearance.group(group) == null) return true;
+    if (_appearanceRevision != revision) {
+      return _writeCurrentAppearance(prefs, edit());
+    }
+    return prefs.setString(appearanceKey, jsonEncode(_appearance.data));
   }
 
   void _updateTrialAppearance(ThemeAppearance next, {double? customNavIntensity,
@@ -1553,6 +1561,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         ? null
         : ThemeAppearance(jsonDecode(previous) as Map<String, dynamic>);
     _appearanceLoaded = true;
+    _appearanceRevision++;
     final fontGroup = _appearance.group(ThemeGroup.font);
     if (fontGroup != null &&
         ThemeFontRegistry.resolvedFamilyFor(fontGroup) == null) {
@@ -2252,6 +2261,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!committed) throw const FileSystemException('当前外观未能保存');
     _appearance = next;
+    _appearanceRevision++;
     _previousAppearance = previous;
     if (notifyImmediately && !_disposed) notifyListeners();
   }
@@ -2262,6 +2272,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       return false;
     }
     _appearance = next;
+    _appearanceRevision++;
     if (!_disposed) notifyListeners();
     return true;
   }

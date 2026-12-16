@@ -18,6 +18,32 @@ import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
 
 void main() {
+  testWidgets('被遮挡的液态页面暂停逐帧采样，恢复后只通知一次', (tester) async {
+    var frames = 0;
+    late LiquidGlassSceneSource source;
+    final scene = LiquidGlassScope(child: Builder(builder: (context) {
+      source = LiquidGlassScene.maybeOf(context)!;
+      return const SizedBox();
+    }));
+    Future<void> show(bool visible) =>
+        tester.pumpWidget(TickerMode(enabled: visible, child: scene));
+
+    await show(true);
+    source.addListener(() => frames++);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(frames, 1);
+    await show(false);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(frames, 1);
+    await show(true);
+    expect(frames, 2);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(frames, 2);
+  });
+
   for (final profile in ['light', 'dark', 'large-text']) {
     testWidgets('液态侧栏 $profile 纵向跟手、松手提交、材质设置与语义生效', (tester) async {
       final h = await pumpNav(tester,

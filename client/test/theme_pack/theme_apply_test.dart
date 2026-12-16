@@ -518,6 +518,32 @@ void main() {
     restarted.dispose();
   });
 
+  test('应用主题写盘期间松开的滑块作用于新主题，重启保留最后设置', () async {
+    final preferences = _FailingPreferences()..hold = Completer<void>();
+    AppPreferencesStore.setCustomInstance(preferences);
+    final theme =
+        await provider.installTheme(_pack(wallpaper: true, material: true));
+    final applying = provider.applyInstalledTheme(
+        theme, {ThemeGroup.wallpapers, ThemeGroup.material});
+    await preferences.entered.future;
+    final edits = [
+      provider.setBackgroundBlur(13),
+      provider.setComponentOpacityLevel(.55),
+      provider.setFrostedGlassStrength(.05),
+    ];
+    preferences.hold!.complete();
+    await applying;
+    await Future.wait(edits);
+    final restarted = ThemeProvider(loadOnStart: false, themePackStore: store);
+    addTearDown(restarted.dispose);
+    await restarted.loadThemeForTesting();
+    for (final settings in [provider, restarted]) {
+      expect(settings.backgroundBlur, 13);
+      expect(settings.componentOpacityLevel, .55);
+      expect(settings.frostedGlassStrength, .05);
+    }
+  });
+
   test('快速连续完整应用主题按顺序提交，最后一套生效且可撤回完整前一套', () async {
     final preferences = _FailingPreferences();
     AppPreferencesStore.setCustomInstance(preferences);
@@ -1860,6 +1886,38 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('页头完全滚出后停止通知，滚回可见区恢复更新', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: ThemeHeroScrollListener(
+        child: SingleChildScrollView(
+          controller: scroll,
+          child: const Column(children: [
+            ThemeHeroAnchor(slot: 'home', height: 180, extend: 48),
+            SizedBox(height: 2000),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final hero = ThemeHeroController.instance;
+    var updates = 0;
+    void onUpdate() => updates++;
+    hero.addListener(onUpdate);
+    addTearDown(() => hero.removeListener(onUpdate));
+    scroll.jumpTo(400);
+    await tester.pump();
+    expect(updates, 1);
+    scroll.jumpTo(700);
+    await tester.pump();
+    expect(updates, 1);
+    scroll.jumpTo(80);
+    await tester.pump();
+    expect(updates, 2);
+    expect(hero.bottomOf('home'), 148);
+  });
+
   test('独立课表路由显式读取 schedule 壁纸槽位而不回退 secondary', () async {
     final wallDir = Directory(path.join(temp.path, 'wallpaper'));
     await wallDir.create(recursive: true);
@@ -1917,10 +1975,20 @@ void main() {
 
     // 正式应用主题时调节模糊
     await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
-    await provider.setBackgroundBlur(12.0);
+    final displayed = <double>[];
+    provider.addListener(() => displayed.add(provider.backgroundBlur));
+    await Future.wait([
+      provider.setBackgroundBlur(7.0),
+      provider.setBackgroundBlur(12.0),
+    ]);
+    expect(displayed, [7.0, 12.0]);
     expect(provider.backgroundBlur, 12.0);
     expect(provider.themeWallpaper?['blur'], 12.0);
     expect(provider.themeWallpaperSlots, isNotEmpty);
+    final restarted = ThemeProvider(loadOnStart: false, themePackStore: store);
+    addTearDown(restarted.dispose);
+    await restarted.loadThemeForTesting();
+    expect(restarted.backgroundBlur, 12.0);
 
     // legacy 壁纸快照分支同样保持 Map<String, dynamic>
     final legacy = const ThemeAppearance({

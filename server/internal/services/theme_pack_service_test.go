@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -695,6 +696,26 @@ func TestThemePackValidatorTable(t *testing.T) {
 			wantCode: ThemeCodeAssetMissing,
 		},
 		{
+			name: "引用加载分镜缺失返回 theme_asset_missing",
+			build: func() ([]byte, ThemeMetadataOverrides) {
+				m := defaultValidManifest()
+				m["dark"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/missing.png"}
+				return buildTestThemeZip(t, m, defaultValidAssets()), ThemeMetadataOverrides{}
+			},
+			wantCode: ThemeCodeAssetMissing,
+		},
+		{
+			name: "加载分镜尺寸错误返回 theme_image_invalid",
+			build: func() ([]byte, ThemeMetadataOverrides) {
+				m := defaultValidManifest()
+				m["light"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/loading.png"}
+				assets := defaultValidAssets()
+				assets["decorations/loading.png"] = testAssetSpec{Width: 1024, Height: 743}
+				return buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{}
+			},
+			wantCode: ThemeCodeImageInvalid,
+		},
+		{
 			name: "预览图尺寸不等于 1080x2340 返回 theme_image_invalid",
 			build: func() ([]byte, ThemeMetadataOverrides) {
 				assets := defaultValidAssets()
@@ -761,6 +782,71 @@ func openSQLiteThemeDB(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.AdminLog{}, &models.Notification{}, &models.SystemConfig{}, &models.ThemePack{}))
 	return db
+}
+
+func TestThemePackLoadingAtlasBoundaries(t *testing.T) {
+	// 在 IHDR 后插入合法扩展块。普通 PNG 解码器会忽略 acTL 和 fcTL，不能代替格式检查。
+	chunk := func(name string, data []byte) []byte {
+		b := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		b = append(b, name...)
+		b = append(b, data...)
+		return binary.BigEndian.AppendUint32(b, crc32.ChecksumIEEE(b[4:]))
+	}
+	pngData := encodeSolidPNG(t, 1024, 744, color.NRGBA{G: 200, A: 123})
+	ctrl := make([]byte, 26)
+	binary.BigEndian.PutUint32(ctrl[4:], 1024)
+	binary.BigEndian.PutUint32(ctrl[8:], 744)
+	animation := bytes.Join([][]byte{pngData[:33], chunk("acTL", []byte{0, 0, 0, 1, 0, 0, 0, 0}), chunk("fcTL", ctrl), pngData[33:]}, nil)
+	_, err := png.Decode(bytes.NewReader(animation))
+	require.NoError(t, err)
+
+	static := bytes.Join([][]byte{pngData[:33], chunk("tEXt", []byte("Title\x00acTL")), pngData[33:]}, nil)
+	_, _, err = validateAndNormalizeThemeImage(static, themeAssetLoadingAtlas, "decorations/loading.png")
+	require.NoError(t, err)
+
+	// 单帧动画 WebP，画布和帧均为 1024×744。
+	frame := encodeSolidVP8LWebP(1024, 744, color.NRGBA{A: 255})[12:]
+	webp := []byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x02\x00\x00\x00\xff\x03\x00\xe7\x02\x00")
+	webp = append(webp, "ANIM\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00ANMF"...)
+	webp = binary.LittleEndian.AppendUint32(webp, uint32(16+len(frame)))
+	webp = append(webp, 0, 0, 0, 0, 0, 0, 255, 3, 0, 231, 2, 0, 100, 0, 0, 0)
+	webp = append(webp, frame...)
+	binary.LittleEndian.PutUint32(webp[4:], uint32(len(webp)-8))
+
+	gray := image.NewGray(image.Rect(0, 0, 1024, 744))
+	_, err = rand.New(rand.NewSource(42)).Read(gray.Pix)
+	require.NoError(t, err)
+	var source bytes.Buffer
+	require.NoError(t, png.Encode(&source, gray))
+	// 带透明色的灰度 PNG 解码为 NRGBA，重新编码后体积超过槽位上限。
+	expanded := bytes.Join([][]byte{source.Bytes()[:33], chunk("tRNS", []byte{0, 0}), source.Bytes()[33:]}, nil)
+	require.Less(t, len(expanded), 1<<20)
+
+	for _, tc := range []struct {
+		name, suffix string
+		data         []byte
+	}{
+		{"truncated", "png", pngData[:len(pngData)-10]},
+		{"oversize", "png", bytes.Join([][]byte{pngData[:33], chunk("tEXt", make([]byte, 1<<20)), pngData[33:]}, nil)},
+		{"apng", "png", animation},
+		{"animated-webp", "webp", webp},
+		{"expanded", "png", expanded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := defaultValidManifest()
+			path := "decorations/loading." + tc.suffix
+			m["light"].(map[string]any)["illustrations"] = map[string]any{"loading": path}
+			assets := defaultValidAssets()
+			assets[path] = testAssetSpec{RawData: tc.data}
+			_, err := ValidateAndNormalizeThemePack(buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{})
+			var te *ThemePackError
+			require.ErrorAs(t, err, &te)
+			require.Equal(t, ThemeCodeImageInvalid, te.Code)
+			if tc.name == "expanded" {
+				require.Contains(t, err.Error(), "转为 PNG")
+			}
+		})
+	}
 }
 
 func TestThemePackNormalizedImageFitsSlot(t *testing.T) {
@@ -832,6 +918,8 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 		},
 	}
 	light := m["light"].(map[string]any)
+	light["illustrations"] = map[string]any{"loading": "decorations/loading_light.webp"}
+	m["dark"].(map[string]any)["illustrations"] = map[string]any{"loading": "decorations/loading_dark.png"}
 	light["cardStyle"] = map[string]any{
 		"borderWidth": 1.5,
 		"shadow":      "medium",
@@ -874,13 +962,23 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 		},
 	}
 
+	firstInk := color.NRGBA{R: 30, G: 70, B: 130, A: 100}
+	lastInk := color.NRGBA{R: 70, G: 110, B: 200, A: 190}
+	darkAtlas := image.NewNRGBA(image.Rect(0, 0, 1024, 744))
+	darkAtlas.SetNRGBA(1, 1, firstInk)
+	darkAtlas.SetNRGBA(769, 621, lastInk)
+	var darkAtlasPNG bytes.Buffer
+	require.NoError(t, png.Encode(&darkAtlasPNG, darkAtlas))
+
 	assets := map[string]testAssetSpec{
-		"preview/light.png":         {Width: 1080, Height: 2340, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 240, G: 248, B: 255, A: 255}},
-		"preview/dark.png":          {Width: 1080, Height: 2340, Format: "webp", Color: color.NRGBA{R: 18, G: 20, B: 24, A: 255}},
-		"wallpaper/sea_bg.webp":     {Width: 64, Height: 64, Format: "webp", Color: color.NRGBA{R: 40, G: 110, B: 180, A: 255}},
-		"decorations/hdr_bg.jpg":    {Width: 1200, Height: 600, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 80, G: 140, B: 200, A: 255}},
-		"decorations/st_first.webp": {Width: 48, Height: 48, Format: "webp", Color: color.NRGBA{R: 255, G: 200, B: 80, A: 180}},
-		"decorations/st_alpha.png":  {Width: 48, Height: 48, Format: "png", Color: color.NRGBA{R: 255, G: 100, B: 120, A: 128}},
+		"preview/light.png":              {Width: 1080, Height: 2340, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 240, G: 248, B: 255, A: 255}},
+		"preview/dark.png":               {Width: 1080, Height: 2340, Format: "webp", Color: color.NRGBA{R: 18, G: 20, B: 24, A: 255}},
+		"wallpaper/sea_bg.webp":          {Width: 64, Height: 64, Format: "webp", Color: color.NRGBA{R: 40, G: 110, B: 180, A: 255}},
+		"decorations/hdr_bg.jpg":         {Width: 1200, Height: 600, Format: "jpeg_exif_xmp", Color: color.NRGBA{R: 80, G: 140, B: 200, A: 255}},
+		"decorations/st_first.webp":      {Width: 48, Height: 48, Format: "webp", Color: color.NRGBA{R: 255, G: 200, B: 80, A: 180}},
+		"decorations/st_alpha.png":       {Width: 48, Height: 48, Format: "png", Color: color.NRGBA{R: 255, G: 100, B: 120, A: 128}},
+		"decorations/loading_light.webp": {Width: 1024, Height: 744, Format: "webp", Color: firstInk},
+		"decorations/loading_dark.png":   {RawData: darkAtlasPNG.Bytes()},
 	}
 	// preview/light 路径改为 .jpg 以匹配 jpeg_exif_xmp 输入后缀
 	m["preview"].(map[string]any)["light"] = "preview/light.jpg"
@@ -985,6 +1083,23 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 	_, _, _, a16 := decodedSticker.At(10, 10).RGBA()
 	alpha8 := a16 >> 8
 	require.InDelta(t, 128, int(alpha8), 2)
+
+	for _, tc := range []struct {
+		mode string
+		last color.NRGBA
+	}{
+		{"light", firstInk},
+		{"dark", lastInk},
+	} {
+		ill := storedManifest[tc.mode].(map[string]any)["illustrations"]
+		assetPath := "decorations/loading_" + tc.mode + ".png"
+		require.Equal(t, map[string]any{"loading": assetPath}, ill)
+		atlas, err := png.Decode(bytes.NewReader(entryBytes[assetPath]))
+		require.NoError(t, err)
+		require.Equal(t, image.Rect(0, 0, 1024, 744), atlas.Bounds())
+		require.Equal(t, firstInk, color.NRGBAModel.Convert(atlas.At(1, 1)))
+		require.Equal(t, tc.last, color.NRGBAModel.Convert(atlas.At(769, 621)))
+	}
 }
 
 func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {

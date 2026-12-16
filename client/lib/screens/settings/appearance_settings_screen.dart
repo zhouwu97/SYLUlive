@@ -39,6 +39,19 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   int _themeSaveGeneration = 0;
   int _blurGeneration = 0;
 
+  Future<void> _installFullFont() async {
+    if (!mounted) return;
+    try {
+      await context.read<ThemeProvider>().installFullFont();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('字库下载失败，仍可使用常用字库'),
+        action: SnackBarAction(label: '重试', onPressed: _installFullFont),
+      ));
+    }
+  }
+
   Future<void> _saveBlur(double value) async {
     final theme = context.read<ThemeProvider>();
     final generation = ++_blurGeneration;
@@ -449,6 +462,26 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               onChanged: (value) => themeProvider.setFontSizePreset(
                 AppFontSizePreset.values[value.round().clamp(0, 5)],
               ),
+            ),
+            SettingsTile(
+              icon: Icons.font_download_outlined,
+              title: '完整中文字库',
+              subtitle: themeProvider.fullFontInstalled
+                  ? '已下载，可离线使用。主题自带字体优先'
+                  : themeProvider.downloadingFont
+                      ? '正在下载，完成后自动生效'
+                      : '已内置常用字。点此下载完整字库（16.4 MB）',
+              onTap:
+                  themeProvider.fullFontInstalled || themeProvider.downloadingFont
+                      ? null
+                      : _installFullFont,
+              trailing: themeProvider.downloadingFont
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(themeProvider.fullFontInstalled
+                      ? Icons.check_rounded
+                      : Icons.download_rounded),
             ),
           ],
         ),

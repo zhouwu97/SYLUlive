@@ -15,6 +15,12 @@
 
 更新响应新增 `channel`，表示目标版本所属通道。`stable` 只返回正式版并执行既有构建号与最低支持策略；`beta` 只返回测试版下载信息，不比较当前构建号、不回退正式版。已发布 Beta 的 `update_available=true`、`update_type=optional` 仅表示下载入口可用，客户端独立保存，不进入应用内更新或安装流程。创建 Beta 时最低支持构建号规范化为 1，不能提高。对应通道没有已发布版本时返回 `update_available=false`。客户端始终另查 `stable`，其强制更新优先。其余版本字段、交付方式和错误码沿用既有协议。完整功能边界见[应用更新通道契约](../docs/design/app-update-channels.md)，发布入口见[发布手册](../docs/ops/app-release.md)。
 
+## 应用静态资源
+
+`GET/HEAD /api/app/assets/v1/{filename}` 公开提供 `wallpaper_custom_01.png`、`tablet_default_landscape.png`、`bg-mobile.webp` 和 `NotoSansCJKsc-Regular.otf`，支持 Range 请求。目录及其他文件名返回 404。响应允许缓存一年，同一版本的文件内容固定。
+
+资源从 `server/static/app-assets/v1/` 嵌入 Go 二进制，随服务部署。先验证上述四个地址可用，再分发依赖它们的客户端。更新资源时保留旧版路径，供已发布的客户端继续下载。
+
 ## 安全中心预警来源
 
 `GET /api/admin/security/events` 与 `GET /api/admin/security/events/:id` 延续管理员鉴权；普通用户不可访问。`source_key` 仍只提供给超级管理员，用于既有 HMAC 来源封禁。

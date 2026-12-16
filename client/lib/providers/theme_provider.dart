@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:path/path.dart' as path;
@@ -12,6 +13,8 @@ import 'package:shenliyuan/services/home_widget_service.dart';
 import 'package:shenliyuan/services/root_page_state_service.dart';
 import 'package:shenliyuan/theme/app_text_scaler.dart';
 import '../features/theme_pack/launcher_icon_service.dart';
+import '../config/wallpaper_catalog.dart';
+import '../services/full_app_font.dart';
 import '../features/theme_pack/theme_appearance.dart';
 import '../features/theme_pack/theme_appearance_exporter.dart';
 import '../features/theme_pack/theme_font_registry.dart';
@@ -470,6 +473,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   static String resolveBundledAssetPath(String assetName) {
+    final name = assetName.startsWith('assets/images/')
+        ? path.basename(assetName)
+        : assetName;
+    if (downloadableWallpapers.contains(name)) return wallpaperThumbnail(name);
     if (assetName.startsWith('assets/')) return assetName;
     return 'assets/images/$assetName';
   }
@@ -1547,11 +1554,42 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     ];
   }
 
+  String? _fullFont;
+  bool _downloadingFont = false;
+  bool get fullFontInstalled => _fullFont != null;
+  bool get downloadingFont => _downloadingFont;
+
+  Future<void> _restoreFullFont() async {
+    try {
+      final family = await FullAppFont.restore();
+      if (family == null || _disposed || fullFontInstalled) return;
+      _fullFont = family;
+      notifyListeners();
+    } catch (_) {
+      // 本机字库不可读时保留内置常用字，允许用户重新下载。
+    }
+  }
+
+  Future<void> installFullFont() async {
+    if (_downloadingFont || fullFontInstalled) return;
+    _downloadingFont = true;
+    notifyListeners();
+    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+    try {
+      _fullFont = await FullAppFont.download(dio);
+    } finally {
+      dio.close();
+      _downloadingFont = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   ThemeData buildAppTheme(Brightness brightness) =>
-      appearance.buildTheme(brightness);
+      appearance.buildTheme(brightness, defaultFont: _fullFont);
 
   void _readThemePreferences(AppPreferencesStore prefs) {
     if (_appearanceLoaded) return;
+    unawaited(_restoreFullFont());
     final current = prefs.getString(appearanceKey);
     final previous = prefs.getString(previousAppearanceKey);
     _appearance = current == null

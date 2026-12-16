@@ -68,6 +68,11 @@ android {
         }
     }
 
+    // 独立 APK 直接分发，压缩原生库以减少下载体积，由安装器解压。
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")

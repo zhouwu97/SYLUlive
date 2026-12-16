@@ -15,6 +15,7 @@ import (
 	"shenliyuan/internal/handlers"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
+	staticassets "shenliyuan/static"
 )
 
 func newAppReleaseService(db *gorm.DB, cfg *config.Config) *services.AppReleaseService {
@@ -43,6 +44,13 @@ func (api routes) registerAppUpdates(appUpdateHandler *handlers.AppUpdateHandler
 	// 应用内更新：公开版本检查接口，不需要登录。下载路由在阶段 A5 追加。
 
 	appPublic := r.Group("/api/app")
+	assets := appPublic.Group("/assets/v1", func(c *gin.Context) {
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
+		c.Header("X-Content-Type-Options", "nosniff")
+	})
+	for _, name := range []string{"wallpaper_custom_01.png", "tablet_default_landscape.png", "bg-mobile.webp", "NotoSansCJKsc-Regular.otf"} {
+		assets.StaticFileFS("/"+name, "app-assets/v1/"+name, http.FS(staticassets.AppAssets))
+	}
 	{
 		appPublic.GET("/update", appUpdateHandler.CheckUpdate)
 		appPublic.GET("/releases/:id/download", appUpdateHandler.Download)

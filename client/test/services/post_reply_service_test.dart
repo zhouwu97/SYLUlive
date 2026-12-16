@@ -188,7 +188,7 @@ void main() {
     }
   });
 
-  test('失败后只对同会话同草稿复用幂等键，修改提及或切号单独发送', () async {
+  test('同一会话复用评论键，重新登录必须先核对，再由用户确认另发', () async {
     final dio = Dio();
     final keys = <String>[];
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
@@ -197,7 +197,7 @@ void main() {
     }));
     final replies = PostReplyService(dio,
         submissions: ReplySubmissionStore(MemoryBlobStore()));
-    for (final (epoch, mention) in [(7, 2), (7, 2), (7, 3), (8, 2)]) {
+    for (final (epoch, mention) in [(7, 2), (7, 2), (7, 3)]) {
       await expectLater(
           replies.submit(
               8, PostReplyDraft(text: '@同名', mentionUserIds: [mention]),
@@ -205,6 +205,14 @@ void main() {
                   accountId: 1, accountSessionEpoch: epoch)),
           throwsA(isA<DioException>()));
     }
+    Future<Reply> afterLogin(bool confirmed) => replies.submit(
+        8, const PostReplyDraft(text: '@同名', mentionUserIds: [2]),
+        session:
+            const PublishSessionScope(accountId: 1, accountSessionEpoch: 8),
+        confirmResend: () async => confirmed);
+    await expectLater(afterLogin(false), throwsA(isA<ReplyReviewRequired>()));
+    expect(keys, hasLength(3));
+    await expectLater(afterLogin(true), throwsA(isA<DioException>()));
     expect(keys[0], keys[1]);
     expect(keys.toSet(), hasLength(3));
     // 旧会话的图片处理晚于新会话结束，不能覆盖新会话的待确认项。
@@ -238,7 +246,21 @@ void main() {
     await attempt(2);
     expect(keys[1], isNot(keys[0]));
     await submissions.clear(2);
-    expect(storage.values.keys, ['1']);
+    expect(jsonDecode(storage.values['2']!), {
+      'review:8': {'expires': 0}
+    });
+    await expectLater(
+      ReplySubmissionStore(storage).submit<void>(
+        session:
+            const PublishSessionScope(accountId: 2, accountSessionEpoch: 2),
+        postId: 8,
+        action: '同一条草稿',
+        suppliedKey: null,
+        upload: () async => fail('核对前不得上传'),
+        send: (_) async => fail('核对前不得另发'),
+      ),
+      throwsA(isA<ReplyReviewRequired>()),
+    );
     await attempt(1);
     expect(keys[2], keys[0]);
     final entries = jsonDecode(storage.values['1']!);
@@ -266,7 +288,7 @@ void main() {
     expect(sent, isFalse);
     await retry(confirmed: true);
     expect(sent, isTrue);
-    expect(storage.values, isEmpty);
+    expect(storage.values.keys, ['2']);
   });
 
   for (final (code, status, mustReview, shouldUpload) in [
@@ -366,7 +388,9 @@ void main() {
           send: (_) async => fail('账号已退出'),
         ),
         throwsA(isA<PublishSessionChanged>()));
-    expect(jsonDecode(storage.values['2']!), isEmpty);
+    expect(jsonDecode(storage.values['2']!), {
+      'review:8': {'expires': 0}
+    });
   });
 
   test('同一路径替换等长图片，重试只能复用实际内容一致的附件', () async {

@@ -20,6 +20,9 @@ func matchingIdempotency(db *gorm.DB, scope string, pending *models.IdempotencyR
 		scope, pending.Key, pending.Method, pending.Path)
 }
 
+// 与反馈入口同一 IP 每小时十次、幂等记录保留一天的预算一致。
+const anonymousSourceLimit = 24 * 10
+
 var errIdempotencyQuota = errors.New("idempotency scope limit")
 
 // PostgreSQL 对登录账号分别计数，所有匿名来源共用一个总额。SQLite 由首条 INSERT 取得写锁。
@@ -44,17 +47,26 @@ func reserveIdempotency(db *gorm.DB, pending *models.IdempotencyRecord) (bool, e
 		if result.Error != nil || result.RowsAffected == 0 {
 			return result.Error
 		}
-		var active int64
 		q := tx.Model(&models.IdempotencyRecord{}).Where("expires_at > ?", time.Now().UTC())
+		var active int64
 		if anonymous {
-			q = q.Where("scope LIKE ?", "credential:%")
-		} else {
-			q = q.Where("scope = ?", pending.Scope)
-		}
-		if err := q.Count(&active).Error; err != nil {
+			var counts struct{ Total, Source int64 }
+			if err := q.Where("scope LIKE ?", "credential:%").
+				Select("COUNT(*) AS total, COUNT(CASE WHEN scope = ? THEN 1 END) AS source", pending.Scope).
+				Scan(&counts).Error; err != nil {
+				return err
+			}
+			if counts.Total > idempotencyMaxActiveRecordsPerScope {
+				log.Printf("[IDEMPOTENCY_QUOTA] bucket=anonymous_global limit=%d", idempotencyMaxActiveRecordsPerScope)
+				return errIdempotencyQuota
+			}
+			if counts.Source > anonymousSourceLimit {
+				log.Printf("[IDEMPOTENCY_QUOTA] bucket=anonymous_source limit=%d", anonymousSourceLimit)
+				return errIdempotencyQuota
+			}
+		} else if err := q.Where("scope = ?", pending.Scope).Count(&active).Error; err != nil {
 			return err
-		}
-		if active > idempotencyMaxActiveRecordsPerScope {
+		} else if active > idempotencyMaxActiveRecordsPerScope {
 			return errIdempotencyQuota
 		}
 		created = true

@@ -15,12 +15,8 @@ import '../features/academic/domain/academic_repository.dart';
 import '../features/academic/presentation/academic_login_dialog.dart';
 import '../features/academic/storage/academic_credential_store.dart';
 import '../features/academic/storage/academic_persistence_policy.dart';
-import '../features/academic/storage/academic_persistence_gate.dart';
 import '../features/academic/storage/academic_storage_preferences.dart';
 import '../features/academic/storage/local_academic_account_store.dart';
-import '../features/campus_data/storage/academic_cache_store.dart';
-import '../features/campus_data/storage/account_scoped_snapshot_store.dart';
-import '../features/campus_data/storage/schedule_cache_store.dart';
 import '../platform/contracts/preferences_store.dart';
 import '../providers/auth_provider.dart';
 import '../providers/course_schedule_provider.dart';
@@ -145,31 +141,11 @@ class _AcademicDataSettingsScreenState
     }
     final sourceAccountId =
         _session.studentId?.trim() ?? credential?.studentId ?? '';
-    final identityNamespace = _session.identity?.storageId;
-    final vault = AesGcmAccountScopedSnapshotStore(
-      appUserId: userId,
-      identityNamespace: identityNamespace,
-    );
-    final policy = AcademicPersistencePolicy(
+    final policy = AcademicPersistencePolicy.forAccount(
       appUserId: userId,
       identity: _session.identity,
       preferences: prefs,
-      academicStore: AcademicCacheStore(
-        appUserId: userId,
-        sourceAccountId: sourceAccountId,
-        identityNamespace: identityNamespace,
-        snapshotStore: vault,
-        persistenceGate: RegistryAcademicPersistenceGate(userId),
-      ),
-      scheduleStore: ScheduleCacheStore(
-        appUserId: userId,
-        sourceAccountId: sourceAccountId,
-        identityNamespace: identityNamespace,
-        snapshotStore: vault,
-        persistenceGate: RegistryAcademicPersistenceGate(userId),
-      ),
-      auxiliaryCleanup: AcademicPersistencePolicy.clearAuxiliaryData,
-      supported: !kIsWeb,
+      sourceAccountId: sourceAccountId,
     );
     if (!mounted || loadGeneration != _loadGeneration) {
       await _closePolicy(policy);
@@ -415,13 +391,15 @@ class _AcademicDataSettingsScreenState
       _error = null;
     });
     try {
-      if (enabled) {
+      if (policy.cleanupPending) {
+        await policy.disableAndClear();
+      } else if (enabled) {
         await policy.enable();
       } else {
         await _confirmDisable(policy);
       }
     } catch (_) {
-      if (mounted) setState(() => _error = '本机教务资料清理失败，开关保持开启，请重试');
+      if (mounted) setState(() => _error = '教务资料设置未完成，请重试');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -676,8 +654,17 @@ class _AcademicDataSettingsScreenState
             SettingsTile(
               icon: Icons.lock_clock_outlined,
               title: savedDataTitle,
-              subtitle: kIsWeb ? '网页版没有可用的本地加密保险箱' : '仅保存于当前 App 账号隔离的本地加密保险箱',
-              trailing: Switch(
+              subtitle: policy?.cleanupPending == true
+                  ? '上次清理未完成，已暂停读写'
+                  : kIsWeb
+                      ? '网页版没有可用的本地加密保险箱'
+                      : '仅保存于当前 App 账号隔离的本地加密保险箱',
+              trailing: policy?.cleanupPending == true
+                  ? TextButton(
+                      onPressed:
+                          _saving ? null : () => _toggleAcademicData(false),
+                      child: const Text('重试清理'))
+                  : Switch(
                 value: saveData,
                 onChanged: kIsWeb || _saving || policy == null
                     ? null

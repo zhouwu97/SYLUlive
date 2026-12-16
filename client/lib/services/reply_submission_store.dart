@@ -34,7 +34,8 @@ final class ReplySubmissionStore {
     return result;
   }
 
-  Future<Map<String, dynamic>> _read(int account) async {
+  Future<Map<String, dynamic>> _read(int account,
+      {bool endSession = false}) async {
     final raw = await _storage.read('$account');
     if (raw == null) return {};
     final entries = jsonDecode(raw) as Map<String, dynamic>;
@@ -45,13 +46,17 @@ final class ReplySubmissionStore {
       // 旧记录只有图片路径，无法证明当前附件和已上传的内容相同。
       final legacy =
           entry['post_id'] == null ? jsonDecode(action) as List : null;
-      if ((entry['expires'] as int) > now && legacy?.last == null) return false;
+      if (!endSession &&
+          (entry['expires'] as int) > now &&
+          legacy?.last == null) {
+        return false;
+      }
       final post = entry['post_id'] ?? legacy!.first;
       markers.add('review:$post');
       return true;
     });
     if (markers.isNotEmpty) {
-      // 到期即移除原文、附件和键。只在这个帖子下次发送前提醒核对。
+      // 过期或会话结束后只留该帖核对标记，移除原文、附件和旧幂等键。
       for (final marker in markers) {
         entries[marker] = {'expires': 0};
       }
@@ -67,7 +72,13 @@ final class ReplySubmissionStore {
 
   Future<void> clear(int account) => _exclusive(() async {
         _epochs.remove(account);
-        await _erase(account);
+        try {
+          await _read(account, endSession: true);
+        } catch (_) {
+          // 核对标记落盘失败时，退出仍须清除原评论。
+          await _erase(account);
+          rethrow;
+        }
       });
 
   Future<T> submit<T>({
@@ -86,12 +97,12 @@ final class ReplySubmissionStore {
       final (saved, expired) = await _exclusive(() async {
         // 进程重启会重置会话代次。只有本进程观察到的换号/重新登录才作废旧记录。
         final previous = _epochs[account];
-        if (previous != null && previous != epoch) {
-          if (previous > epoch) throw const PublishSessionChanged();
-          await _erase(account);
+        if (previous != null && previous > epoch) {
+          throw const PublishSessionChanged();
         }
+        final entries = await _read(account,
+            endSession: previous != null && previous != epoch);
         _epochs[account] = epoch;
-        final entries = await _read(account);
         return (
           entries[action] as Map<String, dynamic>?,
           entries.containsKey(marker)

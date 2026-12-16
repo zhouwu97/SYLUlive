@@ -435,7 +435,7 @@ class HomeWidgetService {
   static Future<void> _clearExamData() async {
     try {
       final prefs = await AppPreferencesStore.getInstance();
-      await prefs.remove(_examDataKey);
+      if (!await prefs.remove(_examDataKey)) throw StateError('清理考试小组件失败');
       _lastExamEntries = null;
       _lastExamIdentity = null;
       await _refreshNative();

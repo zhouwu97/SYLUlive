@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -772,12 +773,30 @@ func TestIdempotencyAnonymousSharedBudget(t *testing.T) {
 	require.Equal(t, 204, request("192.0.2.10", "first", "one").Code)
 	require.Equal(t, 204, request("192.0.2.10", "second", "one").Code)
 	require.Equal(t, 1, writes)
-	records := make([]models.IdempotencyRecord, idempotencyMaxActiveRecordsPerScope-1)
-	for i := range records {
-		records[i] = models.IdempotencyRecord{Scope: fmt.Sprintf("credential:other-%d", i), Key: "one", Method: "POST", Path: "/feedback", RequestHash: "legacy", State: models.IdempotencyStateFailed, ExpiresAt: time.Now().Add(time.Hour)}
+	var alerts bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&alerts)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	var first models.IdempotencyRecord
+	require.NoError(t, db.First(&first).Error)
+	fill := func(count int, scope func(int) string) {
+		records := make([]models.IdempotencyRecord, count)
+		for i := range records {
+			records[i] = models.IdempotencyRecord{Scope: scope(i), Key: fmt.Sprintf("fill-%d", i), Method: "POST", Path: "/feedback", RequestHash: "legacy", State: models.IdempotencyStateFailed, ExpiresAt: time.Now().Add(time.Hour)}
+		}
+		require.NoError(t, db.CreateInBatches(records, 100).Error)
 	}
-	require.NoError(t, db.CreateInBatches(records, 100).Error)
-	require.Equal(t, 429, request("192.0.2.11", "next", "another").Code)
+	fill(anonymousSourceLimit-1, func(int) string { return first.Scope })
+	denied := request("192.0.2.10", "changed", "second")
+	require.Equal(t, 429, denied.Code)
+	require.Contains(t, denied.Body.String(), "idempotency_scope_limit")
+	require.Contains(t, alerts.String(), "bucket=anonymous_source")
+	require.Equal(t, 204, request("192.0.2.11", "next", "another").Code)
+	fill(idempotencyMaxActiveRecordsPerScope-anonymousSourceLimit-1, func(i int) string { return fmt.Sprintf("credential:other-%d", i) })
+	require.Equal(t, 429, request("192.0.2.12", "last", "new").Code)
+	require.Contains(t, alerts.String(), "bucket=anonymous_global")
+	require.NotContains(t, alerts.String(), "192.0.2.")
+	require.NotContains(t, alerts.String(), first.Scope)
 	require.Equal(t, 204, request("192.0.2.10", "third", "one").Code)
-	require.Equal(t, 1, writes)
+	require.Equal(t, 2, writes)
 }

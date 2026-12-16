@@ -320,7 +320,13 @@ class CourseReminderService {
     );
   }
 
-  Future<void> cancelCourseReminders() async {
+  Future<void> cancelCourseReminders({AcademicIdentityKey? identity}) async {
+    if (identity != null) {
+      await AcademicAuxiliaryOwnership.clear(
+          'reminders', identity, _cancelCourseReminders,
+          includeLegacy: true);
+      return;
+    }
     await AcademicAuxiliaryOwnership.write('reminders', null, _cancelCourseReminders);
   }
 
@@ -337,7 +343,7 @@ class CourseReminderService {
       }
     }
     await _cancelAndroidLiveReminders(notificationIds);
-    await prefs.remove(_notificationIdsKey);
+    if (!await prefs.remove(_notificationIdsKey)) throw StateError('清理课程提醒失败');
   }
 
   bool get _usesAndroidLiveReminders =>

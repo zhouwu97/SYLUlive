@@ -3,6 +3,7 @@ import '../domain/academic_provider.dart';
 
 import '../../../platform/contracts/preferences_store.dart';
 import '../../campus_data/storage/academic_cache_store.dart';
+import '../../campus_data/storage/account_scoped_snapshot_store.dart';
 import '../../campus_data/storage/schedule_cache_store.dart';
 import '../../../services/course_reminder_service.dart';
 import '../../../services/home_widget_service.dart';
@@ -32,6 +33,45 @@ final class AcademicPersistencePolicy extends ChangeNotifier
         ),
         _supported = supported;
 
+  factory AcademicPersistencePolicy.forAccount({
+    required String appUserId,
+    required AcademicIdentityKey? identity,
+    required AppPreferencesStore preferences,
+    required String sourceAccountId,
+    String sourceSystem = 'edu',
+    AccountScopedSnapshotStore? snapshotStore,
+  }) {
+    final identityNamespace = identity?.storageId;
+    final vault = snapshotStore ??
+        AesGcmAccountScopedSnapshotStore(
+          appUserId: appUserId,
+          identityNamespace: identityNamespace,
+        );
+    return AcademicPersistencePolicy(
+      appUserId: appUserId,
+      identity: identity,
+      preferences: preferences,
+      supported: !kIsWeb,
+      academicStore: AcademicCacheStore(
+        appUserId: appUserId,
+        sourceAccountId: sourceAccountId,
+        sourceSystem: sourceSystem,
+        identityNamespace: identityNamespace,
+        snapshotStore: vault,
+        persistenceGate: RegistryAcademicPersistenceGate(appUserId),
+      ),
+      scheduleStore: ScheduleCacheStore(
+        appUserId: appUserId,
+        sourceAccountId: sourceAccountId,
+        sourceSystem: sourceSystem,
+        identityNamespace: identityNamespace,
+        snapshotStore: vault,
+        persistenceGate: RegistryAcademicPersistenceGate(appUserId),
+      ),
+      auxiliaryCleanup: () => clearAuxiliaryData(identity),
+    );
+  }
+
   final AcademicStoragePreferences preferences;
   final AcademicCacheStore? academicStore;
   final ScheduleCacheStore? scheduleStore;
@@ -56,14 +96,15 @@ final class AcademicPersistencePolicy extends ChangeNotifier
   bool get cleanupPending => preferences.cleanupPending;
 
   Future<void> load() async {
+    if (cleanupPending) await _finishCleanup();
     _loaded = true;
     notifyListeners();
   }
 
   Future<void> enable() async {
     if (!_supported) throw StateError('当前平台不支持本机教务资料保险箱');
+    if (cleanupPending) throw StateError('请先完成上次教务资料清理');
     await preferences.setSaveAcademicData(true);
-    await preferences.setCleanupPending(false);
     await preferences.markMigrated();
     _loaded = true;
     AcademicPersistenceRegistry.set(
@@ -73,31 +114,31 @@ final class AcademicPersistencePolicy extends ChangeNotifier
     notifyListeners();
   }
 
-  /// 只有所有清理动作成功后才把开关切换为关闭，避免 UI 与磁盘状态分离。
   Future<void> disableAndClear() async {
     _loaded = false;
     AcademicPersistenceRegistry.set(preferences.appUserId, enabled: false);
     try {
-      await academicStore?.clearAll();
-      await scheduleStore?.clearAll();
-      await auxiliaryCleanup?.call();
-      await preferences.setSaveAcademicData(false);
-      await preferences.setCleanupPending(false);
-      await preferences.markMigrated();
+      // 进程可以在任意一次删除后终止。先记录清理意图，最后一步才移除。
+      await preferences.setCleanupPending(true);
+      await _finishCleanup();
       _loaded = true;
       AcademicPersistenceRegistry.set(
         preferences.appUserId,
         enabled: false,
         memoryOnly: true,
       );
-    } catch (error) {
-      try {
-        await preferences.setCleanupPending(true);
-      } catch (_) {}
+    } finally {
       notifyListeners();
-      rethrow;
     }
-    notifyListeners();
+  }
+
+  Future<void> _finishCleanup() async {
+    await academicStore?.clearAll();
+    await scheduleStore?.clearAll();
+    await auxiliaryCleanup?.call();
+    await preferences.setSaveAcademicData(false);
+    await preferences.markMigrated();
+    await preferences.setCleanupPending(false);
   }
 
   Future<void> clearAcademicData() => disableAndClear();
@@ -108,7 +149,17 @@ final class AcademicPersistencePolicy extends ChangeNotifier
   }
 
   /// 清理教务相关的小组件数据（课表、考试）和提醒。
-  static Future<void> clearAuxiliaryData() async {
+  static Future<void> clearAuxiliaryData(
+      [AcademicIdentityKey? identity]) async {
+    if (identity != null) {
+      await HomeWidgetService.clearCourseDataForIdentity(identity,
+          includeLegacy: true);
+      await HomeWidgetService.clearExamDataForIdentity(identity,
+          includeLegacy: true);
+      await CourseReminderService.instance
+          .cancelCourseReminders(identity: identity);
+      return;
+    }
     await HomeWidgetService.clearCourseData();
     await HomeWidgetService.clearExamData();
     await CourseReminderService.instance.cancelCourseReminders();

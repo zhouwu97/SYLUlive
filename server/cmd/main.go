@@ -768,6 +768,7 @@ func main() {
 
 	// 法律页面无需登录和客户端版本头，供浏览器、下载页和分享页访问。
 	registerLegalDocumentRoutes(r)
+	registerAppAssets(r)
 	// 公共表情使用内容寻址 ID，可长期缓存且不依赖登录态或版本请求头。
 	r.GET("/stickers/:id", handlers.ServeSticker)
 	r.HEAD("/stickers/:id", handlers.ServeSticker)

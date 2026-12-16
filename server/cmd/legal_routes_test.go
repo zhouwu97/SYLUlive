@@ -50,3 +50,32 @@ func TestLegalDocumentsEmbeddedAndPublic(t *testing.T) {
 		}
 	}
 }
+
+func TestAppAssetsPublicDownloads(t *testing.T) {
+	r := gin.New()
+	registerAppAssets(r)
+	const prefix = "/api/app/assets/v1/"
+	for name, magic := range map[string]string{
+		"map.png":                      "\x89PNG",
+		"tablet_default_landscape.png": "\x89PNG",
+		"wallpaper_custom_01.png":      "\x89PNG",
+		"bg-mobile.webp":               "RIFF",
+		"NotoSansCJKsc-Regular.otf":    "OTTO",
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, prefix+name, nil)
+		req.Header.Set("Range", "bytes=0-3")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusPartialContent || w.Body.String() != magic ||
+			!strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("%s: status=%d headers=%v", name, w.Code, w.Header())
+		}
+	}
+	for _, name := range []string{"", "sjys.png", "pcys.png", "legal/terms.html"} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, prefix+name, nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("%s: status=%d", name, w.Code)
+		}
+	}
+}

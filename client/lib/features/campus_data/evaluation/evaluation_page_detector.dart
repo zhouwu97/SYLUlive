@@ -1,114 +1,84 @@
 /// Pure-Dart page-type classifier using probe result + boolean text flags.
 library;
 
+import 'evaluation_constants.dart';
 import 'evaluation_models.dart';
 
 /// Classifies a教务 evaluation page based on structured probe data.
 class EvaluationPageDetector {
   const EvaluationPageDetector();
 
-  EvaluationPageType classify(EvaluationProbeResult probe,
-      [String? lastHttpError]) {
+  EvaluationPageType classify(EvaluationProbeResult probe) {
     if (probe.error != null && probe.error!.isNotEmpty) {
       return EvaluationPageType.unknown;
     }
 
-    // Use boolean flags from JS (full-body scan) — these are more reliable
-    // than the truncated pageTextSample.
-
-    // 1. Session expired
     if (probe.hasSessionExpiredText) {
       return EvaluationPageType.sessionExpired;
-    }
-
-    // 2. Evaluation form — must satisfy ALL conditions:
-    //    a) URL path contains /xspjgl/
-    //    b) Multiple valid groups/inputs
-    //    c) Not a course list page
-    if (_isEvaluationFormPage(probe)) {
-      return EvaluationPageType.evaluationForm;
-    }
-
-    // 3. Access denied or maintenance
-    if (lastHttpError != null &&
-        (lastHttpError.contains('401') || lastHttpError.contains('403'))) {
-      return EvaluationPageType.accessDenied;
     }
     if (probe.hasAccessDeniedText || probe.hasMaintenanceText) {
       return EvaluationPageType.accessDenied;
     }
-
-    // 4. Submitted
+    final uri = Uri.tryParse(probe.url);
+    final isEvaluationPage = uri != null &&
+        uri.isScheme('https') &&
+        uri.host.isNotEmpty &&
+        uri.origin == EvaluationUrls.jxwBase &&
+        uri.path.startsWith(EvaluationUrls.evaluationPathPrefix);
+    final title = probe.title.toLowerCase();
+    final body = probe.pageTextSample.trim();
+    if (probe.hasLoginForm ||
+        (title.contains('登录') && title.contains('认证')) ||
+        body.contains('统一身份认证')) {
+      return EvaluationPageType.login;
+    }
+    if (uri?.scheme == 'chrome-error' ||
+        probe.url == 'about:blank' ||
+        (isEvaluationPage &&
+            !probe.hasSubmittedText &&
+            !probe.hasAlreadyEvaluatedText &&
+            body.isEmpty &&
+            probe.radioCount == 0 &&
+            probe.scoreInputs.isEmpty &&
+            probe.buttons.isEmpty &&
+            probe.possibleCourseRows.isEmpty)) {
+      return EvaluationPageType.loadFailed;
+    }
+    if (isEvaluationPage && _isEvaluationFormPage(probe)) {
+      return EvaluationPageType.evaluationForm;
+    }
     if (probe.hasSubmittedText) {
       return EvaluationPageType.submitted;
     }
-
-    // 5. Login page
-    if (probe.hasLoginForm) {
-      return EvaluationPageType.login;
-    }
-    // CAS login text detection
-    final title = probe.title.toLowerCase();
-    if (title.contains('登录') && title.contains('认证')) {
-      return EvaluationPageType.login;
-    }
-
-    // 6. Course list
-    if (_isCourseList(probe)) {
+    if (isEvaluationPage && _isCourseList(probe, uri.path)) {
       return EvaluationPageType.courseList;
     }
-
-    // 7. Already evaluated — check both boolean flag and text sample
-    if (probe.hasAlreadyEvaluatedText) {
+    if (probe.hasAlreadyEvaluatedText ||
+        body.contains('已评价') ||
+        body.contains('已完成')) {
       return EvaluationPageType.submitted;
-    }
-    final body = probe.pageTextSample.toLowerCase();
-    if (body.contains('已评价') || body.contains('已完成')) {
-      return EvaluationPageType.submitted;
-    }
-
-    // 8. Fallback: login-related text
-    if (body.contains('统一身份认证')) {
-      return EvaluationPageType.login;
     }
 
     return EvaluationPageType.unknown;
   }
 
-  /// Strict evaluation form detection.
-  /// Requires: /xspjgl/ in URL path AND enough evaluation controls.
   bool _isEvaluationFormPage(EvaluationProbeResult probe) {
-    if (!probe.url.contains('/xspjgl/')) return false;
-
     final radioGroups =
         probe.radioGroups.where((group) => group.options.length >= 2).length;
 
     final scoreInputs =
         probe.scoreInputs.where((input) => input.isReliableScore).length;
 
-    if (radioGroups >= 3 || scoreInputs >= 3) {
-      return true;
-    }
-
-    return false;
+    return radioGroups >= 3 || scoreInputs >= 3;
   }
 
-  bool _isCourseList(EvaluationProbeResult probe) {
-    final reliableScoreInputs =
-        probe.scoreInputs.where((item) => item.isReliableScore).length;
-    final reliableRadioGroups =
-        probe.radioGroups.where((item) => item.options.length >= 2).length;
-
-    if (reliableScoreInputs >= 3 || reliableRadioGroups >= 3) {
-      return false;
-    }
-
+  bool _isCourseList(EvaluationProbeResult probe, String path) {
     if (probe.possibleCourseRows.length >= 2 && probe.radioCount < 5) {
       return true;
     }
 
     // URL contains index/list pattern
-    if (probe.url.contains('xspjIndex') || probe.url.contains('xspj_cx')) {
+    if (path.contains('xspjIndex') || path.contains('xspj_cx')) {
       // Unless we have many radio groups (actual evaluation form)
       if (probe.radioGroups.length < 3) return true;
     }
@@ -120,6 +90,8 @@ class EvaluationPageDetector {
     switch (type) {
       case EvaluationPageType.loading:
         return '加载中...';
+      case EvaluationPageType.loadFailed:
+        return '加载失败';
       case EvaluationPageType.login:
         return '登录页面';
       case EvaluationPageType.courseList:
@@ -127,7 +99,7 @@ class EvaluationPageDetector {
       case EvaluationPageType.evaluationForm:
         return '评价表单';
       case EvaluationPageType.submitted:
-        return '提交成功';
+        return '评价结果';
       case EvaluationPageType.sessionExpired:
         return '会话已过期';
       case EvaluationPageType.accessDenied:
@@ -141,12 +113,14 @@ class EvaluationPageDetector {
     switch (type) {
       case EvaluationPageType.login:
         return '请在官方教务页面中登录。';
+      case EvaluationPageType.loadFailed:
+        return '教务页面未能加载，请检查网络后重试。';
       case EvaluationPageType.courseList:
         return '请先在网页中选择一门待评价课程。';
       case EvaluationPageType.evaluationForm:
         return '可以点击"一键填写"自动选择最优评价。';
       case EvaluationPageType.submitted:
-        return '当前课程可能已完成评价，无需重复填写。';
+        return '请核对网页上的保存或提交结果，避免重复操作。';
       case EvaluationPageType.sessionExpired:
         return '会话已过期，请重新登录。';
       case EvaluationPageType.accessDenied:

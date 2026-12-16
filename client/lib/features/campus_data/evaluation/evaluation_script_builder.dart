@@ -1,6 +1,8 @@
 /// Centralized JavaScript scripts for the evaluation WebView.
 library;
 
+import 'evaluation_constants.dart';
+
 const String _sharedJsHelpers = r'''
     var MAX_TEXT_LENGTH = 120;
     function safeStr(s) {
@@ -101,7 +103,7 @@ String buildProbeScript() {
     }
 
     var fullBody = '';
-    try { fullBody = (document.body ? document.body.textContent || '' : ''); } catch(e){}
+    try { fullBody = document.body ? document.body.innerText || '' : ''; } catch(e){}
 
     function bodyContainsAny(patterns) {
       for (var i = 0; i < patterns.length; i++) {
@@ -314,7 +316,7 @@ String buildProbeScript() {
 
     var bodyText = '';
     try {
-      bodyText = fullBody.replace(/s+/g, ' ').trim().substring(0, MAX_TEXT_SAMPLE);
+      bodyText = fullBody.replace(/\\s+/g, ' ').trim().substring(0, MAX_TEXT_SAMPLE);
     } catch (e) {}
 
     var title = '';
@@ -354,7 +356,8 @@ String buildFillScript() {
   try {
     $_sharedJsHelpers
 
-    if (window.location.pathname.indexOf('/xspjgl/') < 0) {
+    if (window.location.origin !== '${EvaluationUrls.jxwBase}' ||
+        !window.location.pathname.startsWith('${EvaluationUrls.evaluationPathPrefix}')) {
       return JSON.stringify({
         radioTotalGroups: 0,
         radioCompletedGroups: 0,

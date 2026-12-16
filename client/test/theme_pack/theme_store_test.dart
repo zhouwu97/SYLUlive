@@ -1582,6 +1582,33 @@ void main() {
     await _settleIo(tester);
   });
 
+  testWidgets('更换或结束试用时移除临时分镜的图片缓存', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    final pack = await tester.runAsync(() async => ThemePackCodec.decode(
+          await _buildValidPackBytes(immersiveAndDecorated: true),
+          appVersion: '1.7.12',
+        ));
+    final cache = PaintingBinding.instance.imageCache;
+    FileImage? previous;
+    for (var i = 0; i < 2; i++) {
+      await tester.runAsync(() => themeProvider.startTrial(
+            pack: pack!,
+            groups: ThemeGroup.applicable,
+          ));
+      if (previous != null) expect(cache.containsKey(previous), isFalse);
+      final decor = themeProvider.appearance.group(ThemeGroup.decoration)!;
+      final image =
+          FileImage(File(decor['light']['illustrations']['loading'] as String));
+      final context = tester.element(find.byType(ScaffoldMessenger));
+      await tester.runAsync(() => precacheImage(image, context));
+      await tester.pump();
+      expect(cache.containsKey(image), isTrue);
+      previous = image;
+    }
+    await tester.runAsync(themeProvider.endTrial);
+    expect(cache.containsKey(previous!), isFalse);
+  });
+
   testWidgets('待审包切号或离开详情会取消请求，重新进入后使用新的会话', (tester) async {
     final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
     final tokens = <CancelToken>[];

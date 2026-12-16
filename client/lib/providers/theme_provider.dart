@@ -1589,6 +1589,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _replaceTrial(null);
     WidgetsBinding.instance.removeObserver(this);
     currentHomeTabIndex.removeListener(_onThemeTabChanged);
     super.dispose();
@@ -1721,17 +1722,29 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       return;
     }
-    _trial = ThemeTrialSession(
+    _replaceTrial(ThemeTrialSession(
       manifest: manifest,
       groups: selected,
       appearance: trialAppearance,
       installed: installed,
       pack: pack,
       stagingDirectory: stagingDirectory,
-    );
+    ));
     if (!_disposed) notifyListeners();
     if (previousStaging != null && previousStaging != stagingDirectory) {
       await themePacks.removeStagingDirectory(previousStaging);
+    }
+  }
+
+  void _replaceTrial(ThemeTrialSession? next) {
+    final previous = _trial;
+    _trial = next;
+    final directory = previous?.stagingDirectory;
+    if (directory == null) return;
+    // 每次试用的路径都不同。删除临时目录不会释放 Flutter 缓存中的已解码图片。
+    final cache = PaintingBinding.instance.imageCache;
+    for (final asset in previous!.appearance.paths) {
+      if (path.isWithin(directory, asset)) cache.evict(FileImage(File(asset)));
     }
   }
 
@@ -1739,7 +1752,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     _trialGeneration++;
     final previous = _trial;
     if (previous == null) return;
-    _trial = null;
+    _replaceTrial(null);
     if (!_disposed) notifyListeners();
     if (previous.stagingDirectory != null) {
       await themePacks.removeStagingDirectory(previous.stagingDirectory);
@@ -1839,7 +1852,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await _recordManualWidgetThemesBeforeThemeApply(prefs);
       }
       await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
-      if (generation == _trialGeneration) _trial = null;
+      if (generation == _trialGeneration) _replaceTrial(null);
       if (!_disposed) notifyListeners();
       await _applySystemCapabilities(
         prefs: prefs,
@@ -2018,7 +2031,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         final next = ThemeAppearance(data);
         await ThemeFontRegistry.ensureLoaded(next.group(ThemeGroup.font));
         await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
-        if (generation == _trialGeneration) _trial = null;
+        if (generation == _trialGeneration) _replaceTrial(null);
         if (!_disposed) notifyListeners();
         await HomeWidgetService.syncThemeAppearance(next, prefs: prefs);
         if (oldTrialStaging != null && oldTrialStaging != _trial?.stagingDirectory) {
@@ -2059,7 +2072,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await _recordManualWidgetThemesBeforeThemeApply(prefs);
       }
       await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
-      if (generation == _trialGeneration) _trial = null;
+      if (generation == _trialGeneration) _replaceTrial(null);
       if (!_disposed) notifyListeners();
       await _applySystemCapabilities(
         prefs: prefs,
@@ -2084,7 +2097,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         final snapshot = _snapshotAppearance(prefs);
         await ThemeFontRegistry.ensureLoaded(previous.group(ThemeGroup.font));
         await _commitAppearance(prefs, previous, snapshot, notifyImmediately: false);
-        if (generation == _trialGeneration) _trial = null;
+        if (generation == _trialGeneration) _replaceTrial(null);
         if (!_disposed) notifyListeners();
         final previousWidgets = previous.group(ThemeGroup.widgets);
         String? courseOverride;
@@ -2139,7 +2152,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await ThemeFontRegistry.ensureLoaded(cleared.group(ThemeGroup.font));
         await _commitAppearance(prefs, cleared, _snapshotAppearance(prefs),
             notifyImmediately: false);
-        if (generation == _trialGeneration) _trial = null;
+        if (generation == _trialGeneration) _replaceTrial(null);
         if (!_disposed) notifyListeners();
         String? courseOverride;
         String? examOverride;

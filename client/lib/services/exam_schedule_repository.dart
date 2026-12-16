@@ -1,15 +1,36 @@
 import 'dart:convert';
 
-
 import '../models/exam_schedule.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
-
 
 /// 统一管理考试页与其它校园页面共享的本地考试安排。
 class ExamScheduleRepository {
   static const localExamsKey = 'local_exams';
+  static Future<void>? _pendingWrite;
+
+  // 换号清理与保存共用串行边界，防止旧写入在清理后复活；空闲时不持有会话 Future。
+  Future<T> _write<T>(Future<T> Function() action) {
+    final previous = _pendingWrite;
+    final result = previous == null
+        ? Future<T>.sync(action)
+        : previous.then((_) => action());
+    late final Future<void> tail;
+    void complete() {
+      if (identical(_pendingWrite, tail)) _pendingWrite = null;
+    }
+
+    tail = result.then<void>((_) => complete(),
+        onError: (Object _, StackTrace __) => complete());
+    _pendingWrite = tail;
+    return result;
+  }
 
   Future<List<ExamModel>> load() async {
+    await _pendingWrite;
+    return _read();
+  }
+
+  Future<List<ExamModel>> _read() async {
     final preferences = await AppPreferencesStore.getInstance();
     final encoded = preferences.getString(localExamsKey);
     if (encoded == null || encoded.isEmpty) return const [];
@@ -34,14 +55,55 @@ class ExamScheduleRepository {
     }
   }
 
-  Future<void> save(List<ExamModel> exams) async {
+  Future<void> save(List<ExamModel> exams) => _write(() => _persist(exams));
+
+  Future<void> _persist(List<ExamModel> exams) async {
     final preferences = await AppPreferencesStore.getInstance();
     final encoded = jsonEncode(exams.map((exam) => exam.toJson()).toList());
-    await preferences.setString(localExamsKey, encoded);
+    final previous = preferences.getString(localExamsKey);
+    try {
+      if (!await preferences.setString(localExamsKey, encoded)) {
+        throw StateError('考试保存失败');
+      }
+    } catch (_) {
+      // shared_preferences 先改缓存再写盘；失败的缓存会让下次确认误判为重复。
+      if (previous != encoded &&
+          preferences.getString(localExamsKey) == encoded) {
+        if (previous == null) {
+          await preferences.remove(localExamsKey);
+        } else {
+          await preferences.setString(localExamsKey, previous);
+        }
+      }
+      rethrow;
+    }
   }
 
-  Future<void> clear() async {
-    final preferences = await AppPreferencesStore.getInstance();
-    await preferences.remove(localExamsKey);
-  }
+  Future<int> addRecognized(List<ExamModel> exams,
+          {required bool Function() isCurrent}) =>
+      _write(() async {
+        final current = (await _read()).toList();
+        if (!isCurrent()) throw StateError('考试导入会话已变化');
+        var added = 0;
+        for (final exam in exams) {
+          if (current.any((saved) =>
+              saved.name == exam.name && saved.startTime == exam.startTime)) {
+            continue;
+          }
+          current.add(exam);
+          added++;
+        }
+        if (added > 0) {
+          current.sort((a, b) => a.startTime.compareTo(b.startTime));
+          await _persist(current);
+        }
+        return added;
+      });
+
+  Future<void> clear() => _write(() async {
+        final preferences = await AppPreferencesStore.getInstance();
+        if (!await preferences.remove(localExamsKey)) {
+          throw StateError('考试清理失败');
+        }
+      });
 }

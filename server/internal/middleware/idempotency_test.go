@@ -800,3 +800,25 @@ func TestIdempotencyAnonymousSharedBudget(t *testing.T) {
 	require.Equal(t, 204, request("192.0.2.10", "third", "one").Code)
 	require.Equal(t, 2, writes)
 }
+
+func TestIdempotencyNoticeRecognitionDoesNotPersistMaterials(t *testing.T) {
+	for _, path := range []string{"/api/ai/schedule-import", "/api/ai/exam-import"} {
+		t.Run(path, func(t *testing.T) {
+			db := openIdempotencyTestDB(t)
+			router := gin.New()
+			router.Use(func(c *gin.Context) { c.Set("user_id", uint(42)) }, IdempotencyMiddleware(db))
+			calls := 0
+			router.POST(path, func(c *gin.Context) { calls++; c.JSON(200, gin.H{"exams": []any{}, "classes": []string{}}) })
+			for i := 0; i < 2; i++ {
+				r := requestWithKey(http.MethodPost, path, "same-key", `{"text":"synthetic exam notice"}`)
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, r)
+				require.Equal(t, 200, w.Code)
+			}
+			require.Equal(t, 2, calls)
+			var count int64
+			require.NoError(t, db.Model(&models.IdempotencyRecord{}).Count(&count).Error)
+			require.Zero(t, count)
+		})
+	}
+}

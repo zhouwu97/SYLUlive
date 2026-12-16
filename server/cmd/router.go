@@ -131,6 +131,7 @@ func newRouter(db *gorm.DB, cfg *config.Config, securityEvents *services.Securit
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
 		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},
+		middleware.BodyLimitRule{Prefix: "/api/ai/exam-import", Limit: handlers.ScheduleImportBodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/campus-cats/recognitions", Limit: campuscats.BodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/super/app-releases", Limit: cfg.AppReleaseMaxSize + 2<<20},
 	))

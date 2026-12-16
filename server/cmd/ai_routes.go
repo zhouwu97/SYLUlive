@@ -106,6 +106,7 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
 		aiCapabilities.GET("/permissions/overview", aiUserPermissionHandler.Overview(aiCapabilitiesHandler, competitionHandler))
 		aiCapabilities.POST("/schedule-import", middleware.ScheduleImportRateLimit(), handlers.NewScheduleImportHandler(scheduleImporter))
+		aiCapabilities.POST("/exam-import", middleware.ExamImportRateLimit(), handlers.NewExamImportHandler(scheduleImporter))
 		aiCapabilities.GET("/tools/competition-capability-profile", competitionHandler.GetAICompetitionCapabilityProfile)
 		aiRoutes.POST("/action-drafts/competition-plan", competitionHandler.CreateCompetitionPlanActionDraft)
 		aiRoutes.POST("/action-drafts/calendar-event", school.calendar.CreateCalendarEventDraft)

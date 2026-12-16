@@ -226,6 +226,13 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 - 返回 `courses` 和 `classes`。课程包括 `name`、`date` 或 `weekday` 与 `weeks`、`start_section`、`end_section`、`location`、`teacher`、`note`。单次相对周安排在服务端按周一为起点换算成 `date`。只识别到钟点时，另返回可选的 `start_time`、`end_time`（`HH:mm`），未确定的节次填 0。新版 App 仅按当前标准作息的精确端点换算，无法匹配时提示补充节次。不同班级有不同安排时返回班级候选，App 携带选定的 `class_label` 重新提交。App 校验后展示预览，用户确认后才写入当前学期的本机加密课表。
 - 无素材或格式错误返回 400，过大返回 413，无课程返回 422，超过每账号一分钟八次返回 429。关闭时返回 503，上游失败或超时返回 502 或 504。素材和模型结果仅作本次识别处理。
 
+### 考试 AI 导入
+
+- `POST /api/ai/exam-import` 需要有效 App 登录，表单、图片限制、参考日期和班级筛选参数与课表导入相同，复用课表识别配置。该接口单独限制每账号一分钟八次。
+- 返回 `exams` 和 `classes`。每场考试包含 `name`、`date`（`YYYY-MM-DD`）、`start_time`、`end_time`（`HH:mm`）及 `location`。缺失日期、钟点或地点保留空字符串，不推测考试时长；不返回考生姓名、学号、座位号或监考教师。班级安排不同时先返回候选标签，携带 `class_label` 再识别。
+- App 要求科目、日期和起止钟点齐全才显示确认预览；地点可留空。用户确认后添加到选定学期的本机考试日程，不写课程表。本站不持久化请求、识别结果或幂等响应，响应使用 `Cache-Control: no-store`。
+- 输入格式、图片格式、体积、鉴权与限流状态分别为 400、400、413、401/403 和 429；无考试为 422 / `exam_import_no_exams`，未配置为 503 / `exam_import_unavailable`，上游错误为 502 / `exam_import_provider_failed`，超时为 504 / `exam_import_timeout`。
+
 ## 4. 帖子与社区 (Posts & Replies)
 
 **帖子 (Posts)**
@@ -578,6 +585,7 @@ FEED-H1 加固：
 | `GET` | `/api/announcements/active` | 获取活跃系统公告 |
 | `POST` | `/api/feedback` | 提交产品功能建议或Bug |
 | `POST` | `/api/ai/schedule-import` | 已登录用户提交课表通知，返回待核对的预览，详见上文「课表 AI 导入」。 |
+| `POST` | `/api/ai/exam-import` | 已登录用户提交考试通知，返回班级选项或待确认的考试安排，详见上文「考试 AI 导入」。 |
 
 > **注**: 以上仅为摘要级接口列表。请求载荷 (Body) 和返回体结构请参考对应处理器 (Handlers) 的 Go 源码定义。
 

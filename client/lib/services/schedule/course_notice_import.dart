@@ -1,18 +1,17 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:image/image.dart' as image;
 
 import '../../features/ai_runtime/skills/schedule_skill_models.dart';
 import '../../providers/course_schedule_provider.dart';
-import '../../utils/image_header_size_parser.dart';
+import 'notice_import.dart';
 
-const scheduleImportImageLimit = 4 * 1024 * 1024;
+export 'notice_import.dart' show scheduleImportImageLimit;
 
-class CourseNoticeImportException implements Exception {
-  const CourseNoticeImportException(this.message);
-  final String message;
-}
+typedef CourseNoticeImportException = NoticeImportException;
+
+Uint8List prepareCourseNoticeImage(Uint8List source) =>
+    prepareNoticeImportImage(source);
 
 class CourseNoticeImportService {
   const CourseNoticeImportService(this._dio);
@@ -27,26 +26,15 @@ class CourseNoticeImportService {
     required int userId,
     required CancelToken cancelToken,
   }) async {
-    final response = await _dio.post<Map<String, dynamic>>(
-      '/ai/schedule-import',
-      data: FormData.fromMap({
-        'text': text,
-        'reference_date': referenceDate,
-        if (classLabel != null) 'class_label': classLabel,
-        if (imageBytes != null)
-          'image':
-              MultipartFile.fromBytes(imageBytes, filename: 'schedule.jpg'),
-      }),
-      options: Options(
-        receiveTimeout: const Duration(seconds: 52),
-        extra: {
-          'expectedAuthSessionEpoch': authEpoch,
-          'expectedAuthUserId': userId,
-        },
-      ),
+    final data = await requestNoticeImport(_dio, '/ai/schedule-import', (
+      text: text,
+      imageBytes: imageBytes,
+      classLabel: classLabel,
+      referenceDate: referenceDate,
+      authEpoch: authEpoch,
+      userId: userId,
       cancelToken: cancelToken,
-    );
-    final data = response.data!;
+    ));
     return CourseNoticeRecognition(
       classes: (data['classes'] as List).cast<String>(),
       courses: (data['courses'] as List).cast<Map<String, dynamic>>(),
@@ -146,29 +134,4 @@ class CourseNoticeRecognition {
       note: optional('note'),
     );
   }
-}
-
-Uint8List prepareCourseNoticeImage(Uint8List source) {
-  final size = ImageHeaderSizeParser.parseBytesSize(source);
-  if (size == null || size.width * size.height > 24 * 1000 * 1000) {
-    throw const FormatException('图片尺寸无效');
-  }
-  final decoded = image.decodeImage(source, frame: 0);
-  if (decoded == null) throw const FormatException('图片无法读取');
-  var normalized = image.bakeOrientation(decoded);
-  if (normalized.width > 2400 || normalized.height > 2400) {
-    normalized = image.copyResize(
-      normalized,
-      width: normalized.width >= normalized.height ? 2400 : null,
-      height: normalized.height > normalized.width ? 2400 : null,
-      interpolation: image.Interpolation.average,
-    );
-  }
-  // 生成仅用于本次识别的副本，保留细小文字并去掉原图的拍摄元数据。
-  normalized.exif = image.ExifData();
-  final result = image.encodeJpg(normalized, quality: 92);
-  if (result.length > scheduleImportImageLimit) {
-    throw const FormatException('图片超过 4 MB');
-  }
-  return result;
 }

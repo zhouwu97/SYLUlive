@@ -138,6 +138,7 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 		// 授权接口不能缓存凭证或确认 nonce；表情 multipart 使用独立上传上限。
 		if models.IsCredentialEndpoint(c.Request.URL.Path) || strings.HasPrefix(c.Request.URL.Path, "/api/academic-account-configs/") ||
 			c.Request.URL.Path == "/api/ai/schedule-import" ||
+			c.Request.URL.Path == "/api/ai/exam-import" ||
 			(c.Request.Method == http.MethodPut && strings.HasPrefix(c.Request.URL.Path, "/api/campus-cats/recognitions/")) ||
 			(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/emoji/submissions") ||
 			(c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/themes/submissions") {

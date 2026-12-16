@@ -19,8 +19,11 @@ import '../features/theme_pack/theme_manifest.dart';
 import '../features/theme_pack/theme_pack_codec.dart';
 import '../features/theme_pack/theme_pack_store.dart';
 import '../features/theme_pack/theme_trial_banner.dart';
-import '../utils/app_navigator.dart';
 import '../models/schedule_color_option.dart';
+import '../services/publish_session_scope.dart';
+import '../utils/app_navigator.dart';
+import '../widgets/security_session_guard.dart';
+import 'auth_provider.dart';
 
 enum AppBackgroundMode {
   clean,
@@ -204,8 +207,11 @@ const Color kCleanWarmBackgroundLight = Color(0xFFFFFAF4);
 const Color kCleanWarmCardBorderLight = Color(0xFFE2EFEA);
 const Color kCleanWarmBackgroundDark = Color(0xFF111315);
 
+typedef PrivateThemeReview = ({AuthProvider auth, PublishSessionScope session});
+
 class ThemeTrialSession {
   const ThemeTrialSession({
+    required this.generation,
     required this.manifest,
     required this.groups,
     required this.appearance,
@@ -216,8 +222,10 @@ class ThemeTrialSession {
     this.installed,
     this.pack,
     this.stagingDirectory,
+    this.privateReview,
   });
 
+  final int generation;
   final ThemeManifest manifest;
   final Set<ThemeGroup> groups;
   final ThemeAppearance appearance;
@@ -228,6 +236,9 @@ class ThemeTrialSession {
   final InstalledTheme? installed;
   final PreparedThemePack? pack;
   final String? stagingDirectory;
+  final PrivateThemeReview? privateReview;
+
+  bool get canApply => privateReview == null;
 }
 
 class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
@@ -849,9 +860,9 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _setManualWallpaper(String? image,
           {required bool fillScreen, required bool landscape}) {
-    final trialGeneration = _trial == null ? null : _trialGeneration;
+    final trialGeneration = _trial?.generation;
     return _queueAppearanceOperation((prefs) async {
-        if (trialGeneration != null && trialGeneration != _trialGeneration) return;
+        if (trialGeneration != null && trialGeneration != _trial?.generation) return;
         var savedPath = image;
         if (image != null && isLocalFileBackground(image)) {
           final local = image.startsWith('file://')
@@ -863,7 +874,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
           }
         }
         if (trialGeneration != null) {
-          if (trialGeneration != _trialGeneration) return;
+          if (trialGeneration != _trial?.generation) return;
           _updateTrialAppearance(ThemeAppearance({
             ...appearance.data,
             'wallpapers': {
@@ -1288,16 +1299,16 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _queueAppearanceEdit(ThemeAppearance Function() edit,
       {required String error, bool cleanup = false}) {
-    final trialGeneration = _trial == null ? null : _trialGeneration;
+    final trialGeneration = _trial?.generation;
     return _queueAppearanceOperation((prefs) async {
-      if (trialGeneration != null && trialGeneration != _trialGeneration) return;
+      if (trialGeneration != null && trialGeneration != _trial?.generation) return;
       if (!_isLoaded) {
         _applyStoredPreferences(prefs);
         _isLoaded = true;
       }
       if (cleanup) await _initializeThemeFiles(prefs);
       if (trialGeneration != null) {
-        if (trialGeneration != _trialGeneration) return;
+        if (trialGeneration != _trial?.generation) return;
         _updateTrialAppearance(edit());
       } else if (!await _writeCurrentAppearance(prefs, edit())) {
         throw FileSystemException(error);
@@ -1336,6 +1347,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       double? customFrostedStrength, double? customOpacityLevel}) {
     final active = _trial!;
     _trial = ThemeTrialSession(
+      generation: active.generation,
       manifest: active.manifest,
       groups: active.groups,
       appearance: next,
@@ -1352,6 +1364,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       installed: active.installed,
       pack: active.pack,
       stagingDirectory: active.stagingDirectory,
+      privateReview: active.privateReview,
     );
     if (!_disposed) notifyListeners();
   }
@@ -1678,6 +1691,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> startTrial({
     InstalledTheme? installed,
     PreparedThemePack? pack,
+    PrivateThemeReview? privateReview,
     required Set<ThemeGroup> groups,
   }) async {
     assert(installed != null || pack != null);
@@ -1686,6 +1700,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         .intersection(ThemeGroup.applicable);
     if (selected.isEmpty) return;
     final generation = ++_trialGeneration;
+    bool current() =>
+        !_disposed &&
+        generation == _trialGeneration &&
+        _canPreview(privateReview);
     if (_pendingAppearanceOperations > 0) await _cardAppearanceWrites;
     if (!_themeFilesInitialized) {
       await _queueAppearanceOperation((prefs) async {
@@ -1696,15 +1714,14 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await _initializeThemeFiles(prefs);
       });
     }
-    if (_disposed || generation != _trialGeneration) return;
-    final previousStaging = _trial?.stagingDirectory;
+    if (!current()) return;
     String? stagingDirectory;
     String directory;
     if (installed != null) {
       directory = installed.directory;
     } else {
       stagingDirectory = await themePacks.stageTrial(pack!);
-      if (_disposed || generation != _trialGeneration) {
+      if (!current()) {
         await themePacks.removeStagingDirectory(stagingDirectory);
         return;
       }
@@ -1716,19 +1733,22 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       trialAppearance.group(ThemeGroup.font),
       inMemoryContents: pack?.contents,
     );
-    if (_disposed || generation != _trialGeneration) {
+    if (!current()) {
       if (stagingDirectory != null) {
         await themePacks.removeStagingDirectory(stagingDirectory);
       }
       return;
     }
+    final previousStaging = _trial?.stagingDirectory;
     _replaceTrial(ThemeTrialSession(
+      generation: generation,
       manifest: manifest,
       groups: selected,
       appearance: trialAppearance,
       installed: installed,
       pack: pack,
       stagingDirectory: stagingDirectory,
+      privateReview: privateReview,
     ));
     if (!_disposed) notifyListeners();
     if (previousStaging != null && previousStaging != stagingDirectory) {
@@ -1736,9 +1756,19 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  bool _canPreview(PrivateThemeReview? review) =>
+      review == null ||
+      SecuritySessionGuard.owns(review.auth, review.session, requireAdmin: true);
+
+  void _onReviewAuthChanged() {
+    if (!_canPreview(_trial?.privateReview)) unawaited(_clearTrial());
+  }
+
   void _replaceTrial(ThemeTrialSession? next) {
     final previous = _trial;
+    previous?.privateReview?.auth.removeListener(_onReviewAuthChanged);
     _trial = next;
+    next?.privateReview?.auth.addListener(_onReviewAuthChanged);
     final directory = previous?.stagingDirectory;
     if (directory == null) return;
     // 每次试用的路径都不同。删除临时目录不会释放 Flutter 缓存中的已解码图片。
@@ -1748,8 +1778,12 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> endTrial() async {
+  Future<void> endTrial() {
     _trialGeneration++;
+    return _clearTrial();
+  }
+
+  Future<void> _clearTrial() async {
     final previous = _trial;
     if (previous == null) return;
     _replaceTrial(null);
@@ -1807,17 +1841,21 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> applyTrial() {
+  Future<bool> applyTrial() async {
     final active = _trial;
-    if (active == null) return Future<void>.value();
+    if (active == null) return false;
+    if (!active.canApply) throw StateError('待审主题仅供试用，不能应用');
     final generation = _trialGeneration;
+    bool current() =>
+        generation == _trialGeneration && _trial?.generation == active.generation;
     return _queueAppearanceOperation((prefs) async {
-      final targetTrial = generation == _trialGeneration ? _trial ?? active : active;
       if (!_isLoaded) {
         _applyStoredPreferences(prefs);
         _isLoaded = true;
       }
       await _initializeThemeFiles(prefs);
+      if (!current()) return false;
+      final targetTrial = _trial!;
       InstalledTheme target;
       if (targetTrial.installed != null) {
         target = targetTrial.installed!;
@@ -1826,6 +1864,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
           targetTrial.manifest.id,
           targetTrial.manifest.version,
         );
+        if (!current()) return false;
         target = existing ?? await themePacks.install(targetTrial.pack!);
       }
       final snapshot = _snapshotAppearance(prefs);
@@ -1851,8 +1890,9 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (targetTrial.groups.contains(ThemeGroup.widgets)) {
         await _recordManualWidgetThemesBeforeThemeApply(prefs);
       }
+      if (!current()) return false;
       await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
-      if (generation == _trialGeneration) _replaceTrial(null);
+      if (current()) _replaceTrial(null);
       if (!_disposed) notifyListeners();
       await _applySystemCapabilities(
         prefs: prefs,
@@ -1864,6 +1904,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await themePacks.removeStagingDirectory(targetTrial.stagingDirectory);
       }
       await _cleanupThemeFiles();
+      return true;
     });
   }
 

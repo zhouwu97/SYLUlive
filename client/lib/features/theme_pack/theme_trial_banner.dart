@@ -114,7 +114,7 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
     final messenger = scaffoldMessengerKey.currentState ??
         ScaffoldMessenger.maybeOf(context);
     try {
-      await provider.applyTrial();
+      if (!await provider.applyTrial()) return;
       messenger?.showSnackBar(
         SnackBar(
           persist: false,
@@ -198,17 +198,19 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
                     ),
                     child: const Text('结束'),
                   ),
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    onPressed: _busy ? null : () => _apply(provider),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tokens.primary,
-                      foregroundColor: tokens.onPrimary,
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                  if (trial.canApply) ...[
+                    const SizedBox(width: 4),
+                    FilledButton(
+                      onPressed: _busy ? null : () => _apply(provider),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tokens.primary,
+                        foregroundColor: tokens.onPrimary,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      child: Text(_busy ? '应用中…' : '应用'),
                     ),
-                    child: Text(_busy ? '应用中…' : '应用'),
-                  ),
+                  ],
                 ],
               ),
             ),

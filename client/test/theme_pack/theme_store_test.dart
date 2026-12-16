@@ -43,6 +43,19 @@ class _DefaultThemePreferences extends MemoryPreferencesStore {
   }
 }
 
+class _TrialStore extends ThemePackStore {
+  _TrialStore({required super.directory});
+
+  void Function(String)? onStaged;
+
+  @override
+  Future<String> stageTrial(PreparedThemePack pack) async {
+    final path = await super.stageTrial(pack);
+    onStaged?.call(path);
+    return path;
+  }
+}
+
 class _TestAuth extends AuthProvider {
   _TestAuth(super.dio, {int id = 1, String role = 'user'})
       : active = User(
@@ -70,14 +83,18 @@ class _TestAuth extends AuthProvider {
   int get accountSessionEpoch => epoch;
 
   void switchUser({required int id, String role = 'user'}) {
-    active = User(
+    epoch++;
+    setActiveUser(User(
       id: id,
       studentId: '2026000$id',
       nickname: '测试用户$id',
       role: role,
       createdAt: DateTime(2026),
-    );
-    epoch++;
+    ));
+  }
+
+  void setActiveUser(User? user) {
+    active = user;
     notifyListeners();
   }
 }
@@ -248,8 +265,11 @@ Future<void> _settleIo(WidgetTester tester, {int cycles = 8}) async {
   await tester.pump(const Duration(milliseconds: 350));
 }
 
-Future<void> _waitKey(WidgetTester tester, Key key) async {
-  for (var i = 0; i < 40 && find.byKey(key).evaluate().isEmpty; i++) {
+Future<void> _waitKey(WidgetTester tester, Key key) =>
+    _waitFor(tester, () => find.byKey(key).evaluate().isNotEmpty);
+
+Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
+  for (var frame = 0; frame < 40 && !ready(); frame++) {
     await _settleIo(tester, cycles: 2);
   }
   await tester.pump(const Duration(milliseconds: 400));
@@ -405,13 +425,13 @@ void main() {
   });
 
   late Directory temp;
-  late ThemePackStore store;
+  late _TrialStore store;
   late ThemeProvider themeProvider;
 
   setUp(() async {
     HttpOverrides.global = defaultTestHttpOverrides;
     temp = await Directory.systemTemp.createTemp('sltheme-store-test-');
-    store = ThemePackStore(directory: Directory(p.join(temp.path, 'themes')));
+    store = _TrialStore(directory: Directory(p.join(temp.path, 'themes')));
     AppPreferencesStore.setCustomInstance(MemoryPreferencesStore());
     themeProvider = ThemeProvider(loadOnStart: false, themePackStore: store);
     await themeProvider.loadThemeForTesting();
@@ -1609,14 +1629,11 @@ void main() {
     expect(cache.containsKey(previous!), isFalse);
   });
 
-  testWidgets('待审包切号或离开详情会取消请求，重新进入后使用新的会话', (tester) async {
-    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
-    final tokens = <CancelToken>[];
-    dio.httpClientAdapter = _StreamStubAdapter((request) {
-      tokens.add(request.cancelToken!);
-      return Completer<ResponseBody>().future;
-    });
-    final auth = _TestAuth(Dio(), id: 3, role: 'admin');
+  Future<void> tapReviewTrial(WidgetTester tester, _TestAuth auth,
+      {Dio? dio}) async {
+    dio ??= Dio(BaseOptions(baseUrl: 'https://fixture.test/api'))
+      ..httpClientAdapter = _StreamStubAdapter(
+          (_) async => ResponseBody.fromBytes(sharedPackBytes, 200));
     final submission = ThemeSubmissionItem.fromJson({
       'id': '22222222-2222-4222-8222-222222222222',
       'familyId': sharedPackManifest.id,
@@ -1627,21 +1644,34 @@ void main() {
       'manifest': sharedPackManifest.data,
     });
 
+    await tester.pumpWidget(_wrapWithProviders(
+      auth: auth,
+      themeProvider: themeProvider,
+      home: AdminThemeReviewDetailScreen(
+        submission: submission,
+        repository: ThemeStoreRepository(dio),
+        appVersion: '1.7.12',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('admin-theme-start-trial'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+  }
+
+  testWidgets('待审包切号或离开详情会取消请求，重新进入后使用新的会话', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
+    final tokens = <CancelToken>[];
+    dio.httpClientAdapter = _StreamStubAdapter((request) {
+      tokens.add(request.cancelToken!);
+      return Completer<ResponseBody>().future;
+    });
+    final auth = _TestAuth(Dio(), id: 3, role: 'admin');
+    addTearDown(auth.dispose);
+
     for (final switchUser in [true, false]) {
-      await tester.pumpWidget(_wrapWithProviders(
-        auth: auth,
-        themeProvider: themeProvider,
-        home: AdminThemeReviewDetailScreen(
-          submission: submission,
-          repository: ThemeStoreRepository(dio),
-          appVersion: '1.7.12',
-        ),
-      ));
-      await tester.pumpAndSettle();
-      final button = find.byKey(const ValueKey('admin-theme-start-trial'));
-      await tester.ensureVisible(button);
-      await tester.pumpAndSettle();
-      await tester.tap(button);
+      await tapReviewTrial(tester, auth, dio: dio);
       await _settleIo(tester);
       expect(tokens, hasLength(switchUser ? 1 : 2));
       expect(tokens.last.isCancelled, isFalse);
@@ -1655,6 +1685,130 @@ void main() {
       expect(tokens.last.isCancelled, isTrue);
       expect(themeProvider.isInTrial, isFalse);
     }
+  });
+
+  Future<void> expectNoReviewInstall(WidgetTester tester) async {
+    final installed = await tester.runAsync(() => store.findInstalledVersion(
+        sharedPackManifest.id, sharedPackManifest.version));
+    expect(installed, isNull);
+    final prefs = AppPreferencesStore.maybeInstance!;
+    expect(prefs.getString(ThemeProvider.appearanceKey), isNull);
+    expect(prefs.getString(ThemeProvider.previousAppearanceKey), isNull);
+  }
+
+  testWidgets('待审包暂存完成前切号不启动试用并清理目录', (tester) async {
+    final auth = _TestAuth(Dio(), id: 3, role: 'admin');
+    addTearDown(auth.dispose);
+    Directory? staging;
+    store.onStaged = (path) {
+      staging = Directory(path);
+      auth.switchUser(id: 5);
+    };
+    await tapReviewTrial(tester, auth);
+    await _waitFor(tester, () => staging != null && !staging!.existsSync());
+    expect(staging?.existsSync(), isFalse);
+    expect(themeProvider.isInTrial, isFalse);
+    expect(find.byKey(const ValueKey('theme-trial-banner')), findsNothing);
+    await expectNoReviewInstall(tester);
+  });
+
+  Future<_TestAuth> startReviewTrial(WidgetTester tester) async {
+    final auth = _TestAuth(Dio(), id: 3, role: 'admin');
+    addTearDown(auth.dispose);
+    await tapReviewTrial(tester, auth);
+    await _waitKey(tester, const ValueKey('theme-trial-banner'));
+    expect(themeProvider.isInTrial, isTrue);
+    return auth;
+  }
+
+  for (final change in <String, void Function(_TestAuth)>{
+    '切号': (auth) => auth.switchUser(id: 5),
+    '降权': (auth) => auth.setActiveUser(
+        User.fromJson({...auth.user!.toJson(), 'role': 'user'})),
+    '退出': (auth) => auth.setActiveUser(null),
+    '同号重登': (auth) => auth.switchUser(id: 3, role: 'admin'),
+  }.entries) {
+    testWidgets('待审试用离页后${change.key}清理暂存且不安装', (tester) async {
+      final original = themeProvider.persistedAppearance.data;
+      final auth = await startReviewTrial(tester);
+      final staging = Directory(themeProvider.trial!.stagingDirectory!);
+      await tester.pumpWidget(_wrapWithProviders(
+        auth: auth,
+        themeProvider: themeProvider,
+        home: const Scaffold(),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminThemeReviewDetailScreen, skipOffstage: false),
+          findsNothing);
+      expect(find.text('结束'), findsOneWidget);
+      expect(staging.existsSync(), isTrue);
+
+      change.value(auth);
+      await _waitFor(tester, () => !staging.existsSync());
+      expect(themeProvider.isInTrial, isFalse);
+      expect(staging.existsSync(), isFalse);
+      expect(find.byKey(const ValueKey('theme-trial-banner')), findsNothing);
+      expect(themeProvider.appearance.data, original);
+      await expectNoReviewInstall(tester);
+    });
+  }
+
+  testWidgets('待审试用隐藏应用并拒绝直接安装', (tester) async {
+    await startReviewTrial(tester);
+    await themeProvider.setComponentOpacity(.42);
+    await tester.pump();
+    final apply = find.descendant(
+      of: find.byKey(const ValueKey('theme-trial-banner')),
+      matching: find.text('应用'),
+    );
+    expect(apply, findsNothing);
+    await tester.runAsync(
+        () => expectLater(themeProvider.applyTrial(), throwsStateError));
+    expect(themeProvider.isInTrial, isTrue);
+    await expectNoReviewInstall(tester);
+    await tester.tap(find.text('结束'));
+    await _settleIo(tester);
+    expect(themeProvider.isInTrial, isFalse);
+  });
+
+  testWidgets('待审试用失权不打断正在启动的公开试用和应用', (tester) async {
+    final auth = await startReviewTrial(tester);
+    final staging = Directory(themeProvider.trial!.stagingDirectory!);
+    final familyId = sharedPackManifest.id;
+    store.onStaged = (_) => auth.switchUser(id: 5);
+    await tester.runAsync(() async {
+      final pack = await ThemePackCodec.decodeStorePackage(
+        await _buildValidPackBytes(id: familyId, version: 2),
+        appVersion: '1.7.12',
+      );
+      await themeProvider.startTrial(
+          pack: pack, groups: ThemeGroup.defaultApply);
+    });
+    await _settleIo(tester);
+    expect(staging.existsSync(), isFalse);
+    expect(themeProvider.trial?.manifest.version, 2);
+    await tester.tap(find.text('应用'));
+    await _waitFor(tester, () => !themeProvider.isInTrial);
+    await _settleIo(tester);
+    expect(themeProvider.isInTrial, isFalse);
+    expect(themeProvider.hasThemeColors, isTrue);
+    await tester.runAsync(() async {
+      expect(await store.findInstalledVersion(familyId, 1), isNull);
+      expect(await store.findInstalledVersion(familyId, 2), isNotNull);
+    });
+  });
+
+  test('试用结束后排队的应用不会安装或提交外观', () async {
+    final pack = await ThemePackCodec.decodeStorePackage(sharedPackBytes,
+        appVersion: '1.7.12');
+    await themeProvider.startTrial(pack: pack, groups: ThemeGroup.defaultApply);
+    final applying = themeProvider.applyTrial();
+    await themeProvider.endTrial();
+    expect(await applying, isFalse);
+    expect(await store.findInstalledVersion(pack.manifest.id, pack.manifest.version),
+        isNull);
+    expect(AppPreferencesStore.maybeInstance!.getString(ThemeProvider.appearanceKey),
+        isNull);
   });
 
   testWidgets('本机回环 Go 服务端端到端七步闭环（含沉浸页头、贴纸、私有包试用、版本更新与下架深链）', (tester) async {
@@ -1742,9 +1896,12 @@ void main() {
           expect(copy.manifest.id, pendingSub1.familyId);
         }
         final privatePack = copies.first;
+        final admin = _TestAuth(Dio(), id: scopeAdmin.accountId, role: 'admin');
+        addTearDown(admin.dispose);
         await providerAdmin.startTrial(
           groups: ThemeGroup.applicable,
           pack: privatePack,
+          privateReview: (auth: admin, session: scopeAdmin),
         );
         expect(providerAdmin.isInTrial, isTrue);
         expect(

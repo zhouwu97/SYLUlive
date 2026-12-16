@@ -598,7 +598,6 @@ class _AdminThemeReviewDetailScreenState
   int? _observedUserId;
   int? _observedEpoch;
   String? _observedRole;
-  bool _startedPrivateTrialHere = false;
   CancelToken? _cancelToken;
 
   ThemeStoreRepository _repo(AuthProvider auth) =>
@@ -619,16 +618,10 @@ class _AdminThemeReviewDetailScreenState
     _observedRole = auth.user?.role;
     final validAdmin = auth.isLoggedIn && auth.user?.isAdmin == true;
     if (hadSession) {
-      // 管理员切号、退出或权限撤回时立即终止私有包试用并清理临时目录。
       _cancelToken?.cancel('会话已变更');
       _loadedPack = null;
       _lightPreviewBytes = null;
       _darkPreviewBytes = null;
-      if (_startedPrivateTrialHere) {
-        _startedPrivateTrialHere = false;
-        final tp = context.read<ThemeProvider?>();
-        if (tp != null) unawaited(tp.endTrial());
-      }
       _session = null;
       return;
     }
@@ -729,9 +722,9 @@ class _AdminThemeReviewDetailScreenState
         return;
       }
       _loadedPack = prepared;
-      _startedPrivateTrialHere = true;
       await provider.startTrial(
         pack: prepared,
+        privateReview: (auth: auth, session: session),
         groups: ThemeGroup.applicable,
       );
       if (mounted &&

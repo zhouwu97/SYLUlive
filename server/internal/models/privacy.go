@@ -8,7 +8,7 @@ import (
 
 const (
 	// LegalDocumentVersion 在每次调整告知内容时递增，避免将不同版本的同意混在一起。
-	LegalDocumentVersion = "2026-11-23-r1"
+	LegalDocumentVersion = "2026-12-16-r1"
 
 	LegalDocumentUserAgreement    = "user_agreement"
 	LegalDocumentPrivacyPolicy    = "privacy_policy"
@@ -63,19 +63,27 @@ func LegalConsentStateForUser(db *gorm.DB, user User) (LegalConsentState, error)
 	if user.LegalConsentRevokedAt != nil {
 		return LegalConsentStateRevoked, nil
 	}
-
-	documents := RequiredLegalDocuments(user.IsEduAuthorized())
 	var acceptedCount int64
-	if err := db.Model(&UserLegalConsent{}).
-		Where("user_id = ? AND version = ? AND revoked_at IS NULL AND document IN ?", user.ID, LegalDocumentVersion, documents).
-		Distinct("document").
-		Count(&acceptedCount).Error; err != nil {
+	if err := RequiredConsentCount(db, user.ID, user.IsEduAuthorized()).Scan(&acceptedCount).Error; err != nil {
 		return "", err
 	}
-	if acceptedCount != int64(len(documents)) {
-		return LegalConsentStateRequired, nil
+	return user.ConsentState(acceptedCount), nil
+}
+
+// RequiredConsentCount 只统计本账户当前版本的必需文档，多个签署场景只算一次。
+func RequiredConsentCount(db *gorm.DB, userID uint, includeEdu bool) *gorm.DB {
+	return db.Model(&UserLegalConsent{}).Select("COUNT(DISTINCT document)").
+		Where("user_id = ? AND version = ? AND revoked_at IS NULL AND document IN ?", userID, LegalDocumentVersion, RequiredLegalDocuments(includeEdu))
+}
+
+func (user User) ConsentState(acceptedCount int64) LegalConsentState {
+	if user.LegalConsentRevokedAt != nil {
+		return LegalConsentStateRevoked
 	}
-	return LegalConsentStateActive, nil
+	if acceptedCount != int64(len(RequiredLegalDocuments(user.IsEduAuthorized()))) {
+		return LegalConsentStateRequired
+	}
+	return LegalConsentStateActive
 }
 
 type PersonalDataRequestType string

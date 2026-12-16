@@ -13,7 +13,6 @@ import 'package:shenliyuan/widgets/liquid_glass/liquid_glass_renderer.dart';
 import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
-import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'package:shenliyuan/features/theme_pack/installed_themes_screen.dart';
 import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
@@ -132,6 +131,22 @@ PreparedThemePack _pack(
       'icons/selected.png': themeImage(48, 48)
     },
   });
+}
+
+Future<void> _waitUntil(WidgetTester tester, bool Function() ready,
+    {required String reason}) async {
+  for (var i = 0; i < 200 && !ready(); i++) {
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(ready(), isTrue, reason: reason);
+}
+
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  await _waitUntil(tester, () => finder.evaluate().isNotEmpty,
+      reason: '$finder');
+  expect(finder, findsOneWidget);
 }
 
 void main() {
@@ -503,6 +518,32 @@ void main() {
     restarted.dispose();
   });
 
+  test('应用主题写盘期间松开的滑块作用于新主题，重启保留最后设置', () async {
+    final preferences = _FailingPreferences()..hold = Completer<void>();
+    AppPreferencesStore.setCustomInstance(preferences);
+    final theme =
+        await provider.installTheme(_pack(wallpaper: true, material: true));
+    final applying = provider.applyInstalledTheme(
+        theme, {ThemeGroup.wallpapers, ThemeGroup.material});
+    await preferences.entered.future;
+    final edits = [
+      provider.setBackgroundBlur(13),
+      provider.setComponentOpacityLevel(.55),
+      provider.setFrostedGlassStrength(.05),
+    ];
+    preferences.hold!.complete();
+    await applying;
+    await Future.wait(edits);
+    final restarted = ThemeProvider(loadOnStart: false, themePackStore: store);
+    addTearDown(restarted.dispose);
+    await restarted.loadThemeForTesting();
+    for (final settings in [provider, restarted]) {
+      expect(settings.backgroundBlur, 13);
+      expect(settings.componentOpacityLevel, .55);
+      expect(settings.frostedGlassStrength, .05);
+    }
+  });
+
   test('快速连续完整应用主题按顺序提交，最后一套生效且可撤回完整前一套', () async {
     final preferences = _FailingPreferences();
     AppPreferencesStore.setCustomInstance(preferences);
@@ -831,7 +872,7 @@ void main() {
     expect(find.textContaining('theme_app_too_old'), findsOneWidget);
     expect((await tester.runAsync(provider.installedThemes))!, isEmpty);
   });
-  testWidgets('纯色主题材质下删除弹窗统一转场，取消保留列表和资源', (tester) async {
+  testWidgets('纯色主题材质下删除弹窗保持实色，取消保留列表和资源', (tester) async {
     late InstalledTheme installed;
     await tester.runAsync(() async {
       installed = await provider.installTheme(_pack(material: true));
@@ -852,11 +893,14 @@ void main() {
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(find.textContaining('将从本机主题列表移除'), findsOneWidget);
-    expect(
-        find.ancestor(
-            of: find.byType(AppAlertDialog),
-            matching: find.byType(AppSurfaceTransition)),
-        findsOneWidget);
+    final dialog = find.byType(AppAlertDialog);
+    expect(find.descendant(of: dialog, matching: activeBackdropFilters()),
+        findsNothing);
+    final surface = find.descendant(
+        of: dialog, matching: find.byType(AppCardMaterial));
+    final material = tester.widget<Material>(
+        find.descendant(of: surface, matching: find.byType(Material)).first);
+    expect(material.color!.a, 1);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('测试主题'), findsOneWidget);
@@ -869,20 +913,6 @@ void main() {
   testWidgets('完整文件导入预览、按组应用与重复点击门禁', (tester) async {
     final preferences = _FailingPreferences();
     AppPreferencesStore.setCustomInstance(preferences);
-    Future<void> waitUntil(bool Function() ready, {required String reason}) async {
-      for (var i = 0; i < 200 && !ready(); i++) {
-        await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(ready(), isTrue, reason: reason);
-    }
-
-    Future<void> waitFor(Finder finder) async {
-      await waitUntil(() => finder.evaluate().isNotEmpty, reason: '$finder');
-      expect(finder, findsOneWidget);
-    }
-
     await tester.runAsync(() async {
       await provider.setBackgroundImage('morenbeijing.jpeg');
       await provider.setBottomNavPerformanceMode(BottomNavPerformanceMode.off);
@@ -903,7 +933,7 @@ void main() {
     await tester.tap(find.text('打开导入'));
     await tester.pumpAndSettle();
     await tester.runAsync(() => tester.tap(find.text('选择主题文件')));
-    await waitFor(find.text('应用效果预览'));
+    await _waitFor(tester, find.text('应用效果预览'));
     expect(find.textContaining('本机主题'), findsOneWidget);
 
     final hold = (await tester.runAsync(() async => Completer<void>()))!;
@@ -911,14 +941,15 @@ void main() {
     try {
       await tester.runAsync(() => tester.tap(find.text('保存并应用')));
       final saving = find.widgetWithText(FilledButton, '正在保存…');
-      await waitFor(saving);
+      await _waitFor(tester, saving);
       expect(tester.widget<FilledButton>(saving).onPressed, isNull);
       await tester.tap(saving);
     } finally {
       preferences.hold = null;
       await tester.runAsync(() async => hold.complete());
     }
-    await waitUntil(
+    await _waitUntil(
+      tester,
       () => find.byType(ThemeImportScreen, skipOffstage: false)
           .evaluate().isEmpty,
       reason: '应用后退出导入页',
@@ -934,7 +965,8 @@ void main() {
     expect(confirmation.duration, const Duration(seconds: 5));
     // 撤销包含平台小组件同步，在真实异步区启动并等待，避免遗留到下一用例。
     await tester.runAsync(() => tester.tap(find.text('撤销')));
-    await waitUntil(() => !provider.hasThemeColors, reason: '等待撤销已应用的主题');
+    await _waitUntil(tester, () => !provider.hasThemeColors,
+        reason: '等待撤销已应用的主题');
     expect(provider.hasThemeColors, isFalse);
     expect(provider.backgroundImage, 'morenbeijing.jpeg');
     expect(provider.bottomNavPerformanceMode, BottomNavPerformanceMode.off);
@@ -1234,10 +1266,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('试用'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.text('应用'));
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-    });
+    await tester.runAsync(() => tester.tap(find.text('应用')));
+    // 横条先消失，应用流程完成后才显示提示，需等到此时再卸载页面。
+    await _waitFor(tester, find.text('主题已应用'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('theme-trial-banner')), findsNothing);
     expect(provider.hasThemeColors, isTrue);
@@ -1853,5 +1884,127 @@ void main() {
     expect(taps, 30);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
+  });
+
+  testWidgets('页头完全滚出后停止通知，滚回可见区恢复更新', (tester) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: ThemeHeroScrollListener(
+        child: SingleChildScrollView(
+          controller: scroll,
+          child: const Column(children: [
+            ThemeHeroAnchor(slot: 'home', height: 180, extend: 48),
+            SizedBox(height: 2000),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final hero = ThemeHeroController.instance;
+    var updates = 0;
+    void onUpdate() => updates++;
+    hero.addListener(onUpdate);
+    addTearDown(() => hero.removeListener(onUpdate));
+    scroll.jumpTo(400);
+    await tester.pump();
+    expect(updates, 1);
+    scroll.jumpTo(700);
+    await tester.pump();
+    expect(updates, 1);
+    scroll.jumpTo(80);
+    await tester.pump();
+    expect(updates, 2);
+    expect(hero.bottomOf('home'), 148);
+  });
+
+  test('独立课表路由显式读取 schedule 壁纸槽位而不回退 secondary', () async {
+    final wallDir = Directory(path.join(temp.path, 'wallpaper'));
+    await wallDir.create(recursive: true);
+    await File(path.join(wallDir.path, 'schedule.png'))
+        .writeAsBytes(themeImage(64, 64));
+    await File(path.join(wallDir.path, 'secondary.png'))
+        .writeAsBytes(themeImage(64, 64));
+    final manifest = themeFixture();
+    for (final mode in ['light', 'dark']) {
+      manifest[mode]['wallpapers'] = {
+        'schedule': {'portrait': 'wallpaper/schedule.png', 'fit': 'cover'},
+        'secondary': {'portrait': 'wallpaper/secondary.png', 'fit': 'cover'},
+      };
+    }
+    final parsed = ThemeManifest.parse(manifest, appVersion: '9.0.0');
+    final installed =
+        InstalledTheme(parsed, temp.path, '2026-01-01T00:00:00Z');
+    await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
+    expect(
+      provider.themeWallpaperFor(secondary: true)?['portrait'],
+      endsWith('secondary.png'),
+    );
+    expect(
+      provider.themeWallpaperFor(
+        secondary: true,
+        slotOverride: 'schedule',
+      )?['portrait'],
+      endsWith('schedule.png'),
+    );
+  });
+
+  test('应用或试用主题后调节背景高斯模糊不触发类型强转异常', () async {
+    final wallDir = Directory(path.join(temp.path, 'wallpaper'));
+    await wallDir.create(recursive: true);
+    await File(path.join(wallDir.path, 'global.png'))
+        .writeAsBytes(themeImage(64, 64));
+    final manifest = themeFixture();
+    for (final mode in ['light', 'dark']) {
+      manifest[mode]['wallpapers'] = {
+        'global': {'portrait': 'wallpaper/global.png', 'fit': 'cover'},
+      };
+    }
+    final parsed = ThemeManifest.parse(manifest, appVersion: '9.0.0');
+    final installed =
+        InstalledTheme(parsed, temp.path, '2026-01-01T00:00:00Z');
+
+    // 试用主题时调节模糊
+    await provider.startTrial(
+        installed: installed, groups: {ThemeGroup.wallpapers});
+    await provider.setBackgroundBlur(8.0);
+    expect(provider.backgroundBlur, 8.0);
+    expect(provider.themeWallpaper?['blur'], 8.0);
+    expect(provider.themeWallpaperSlots, isNotEmpty);
+    await provider.endTrial();
+
+    // 正式应用主题时调节模糊
+    await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
+    final displayed = <double>[];
+    provider.addListener(() => displayed.add(provider.backgroundBlur));
+    await Future.wait([
+      provider.setBackgroundBlur(7.0),
+      provider.setBackgroundBlur(12.0),
+    ]);
+    expect(displayed, [7.0, 12.0]);
+    expect(provider.backgroundBlur, 12.0);
+    expect(provider.themeWallpaper?['blur'], 12.0);
+    expect(provider.themeWallpaperSlots, isNotEmpty);
+    final restarted = ThemeProvider(loadOnStart: false, themePackStore: store);
+    addTearDown(restarted.dispose);
+    await restarted.loadThemeForTesting();
+    expect(restarted.backgroundBlur, 12.0);
+
+    // legacy 壁纸快照分支同样保持 Map<String, dynamic>
+    final legacy = const ThemeAppearance({
+      'wallpapers': {
+        'source': null,
+        'legacy': {'mode': 'custom', 'portrait': 'morenbeijing.jpeg', 'blur': 0.0},
+      },
+    }).patchWallpaperBlur(Brightness.light, 0, 6.0);
+    expect(
+      legacy.group(ThemeGroup.wallpapers)?['legacy'],
+      isA<Map<String, dynamic>>(),
+    );
+    expect(
+      (legacy.group(ThemeGroup.wallpapers)!['legacy']
+          as Map<String, dynamic>)['blur'],
+      6.0,
+    );
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
 import '../screens/settings/bottom_navigation_settings_screen.dart';
+import '../utils/responsive_util.dart';
 
 /// Dismissible first-use guidance, with a direct route to the real settings.
 class BottomNavSetupHint extends StatefulWidget {
@@ -60,7 +61,9 @@ class _BottomNavSetupHintState extends State<BottomNavSetupHint> with WidgetsBin
                         children: [
                           const Text('首次使用建议',
                               style: TextStyle(fontWeight: FontWeight.w600)),
-                          const Text('请进入底部导航栏设置调低动画强度；无需液态效果时可选择「关」。'),
+                          Text(
+                            '请进入${ResponsiveUtil.useSideNavigation(context) ? '侧边导航栏' : '底部导航栏'}设置调低动画强度；无需液态效果时可选择「关」。',
+                          ),
                           Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [

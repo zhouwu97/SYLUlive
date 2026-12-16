@@ -88,7 +88,7 @@ func integrationAuthorize(t *testing.T, s *IntegrationAuthService, owner uint, i
 	require.NoError(t, err)
 	consent, err := s.LookupConsent(ctx, owner, device.UserCode)
 	require.NoError(t, err)
-	b, err := s.DecideConsent(ctx, owner, consent.ID, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+	b, err := s.DecideConsent(ctx, owner, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	return b, device
 }
@@ -149,13 +149,13 @@ func TestIntegrationConsentRejectsOtherOwnerAndScopeEscalation(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.LookupConsent(ctx, 2, device.UserCode)
 	require.EqualError(t, err, "device_request_conflict")
-	_, err = s.DecideConsent(ctx, 2, consent.ID, IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: []string{"community:read"}})
+	_, err = s.DecideConsent(ctx, 2, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: []string{"community:read"}})
 	require.EqualError(t, err, "consent_unavailable")
-	_, err = s.DecideConsent(ctx, 1, consent.ID, IntegrationConsentDecision{Allow: true, Nonce: "wrong", Scopes: []string{"community:read"}})
+	_, err = s.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Nonce: "wrong", Scopes: []string{"community:read"}})
 	require.EqualError(t, err, "confirmation_required")
-	_, err = s.DecideConsent(ctx, 1, consent.ID, IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: []string{"community:read", "community:propose", "actions:read_own"}})
+	_, err = s.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: []string{"community:read", "community:propose", "actions:read_own"}})
 	require.EqualError(t, err, "invalid_scope")
-	_, err = s.DecideConsent(ctx, 1, consent.ID, IntegrationConsentDecision{Allow: false, Nonce: consent.Nonce})
+	_, err = s.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: false, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	_, err = s.ExchangeDevice(ctx, device.DeviceCode)
 	require.EqualError(t, err, "access_denied")
@@ -186,9 +186,9 @@ func TestIntegrationReplacementRevocationAndRefreshReuse(t *testing.T) {
 	require.NoError(t, err)
 	c3, err := s.LookupConsent(ctx, 1, d3.UserCode)
 	require.NoError(t, err)
-	_, err = s.DecideConsent(ctx, 1, c3.ID, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c3.Nonce})
+	_, err = s.DecideConsent(ctx, 1, c3.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c3.Nonce})
 	require.EqualError(t, err, "binding_conflict")
-	_, err = s.DecideConsent(ctx, 1, c3.ID, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c3.Nonce, ReplaceBindingID: second.ID, ExpectedEpoch: second.Epoch})
+	_, err = s.DecideConsent(ctx, 1, c3.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c3.Nonce, ReplaceBindingID: second.ID, ExpectedEpoch: second.Epoch})
 	require.NoError(t, err)
 	_, err = s.Authenticate(ctx, tokens2.AccessToken)
 	require.EqualError(t, err, "invalid_token")
@@ -253,7 +253,7 @@ func TestIntegrationConcurrentBindingAllowsOneActiveAuthorization(t *testing.T) 
 		wg.Add(1)
 		go func(c IntegrationConsent) {
 			defer wg.Done()
-			_, err := s.DecideConsent(ctx, 1, c.ID, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c.Nonce})
+			_, err := s.DecideConsent(ctx, 1, c.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: []string{"community:read"}, Nonce: c.Nonce})
 			out <- err
 		}(c)
 	}
@@ -288,7 +288,7 @@ func TestIntegrationUpdateScopesKeepsConnectionAndTokens(t *testing.T) {
 
 	// 扩权：不在原请求里的机器人权限也可由本人直接加入，连接与令牌不变。
 	wider := []string{"profile:read_minimal", "community:read", "content:read_own_public", "actions:read_own", "community:propose", "community:bot_reply", "checkin:write"}
-	updated, err := s.UpdateScopes(ctx, 1, binding.ID, IntegrationScopeUpdate{Scopes: wider, ExpectedEpoch: binding.Epoch})
+	updated, err := s.UpdateScopes(ctx, 1, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: wider, ExpectedEpoch: binding.Epoch})
 	require.NoError(t, err)
 	require.Equal(t, binding.ID, updated.ID)
 	require.Equal(t, binding.Epoch, updated.Epoch)
@@ -301,16 +301,16 @@ func TestIntegrationUpdateScopesKeepsConnectionAndTokens(t *testing.T) {
 	require.Contains(t, strings.Fields(rotated.Scope), IntegrationAutoReplyScope)
 
 	// 依赖不满足、他人连接、过期 epoch 均拒绝且不改变现有权限。
-	_, err = s.UpdateScopes(ctx, 1, binding.ID, IntegrationScopeUpdate{Scopes: []string{"community:bot_post"}, ExpectedEpoch: binding.Epoch})
+	_, err = s.UpdateScopes(ctx, 1, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: []string{"community:bot_post"}, ExpectedEpoch: binding.Epoch})
 	require.EqualError(t, err, "invalid_scope")
-	_, err = s.UpdateScopes(ctx, 2, binding.ID, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch})
+	_, err = s.UpdateScopes(ctx, 2, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch})
 	require.EqualError(t, err, "binding_unavailable")
-	_, err = s.UpdateScopes(ctx, 1, binding.ID, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch + 1})
+	_, err = s.UpdateScopes(ctx, 1, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch + 1})
 	require.EqualError(t, err, "binding_conflict")
 
 	// 收回草稿权限时作废待确认草稿。
 	require.NoError(t, db.Create(&models.IntegrationAction{ID: uuid.NewString(), BindingID: binding.ID, OwnerID: 1, BindingEpoch: binding.Epoch, OperationID: uuid.NewString(), RequestHash: "h", PayloadHash: "h", Kind: "post", State: "pending", Payload: datatypes.JSON("{}"), ExpiresAt: now.Add(time.Hour), CreatedAt: now}).Error)
-	narrowed, err := s.UpdateScopes(ctx, 1, binding.ID, IntegrationScopeUpdate{Scopes: []string{"community:read", "profile:read_minimal"}, ExpectedEpoch: binding.Epoch})
+	narrowed, err := s.UpdateScopes(ctx, 1, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: []string{"community:read", "profile:read_minimal"}, ExpectedEpoch: binding.Epoch})
 	require.NoError(t, err)
 	require.Equal(t, "community:read profile:read_minimal", narrowed.Scopes)
 	var pending int64
@@ -321,6 +321,10 @@ func TestIntegrationUpdateScopesKeepsConnectionAndTokens(t *testing.T) {
 	require.False(t, IntegrationHasScope(current, IntegrationProposeScope))
 
 	require.NoError(t, s.Revoke(ctx, 1, binding.ID))
-	_, err = s.UpdateScopes(ctx, 1, binding.ID, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch})
+	_, err = s.UpdateScopes(ctx, 1, binding.ID, fixtureGrantFeatures, IntegrationScopeUpdate{Scopes: []string{"community:read"}, ExpectedEpoch: binding.Epoch})
 	require.EqualError(t, err, "binding_conflict")
+}
+
+var fixtureGrantFeatures = IntegrationFeatures{
+	"personal_data_enabled": true, "auto_post_enabled": true, "auto_reply_enabled": true, "proposals_enabled": true,
 }

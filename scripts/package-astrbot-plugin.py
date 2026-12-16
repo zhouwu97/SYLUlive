@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+import argparse
 import hashlib
 import json
 import re
@@ -9,10 +10,13 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 source = root / "astrbot_plugin_sylulive"
-output = root / "dist" / "astrbot_plugin_sylulive.zip"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output", type=Path, default=root / "dist" / "astrbot_plugin_sylulive.zip")
+output = parser.parse_args().output
 files = [
     "main.py",
     "client.py",
+    "integration_permissions.json",
     "credential_store.py",
     "accounts.py",
     "administration.py",

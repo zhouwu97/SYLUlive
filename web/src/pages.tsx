@@ -244,6 +244,35 @@ export function Exams() {
         {!mobile && <StudySubnav />}
         {tab === "schedule" ? (
           <>
+            <label className="btn exam-import-btn">
+              导入
+              <input
+                className="file-upload-input"
+                type="file"
+                accept="application/json,.json"
+                aria-label="导入考试 JSON 存档"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  try {
+                    const value = JSON.parse(await file.text());
+                    if(value.version !== 1 || !Array.isArray(value.exams))throw new Error('不支持的考试存档格式');
+                    const parsed = parseBackup(
+                      JSON.stringify({
+                        ...data,
+                        termStart: data.termStart || "2000-01-01",
+                        exams: value.exams.map((e:Entity)=>({...e,id:e.id||crypto.randomUUID(),room:e.room??e.location??'',semester:e.semester||value.semester||''})),
+                      }),
+                    );
+                    setData((s) => ({ ...s, exams: parsed.exams }));
+                    ui.notify("考试导入成功");
+                  } catch (error) {
+                    ui.notify(errorText(error));
+                  }
+                }}
+              />
+            </label>
             <button
               className="btn"
               onClick={() =>
@@ -267,56 +296,16 @@ export function Exams() {
       </Head>
       <Tabs tabs={[["schedule","考试安排"],["papers","试卷库"],["mine","我的提交"]]} value={tab} onChange={value=>setParams(value==='mine'?{tab:value,papers:'mine'}:{tab:value})}/>
       {tab!=='schedule'?<PaperLibrary/>:<>
-      <div className="filter-row">
-        <label className="file-upload-control">
-          <span>导入考试 JSON</span>
-          <b>选择存档</b>
-          <input
-            className="file-upload-input"
-            type="file"
-            accept="application/json,.json"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              try {
-                const value = JSON.parse(await file.text());
-                if(value.version !== 1 || !Array.isArray(value.exams))throw new Error('不支持的考试存档格式');
-                const parsed = parseBackup(
-                  JSON.stringify({
-                    ...data,
-                    termStart: data.termStart || "2000-01-01",
-                    exams: value.exams.map((e:Entity)=>({...e,id:e.id||crypto.randomUUID(),room:e.room??e.location??'',semester:e.semester||value.semester||''})),
-                  }),
-                );
-                setData((s) => ({ ...s, exams: parsed.exams }));
-                ui.notify("考试导入成功");
-              } catch (error) {
-                ui.notify(errorText(error));
-              }
-            }}
-          />
-          <small>仅支持 JSON 格式</small>
-        </label>
-      </div>
       <div className="panel">
         {[...data.exams]
           .sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
           .map((exam) => (
             <div className="list-row" key={exam.id}>
-              <div className="author-avatar">
-                {Math.max(
-                  0,
-                  Math.ceil(
-                    (Date.parse(exam.startTime) - Date.now()) / 86400000,
-                  ),
-                )}
-                d
-              </div>
+              <ExamCountdown start={exam.startTime} />
               <div className="list-main">
                 <b>{exam.name}</b>
                 <p>
-                  {new Date(exam.startTime).toLocaleString("zh-CN")} ·{" "}
-                  {exam.room || "地点待定"}
+                  {time(exam.startTime)} · {exam.room || "地点待定"}
                 </p>
               </div>
               <button className="btn" onClick={() => edit(exam)}>
@@ -324,9 +313,16 @@ export function Exams() {
               </button>
             </div>
           ))}
-        {!data.exams.length && <Empty icon="exams" text="还没有考试安排" description="录入考试或导入 JSON 后，这里会显示倒计时。" />}
+        {!data.exams.length && <Empty icon="exams" text="还没有考试安排" description="点上方「录入考试」，或用「导入」载入之前导出的 JSON 存档，这里会显示倒计时。" />}
       </div>
       </>}
     </>
   );
+}
+
+/** 考试倒计时徽标：已结束置灰，三天内用醒目色。 */
+function ExamCountdown({ start }: { start: string }) {
+  const days = Math.ceil((Date.parse(start) - Date.now()) / 86400000);
+  const label = !Number.isFinite(days) ? "待定" : days < 0 ? "已考" : days === 0 ? "今天" : `${days} 天`;
+  return <span className={`exam-countdown${days < 0 ? " is-done" : days <= 3 ? " is-soon" : ""}`}>{label}</span>;
 }

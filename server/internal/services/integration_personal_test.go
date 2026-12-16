@@ -30,7 +30,7 @@ func personalIntegrationFixture(t *testing.T) (*gorm.DB, *IntegrationAuthService
 		require.NoError(t, err)
 		consent, err := auth.LookupConsent(context.Background(), id, device.UserCode)
 		require.NoError(t, err)
-		b, err := auth.DecideConsent(context.Background(), id, consent.ID, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+		b, err := auth.DecideConsent(context.Background(), id, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 		require.NoError(t, err)
 		bindings = append(bindings, b)
 		payload := json.RawMessage(`{"grades":[{"course_name":"用户一课程","fraction":81,"cookie":"must-not-leak","student_id":"private-id"}]}`)

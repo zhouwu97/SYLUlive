@@ -1,4 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/models/lottery.dart';
+import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/widgets/lottery/lottery_widgets.dart';
 
 void main() {
@@ -58,5 +61,51 @@ void main() {
       expect(parsed.lead, lead, reason: raw);
       expect(parsed.items, items, reason: raw);
     }
+  });
+
+  testWidgets('LotteryHeroCard 展示多人中奖名单与名额', (tester) async {
+    final event = LotteryEvent.fromJson({
+      'id': 7,
+      'title': '双人福利',
+      'description': '',
+      'prize_name': '电影票',
+      'winner_count': 3,
+      'draw_time': '2026-12-01T12:00:00Z',
+      'drawn_at': '2026-12-01T12:00:00Z',
+      'status': LotteryEvent.statusDrawn,
+      'winner_id': 1,
+      'winner_ids': [1, 2, 3],
+      'winners': [
+        {'id': 1, 'nickname': '中奖甲', 'avatar': ''},
+        {'id': 2, 'nickname': '中奖乙', 'avatar': ''},
+      ],
+      'participant_count': 12,
+    });
+
+    expect(event.winnerCount, 3);
+    expect(event.isWinnerUser(2), isTrue);
+    expect(event.isWinnerUser(99), isFalse);
+    expect(event.winnerSummaryText, '中奖甲、中奖乙、已注销用户');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LotteryHeroCard(
+              event: event,
+              participantCount: 12,
+              remaining: Duration.zero,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('抽 3 名'), findsOneWidget);
+    expect(find.text('共 3 位中奖者'), findsOneWidget);
+    expect(find.text('中奖甲'), findsOneWidget);
+    expect(find.text('中奖乙'), findsOneWidget);
+    expect(find.text('已注销用户'), findsOneWidget);
   });
 }

@@ -103,28 +103,16 @@ class GradeReminderSnapshot {
         continue;
       }
 
-      if (_gradeBecameEffective(old, next) ||
-          _changed(old.grade, next.grade) ||
+      if (!old.hasEffectiveGrade && !next.hasEffectiveGrade) continue;
+      if (_changed(old.grade, next.grade) ||
           _changed(old.gpa, next.gpa) ||
           _changed(old.fraction, next.fraction)) {
-        if (next.hasEffectiveGrade ||
-            old.hasEffectiveGrade ||
-            next.gpa != null ||
-            next.fraction != null) {
-          changes.add(GradeReminderChange.updated(old, next));
-        }
+        changes.add(GradeReminderChange.updated(old, next));
       }
     }
 
     changes.sort((a, b) => a.next.name.compareTo(b.next.name));
     return GradeReminderDiff(changes: changes);
-  }
-
-  static bool _gradeBecameEffective(
-    GradeReminderSnapshotItem old,
-    GradeReminderSnapshotItem next,
-  ) {
-    return !old.hasEffectiveGrade && next.hasEffectiveGrade;
   }
 
   static bool _changed(String? a, String? b) {
@@ -182,20 +170,7 @@ class GradeReminderSnapshotItem {
     );
   }
 
-  bool get hasEffectiveGrade {
-    final text = grade.trim();
-    if (text.isEmpty) return false;
-    const placeholders = {
-      '--',
-      '未录入',
-      '暂无',
-      '无',
-      'null',
-      'NULL',
-      '缓考',
-    };
-    return !placeholders.contains(text);
-  }
+  bool get hasEffectiveGrade => !EduGrade.isPendingGrade(grade);
 
   String get displayGrade => grade.trim().isEmpty ? '--' : grade.trim();
 

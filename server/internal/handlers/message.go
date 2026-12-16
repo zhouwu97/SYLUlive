@@ -993,11 +993,12 @@ func privateMessagePreview(message models.Message) string {
 // MarkRead marks all incoming messages in a conversation as read.
 func (h *MessageHandler) MarkRead(c *gin.Context) {
 	userID, _ := c.Get("user_id")
-	convID, ok := h.authorizedConversationID(c, userID.(uint))
+	conversation, ok := h.authorizedConversation(c, userID.(uint))
 	if !ok {
 		return
 	}
 
+	convID := conversation.ID
 	now := time.Now()
 	var readThroughID uint
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
@@ -1013,19 +1014,16 @@ func (h *MessageHandler) MarkRead(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "标记已读失败"})
 		return
 	}
-	var conversation models.Conversation
-	if err := h.db.First(&conversation, convID).Error; err == nil {
-		h.events.publish(
-			[]uint{conversation.User1ID, conversation.User2ID},
-			privateMessageEvent{
-				Type:           "message.read",
-				ConversationID: convID,
-				ReadByUserID:   userID.(uint),
-				ReadThroughID:  readThroughID,
-				ReadAt:         &now,
-			},
-		)
-	}
+	h.events.publish(
+		[]uint{conversation.User1ID, conversation.User2ID},
+		privateMessageEvent{
+			Type:           "message.read",
+			ConversationID: convID,
+			ReadByUserID:   userID.(uint),
+			ReadThroughID:  readThroughID,
+			ReadAt:         &now,
+		},
+	)
 	c.JSON(http.StatusOK, gin.H{"message": "已标记为已读"})
 }
 
@@ -1044,22 +1042,28 @@ func (h *MessageHandler) GetUnreadCount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"count": count})
 }
 
-func (h *MessageHandler) authorizedConversationID(c *gin.Context, userID uint) (uint, bool) {
+func (h *MessageHandler) authorizedConversation(c *gin.Context, userID uint) (*models.Conversation, bool) {
 	convID, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的会话ID"})
-		return 0, false
+		return nil, false
 	}
-	var conv models.Conversation
-	if err := h.db.First(&conv, convID).Error; err != nil {
+	conv, allowed, err := h.readConversation(c, uint(convID), userID)
+	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "会话不存在"})
-		return 0, false
+		return nil, false
 	}
-	if conv.User1ID != userID && conv.User2ID != userID {
+	if !allowed {
 		c.JSON(http.StatusForbidden, gin.H{"error": "无权限"})
-		return 0, false
+		return nil, false
 	}
-	return uint(convID), true
+	return conv, true
+}
+
+func (h *MessageHandler) readConversation(c *gin.Context, id, userID uint) (*models.Conversation, bool, error) {
+	var conv models.Conversation
+	err := h.db.WithContext(c.Request.Context()).First(&conv, "id = ?", id).Error
+	return &conv, conv.User1ID == userID || conv.User2ID == userID, err
 }
 
 // DeleteConversation 删除会话

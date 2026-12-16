@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:provider/provider.dart';
 import '../platform/contracts/external_navigator.dart';
@@ -904,6 +905,7 @@ class _HomeScreenState extends State<HomeScreen>
             vertical: 24,
           ),
           child: AppCardSurface(
+            followCardOpacity: false,
             constraints: const BoxConstraints(maxWidth: 520),
             decoration: BoxDecoration(
               color: AppThemeTokens.of(context).surfaceElevated,
@@ -1312,7 +1314,9 @@ class _HomeScreenState extends State<HomeScreen>
     return _tabPages.putIfAbsent(index, () {
       switch (index) {
         case 0:
-          return const ShuitieScreen();
+          return ShuitieScreen(
+            onPublish: () => _showPublishTypeSheet(context),
+          );
         case 1:
           return const MarketScreen();
         case 2:
@@ -1539,6 +1543,45 @@ class _HomeScreenState extends State<HomeScreen>
               width: sideWidth,
               child: _buildNavigation(authProvider, Axis.vertical),
             ),
+          if (useSideRail)
+            Positioned(
+              left: sideWidth,
+              right: 0,
+              bottom: MediaQuery.paddingOf(context).bottom + 12,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ThemeStoreSetupHint(
+                      eligible: !_restoringInitialDeepPage &&
+                          !_announcementDialogOpen),
+                  BottomNavSetupHint(
+                      eligible: !_restoringInitialDeepPage &&
+                          !_announcementDialogOpen),
+                ],
+              ),
+            ),
+          // 各 Tab 页用 SystemUiOverlayStyle.light/dark 常量时会带上黑色导航栏；
+          // 壳层在屏幕底部叠一层透明导航栏区域，统一压过页面自带的底边颜色。
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: MediaQuery.paddingOf(context).bottom.clamp(1.0, 96.0),
+            child: IgnorePointer(
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                  systemNavigationBarIconBrightness:
+                      Theme.of(context).brightness == Brightness.dark
+                          ? Brightness.light
+                          : Brightness.dark,
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: useSideRail

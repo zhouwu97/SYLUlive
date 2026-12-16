@@ -9,14 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .client import checked_origin
+from .client import PERMISSION_SCOPES, checked_origin
 from .permissions import CAPABILITY_LABELS
 from .permission_policy import PolicyError, save, snapshot, validate
 
-VERSION = "0.5.9"
-SCOPES = {"checkin": "checkin:write", "grades": "academic:grades:read",
-          "erke": "academic:erke:read", "proposals": "community:propose",
-          "private_review": "profile:read_minimal"}
+VERSION = "0.5.10"
+SCOPES = {row["chatAction"]: scope for scope, row in PERMISSION_SCOPES.items() if "chatAction" in row}
 
 
 @dataclass(frozen=True)

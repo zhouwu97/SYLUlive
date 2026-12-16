@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/middleware"
@@ -22,7 +24,7 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.Post{}, &models.Reply{}, &models.Like{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.Post{}, &models.Reply{}, &models.Like{}, &models.Conversation{}, &models.Message{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := models.EnsureIdempotencySchema(db); err != nil {
@@ -32,8 +34,6 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 	for _, id := range []uint{1, 2, 3} {
 		if err := db.Create(&models.Post{ID: id, AuthorID: user.ID, Status: models.PostStatusNormal}).Error; err != nil {
 			t.Fatal(err)
@@ -45,15 +45,24 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	}
 	auth := NewAuthHandler(db, "secret")
 	router := gin.New()
-	router.Use(middleware.IdempotencyMiddlewareWithJWT(db, "secret"))
 	api := router.Group("/api", middleware.AuthMiddleware(db, "secret"))
 	api.POST("/user/legal-consents", auth.AcceptLegalConsents)
 	api.POST("/user/community-rules", auth.AcceptCommunityRules)
 	// 内容门禁与 main.go 的挂载方式保持一致：只挂在"发布内容"的路由上，
 	// 已读标记不挂（它不是发布内容）。
 	api.POST("/posts/:id/like", middleware.RequireCommunityRules(db), NewLikeHandler(db).LikePost)
+
+	conv := models.Conversation{User1ID: user.ID, User2ID: 2}
+	require.NoError(t, db.Create(&conv).Error)
 	sent := 0
-	api.POST("/messages/:id", middleware.RequireCommunityRules(db), func(c *gin.Context) { sent++; c.JSON(http.StatusCreated, gin.H{"id": sent}) })
+	api.POST("/messages/:user_id", middleware.RequireCommunityRules(db),
+		middleware.IdempotencyWithReplayCheck(db, "secret", "", NewMessageHandler(db).CanReplayMessage),
+		func(c *gin.Context) {
+			sent++
+			message := models.Message{ConversationID: conv.ID, SenderID: user.ID}
+			require.NoError(t, db.Create(&message).Error)
+			c.JSON(http.StatusCreated, gin.H{"id": message.ID})
+		})
 	api.POST("/messages/conversations/:id/read", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	request := func(path, body string, status int) {
 		t.Helper()
@@ -83,6 +92,11 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	request("/user/community-rules", `{"accepted":true}`, http.StatusOK)
 	request("/messages/2", `{"content":"test"}`, http.StatusCreated)
 	request("/messages/2", `{"content":"test"}`, http.StatusCreated)
+	if err := db.Where("user_id = ? AND document = ?", user.ID, models.LegalDocumentCommunityRules).Delete(&models.UserLegalConsent{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	request("/messages/2", "{\"content\":\"test\"}", http.StatusForbidden)
+	request("/user/community-rules", "{\"accepted\":true}", http.StatusOK)
 	if sent != 1 {
 		t.Fatalf("确认后原键重试重复发送: %d", sent)
 	}
@@ -100,4 +114,42 @@ func TestCommunityRulesConsentAllowsRepeatedLikesAndSurvivesLegalRenewal(t *test
 	if err := db.Model(&models.UserLegalConsent{}).Where("user_id = ? AND document = ? AND acknowledgement_type = ? AND scene = ?", user.ID, models.LegalDocumentCommunityRules, "rules_acceptance", "first_write").Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("independent community consents=%d err=%v", count, err)
 	}
+}
+
+func TestHiddenPostDeniesReplayOfExistingReply(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.Post{}, &models.Reply{}))
+	require.NoError(t, models.EnsureIdempotencySchema(db))
+	user := models.User{Role: models.RoleUser, StudentID: "community"}
+	require.NoError(t, db.Create(&user).Error)
+	post := models.Post{AuthorID: 20, Status: models.PostStatusNormal}
+	require.NoError(t, db.Create(&post).Error)
+	token, err := middleware.GenerateToken(user.ID, string(user.Role), user.TokenVersion, "secret")
+	require.NoError(t, err)
+	r := gin.New()
+	r.POST("/api/posts/:id/replies", middleware.AuthMiddleware(db, "secret"), middleware.IdempotencyWithReplayCheck(db, "secret", "", NewReplyHandler(db, "", "").CanReplayReply), func(c *gin.Context) {
+		reply := models.Reply{PostID: post.ID, AuthorID: user.ID, Content: "private"}
+		require.NoError(t, db.Create(&reply).Error)
+		c.JSON(201, reply)
+	})
+	send := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", fmt.Sprintf("/api/posts/%d/replies", post.ID), strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Idempotency-Key", "one")
+		r.ServeHTTP(w, req)
+		return w
+	}
+	first := send()
+	require.Equal(t, 201, first.Code)
+	require.Equal(t, first.Body.String(), send().Body.String())
+	require.NoError(t, db.Model(&post).Update("status", models.PostStatusModeratedHidden).Error)
+	denied := send()
+	require.Equal(t, 403, denied.Code)
+	require.NotContains(t, denied.Body.String(), "private")
+	require.Empty(t, denied.Header().Get("Idempotency-Replay"))
+	var count int64
+	require.NoError(t, db.Model(&models.Reply{}).Count(&count).Error)
+	require.EqualValues(t, 1, count)
 }

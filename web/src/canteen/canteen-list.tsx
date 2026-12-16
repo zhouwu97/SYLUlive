@@ -1,15 +1,15 @@
-import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import {asset,type Entity} from '../api';
 import {formatScore} from './canteen-data';
 import {Icon} from '../ui';
+import {ListImage} from '../media';
 import './canteen-list.css';
 
 const ranked=(c:Entity)=>typeof c.ranked==='boolean'?c.ranked:Number(c.rating_count)>0;
 const place=(c:Entity)=>[c.location_area,c.location_floor].filter(Boolean).join(' · ');
 function Cover({item}:{item:Entity}){
-  const url=asset(item.image),[failed,setFailed]=useState('');
-  return <span className="canteen-list-cover">{url&&failed!==url?<img src={url} alt={`${item.name}店铺实景`} loading="lazy" onError={()=>setFailed(url)}/>:<span className="canteen-list-fallback"><Icon name="canteen" size={30}/><small>{url?'实拍暂不可用':'暂无店铺实拍'}</small></span>}</span>;
+  const fallback=<span className="canteen-list-fallback"><Icon name="canteen" size={30}/><small>{asset(item.image)?'实拍暂不可用':'暂无店铺实拍'}</small></span>;
+  return <span className="canteen-list-cover image-slot"><ListImage src={item.image} alt={`${item.name}店铺实景`} fallback={fallback}/></span>;
 }
 function Score({item}:{item:Entity}){
   const count=Number(item.rating_count)||0;

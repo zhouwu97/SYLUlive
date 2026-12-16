@@ -95,6 +95,7 @@ class EmojiPageScaffold extends StatelessWidget {
                                       ? ResponsiveUtil.formContentWidth
                                       : ResponsiveUtil.pageContentWidth,
                                   child: AppCardMaterial(
+                                      followCardOpacity: false,
                                       color: emojiSurface(context),
                                       child: bottomNavigationBar!)),
                             ]),

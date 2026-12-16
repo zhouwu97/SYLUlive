@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../models/user.dart';
+import '../services/reply_submission_store.dart';
 import '../services/account_session_cleanup_coordinator.dart';
 import '../platform/contracts/secure_store.dart';
 import '../platform/contracts/system_notification_client.dart';
@@ -1528,7 +1529,7 @@ class AuthProvider extends ChangeNotifier {
         }
         if (_user != null && _user!.id != candidate.user.id) {
           await _sessionCleanupCoordinator.closeCurrentSession();
-          await _clearAccountNotificationState();
+          await _clearPreviousAccountState();
         }
         // 凭据落盘、旧上下文清理和内存会话切换处于同一认证提交队列。
         _commitAuthSession(candidate, accountEpochAlreadyAdvanced: true);
@@ -1973,7 +1974,7 @@ class AuthProvider extends ChangeNotifier {
     );
 
     // 认证凭据清除成功后再提交内存状态。
-    await _clearAccountNotificationState();
+    await _clearPreviousAccountState();
     _token = null;
     _refreshToken = null;
     _accessTokenExpiresAt = null;
@@ -2022,7 +2023,15 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _clearAccountNotificationState() async {
+  Future<void> _clearPreviousAccountState() async {
+    final account = _user?.id;
+    if (account != null) {
+      try {
+        await ReplySubmissionStore.shared.clear(account);
+      } catch (error) {
+        debugPrint('清理未确认评论失败: ${error.runtimeType}');
+      }
+    }
     if (!kIsWeb) {
       try {
         await const MethodChannel('shenliyuan/notification_open')

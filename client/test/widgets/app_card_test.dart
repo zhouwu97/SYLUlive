@@ -252,4 +252,99 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('followCardOpacity=false 保持 100% 实色并隔离嵌套卡片，普通内容卡片仍跟随不透明度',
+      (tester) async {
+    AppPreferencesStore.setMockInitialValues({});
+    final theme = ThemeProvider(loadOnStart: false);
+    addTearDown(theme.dispose);
+    await theme.setBackgroundImage('morenbeijing.jpeg');
+    await theme.setComponentOpacityLevel(0.0);
+    await theme.setFrostedGlass(true);
+
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: theme,
+      child: MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: Column(
+            children: [
+              AppCardSurface(
+                key: const ValueKey('content-card'),
+                color: Colors.white,
+                child: const Text('内容卡片'),
+              ),
+              AppCardSurface(
+                key: const ValueKey('solid-functional-surface'),
+                followCardOpacity: false,
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    AppCardSurface(
+                      key: const ValueKey('nested-inside-solid'),
+                      color: Colors.white,
+                      child: const Text('嵌套卡片'),
+                    ),
+                    const AppCard(
+                      key: ValueKey('nested-app-card'),
+                      color: Colors.white,
+                      child: Text('嵌套 Material Card'),
+                    ),
+                    const AppCardMaterial(
+                      key: ValueKey('nested-app-material'),
+                      color: Colors.white,
+                      child: Text('嵌套 Material'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final contentSurface = find.byKey(const ValueKey('content-card'));
+    final contentDec = tester
+        .widget<DecoratedBox>(find
+            .descendant(of: contentSurface, matching: find.byType(DecoratedBox))
+            .first)
+        .decoration as BoxDecoration;
+    expect(contentDec.color!.a, closeTo(0.0, 0.005));
+    expect(
+        find.descendant(of: contentSurface, matching: activeBackdropFilters()),
+        findsOneWidget);
+
+    final solidSurface = find.byKey(const ValueKey('solid-functional-surface'));
+    final solidDec = tester
+        .widget<DecoratedBox>(find
+            .descendant(of: solidSurface, matching: find.byType(DecoratedBox))
+            .first)
+        .decoration as BoxDecoration;
+    expect(solidDec.color!.a, closeTo(1.0, 0.005));
+    expect(
+        find.descendant(of: solidSurface, matching: activeBackdropFilters()),
+        findsNothing);
+
+    final nestedSurface = find.byKey(const ValueKey('nested-inside-solid'));
+    final nestedDec = tester
+        .widget<DecoratedBox>(find
+            .descendant(of: nestedSurface, matching: find.byType(DecoratedBox))
+            .first)
+        .decoration as BoxDecoration;
+    expect(nestedDec.color!.a, closeTo(1.0, 0.005));
+
+    final nestedCard = tester.widget<Card>(find.descendant(
+        of: find.byKey(const ValueKey('nested-app-card')),
+        matching: find.byType(Card)));
+    expect(nestedCard.color!.a, closeTo(1.0, 0.005));
+
+    final nestedMaterial = tester.widget<Material>(find
+        .descendant(
+            of: find.byKey(const ValueKey('nested-app-material')),
+            matching: find.byType(Material))
+        .first);
+    expect(nestedMaterial.color!.a, closeTo(1.0, 0.005));
+  });
 }

@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../providers/theme_provider.dart';
 import 'app_card.dart';
-import 'frosted_glass.dart';
 
-/// 默认系统底部弹层沿用卡片材质，保留路由、拖动手柄和键盘处理。
-/// 自绘透明弹层继续由自己的 AppCardSurface 提供材质。
+/// 底部弹层独立于卡片不透明度，始终保持实色底面并隔离其子树。
 Future<T?> showAppModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -30,35 +26,16 @@ Future<T?> showAppModalBottomSheet<T>({
   AnimationStyle? sheetAnimationStyle,
   bool? requestFocus,
 }) {
-  final appearance = context.read<ThemeProvider?>();
-  final glass =
-      appearance?.frostedGlass == true && backgroundColor != Colors.transparent;
-  final theme = Theme.of(context);
-  final sheetTheme = theme.bottomSheetTheme;
-  final surface = backgroundColor ??
-      sheetTheme.modalBackgroundColor ??
-      sheetTheme.backgroundColor ??
-      (theme.useMaterial3
-          ? theme.colorScheme.surfaceContainerLow
-          : theme.canvasColor);
   return showModalBottomSheet<T>(
     context: context,
-    builder: glass
-        ? (context) => FrostedGlass(
-            enabled: true,
-            child: builder(context),
-          )
-        : builder,
-    backgroundColor: glass
-        ? appGlassSurfaceColor(
-            context,
-            surface,
-            appearance!.effectiveComponentOpacity)
-        : backgroundColor,
+    builder: (sheetContext) => AppSolidSurfaceScope(
+      child: builder(sheetContext),
+    ),
+    backgroundColor: backgroundColor,
     barrierLabel: barrierLabel,
-    elevation: glass ? 0 : elevation,
+    elevation: elevation,
     shape: shape,
-    clipBehavior: glass ? Clip.antiAlias : clipBehavior,
+    clipBehavior: clipBehavior,
     constraints: constraints,
     barrierColor: barrierColor,
     isScrollControlled: isScrollControlled,

@@ -13,7 +13,7 @@ async function fixture(page: Page, options: FixtureOptions = {}) {
   await page.route("**/api/**", async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (request.method() !== "GET") writes.push({ path, body: request.postDataJSON() });
-    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "合成创建者", role: "user" } });
+    if (path === "/api/user/profile") return route.fulfill({ json: { id: 991, nickname: "合成创建者", role: "admin" } });
     if (path === "/api/connected-apps") return route.fulfill({ json: { bindings: [binding()], personal_data_enabled: false, ...options.toggles } });
     if (path === "/api/auth/reauthenticate") { verified = true; return route.fulfill({ json: { authenticated: true, user_id: 991 } }); }
     if (path === "/api/connected-apps/bot") return route.fulfill({ json: { bot: null, policy_supported: true, sections: [], auto_reply_server_enabled: true, auto_reply_authorized: scopes.includes("community:bot_reply"), auto_post_server_enabled: true, auto_post_authorized: scopes.includes("community:bot_post") } });
@@ -36,7 +36,7 @@ async function fixture(page: Page, options: FixtureOptions = {}) {
 }
 
 async function openRequest(page: Page) {
-  await page.getByRole("region", { name: "当前连接状态" }).getByRole("button", { name: "管理连接", exact: true }).click();
+  await page.getByRole("navigation", { name: "助手管理分区" }).getByRole("button", { name: "连接 AstrBot", exact: true }).click();
   await page.getByRole("button", { name: "连接新的 AstrBot", exact: true }).click();
   await page.getByRole("textbox", { name: "一次性连接码", exact: true }).fill("ABCD-1234");
   await page.getByRole("button", { name: "查看授权请求", exact: true }).click();
@@ -81,7 +81,7 @@ test("修改权限可收回，依赖不满足时不能保存", async ({ page }) 
   await page.getByRole("button", { name: "修改权限", exact: true }).click();
   const editor = page.getByRole("group", { name: "修改连接权限" });
   await editor.getByLabel(/以本人管理的独立AI机器人自动评论/).check();
-  await expect(editor).toContainText("自动评论或发帖还需要勾选");
+  await expect(editor.getByRole("status")).toContainText("还需选择：公开社区浏览、创建待确认草稿。");
   await expect(editor.getByRole("button", { name: "保存权限", exact: true })).toBeDisabled();
   await editor.getByLabel(/以本人管理的独立AI机器人自动评论/).uncheck();
   await editor.getByLabel("本授权创建的草稿与发布结果", { exact: true }).uncheck();

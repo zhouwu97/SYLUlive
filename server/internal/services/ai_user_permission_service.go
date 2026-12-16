@@ -32,29 +32,31 @@ func (service *AIUserPermissionService) List(ctx context.Context, userID uint) (
 	if service == nil || service.db == nil || userID == 0 {
 		return nil, ErrInvalidAIUserPermission
 	}
-	values := make(map[models.AIUserPermissionScope]models.AIUserPermissionPolicy, len(allAIUserPermissionScopes))
-	for _, scope := range allAIUserPermissionScopes {
-		values[scope] = models.AIUserPermissionAsk
-	}
+	definitions := models.AIUserPermissionDefinitions()
+	values := make(map[models.AIUserPermissionScope]models.AIUserPermissionPolicy, len(definitions))
 	var rows []models.AIUserPermission
 	if err := service.db.WithContext(ctx).Where("user_id = ?", userID).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		if isAIUserPermissionScope(row.Scope) && isAIUserPermissionPolicy(row.Policy) {
+		if isAIUserPermissionPolicy(row.Policy) {
 			values[row.Scope] = row.Policy
 		}
 	}
-	result := make([]models.AIUserPermission, 0, len(allAIUserPermissionScopes))
-	for _, scope := range allAIUserPermissionScopes {
-		result = append(result, models.AIUserPermission{UserID: userID, Scope: scope, Policy: values[scope]})
+	result := make([]models.AIUserPermission, 0, len(definitions))
+	for _, def := range definitions {
+		policy, ok := values[def.Scope]
+		if !ok {
+			policy = models.AIUserPermissionAsk
+		}
+		result = append(result, models.AIUserPermission{UserID: userID, Scope: def.Scope, Policy: policy})
 	}
 	return result, nil
 }
 
 // Policy 返回一个范围的长期策略。缺省记录始终回退为 ask。
 func (service *AIUserPermissionService) Policy(ctx context.Context, userID uint, scope models.AIUserPermissionScope) (models.AIUserPermissionPolicy, error) {
-	if service == nil || service.db == nil || userID == 0 || !isAIUserPermissionScope(scope) {
+	if service == nil || service.db == nil || userID == 0 || !scope.Valid() {
 		return models.AIUserPermissionAsk, ErrInvalidAIUserPermission
 	}
 	var row models.AIUserPermission
@@ -74,7 +76,7 @@ func (service *AIUserPermissionService) Policy(ctx context.Context, userID uint,
 // PermissionVersion 返回当前权限版本。缺少记录时返回 0，表示默认 ask。
 // Scoped Grant 会在 MCP 入口重新比对该版本，确保撤权不会等到 token 自然过期。
 func (service *AIUserPermissionService) PermissionVersion(ctx context.Context, userID uint, scope models.AIUserPermissionScope) (int64, error) {
-	if service == nil || service.db == nil || userID == 0 || !isAIUserPermissionScope(scope) {
+	if service == nil || service.db == nil || userID == 0 || !scope.Valid() {
 		return 0, ErrInvalidAIUserPermission
 	}
 	var row models.AIUserPermission
@@ -89,7 +91,7 @@ func (service *AIUserPermissionService) PermissionVersion(ctx context.Context, u
 }
 
 func (service *AIUserPermissionService) Set(ctx context.Context, userID uint, scope models.AIUserPermissionScope, policy models.AIUserPermissionPolicy) (models.AIUserPermission, error) {
-	if service == nil || service.db == nil || userID == 0 || !isAIUserPermissionScope(scope) || !isAIUserPermissionPolicy(policy) {
+	if service == nil || service.db == nil || userID == 0 || !scope.Valid() || !isAIUserPermissionPolicy(policy) {
 		return models.AIUserPermission{}, ErrInvalidAIUserPermission
 	}
 	var row models.AIUserPermission
@@ -154,7 +156,8 @@ func (service *AIUserPermissionService) SetMode(ctx context.Context, userID uint
 		policy = models.AIUserPermissionAlways
 	}
 	return service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for _, scope := range allAIUserPermissionScopes {
+		for _, def := range models.AIUserPermissionDefinitions() {
+			scope := def.Scope
 			if scope == models.AIUserPermissionExternalModelAnalysis {
 				// Agent 模式不覆盖外部模型分析；该权限由独立 scope 控制。
 				// 这也兼容尚未执行 20260726 CHECK 迁移的旧数据库。
@@ -174,19 +177,6 @@ func (service *AIUserPermissionService) SetMode(ctx context.Context, userID uint
 		}
 		return nil
 	})
-}
-
-var allAIUserPermissionScopes = []models.AIUserPermissionScope{
-	models.AIUserPermissionPersonalDataAccess,
-	models.AIUserPermissionDeviceCacheAccess,
-	models.AIUserPermissionRemoteEduRefresh,
-	models.AIUserPermissionErkeSnapshotUpload,
-	models.AIUserPermissionAcademicCloudStorage,
-	models.AIUserPermissionExternalModelAnalysis,
-}
-
-func isAIUserPermissionScope(scope models.AIUserPermissionScope) bool {
-	return scope.Valid()
 }
 
 func isAIUserPermissionPolicy(policy models.AIUserPermissionPolicy) bool {

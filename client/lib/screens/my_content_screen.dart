@@ -912,6 +912,30 @@ class _MyContentScreenState extends State<MyContentScreen>
                       const SizedBox(width: 10),
                     ],
                     _buildTypeTag(post.postType),
+                    if (post.isMarketExpired || post.isMarketExpiring) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: (post.isMarketExpired
+                                  ? Colors.redAccent
+                                  : Colors.orange)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          post.isMarketExpired ? '已过期' : '即将到期',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: post.isMarketExpired
+                                ? Colors.redAccent
+                                : Colors.orange[700],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 4),

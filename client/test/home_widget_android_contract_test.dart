@@ -132,7 +132,7 @@ void main() {
   });
 
   test('课表透明度和高度只属于课表显示，不再属于桌面小组件', () {
-    final settings = source('lib/screens/course_schedule_settings_screen.dart');
+    final settings = source('../packages/timetable/lib/src/presentation/settings/course_schedule_settings_screen.dart');
     final schedule = source('lib/screens/course_schedule_screen.dart');
     expect(settings, contains("title: '课表显示'"));
     expect(settings, contains("title: '课程块透明度'"));

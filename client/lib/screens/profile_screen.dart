@@ -42,7 +42,6 @@ import 'edu_screen.dart';
 import 'my_content_screen.dart';
 import 'chat_list_screen.dart';
 import 'admin_panel_screen.dart';
-import 'court_hub_screen.dart';
 import 'super_admin_screen.dart';
 import 'admin_members_screen.dart';
 
@@ -431,11 +430,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   if (user?.isAdmin == true)
                     SliverToBoxAdapter(
                       child: _buildAdminSection(context, user, isDark),
-                    ),
-
-                  if (authProvider.isLoggedIn)
-                    SliverToBoxAdapter(
-                      child: _buildCommunityParticipationSection(context, isDark),
                     ),
 
                   // 收到邀请（所有用户）
@@ -1007,39 +1001,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-  }
-
-  Widget _buildCommunityParticipationSection(
-      BuildContext context, bool isDark) {
-    final items = [
-      _buildSettingsRow(
-        child: _buildSettingsTile(
-          icon: Icons.gavel_rounded,
-          iconColor: AppThemeTokens.of(context).primary,
-          title: '我的陪审',
-          subtitle: '查看待处理与已参与的陪审案件',
-          isDark: isDark,
-          onTap: () => _openProfilePage(
-            MaterialPageRoute(
-                builder: (_) => const CourtHubScreen(initialTab: 0)),
-          ),
-        ),
-      ),
-      _buildSettingsRow(
-        child: _buildSettingsTile(
-          icon: Icons.assignment_outlined,
-          iconColor: const Color(0xFF5D64C4), // theme: fixed 个人中心功能识别色
-          title: '我的申诉',
-          subtitle: '查看申诉与社区复核结果',
-          isDark: isDark,
-          onTap: () => _openProfilePage(
-            MaterialPageRoute(
-                builder: (_) => const CourtHubScreen(initialTab: 1)),
-          ),
-        ),
-      ),
-    ];
-    return _buildSectionLayout(context, '社区参与', items, isDark);
   }
 
   Widget _buildAdminSection(BuildContext context, user, bool isDark) {

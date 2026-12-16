@@ -116,7 +116,7 @@ func TestIntegrationApprovalUsesCurrentLoginWithoutRepeatedPassword(t *testing.T
 func TestIntegrationScopeEditWorksWithExistingLogin(t *testing.T) {
 	f, h := integrationAuthFlowFixture(t)
 	consent := flowConsent(t, f, h)
-	binding, err := h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, services.IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: consent.RequestedScopes})
+	binding, err := h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: consent.RequestedScopes})
 	require.NoError(t, err)
 	body, _ := json.Marshal(services.IntegrationScopeUpdate{Scopes: []string{"profile:read_minimal", "community:read"}, ExpectedEpoch: binding.Epoch})
 	w := integrationFlowRequest(t, f, "POST", "/api/connected-apps/"+binding.ID+"/scopes", string(body))
@@ -137,7 +137,7 @@ func TestIntegrationManagementRequiresValidLogin(t *testing.T) {
 func TestIntegrationOldSessionReachesPublishRulesWithoutPassword(t *testing.T) {
 	f, h := integrationAuthFlowFixture(t)
 	consent := flowConsent(t, f, h)
-	binding, err := h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, services.IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: consent.RequestedScopes})
+	binding, err := h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Nonce: consent.Nonce, Scopes: consent.RequestedScopes})
 	require.NoError(t, err)
 	require.NoError(t, f.db.Create(&models.WaterSection{Slug: "campus_life", Title: "校园生活", Status: "active"}).Error)
 	action, err := h.actions().Propose(context.Background(), binding, services.IntegrationProposal{OperationID: uuid.NewString(), Kind: "post", Title: "合成待确认草稿", Content: "公开测试正文", PostType: "campus_life"})
@@ -190,8 +190,18 @@ func TestIntegrationScopeEditListsTogglesAndBlocksOnlyNewDisabledScopes(t *testi
 	require.Equal(t, 403, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), "bot_post_disabled")
 
+	// Grant changes use the same normalized selection as persistence and execution.
+	body, _ = json.Marshal(services.IntegrationScopeUpdate{Scopes: []string{binding.Scopes + " " + services.IntegrationAutoPostScope}, ExpectedEpoch: binding.Epoch})
+	w = integrationFlowRequest(t, f, "POST", path, string(body))
+	require.Equal(t, 403, w.Code)
+	require.Contains(t, w.Body.String(), "bot_post_disabled")
+
 	body, _ = json.Marshal(services.IntegrationScopeUpdate{Scopes: []string{"community:read", "actions:read_own"}, ExpectedEpoch: binding.Epoch})
 	w = integrationFlowRequest(t, f, "POST", path, string(body))
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `"scopes":"actions:read_own community:read"`)
+}
+
+var fixtureIntegrationFeatures = services.IntegrationFeatures{
+	"personal_data_enabled": true, "auto_post_enabled": true, "auto_reply_enabled": true, "proposals_enabled": true,
 }

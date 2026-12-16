@@ -24,7 +24,7 @@ func integrationCheckInFixture(t *testing.T, scope string) (*gorm.DB, *Integrati
 	require.NoError(t, err)
 	consent, err := auth.LookupConsent(context.Background(), 1, device.UserCode)
 	require.NoError(t, err)
-	binding, err := auth.DecideConsent(context.Background(), 1, consent.ID, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+	binding, err := auth.DecideConsent(context.Background(), 1, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	return db, auth, binding
 }

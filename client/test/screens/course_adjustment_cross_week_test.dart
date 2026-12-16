@@ -20,21 +20,7 @@ import 'package:shenliyuan/screens/schedule/course_cancellation_sheet.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
-
-class _ControlledPreferences extends MemoryPreferencesStore {
-  Completer<bool>? pending;
-  int writes = 0;
-  @override
-  Future<bool> setString(String key, String value) async {
-    if (!key.startsWith('schedule_overrides_v1_')) {
-      return super.setString(key, value);
-    }
-    writes++;
-    final gate = pending;
-    if (gate != null && !await gate.future) return false;
-    return super.setString(key, value);
-  }
-}
+import '../helpers/schedule_write_fixture.dart';
 
 const _course = CourseBlock(
     id: 1,
@@ -63,10 +49,13 @@ Future<void> _capture(WidgetTester tester, String name) async {
 }
 
 Future<CourseScheduleProvider> _open(WidgetTester tester,
-    {ThemeMode mode = ThemeMode.light, double scale = 1, bool deleting = false}) async {
+    {ThemeMode mode = ThemeMode.light, double scale = 1, bool deleting = false,
+    ControlledScheduleFiles? files}) async {
   await setGoldenViewport(tester, GoldenViewports.phone360x800);
-  final provider = CourseScheduleProvider();
-  addTearDown(provider.dispose);
+  final provider = files == null
+      ? CourseScheduleProvider()
+      : await connectedScheduleProvider(files);
+  if (files == null) addTearDown(provider.dispose);
   final appearance = ThemeProvider(loadOnStart: false);
   addTearDown(appearance.dispose);
   await appearance.setBackgroundImage('morenbeijing.jpeg');
@@ -130,8 +119,8 @@ void _expectOpaqueSheet(WidgetTester tester) {
           .descendant(of: surface, matching: find.byType(DecoratedBox))
           .first)
       .decoration as BoxDecoration;
-  expect(paint.color!.a, closeTo(0.75, 0.005),
-      reason: '调课和删除弹窗保留显式设置的 75% 底色');
+  expect(paint.color!.a, 1,
+      reason: '文字弹层独立于卡片透明度并使用实色底面');
 }
 
 Future<void> _toConfirmation(WidgetTester tester, {String? captureName}) async {
@@ -194,9 +183,8 @@ void main() {
   }
 
   testWidgets('保存中禁止重复提交，失败保持草稿并可重试', (tester) async {
-    final preferences = _ControlledPreferences()..pending = Completer<bool>();
-    AppPreferencesStore.setCustomInstance(preferences);
-    final provider = await _open(tester);
+    final files = ControlledScheduleFiles()..pending = Completer<bool>();
+    final provider = await _open(tester, files: files);
     await _toConfirmation(tester);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
@@ -210,15 +198,15 @@ void main() {
             .onPressed,
         isNull);
     await _capture(tester, 'saving');
-    expect(preferences.writes, 1);
-    preferences.pending!.complete(false);
+    expect(files.writes, 1);
+    files.pending!.complete(false);
     await tester.pumpAndSettle();
-    expect(find.textContaining('保存调整失败，请重试'), findsOneWidget);
+    expect(find.text('保存调整失败，请重试：设备未能写入课表快照'), findsOneWidget);
     expect(find.byType(CourseAdjustmentSheet), findsOneWidget);
     expect(provider.overrides, isEmpty);
     await tester.ensureVisible(find.text('合并并确认修改'));
     await _capture(tester, 'save-error');
-    preferences.pending = null;
+    files.pending = null;
     await tester.tap(find.text('合并并确认修改'));
     await tester.pumpAndSettle();
     expect(provider.overrides, hasLength(1));
@@ -241,9 +229,8 @@ void main() {
   });
 
   testWidgets('保存期间切换账号，旧操作不覆盖新会话内存', (tester) async {
-    final preferences = _ControlledPreferences()..pending = Completer<bool>();
-    AppPreferencesStore.setCustomInstance(preferences);
-    final provider = await _open(tester);
+    final files = ControlledScheduleFiles()..pending = Completer<bool>();
+    final provider = await _open(tester, files: files);
     await _toConfirmation(tester);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
@@ -251,7 +238,7 @@ void main() {
     await tester.tap(find.text('合并并确认修改'));
     await tester.pump();
     provider.clearAllUserState();
-    preferences.pending!.complete(true);
+    files.pending!.complete(true);
     await tester.pumpAndSettle();
     expect(provider.overrides, isEmpty);
     expect(provider.courses, isEmpty);
@@ -356,20 +343,19 @@ void main() {
   }
 
   testWidgets('删除中禁止重复操作，失败保留周次并可重试', (tester) async {
-    final preferences = _ControlledPreferences()..pending = Completer<bool>();
-    AppPreferencesStore.setCustomInstance(preferences);
-    final provider = await _open(tester, deleting: true);
+    final files = ControlledScheduleFiles()..pending = Completer<bool>();
+    final provider = await _open(tester, files: files, deleting: true);
     await tester.tap(find.text('删除所选周次'));
     await tester.pump();
     expect(find.text('正在删除…'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '正在删除…')).onPressed, isNull);
-    expect(preferences.writes, 1);
-    preferences.pending!.complete(false);
+    expect(files.writes, 1);
+    files.pending!.complete(false);
     await tester.pumpAndSettle();
     expect(find.textContaining('删除失败，请重试'), findsOneWidget);
     expect(find.text('第 9 周（共 1 周）'), findsOneWidget);
     await _capture(tester, 'cancel-save-error');
-    preferences.pending = null;
+    files.pending = null;
     await tester.tap(find.text('删除所选周次'));
     await tester.pumpAndSettle();
     expect(provider.courses.single.weeks, [8, 10]);
@@ -400,10 +386,8 @@ void main() {
   });
 
   testWidgets('删除跨周调课按屏幕周次选择，恢复失败后记录仍可重试', (tester) async {
-    final preferences = _ControlledPreferences();
-    AppPreferencesStore.setCustomInstance(preferences);
-    final provider = CourseScheduleProvider();
-    addTearDown(provider.dispose);
+    final files = ControlledScheduleFiles();
+    final provider = await connectedScheduleProvider(files);
     const meeting = Meeting(meetingKey: 'meeting', weekday: 1,
         startSection: 5, endSection: 6, weeks: {8, 9, 10});
     provider.setBaseScheduleForTesting([Course(courseKey: 'course',
@@ -431,13 +415,13 @@ void main() {
         child: const GoldenTestApp(home: Scaffold(body: CancelledCoursesSheet()))));
     await tester.pumpAndSettle();
     expect(find.text('已删除：第13周'), findsOneWidget);
-    preferences.pending = Completer<bool>();
+    files.pending = Completer<bool>();
     await tester.tap(find.text('恢复教务原安排'));
     await tester.pump();
-    preferences.pending!.complete(false);
+    files.pending!.complete(false);
     await tester.pumpAndSettle();
     expect(find.textContaining('操作失败，请重试'), findsOneWidget);
-    preferences.pending = null;
+    files.pending = null;
     await tester.tap(find.text('恢复教务原安排'));
     await tester.pumpAndSettle();
     expect(provider.courses.where((c) => !c.isOverridden).single.weeks, [9]);

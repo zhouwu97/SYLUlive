@@ -1,12 +1,11 @@
 import '../features/academic/storage/academic_auxiliary_ownership.dart';
 import '../features/academic/domain/academic_provider.dart';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:timetable/timetable_core.dart' show CourseReminderEntry, courseReminderEntries;
 
 import '../providers/course_schedule_provider.dart';
-import '../utils/deterministic_course_id.dart';
 import '../platform/app_platform.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/platform/contracts/reminder_notification_client.dart';
@@ -75,26 +74,6 @@ class CourseReminderService {
     'shenliyuan/course_reminders',
   );
 
-  // 课次起始时间（索引 0 = 第1节，索引 11 = 第12节）
-  // 修复：补齐了缺失的 16:40 和 17:35
-  static const List<String> _starts = [
-    '08:00', // 第1节
-    '08:55', // 第2节
-    '10:00', // 第3节
-    '10:55', // 第4节
-    '13:00', // 第5节
-    '13:55', // 第6节
-    '14:50', // 第7节
-    '15:45', // 第8节
-    '16:40', // 第9节（修复：原为19:00）
-    '17:35', // 第10节（修复：原为19:55）
-    '19:30', // 第11节（校准：教务系统实际为 19:30）
-    '20:25', // 第12节（校准：教务系统实际为 20:25）
-  ];
-
-  // 标准学期周数
-  static const int _semesterTotalWeeks = 20;
-
   bool _initialized = false;
 
   Future<void> initialize() async {
@@ -129,7 +108,9 @@ class CourseReminderService {
     required DateTime? semesterStart,
   }) async {
     final prefs = await AppPreferencesStore.getInstance();
-    await prefs.setInt(_advanceMinutesKey, minutes);
+    if (!await prefs.setInt(_advanceMinutesKey, minutes)) {
+      throw StateError('课程提醒时间未保存');
+    }
     if (await isEnabled()) {
       await _reschedule(courses: courses, semesterStart: semesterStart);
     }
@@ -140,25 +121,26 @@ class CourseReminderService {
     return prefs.getStringList(_notificationIdsKey)?.length ?? 0;
   }
 
-  Future<CourseReminderResult> setEnabled(bool enabled, {
-    required List<CourseBlock> courses, required DateTime? semesterStart,
-    AcademicIdentityKey? identity,
-  }) async => await AcademicAuxiliaryOwnership.write('reminders', identity,
-      () => _setEnabled(enabled, courses: courses, semesterStart: semesterStart)) ??
-      const CourseReminderResult(enabled: false, permissionGranted: true,
-          scheduledCount: 0, message: '本机教务已断开');
+  static const _unavailable = CourseReminderResult(
+    enabled: false,
+    permissionGranted: true,
+    scheduledCount: 0,
+    message: '请先连接教务并开启本机资料保存',
+  );
 
-  Future<CourseReminderResult> _setEnabled(
+  Future<CourseReminderResult> setEnabled(
     bool enabled, {
     required List<CourseBlock> courses,
     required DateTime? semesterStart,
+    AcademicIdentityKey? identity,
   }) async {
-    await initialize();
-    final prefs = await AppPreferencesStore.getInstance();
-
     if (!enabled) {
-      await prefs.setBool(_enabledKey, false);
-      await _cancelCourseReminders();
+      await _clearReminders(identity, () async {
+        await initialize();
+        final prefs = await AppPreferencesStore.getInstance();
+        await prefs.setBool(_enabledKey, false);
+        await _cancelCourseReminders();
+      });
       return const CourseReminderResult(
         enabled: false,
         permissionGranted: true,
@@ -166,7 +148,17 @@ class CourseReminderService {
         message: '课程提醒已关闭',
       );
     }
+    return await AcademicAuxiliaryOwnership.write('reminders', identity,
+            () => _enable(courses: courses, semesterStart: semesterStart)) ??
+        _unavailable;
+  }
 
+  Future<CourseReminderResult> _enable({
+    required List<CourseBlock> courses,
+    required DateTime? semesterStart,
+  }) async {
+    await initialize();
+    final prefs = await AppPreferencesStore.getInstance();
     final permissionGranted = await requestPermissions();
     if (!permissionGranted) {
       await prefs.setBool(_enabledKey, false);
@@ -188,8 +180,7 @@ class CourseReminderService {
     AcademicIdentityKey? identity,
   }) async => await AcademicAuxiliaryOwnership.write('reminders', identity,
       () => _reschedule(courses: courses, semesterStart: semesterStart)) ??
-      const CourseReminderResult(enabled: false, permissionGranted: true,
-          scheduledCount: 0, message: '本机教务已断开');
+      _unavailable;
 
   Future<void> clearForIdentity(AcademicIdentityKey identity,
       {bool includeLegacy = false}) => AcademicAuxiliaryOwnership.clear(
@@ -239,7 +230,7 @@ class CourseReminderService {
 
     final advanceMinutes = await getAdvanceMinutes();
     final now = DateTime.now();
-    final reminders = _buildReminderEntries(
+    final reminders = courseReminderEntries(
       courses,
       semesterStart,
       now,
@@ -323,7 +314,7 @@ class CourseReminderService {
   }
 
   Future<bool> _scheduleReminder(
-    _CourseReminderEntry reminder,
+    CourseReminderEntry reminder,
     bool exactAllowWhileIdle,
   ) async {
     return await ReminderNotificationClient.instance.scheduleCourseReminder(
@@ -339,8 +330,18 @@ class CourseReminderService {
     );
   }
 
-  Future<void> cancelCourseReminders() async {
-    await AcademicAuxiliaryOwnership.write('reminders', null, _cancelCourseReminders);
+  Future<void> cancelCourseReminders({AcademicIdentityKey? identity}) =>
+      _clearReminders(identity, _cancelCourseReminders);
+
+  Future<void> _clearReminders(
+      AcademicIdentityKey? identity, Future<void> Function() clear) async {
+    if (identity != null) {
+      await AcademicAuxiliaryOwnership.clear(
+          'reminders', identity, clear,
+          includeLegacy: true);
+      return;
+    }
+    await AcademicAuxiliaryOwnership.write('reminders', null, clear);
   }
 
   Future<void> _cancelCourseReminders() async {
@@ -356,7 +357,7 @@ class CourseReminderService {
       }
     }
     await _cancelAndroidLiveReminders(notificationIds);
-    await prefs.remove(_notificationIdsKey);
+    if (!await prefs.remove(_notificationIdsKey)) throw StateError('清理课程提醒失败');
   }
 
   bool get _usesAndroidLiveReminders =>
@@ -373,95 +374,6 @@ class CourseReminderService {
     }
   }
 
-  List<_CourseReminderEntry> _buildReminderEntries(
-    List<CourseBlock> courses,
-    DateTime semesterStart,
-    DateTime now,
-    int advanceMinutes,
-  ) {
-    final start = DateTime(
-      semesterStart.year,
-      semesterStart.month,
-      semesterStart.day,
-    ).subtract(Duration(days: semesterStart.weekday - 1));
-    final entries = <_CourseReminderEntry>[];
-
-    for (final course in courses) {
-      final weeks = course.weeks.isEmpty
-          ? _fallbackWeeks(semesterStart, now)
-          : course.weeks;
-      for (final week in weeks) {
-        if (course.startSection < 1 || course.startSection > _starts.length) {
-          continue;
-        }
-        final timeParts = _starts[course.startSection - 1].split(':');
-        final startHour = timeParts.isNotEmpty ? int.tryParse(timeParts[0]) : null;
-        final startMinute =
-            timeParts.length > 1 ? int.tryParse(timeParts[1]) : null;
-        if (startHour == null || startMinute == null) {
-          // 课时表数据异常时跳过该节，而不是在排提醒时抛 FormatException。
-          continue;
-        }
-        final classDate = start.add(
-          Duration(days: (week - 1) * 7 + (course.weekday - 1)),
-        );
-        final classStart = DateTime(
-          classDate.year,
-          classDate.month,
-          classDate.day,
-          startHour,
-          startMinute,
-        );
-        final reminderAt = classStart.subtract(
-          Duration(minutes: advanceMinutes),
-        );
-        if (!reminderAt.isAfter(now)) continue;
-
-        entries.add(
-          _CourseReminderEntry(
-            id: _notificationId(course, week, reminderAt),
-            course: course,
-            time: reminderAt,
-            classStart: classStart,
-            title: _titleFor(course),
-            body: _bodyFor(course),
-            detailText: _detailTextFor(course, classStart),
-            payload: 'course:${course.id}:${reminderAt.toIso8601String()}',
-          ),
-        );
-      }
-    }
-
-    entries.sort((a, b) => a.time.compareTo(b.time));
-    return entries;
-  }
-
-  List<int> _fallbackWeeks(DateTime semesterStart, DateTime now) {
-    // 修复：根据学期起始日计算当前周，往后最多补 20 周
-    final currentWeek = max(
-      1,
-      (now.difference(semesterStart).inDays / 7).floor() + 1,
-    );
-    final maxWeek = min(_semesterTotalWeeks, currentWeek + 8);
-    return List.generate(
-      maxWeek - currentWeek + 1,
-      (index) => currentWeek + index,
-    );
-  }
-
-  int _notificationId(CourseBlock course, int week, DateTime reminderAt) {
-    // 修复：使用不可变字段（课程代码+星期+节次+周次）生成ID
-    // 不再依赖课程名（用户可修改）和提醒时间（会变化）
-    final raw =
-        '${course.courseCode}_${course.weekday}_${course.startSection}_$week';
-    return deterministicStringHash(raw);
-  }
-
-  String _titleFor(CourseBlock course) {
-    final name = course.name.isEmpty ? '课程' : course.name;
-    return '即将上课 · $name';
-  }
-
   String _tickerFor(CourseBlock course) {
     final name = course.name.isEmpty ? '课程' : course.name;
     final teacher = course.teacher?.trim();
@@ -471,49 +383,4 @@ class CourseReminderService {
     return '$name · 即将开始';
   }
 
-  String _bodyFor(CourseBlock course) {
-    final parts = <String>[];
-    final teacher = course.teacher?.trim();
-    final location = course.location?.trim();
-    if (teacher != null && teacher.isNotEmpty) parts.add(teacher);
-    if (location != null && location.isNotEmpty) parts.add(location);
-    parts.add('第${course.startSection}-${course.endSection}节');
-    return parts.join(' · ');
-  }
-
-  String _detailTextFor(CourseBlock course, DateTime classStart) {
-    final lines = <String>[];
-    final teacher = course.teacher?.trim();
-    final location = course.location?.trim();
-    if (teacher != null && teacher.isNotEmpty) lines.add('教师：$teacher');
-    if (location != null && location.isNotEmpty) lines.add('教室：$location');
-    lines.add('节次：第${course.startSection}-${course.endSection}节');
-    lines.add('开始时间：${_hm(classStart)}');
-    return lines.join('\n');
-  }
-
-  String _hm(DateTime d) =>
-      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-}
-
-class _CourseReminderEntry {
-  final int id;
-  final CourseBlock course;
-  final DateTime time;
-  final DateTime classStart;
-  final String title;
-  final String body;
-  final String detailText;
-  final String payload;
-
-  const _CourseReminderEntry({
-    required this.id,
-    required this.course,
-    required this.time,
-    required this.classStart,
-    required this.title,
-    required this.body,
-    required this.detailText,
-    required this.payload,
-  });
 }

@@ -20,7 +20,6 @@ import 'admin_water_icon_review_screen.dart';
 import 'admin_canteen_operations_screen.dart';
 import 'exam_papers/admin_exam_papers_screen.dart';
 import 'shuitie_screen.dart';
-import 'admin_ai_metrics_screen.dart';
 import 'admin_appeal_review_screen.dart';
 import 'admin_teacher_governance_screen.dart';
 import 'admin_security_center_screen.dart';
@@ -215,18 +214,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             title: const Text('管理员面板'),
             backgroundColor: Colors.transparent,
             elevation: 0,
-            actions: [
-              IconButton(
-                tooltip: 'AI 运营指标',
-                icon: const Icon(Icons.insights_outlined),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const AdminAIMetricsScreen(),
-                  ),
-                ),
-              ),
-            ],
             systemOverlayStyle: (isDark
                     ? SystemUiOverlayStyle.light
                     : SystemUiOverlayStyle.dark)
@@ -252,8 +239,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         _AdminActionPill(
                           icon: Icons.balance_outlined,
                           iconColor: Colors.blueGrey,
-                          title: '公众法庭复核',
-                          subtitle: '处理平票与人数不足案件',
+                          title: '历史申诉复核',
+                          subtitle: '收尾退役前未结案的历史申诉',
                           isDark: isDark,
                           onTap: () => Navigator.push(
                                   context,
@@ -647,7 +634,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   .then((_) => _loadCounts()),
             ),
             _AdminMetricPill(
-              title: '法庭复核',
+              title: '历史申诉',
               count: _courtReviewCount,
               isLoading: _isLoading,
               isDark: isDark,

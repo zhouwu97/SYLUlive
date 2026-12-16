@@ -25,6 +25,8 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/sfnt"
 	"gorm.io/driver/postgres"
@@ -997,6 +999,20 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 	require.False(t, bytes.Contains(lightPreviewBytes, []byte("Exif")))
 	require.False(t, bytes.Contains(lightPreviewBytes, []byte("http://ns.adobe.com/xap")))
 
+	// 商城卡片缩略图按需生成并缓存，宽度固定、比例不变。
+	thumbPath, err := svc.ThemePreviewFile(pack.ID, "light", true)
+	require.NoError(t, err)
+	thumbFile, err := os.Open(thumbPath)
+	require.NoError(t, err)
+	thumbConfig, err := jpeg.DecodeConfig(thumbFile)
+	_ = thumbFile.Close()
+	require.NoError(t, err)
+	require.Equal(t, 360, thumbConfig.Width)
+	require.Equal(t, 780, thumbConfig.Height)
+	again, err := svc.ThemePreviewFile(pack.ID, "light", true)
+	require.NoError(t, err)
+	require.Equal(t, thumbPath, again)
+
 	zr, err := zip.NewReader(bytes.NewReader(pkgBytes), int64(len(pkgBytes)))
 	require.NoError(t, err)
 	entryBytes := map[string][]byte{}
@@ -1287,11 +1303,7 @@ func TestThemePackPostgresAutoMigrateAndConcurrency(t *testing.T) {
 	if dsn == "" {
 		t.Skip("未设置 THEME_TEST_PG_DSN，跳过隔离 PostgreSQL 锁语义测试")
 	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db := openIsolatedPostgres(t, dsn)
 
 	// 验证首次与重复启动 AutoMigrate 均幂等无错
 	for i := 0; i < 2; i++ {
@@ -1413,4 +1425,23 @@ func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T)
 	require.Equal(t, uint(11), audit[0].AdminID)
 	require.Equal(t, item.FamilyID, audit[0].Target)
 	require.Contains(t, audit[0].Detail, commit)
+}
+
+func openIsolatedPostgres(t *testing.T, dsn string) *gorm.DB {
+	t.Helper()
+	// 并发连接共享本轮独立 schema，固定账号与幂等键不会污染其他轮次。
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	schema := "isolated_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	cfg.RuntimeParams["search_path"] = schema
+	sqlDB := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
+	require.NoError(t, err)
+	var dbName string
+	require.NoError(t, db.Raw("SELECT current_database()").Scan(&dbName).Error)
+	require.True(t, strings.HasSuffix(strings.ToLower(dbName), "_test"), "独立集成测试需要 *_test 数据库")
+	require.NoError(t, db.Exec("CREATE SCHEMA "+schema).Error)
+	t.Cleanup(func() { require.NoError(t, db.Exec("DROP SCHEMA "+schema+" CASCADE").Error) })
+	return db
 }

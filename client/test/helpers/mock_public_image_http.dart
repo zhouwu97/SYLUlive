@@ -154,6 +154,9 @@ class _MockImageHttpClient extends Fake implements HttpClient {
   Duration idleTimeout = Duration.zero;
 
   @override
+  Future<HttpClientRequest> getUrl(Uri url) => openUrl('GET', url);
+
+  @override
   Future<HttpClientRequest> openUrl(String method, Uri url) async {
     return _MockImageHttpRequest(url);
   }

@@ -36,6 +36,32 @@ func (handler *AIUserPermissionHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"permissions": permissions})
 }
 
+// 总览复用本人设置的原始存储，避免聚合后的状态变成另一份授权。
+func (handler *AIUserPermissionHandler) Overview(capabilities *AICapabilitiesHandler, competitions *CompetitionHandler) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		owner := c.GetUint("user_id")
+		permissions, err := handler.service.List(c.Request.Context(), owner)
+		if err != nil {
+			writeAIUserPermissionError(c, err)
+			return
+		}
+		competition, err := competitions.loadCompetitionCapabilityAIAccess(owner)
+		if err != nil {
+			writeCompetitionCapabilityAIAccessError(c, err)
+			return
+		}
+		rows := make([]gin.H, 0, len(permissions))
+		for _, p := range permissions {
+			definition, _ := p.Scope.Definition()
+			rows = append(rows, gin.H{"scope": p.Scope, "policy": p.Policy, "title": definition.Title, "detail": definition.Detail,
+				"editable": definition.OverviewEditable})
+		}
+		c.JSON(200, gin.H{"services": capabilities.serviceStates(), "permissions": rows, "competition_profile_enabled": competition.Enabled,
+			"policies": []gin.H{{"value": models.AIUserPermissionAsk, "label": "每次询问"}, {"value": models.AIUserPermissionAlways, "label": "始终允许"}, {"value": models.AIUserPermissionNever, "label": "永不允许"}}})
+	}
+}
+
 type updateAIUserPermissionRequest struct {
 	Scope  models.AIUserPermissionScope  `json:"scope"`
 	Policy models.AIUserPermissionPolicy `json:"policy"`

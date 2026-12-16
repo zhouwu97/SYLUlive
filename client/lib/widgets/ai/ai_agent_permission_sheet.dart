@@ -80,6 +80,7 @@ class _AiAgentPermissionSheetState extends State<AiAgentPermissionSheet> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     return AppCardSurface(
+      followCardOpacity: false,
       constraints: const BoxConstraints(maxHeight: 460),
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).card,

@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
+import 'package:shenliyuan/models/reply.dart';
+import 'package:shenliyuan/services/reply_like_state.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
+
+import '../helpers/golden_viewport.dart';
 
 /// 可控 FakeDio：按场景返回回复列表 / 点赞结果 / 失败。
 class LikeScenarioDio extends Fake implements Dio {
@@ -19,10 +23,12 @@ class LikeScenarioDio extends Fake implements Dio {
   });
 
   final bool likeShouldFail;
-  final bool likeConflict;
+  bool likeConflict;
+  int pageReads = 0;
   final Duration likeDelay;
   final List<Map<String, dynamic>> replies;
 
+  List<Map<String, dynamic>> children = [];
   int likeRequests = 0;
   int unlikeRequests = 0;
   String? lastPath;
@@ -40,11 +46,13 @@ class LikeScenarioDio extends Fake implements Dio {
     lastPath = path;
     lastQuery = queryParameters;
     if (path.startsWith('/posts/200/replies')) {
+      if (!path.endsWith('/children')) pageReads++;
+      final items = path.endsWith('/children') ? children : replies;
       return Response<T>(
         requestOptions: RequestOptions(path: path),
         data: {
-          'replies': replies,
-          'total': replies.length,
+          'replies': items,
+          'total': items.length,
           'next_cursor': '',
         } as dynamic,
       );
@@ -168,7 +176,8 @@ class LikeTestAuthProvider extends Fake
   Dio get dio => _dio;
 }
 
-class LikeTestPostProvider extends Fake with ChangeNotifier
+class LikeTestPostProvider extends Fake
+    with ChangeNotifier
     implements PostProvider {
   LikeTestPostProvider(this._dio);
   final LikeScenarioDio _dio;
@@ -207,33 +216,12 @@ class LikeTestPostProvider extends Fake with ChangeNotifier
   }
 }
 
-class LikeTestThemeProvider extends Fake
-    with ChangeNotifier
-    implements ThemeProvider {
-  @override
-  bool get usesThemeWallpapers => false;
-  @override
-  bool get hasThemeColors => false;
-  @override
-  bool get canCustomizeCardMaterial => false;
-
-  @override
-  bool get isDarkMode => false;
-
-  @override
-  bool get shouldShowCustomBackground => false;
-
-  @override
-  double get effectiveComponentOpacity => 1;
-
-  @override
-  bool get frostedGlass => false;
-
-  @override
-  ThemeTrialSession? get trial => null;
+class LikeTestThemeProvider extends ThemeProvider {
+  LikeTestThemeProvider() : super(loadOnStart: false);
 }
 
-Map<String, dynamic> replyJson(int id, {int likeCount = 12, bool isLiked = false}) {
+Map<String, dynamic> replyJson(int id,
+    {int likeCount = 12, bool isLiked = false}) {
   return {
     'id': id,
     'post_id': 200,
@@ -286,6 +274,72 @@ Future<LikeScenarioDio> pumpDetailWithReply(WidgetTester tester,
 }
 
 void main() {
+  test('迟到的读取不能撤销点赞，服务端确认后可同步其他设备的变化', () {
+    final likes = ReplyLikeState();
+    final old = Reply.fromJson(replyJson(3, likeCount: 5));
+    final previous = likes.begin(old)!;
+    final delayed = likes.startRead();
+    likes.finish(previous, success: true);
+    likes.observe([old], delayed);
+    likes.observe([old], 0);
+    expect(likes.current(old).likeCount, 6);
+    likes.observe(
+        [old.copyWith(isLiked: true, likeCount: 8)], likes.startRead());
+    likes.observe([old], delayed);
+    expect(likes.current(old).likeCount, 8);
+    likes.observe([old], likes.startRead());
+    expect(likes.current(old).likeCount, 5);
+    expect(likes.current(old).isLiked, isFalse);
+  });
+
+  test('点赞后另一设备直接取消，首个新请求可以同步相反状态', () {
+    final likes = ReplyLikeState();
+    final old = Reply.fromJson(replyJson(9, likeCount: 2));
+    final previous = likes.begin(old)!;
+    final stale = likes.startRead();
+    likes.finish(previous, success: true);
+    likes.observe([], likes.startRead());
+    expect(likes.current(old).isLiked, isTrue);
+    likes.observe([old.copyWith(likeCount: 4)], likes.startRead());
+    likes.observe([old.copyWith(isLiked: true, likeCount: 3)], stale);
+    expect(likes.current(old).isLiked, isFalse);
+    expect(likes.current(old).likeCount, 4);
+  });
+
+  testWidgets('只在楼中楼补拉到的回复支持连续点赞和取消', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    final dio = LikeScenarioDio(replies: [
+      {...replyJson(1), 'child_reply_count': 2},
+      replyJson(2),
+    ])
+      ..children = [
+        {...replyJson(3, likeCount: 5), 'parent_reply_id': 1},
+      ];
+    await pumpDetailWithReply(tester, dio: dio);
+    await tester.tap(find.textContaining('评论内容 2'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(const ValueKey('reply-thread-surface'));
+    Finder inside(Finder match) => find.descendant(of: sheet, matching: match);
+    await tester.ensureVisible(inside(find.text('5')));
+    await tester.pumpAndSettle();
+    await tester.tap(inside(find.byIcon(Icons.favorite_border)).last);
+    await tester.pumpAndSettle();
+    expect(inside(find.text('6')), findsOneWidget);
+    // 另一条评论冲突会触发主列表强刷，强刷结果中没有第 3 条。
+    final reads = dio.pageReads;
+    dio.likeConflict = true;
+    await tester.tap(inside(find.byIcon(Icons.favorite_border)).first);
+    await tester.pumpAndSettle();
+    expect(dio.pageReads, greaterThan(reads));
+    expect(inside(find.text('6')), findsOneWidget);
+    dio.likeConflict = false;
+    await tester.tap(inside(find.byIcon(Icons.favorite)));
+    await tester.pumpAndSettle();
+    expect(inside(find.text('5')), findsOneWidget);
+    expect((dio.likeRequests, dio.unlikeRequests), (2, 1));
+  });
+
   testWidgets('成功：♡12 → 点击 → 立即 ♥13 → 2xx → 保持 ♥13', (tester) async {
     final dio = await pumpDetailWithReply(tester);
 

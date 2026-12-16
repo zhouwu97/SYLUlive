@@ -30,14 +30,14 @@ func registerAnnouncementRoutes(
 		// 静态路由必须在 /:id 之前注册。
 		auth.GET("/unread", h.GetUnread)
 		auth.GET("/unread-count", h.GetUnreadCount)
-		auth.POST("/read-all", h.MarkAllRead)
+		auth.POST("/read-all", middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret), h.MarkAllRead)
 		auth.GET("/:id", h.GetOne)
-		auth.POST("/:id/read", h.MarkRead)
+		auth.POST("/:id/read", middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret), h.MarkRead)
 
 		admin := auth.Group("", middleware.AdminMiddleware())
 		admin.GET("/admin/list", h.GetAdminList)
-		admin.POST("", h.Create)
-		admin.PUT("/:id", h.Update)
-		admin.DELETE("/:id", h.Delete)
+		admin.POST("", middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret), h.Create)
+		admin.PUT("/:id", middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret), h.Update)
+		admin.DELETE("/:id", middleware.IdempotencyMiddlewareWithJWT(db, cfg.JWTSecret), h.Delete)
 	}
 }

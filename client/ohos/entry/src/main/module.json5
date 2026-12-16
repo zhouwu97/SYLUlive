@@ -41,6 +41,8 @@
       "metadata": [{ "name": "ohos.extension.form", "resource": "$profile:schedule_forms" }]
     }],
     "requestPermissions": [
+      {"name":"ohos.permission.APPROXIMATELY_LOCATION","reason":"$string:cat_location_reason","usedScene":{"abilities":["EntryAbility"],"when":"inuse"}},
+      {"name":"ohos.permission.LOCATION","reason":"$string:cat_location_reason","usedScene":{"abilities":["EntryAbility"],"when":"inuse"}},
       { "name": "ohos.permission.PUBLISH_AGENT_REMINDER" },
       {"name" :  "ohos.permission.INTERNET"},
       {

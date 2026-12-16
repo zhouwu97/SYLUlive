@@ -205,6 +205,19 @@ void main() {
   });
 
   group('EduGrade.computeWeightedGpa', () {
+    test('教务占位绩点和免修不计入学期 GPA，已发布的零分仍计入', () {
+      final scored = _gpa(1, 3);
+      for (final value in [' 无 ', '', '--', '缓考', '未录入', '暂无', 'null', 'NULL', '免修']) {
+        final course = EduGrade.fromJson({'grade': value, 'gpa': 0, 'credits': 3.5});
+        expect(EduGrade.computeWeightedGpa([course, scored]), 1, reason: value);
+        expect(EduGrade.computeWeightedGpa([course]), isNull, reason: value);
+      }
+      for (final value in ['0', '59.9', '不及格', '缺考']) {
+        final course = EduGrade.fromJson({'grade': value, 'gpa': 0, 'credits': 3});
+        expect(EduGrade.computeWeightedGpa([course, scored]), .5, reason: value);
+      }
+    });
+
     test('normal weighted average', () {
       final grades = [
         _gpa(3.0, 4.0), // 12.0
@@ -414,6 +427,16 @@ void main() {
   });
 
   group('GradeDiff', () {
+    test('新增未出分课程和占位文本变化不报新成绩，实际出分时再提示', () {
+      final pending = _grade('无');
+      expect(GradeDiff.compute([], [pending]).hasChanges, isFalse);
+      expect(GradeDiff.compute([_grade('--')], [pending]).hasChanges, isFalse);
+      final zero = _grade('0');
+      final diff = GradeDiff.compute([pending], [zero]);
+      expect(diff.added, [zero]);
+      expect(diff.changed, isEmpty);
+    });
+
     test('detects newly added courses', () {
       final oldGrades = [
         const EduGrade(

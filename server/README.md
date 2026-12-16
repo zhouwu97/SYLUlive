@@ -9,6 +9,20 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 - Python RAG 服务处理允许的校园公共知识；个人教务凭据、Cookie 和原始学校响应不得进入 RAG。
 - python-edu-service 是迁移期兼容组件。SCHOOL_AUTHORITY_RETIRED、SCHOOL_ACADEMIC_ROUTES_RETIRED 和客户端能力探测共同决定旧链路状态。
 
+### 服务启动与业务入口
+
+从 `server/` 运行 `go run ./cmd` 或 `go build ./cmd`。整个 `cmd` 目录组成同一个入口包。启动顺序见 [main.go](cmd/main.go)。
+
+| 维护目标 | 入口和边界 |
+| --- | --- |
+| 新库、老库和索引 | [数据库](cmd/database.go)、[迁移](cmd/migrations.go)、[索引](cmd/schema_indexes.go)。新库判断在自动建表前完成 |
+| 登录种子 | [admin_seed.go](cmd/admin_seed.go) 在学校身份回填前核实账号、别名和绑定。冲突会中止启动，保留已有角色和密码。带旧学号标记的首次升级见[超管核验流程](../docs/ops/super-admin-handoff.md) |
+| 接口和权限 | [全局中间件](cmd/router.go)、[路由依赖](cmd/routes.go) 和各业务的 `*_routes.go`。写入去重挂在权限检查之后。[幂等记录](internal/middleware/idempotency_store.go) 统一管理占位、配额与终态。资源正文重放前复核当前访问权，固定回执按路由权限返回，详见 [API 契约](API.md#身份与写入重试) |
+| 任务和停服 | [任务](cmd/background_tasks.go)、[HTTP 服务](cmd/http_server.go)。停止信号触发任务取消，HTTP 排空、受管任务退出和延迟清理共用 10 秒上限。超时进程以非零状态退出 |
+| 教师与课程治理 | [入口和错误码](internal/services/teacher_governance_service.go)、[预览快照](internal/services/teacher_governance_snapshot.go)、[教师合并](internal/services/teacher_governance_teacher_merge.go) 和 [课程合并](internal/services/teacher_governance_course_merge.go) |
+
+跨进程撤权、旧幂等键和回退时的注意事项见[认证运维](../docs/ops/auth-security.md)。
+
 ## AstrBot 个人授权插件
 
 逐账号后台运行由常驻 AstrBot 执行，Go 使用 `managed_bots.revision/runtime_json` 保存规则版本和最新非正文状态。`/api/connected-apps/bot/runtime` 只返回本人状态，集成心跳 `/api/integrations/v1/bot/runtime` 只接受有效绑定及公开阅读授权；执行占用与策略版本在发布事务中再次校验。新列为兼容新增，旧 bot 默认不获得写权限；接口与迁移／回滚顺序见 [API](API.md) 和[运维入口](../docs/ops/astrbot-integrations.md)。
@@ -21,7 +35,7 @@ server/ 是沈理校园的 Go 后端，负责 App 账号、社区、竞赛、通
 
 ## 本地运行
 
-机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 新建暂停账号、编辑名字和本人公开头像、保存社区阅读／文字评论／内置表情权限以及板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
+机器人管理通过 App/Web 共用的 `/api/connected-apps/bot` 提供。仅管理员和超级管理员可新建；已有机器人仍由本人管理，包括编辑名字、公开头像、社区权限、板块、屏蔽词、链接和限频规则。规则存入兼容新增列 `managed_bots.policy_json`，旧记录默认只读；认证 Reader 和最终发布事务均执行当前规则。公开作者仅显示服务端确认的AI标记及创建者公开ID／昵称。App内也能完成设备代码核对和scope授权，不必跳网页。详细契约及部署顺序见 [API](API.md) 和 [集成运维入口](../docs/ops/astrbot-integrations.md)。
 
 准备 PostgreSQL 和环境变量后：
 
@@ -48,6 +62,22 @@ go run ./cmd
 ### 课表 AI 导入
 
 在 Go 服务环境中设置 `AI_SCHEDULE_IMPORT_ENABLED=true` 和 `AI_SCHEDULE_IMPORT_API_KEY`。默认网关与模型分别为 `https://shenlijixie.online/v1` 和 `gpt-6.2-sol`，由 `AI_SCHEDULE_IMPORT_BASE_URL` 和 `AI_SCHEDULE_IMPORT_MODEL` 配置。仅将密钥注入网关允许的服务器。将独立开关设回 `false` 并重启 Go 可关闭识别，用户已添加的本机课程可继续使用。请求契约见 [API](API.md#课表-ai-导入)。
+
+考试识别 `/api/ai/exam-import` 复用上述开关、网关、密钥和模型，使用独立考试提取提示词和 JSON schema。接口仅返回待确认的考试，不写业务数据库或幂等缓存；App 核对预览后保存本机。课程接口仍排除考试，考试接口只提取考试，不改变旧客户端的响应字段。先部署服务端，再分发包含考试识别入口的 App；旧服务器返回 404 时 App 保留输入并显示服务不可用。
+
+### 校园猫服务
+
+`CAMPUS_CATS_ENABLED` 默认关闭。启用后 Go 在主站 PostgreSQL 中创建 `campus_cats`、`campus_cat_sightings`、`campus_cat_options`、`campus_cat_votes` 等校园猫业务表。识图单独配置 `AI_VISION_BASE_URL=https://shenlijixie.online/v1` 和 `AI_VISION_API_KEY`，不读取主站聊天密钥，不要求启用沈理 AI、校园 Agent 或 RAG，视觉模型设为 `AI_VISION_MODEL=gpt-6.2-sol`。部署密钥仅从服务端环境读取。部署后先用独立测试账号检验图鉴、识别和投票，再开放客户端入口。识别队列在进程内运行，启用时按单 Go 实例联调。模块开启后，留空视觉模型配置只关闭新识别任务，图鉴和投票仍可访问。
+
+网页地图入口为 `/cats/map`。Android、iOS 使用各自的高德原生 SDK，直接读取公开目击 API；原生 Key 由 Go 进程环境的 `CAMPUS_CATS_AMAP_ANDROID_KEY`、`CAMPUS_CATS_AMAP_IOS_KEY` 提供，经公开接口 `/cats/api/map-config` 下发给 App，换 Key 或清空后重启 Go 即生效，不必重新发版。原生 Key 在高德控制台按包名与签名证书（iOS 为 Bundle ID）绑定，不属于机密。本段 JS Key 仅用于网页版。已归档且授权公开近似地点的目击可按页查看；不依赖底图 Key。启用高德底图时，在 Go 进程环境注入 `CAMPUS_CATS_AMAP_JS_KEY` 与 `CAMPUS_CATS_AMAP_SECURITY_CODE`，为新 Web 端 JS Key 配置地图页域名白名单，同时使用站点中的 `/_AMapService/` 初始化和转换代理。不要使用公开展示过的密钥。清空地图配置并重启 Go 可单独关闭底图；已有地点列为可空的增量迁移，回退不删表或列。
+
+回退时将 `CAMPUS_CATS_ENABLED` 设回 `false` 并重启 Go，保留新增表和数据。Compose 自带 `/cats/` 代理；systemd 部署使用已审核的 Nginx 站点片段。请求格式与留存见 [校园猫 API](API.md#校园猫图鉴识猫与投票) 和 [隐私数据台账](../docs/privacy-data-inventory.md#校园猫档案)。
+
+识别接收范围固定为浑南校区（南屏中路 6 号），由 Go 在调用模型前核验。校界采用 [© OpenStreetMap 贡献者，way 53696355 v8](https://www.openstreetmap.org/way/53696355)，[ODbL 许可](https://www.openstreetmap.org/copyright)，不是地籍测绘成果。不能确认整个约百米网格及已知定位误差都在校内时拒绝。相册补传只取原图拍摄地并使用照片已有的水平误差，不能改用此刻设备位置。现场定位在相机打开前及返回后采集，超时、陈旧采样或明显移动不能事后补绑。来源和位置证据不等于防伪，管理员仍须核对照片。未核验的记录不纳入公开图鉴、投票或识别参考，不自动改写旧照片。
+
+档案合并在同一事务内搬移重复选项的选票、保留旧编号到最终档案的映射。识别快照中的失效编号无法确定归属时须手动审核。下架列表通过目击时间和 ID 组合游标浏览全部记录。
+
+管理员从网页管理中心的「内容审核 → 校园猫审核」检查投稿裁剪图。通过后由服务归档或开放待辨认投票，驳回需填写原因。服务启动时为旧表添加可空的目击时间和审核字段，旧档案按原提交时间显示。
 
 ### 社区 Agent 只读增量
 

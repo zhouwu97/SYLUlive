@@ -98,6 +98,7 @@ func TestDeploymentAssetsSupportExamPaperUpload(t *testing.T) {
 		"JWT_SECRET=",
 		"SUPER_ADMIN_ID=",
 		"SUPER_ADMIN_PASSWORD=",
+		"SUPER_ADMIN_LEGACY_USER_ID=",
 		"ACCOUNT_IDENTITY_READ_MODE=legacy",
 		"SCHOOL_AUTHORITY_RETIRED=false",
 		"SCHOOL_DEVICE_CAPABILITY_CUT=true",
@@ -118,6 +119,9 @@ func TestDeploymentAssetsSupportExamPaperUpload(t *testing.T) {
 	}
 	if !strings.Contains(composeText, "AI_UNLIMITED_STUDENT_IDS=${AI_UNLIMITED_STUDENT_IDS:-}") {
 		t.Fatal("Docker Compose 的不限额账号默认值必须为空")
+	}
+	if !strings.Contains(deploymentServiceBody(t, composeText, "server"), "SUPER_ADMIN_LEGACY_USER_ID=${SUPER_ADMIN_LEGACY_USER_ID:-}") {
+		t.Fatal("Docker Compose 必须向 Go 服务传递经核验的旧超管主键，默认留空")
 	}
 	if !strings.Contains(composeText, "ACCOUNT_IDENTITY_READ_MODE=${ACCOUNT_IDENTITY_READ_MODE:-legacy}") {
 		t.Fatal("Docker Compose 的账号 Identity 读路径必须默认保持 legacy")
@@ -182,7 +186,7 @@ func TestPublicUploadAccelDeploymentAssets(t *testing.T) {
 	nginxText := readDeploymentAsset(t, repoRoot, "nginx", "docker.conf")
 	composeText := strings.ReplaceAll(readDeploymentAsset(t, repoRoot, "docker-compose.yml"), "\r\n", "\n")
 	deployDoc := readDeploymentAsset(t, repoRoot, "DEPLOY.md")
-	mainSource := readDeploymentAsset(t, repoRoot, "server", "cmd", "main.go")
+	taskSource := readDeploymentAsset(t, repoRoot, "server", "cmd", "background_tasks.go")
 
 	if !strings.Contains(nginxText, "location ^~ /uploads/ {") {
 		t.Fatal("公开上传必须使用明确的 /uploads/ 代理位置")
@@ -246,9 +250,9 @@ func TestPublicUploadAccelDeploymentAssets(t *testing.T) {
 			t.Errorf("Go 服务图片管线开关必须由 .env 显式提供并固定内部前缀 %q", expected)
 		}
 	}
-	if !strings.Contains(mainSource, "if cfg.ImageVariantWorkerEnabled {") ||
-		!strings.Contains(mainSource, "services.StartImageVariantWorkers(appCtx, db, cfg.UploadDir, 1)") {
-		t.Fatal("main.go 必须仅在 IMAGE_VARIANT_WORKER_ENABLED 开启时启动变体 worker")
+	if !strings.Contains(taskSource, "if cfg.ImageVariantWorkerEnabled {") ||
+		!strings.Contains(taskSource, "services.StartImageVariantWorkers(appCtx, db, cfg.UploadDir, 1)") {
+		t.Fatal("background_tasks.go 必须仅在 IMAGE_VARIANT_WORKER_ENABLED 开启时启动变体 worker")
 	}
 
 	for _, expected := range []string{

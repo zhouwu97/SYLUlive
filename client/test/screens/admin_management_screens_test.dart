@@ -474,6 +474,8 @@ void main() {
     expect(requestedReportStatus, equals('pending'));
 
     // 顶部待办指标栏
+    expect(find.byTooltip('AI 运营指标'), findsNothing);
+    expect(find.byIcon(Icons.insights_outlined), findsNothing);
     expect(find.text('待处理'), findsOneWidget);
     expect(find.text('1 个主题待审核'), findsOneWidget);
     expect(find.text('举报'), findsOneWidget);

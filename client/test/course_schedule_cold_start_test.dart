@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
 import 'dart:ui' as ui;
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
@@ -129,9 +130,54 @@ void main() {
     final edu = _DelayedEduProvider();
     final storeOpenRelease = Completer<void>();
     final cacheRelease = Completer<void>();
+    final snapshotStore = YieldingPersonalSnapshotStore();
+    AcademicPersistenceRegistry.set('1', enabled: true);
+    addTearDown(() => AcademicPersistenceRegistry.clear('1'));
+    final preferences = await AppPreferencesStore.getInstance();
+    const source = AcademicIdentityKey(
+        appUserId: '1',
+        providerId: AcademicProviderId.syluUndergraduate,
+        studentId: 'edu-1');
+    await preferences.setBool(
+        'academic_lifecycle_${source.storageId}_connected', true);
+    // 冷启动只能读已有快照，恢复过程中不能再调用一次导入。
+    await tester.runAsync(() async {
+      final initial = CourseScheduleProvider(dio, (_) => snapshotStore)
+        ..syncSessionContext('1', 'edu-1');
+      try {
+        final count = await initial.applyFetchedCourses([
+          {
+            'name': '线性代数',
+            'time': 1,
+            'end_time': 2,
+            'week_day': 1,
+            'weeks': [1],
+          },
+          {
+            'name': '后期课程',
+            'time': 1,
+            'end_time': 2,
+            'week_day': 3,
+            'weeks': [2],
+          },
+          for (final name in ['冲突课程甲', '冲突课程乙'])
+            {
+              'name': name,
+              'time': 1,
+              'end_time': 2,
+              'week_day': 2,
+              'weeks': [1],
+            },
+        ]);
+        expect(count, 4);
+        await initial.setSemesterStart(DateTime.now());
+      } finally {
+        initial.dispose();
+      }
+    });
     final schedule = _DelayedCourseScheduleProvider(
       dio: dio,
-      snapshotStore: YieldingPersonalSnapshotStore(),
+      snapshotStore: snapshotStore,
       storeOpenRelease: storeOpenRelease.future,
       cacheRelease: cacheRelease.future,
     );
@@ -445,7 +491,6 @@ class _DelayedCourseScheduleProvider extends CourseScheduleProvider {
   final Future<void> cacheRelease;
   final Completer<void> storeOpenStarted = Completer<void>();
   final Completer<void> cacheReadStarted = Completer<void>();
-  bool _coursesInjected = false;
   bool _storeOpenReleased = false;
   Future<void>? _storeOpenFuture;
 
@@ -481,35 +526,7 @@ class _DelayedCourseScheduleProvider extends CourseScheduleProvider {
   Future<bool> loadCachedCoursesIfAvailable() async {
     if (!cacheReadStarted.isCompleted) cacheReadStarted.complete();
     await cacheRelease;
-    if (_coursesInjected) return true;
-
-    _coursesInjected = true;
-    final count = await applyFetchedCourses([
-      {
-        'name': '线性代数',
-        'time': 1,
-        'end_time': 2,
-        'week_day': 1,
-        'weeks': [1],
-      },
-      {
-        'name': '后期课程',
-        'time': 1,
-        'end_time': 2,
-        'week_day': 3,
-        'weeks': [2],
-      },
-      for (final name in ['冲突课程甲', '冲突课程乙'])
-        {
-          'name': name,
-          'time': 1,
-          'end_time': 2,
-          'week_day': 2,
-          'weeks': [1],
-        },
-    ]);
-    await setSemesterStart(DateTime.now());
-    return count > 0;
+    return super.loadCachedCoursesIfAvailable();
   }
 }
 

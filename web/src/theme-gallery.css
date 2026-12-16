@@ -31,6 +31,10 @@
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
+/* 桌面一级页面标题统一 24px，和其他页面的 Head 一致。 */
+@media (min-width: 601px) {
+  .theme-gallery-heading h1 { font-size: var(--text-xl); line-height: 1.35; letter-spacing: .01em; }
+}
 .theme-detail-intro p {
   margin: 7px 0 0;
   color: var(--gallery-muted);

@@ -409,6 +409,49 @@ void main() {
       fixture.controller.dispose();
     });
 
+    test('批量预取的成绩构成合并落盘，新 Provider 不联网即可恢复', () async {
+      final fixture = await createFixture(saveAcademicData: true);
+      addTearDown(fixture.dispose);
+      await AcademicPersistenceRegistry.waitUntilReady('app-user-a');
+      AcademicPersistenceRegistry.set('app-user-a', enabled: true);
+      const grades = [
+        EduGrade(
+            name: '数据结构',
+            classId: 'class-a',
+            displayGrade: '88',
+            credits: 3,
+            gpa: 3.7,
+            isDegree: true),
+        EduGrade(
+            name: '操作系统',
+            classId: 'class-b',
+            displayGrade: '76',
+            credits: 2,
+            gpa: 2.6,
+            isDegree: false),
+      ];
+      fixture.repository.gradeDetail = GradeDetail(
+        success: true,
+        courseName: '数据结构',
+        totalGrade: '88',
+        components: const [],
+      );
+
+      await fixture.provider
+          .prefetchGradeDetails(grades, '2025', 3, initialDelay: Duration.zero);
+
+      fixture.repository.gradeDetail = null;
+      final fresh = EduProvider(Dio(), createSnapshotStore)
+        ..setAcademicSessionController(fixture.controller)
+        ..setUserId('app-user-a');
+      addTearDown(fresh.dispose);
+      await fresh.ensureStatusLoaded();
+      for (final grade in grades) {
+        final restored = await fresh.fetchGradeDetail(grade, '2025', 3);
+        expect(restored.success, isTrue, reason: grade.name);
+      }
+    });
+
     test('清除本机教务会话会同时清理内存和加密成绩快照', () async {
       final fixture = await createFixture(
         grades: GradeFetchResult(

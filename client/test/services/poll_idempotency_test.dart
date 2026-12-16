@@ -3,15 +3,17 @@ import 'package:shenliyuan/services/idempotency_key.dart';
 
 void main() {
   group('idempotencyOutcomeFor', () {
-    test('结果未知或键已占用时必须换新键', () {
-      // 服务端状态机的三个终态：键绑到别的请求体、中途崩溃、未决超时。
+    test('结果未知或键已占用时必须先核对', () {
       for (final code in [
         'idempotency_key_reused',
         'idempotency_request_failed',
         'idempotency_request_expired',
+        'idempotency_legacy_conflict',
+        'idempotency_replay_forbidden',
+        'idempotency_result_unavailable',
       ]) {
-        expect(idempotencyOutcomeFor(code), IdempotencyOutcome.exhausted,
-            reason: '$code 之后继续沿用同一把键只会让用户卡住');
+        expect(idempotencyOutcomeFor(code), IdempotencyOutcome.needsReview,
+            reason: code);
       }
     });
 
@@ -38,9 +40,9 @@ void main() {
   group('idempotencyUserMessage', () {
     test('幂等冲突换成可执行提示，其余透传原文案', () {
       expect(idempotencyUserMessage('idempotency_key_reused', '服务端原文'),
-          contains('再点一次提交'));
+          contains('核对'));
       expect(idempotencyUserMessage('idempotency_request_failed', '服务端原文'),
-          contains('刷新确认'));
+          contains('核对'));
       expect(idempotencyUserMessage('poll_rate_limited', '操作过于频繁'),
           '操作过于频繁');
     });

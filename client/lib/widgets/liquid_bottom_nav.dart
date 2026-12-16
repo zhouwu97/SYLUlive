@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme_tokens.dart';
 import 'liquid_glass/bottom_nav_controller.dart';
@@ -64,6 +65,9 @@ class LiquidBottomNav extends StatefulWidget {
 class _LiquidBottomNavState extends State<LiquidBottomNav>
     with TickerProviderStateMixin {
   late final LiquidGlassDynamics _fluid;
+
+  /// 整条胶囊的按压回弹：按下轻胀并轻震，松手带过冲弹回，与咕嘎课程表底栏一致。
+  late final _bounce = AnimationController.unbounded(vsync: this, value: 1);
   late final BottomNavController _drag;
   late final Listenable _motion;
   final GlobalKey _dockKey = GlobalKey();
@@ -161,6 +165,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
     _tracker = null;
     _dragging = false;
     widget.visualIndexListenable.removeListener(_externalPosition);
+    _bounce.dispose();
     _fluid.dispose();
     _tilt.dispose();
     super.dispose();
@@ -183,9 +188,23 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
         .51 * ((event.pressure - event.pressureMin) / range).clamp(0, 1);
   }
 
+  /// 按下 250ms 略带回弹胀到 [target]，松手 350ms 明显回弹，接着当前速度走，连点不跳。
+  void _bounceTo(double target, Duration duration, double bounce) {
+    if (_reduceMotion) return;
+    _bounce.animateWith(SpringSimulation(
+      SpringDescription.withDurationAndBounce(
+          duration: duration, bounce: bounce),
+      _bounce.value,
+      target,
+      _bounce.velocity,
+    ));
+  }
+
   void _down(PointerDownEvent event) {
     if (_pointerId != null || event.buttons != kPrimaryButton) return;
     final p = _local(event);
+    HapticFeedback.lightImpact();
+    _bounceTo(1.04, const Duration(milliseconds: 250), .15);
     widget.onInteractionStart?.call();
     _ownedTarget = null;
     _pointerId = event.pointer;
@@ -195,16 +214,17 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
     _speed = 0;
     final center = 4 + (_fluid.position + .5) * _itemWidth;
     _grabOffset = p.dx - center;
-    final target = _index(p.dx);
-    _startedOnLens = target == _fluid.position.round().clamp(0, 4);
+    _startedOnLens = _grabOffset.abs() <= _itemWidth * .7;
     _tracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.position);
     if (!_startedOnLens) {
       _grabOffset = 0;
-      _fluid.pressTo(target.toDouble(), pressure: _pressure(event));
-    } else {
-      _fluid.grab(pressure: _pressure(event), continueMotion: true);
     }
+    _fluid.grab(pressure: _pressure(event));
+    _fluid.dragTo(
+      (p.dx - 4 - _grabOffset) / _itemWidth - .5,
+      pressure: _pressure(event),
+    );
   }
 
   void _move(PointerMoveEvent event) {
@@ -219,13 +239,13 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
         trackRight: 4 + _itemWidth * 4.5,
       );
       _drag.beginDrag(_fluid.position.clamp(0, 4).toDouble());
-      // 滑行可在按下后继续；拖动接管以此刻可见位置为锚点。
-      _grabOffset = _startedOnLens
-          ? _startX - (4 + (_fluid.position + .5) * _itemWidth)
-          : 0;
+      if (!_startedOnLens) _grabOffset = 0;
     }
     if (!_dragging) {
-      // Small pointer jitter must not cancel the automatic journey.
+      _fluid.dragTo(
+        (p.dx - 4 - _grabOffset) / _itemWidth - .5,
+        pressure: _pressure(event),
+      );
       return;
     }
     final measured = _velocity(_tracker!.getVelocity());
@@ -254,16 +274,11 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
             itemWidth: _itemWidth,
           )
         : _index(_local(event).dx);
-    final guidedTap = !_dragging && _fluid.isTapping;
     _pointerId = null;
     _tracker = null;
     _dragging = false;
     _commit(target);
-    if (guidedTap) {
-      _fluid.tapTo(target.toDouble());
-    } else {
-      _settle(target);
-    }
+    _settle(target);
   }
 
   void _cancel(PointerCancelEvent event) {
@@ -282,6 +297,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
   }
 
   void _settle(int target) {
+    _bounceTo(1, const Duration(milliseconds: 350), .25);
     _speed = 0;
     _fluid.releaseTo(target.toDouble());
   }
@@ -363,8 +379,11 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
                         key: _dockKey,
                         clipBehavior: Clip.none,
                         children: [
+                          // 只缩放玻璃画面：手势层不随回弹变形，按下的抓取锚点保持不变。
                           Positioned.fill(
-                            child: RepaintBoundary(
+                            child: ScaleTransition(
+                              scale: _bounce,
+                              child: RepaintBoundary(
                               child: LiquidGlassRenderer(
                                 lens: lens,
                                 press: press,
@@ -393,6 +412,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
                                 blur: widget.blur,
                                 tint: widget.tint,
                               ),
+                            ),
                             ),
                           ),
                           Positioned.fromRect(

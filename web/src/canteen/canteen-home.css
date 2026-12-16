@@ -1,0 +1,58 @@
+/* 食堂主页。桌面主体样式仍在 desktop-refresh.css 的「食堂与菜品」段，这里只放本页新增与手机端结构。 */
+
+@media (min-width: 601px) {
+  /* 评分条用强调色，和页面主色一致；星级仍保留琥珀色。 */
+  .food-dims dd > span {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-fill) 55%, var(--surface)), var(--color-accent-fill));
+  }
+}
+
+/* 手机端（≤600px）对照 App：推荐卡上图下文，热门与推荐列表带缩略图。 */
+@media (max-width: 600px) {
+  .food-m { display: grid; gap: 18px; }
+  .food-m-section { display: grid; gap: 10px; }
+  .food-m-section > h2, .food-m-section .section-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+  .food-m-section .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
+  .food-m-card { display: grid; margin: 0; padding: 4px 12px; list-style: none; border: 1px solid var(--theme-card-border); border-radius: 16px; background: var(--theme-card); }
+  .food-m-card > li + li > .food-m-row, .food-m-card > .food-m-row + .food-m-row, .food-m-card > .food-m-review + .food-m-review { border-top: 1px solid var(--theme-card-border); }
+
+  .food-m-hero { display: grid; overflow: hidden; border: 1px solid var(--theme-card-border); border-radius: 18px; background: var(--theme-card); color: var(--theme-text-primary); text-decoration: none; }
+  .food-m-hero-media { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; }
+  .food-m-hero-media img, .food-m-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .food-m-hero-body { display: grid; gap: 4px; padding: 14px 16px 16px; }
+  .food-m-hero-name { font-size: 20px; font-weight: 700; line-height: 1.35; }
+  .food-m-hero-body > small { color: var(--theme-text-tertiary); font-size: 13px; }
+  .food-m-score { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .food-m-score > b { font-size: 28px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .food-m-score > small { color: var(--theme-text-tertiary); font-size: 12px; }
+  .food-m-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .food-m-dims > span { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); color: var(--theme-text-tertiary); font-size: 12px; }
+  .food-m-dims b { color: var(--theme-text-primary); font-size: 15px; font-variant-numeric: tabular-nums; }
+
+  .food-m-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 0; border: 0; background: none; color: var(--theme-text-primary); text-align: left; text-decoration: none; font: inherit; }
+  .food-m-row:not(:has(> .food-rank)) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .food-m-thumb { display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 10px; color: var(--theme-text-tertiary); }
+  .food-m-thumb.large { width: 64px; height: 64px; border-radius: 12px; }
+  .food-m-copy { display: grid; gap: 2px; min-width: 0; }
+  .food-m-copy b { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .food-m-copy small { overflow: hidden; color: var(--theme-text-tertiary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+
+  .food-m .food-rank { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--surface-2); color: var(--theme-text-tertiary); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .food-m .food-rank.top-1, .food-m .food-rank.top-2, .food-m .food-rank.top-3 { background: color-mix(in srgb, var(--color-accent-fill) 14%, var(--theme-card)); color: var(--color-accent-fill); }
+  .food-m .food-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--theme-text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .food-m .food-chip i, .food-m .food-stars { color: #f59e0b; font-style: normal; }
+  .food-m .food-media-empty { display: grid; place-items: center; width: 100%; height: 100%; color: var(--theme-text-tertiary); }
+  .food-m .food-card-kind { position: absolute; top: 10px; left: 10px; padding: 2px 8px; border-radius: 6px; background: rgb(15 23 42 / .62); color: #fff; font-size: 12px; }
+  .food-m .food-stars { position: relative; display: inline-block; width: 70px; height: 14px; font-size: 13px; line-height: 14px; letter-spacing: 1px; }
+  .food-m .food-stars::before { content: "★★★★★"; color: color-mix(in srgb, #f59e0b 25%, var(--surface-2)); }
+  .food-m .food-stars::after { content: "★★★★★"; position: absolute; inset: 0; width: var(--fill); overflow: hidden; color: #f59e0b; white-space: nowrap; }
+
+  .food-m-review { display: grid; gap: 6px; padding: 12px 0; color: var(--theme-text-primary); text-decoration: none; }
+  .food-m-review-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .food-m-review-head b { font-size: 14px; }
+  .food-m-review-head small { overflow: hidden; color: var(--theme-text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .food-m-review-head .food-chip { margin-left: auto; }
+  .food-m-review-text { color: var(--theme-text-secondary); font-size: 14px; line-height: 1.6; }
+
+  .food-m-write { width: auto; padding: 0 18px; border-radius: 26px; font-size: 15px; font-weight: 600; }
+}

@@ -12,7 +12,7 @@ import '../helpers/golden_viewport.dart';
 void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
 
-  testWidgets('文字弹层与卡片共用新刻度，模糊启停不截断过渡', (tester) async {
+  testWidgets('文字弹层保持实色，不随卡片透明度与模糊变化', (tester) async {
     final appearance = ThemeProvider(loadOnStart: false);
     addTearDown(appearance.dispose);
     await appearance.setBackgroundImage('morenbeijing.jpeg');
@@ -31,7 +31,7 @@ void main() {
         await appearance.setComponentOpacity(.75 + .25 * level);
         await tester.pumpAndSettle();
         final card = tester.widget<AppCardSurface>(find.byType(AppCardSurface));
-        expect(card.surfaceOpacity, .75 + .25 * level);
+        expect(card.surfaceOpacity, 1);
       }
     }
     await appearance.setCleanBackgroundMode();

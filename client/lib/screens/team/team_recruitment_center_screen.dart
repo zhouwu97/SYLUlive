@@ -1,6 +1,7 @@
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import '../../widgets/app_card.dart';
 import 'dart:async';
+import '../../config/team_recruitment_availability.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,16 @@ class TeamRecruitmentCenterScreen extends StatefulWidget {
   @override
   State<TeamRecruitmentCenterScreen> createState() =>
       _TeamRecruitmentCenterScreenState();
+}
+
+class TeamRecruitmentUnavailableScreen extends StatelessWidget {
+  const TeamRecruitmentUnavailableScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('组队')),
+        body: const Center(child: Text(teamRecruitmentUnavailableMessage)),
+      );
 }
 
 class _TeamRecruitmentCenterScreenState

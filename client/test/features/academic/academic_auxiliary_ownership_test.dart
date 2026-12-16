@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/storage/academic_auxiliary_ownership.dart';
 import 'package:shenliyuan/features/academic/storage/academic_connection_store.dart';
+import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
+import 'package:shenliyuan/features/academic/storage/academic_storage_preferences.dart';
 import 'package:shenliyuan/features/academic/storage/local_academic_account_store.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 
@@ -18,6 +20,8 @@ void main() {
       studentId: 'b');
   setUp(() async {
     AppPreferencesStore.setMockInitialValues({});
+    AcademicPersistenceRegistry.set(a.appUserId, enabled: true);
+    addTearDown(() => AcademicPersistenceRegistry.clear(a.appUserId));
     final prefs = await AppPreferencesStore.getInstance();
     await AcademicConnectionStore(a,prefs).setConnected(true);
     await AcademicConnectionStore(b,prefs).setConnected(true);
@@ -77,6 +81,29 @@ void main() {
         isCurrent: () => false);
     final prefs = await AppPreferencesStore.getInstance();
     expect(prefs.getString('academic_auxiliary_owner_widget'), b.storageId);
+  });
+
+  test('排队后账号禁写、原身份关闭保存或清理中时不接管其他身份的投影', () async {
+    final prefs = await AppPreferencesStore.getInstance();
+    final settings = AcademicStoragePreferences(
+        appUserId: a.appUserId, identity: a, store: prefs);
+    for (final (enabled, save, pending) in [
+      (true, false, false),
+      (true, true, true),
+      (false, true, false),
+    ]) {
+      final writing = AcademicAuxiliaryOwnership.write('widget', b, () async {
+        await settings.setSaveAcademicData(save);
+        await settings.setCleanupPending(pending);
+        AcademicPersistenceRegistry.set(a.appUserId, enabled: enabled);
+      });
+      final lateWrite = AcademicAuxiliaryOwnership.write('widget', a, () async {
+        fail('未获许可的旧身份不能写入');
+      });
+      await writing;
+      await lateWrite;
+      expect(prefs.getString('academic_auxiliary_owner_widget'), b.storageId);
+    }
   });
 
   test('旧无主数据删除失败后可由已卸载身份重试', () async {

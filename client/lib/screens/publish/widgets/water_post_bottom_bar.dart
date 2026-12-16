@@ -73,6 +73,7 @@ class WaterPostBottomBar extends StatelessWidget {
 
     return AppCardSurface(
       key: const ValueKey('water-publish-bottom-surface'),
+      followCardOpacity: false,
       decoration: BoxDecoration(
         color: isDark
             ? AppColors.surfacePrimaryDark

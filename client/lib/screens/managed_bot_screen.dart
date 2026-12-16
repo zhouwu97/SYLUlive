@@ -18,6 +18,8 @@ import '../widgets/cached_avatar.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/security_session_guard.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
+import '../models/integration_permissions.g.dart';
+import '../widgets/ai/ai_permissions_overview.dart';
 import 'managed_bot_connections_screen.dart';
 
 /// 账号、公开参与策略由服务端管理；私聊记忆仍只在本机 AstrBot 保存。
@@ -62,6 +64,9 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
 
   bool get _busy => _saving || _uploading;
   bool get _supportsPolicy => _data?['policy_supported'] == true;
+  bool get _canCreate =>
+      (_data?['can_create'] as bool?) ??
+      (context.read<AuthProvider>().user?.isAdmin ?? false);
   Map? get _bot => _data?['bot'] as Map?;
   List<String> get _unavailableSectionSlugs {
     if (!_supportsPolicy) return const [];
@@ -125,6 +130,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     final data = response?.data;
     final code = data is Map ? data['code'] : null;
     return switch (code) {
+      'admin_required' => '仅管理员可创建 AI 机器人。',
       'recent_authentication_required' => '请重新登录验证本人身份，再创建、编辑或启用机器人。暂停无需重新验证。',
       'academic_verification_required' => '请先在账号与安全中完成受支持的教务身份核验。',
       'community_rules_required' => '请先在校园社区阅读并接受现行社区规则。',
@@ -242,6 +248,7 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
     if (session == null || !_owns(session) || _busy || _loading) return;
     if (!_supportsPolicy && !pauseOnly) return;
     final existed = _bot != null;
+    if (!existed && !_canCreate) return;
     final isEnabled = enabled ?? _bot?['enabled'] == true;
     final name = _name.text.trim();
     final terms = _blockedTerms.text
@@ -414,6 +421,11 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 icon: const Icon(Icons.refresh))
           ],
           children: [
+            if (_session != null)
+              AiPermissionsOverview(
+                  key: ValueKey(
+                      (_session!.accountId, _session!.accountSessionEpoch)),
+                  session: _session!),
             // 读取失败只表示状态未知，不能把已有机器人当作尚未创建。
             if (_data == null)
               _unavailable(context)
@@ -428,26 +440,35 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                         label: const Text('重新读取状态'))),
                 const SizedBox(height: AppSpacing.lg),
               ],
-              _profile(context),
+              if (bot == null && !_canCreate)
+                const _BotSurface(
+                    surfaceKey: ValueKey('bot-create-restricted'),
+                    child: _BotCondition(
+                        icon: Icons.lock_outline,
+                        text: '仅管理员可创建 AI 机器人。'))
+              else
+                _profile(context),
               if (_notice != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 _BotFeedback(message: _notice!),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              if (_supportsPolicy)
-                _permissions(context)
-              else
-                _BotSurface(
-                    surfaceKey: const ValueKey('bot-legacy-surface'),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _BotCondition(
-                              icon: Icons.info_outline, text: '当前服务仅支持基础资料'),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text('升级服务端后可编辑资料和权限；已有机器人仍可暂停。',
-                              style: text.bodyMedium),
-                        ])),
+              if (bot != null || _canCreate) ...[
+                const SizedBox(height: AppSpacing.lg),
+                if (_supportsPolicy)
+                  _permissions(context)
+                else
+                  _BotSurface(
+                      surfaceKey: const ValueKey('bot-legacy-surface'),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _BotCondition(
+                                icon: Icons.info_outline, text: '当前服务仅支持基础资料'),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text('升级服务端后可编辑资料和权限；已有机器人仍可暂停。',
+                                style: text.bodyMedium),
+                          ])),
+              ],
             ],
             if (_session != null) ...[
               const SizedBox(height: AppSpacing.lg),
@@ -1141,6 +1162,12 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           icon: state == 'loading' ? Icons.sync : Icons.smart_toy_outlined,
           text: '后台运行：$label'),
       if (supported && verified) ...[
+        if (state == runtime['state'] && runtime['publication'] is List)
+          for (final row in (runtime['publication'] as List).whereType<Map>())
+            if (integrationScopeTitles.containsKey(row['action']) &&
+                row['message'] is String)
+              Text(
+                  '${integrationScopeTitles[row['action']]}：${row['message']}'),
         if (state == 'scope_required')
           const Text(
               '绑定只建立连接，后台浏览还需要你批准「公开社区浏览」；已有的「本人公开帖子」是另一项权限，不能代替它。在「AstrBot 连接与授权」的当前连接点「修改权限」，勾选公开浏览并保存即可；无需重新连接，也不需要成绩、二课或签到权限。'),

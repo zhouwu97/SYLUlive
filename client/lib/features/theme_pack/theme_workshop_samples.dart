@@ -20,6 +20,7 @@ import '../../widgets/post_card.dart';
 import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_tile.dart';
 import 'theme_appearance.dart';
+import 'theme_contrast.dart';
 import 'theme_hero_layer.dart';
 import 'theme_manifest.dart';
 import 'theme_navigation_images.dart';
@@ -247,6 +248,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                     Positioned.fill(
                       child: ThemedWallpaperLayer(
                         settings: wallpaper,
+                        backdrop: walls?['backdrop'] as Map<String, dynamic>?,
                         imageProvider: wallpaper == null
                             ? null
                             : widget.assetResolver(
@@ -631,6 +633,15 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           widget.appearance,
           widget.brightness,
         );
+        final todayFill = tokens.timetableToday.a == 0
+            ? tokens.primaryContainer
+            : Color.alphaBlend(tokens.timetableToday, tokens.background);
+        final todayText =
+            ThemeContrast.ratio(tokens.onPrimaryContainer, todayFill) >= 4.5
+                ? tokens.onPrimaryContainer
+                : ThemeContrast.ratio(Colors.white, todayFill) >= 4.5
+                    ? Colors.white
+                    : Colors.black;
         const sampleCourses = [
           ('高等数学 A', '主教 302'),
           ('大学物理实验', '实验楼 B204'),
@@ -639,99 +650,94 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           ('线性代数', '主教 108'),
           ('英语听说', '外语楼 201'),
         ];
-        return GestureDetector(
-          key: const ValueKey('workshop-preview-schedule-grid'),
-          behavior: HitTestBehavior.opaque,
+        return _wrapPreviewCard(
+          cardKey: const ValueKey('workshop-preview-schedule-grid'),
+          context: context,
+          tokens: tokens,
+          shape: shape,
+          opacity: cardOpacity,
+          frostStrength: frostStrength,
+          padding: const EdgeInsets.all(10),
           onTap: () => widget.onFocusTarget?.call(WorkshopFocusTarget.courses),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: tokens.card.withValues(alpha: cardOpacity),
-              borderRadius: BorderRadius.circular(shape.md),
-              border: Border.all(color: tokens.timetableGrid),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    for (var d = 0; d < 3; d++)
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          decoration: BoxDecoration(
-                            color: d == 1
-                                ? tokens.timetableToday
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            const ['周一', '周二（今天）', '周三'][d],
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight:
-                                  d == 1 ? FontWeight.w700 : FontWeight.w500,
-                              color: tokens.textPrimary,
-                            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  for (var d = 0; d < 3; d++)
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        decoration: BoxDecoration(
+                          color: d == 1 ? todayFill : Colors.transparent,
+                          borderRadius: BorderRadius.circular(shape.sm),
+                        ),
+                        child: Text(
+                          const ['周一', '周二（今天）', '周三'][d],
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight:
+                                d == 1 ? FontWeight.w700 : FontWeight.w500,
+                            color: d == 1 ? todayText : tokens.textPrimary,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (var i = 0; i < sampleCourses.length; i++)
-                      Builder(
-                        builder: (_) {
-                          final rawColor = palette.coursePalette[
-                              i % palette.coursePalette.length];
-                          final blockBg = Color.alphaBlend(
-                            rawColor.withValues(alpha: 0.45),
-                            tokens.background,
-                          );
-                          return Container(
-                            width: 102,
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: blockBg,
-                              borderRadius: BorderRadius.circular(shape.sm),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sampleCourses[i].$1,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.courseCardText,
-                                  ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < sampleCourses.length; i++)
+                    Builder(
+                      builder: (_) {
+                        final rawColor = palette.coursePalette[
+                            i % palette.coursePalette.length];
+                        final blockBg = Color.alphaBlend(
+                          rawColor.withValues(alpha: 0.45),
+                          tokens.background,
+                        );
+                        return Container(
+                          width: 102,
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: blockBg,
+                            borderRadius: BorderRadius.circular(shape.sm),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                sampleCourses[i].$1,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.courseCardText,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  sampleCourses[i].$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: tokens.courseCardText,
-                                  ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                sampleCourses[i].$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: tokens.courseCardText,
                                 ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
           ),
         );
       case WorkshopSamplePage.campus:
@@ -971,12 +977,14 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
   }
 
   Widget _wrapPreviewCard({
+    Key? cardKey,
     required BuildContext context,
     required AppThemeTokens tokens,
     required AppShape shape,
     required double opacity,
     required double frostStrength,
     required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
     VoidCallback? onTap,
   }) {
     final cardStyle = ThemeCardStyleSpec.resolve(context);
@@ -986,9 +994,12 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     );
     final border = cardStyle?.resolveBoxBorder(tokens.cardBorder) ??
         Border.all(color: tokens.cardBorder);
+    final surface = cardStyle?.tinted == true
+        ? Color.lerp(tokens.card, tokens.primaryContainer, 0.32)!
+        : tokens.card;
 
     return GestureDetector(
-      key: const ValueKey('workshop-preview-card'),
+      key: cardKey ?? const ValueKey('workshop-preview-card'),
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
@@ -1005,12 +1016,12 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
             ),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: tokens.card.withValues(alpha: opacity),
+                color: surface.withValues(alpha: opacity),
                 borderRadius: radius,
                 border: border == const Border() ? null : border,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: padding,
                 child: child,
               ),
             ),

@@ -240,7 +240,7 @@ class _TeamRecruitmentCreateScreenState
   }
 
   Future<void> _pickImages() async {
-    final images = await ImagePicker().pickMultiImage(imageQuality: 88);
+    final images = await ImagePicker().pickMultiImage();
     if (images.isNotEmpty && mounted) {
       final remaining = 9 - _existingImages.length - _images.length;
       if (remaining <= 0) return;

@@ -5,6 +5,7 @@ import json
 import re
 import time
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -12,6 +13,32 @@ import httpx
 CLIENT_ID = "sylulive-astrbot"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 MAP_PATH = "/web/assets/campus-map.png"
+
+
+PERMISSION_CATALOG = json.loads(
+    Path(__file__).with_name("integration_permissions.json").read_text(encoding="utf-8")
+)
+PERMISSION_SCOPES = PERMISSION_CATALOG["scopes"]
+FEATURE_ERRORS = {row["denied"]: row["message"] for row in PERMISSION_CATALOG["features"].values()}
+
+
+def requested_scopes(*, proposals, checkin, bot_reply, bot_post, personal, community_read):
+    selected = {}
+    def include(scope):
+        if scope not in selected:
+            for required in PERMISSION_SCOPES[scope].get("requires", ()):
+                include(required)
+            selected[scope] = None
+
+    for scope in ("profile:read_minimal", "content:read_own_public", "actions:read_own"):
+        include(scope)
+    for enabled, scope in ((community_read, "community:read"), (proposals, "community:propose"),
+                           (bot_reply, "community:bot_reply"), (bot_post, "community:bot_post"),
+                           (checkin, "checkin:write"), (personal, "academic:grades:read"),
+                           (personal, "academic:erke:read")):
+        if enabled:
+            include(scope)
+    return " ".join(selected)
 
 
 class IntegrationProblem(Exception):
@@ -109,19 +136,8 @@ class BusinessClient:
                     self.generation += 1
                 else:
                     raise IntegrationProblem("authorization_pending" if self.pending["deadline"] > time.monotonic() else "authorization_expired")
-            scope = "profile:read_minimal content:read_own_public actions:read_own"
-            if proposals or bot_reply or bot_post:
-                scope += " community:read community:propose"
-            elif community_read:
-                scope += " community:read"
-            if bot_reply:
-                scope += " community:bot_reply"
-            if bot_post:
-                scope += " community:bot_post"
-            if checkin:
-                scope += " checkin:write"
-            if personal:
-                scope += " academic:grades:read academic:erke:read"
+            scope = requested_scopes(proposals=proposals, checkin=checkin, bot_reply=bot_reply,
+                                     bot_post=bot_post, personal=personal, community_read=community_read)
             upgrading = self.tokens is not None
             # 所有功能都按实际 scope 比较，签到／教务权限也可由本人补充申请。
             if upgrading and set(scope.split()).issubset(set(self.tokens.get("scope", "").split())):

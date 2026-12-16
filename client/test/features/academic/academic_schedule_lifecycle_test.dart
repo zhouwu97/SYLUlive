@@ -139,7 +139,7 @@ void main() {
     final h = await _ScheduleHarness.create();
     addTearDown(h.close);
     await h.start();
-    final localTerm = CourseTerm.inferCurrentTerm();
+    final localTerm = CourseTermCatalog.inferCurrentTerm();
     final schoolTerm = localTerm.copyWith(
         id: 'provider_${sha256.convert(utf8.encode('school-term'))}',
         providerTermId: 'school-term');
@@ -196,7 +196,7 @@ void main() {
   test('课程和开学日期并发恢复时保留学校学期身份及磁盘课程', () async {
     final h = await _ScheduleHarness.create();
     addTearDown(h.close);
-    final localTerm = CourseTerm.inferCurrentTerm();
+    final localTerm = CourseTermCatalog.inferCurrentTerm();
     final sourceTermId =
         'provider_${sha256.convert(utf8.encode('school-term'))}';
     await h.seedSchedule(sourceTermId: sourceTermId);
@@ -230,7 +230,7 @@ void main() {
   test('学校学期与本地学期入口互换并重建后，自定义课程与调课规则不丢失', () async {
     final h = await _ScheduleHarness.create();
     addTearDown(h.close);
-    final localTerm = CourseTerm.inferCurrentTerm();
+    final localTerm = CourseTermCatalog.inferCurrentTerm();
     final schoolTermId =
         'provider_${sha256.convert(utf8.encode('school-term'))}';
     await h.seedSchedule(sourceTermId: schoolTermId);
@@ -437,7 +437,7 @@ class _ScheduleHarness {
       identityNamespace: identity.storageId,
       snapshotStore: vault(),
     );
-    final term = CourseTerm.inferCurrentTerm();
+    final term = CourseTermCatalog.inferCurrentTerm();
     final courses = [
       {
         'id': 1,

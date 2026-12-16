@@ -368,12 +368,6 @@ class _LotteryScreenState extends State<LotteryScreen> {
       _joinIdempotencyEventId = null;
     } on DioException catch (e) {
       if (!mounted || !_ownsAction(session, eventId)) return;
-      final status = e.response?.statusCode;
-      // 后端返回 4xx/5xx 响应后释放旧键，避免 5xx 失败占位锁死后续重试。
-      if (status != null) {
-        _joinIdempotencyKey = null;
-        _joinIdempotencyEventId = null;
-      }
       AppFeedback.showSnackBar(
         context,
         AppFeedback.dioErrorMessage(e, fallback: '参与失败'),
@@ -432,10 +426,6 @@ class _LotteryScreenState extends State<LotteryScreen> {
       await _loadPage(silent: true);
     } on DioException catch (e) {
       if (!mounted || !_ownsAction(session, eventId)) return;
-      if (e.response?.statusCode != null) {
-        _drawIdempotencyKey = null;
-        _drawIdempotencyEventId = null;
-      }
       AppFeedback.showSnackBar(
         context,
         AppFeedback.dioErrorMessage(e, fallback: '开奖失败'),
@@ -813,10 +803,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildHistoryRow(LotteryEvent item) {
     final tokens = AppThemeTokens.of(context);
-    final winnerText = item.isDrawn
-        ? (item.winner?.nickname ??
-            (item.winnerId != null ? '已注销用户' : '暂无中奖者'))
-        : item.statusLabel;
+    final winnerText = item.winnerSummaryText;
     final drawnAt =
         formatLotteryBeijing(item.drawnAt ?? item.drawTime, withYear: false);
     return Padding(
@@ -845,7 +832,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${item.title} · $drawnAt · ${item.participantCount} 人参与',
+                  '${item.title} · 抽 ${item.winnerCount} 名 · $drawnAt · ${item.participantCount} 人参与',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: tokens.textSecondary),
@@ -853,7 +840,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 const SizedBox(height: 2),
                 Text(
                   '结果：$winnerText',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: tokens.textTertiary),
                 ),

@@ -65,9 +65,15 @@ func TestAppealDetailEnforcesAccessAndUsesPrivacyDTO(t *testing.T) {
 	if response := request(4, models.RoleUser); response.Code != http.StatusForbidden {
 		t.Fatalf("无关用户应被拒绝，得到 %d", response.Code)
 	}
-	response := request(3, models.RoleUser)
+	if response := request(3, models.RoleUser); response.Code != http.StatusForbidden {
+		t.Fatalf("原陪审员不应再有读取权限，得到 %d", response.Code)
+	}
+	response := request(1, models.RoleUser)
 	if response.Code != http.StatusOK {
-		t.Fatalf("陪审员应可查看，得到 %d: %s", response.Code, response.Body.String())
+		t.Fatalf("申诉人应能读取历史记录，得到 %d: %s", response.Code, response.Body.String())
+	}
+	if response := request(4, models.RoleAdmin); response.Code != http.StatusOK {
+		t.Fatalf("独立管理员应能读取未结历史案件，得到 %d: %s", response.Code, response.Body.String())
 	}
 	body := response.Body.String()
 	for _, secret := range []string{"secret-student", "secret-qq", "secret-device", "student_id", "device_token", "token_version"} {

@@ -17,6 +17,7 @@ class CourseFetchProgressDialog extends StatelessWidget {
             horizontal: 48, vertical: AppSpacing.xxl),
         child: AppCardSurface(
           key: const ValueKey('course-fetch-progress-surface'),
+          followCardOpacity: false,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppShape.of(context).sheet),
           ),

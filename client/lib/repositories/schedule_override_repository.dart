@@ -1,23 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:timetable/timetable_core.dart'
+    show validateNoOverlappingOverrides;
+
 import '../models/schedule/schedule_override.dart';
 
-/// 存储或重叠校验异常
-class ScheduleOverrideOverlapException implements Exception {
-  final String message;
-  final Set<int> overlappingWeeks;
-  final ScheduleOverride existingOverride;
-
-  const ScheduleOverrideOverlapException({
-    required this.message,
-    required this.overlappingWeeks,
-    required this.existingOverride,
-  });
-
-  @override
-  String toString() => 'ScheduleOverrideOverlapException: $message';
-}
+export 'package:timetable/timetable_core.dart'
+    show ScheduleOverrideOverlapException;
 
 /// 调课规则读取失败时必须与“确实没有规则”区分，阻止后续整体覆盖写入。
 class ScheduleOverrideStorageException implements Exception {
@@ -98,38 +88,16 @@ class ScheduleOverrideRepository {
     }
   }
 
-  /// 校验规则是否与已有活跃规则在 affectedWeeks 上相交（Section 11 强约束）
   void validateNoOverlap({
     required ScheduleOverride candidate,
     required List<ScheduleOverride> existingList,
     String? editingOverrideId,
-  }) {
-    if (!candidate.isActive) return;
-
-    for (final existing in existingList) {
-      if (editingOverrideId != null && existing.id == editingOverrideId) {
-        continue;
-      }
-      if (existing.id == candidate.id) continue;
-      if (!existing.isActive) continue;
-
-      // 必须是同一个 courseKey 与 meetingKey
-      if (existing.courseKey == candidate.courseKey &&
-          existing.meetingKey == candidate.meetingKey) {
-        final overlap =
-            existing.affectedWeeks.intersection(candidate.affectedWeeks);
-        if (overlap.isNotEmpty) {
-          final sortedOverlap = overlap.toList()..sort();
-          throw ScheduleOverrideOverlapException(
-            message:
-                '第${sortedOverlap.first}-${sortedOverlap.last}周已有本地调整，禁止重复添加',
-            overlappingWeeks: overlap,
-            existingOverride: existing,
-          );
-        }
-      }
-    }
-  }
+  }) =>
+      validateNoOverlappingOverrides(
+        candidate: candidate,
+        existingList: existingList,
+        editingOverrideId: editingOverrideId,
+      );
 
   /// 新增或更新单条 Override
   Future<bool> upsertOverride({

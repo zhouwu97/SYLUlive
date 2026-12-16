@@ -11,6 +11,7 @@ import {IntegrationManagement} from './integration-management';
 import {AdminTickets} from './admin-tickets';
 import {AdminOverview,useAdminCounts} from './admin-overview';
 import {AdminCanteenModule} from './admin-canteen';
+import {AdminCampusCats} from './admin-campus-cats';
 import {AdminAcademicReviews,AdminAppealsAndRectification,AdminCompetitionsModule,AdminEmojiModeration,AdminFeaturedAndPins,AdminLotteryModule,AdminSecurityCenter,AdminTeamCollaboration} from './admin-governance';
 import {useMobile} from './mobile';
 import {ServerAvatar} from './server-avatar';
@@ -19,6 +20,7 @@ import {waitLevel,waitText} from './admin-time';
 import {canteenGovernanceReasons,governanceReasonPresets,reportHandlePayload,reportNote,reportPreview,reportReasonLabel,reportSnapshot,reportStatuses,reportTargetHref,reportTargetLabel} from './report-labels';
 // 审核队列：[标签名, 列表接口, 分区说明]
 const queues:Record<string,[string,string,string]>={
+  themes:['主题审核','/api/admin/themes?status=pending','核对明暗预览、素材说明和本机试用结果后处理投稿。管理员不能审核自己的投稿。'],
   reports:['举报处理','/api/reports','核对被举报内容的快照后忽略或确认违规，每条举报只能处理一次。'],
   papers:['试卷审核','/api/admin/exam-papers','核对试卷信息和预览后通过、驳回或管理已上架试卷。'],
   awards:['获奖核验','/api/admin/competition-awards/verifications','核对获奖证明材料后通过或驳回（超级管理员专属）。'],
@@ -28,8 +30,8 @@ const superOnly=new Set(['awards','bots','users','releases','logs','lottery']);
 // 桌面端分组导航：[分组名, [模块 id, 名称, 图标]]；对照 App 管理处与超级管理员完整能力矩阵。
 const groups:[string,[string,string,string][]][]=[
   ['',[['overview','工作台','dashboard']]],
-  ['待处理',[['feedback','工单','feedback'],['reports','举报','info'],['appeals','法庭与复审','flag'],['security','安全中心','lock']]],
-  ['内容审核',[['canteens','食堂管理','canteen'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
+  ['待处理',[['feedback','工单','feedback'],['reports','举报','info'],['appeals','申诉与整改复审','flag'],['security','安全中心','lock']]],
+  ['内容审核',[['canteens','食堂管理','canteen'],['campus-cats','校园猫审核','image'],['themes','主题审核','palette'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
   ['站点运营',[['notices','公告','bell'],['sections','水帖版块','community'],['competitions','竞赛管理','competition'],['team','管理员协作','admin'],['metrics','AI 指标','trending']]],
   ['集成',[['integrations','助手授权','monitor']]],
   ['超级管理员',[['users','用户管理','admin'],['bots','所属 AI','ai'],['lottery','抽奖管理','polls'],['releases','版本发布','phone'],['logs','操作日志','clock']]],
@@ -69,6 +71,7 @@ export function Admin(){
     :tab==='feedback'?(mobile?<Feedback admin/>:<AdminTickets/>)
     :!visible(tab)?<Empty icon="lock" title="此模块需要超级管理员权限"/>
     :tab==='canteens'?<AdminCanteenModule/>
+    :tab==='campus-cats'?<AdminCampusCats key={auth.user.id}/>
     :tab==='security'?<AdminSecurityCenter/>
     :tab==='appeals'?<AdminAppealsAndRectification/>
     :tab==='featured'?<AdminFeaturedAndPins/>
@@ -140,6 +143,7 @@ function Queue({kind}:{kind:string}){
   return <>
     <Head level={2} title={meta[0]} description={meta[2]}>
       {!q.isPending&&!q.error&&<span className="admin-count">共 {list.length} 条</span>}
+      {kind==='themes'&&<button className="btn" onClick={()=>ui.open('提交主题新版本',<ThemeVersionSubmission/>)}>提交我的主题新版</button>}
       <button className="btn" disabled={q.isFetching} onClick={()=>void q.refetch()}>刷新</button>
     </Head>
     {kind==='reports'&&<div className="admin-filter"><Tabs value={filter} tabs={reportFilters} onChange={status=>setParams({tab:kind,status})}/></div>}
@@ -155,7 +159,7 @@ function Queue({kind}:{kind:string}){
     </div>}
     <QueryState query={q}><div className={kind==='reports'?'admin-reports':'panel admin-list'} aria-busy={q.isFetching}>
       {list.map(x=>kind==='reports'?<ReportRow key={x.id} item={x} same={sameTarget(x)}/>:<div className="list-row admin-row" key={x.id}>
-        <div className="list-main"><b>{x.title||x.course_name||x.name||x.award_name||`#${x.id}`}</b>{(x.reason||x.description||x.academic_year||x.comment||x.status)&&<p>{[x.academic_year,x.semester,x.exam_type,x.reason||x.description||x.comment||x.status].filter(Boolean).join(' · ')}</p>}<small>{time(x.created_at)}</small></div>
+        <div className="list-main"><b>{x.title||x.course_name||x.name||x.award_name||`#${x.id}`}{kind==='themes'?` · v${x.version}`:''}</b>{(x.reason||x.description||x.academic_year||x.comment||x.status)&&<p>{[x.academic_year,x.semester,x.exam_type,x.reason||x.description||x.comment||x.status].filter(Boolean).join(' · ')}</p>}<small>{time(x.created_at||x.createdAt)}</small></div>
         <button className="btn" onClick={()=>open(x)}>{kind==='papers'&&filter==='published'?'维护':'处理'}</button>
       </div>)}
       {!list.length&&<div className={kind==='reports'?'panel':''}><Empty title={kind==='reports'&&filter==='pending'?'没有待处理的举报':'当前队列为空'}/></div>}
@@ -228,6 +232,7 @@ function Review({kind,item}:{kind:string;item:Entity}){
 }
 function ReviewForm({kind,item}:{kind:string;item:Entity}){
   const ui=useUI();
+  if(kind==='themes')return <ThemeReview item={item}/>;
   const publishedPaper=kind==='papers'&&item.status==='published';
   if(publishedPaper){
     return <div className="admin-drawer-stack">
@@ -258,4 +263,48 @@ function ReviewForm({kind,item}:{kind:string;item:Entity}){
       await write(path,body,method);await ui.act(async()=>{},'处理结果已保存');ui.close();
     }}/>
   </>;
+}
+
+function ThemeReview({item}:{item:Entity}){
+  const auth=useAuth(),ui=useUI();
+  const own=item.authorUserId===auth.user?.id;
+  const reasons:[string,string][]=[['','请选择驳回原因'],['contrast','文字对比度不足'],['wallpaper_text','壁纸含文字或水印'],['copyright','素材授权不清'],['content','内容不符合社区规范'],['icon_semantics','图标语义不清'],['quality','画面质量问题'],['metadata','名称或简介不符'],['impersonation','冒充官方或他人'],['duplicate','重复主题']];
+  return <div className="admin-drawer-stack">
+    <p className="details-text">{item.name} · v{item.version} · {item.author?.nickname||`作者 #${item.authorUserId}`}</p>
+    <p className="details-text">{item.description}</p>
+    <p>素材许可：{item.license} · 最低应用版本：{item.minAppVersion}</p>
+    <div className="theme-review-previews">{(['Light','Dark'] as const).map(mode=><figure key={mode}><img src={`/api/themes/submissions/${encodeURIComponent(item.id)}/preview/${mode.toLowerCase()}`} alt={mode==='Light'?'主题浅色预览':'主题深色预览'} onError={event=>{event.currentTarget.hidden=true;event.currentTarget.nextElementSibling?.removeAttribute('hidden');}}/><p hidden role="alert">预览加载失败，请关闭后重新打开。</p></figure>)}</div>
+    <a className="btn" href={`/api/themes/submissions/${encodeURIComponent(item.id)}/package`} download>下载待审主题包</a>
+    {own?<p role="alert">管理员不能审核自己的投稿，请交由其他管理员处理。</p>:<Form submit="提交主题审核" fields={[
+      {name:'decision',label:'审核决定',options:[['reject','驳回'],['approve','通过并上架']]},
+      {name:'reasonCode',label:'驳回原因（驳回必选）',options:reasons},
+      {name:'note',label:'审核说明',type:'textarea'},
+      {name:'checked',label:'已核对明暗预览、素材说明和本机试用结果',type:'checkbox',required:true},
+    ]} onSubmit={async data=>{
+      const approve=data.decision==='approve';
+      if(!approve&&!data.reasonCode)throw new Error('请选择驳回原因');
+      await write(`/api/admin/themes/${encodeURIComponent(item.id)}/review`,{approve,...(!approve?{reasonCode:data.reasonCode}:{}),note:String(data.note||'').trim()});
+      await ui.act(async()=>{},approve?'主题已审核通过并上架':'主题已驳回');ui.close();
+    }}/>}
+  </div>;
+}
+
+function ThemeVersionSubmission(){
+  const auth=useAuth(),ui=useUI();
+  const q=useApi(`/api/users/${auth.user!.id}/themes`),key=useRef(crypto.randomUUID());
+  const works=rows(q.data,'items');
+  return <QueryState query={q}>{works.length?<div onChange={()=>{key.current=crypto.randomUUID();}}>
+    <p>为本人已上架作品提交新版本。素材说明沿用包内清单；提交后需由其他管理员审核。</p>
+    <Form submit="提交新版审核" fields={[
+      {name:'familyId',label:'我的主题作品',options:works.map(item=>[item.familyId,`${item.name} · 当前 v${item.version}`]),required:true},
+      {name:'package',label:'新版主题包',type:'file',accept:'.sltheme',required:true},
+      {name:'rightsConfirmed',label:'我拥有全部素材的使用权',type:'checkbox',required:true,value:'true'},
+    ]} onSubmit={async(data,form)=>{
+      const work=works.find(item=>item.familyId===data.familyId)!;
+      form.set('idempotencyKey',key.current);
+      form.set('source',work.source);
+      const created=await write('/api/themes/submissions',form);
+      await ui.act(async()=>{},`《${created.name}》v${created.version} 已提交审核`);ui.close();
+    }}/>
+  </div>:<Empty title="当前账号没有已上架的主题作品"/>}</QueryState>;
 }

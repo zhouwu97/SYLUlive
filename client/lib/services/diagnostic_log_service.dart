@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/diagnostic_log_entry.dart';
@@ -26,6 +27,15 @@ class DiagnosticLogService {
 
   Future<void> clearLogs() async {
     await _channel.invokeMethod('clearDiagnosticLogs');
+  }
+
+  Future<DiagnosticDeviceInfo?> getDeviceInfo() async {
+    if (kIsWeb || !Platform.isAndroid) return null;
+    final result = await _channel.invokeMapMethod<Object?, Object?>(
+      'getDeviceInfo',
+    );
+    if (result == null) return null;
+    return DiagnosticDeviceInfo.fromMap(result);
   }
 
   Future<DiagnosticRuntimeStatus> getRuntimeStatus() async {
@@ -128,6 +138,46 @@ class DiagnosticLogService {
       isForeground: isForeground,
       metadata: metadata,
     );
+  }
+}
+
+class DiagnosticDeviceInfo {
+  const DiagnosticDeviceInfo({
+    required this.manufacturer,
+    required this.model,
+    required this.sdkInt,
+    required this.release,
+  });
+
+  final String manufacturer;
+  final String model;
+  final int sdkInt;
+  final String release;
+
+  factory DiagnosticDeviceInfo.fromMap(Map<Object?, Object?> map) {
+    return DiagnosticDeviceInfo(
+      manufacturer: map['manufacturer']?.toString().trim() ?? '',
+      model: map['model']?.toString().trim() ?? '',
+      sdkInt: (map['sdkInt'] as num?)?.toInt() ?? 0,
+      release: map['release']?.toString().trim() ?? '',
+    );
+  }
+
+  String get displayModel {
+    if (manufacturer.isEmpty) return model;
+    if (model.isEmpty) return manufacturer;
+    if (model.toLowerCase().startsWith(manufacturer.toLowerCase())) {
+      return model;
+    }
+    return '$manufacturer $model';
+  }
+
+  String get displayOs {
+    final parts = <String>[
+      if (release.isNotEmpty) 'Android $release' else 'Android',
+      if (sdkInt > 0) '(SDK $sdkInt)',
+    ];
+    return parts.join(' ');
   }
 }
 

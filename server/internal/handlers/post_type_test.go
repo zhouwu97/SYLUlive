@@ -6,7 +6,7 @@ import (
 	"shenliyuan/internal/models"
 )
 
-func TestNormalizeWaterPostType(t *testing.T) {
+func TestNormalizePostType(t *testing.T) {
 	tests := []struct {
 		name    string
 		boardID models.BoardID
@@ -39,6 +39,18 @@ func TestNormalizeWaterPostType(t *testing.T) {
 			want:    "sell",
 		},
 		{
+			name:    "legacy market sale uses current write type",
+			boardID: models.BoardMarket,
+			input:   "marketplace_sell",
+			want:    "sell",
+		},
+		{
+			name:    "legacy market request uses current write type",
+			boardID: models.BoardMarket,
+			input:   "marketplace_buy",
+			want:    "buy",
+		},
+		{
 			name:    "market empty post type remains empty",
 			boardID: models.BoardMarket,
 			input:   "",
@@ -48,7 +60,7 @@ func TestNormalizeWaterPostType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := normalizeWaterPostType(tt.boardID, tt.input)
+			got, err := normalizePostType(tt.boardID, tt.input)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

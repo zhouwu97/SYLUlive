@@ -68,7 +68,7 @@ async function fixture(
       writes.push({ path, body: request.postDataJSON() });
     if (path === "/api/user/profile")
       return route.fulfill({
-        json: { id: 991, nickname: "合成账号", role: "user" },
+        json: { id: 991, nickname: "合成账号", role: "admin" },
       });
     if (path === "/api/connected-apps")
       return route.fulfill({ json: { bindings: [] } });

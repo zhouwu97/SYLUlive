@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN" data-key="{{.Key}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{if .Pick}}选择校内片区{{else}}校园猫目击地图{{end}}</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f8f5;
+        --fg: #21352d;
+        --muted: #475f52;
+        --card: white;
+        --line: #c9d6cb;
+        --action: #205c42;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17201b;
+          --fg: #eff5ef;
+          --muted: #b5c7bc;
+          --card: #202d25;
+          --line: #496052;
+          --action: #a7dbb9;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 760px;
+        margin: auto;
+        padding: 20px 16px;
+      }
+      h1 {
+        font-size: 1.55rem;
+        margin: 0;
+      }
+      h2 {
+        font-size: 1.1rem;
+      }
+      p,
+      time {
+        color: var(--muted);
+      }
+      button {
+        min-height: 44px;
+        margin: 3px;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--card);
+        color: var(--action);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      #map {
+        height: clamp(250px, 43vh, 420px);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      ol {
+        list-style: none;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+        gap: 10px;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        gap: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        background: var(--card);
+        overflow-wrap: anywhere;
+      }
+      li img {
+        width: 76px;
+        height: 76px;
+        object-fit: cover;
+        border-radius: 8px;
+      }
+      li p {
+        margin: 0.2em 0;
+      }
+      time,
+      small {
+        display: block;
+      }
+      button:focus-visible {
+        outline: 3px solid var(--action);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      {{if .Pick}}
+      <h1>选择校内片区</h1>
+      <p>可直接选择片区。显示底图会启用高德地图，处理地图视野、网络及设备信息。本页不获取设备位置。</p>
+      <a href="https://lbs.amap.com/pages/privacy/" target="_blank" rel="noopener">高德隐私政策</a>
+      <div id="areas">
+      {{range .Areas}}<button type="button" class="area" data-id="{{.ID}}" data-lat="{{.Lat}}" data-lon="{{.Lon}}">{{.Name}}</button>{{end}}
+      </div>
+      <button id="show">同意并显示高德地图</button>
+      <div id="map" aria-label="校内片区地图" hidden></div>
+      <p id="mapStatus" role="status"></p>
+      {{else}}
+      <h1>校园猫目击地图</h1>
+      <p>
+        这里只展示投稿人同意公开、已归档的目击。地点约到百米，不是猫咪的实时位置。
+      </p>
+      <div id="map" aria-label="本页目击地点" hidden></div>
+      <button id="show" hidden>显示高德底图</button>
+      <p id="mapStatus" role="status"></p>
+      <h2 id="heading">最近目击</h2>
+      <button id="reset" hidden>查看本页全部</button>
+      <p id="status" role="status">正在加载…</p>
+      <ol id="list"></ol>
+      <button id="retry" hidden>重新加载</button>
+      <nav aria-label="目击分页">
+        <button id="prev" hidden>上一页</button
+        ><button id="next" hidden>下一页</button>
+      </nav>
+      {{end}}
+    </main>
+    <script>
+      "use strict";
+      const el = (id) => document.getElementById(id),
+        key = document.documentElement.dataset.key;
+      {{if .Pick}}
+      const areas = [...document.querySelectorAll(".area")];
+      function pick(button) {
+        for (const area of areas) area.setAttribute("aria-pressed", String(area === button));
+        window.parent.postMessage({kind: "market-campus-area", id: button.dataset.id, name: button.textContent}, new URL(document.URL).origin);
+      }
+      for (const area of areas) area.onclick = () => pick(area);
+      el("show").hidden = !key;
+      if (!key) el("mapStatus").textContent = "高德底图未配置，可直接选择片区。";
+      let mapAttempt = 0;
+      el("show").onclick = () => {
+        const button = el("show"), status = el("mapStatus");
+        const attempt = ++mapAttempt;
+        button.disabled = true;
+        status.textContent = "正在加载高德底图…";
+        let map, script;
+        const timeout = setTimeout(fail, 15000);
+        function fail() {
+          if (attempt !== mapAttempt) return;
+          ++mapAttempt;
+          clearTimeout(timeout);
+          script?.remove();
+          map?.destroy();
+          el("map").hidden = true;
+          status.textContent = "底图未能加载，可直接选择片区。";
+          button.disabled = false;
+          button.textContent = "重试高德底图";
+        }
+        function draw() {
+          if (attempt !== mapAttempt) return;
+          el("map").hidden = false;
+          try {
+            map = new AMap.Map("map", {zoom: 15, showIndoorMap: false});
+            AMap.convertFrom(areas.map(area => [+area.dataset.lon / 1000, +area.dataset.lat / 1000]), "gps", (state, result) => {
+              if (attempt !== mapAttempt) return;
+              if (state !== "complete" || result.locations?.length !== areas.length) return fail();
+              const markers = result.locations.map((position, index) => {
+                const marker = new AMap.Marker({position, title: areas[index].textContent});
+                marker.on("click", () => pick(areas[index]));
+                return marker;
+              });
+              map.add(markers);
+              map.setFitView(markers);
+              clearTimeout(timeout);
+              button.hidden = true;
+              status.textContent = "点击地图标记或上方按钮选择片区。";
+            });
+          } catch { fail(); }
+        }
+        if (window.AMap) return draw();
+        window._AMapSecurityConfig = {serviceHost: new URL("/_AMapService", document.URL).href};
+        script = document.createElement("script");
+        script.onload = draw;
+        script.onerror = fail;
+        script.src = "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(key);
+        document.head.append(script);
+      };
+      {{else}}
+      const pages = [null];
+      let page = 0,
+        items = [],
+        groups = new Map(),
+        next = null,
+        change = 0,
+        map = null,
+        starting = false,
+        sdkPromise = null,
+        mapTurn = 0;
+      const idOf = (s) => s.lon_e3 + ":" + s.lat_e3;
+      function render(filter = null) {
+        el("heading").textContent = filter ? "这个地点的目击" : "最近目击";
+        el("reset").hidden = !filter;
+        el("list").replaceChildren();
+        for (const s of items.filter((x) => !filter || idOf(x) === filter)) {
+          const li = document.createElement("li"),
+            img = document.createElement("img"),
+            body = document.createElement("div");
+          img.src = s.thumbnail_url;
+          img.alt = "目击照片";
+          img.loading = "lazy";
+          const title = document.createElement("strong"),
+            time = document.createElement("time"),
+            area = document.createElement("small");
+          title.textContent = s.cat_name;
+          time.dateTime = s.observed_at;
+          time.textContent = new Date(s.observed_at).toLocaleString("zh-CN");
+          area.textContent =
+            "约 " +
+            (s.lat_e3 / 1000).toFixed(3) +
+            "°, " +
+            (s.lon_e3 / 1000).toFixed(3) +
+            "°";
+          body.append(title, time, area);
+          if (s.observation) {
+            const p = document.createElement("p");
+            p.textContent = s.observation;
+            body.append(p);
+          }
+          li.append(img, body);
+          el("list").append(li);
+        }
+      }
+      function mapFail() {
+        ++mapTurn;
+        if (map) {
+          map.destroy();
+          map = null;
+        }
+        starting = false;
+        el("map").hidden = true;
+        el("show").hidden = !key || !items.length;
+        el("show").textContent = "重试高德底图";
+        el("mapStatus").textContent =
+          "底图或坐标转换未完成，仍可浏览目击列表。";
+      }
+      function loadSDK() {
+        if (window.AMap) return Promise.resolve();
+        if (sdkPromise) return sdkPromise;
+        window._AMapSecurityConfig = {
+          serviceHost: location.origin + "/_AMapService",
+        };
+        sdkPromise = new Promise((ok, bad) => {
+          const script = document.createElement("script"),
+            timeout = setTimeout(fail, 15000);
+          function fail() {
+            clearTimeout(timeout);
+            script.remove();
+            sdkPromise = null;
+            bad(Error("SDK"));
+          }
+          script.onload = () => {
+            clearTimeout(timeout);
+            window.AMap ? ok() : fail();
+          };
+          script.onerror = fail;
+          script.src =
+            "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(key);
+          document.head.append(script);
+        });
+        return sdkPromise;
+      }
+      function draw() {
+        if (!map) return;
+        const revision = ++mapTurn;
+        map.clearMap();
+        const entries = Array.from(groups.entries());
+        if (!entries.length) return;
+        const done = setTimeout(() => {
+          if (revision === mapTurn) mapFail();
+        }, 15000);
+        // 一页最多 40 个目击；只将量化后的公开 GPS 点交给高德转换。
+        AMap.convertFrom(
+          entries.map(([, a]) => [a[0].lon_e3 / 1000, a[0].lat_e3 / 1000]),
+          "gps",
+          (status, result) => {
+            clearTimeout(done);
+            if (revision !== mapTurn) return;
+            if (
+              status !== "complete" ||
+              result.locations?.length !== entries.length
+            ) {
+              mapFail();
+              return;
+            }
+            const markers = entries.map(([id, a], i) => {
+              const m = new AMap.Marker({
+                position: result.locations[i],
+                title: a.length + " 条目击",
+              });
+              m.on("click", () => {
+                render(id);
+                el("heading").scrollIntoView({ block: "nearest" });
+              });
+              return m;
+            });
+            map.add(markers);
+            map.setFitView(markers, false, [42, 42, 42, 42], 17);
+            el("mapStatus").textContent = "点击标记查看同一地点的目击。";
+          },
+        );
+      }
+      async function showMap() {
+        if (starting || map) return;
+        starting = true;
+        el("show").hidden = true;
+        el("mapStatus").textContent = "正在加载高德底图…";
+        try {
+          await loadSDK();
+          if (!items.length) {
+            starting = false;
+            return;
+          }
+          el("map").hidden = false;
+          map = new AMap.Map("map", {
+            viewMode: "2D",
+            showIndoorMap: false,
+            zoom: 15,
+          });
+          const instance = map,
+            timeout = setTimeout(() => {
+              if (map === instance) mapFail();
+            }, 15000);
+          map.on("complete", () => {
+            clearTimeout(timeout);
+            if (instance !== map || !starting) return;
+            starting = false;
+            draw();
+          });
+        } catch {
+          mapFail();
+        }
+      }
+      async function fetchPage(index) {
+        const turn = ++change;
+        ++mapTurn;
+        page = index;
+        next = null;
+        items = [];
+        groups.clear();
+        if (map) map.clearMap();
+        render();
+        el("prev").hidden = !index;
+        el("next").hidden = el("retry").hidden = el("show").hidden = true;
+        el("status").textContent = "正在加载…";
+        const params = new URLSearchParams({ located: "1" });
+        if (pages[index]) {
+          params.set("after_id", pages[index].id);
+          params.set("after_seen", pages[index].seen);
+        }
+        try {
+          const r = await fetch("/cats/api/feed?" + params, {
+            credentials: "omit",
+            cache: "no-store",
+          });
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          if (turn !== change) return;
+          items = data.sightings;
+          for (const s of items) {
+            const id = idOf(s);
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(s);
+          }
+          next = data.next_after_id
+            ? { id: data.next_after_id, seen: data.next_after_seen }
+            : null;
+          el("next").hidden = !next;
+          el("status").textContent = items.length
+            ? "第 " + (index + 1) + " 页 · " + items.length + " 条目击"
+            : "暂无已公开地点的目击。";
+          el("show").hidden = !key || !items.length || !!map || starting;
+          el("mapStatus").textContent = key
+            ? "打开底图将连接高德；不需要你的当前位置。"
+            : "未启用高德底图，可直接浏览目击。";
+          render();
+          if (map && !starting) draw();
+        } catch {
+          if (turn !== change) return;
+          el("status").textContent = "目击加载失败。";
+          el("retry").hidden = false;
+        }
+      }
+      el("retry").onclick = () => fetchPage(page);
+      el("reset").onclick = () => render();
+      el("show").onclick = showMap;
+      el("next").onclick = () => {
+        if (next) {
+          pages[page + 1] = next;
+          fetchPage(page + 1);
+        }
+      };
+      el("prev").onclick = () => fetchPage(page - 1);
+      window.addEventListener("pageshow", (e) => {
+        if (e.persisted) location.reload();
+      });
+      fetchPage(0);
+      {{end}}
+    </script>
+  </body>
+</html>

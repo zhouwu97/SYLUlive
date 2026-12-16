@@ -250,7 +250,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('从其他入口进入创建页时预选类型并预填标题', (tester) async {
+  testWidgets('从其他入口预填类型与标题，其他反馈不默认附带诊断', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.phone360x800);
     final api = _Api();
     final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid'))
@@ -280,7 +280,8 @@ void main() {
         api.requests.where((o) => o.method == 'POST').single.data as Map;
     expect(submission['type'], 'other');
     expect(submission['title'], '举报版块：校园日常');
-    expect(submission['current_route'], '版块 / 校园日常');
+    expect(submission.containsKey('current_route'), isFalse);
+    expect(submission.containsKey('diagnostics_json'), isFalse);
     expect(tester.takeException(), isNull);
   });
 

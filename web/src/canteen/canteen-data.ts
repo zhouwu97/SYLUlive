@@ -1,4 +1,4 @@
-import {time,type Entity} from '../api';
+import {type Entity} from '../api';
 
 /** 评分统一保留一位小数；服务端的加权平均会带浮点尾数（如 4.000000000000001）。 */
 export function formatScore(value:unknown):string{
@@ -30,10 +30,16 @@ export function preservedReviewData(review:Entity):Entity{
 }
 
 /** 评价只显示一个时间：编辑过（更新时间晚于发布 1 秒以上）显示“… 更新”，否则显示发布时间，与 App 一致。 */
+// 点评时间精确到分钟即可；今年的省略年份。
+function shortTime(value:unknown):string{
+  if(typeof value!=='string'||!Number.isFinite(Date.parse(value)))return '';
+  const date=new Date(value),sameYear=date.getFullYear()===new Date().getFullYear();
+  return date.toLocaleString('zh-CN',sameYear?{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}:{year:'numeric',month:'numeric',day:'numeric'});
+}
 export function reviewTime(review:Entity):string{
   const created=Date.parse(review.created_at),updated=Date.parse(review.updated_at);
-  if(Number.isFinite(created)&&Number.isFinite(updated)&&updated-created>1000)return `${time(review.updated_at)} 更新`;
-  return time(review.created_at);
+  if(Number.isFinite(created)&&Number.isFinite(updated)&&updated-created>1000)return `${shortTime(review.updated_at)} 更新`;
+  return shortTime(review.created_at);
 }
 
 export const DISH_DIMENSIONS=[['taste','味道'],['value','性价比'],['portion','分量']] as const;

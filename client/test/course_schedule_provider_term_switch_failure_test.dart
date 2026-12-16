@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -22,6 +23,8 @@ class _FaultInjectableFileBackend extends MemoryPersonalSnapshotFileBackend {
   bool failNextReadAfterFirstWrite = false;
   bool failAllReadsAfterFirstWrite = false;
   bool _failNextWrite = false;
+  void Function()? beforeWrite;
+  Future<void>? holdWrite;
 
   int readCount = 0;
   int writeCount = 0;
@@ -77,6 +80,8 @@ class _FaultInjectableFileBackend extends MemoryPersonalSnapshotFileBackend {
     required PersonalDataType type,
     required Uint8List bytes,
   }) async {
+    beforeWrite?.call();
+    if (holdWrite != null) await holdWrite;
     if (_failNextWrite) {
       _failNextWrite = false;
       throw StateError('测试：本地课表快照写入失败');
@@ -108,6 +113,8 @@ void main() {
     title: '2025-2026 第二学期',
     maxWeek: 20,
   );
+  const termC = CourseTerm(
+      id: '2026_1', year: '2026', semester: 1, title: '下一学期', maxWeek: 20);
   final startA = DateTime(2025, 9, 1);
   final startB = DateTime(2026, 3, 2);
 
@@ -307,6 +314,176 @@ void main() {
     expect(provider.courses.single.name, '学期 A 课程');
     expect(provider.semesterStart, startA);
   });
+
+  test('导入目标学期时写入选中项失败，保留旧学期、课程和开学周', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    files.armNextWriteFailure();
+    expect(
+        await provider.applyFetchedCoursesForTerm(term: termA, rawCourses: []),
+        0);
+    expect(provider.currentTerm.id, termB.id);
+    expect(provider.courses.single.name, '学期 B 课程');
+    expect(provider.semesterStart, startB);
+    expect(provider.isLoading, isFalse);
+  });
+
+  test('跨学期导入一次提交选中项和目标课程，失败时保留上次选中项', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    final original = Map.of(files.values);
+    const raw = [
+      {
+        'name': '新导入课程',
+        'time': 1,
+        'end_time': 2,
+        'week_day': 2,
+        'weeks': [1, 2]
+      }
+    ];
+    files.armNextWriteFailure();
+    expect(
+        await provider.applyFetchedCoursesForTerm(term: termA, rawCourses: raw),
+        0);
+    expect(provider.currentTerm.id, termB.id);
+    expect(provider.courses.single.name, '学期 B 课程');
+    expect(files.values, original);
+    final before = files.writeCount;
+    expect(
+        await provider.applyFetchedCoursesForTerm(term: termA, rawCourses: raw),
+        1);
+    expect(files.writeCount - before, 1);
+    expect(provider.currentTerm.id, termA.id);
+    expect(provider.courses.single.name, '新导入课程');
+    expect(provider.semesterStart, startA);
+  });
+
+  test('删除自定义课程写入期间退出，旧操作不得恢复退出前的课程', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    final custom = await provider.addCustomCourse(
+        name: '本机自习',
+        weekday: 3,
+        startSection: 1,
+        endSection: 2,
+        startWeek: 1,
+        endWeek: 3);
+    files.beforeWrite = provider.clearAllUserState;
+    await expectLater(provider.removeCustomCourse(custom.id), throwsStateError);
+    expect(provider.userId, isNull);
+    expect(provider.courses, isEmpty);
+    expect(provider.manualCourses, isEmpty);
+    expect(provider.resolvedMeetings, isEmpty);
+  });
+
+  test('一次编辑落盘前拒绝覆盖，后续切换失败仍能读出第一次编辑', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    expect(await provider.switchTerm(termA), isTrue);
+    final started = Completer<void>();
+    final release = Completer<void>();
+    files.holdWrite = release.future;
+    files.beforeWrite = () {
+      if (!started.isCompleted) started.complete();
+    };
+    Future<void> add(String name) async {
+      await provider.addCustomCourse(
+          name: name,
+          weekday: 3,
+          startSection: 1,
+          endSection: 2,
+          startWeek: 1,
+          endWeek: 3);
+    }
+
+    final first = add('先保存');
+    await started.future;
+    final rejected = expectLater(add('覆盖'), throwsStateError);
+    release.complete();
+    await first;
+    await rejected;
+    files.armNextWriteFailure();
+    expect(await provider.switchTerm(termB), isFalse);
+    expect(provider.currentTerm.id, termA.id);
+    expect(provider.manualCourses.single.name, '先保存');
+    await provider.retryLocalRestore();
+    expect(provider.manualCourses.single.name, '先保存');
+  });
+
+  test('切换中再选学期后退出，等待的切换不能在新账号执行', () async {
+    final provider = await seedTwoTerms();
+    addTearDown(provider.dispose);
+    final started = Completer<void>();
+    final release = Completer<void>();
+    files.holdWrite = release.future;
+    files.beforeWrite = () {
+      if (!started.isCompleted) started.complete();
+    };
+    final first = provider.switchTerm(termA);
+    await started.future;
+    final queued = provider.switchTerm(termC);
+    provider.syncSessionContext('1001', '2403130234');
+    release.complete();
+    expect(await first, isFalse);
+    expect(await queued, isFalse);
+    await provider.retryLocalRestore();
+    expect(provider.sourceAccountId, '2403130234');
+    expect(provider.courses, isEmpty);
+    expect(provider.errorMessage, isNull);
+  });
+
+  for (final failFirst in [true, false]) {
+    test('连续选择 B、C，B 写入失败为 $failFirst，C 失败后只显示完整提交的学期', () async {
+      final provider = await seedTwoTerms();
+      addTearDown(provider.dispose);
+      expect(await provider.switchTerm(termA), isTrue);
+      final started = Completer<void>();
+      final release = Completer<void>();
+      files.holdWrite = release.future;
+      var attempts = 0;
+      files.beforeWrite = () {
+        if (++attempts == 1) {
+          started.complete();
+        }
+        if (failFirst || attempts == 2) files.armNextWriteFailure();
+      };
+      final first = provider.switchTerm(termB);
+      await started.future.timeout(const Duration(seconds: 3));
+      final second = provider.switchTerm(termC);
+      final pending = (
+        provider.currentTerm.id,
+        provider.courses.single.name,
+        provider.canMutateSchedule
+      );
+      final edit = provider.addCustomCourse(
+          name: '切换中不应保存',
+          weekday: 3,
+          startSection: 1,
+          endSection: 2,
+          startWeek: 1,
+          endWeek: 3);
+      final rejected =
+          edit.then((_) => false, onError: (Object e) => e is StateError);
+      release.complete();
+      await first;
+      expect(await second, isFalse);
+      expect(pending, (termA.id, '学期 A 课程', false));
+      expect(await rejected, isTrue);
+      final expected = failFirst ? termA : termB;
+      final name = failFirst ? '学期 A 课程' : '学期 B 课程';
+      expect(provider.currentTerm.id, expected.id);
+      expect(provider.courses.single.name, name);
+      expect(provider.semesterStart, failFirst ? startA : startB);
+      expect(provider.canMutateSchedule, isTrue);
+      files.beforeWrite = null;
+      final restored = createProvider();
+      addTearDown(restored.dispose);
+      restored.syncSessionContext('1001', '2403130233');
+      await restored.retryLocalRestore();
+      expect(restored.currentTerm.id, expected.id);
+      expect(restored.courses.single.name, name);
+    });
+  }
 
   test('SCHED-04 目标学期明确缺失与合法空快照都与读取失败可区分，且 loading 正常结束', () async {
     const manyTerms = CourseTerm(

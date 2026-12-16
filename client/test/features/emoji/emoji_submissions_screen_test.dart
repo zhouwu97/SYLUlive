@@ -477,15 +477,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, '提交中…'));
     await tester.pump();
-    // 实际文件校验和 multipart 组装走 IO，先让发送阶段完成。
-    for (var i = 0;
-        i < 100 && api.requests.where((r) => r.method == 'POST').isEmpty;
-        i++) {
+    // 上传同时依赖真实文件 IO 和测试时钟中的任务，等待请求时需推进两者。
+    final requests = api.requests.where((r) => r.method == 'POST');
+    final timer = Stopwatch()..start();
+    while (requests.isEmpty && timer.elapsed < const Duration(seconds: 15)) {
       await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump();
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
     }
-    final requests = api.requests.where((r) => r.method == 'POST').toList();
     expect(requests, hasLength(1));
     expect(requests.single.headers['Idempotency-Key'],
         matches(RegExp(r'^[a-f0-9]{64}$')));
@@ -512,6 +511,7 @@ void main() {
         reason: '上传与本机草稿处理必须完成并返回');
     await tester.pumpAndSettle();
     expect(find.text('打开上传'), findsOneWidget);
+    expect(requests, hasLength(1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     PaintingBinding.instance.imageCache.clear();

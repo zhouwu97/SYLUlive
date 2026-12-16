@@ -119,7 +119,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       body.set('title', draft.title.trim()); body.set('content', draft.content.trim()); body.set('board_id', market ? '2' : '1'); body.set('post_type', draft.postType);
       if (market) {body.set('price', draft.price || '0'); body.set('contact_type', draft.contactType); body.set('contact', draft.contact.trim());}
       // 编辑时只有图片发生变化才替换关联，新增图片必须与保留的原图一起提交。
-      if (!post || draft.imagesChanged || uploaded.length) body.set('file_ids', JSON.stringify([...retained, ...uploaded]));
+      if (!post || draft.imagesChanged || uploaded.length) body.set('file_ids', [...retained, ...uploaded].join(','));
       setPhase('posting'); sent = true;
       // 页面后退或导航会中止本页等待，但业务请求可能已经成功，重开时先核对。
       savePostDraft(key, {...draft, uncertain: true});

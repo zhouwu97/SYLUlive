@@ -179,12 +179,11 @@ void main() {
       await tester.tap(find.byTooltip('测试菜单'));
       await tester.pumpAndSettle();
       expect(find.text('禁用项'), findsOneWidget);
-      expect(find.byType(PopupMenuDivider), findsNothing);
-      final menu = find.ancestor(
-          of: find.text('可用项'), matching: find.byType(AppCardMaterial));
-      expect(menu, findsOneWidget);
-      expect(find.descendant(of: menu, matching: activeBackdropFilters()),
-          findsOneWidget);
+      expect(find.byType(PopupMenuDivider), findsOneWidget);
+      expect(
+          find.ancestor(
+              of: find.text('可用项'), matching: find.byType(AppCardMaterial)),
+          findsNothing);
       await _capture(tester, capture, 'menu-$profile');
       await tester.tap(find.text('禁用项'));
       await tester.pumpAndSettle();
@@ -198,12 +197,8 @@ void main() {
       final dialog = find.byType(AppDialog);
       expect(dialog, findsOneWidget);
       expect(find.descendant(of: dialog, matching: activeBackdropFilters()),
-          findsOneWidget);
-      final filter =
-          find.descendant(of: dialog, matching: activeBackdropFilters());
-      expect(tester.getSize(filter).width, lessThan(390));
-      expect(tester.getSize(filter).height, lessThan(500),
-          reason: '模糊只能覆盖弹窗，不能铺满路由');
+          findsNothing,
+          reason: '弹窗覆盖层固定实色，不套用卡片毛玻璃');
       await tester.enterText(find.byType(TextField), '测试输入');
       await _capture(tester, capture, 'dialog-$profile');
       await tester.tap(find.text('关闭'));
@@ -215,7 +210,7 @@ void main() {
           find.descendant(
               of: find.byType(CourseTermSwitchSheet),
               matching: activeBackdropFilters()),
-          findsOneWidget);
+          findsNothing);
       await _capture(tester, capture, 'term-$profile');
       Navigator.pop(tester.element(find.text('切换学期')));
       await tester.pumpAndSettle();
@@ -228,8 +223,8 @@ void main() {
       expect(
           find.descendant(
               of: calendarSurface, matching: activeBackdropFilters()),
-          findsOneWidget,
-          reason: '实际日期选择器由一层玻璃承载，底部操作区不再叠加实色底板');
+          findsNothing,
+          reason: '日期选择器弹层独立于卡片毛玻璃，保持实色底面');
       await _capture(tester, capture, 'calendar-$profile');
       await theme.setFrostedGlass(false);
       await tester.pumpAndSettle();

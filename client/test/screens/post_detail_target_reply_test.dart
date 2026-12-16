@@ -657,30 +657,8 @@ class FakePostProvider extends Fake
   void updatePostInCache(Post post) {}
 }
 
-class FakeThemeProvider extends Fake
-    with ChangeNotifier
-    implements ThemeProvider {
-  @override
-  bool get usesThemeWallpapers => false;
-  @override
-  bool get hasThemeColors => false;
-  @override
-  bool get canCustomizeCardMaterial => false;
-
-  @override
-  bool get isDarkMode => false;
-
-  @override
-  bool get shouldShowCustomBackground => false;
-
-  @override
-  double get effectiveComponentOpacity => 1;
-
-  @override
-  bool get frostedGlass => false;
-
-  @override
-  ThemeTrialSession? get trial => null;
+class FakeThemeProvider extends ThemeProvider {
+  FakeThemeProvider() : super(loadOnStart: false);
 }
 
 Widget _postDetailTestApp(
@@ -722,7 +700,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('评论线程沿用单层玻璃表面并保留输入与关闭 dark=$dark', (tester) async {
+    testWidgets('评论线程保持实色并保留输入与关闭 dark=$dark', (tester) async {
       await setGoldenViewport(tester, GoldenViewports.phone390x844);
       AppPreferencesStore.setMockInitialValues({});
       final appearance = ThemeProvider(loadOnStart: false);
@@ -748,7 +726,7 @@ void main() {
       await tester.pumpAndSettle();
       final surface = find.byKey(const ValueKey('reply-thread-surface'));
       expect(surface, findsOneWidget);
-      expect(find.descendant(of: surface, matching: activeBackdropFilters()), findsOneWidget);
+      expect(find.descendant(of: surface, matching: activeBackdropFilters()), findsNothing);
       final input = find.descendant(of: surface, matching: find.byType(PostReplyComposer));
       expect(tester.widget<PostReplyComposer>(input).embedded, isTrue);
       await tester.enterText(find.descendant(of: surface,

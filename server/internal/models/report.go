@@ -56,10 +56,7 @@ const (
 	AppealStatusReview  AppealStatus = "review_required" // 平票或法定人数不足，转人工复核
 )
 
-// AppealMinRequiredVotes 是结案所需的法定票数下限。
-//
-// 即时结案（handlers/appeal.go）与到期兜底结案（tasks/appeal_finalizer.go）必须
-// 共用同一个阈值，否则改阈值时容易只改一处，出现"投票页说够了、到期结案说不够"。
+// AppealMinRequiredVotes 保留退役前历史申诉字段默认法定票数下限。
 const AppealMinRequiredVotes = 5
 
 // Appeal 申诉
@@ -191,19 +188,4 @@ type AppealVoteResponse struct {
 	Recused   bool                     `json:"recused"`
 	CreatedAt time.Time                `json:"created_at"`
 	Voter     PublicAppealUserResponse `json:"voter"`
-}
-
-// PublicAppealResponse 结案公示 DTO，不包含当事人、管理员或陪审员身份。
-type PublicAppealResponse struct {
-	ID               uint         `json:"id"`
-	PostTitle        string       `json:"post_title"`
-	Status           AppealStatus `json:"status"`
-	Result           string       `json:"result"`
-	ResolutionSource string       `json:"resolution_source"`
-	ClosedReason     string       `json:"closed_reason"`
-	EscalationReason string       `json:"escalation_reason,omitempty"`
-	ClosedAt         *time.Time   `json:"closed_at"`
-	CreatedAt        time.Time    `json:"created_at"`
-	SupportCount     int          `json:"support_count"`
-	OpposeCount      int          `json:"oppose_count"`
 }

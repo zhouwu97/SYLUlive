@@ -20,6 +20,7 @@ import 'package:shenliyuan/models/edu_grade.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
+import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/edu_grade_screen.dart';
 import 'package:shenliyuan/screens/edu_grade_detail_screen.dart';
 import 'package:shenliyuan/utils/edu_semester_utils.dart';
@@ -27,6 +28,7 @@ import 'package:shenliyuan/utils/grade_screen_registry.dart';
 import 'package:shenliyuan/widgets/edu_grade/grade_empty_state.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../helpers/golden_viewport.dart';
+import '../helpers/load_test_fonts.dart';
 
 enum _LoadMode { data, empty, error, loading }
 
@@ -260,6 +262,56 @@ class _FakeEduProvider extends EduProvider {
 }
 
 void main() {
+  testWidgets('未出分的课程保留学分，列表和详情不展示占位零分', (tester) async {
+    final edu = _FakeEduProvider(grades: [
+      EduGrade.fromJson({
+        'name': '待公布课程',
+        'grade': '无',
+        'gpa': 0,
+        'grade_points': 0,
+        'fraction': 0,
+        'credits': 3.5,
+      }),
+      EduGrade.fromJson({'name': '已公布课程', 'grade': '70.1', 'gpa': 1, 'credits': 3}),
+    ]);
+    await _pumpGradeScreen(tester, edu: edu);
+    expect(find.text('2 门课程'), findsOneWidget);
+    expect(find.text('1.00'), findsOneWidget);
+    expect(find.text('待出分'), findsOneWidget);
+    expect(find.textContaining('3.5 学分'), findsOneWidget);
+    expect(find.textContaining('绩点 0.00'), findsNothing);
+    await tester.tap(find.text('待公布课程'));
+    await tester.pumpAndSettle();
+    expect(find.text('待出分'), findsOneWidget);
+    await tester.tap(find.text('课程信息'));
+    await tester.pumpAndSettle();
+    expect(find.text('百分成绩'), findsNothing);
+    expect(find.text('绩点'), findsNothing);
+    expect(find.text('学分绩点'), findsNothing);
+  });
+
+  testWidgets('透明卡片和大字号下成绩抽屉保持实色且刷新操作完整可用', (tester) async {
+    await loadTestFonts();
+    AppPreferencesStore.setMockInitialValues({});
+    final appearance = ThemeProvider(loadOnStart: false);
+    addTearDown(appearance.dispose);
+    await appearance.setBackgroundImage('morenbeijing.jpeg');
+    await appearance.setComponentOpacity(0);
+    await appearance.setFrostedGlass(true);
+    await _pumpGradeScreen(tester,
+        appearance: appearance,
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'NotoSansCJKsc'),
+        textScale: 1.3);
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pump();
+    await tester.tap(find.byTooltip('成绩管理'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Drawer>(find.byType(Drawer)).backgroundColor!.a, 1);
+    expect(find.text('刷新成绩').hitTestable(), findsOneWidget);
+    expect(find.text('刷新总览').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('成绩 Pad 限宽后缩放保留学期数据与视图选择', (tester) async {
     final providers =
         await _pumpGradeScreen(tester, theme: ThemeData.dark(), textScale: 1.3);
@@ -1014,6 +1066,7 @@ Future<_TestProviders> _pumpGradeScreen(
   AcademicSessionController? session,
   AcademicLoginCoordinator? coordinator,
   ThemeData? theme,
+  ThemeProvider? appearance,
   double textScale = 1,
   EduGradeScreen screen = const EduGradeScreen(),
 }) async {
@@ -1030,6 +1083,8 @@ Future<_TestProviders> _pumpGradeScreen(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: testAuth),
         ChangeNotifierProvider<EduProvider>.value(value: testEdu),
+        if (appearance != null)
+          ChangeNotifierProvider<ThemeProvider>.value(value: appearance),
         if (session != null)
           ChangeNotifierProvider<AcademicSessionController>.value(
               value: session),

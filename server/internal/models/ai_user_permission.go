@@ -15,19 +15,36 @@ const (
 	AIUserPermissionExternalModelAnalysis AIUserPermissionScope = "ai_external_model_analysis"
 )
 
-// Valid 只接受服务端已声明的权限范围，避免授权接口写入任意 scope。
-func (scope AIUserPermissionScope) Valid() bool {
-	switch scope {
-	case AIUserPermissionPersonalDataAccess,
-		AIUserPermissionDeviceCacheAccess,
-		AIUserPermissionRemoteEduRefresh,
-		AIUserPermissionErkeSnapshotUpload,
-		AIUserPermissionAcademicCloudStorage,
-		AIUserPermissionExternalModelAnalysis:
-		return true
-	default:
-		return false
+type AIUserPermissionDefinition struct {
+	Scope            AIUserPermissionScope
+	Title            string
+	Detail           string
+	OverviewEditable bool
+}
+
+func AIUserPermissionDefinitions() []AIUserPermissionDefinition {
+	return []AIUserPermissionDefinition{
+		{AIUserPermissionPersonalDataAccess, "校园 Agent 读取个人资料", "控制校园 Agent 使用本人数据。QQ 查询另需本人连接授权。", true},
+		{AIUserPermissionDeviceCacheAccess, "校园 Agent 读取设备缓存", "只返回本次问题所需的只读结果。", true},
+		{AIUserPermissionRemoteEduRefresh, "校园 Agent 主动刷新教务（暂未开放）", "当前版本保留已有设置。", false},
+		{AIUserPermissionErkeSnapshotUpload, "上传二课摘要（也影响 QQ 查询）", "设为永不允许后，QQ 助手也不能读取本人已同步的二课摘要。", true},
+		{AIUserPermissionAcademicCloudStorage, "使用云端学业快照（也影响 QQ 成绩查询）", "设为永不允许后，QQ 助手也不能读取本人已同步的成绩。", true},
+		{AIUserPermissionExternalModelAnalysis, "外部模型分析个人资料", "允许时，去身份处理的课程成绩、学分、课表时间及二课摘要可发送至模型服务。", true},
 	}
+}
+
+func (scope AIUserPermissionScope) Definition() (AIUserPermissionDefinition, bool) {
+	for _, def := range AIUserPermissionDefinitions() {
+		if def.Scope == scope {
+			return def, true
+		}
+	}
+	return AIUserPermissionDefinition{}, false
+}
+
+func (scope AIUserPermissionScope) Valid() bool {
+	_, ok := scope.Definition()
+	return ok
 }
 
 // AIUserPermissionPolicy 只持久化跨会话策略。

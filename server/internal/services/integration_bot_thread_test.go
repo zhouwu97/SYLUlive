@@ -14,7 +14,7 @@ import (
 )
 
 func TestIntegrationBotDiscoversAddressedPublicReplies(t *testing.T) {
-	db, s, binding, post := integrationActionFixture(t)
+	db, s, binding, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, binding.OwnerID, "大肥鱼", true)
@@ -69,7 +69,7 @@ func TestIntegrationBotDiscoversAddressedPublicReplies(t *testing.T) {
 }
 
 func TestIntegrationBotRepliesToHumanTargetsOnItsOwnPost(t *testing.T) {
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "鱼", true)
@@ -127,7 +127,7 @@ func TestIntegrationBotRepliesToHumanTargetsOnItsOwnPost(t *testing.T) {
 func TestIntegrationBotHumanReplyTargetSafety(t *testing.T) {
 	for _, kind := range []string{"self", "other_bot", "edited", "deleted", "cross_post", "cooldown"} {
 		t.Run(kind, func(t *testing.T) {
-			db, s, b, post := integrationActionFixture(t)
+			db, s, b, post := integrationBotFixture(t)
 			require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 			ctx := context.Background()
 			bot, err := s.ManageBot(ctx, 1, "鱼", true)
@@ -175,7 +175,7 @@ func TestIntegrationBotHumanReplyTargetSafety(t *testing.T) {
 }
 
 func TestIntegrationBotConcurrentHumanTargetIsAnsweredOnce(t *testing.T) {
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "鱼", true)
@@ -217,7 +217,7 @@ func TestIntegrationBotDeletedTargetCannotRacePublicationPostgres(t *testing.T) 
 	if os.Getenv("INTEGRATION_TEST_POSTGRES_DSN") == "" {
 		t.Skip("requires disposable loopback PostgreSQL")
 	}
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	bot, err := s.ManageBot(context.Background(), 1, "鱼", true)
 	require.NoError(t, err)
@@ -256,7 +256,7 @@ func TestIntegrationBotDeletedTargetCannotRacePublicationPostgres(t *testing.T) 
 func TestIntegrationBotTopLevelTargetsOnlyHumanPosts(t *testing.T) {
 	for _, kind := range []string{"own_bot", "other_bot", "human_ai_nickname"} {
 		t.Run(kind, func(t *testing.T) {
-			db, s, b, post := integrationActionFixture(t)
+			db, s, b, post := integrationBotFixture(t)
 			require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 			ctx := context.Background()
 			bot, err := s.ManageBot(ctx, 1, "鱼", true)

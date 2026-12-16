@@ -309,26 +309,13 @@ CourseScheduleProvider _newProvider(
 
 void main() {
   setUp(() {
-    // 必须先 mock 本地偏好，否则 syncSessionContext 的 discardUnownedLegacy
-    // 会等一个永不完结的通道 Future，导致 loadLastFetchedAt 挂起。
+    // syncSessionContext 清理旧缓存时需要访问本地偏好。
     AppPreferencesStore.setMockInitialValues({});
     AcademicPersistenceRegistry.set('1', enabled: true);
   });
 
   tearDown(() {
     AcademicPersistenceRegistry.clear('1');
-  });
-
-  testWidgets('本地课表今天同步显示同步时间', (tester) async {
-    final store = _MemorySnapshotStore();
-    await _seedVault(store, fetchedAt: DateTime.now());
-    final provider = _newProvider(store);
-    final page = await _pumpCourse(tester, scheduleProvider: provider);
-
-    expect(find.textContaining('本地课表'), findsOneWidget);
-    expect(find.textContaining('已同步'), findsOneWidget);
-
-    await _disposeCourse(tester, page);
   });
 
   testWidgets('恢复前台只同步本地状态，不自动拉取教务课表', (tester) async {
@@ -358,21 +345,6 @@ void main() {
     await state.refreshAfterResumeForTesting();
 
     expect(eduRequestCount, 0);
-    await _disposeCourse(tester, page);
-  });
-
-  testWidgets('旧课表显示使用本地课表 N 天前同步', (tester) async {
-    final store = _MemorySnapshotStore();
-    await _seedVault(
-      store,
-      fetchedAt: DateTime.now().subtract(const Duration(days: 3)),
-    );
-    final provider = _newProvider(store);
-    final page = await _pumpCourse(tester, scheduleProvider: provider);
-
-    expect(find.textContaining('使用本地课表'), findsOneWidget);
-    expect(find.textContaining('3 天前同步'), findsOneWidget);
-
     await _disposeCourse(tester, page);
   });
 
@@ -411,12 +383,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final button = find.byKey(const ValueKey('schedule-back-to-current-week'));
-    final syncStatus = find.textContaining('已同步');
+    final term = find.text('26 第一学期');
     expect(button, findsOneWidget);
     expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
     expect(
-      tester.getTopLeft(button).dy,
-      lessThan(tester.getTopLeft(syncStatus).dy),
+      tester.getBottomLeft(button).dy,
+      lessThanOrEqualTo(tester.getCenter(term).dy),
     );
 
     await _disposeCourse(tester, page);

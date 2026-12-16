@@ -1,12 +1,14 @@
 name: shenliyuan
 description: 沈理校园 - 校园互助社交应用
 publish_to: 'none'
-version: 1.7.20-beta+1730
+version: 1.7.21+1735
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
+  timetable:
+    path: ../packages/timetable
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -62,6 +64,7 @@ dependencies:
   tflite_flutter: ^0.12.1
   archive: 4.2.0
   material_color_utilities: any
+  geolocator: 14.0.2
 
 dev_dependencies:
   flutter_test:

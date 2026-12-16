@@ -4,6 +4,7 @@ library;
 /// Page type classification from probe results.
 enum EvaluationPageType {
   loading,
+  loadFailed,
   login,
   courseList,
   evaluationForm,
@@ -297,12 +298,12 @@ class EvaluationProbeResult {
   List<RadioGroup> get radioGroups => RadioGroup.fromOptionsList(radioOptions);
 
   String get debugSummary => 'EvaluationProbeResult('
-      'url=$url, title=$title, radioCount=$radioCount, '
+      'radioCount=$radioCount, '
       'textareaCount=$textareaCount, groups=${radioGroups.length}, '
       'hasLogin=$hasLoginForm, hasEval=$hasEvaluationForm, '
       'submitted=$hasSubmittedText, expired=$hasSessionExpiredText, '
       'denied=$hasAccessDeniedText, maint=$hasMaintenanceText'
-      '${error != null ? ", error=$error" : ""})';
+      ', error=${error != null})';
 }
 
 /// Result from the fill script execution.

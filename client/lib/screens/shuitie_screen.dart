@@ -67,7 +67,6 @@ import 'create_post_screen.dart';
 import 'poll/poll_composer_screen.dart';
 import 'check_in_calendar_screen.dart';
 import 'competition_center_screen.dart';
-import 'court_hub_screen.dart';
 import 'edu_grade_screen.dart';
 import 'exam_schedule_screen.dart';
 import 'feedback/feedback_center_screen.dart';
@@ -136,8 +135,15 @@ class ShuitieScreen extends StatefulWidget {
   final FeedSessionService? feedSessionService;
   final FeedEventService? feedEventService;
 
-  const ShuitieScreen(
-      {super.key, this.feedSessionService, this.feedEventService});
+  /// 平板侧栏模式下的首页发布入口，由外层主壳统一打开与手机一致的发布选择弹层。
+  final VoidCallback? onPublish;
+
+  const ShuitieScreen({
+    super.key,
+    this.feedSessionService,
+    this.feedEventService,
+    this.onPublish,
+  });
 
   @override
   State<ShuitieScreen> createState() => _ShuitieScreenState();
@@ -1054,26 +1060,41 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   }
 
   void _openWaterSectionDirectoryKeepingPanel() {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => const WaterSectionDirectoryScreen(),
-      ),
-    );
+    _openPageKeepingPanel(const WaterSectionDirectoryScreen());
   }
 
   void _openWaterSectionKeepingPanel(WaterSection section) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => WaterCategoryFeedRoute.fromSection(section),
-      ),
-    );
+    _openPageKeepingPanel(WaterCategoryFeedRoute.fromSection(section));
   }
 
   /// 打开页面但不关闭校园服务侧边栏：直接在 rootNavigator 上 push，
   /// 返回时露出下方仍在的侧边栏。与社区版块入口行为一致。
   void _openPageKeepingPanel(Widget page) {
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(builder: (_) => page),
+    Navigator.of(context, rootNavigator: true).push(_panelRoute(page));
+  }
+
+  /// 侧边栏只占屏宽 86%，页面一旦带透明度过渡（含系统预测返回松手后的
+  /// 淡出），侧边栏、遮罩和首页会透过页面叠出残影；因此整页不透明地横向
+  /// 滑入滑出。
+  Route<T> _panelRoute<T>(Widget page) {
+    return PageRouteBuilder<T>(
+      transitionDuration: AppMotion.page,
+      reverseTransitionDuration: AppMotion.page,
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (context, animation, _, child) {
+        if (AppMotion.reducedMotion(context)) return child;
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: AppMotion.incoming,
+            reverseCurve: AppMotion.outgoing,
+          )),
+          child: child,
+        );
+      },
     );
   }
 
@@ -1091,44 +1112,12 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     });
   }
 
-  /// 打开成绩页（保留侧边栏），保留原有的渐入+轻位移+缩放动画与登录判断。
+  /// 打开成绩页（保留侧边栏），未登录时先去登录页。
   void _openGradeKeepingPanel() {
     final auth = context.read<AuthProvider>();
-    if (!auth.isLoggedIn || auth.user == null) {
-      _openPageKeepingPanel(const LoginScreen());
-      return;
-    }
-
-    Navigator.of(context, rootNavigator: true).push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 260),
-        reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, __, ___) => const EduGradeScreen(),
-        transitionsBuilder: (_, animation, __, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: AppMotion.incoming,
-            reverseCurve: AppMotion.outgoing,
-          );
-          return AppSurfaceFadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.035),
-                end: Offset.zero,
-              ).animate(curved),
-              child: ScaleTransition(
-                scale: Tween<double>(
-                  begin: 0.995,
-                  end: 1.0,
-                ).animate(curved),
-                child: child,
-              ),
-            ),
-          );
-        },
-      ),
-    );
+    _openPageKeepingPanel(auth.isLoggedIn && auth.user != null
+        ? const EduGradeScreen()
+        : const LoginScreen());
   }
 
   Future<void> _openHomeServicePanel() async {
@@ -1194,13 +1183,6 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                   onOpenFeedback: () {
                     _openPageKeepingPanel(const FeedbackCenterScreen());
                   },
-                  onOpenCourt: () {
-                    if (!context.read<AuthProvider>().isLoggedIn) {
-                      _openPageKeepingPanel(const LoginScreen());
-                    } else {
-                      _openPageKeepingPanel(const CourtHubScreen());
-                    }
-                  },
                   onOpenWaterSectionDirectory: () {
                     _openWaterSectionDirectoryKeepingPanel();
                   },
@@ -1236,10 +1218,8 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   Future<void> _openAnnouncements() async {
     await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute(
-        builder: (_) => AnnouncementScreen(
-          onAnnouncementRead: _handleAnnouncementRead,
-        ),
+      _panelRoute<void>(
+        AnnouncementScreen(onAnnouncementRead: _handleAnnouncementRead),
       ),
     );
     if (mounted) await _loadAnnouncements();
@@ -1343,11 +1323,52 @@ class _ShuitieScreenState extends State<ShuitieScreen>
                   ),
                 ),
               ),
-              child: ThemeHeroPane(
-                slot: 'home',
-                child: Builder(
-                  builder: (paneContext) => _buildMobileLayout(isDark, paneContext),
-                ),
+              child: Stack(
+                children: [
+                  ThemeHeroPane(
+                    slot: 'home',
+                    child: Builder(
+                      builder: (paneContext) =>
+                          _buildMobileLayout(isDark, paneContext),
+                    ),
+                  ),
+                  if (widget.onPublish != null &&
+                      ResponsiveUtil.useSideNavigation(context))
+                    Positioned(
+                      right: 16,
+                      bottom: MediaQuery.paddingOf(context).bottom + 20,
+                      child: Theme(
+                        data: Theme.of(context).copyWith(
+                          floatingActionButtonTheme: Theme.of(context)
+                              .floatingActionButtonTheme
+                              .copyWith(
+                                sizeConstraints: const BoxConstraints.tightFor(
+                                  width: 52,
+                                  height: 52,
+                                ),
+                              ),
+                        ),
+                        child: ThemeOrnamented(
+                          slot: 'fab',
+                          child: FloatingActionButton(
+                            key: const ValueKey('home-tablet-publish-fab'),
+                            heroTag: null,
+                            tooltip: '发布',
+                            onPressed: widget.onPublish,
+                            backgroundColor:
+                                AppThemeTokens.of(context).primary,
+                            elevation: 2,
+                            shape: const CircleBorder(),
+                            child: Icon(
+                              Icons.edit_rounded,
+                              color: AppThemeTokens.of(context).onPrimary,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -1359,32 +1380,17 @@ class _ShuitieScreenState extends State<ShuitieScreen>
           right: 0,
           child: Offstage(
             offstage: !_useSplitLayout && !hasDetail,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: NotificationListener<NavigationNotification>(
-                    onNotification: (notification) {
-                      // 局部详情先返回个人主页，不能同时关闭外层信息流详情。
-                      _detailHandlesBack = notification.canHandlePop;
-                      return false;
-                    },
-                    child: SharedPageBackground(
-                      child: hasDetail
-                          ? _buildRightDetailContainer(isDark)
-                          : _buildEmptyDetailState(isDark),
-                    ),
-                  ),
-                ),
-                if (!_useSplitLayout && hasDetail && _selectedUserId == null)
-                  Positioned(
-                    top: 0,
-                    left: 8,
-                    child: SafeArea(
-                      bottom: false,
-                      child: BackButton(onPressed: _closeNarrowDetail),
-                    ),
-                  ),
-              ],
+            child: NotificationListener<NavigationNotification>(
+              onNotification: (notification) {
+                // 局部详情先返回个人主页，不能同时关闭外层信息流详情。
+                _detailHandlesBack = notification.canHandlePop;
+                return false;
+              },
+              child: SharedPageBackground(
+                child: hasDetail
+                    ? _buildRightDetailContainer(isDark)
+                    : _buildEmptyDetailState(isDark),
+              ),
             ),
           ),
         ),
@@ -1403,7 +1409,7 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   Widget _buildRightDetailContainer(bool isDark) {
     final detailBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true
+        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
             ? Colors.transparent
             : AppThemeTokens.of(context).surfaceElevated;
     final selectedUserId = _selectedUserId;
@@ -1425,7 +1431,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
               pollId: _selectedPost!.pollMeta!.id,
               initialPost: _selectedPost,
               isDesktopSplitMode: true,
-              hideBackButton: true,
+              hideBackButton: _useSplitLayout,
+              onBack: _useSplitLayout ? null : _closeNarrowDetail,
+              onDeleted: _closeNarrowDetail,
               onAuthorTap: _openUserInSplit,
             )
           : PostDetailScreen(
@@ -1434,7 +1442,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
               isMarket: false,
               initialPost: _selectedPost,
               isDesktopSplitMode: true,
-              hideBackButton: true,
+              hideBackButton: _useSplitLayout,
+              onBack: _useSplitLayout ? null : _closeNarrowDetail,
+              onDeleted: _closeNarrowDetail,
               scrollToReplies: _selectedScrollToReplies,
               onAuthorTap: _openUserInSplit,
             ),
@@ -1928,7 +1938,14 @@ class _ShuitieScreenState extends State<ShuitieScreen>
         : SystemUiOverlayStyle.dark;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: statusStyle.copyWith(statusBarColor: Colors.transparent),
+      // light/dark 常量自带黑色导航栏；首页铺到屏幕底部，必须显式透明，否则整个 App 底部出现黑边。
+      value: statusStyle.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
       child: SafeArea(
         top: !immersive,
         bottom: false,
@@ -2834,11 +2851,15 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   double _feedBottomInset(BuildContext context) {
     final themeProvider = context.read<ThemeProvider>();
     final hasBottomNav = !ResponsiveUtil.useSideNavigation(context);
-    if (!hasBottomNav) return AppSpacing.xxl;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    if (!hasBottomNav) {
+      return widget.onPublish != null
+          ? bottomSafe + 52 + AppSpacing.xxl
+          : AppSpacing.xxl;
+    }
 
     // 标准底栏约 64，悬浮 Dock 为 64 高加 8 的底部留白。
     final bottomNavHeight = themeProvider.floatingNavBar ? 72.0 : 64.0;
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
     return bottomNavHeight + bottomSafe + 52 + AppSpacing.xl;
   }
 

@@ -37,8 +37,6 @@ func TestIntegrationRealAIManagedBotRuntime(t *testing.T) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() {
 		_ = pool.Close()
-		middleware.InvalidateTokenVersionCache(129001)
-		middleware.InvalidateTokenVersionCache(129002)
 	})
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.RefreshToken{},
 		&models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{},
@@ -48,7 +46,7 @@ func TestIntegrationRealAIManagedBotRuntime(t *testing.T) {
 	r := gin.New()
 	jwtValues := []string{}
 	for i, owner := range []uint{129001, 129002} {
-		require.NoError(t, db.Create(&models.User{ID: owner, Nickname: fmt.Sprintf("真实模型验收合成用户%d", i+1), Role: models.RoleUser, AccountStatus: "active"}).Error)
+		require.NoError(t, db.Create(&models.User{ID: owner, Nickname: fmt.Sprintf("真实模型验收合成用户%d", i+1), Role: models.RoleAdmin, AccountStatus: "active"}).Error)
 		require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: owner, ProviderID: models.AcademicProviderUndergraduate,
 			StudentID: fmt.Sprintf("20990000%02d", i+1), VerifiedAt: time.Now(), VerificationMethod: "school_profile", VerificationVersion: "v1", BindingVersion: 1}).Error)
 		for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
@@ -62,7 +60,7 @@ func TestIntegrationRealAIManagedBotRuntime(t *testing.T) {
 		c.Request = httptest.NewRequest("POST", "/api/login", nil)
 		_, family, err := issueRefreshSessionForDB(db, owner, c)
 		require.NoError(t, err)
-		token, err := middleware.GenerateToken(owner, string(models.RoleUser), 0, secret, family)
+		token, err := middleware.GenerateToken(owner, string(models.RoleAdmin), 0, secret, family)
 		require.NoError(t, err)
 		jwtValues = append(jwtValues, token)
 	}

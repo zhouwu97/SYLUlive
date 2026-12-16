@@ -277,12 +277,27 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
                               ),
                               _buildToolCard(
                                 context,
+                                icon: Icons.auto_awesome_outlined,
+                                color: const Color(
+                                    0xFF0EA5A4), // theme: fixed 工具入口、网站入口分类识别色
+                                title: 'AI 中转站',
+                                subtitle: '浏览器打开',
+                                onTap: () => _openExternalLink(
+                                  context,
+                                  'https://shenlijixie.online/',
+                                ),
+                              ),
+                              _buildToolCard(
+                                context,
                                 icon: Icons.file_download_outlined,
                                 color: const Color(
                                     0xFF5B8DEF), // theme: fixed 工具入口、网站入口分类识别色
                                 title: '融智云考',
                                 subtitle: '题库导出 · GitHub',
-                                onTap: () => _openYunkao(context),
+                                onTap: () => _openExternalLink(
+                                  context,
+                                  'https://github.com/zhouwu97/yunkao/releases',
+                                ),
                               ),
                               _buildToolCard(
                                 context,
@@ -520,9 +535,8 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
     }
   }
 
-  Future<void> _openYunkao(BuildContext context) async {
-    final opened = await ExternalNavigator.current()
-        .open(Uri.parse('https://github.com/zhouwu97/yunkao/releases'));
+  Future<void> _openExternalLink(BuildContext context, String url) async {
+    final opened = await ExternalNavigator.current().open(Uri.parse(url));
     if (!opened && context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('无法打开链接')));

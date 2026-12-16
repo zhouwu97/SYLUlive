@@ -13,6 +13,7 @@ Widget _buildGrid({required bool reduceMotion, required VoidCallback onTap}) {
           onCanteenTap: onTap,
           onRateTap: onTap,
           onTeamTap: onTap,
+          onCatsTap: onTap,
           onMapTap: onTap,
           onCalendarTap: onTap,
         ),
@@ -31,6 +32,8 @@ void main() {
 
     expect(find.text('校园服务'), findsOneWidget);
     expect(find.text('食堂'), findsOneWidget);
+    expect(find.text('校园猫'), findsOneWidget);
+    expect(find.text('组队'), findsNothing);
     expect(find.text('校园地图'), findsOneWidget);
     expect(find.byType(AnimatedScale), findsNWidgets(6));
 
@@ -50,6 +53,7 @@ void main() {
             onCanteenTap: () => canteenTapCount++,
             onRateTap: () => otherTapCount++,
             onTeamTap: () => otherTapCount++,
+            onCatsTap: () => otherTapCount++,
             onMapTap: () => otherTapCount++,
             onCalendarTap: () => otherTapCount++,
           ),

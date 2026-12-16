@@ -132,7 +132,8 @@ void main() {
 
       await theme.setFrostedGlass(true);
       await tester.pumpAndSettle();
-      expect(activeBackdropFilters(), findsNWidgets(8));
+      // 侧边抽屉内部容器独立于卡片透明度与毛玻璃，固定实色展示。
+      expect(activeBackdropFilters(), findsNothing);
       expect(tiles.evaluate().map((e) => tester.getRect(find.byWidget(e.widget))),
           tileRects);
       final scroll = tester

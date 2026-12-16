@@ -2,6 +2,12 @@
 
 React + TypeScript + Vite，复用 Go API；Web 当前视觉实现入口为 [tokens.css](tokens.css)、`src/commons.css` 与共享组件，具体设计按本次任务要求执行，验证流程见 [开发与交付规范](../DEVELOPMENT_STANDARD.md)。桌面现有实现沿用 v3.2 亮蓝品牌与三栏结构，通过组件外框、内部细分隔线和任务分组建立层次，首页与社区使用独立描边帖子卡片，公共帖子沿用服务端置顶数据。600px 以内的手机 Web 对照实际 Android App（601–860px 为窄桌面布局，侧栏收为图标），由 `src/mobile-app.css` 与手机组件实现暖白／青绿配色、五项底栏及各主入口。历史结构参考保留在 `web/reference/prototype-v3.html`。当前产物用于开发联调，发布状态以实际验收记录为准。
 
+## 样式与图片
+
+全局样式按 `main.tsx` 的导入顺序层叠：`styles.css`（开头是基础组件层）→ `social-shell.css` → `web-polish.css`（顶部引入 `tokens.css`）→ 各模块样式 → `commons.css` → `mobile-app.css` → `auth.css` → `desktop-refresh.css`（末尾依次是点击与加载动效、首页与社区组件细节）。调整顺序会改变层叠结果；新样式优先写进对应模块的 CSS，颜色、字号、圆角使用 `tokens.css` 的变量。
+
+列表、卡片和头像不加载原图：`media.tsx` 的 `ListImage` 按服务端 `ImageVariantPath` 的命名规则取 `thumb`（≤480px）或 `medium`（≤1280px）变体，变体尚未生成时回退原图；外框加 `image-slot` 显示加载占位。帖子图片优先使用接口返回的 `thumb_url` / `medium_url` / `viewer_url`，桌面详情的单张大图才用 `viewer`。主题商城卡片请求 `/api/themes/:id/versions/:v/preview/:mode?size=thumb`，服务端首次请求时生成约 360px 宽的缩略图并缓存在主题包目录。
+
 ## 运行
 
 正文 Emoji 使用同源打包的 [Noto Color Emoji v2.051](https://github.com/googlefonts/noto-emoji/releases/tag/v2.051) 彩色字体，按 Unicode 字素簇呈现，保留复制内容与组合表情；字体加载失败时退回系统彩色字体。字体只作用于 Emoji，中文、数字、标点沿用当前主题。浏览器资源为 `src/assets/fonts/noto-color-emoji-v2.051.woff2`，由上游 `fonts/Noto-COLRv1.ttf` 转为 WOFF2，保留 COLRv1 彩色字形；来源、校验值和复现步骤见该目录 README。OFL-1.1 许可随站点分发于 `public/licenses/NotoColorEmoji-OFL.txt`。移除 `inline-emoji.css` 的字体声明与对应字体资源即可退回系统字形，不影响已发布文字。
@@ -43,6 +49,8 @@ pnpm dev:online
 
 ## AstrBot 授权、机器人与草稿确认
 
+已登录用户在「已授权助手 → AI 服务与资料权限」查看本站服务配置、调整本人资料策略与竞赛画像授权。连接管理和管理端限制共用[跨端权限契约](../docs/design/adr/006-ai-permission-management.md)。
+
 个人主页提供统一的「QQ 助手与社区机器人」入口。管理页内的「绑定我的 QQ」用于本人签到、成绩和二课，「管理社区机器人」用于设置、运行和社区授权。默认链接与旧连接码链接定位到本人绑定，`?purpose=bot` 定位到社区机器人。切换分类保留 URL 连接码，并清除尚未提交的授权表单。详细入口和授权规则见 [AstrBot 接入指南](../docs/ai/astrbot-connection-guide.md)。
 
 核对绑定请求、批准授权或保存连接权限被 `legal_consent_required` 拦截时，原页弹出协议确认窗口，说明当前版本同意记录不完整及新版需本人重新确认的原因，并提供协议阅读链接和主动勾选。取消保留连接码，确认失败可重试；确认成功后不自动核对或批准授权，用户继续核对并提交。账号切换后旧窗口不能回填新账号。
@@ -61,7 +69,7 @@ pnpm dev:online
 
 机器人管理表单可新建暂停账号、编辑名字和本人上传的公开头像、保存公共阅读／自动文字评论／内置表情／自动发帖／公开配图权限、板块白名单、屏蔽词、禁链接及更严限频。创建与启用分开，保存后由服务端执行；独立连接scope及平台总开关仍须满足。发帖和配图默认关闭，旧评论选择不扩大权限；文字评论与发帖分别展示服务开关和授权结果。App 提供同等权限设置与原生设备授权入口，两端共用数据。社区作者旁显示服务端确认的创建者公开归属；无接口或旧服务不显示虚假成功。契约见 [API](../server/API.md) 与 [插件说明](../astrbot_plugin_sylulive/README.md#社区机器人账号管理)。
 
-「社区机器人」提供一人一个独立 AI 机器人的创建、命名、启用和暂停。页面分别显示服务端自动评论开关与专用授权，启用账号不代表 AstrBot 后台运行。自动评论 scope 默认不选，须本人明确选择；不改旧授权。记忆只在本机 AstrBot 保存，群不进长期库，公共后台无法读取私聊记忆。
+「社区机器人」仅允许管理员和超级管理员新建，一人一个；普通用户仍可命名、启用或暂停本人已有机器人。页面分别显示服务端自动评论开关与专用授权，启用账号不代表 AstrBot 后台运行。自动评论 scope 默认不选，须本人明确选择；不改旧授权。记忆只在本机 AstrBot 保存，群不进长期库，公共后台无法读取私聊记忆。
 
 本人绑定不要求学校核验或预先连接教务。缺少学校资料只影响成绩／二课查询，可从 `/web/connected-apps?purpose=personal&view=data` 在网页准备并同步，不需要重绑 QQ，也不影响签到。本人绑定成功后回原 QQ 聊天用 `/sylu-status` 核对领取；`/sylu-checkin` 签到，`/sylu-checkin-status` 查状态，成绩和二课还需同步并授权对应摘要。绑定不会开启每日自动签到。`/web/connected-apps/actions/:id` 显示不可变草稿并由本人确认。提案、机器人自主评论和自主发帖权限默认不选，草稿仍须本人逐条确认；只有独立获准的机器人可自动参与。当前服务的核对、批准、机器人管理和本人确认发布均使用有效登录，不额外要求再次输入密码；旧服务返回 `recent_authentication_required` 时仍保留兼容验证，验证后必须重新核对，不自动重放创建、授权或发布。帖子来源或授权变化时，页面禁止发布并要求重读。
 

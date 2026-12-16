@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../ai_bot_identity.dart';
+import '../../config/team_recruitment_availability.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/api_constants.dart';
@@ -110,7 +111,7 @@ class SectionPostCard extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (post.teamRecruitment != null) ...[
+                if (teamRecruitmentAvailable && post.teamRecruitment != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   _buildTeamSummary(post.teamRecruitment!, dark),
                 ],

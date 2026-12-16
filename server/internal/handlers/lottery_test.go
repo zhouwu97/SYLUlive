@@ -28,6 +28,7 @@ func newLotteryHandlerTestDB(t *testing.T) *gorm.DB {
 		&models.User{},
 		&models.LotteryEvent{},
 		&models.LotteryParticipant{},
+		&models.LotteryWinner{},
 		&models.Announcement{},
 		&models.File{},
 		&models.FileUploadGrant{},
@@ -89,7 +90,7 @@ func TestLotteryJoinPostgresWaitsForCancellation(t *testing.T) {
 
 func TestLotteryConcurrentPublishingPostgres(t *testing.T) {
 	db := integrationLockDB(t)
-	require.NoError(t, db.AutoMigrate(&models.LotteryEvent{}, &models.LotteryParticipant{}))
+	require.NoError(t, db.AutoMigrate(&models.LotteryEvent{}, &models.LotteryParticipant{}, &models.LotteryWinner{}))
 	ready, release := make(chan struct{}, 2), make(chan struct{})
 	require.NoError(t, db.Callback().Create().Before("gorm:create").Register("test:lottery-publish", func(tx *gorm.DB) {
 		if tx.Statement.Table == "lottery_events" {
@@ -136,7 +137,7 @@ func TestLotteryConcurrentPublishingPostgres(t *testing.T) {
 
 func TestLotteryDrawRechecksRescheduledDeadlinePostgres(t *testing.T) {
 	db := integrationLockDB(t)
-	require.NoError(t, db.AutoMigrate(&models.LotteryEvent{}, &models.LotteryParticipant{}))
+	require.NoError(t, db.AutoMigrate(&models.LotteryEvent{}, &models.LotteryParticipant{}, &models.LotteryWinner{}))
 	event := models.LotteryEvent{Title: "改期活动", PrizeName: "合成奖品", DrawTime: time.Now().Add(-time.Hour)}
 	require.NoError(t, db.Create(&event).Error)
 	changed := false
@@ -485,4 +486,92 @@ func TestJoinLotteryRejectsAfterDrawTime(t *testing.T) {
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", recorder.Code, recorder.Body.String())
 	}
+}
+
+func TestLotteryWinnerCountValidationAndResponses(t *testing.T) {
+	db := newLotteryHandlerTestDB(t)
+	superHandler := NewSuperAdminHandler(db)
+	lotteryHandler := NewLotteryHandler(db)
+	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+
+	for _, invalid := range []int{0, -1, 11} {
+		rec := performJSONRequest(t, superHandler.CreateLotteryEvent, http.MethodPost, "/api/super/lottery", map[string]any{
+			"title":        "边界测试",
+			"prize_name":   "奖品",
+			"draw_time":    future,
+			"winner_count": invalid,
+		})
+		require.Equal(t, http.StatusBadRequest, rec.Code, "winner_count=%d body=%s", invalid, rec.Body.String())
+	}
+
+	rec := performJSONRequest(t, superHandler.CreateLotteryEvent, http.MethodPost, "/api/super/lottery", map[string]any{
+		"title":        "双人抽奖",
+		"prize_name":   "电影票",
+		"draw_time":    future,
+		"winner_count": 2,
+	})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var created struct {
+		Event LotteryEventResponse `json:"event"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
+	require.Equal(t, 2, created.Event.WinnerCount)
+
+	// 编辑名额到上限 10。
+	updateRec := httptest.NewRecorder()
+	updateCtx, _ := gin.CreateTestContext(updateRec)
+	body, err := json.Marshal(map[string]any{
+		"title":        "十人抽奖",
+		"prize_name":   "电影票",
+		"draw_time":    future,
+		"winner_count": 10,
+	})
+	require.NoError(t, err)
+	updateCtx.Request = httptest.NewRequest(http.MethodPut, "/api/super/lottery/"+strconv.FormatUint(uint64(created.Event.ID), 10), bytes.NewReader(body))
+	updateCtx.Request.Header.Set("Content-Type", "application/json")
+	updateCtx.Params = gin.Params{{Key: "id", Value: strconv.FormatUint(uint64(created.Event.ID), 10)}}
+	superHandler.UpdateLotteryEvent(updateCtx)
+	require.Equal(t, http.StatusOK, updateRec.Code, updateRec.Body.String())
+	var updated struct {
+		Event LotteryEventResponse `json:"event"`
+	}
+	require.NoError(t, json.Unmarshal(updateRec.Body.Bytes(), &updated))
+	require.Equal(t, 10, updated.Event.WinnerCount)
+
+	// 写入两名中奖者并验证 GetCurrent 返回 winners / winner_ids 以及兼容字段 winner。
+	u1 := models.User{StudentID: "mw-1", PasswordHash: "test", Nickname: "中奖甲"}
+	u2 := models.User{StudentID: "mw-2", PasswordHash: "test", Nickname: "中奖乙"}
+	require.NoError(t, db.Create(&u1).Error)
+	require.NoError(t, db.Create(&u2).Error)
+	require.NoError(t, db.Model(&models.LotteryEvent{}).Where("id = ?", created.Event.ID).Updates(map[string]any{
+		"status":    models.LotteryStatusDrawn,
+		"winner_id": u1.ID,
+	}).Error)
+	require.NoError(t, db.Create(&models.LotteryWinner{LotteryID: created.Event.ID, UserID: u1.ID, Rank: 1}).Error)
+	require.NoError(t, db.Create(&models.LotteryWinner{LotteryID: created.Event.ID, UserID: u2.ID, Rank: 2}).Error)
+
+	curRec := performJSONRequest(t, lotteryHandler.GetCurrent, http.MethodGet, "/api/lottery/current", nil)
+	require.Equal(t, http.StatusOK, curRec.Code, curRec.Body.String())
+	var cur struct {
+		Event LotteryEventResponse `json:"event"`
+	}
+	require.NoError(t, json.Unmarshal(curRec.Body.Bytes(), &cur))
+	require.Equal(t, 10, cur.Event.WinnerCount)
+	require.Equal(t, []uint{u1.ID, u2.ID}, cur.Event.WinnerIDs)
+	require.Len(t, cur.Event.Winners, 2)
+	require.Equal(t, "中奖甲", cur.Event.Winners[0].Nickname)
+	require.Equal(t, "中奖乙", cur.Event.Winners[1].Nickname)
+	require.NotNil(t, cur.Event.Winner)
+	require.Equal(t, u1.ID, cur.Event.Winner.ID)
+
+	// 删除活动时同步清理 lottery_winners。
+	delRec := httptest.NewRecorder()
+	delCtx, _ := gin.CreateTestContext(delRec)
+	delCtx.Request = httptest.NewRequest(http.MethodDelete, "/api/super/lottery/"+strconv.FormatUint(uint64(created.Event.ID), 10), nil)
+	delCtx.Params = gin.Params{{Key: "id", Value: strconv.FormatUint(uint64(created.Event.ID), 10)}}
+	superHandler.DeleteLotteryEvent(delCtx)
+	require.Equal(t, http.StatusOK, delRec.Code, delRec.Body.String())
+	var leftWinners int64
+	require.NoError(t, db.Model(&models.LotteryWinner{}).Where("lottery_id = ?", created.Event.ID).Count(&leftWinners).Error)
+	require.Zero(t, leftWinners)
 }

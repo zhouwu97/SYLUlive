@@ -466,7 +466,7 @@ class ThemeAppearance {
         'wallpapers': {
           ...wallpapers,
           'source': null,
-          'legacy': {...legacy, 'blur': blur},
+          'legacy': <String, dynamic>{...legacy, 'blur': blur},
         }
       });
     }
@@ -483,7 +483,7 @@ class ThemeAppearance {
         'source': null,
         mode: <String, dynamic>{
           ...slots,
-          slot: {...slots[slot] as Map, 'blur': blur}
+          slot: <String, dynamic>{...slots[slot] as Map, 'blur': blur}
         },
       }
     });

@@ -22,7 +22,7 @@ func TestIntegrationHTTPRefreshRequestRecoversSameResult(t *testing.T) {
 	require.NoError(t, err)
 	consent, err := h.auth.LookupConsent(context.Background(), f.user.ID, device.UserCode)
 	require.NoError(t, err)
-	_, err = h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+	_, err = h.auth.DecideConsent(context.Background(), f.user.ID, consent.ID, fixtureIntegrationFeatures, services.IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 	require.NoError(t, err)
 	now = now.Add(6 * time.Second)
 	original, err := h.auth.ExchangeDevice(context.Background(), device.DeviceCode)

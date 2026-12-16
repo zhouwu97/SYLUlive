@@ -489,7 +489,7 @@ export function PublicProfile() {
               {cover ? <>
                 <img className="profile-cover-backdrop" src={cover} alt="" aria-hidden="true" />
                 <ProfilePhoto key={`${user.id}:${cover}`} src={cover} cover />
-              </> : <div className="profile-cover-default" aria-hidden="true"><Icon name="campus" size={28} /></div>}
+              </> : <div className="profile-cover-default" aria-hidden="true" />}
             </div>
             <div className="profile-card-body">
               <div className="profile-identity">

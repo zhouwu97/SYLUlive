@@ -52,6 +52,8 @@ import WidgetKit
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
+    engineBridge.applicationRegistrar.register(CatSightingMapFactory(messenger: messenger),
+                                               withId: "sylulive/cats/native_map")
     registerWidgetChannel(messenger)
     registerAppIconChannel(messenger)
     registerDeepLinkChannel(messenger)

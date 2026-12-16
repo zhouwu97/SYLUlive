@@ -73,6 +73,7 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
     final viewInsets = MediaQuery.of(context).viewInsets;
 
     return AppCardSurface(
+      followCardOpacity: false,
       margin: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 20),
       decoration: BoxDecoration(
         color: RankingTokens.cardBg(isDark),

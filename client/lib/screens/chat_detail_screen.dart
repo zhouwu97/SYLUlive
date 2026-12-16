@@ -622,8 +622,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     try {
       final image = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        imageQuality: 88,
-        maxWidth: 2048,
+        // 私信图只做轻压缩：保清晰度，同时不超 10MB 上传上限。
+        imageQuality: 95,
+        maxWidth: 4096,
+        maxHeight: 4096,
       );
       if (image == null || !mounted) return;
       if (!_canStartOutgoingMessage) return;

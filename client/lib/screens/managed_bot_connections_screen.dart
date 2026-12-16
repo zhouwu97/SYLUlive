@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../platform/contracts/external_navigator.dart';
 
+import '../models/integration_permissions.g.dart';
 import '../providers/auth_provider.dart';
 import '../services/publish_session_scope.dart';
 import '../theme/app_colors.dart';
@@ -53,34 +54,26 @@ class ManagedBotConnectionsScreen extends StatefulWidget {
 
 class _ManagedBotConnectionsScreenState
     extends State<ManagedBotConnectionsScreen> {
-  static const _labels = {
-    'profile:read_minimal': '账号编号与昵称',
-    'community:read': '读取公开帖子、评论、作者昵称、互动统计和内置表情',
-    'content:read_own_public': '读取本人公开帖子',
-    'actions:read_own': '查看本授权创建的草稿和发布结果',
-    'community:propose': '创建待本人确认的帖子或评论草稿',
-    'checkin:write': '按本人指令签到（不含补签）',
-    'community:bot_reply': '以独立 AI 机器人自动评论或发表情，不逐条确认',
-    'community:bot_post': '以独立 AI 机器人自动发帖及使用已审核公开配图，每24小时最多1帖',
-    'academic:grades:read': '读取本人主动同步的成绩，非学校实时查询',
-    'academic:erke:read': '读取本人主动同步的二课摘要，非完整活动记录',
-  };
-  static const _sensitive = {
-    'community:propose',
-    'checkin:write',
-    'community:bot_reply',
-    'community:bot_post',
-    'academic:grades:read',
-    'academic:erke:read'
-  };
-  static const _personal = {'academic:grades:read', 'academic:erke:read'};
-  static const _botParticipation = {
-    'community:read',
-    'actions:read_own',
-    'community:propose',
-    'community:bot_reply',
-    'community:bot_post'
-  };
+  static const _labels = integrationScopeLabels;
+  static const _sensitive = explicitIntegrationScopes;
+  static final _personal = integrationScopeFeatures.keys
+      .where((id) => integrationScopeFeatures[id] == 'personal_data_enabled')
+      .toSet();
+  static Set<String> _dependencies(Iterable<String> ids) {
+    final result = <String>{};
+    void add(String id) {
+      if (!result.add(id)) return;
+      for (final dep in integrationScopeRequirements[id] ?? const <String>[]) {
+        add(dep);
+      }
+    }
+
+    ids.forEach(add);
+    return result;
+  }
+
+  static final _botParticipation =
+      _dependencies(['community:bot_reply', 'community:bot_post']);
   String _scopeDisplayLabel(String scope) => _labels[scope] ?? scope;
   final _code = TextEditingController();
   PublishSessionScope? _session;
@@ -93,7 +86,7 @@ class _ManagedBotConnectionsScreenState
   bool _loading = false, _busy = false, _checked = false, _replace = false;
   bool _connectionsLoaded = false, _requestExpanded = false;
   bool _openingGuide = false;
-  bool? _personalEnabled;
+  bool? get _personalEnabled => _featureEnabled['personal_data_enabled'];
   // 站点功能开关；旧服务端未下发时为空，不预判，交由服务端校验。
   final _featureEnabled = <String, bool>{};
   String? _error, _notice;
@@ -120,7 +113,7 @@ class _ManagedBotConnectionsScreenState
     _code.clear();
     _consent = null;
     _bindings = [];
-    _personalEnabled = null;
+    _featureEnabled.clear();
     _connectionsLoaded = _requestExpanded = _openingGuide = false;
     _connectionError = _guideError = null;
     _selected.clear();
@@ -145,14 +138,12 @@ class _ManagedBotConnectionsScreenState
   String _problem(Object error) {
     final data = error is DioException ? error.response?.data : null;
     final code = data is Map ? data['code'] : null;
+    final featureMessage = integrationFeatureErrors[code];
+    if (featureMessage != null) return featureMessage;
     return switch (code) {
       'recent_authentication_required' =>
         '批准需要30分钟内的本人验证，请先重新登录当前账号，再核对本次申请。一次验证可连续操作，拒绝和断开连接无需重复验证。',
-      'academic_verification_required' => '请先在账号与安全完成受支持的教务身份核验。',
-      'bot_reply_disabled' => '服务端尚未开放机器人自动评论，请先只授权读取或稍后重试。',
-      'bot_post_disabled' => '服务端尚未开放机器人自动发帖，请先只授权读取或稍后重试。',
-      'personal_queries_disabled' => '服务端尚未开放个人查询，请先取消选择成绩、二课权限。',
-      'proposals_disabled' => '服务端尚未开放提案，请先只选择读取权限。',
+      'academic_verification_required' => '本人绑定和签到不需要教务核验。当前服务仍有此限制，请联系维护者。',
       'binding_conflict' => '已有连接或连接状态已变化，请刷新后重新核对；替换新执行端时需明确勾选替换。',
       'binding_unavailable' => '未找到这条连接，请刷新连接列表。',
       'invalid_scope' => '所选权限组合无效，请检查依赖项后重试。',
@@ -172,7 +163,7 @@ class _ManagedBotConnectionsScreenState
     setState(() {
       _loading = true;
       _connectionError = null;
-      _personalEnabled = null;
+      _featureEnabled.clear();
       _error = null;
     });
     try {
@@ -202,17 +193,10 @@ class _ManagedBotConnectionsScreenState
         bindings.add(Map<String, dynamic>.from(raw));
       }
       setState(() {
-        _personalEnabled = data['personal_data_enabled'] is bool
-            ? data['personal_data_enabled'] as bool
-            : null;
         _featureEnabled.clear();
-        for (final entry in const {
-          'community:propose': 'proposals_enabled',
-          'community:bot_reply': 'auto_reply_enabled',
-          'community:bot_post': 'auto_post_enabled',
-        }.entries) {
-          final value = data[entry.value];
-          if (value is bool) _featureEnabled[entry.key] = value;
+        for (final feature in integrationScopeFeatures.values.toSet()) {
+          final value = data[feature];
+          if (value is bool) _featureEnabled[feature] = value;
         }
         _bindings = bindings;
         // 连接已断开或被替换时关闭编辑区，避免沿用旧版本号保存。
@@ -278,24 +262,20 @@ class _ManagedBotConnectionsScreenState
     }
   }
 
-  /// 与服务端 integrationScopes 的依赖规则一致。
   static bool _validScopes(Set<String> scopes) =>
-      scopes.isNotEmpty &&
-      (!scopes.contains('community:propose') ||
-          scopes.containsAll({'community:read', 'actions:read_own'})) &&
-      (!scopes.contains('community:bot_reply') ||
-          scopes.contains('community:propose')) &&
-      (!scopes.contains('community:bot_post') ||
-          scopes.contains('community:propose'));
+      scopes.isNotEmpty && scopes.containsAll(_dependencies(scopes));
 
   bool get _validSelection =>
-      _validScopes(_selected) &&
-      (!_selected.any(_personal.contains) || _personalEnabled == true);
+      _validScopes(_selected) && !_selected.any(_scopeUnavailable);
 
-  /// 站点未开放、且本连接尚未持有的权限不能新增。
-  bool _scopeUnavailable(String scope) =>
-      (_personal.contains(scope) && _personalEnabled != true) ||
-      _featureEnabled[scope] == false;
+  bool _scopeUnavailable(String scope) {
+    final feature = integrationScopeFeatures[scope];
+    if (feature == null) return false;
+    final enabled = _featureEnabled[feature];
+    return confirmedIntegrationFeatures.contains(feature)
+        ? enabled != true
+        : enabled == false;
+  }
 
   Set<String> _bindingScopes(Map<String, dynamic> binding) =>
       (binding['scopes'] as String? ?? '')
@@ -401,7 +381,7 @@ class _ManagedBotConnectionsScreenState
             Text(
                 _editSelected.isEmpty
                     ? '请至少保留一项权限；不再需要时请改用「断开连接」。'
-                    : '自动评论和发帖需同时选择公开读取、草稿结果与创建草稿权限。',
+                    : '还需选择：${_dependencies(_editSelected).difference(_editSelected).map((id) => integrationScopeTitles[id]).join('、')}。',
                 style: text.bodyMedium
                     ?.copyWith(color: Theme.of(context).colorScheme.error)),
           Wrap(spacing: AppSpacing.md, runSpacing: AppSpacing.sm, children: [
@@ -814,14 +794,15 @@ class _ManagedBotConnectionsScreenState
                               ? Text(_personalEnabled == false
                                   ? '服务端尚未开放个人查询，可先只授权其他权限。'
                                   : '尚未确认个人查询服务，请先刷新连接列表。')
-                              : _sensitive.contains(scope)
-                                  ? const Text('需你明确勾选，默认关闭')
-                                  : null,
+                              : _scopeUnavailable(scope)
+                                  ? const Text('站点尚未开放此功能，暂不能新增授权')
+                                  : _sensitive.contains(scope)
+                                      ? const Text('需你明确勾选，默认关闭')
+                                      : null,
                           value: _selected.contains(scope),
                           onChanged: _busy ||
                                   !_labels.containsKey(scope) ||
-                                  (_personal.contains(scope) &&
-                                      _personalEnabled != true &&
+                                  (_scopeUnavailable(scope) &&
                                       !_selected.contains(scope))
                               ? null
                               : (value) => setState(() {

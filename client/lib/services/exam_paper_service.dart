@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/exam_paper.dart';
+import 'publish_session_scope.dart';
 
 class ExamPaperApiException implements Exception {
   final String message;
@@ -530,20 +531,38 @@ class ExamPaperService {
     await deleteSubmission(id);
   }
 
-  Future<File> downloadPreview(ExamPaper paper) {
-    return _downloadToTemporaryFile(
+  Future<Uint8List> downloadPreview(
+    ExamPaper paper, {
+    CancelToken? cancelToken,
+    PublishSessionScope? session,
+  }) {
+    return _downloadPdf(
       endpoint: '/exam-papers/${paper.id}/preview',
-      title: paper.title,
-      suffix: 'preview',
+      cancelToken: cancelToken ?? CancelToken(),
+      session: session,
     );
   }
 
-  Future<File> downloadForShare(ExamPaper paper) {
-    return _downloadToTemporaryFile(
+  Future<File> downloadForShare(ExamPaper paper) async {
+    final bytes = await _downloadPdf(
       endpoint: '/exam-papers/${paper.id}/download',
-      title: paper.title,
-      suffix: 'download',
+      cancelToken: CancelToken(),
     );
+    final directory = await _temporaryDirectoryProvider();
+    final safeTitle = paper.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final baseName =
+        '${safeTitle}_download_${DateTime.now().microsecondsSinceEpoch}';
+    final partFile = File(path.join(directory.path, '$baseName.part'));
+    final finalFile = File(path.join(directory.path, '$baseName.pdf'));
+    try {
+      await partFile.writeAsBytes(bytes, flush: true);
+      return await partFile.rename(finalFile.path);
+    } catch (_) {
+      try {
+        if (await partFile.exists()) await partFile.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   Future<ExamPaperPage> adminList({
@@ -706,16 +725,29 @@ class ExamPaperService {
     }
   }
 
-  Future<File> _downloadToTemporaryFile({
+  static const _pdfTooLarge = ExamPaperApiException(
+    message: '下载的 PDF 不能超过 20 MiB',
+    code: 'file_too_large',
+  );
+
+  Future<Uint8List> _downloadPdf({
     required String endpoint,
-    required String title,
-    required String suffix,
+    required CancelToken cancelToken,
+    PublishSessionScope? session,
   }) async {
-    Uint8List bytes;
+    void checkSize(int received, int total) {
+      if (received > maxFileSize || total > maxFileSize) {
+        cancelToken.cancel(_pdfTooLarge);
+      }
+    }
+
     try {
       final response = await _dio.get<List<int>>(
         endpoint,
+        cancelToken: cancelToken,
+        onReceiveProgress: checkSize,
         options: Options(
+          extra: session?.requestExtra,
           responseType: ResponseType.bytes,
           followRedirects: false,
           validateStatus: (status) =>
@@ -726,12 +758,12 @@ class ExamPaperService {
       );
       switch (response.statusCode) {
         case 200:
-          bytes = _validatePdfBytes(response.data);
+          return _validatePdfBytes(response.data);
         case 302:
           final uri = _parseAndValidateDownloadRedirect(
             response.headers.value('location'),
           );
-          bytes = await _downloadFromStorage(uri);
+          return await _downloadFromStorage(uri, cancelToken, checkSize);
         default:
           throw ExamPaperApiException.fromDio(
             DioException(
@@ -742,30 +774,21 @@ class ExamPaperService {
           );
       }
     } on DioException catch (error) {
+      if (identical(error.error, _pdfTooLarge)) throw _pdfTooLarge;
       throw ExamPaperApiException.fromDio(error);
-    }
-
-    final directory = await _temporaryDirectoryProvider();
-    final safeTitle = title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    final baseName =
-        '${safeTitle}_${suffix}_${DateTime.now().microsecondsSinceEpoch}';
-    final partFile = File(path.join(directory.path, '$baseName.part'));
-    final finalFile = File(path.join(directory.path, '$baseName.pdf'));
-    try {
-      await partFile.writeAsBytes(bytes, flush: true);
-      return await partFile.rename(finalFile.path);
-    } catch (_) {
-      try {
-        if (await partFile.exists()) await partFile.delete();
-      } catch (_) {}
-      rethrow;
     }
   }
 
-  Future<Uint8List> _downloadFromStorage(Uri uri) async {
+  Future<Uint8List> _downloadFromStorage(
+    Uri uri,
+    CancelToken cancelToken,
+    ProgressCallback onReceiveProgress,
+  ) async {
     try {
       final response = await _storageDio.get<List<int>>(
         uri.toString(),
+        cancelToken: cancelToken,
+        onReceiveProgress: onReceiveProgress,
         options: Options(
           responseType: ResponseType.bytes,
           followRedirects: false,
@@ -779,6 +802,7 @@ class ExamPaperService {
       );
       return _validatePdfBytes(response.data);
     } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) rethrow;
       throw ExamPaperApiException(
         message: '试卷文件下载失败，请稍后重试',
         code: 'storage_download_failed',
@@ -825,10 +849,7 @@ class ExamPaperService {
       );
     }
     if (data.length > maxFileSize) {
-      throw const ExamPaperApiException(
-        message: '下载的 PDF 不能超过 20 MiB',
-        code: 'file_too_large',
-      );
+      throw _pdfTooLarge;
     }
     const signature = <int>[0x25, 0x50, 0x44, 0x46, 0x2d];
     final searchLength = data.length < 1024 ? data.length : 1024;
@@ -852,7 +873,7 @@ class ExamPaperService {
         code: 'invalid_pdf',
       );
     }
-    return Uint8List.fromList(data);
+    return data is Uint8List ? data : Uint8List.fromList(data);
   }
 
   static Map<String, dynamic> _responseMap(Map<String, dynamic>? data) {

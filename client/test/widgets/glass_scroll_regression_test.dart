@@ -213,7 +213,8 @@ void main() {
   for (final profile in ['light', 'dark', 'large-text']) {
     for (final kind in ['drawer', 'list', 'single']) {
       testWidgets('$kind $profile 有效滚动及边缘持续拖动保持毛玻璃', (tester) async {
-        await setGoldenViewport(tester, GoldenViewports.phone390x844);
+        await setGoldenViewport(tester,
+            kind == 'drawer' ? const Size(390, 640) : GoldenViewports.phone390x844);
         final theme = ThemeProvider(loadOnStart: false);
         addTearDown(theme.dispose);
         await theme.setBackgroundImage('morenbeijing.jpeg', fillScreen: true);
@@ -292,13 +293,12 @@ void main() {
         if (kind == 'drawer') {
           expect(tester.getSize(find.byType(CustomBackgroundLayer)).width, 390);
           expect(find.byType(AppCardDivider), findsNWidgets(4));
-          for (final divider in find.byType(AppCardDivider).evaluate()) {
-            expect(
-                find.descendant(
-                    of: find.byWidget(divider.widget),
-                    matching: find.byType(DecoratedBox)),
-                findsNothing);
-          }
+          expect(
+              find.descendant(
+                  of: find.byType(AppCardDivider),
+                  matching: find.byType(DecoratedBox)),
+              findsNWidgets(4),
+              reason: '抽屉内固定实色表面保留分割线绘制');
           await tester.tap(find.text('成绩查询'));
           expect(gradeTaps, 1);
         }

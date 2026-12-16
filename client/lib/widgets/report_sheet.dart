@@ -177,6 +177,7 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
     };
 
     return AppCardSurface(
+      followCardOpacity: false,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.75,
       ),

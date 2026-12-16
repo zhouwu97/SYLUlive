@@ -68,9 +68,9 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
     try {
       final XFile? file = await _picker.pickImage(
         source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 80,
+        maxWidth: 2560,
+        maxHeight: 2560,
+        imageQuality: 92,
         requestFullMetadata: false,
       );
 

@@ -17,6 +17,11 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   EvaluationAutomationProgress _progress = const EvaluationAutomationProgress();
   EvaluationAutomationProgress get progress => _progress;
+  bool get isRunning =>
+      _progress.state != EvaluationAutomationState.idle &&
+      _progress.state != EvaluationAutomationState.completed &&
+      _progress.state != EvaluationAutomationState.failed &&
+      _progress.state != EvaluationAutomationState.stopped;
 
   int _currentToken = 0;
   bool _disposed = false;
@@ -33,13 +38,9 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   /// Attempt to fill and save the current single item immediately.
   Future<void> fillAndSaveCurrent() async {
-    if (_progress.state != EvaluationAutomationState.idle &&
-        _progress.state != EvaluationAutomationState.completed &&
-        _progress.state != EvaluationAutomationState.failed &&
-        _progress.state != EvaluationAutomationState.stopped) {
-      return; // Already running
-    }
+    if (_disposed || isRunning || !webViewController.canEvaluate) return;
 
+    _submitMode = false;
     _startOp(EvaluationAutomationState.filling);
     final token = _currentToken;
 
@@ -59,12 +60,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   /// Start the full batch process.
   Future<void> startBatch({bool submitMode = false}) async {
-    if (_progress.state != EvaluationAutomationState.idle &&
-        _progress.state != EvaluationAutomationState.completed &&
-        _progress.state != EvaluationAutomationState.failed &&
-        _progress.state != EvaluationAutomationState.stopped) {
-      return; // Already running
-    }
+    if (_disposed || isRunning || !webViewController.canEvaluate) return;
 
     _processedFingerprints.clear();
     _consecutiveIdenticalFingerprint = 0;
@@ -107,11 +103,25 @@ class EvaluationAutomationController extends ChangeNotifier {
     }
   }
 
-  void stopBatch() {
+  void onPageTypeChanged(EvaluationPageType type) {
+    if (!isRunning ||
+        type == EvaluationPageType.loading ||
+        webViewController.canEvaluate) {
+      return;
+    }
+    // 结果页没有对应课程的回执，不能推断整批成功，也不能再次提交。
+    stopBatch(
+      message: type == EvaluationPageType.submitted
+          ? '已进入评价结果页，自动处理已停止，请核对结果。'
+          : '已离开可评价页面，自动处理已停止。',
+    );
+  }
+
+  void stopBatch({String message = '已手动停止'}) {
     _currentToken++; // Invalidate current tokens
     _updateProgress(
       state: EvaluationAutomationState.stopped,
-      message: '已手动停止',
+      message: message,
       pauseRequested: false,
     );
   }
@@ -179,9 +189,6 @@ class EvaluationAutomationController extends ChangeNotifier {
       error: errorStr,
       message: '操作异常中断',
     );
-    if (kDebugMode) {
-      debugPrint('[EvaluationFlow] Failed: $errorStr');
-    }
   }
 
   // --- Core Flow ---
@@ -206,6 +213,7 @@ class EvaluationAutomationController extends ChangeNotifier {
           state: EvaluationAutomationState.switchingNext,
           message: '正在查找待评项...');
       final nextItem = await _findAndSelectNextPendingItem(token);
+      if (_disposed || token != _currentToken) return;
       if (nextItem == null) {
         // No more items
         _updateProgress(
@@ -252,6 +260,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
     final preSaveRaw =
         await ctrl.evaluateJavascript(source: buildSaveSnapshotScript());
+    if (_disposed || token != _currentToken) return;
     final preSave = EvaluationSaveSnapshot.fromJson(
         jsonDecode(preSaveRaw as String) as Map<String, dynamic>);
 
@@ -294,6 +303,7 @@ class EvaluationAutomationController extends ChangeNotifier {
         source: _submitMode
             ? buildSubmitCurrentScript()
             : buildSaveCurrentScript());
+    if (_disposed || token != _currentToken) return;
     final saveRes = jsonDecode(rawSave as String) as Map<String, dynamic>;
     if (saveRes['error'] != null) {
       throw Exception('保存请求失败: ${saveRes['error']}');
@@ -304,6 +314,7 @@ class EvaluationAutomationController extends ChangeNotifier {
         state: EvaluationAutomationState.waitingForSave,
         message: '等待保存成功确认...');
     final success = await _pollForSaveSuccess(token, ctrl, preSave);
+    if (_disposed || token != _currentToken) return;
     if (!success) {
       throw Exception('保存超时或未检测到成功标志');
     }
@@ -365,16 +376,11 @@ class EvaluationAutomationController extends ChangeNotifier {
 
       final rawList =
           await ctrl.evaluateJavascript(source: buildGetEvaluationListScript());
-      if (rawList == null) return null;
+      if (_disposed || token != _currentToken || rawList == null) return null;
 
       final Map<String, dynamic> listData =
           jsonDecode(rawList as String) as Map<String, dynamic>;
-      if (listData['error'] != null) {
-        if (kDebugMode) {
-          debugPrint('[EvaluationFlow] list error: ${listData['error']}');
-        }
-        return null;
-      }
+      if (listData['error'] != null) throw Exception('无法读取评价课程列表');
 
       final itemsRaw = listData['items'] as List<dynamic>? ?? [];
       final items = itemsRaw
@@ -390,6 +396,7 @@ class EvaluationAutomationController extends ChangeNotifier {
           // Select it
           final rawSel = await ctrl.evaluateJavascript(
               source: buildSelectNextPendingScript(item.rowId));
+          if (_disposed || token != _currentToken) return null;
           final selData = jsonDecode(rawSel as String) as Map<String, dynamic>;
           if (selData['error'] == null) {
             return item;
@@ -400,7 +407,7 @@ class EvaluationAutomationController extends ChangeNotifier {
       // No pending found on this page. Try next page.
       final nextResRaw =
           await ctrl.evaluateJavascript(source: buildGoToNextPageScript());
-      if (nextResRaw == null) return null;
+      if (_disposed || token != _currentToken || nextResRaw == null) return null;
       final nextRes = jsonDecode(nextResRaw as String) as Map<String, dynamic>;
       if (nextRes['error'] != null) {
         // No more pages
@@ -430,6 +437,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
       // 1. Must be evaluation form page
       await webViewController.probePage();
+      if (_disposed || token != _currentToken) return false;
       if (webViewController.currentPageType ==
           EvaluationPageType.evaluationForm) {
         // 2. Must match new fingerprint

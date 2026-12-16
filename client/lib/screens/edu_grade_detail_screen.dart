@@ -50,8 +50,8 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
       isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2EFEA);
   Color _titleColor(bool isDark) =>
       isDark ? Colors.white : const Color(0xFF1F2328);
-  Color _subColor(bool isDark) =>
-      isDark ? Colors.grey.shade400 : const Color(0xFF747B82);
+  Color _subColor(bool isDark) => appContentSecondaryColor(
+      context, isDark ? Colors.grey.shade400 : const Color(0xFF747B82));
 
   BoxDecoration _cardDecoration(bool isDark, {bool softGreen = false}) {
     return BoxDecoration(
@@ -496,12 +496,13 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
 
   Widget _buildScoreHero(BuildContext context, bool isDark) {
     final estimatedScore = _estimatedWeightedScore();
-    final isDisplayGradeNumeric = _isNumericText(grade.displayGrade);
+    final isDisplayGradeNumeric = _isNumericText(grade.scoreLabel);
+    final gpa = grade.effectiveGpa;
 
     final subtitleItems = <String>[
       if (grade.teacher != null) grade.teacher!,
       if (grade.credits > 0) '${_formatDouble(grade.credits)} 学分',
-      if (grade.gpa != null) '绩点 ${grade.gpa!.toStringAsFixed(2)}',
+      if (gpa != null) '绩点 ${gpa.toStringAsFixed(2)}',
     ];
 
     return AppCardSurface(
@@ -528,7 +529,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
             children: [
               Flexible(
                 child: Text(
-                  grade.displayGrade,
+                  grade.scoreLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -653,15 +654,15 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
   }
 
   Widget _buildCourseInfoPanel(BuildContext context, bool isDark) {
+    final gpa = grade.effectiveGpa;
     final rows = <Widget>[
       if (grade.teacher != null) _infoRow(context, '任课教师', grade.teacher!),
-      _infoRow(context, '总成绩', grade.displayGrade),
-      if (grade.fraction != null)
+      _infoRow(context, '总成绩', grade.scoreLabel),
+      if (grade.hasScore && grade.fraction != null)
         _infoRow(context, '百分成绩', _formatDouble(grade.fraction!)),
-      if (grade.gpa != null)
-        _infoRow(context, '绩点', grade.gpa!.toStringAsFixed(2)),
+      if (gpa != null) _infoRow(context, '绩点', gpa.toStringAsFixed(2)),
       _infoRow(context, '学分', _formatDouble(grade.credits)),
-      if (grade.gradePoints != null)
+      if (grade.hasScore && grade.gradePoints != null)
         _infoRow(context, '学分绩点', grade.gradePoints!.toStringAsFixed(2)),
       _infoRow(context, '课程类型', grade.isDegree ? '学位课' : '非学位课'),
       if (grade.courseCategory != null)
@@ -691,7 +692,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
           subtitle: Text(
             [
               if (grade.teacher != null) grade.teacher!,
-              if (grade.gpa != null) '绩点 ${grade.gpa!.toStringAsFixed(2)}',
+              if (gpa != null) '绩点 ${gpa.toStringAsFixed(2)}',
               '${_formatDouble(grade.credits)} 学分',
             ].join(' · '),
             maxLines: 1,

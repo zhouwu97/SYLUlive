@@ -22,6 +22,10 @@ import '../features/academic/application/academic_session_controller.dart';
 import '../services/home_widget_service.dart';
 import 'home_widget_settings_screen.dart';
 import '../widgets/app_card.dart';
+import '../providers/auth_provider.dart';
+import '../widgets/app_bottom_sheet.dart';
+import '../widgets/exam_notice_import_sheet.dart';
+import '../theme/app_theme_tokens.dart';
 
 class ExamScheduleScreen extends StatefulWidget {
   /// [examRepository] 仅供测试注入失败/桩实现；生产入口使用默认仓储。
@@ -39,6 +43,47 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   late final _examRepository =
       widget._examRepositoryOverride ?? ExamScheduleRepository();
   Timer? _syncTimer;
+  AuthProvider? _auth;
+  int? _authEpoch;
+  int? _authUser;
+  int _loadGeneration = 0;
+  bool _loading = true;
+  bool _importing = false;
+  String? _loadError;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.read<AuthProvider?>();
+    if (identical(auth, _auth)) return;
+    _auth?.removeListener(_sessionChanged);
+    _auth = auth;
+    _authEpoch = auth?.accountSessionEpoch;
+    _authUser = auth?.user?.id;
+    auth?.addListener(_sessionChanged);
+  }
+
+  void _sessionChanged() {
+    final auth = _auth;
+    if (_authEpoch == auth?.accountSessionEpoch && _authUser == auth?.user?.id) {
+      return;
+    }
+    _authEpoch = auth?.accountSessionEpoch;
+    _authUser = auth?.user?.id;
+    _syncTimer?.cancel();
+    _loadGeneration++;
+    // 登录失效通知先于本机日程清理到达，不能把旧账号的数据重新读回页面。
+    if (auth == null || !auth.isLoggedIn || _authUser == null) {
+      setState(() {
+        _exams = [];
+        _loading = false;
+        _loadError = null;
+      });
+      return;
+    }
+    _exams = [];
+    _loadExams();
+  }
 
   late String _currentSemester;
 
@@ -85,25 +130,88 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
 
   @override
   void dispose() {
+    _auth?.removeListener(_sessionChanged);
     _syncTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _loadExams() async {
+    final generation = ++_loadGeneration;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
       final exams = await _examRepository.load();
-      if (!mounted) return;
-      // 空存档会由仓储返回 const []；页面后续要增删考试，因此在状态层持有可变副本。
-      setState(() => _exams = List<ExamModel>.of(exams));
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _exams = List<ExamModel>.of(exams);
+        _loading = false;
+      });
       _syncWidget();
-    } catch (e) {
-      debugPrint('加载考试数据失败: $e');
+    } catch (_) {
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _loading = false;
+        _loadError = '考试安排读取失败，请重试';
+      });
     }
   }
 
-  Future<void> _saveToLocal() async {
-    await _examRepository.save(_exams);
+  Future<void> _openAIImport() async {
+    final auth = _auth;
+    if (auth == null || !auth.isLoggedIn || auth.user == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请先登录后使用 AI 导入考试')));
+      return;
+    }
+    final epoch = auth.accountSessionEpoch;
+    final userId = auth.user!.id;
+    final semester = _currentSemester;
+    bool isCurrent() =>
+        mounted &&
+        auth.isLoggedIn &&
+        auth.user?.id == userId &&
+        auth.accountSessionEpoch == epoch &&
+        _currentSemester == semester;
+    setState(() => _importing = true);
+    try {
+      final count = await showAppModalBottomSheet<int>(
+        context: context,
+        isScrollControlled: true,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isDismissible: false,
+        enableDrag: false,
+        showDragHandle: false,
+        constraints: const BoxConstraints(maxWidth: 540),
+        backgroundColor: AppThemeTokens.of(context).background,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        builder: (_) => ExamNoticeImportSheet(
+            auth: auth,
+            semester: semester,
+            isCurrent: isCurrent,
+            save: (exams) =>
+                _examRepository.addRecognized(exams, isCurrent: isCurrent)),
+      );
+      if (!isCurrent() || count == null) return;
+      await _loadExams();
+      if (!mounted || !isCurrent()) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(count == 0 ? '识别到的考试已在日程中' : '已添加 $count 场考试')));
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<bool> _saveToLocal(List<ExamModel> next, int generation) async {
+    next.sort((a, b) => a.startTime.compareTo(b.startTime));
+    await _examRepository.save(next);
+    if (!mounted || generation != _loadGeneration) return false;
+    setState(() => _exams = next);
     _syncWidget();
+    return true;
   }
 
   Future<void> _exportExams() async {
@@ -190,54 +298,39 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   }
 
   Future<void> _importExams() async {
+    final generation = _loadGeneration;
+    var failure = '考试存档读取失败，请检查文件格式后重试';
+    setState(() => _importing = true);
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
-      );
-
-      if (result != null && result.files.single.path != null) {
-        final file = File(result.files.single.path!);
-        final content = await file.readAsString();
-        final Map<String, dynamic> data = jsonDecode(content);
-
-        if (data.containsKey('exams') && data['exams'] is List) {
-          final List<dynamic> examsJson = data['exams'];
-          final List<ExamModel> importedExams =
-              examsJson.map((e) => ExamModel.fromJson(e)).toList();
-
-          if (mounted) {
-            setState(() {
-              int addedCount = 0;
-              for (var newExam in importedExams) {
-                bool exists = _exams.any(
-                  (e) =>
-                      e.name == newExam.name &&
-                      e.startTime == newExam.startTime,
-                );
-                if (!exists) {
-                  _exams.add(newExam);
-                  addedCount++;
-                }
-              }
-              _exams.sort((a, b) => a.startTime.compareTo(b.startTime));
-
-              _saveToLocal();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('成功导入 $addedCount 场考试安排！')),
-              );
-            });
-          }
-        } else {
-          throw Exception('文件格式不正确，缺少考试数据');
+      final result = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (!mounted || generation != _loadGeneration || result == null) return;
+      final file = result.files.single;
+      final content = file.bytes != null
+          ? utf8.decode(file.bytes!)
+          : await File(file.path!).readAsString();
+      if (!mounted || generation != _loadGeneration) return;
+      final Map<String, dynamic> data = jsonDecode(content);
+      final entries = data['exams'] as List;
+      final next = List<ExamModel>.of(_exams);
+      for (final entry in entries) {
+        final exam = ExamModel.fromJson(entry);
+        if (!next.any((e) =>
+            e.name == exam.name && e.startTime == exam.startTime)) {
+          next.add(exam);
         }
       }
-    } catch (e) {
-      debugPrint('导入考试存档失败: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('导入失败: $e')));
-      }
+      final count = next.length - _exams.length;
+      failure = '考试保存失败，原日程已保留，请重试';
+      if (count > 0 && !await _saveToLocal(next, generation)) return;
+      if (!mounted || generation != _loadGeneration) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('成功导入 $count 场考试安排！')),
+      );
+    } catch (_) {
+      if (!mounted || generation != _loadGeneration) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure)));
+    } finally {
+      if (mounted) setState(() => _importing = false);
     }
   }
 
@@ -354,6 +447,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   }
 
   void _showEditDialog([ExamModel? exam, int? index]) {
+    final generation = _loadGeneration;
     showAppDialog<void>(
       context: context,
       builder: (_) => _ExamEditDialog(
@@ -361,25 +455,15 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         currentSemester: _currentSemester,
         availableSemesters: _availableSemesters,
         promptText: generateExamPrompt(),
-        onSaveExam: (newExam) {
-          if (!mounted) return;
-          setState(() {
-            if (index != null && exam != null) {
-              _exams[index] = newExam;
-            } else {
-              _exams.add(newExam);
-            }
-            _exams.sort((a, b) => a.startTime.compareTo(b.startTime));
-          });
-          _saveToLocal();
-        },
-        onImportExams: (newExams) {
-          if (!mounted) return;
-          setState(() {
-            _exams.addAll(newExams);
-            _exams.sort((a, b) => a.startTime.compareTo(b.startTime));
-          });
-          _saveToLocal();
+        onSave: (exams) async {
+          if (!mounted || generation != _loadGeneration) return false;
+          final next = List<ExamModel>.of(_exams);
+          if (index == null) {
+            next.addAll(exams);
+          } else {
+            next[index] = exams.single;
+          }
+          return _saveToLocal(next, generation);
         },
       ),
     );
@@ -497,21 +581,35 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           IconButton(
             icon: const Icon(Icons.file_upload_outlined),
             tooltip: '导入存档',
-            onPressed: _importExams,
+            onPressed: _loading || _importing || _loadError != null ? null : _importExams,
           ),
           IconButton(
             icon: const Icon(Icons.file_download_outlined),
             tooltip: '导出存档',
-            onPressed: _exportExams,
+            onPressed: _loading || _importing ? null : _exportExams,
           ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: '添加考试',
-            onPressed: () => _showEditDialog(),
+          PopupMenuButton<String>(
+            tooltip: '添加考试', icon: const Icon(Icons.add),
+            enabled: !_loading && !_importing && _loadError == null,
+            onSelected: (value) {
+              if (value == 'ai') {
+                _openAIImport();
+              } else {
+                _showEditDialog();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'ai', child: Text('AI 导入考试')),
+              PopupMenuItem(value: 'manual', child: Text('手动添加 / 粘贴 JSON')),
+            ],
           ),
         ],
       ),
-      body: displayExams.isEmpty
+      body: _loading ? const Center(child: CircularProgressIndicator())
+          : _loadError != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(_loadError!), TextButton(onPressed: _loadExams, child: const Text('重试')),
+            ]))
+          : displayExams.isEmpty
           ? SafeArea(
               top: false,
               child: Padding(
@@ -760,16 +858,14 @@ class _ExamEditDialog extends StatefulWidget {
     required this.currentSemester,
     required this.availableSemesters,
     required this.promptText,
-    required this.onSaveExam,
-    required this.onImportExams,
+    required this.onSave,
   });
 
   final ExamModel? exam;
   final String currentSemester;
   final List<String> availableSemesters;
   final String promptText;
-  final ValueChanged<ExamModel> onSaveExam;
-  final ValueChanged<List<ExamModel>> onImportExams;
+  final Future<bool> Function(List<ExamModel>) onSave;
 
   @override
   State<_ExamEditDialog> createState() => _ExamEditDialogState();
@@ -784,6 +880,8 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
   late bool _isAiMode;
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -795,10 +893,13 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     _jsonCtrl = TextEditingController();
     _selectedSemester = exam?.semester ?? widget.currentSemester;
     _examDate = exam?.startTime ?? now;
-    _startTime = TimeOfDay.fromDateTime(exam?.startTime ?? now);
-    _endTime = TimeOfDay.fromDateTime(
-      exam?.endTime ?? now.add(const Duration(hours: 2)),
-    );
+    // 新建默认 9:00–11:00；用“当前+2 小时”在 22 点后会跨零点，提交被判结束早于开始。
+    _startTime = exam == null
+        ? const TimeOfDay(hour: 9, minute: 0)
+        : TimeOfDay.fromDateTime(exam.startTime);
+    _endTime = exam == null
+        ? const TimeOfDay(hour: 11, minute: 0)
+        : TimeOfDay.fromDateTime(exam.endTime);
     _isAiMode = exam == null;
   }
 
@@ -811,7 +912,12 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<void>(
+        canPop: !_saving,
+        child: AbsorbPointer(absorbing: _saving, child: _dialog(context)),
+      );
+
+  Widget _dialog(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final exam = widget.exam;
     return AppAlertDialog(
@@ -832,7 +938,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
               SegmentedButton<bool>(
                 segments: const [
                   ButtonSegment(value: false, label: Text('手动添加')),
-                  ButtonSegment(value: true, label: Text('AI 导入')),
+                  ButtonSegment(value: true, label: Text('粘贴 JSON')),
                 ],
                 selected: {_isAiMode},
                 onSelectionChanged: (Set<bool> newSelection) {
@@ -1054,6 +1160,10 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 ),
               ),
             ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -1064,10 +1174,10 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: _submit,
-                  child: Text(
-                    exam == null ? (_isAiMode ? '导入' : '添加') : '保存修改',
-                  ),
+                  onPressed: _saving ? null : _submit,
+                  child: Text(_saving
+                      ? '正在保存…'
+                      : exam == null ? (_isAiMode ? '导入' : '添加') : '保存修改'),
                 ),
               ],
             ),
@@ -1077,7 +1187,33 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     );
   }
 
-  void _submit() {
+  Future<void> _commit(List<ExamModel> exams) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final bool saved;
+    try {
+      saved = await widget.onSave(exams);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = '考试保存失败，请重试';
+      });
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pop(context);
+    if (!saved || _isAiMode) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(saved ? '成功导入 ${exams.length} 场考试！' : '账号已切换，请重新打开'),
+      ));
+    }
+  }
+
+  Future<void> _submit() async {
     if (_isAiMode) {
       final code = _jsonCtrl.text.trim();
       if (code.isEmpty) {
@@ -1086,9 +1222,10 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
         );
         return;
       }
+      final List<ExamModel> newExams;
       try {
         final List dynamicList = jsonDecode(code);
-        final List<ExamModel> newExams = dynamicList.map((e) {
+        newExams = dynamicList.map((e) {
           return ExamModel(
             name: e['name'],
             startTime: DateTime.parse(e['startTime']),
@@ -1097,16 +1234,13 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
             semester: widget.currentSemester,
           );
         }).toList();
-        widget.onImportExams(newExams);
-        Navigator.pop(context);
+      } catch (_) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('成功导入 ${newExams.length} 场考试！')),
+          const SnackBar(content: Text('解析失败，请检查考试 JSON 格式')),
         );
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('解析失败: ${e.toString().split('\n').first}')),
-        );
+        return;
       }
+      await _commit(newExams);
       return;
     }
 
@@ -1139,7 +1273,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
       return;
     }
 
-    widget.onSaveExam(
+    await _commit([
       ExamModel(
         name: _nameCtrl.text.trim(),
         startTime: startDateTime,
@@ -1147,7 +1281,6 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
         location: _locCtrl.text.trim(),
         semester: _selectedSemester,
       ),
-    );
-    Navigator.pop(context);
+    ]);
   }
 }

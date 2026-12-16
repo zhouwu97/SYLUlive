@@ -81,8 +81,6 @@ func TestAccountRiskBanBlocksLoginSessionsAndExpires(t *testing.T) {
 	require.NoError(t, db.Model(&user).Update("banned_until", until).Error)
 	_, _, err = h.issueRefreshSession(user.ID, ctx)
 	require.ErrorContains(t, err, "安全风险")
-	middleware.InvalidateTokenVersionCache(user.ID)
-	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 	for _, identity := range []string{user.Email, "202600001"} {
 		rec := remediationRequest(router, "/api/login", gin.H{"account": identity, "password": "old-password"}, "203.0.113.41", "test")
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
@@ -98,7 +96,6 @@ func TestAccountRiskBanBlocksLoginSessionsAndExpires(t *testing.T) {
 		if !banned {
 			past := time.Now().Add(-time.Second)
 			require.NoError(t, db.Model(&user).Update("banned_until", past).Error)
-			middleware.InvalidateTokenVersionCache(user.ID)
 		}
 		req := httptest.NewRequest(http.MethodGet, "/api/protected", nil)
 		req.Header.Set("Authorization", "Bearer "+access)
@@ -133,8 +130,6 @@ func TestPermanentAccountBanDoesNotExpire(t *testing.T) {
 				updates["banned_until"] = time.Now().Add(-time.Hour)
 			}
 			require.NoError(t, db.Model(&user).Updates(updates).Error)
-			middleware.InvalidateTokenVersionCache(user.ID)
-			t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 			router := gin.New()
 			router.POST("/api/login", h.Login)
 			router.POST("/api/refresh", h.Refresh)

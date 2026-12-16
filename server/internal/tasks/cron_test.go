@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,9 @@ func newLotteryTaskTestDB(t *testing.T) *gorm.DB {
 		&models.User{},
 		&models.LotteryEvent{},
 		&models.LotteryParticipant{},
+		&models.LotteryWinner{},
 		&models.Announcement{},
+		&models.Notification{},
 	); err != nil {
 		t.Fatalf("migrate database: %v", err)
 	}
@@ -313,5 +316,107 @@ func TestCheckAndDrawLotteriesPublishesAnnouncementForDueEvent(t *testing.T) {
 	}
 	if !announcement.IsPinned {
 		t.Fatal("expected automatic draw to publish a pinned announcement")
+	}
+}
+
+func TestExecuteDrawSupportsMultipleWinnersWithoutReplacement(t *testing.T) {
+	cases := []struct {
+		name             string
+		winnerCount      int
+		participantCount int
+		wantWinners      int
+	}{
+		{name: "two_winners_from_four", winnerCount: 2, participantCount: 4, wantWinners: 2},
+		{name: "fewer_participants_than_slots", winnerCount: 5, participantCount: 3, wantWinners: 3},
+		{name: "max_ten_winners", winnerCount: 10, participantCount: 12, wantWinners: 10},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newLotteryTaskTestDB(t)
+			users := make([]models.User, tc.participantCount)
+			nickByID := make(map[uint]string, tc.participantCount)
+			for i := 0; i < tc.participantCount; i++ {
+				users[i] = models.User{
+					StudentID:    fmt.Sprintf("multi-%s-%d", tc.name, i),
+					PasswordHash: "test",
+					Nickname:     fmt.Sprintf("同学%d", i+1),
+					Exp:          (i + 1) * 50,
+				}
+				if err := db.Create(&users[i]).Error; err != nil {
+					t.Fatalf("create user %d: %v", i, err)
+				}
+				nickByID[users[i].ID] = users[i].Nickname
+			}
+
+			event := models.LotteryEvent{
+				Title:       "多人抽奖-" + tc.name,
+				PrizeName:   "奶茶券",
+				WinnerCount: tc.winnerCount,
+				DrawTime:    time.Now().Add(-time.Minute),
+				Status:      models.LotteryStatusOngoing,
+			}
+			if err := db.Create(&event).Error; err != nil {
+				t.Fatalf("create event: %v", err)
+			}
+			for _, u := range users {
+				if err := db.Create(&models.LotteryParticipant{
+					LotteryID: event.ID,
+					UserID:    u.ID,
+					Weight:    1,
+				}).Error; err != nil {
+					t.Fatalf("create participant: %v", err)
+				}
+			}
+
+			if err := ExecuteDraw(db, event.ID); err != nil {
+				t.Fatalf("execute draw: %v", err)
+			}
+
+			var updated models.LotteryEvent
+			if err := db.First(&updated, event.ID).Error; err != nil {
+				t.Fatalf("load event: %v", err)
+			}
+			if updated.Status != models.LotteryStatusDrawn {
+				t.Fatalf("expected drawn status, got %d", updated.Status)
+			}
+
+			var winners []models.LotteryWinner
+			if err := db.Where("lottery_id = ?", event.ID).Order("rank ASC").Find(&winners).Error; err != nil {
+				t.Fatalf("load winners: %v", err)
+			}
+			if len(winners) != tc.wantWinners {
+				t.Fatalf("expected %d winners, got %d", tc.wantWinners, len(winners))
+			}
+			if updated.WinnerID == nil || *updated.WinnerID != winners[0].UserID {
+				t.Fatalf("expected legacy winner_id to match first winner %d, got %v", winners[0].UserID, updated.WinnerID)
+			}
+
+			seen := make(map[uint]bool, len(winners))
+			var announcement models.Announcement
+			if err := db.First(&announcement).Error; err != nil {
+				t.Fatalf("load announcement: %v", err)
+			}
+			for i, w := range winners {
+				if seen[w.UserID] {
+					t.Fatalf("duplicate winner user_id=%d", w.UserID)
+				}
+				seen[w.UserID] = true
+				if w.Rank != i+1 {
+					t.Fatalf("expected rank %d, got %d", i+1, w.Rank)
+				}
+				if !strings.Contains(announcement.Content, nickByID[w.UserID]) {
+					t.Fatalf("announcement %q missing winner %q", announcement.Content, nickByID[w.UserID])
+				}
+			}
+
+			var notifCount int64
+			if err := db.Model(&models.Notification{}).Where("related_id = ? AND type = ?", event.ID, models.NotificationTypeLotteryWon).Count(&notifCount).Error; err != nil {
+				t.Fatalf("count notifications: %v", err)
+			}
+			if int(notifCount) != tc.wantWinners {
+				t.Fatalf("expected %d winner notifications, got %d", tc.wantWinners, notifCount)
+			}
+		})
 	}
 }

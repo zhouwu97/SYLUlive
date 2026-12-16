@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -84,31 +83,6 @@ func integrationSecret(prefix string) (string, error) {
 func IntegrationSecretHash(raw string) string {
 	v := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(v[:])
-}
-func integrationScopes(raw string) (string, error) {
-	allowed := map[string]bool{"profile:read_minimal": true, IntegrationReadScope: true, "content:read_own_public": true, IntegrationProposeScope: true, IntegrationActionScope: true, IntegrationCheckInScope: true, IntegrationAutoReplyScope: true, IntegrationAutoPostScope: true, IntegrationGradesScope: true, IntegrationErkeScope: true}
-	set := map[string]bool{}
-	for _, scope := range strings.Fields(raw) {
-		if !allowed[scope] {
-			return "", integrationError("invalid_scope", 400)
-		}
-		set[scope] = true
-	}
-	if len(set) == 0 {
-		return "", integrationError("invalid_scope", 400)
-	}
-	if set[IntegrationProposeScope] && (!set[IntegrationReadScope] || !set[IntegrationActionScope]) {
-		return "", integrationError("invalid_scope", 400)
-	}
-	if (set[IntegrationAutoReplyScope] || set[IntegrationAutoPostScope]) && !set[IntegrationProposeScope] {
-		return "", integrationError("invalid_scope", 400)
-	}
-	items := make([]string, 0, len(set))
-	for scope := range set {
-		items = append(items, scope)
-	}
-	sort.Strings(items)
-	return strings.Join(items, " "), nil
 }
 func IntegrationHasScope(binding models.IntegrationBinding, scope string) bool {
 	for _, v := range strings.Fields(binding.Scopes) {
@@ -281,7 +255,7 @@ type IntegrationConsentDecision struct {
 	ExpectedEpoch    uint     `json:"expected_epoch,omitempty"`
 }
 
-func (s *IntegrationAuthService) DecideConsent(ctx context.Context, owner uint, id string, input IntegrationConsentDecision) (models.IntegrationBinding, error) {
+func (s *IntegrationAuthService) DecideConsent(ctx context.Context, owner uint, id string, features IntegrationFeatures, input IntegrationConsentDecision) (models.IntegrationBinding, error) {
 	var result models.IntegrationBinding
 	err := s.ownerTx(ctx, owner, func(tx *gorm.DB, user models.User) error {
 		var row models.IntegrationDeviceRequest
@@ -302,6 +276,9 @@ func (s *IntegrationAuthService) DecideConsent(ctx context.Context, owner uint, 
 		}
 		scopes, err := integrationScopes(strings.Join(input.Scopes, " "))
 		if err != nil {
+			return err
+		}
+		if err := features.checkNewScopes(strings.Fields(scopes), ""); err != nil {
 			return err
 		}
 		requested := map[string]bool{}
@@ -354,7 +331,7 @@ type IntegrationScopeUpdate struct {
 // UpdateScopes 由本人在官网直接调整当前连接的权限，不重建连接：
 // epoch 与令牌保持不变，执行端下次请求即按新 scope 鉴权，令牌轮换时同步新的 scope 字段。
 // 收回「创建草稿」时作废未确认草稿，避免旧授权下生成的内容在权限收回后仍待确认。
-func (s *IntegrationAuthService) UpdateScopes(ctx context.Context, owner uint, id string, input IntegrationScopeUpdate) (models.IntegrationBinding, error) {
+func (s *IntegrationAuthService) UpdateScopes(ctx context.Context, owner uint, id string, features IntegrationFeatures, input IntegrationScopeUpdate) (models.IntegrationBinding, error) {
 	var result models.IntegrationBinding
 	err := s.ownerTx(ctx, owner, func(tx *gorm.DB, user models.User) error {
 		var b models.IntegrationBinding
@@ -369,6 +346,9 @@ func (s *IntegrationAuthService) UpdateScopes(ctx context.Context, owner uint, i
 		}
 		scopes, err := integrationScopes(strings.Join(input.Scopes, " "))
 		if err != nil {
+			return err
+		}
+		if err := features.checkNewScopes(strings.Fields(scopes), b.Scopes); err != nil {
 			return err
 		}
 		if scopes == b.Scopes {

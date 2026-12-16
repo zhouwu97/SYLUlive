@@ -62,12 +62,13 @@ func (h *IntegrationHandler) BotStatus(c *gin.Context) {
 		writeIntegrationError(c, err, false)
 		return
 	}
-	runtime, err := h.actions().BotRuntimeStatus(c.Request.Context(), owner)
+	runtime, err := h.actions().BotRuntimeStatus(c.Request.Context(), owner, h.scopeFeatures())
 	if err != nil {
 		writeIntegrationError(c, err, false)
 		return
 	}
-	c.JSON(200, gin.H{"bot": bot, "default_policy": services.NewManagedBotPolicy(), "runtime_supported": true, "runtime": runtime, "policy_supported": true, "sections": choices, "auto_reply_server_enabled": h.options.AutoReplyEnabled, "auto_reply_authorized": authorized, "auto_post_server_enabled": h.options.AutoPostEnabled, "auto_post_authorized": postAuthorized})
+	user := models.User{Role: models.Role(c.GetString("role"))}
+	c.JSON(200, gin.H{"bot": bot, "can_create": user.IsAdmin(), "default_policy": services.NewManagedBotPolicy(), "runtime_supported": true, "runtime": runtime, "policy_supported": true, "sections": choices, "auto_reply_server_enabled": h.options.AutoReplyEnabled, "auto_reply_authorized": authorized, "auto_post_server_enabled": h.options.AutoPostEnabled, "auto_post_authorized": postAuthorized})
 }
 
 func (h *IntegrationHandler) ManageBot(c *gin.Context) {
@@ -116,7 +117,7 @@ func (h *IntegrationHandler) BotPolicy(c *gin.Context) {
 		writeIntegrationError(c, err, false)
 		return
 	}
-	result := gin.H{"runtime_supported": true, "binding": gin.H{"binding_id": b.ID, "epoch": b.Epoch}, "bot": gin.H{"bot_user_id": bot.UserID, "revision": bot.Revision, "enabled": bot.Enabled, "policy": services.ManagedBotPolicy(bot)}, "auto_reply_server_enabled": h.options.AutoReplyEnabled, "auto_reply_authorized": services.IntegrationHasScope(b, services.IntegrationAutoReplyScope), "auto_post_server_enabled": h.options.AutoPostEnabled, "auto_post_authorized": services.IntegrationHasScope(b, services.IntegrationAutoPostScope)}
+	result := gin.H{"publication_controls_supported": true, "runtime_supported": true, "binding": gin.H{"binding_id": b.ID, "epoch": b.Epoch}, "bot": gin.H{"bot_user_id": bot.UserID, "revision": bot.Revision, "enabled": bot.Enabled, "policy": services.ManagedBotPolicy(bot)}, "auto_reply_server_enabled": h.options.AutoReplyEnabled, "auto_reply_authorized": services.IntegrationHasScope(b, services.IntegrationAutoReplyScope), "auto_post_server_enabled": h.options.AutoPostEnabled, "auto_post_authorized": services.IntegrationHasScope(b, services.IntegrationAutoPostScope)}
 	if h.options.AutoReplyEnabled && c.Query("reply_targets") == "1" {
 		targets, mentionName, err := h.actions().BotReplyTargets(c.Request.Context(), b, bot)
 		if err != nil {
@@ -156,7 +157,7 @@ func (h *IntegrationHandler) BotRuntimeStatus(c *gin.Context) {
 		writeIntegrationError(c, &services.IntegrationError{Code: "invalid_request", Status: 422}, false)
 		return
 	}
-	runtime, err := h.actions().BotRuntimeStatus(c.Request.Context(), c.GetUint("user_id"))
+	runtime, err := h.actions().BotRuntimeStatus(c.Request.Context(), c.GetUint("user_id"), h.scopeFeatures())
 	if err != nil {
 		writeIntegrationError(c, err, false)
 		return

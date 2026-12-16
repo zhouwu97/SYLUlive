@@ -85,6 +85,7 @@ func (h *SearchHandler) searchPosts(
 	searchLike := "%" + escapeSearchLikePattern(searchText) + "%"
 	query := h.db.Model(&models.Post{}).
 		Where("status = ?", models.PostStatusNormal).
+		Scopes(marketListingValidity(nil, time.Now())).
 		Where("(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(content) LIKE ? ESCAPE '\\')", searchLike, searchLike).
 		Preload("Author").
 		Preload("Images").

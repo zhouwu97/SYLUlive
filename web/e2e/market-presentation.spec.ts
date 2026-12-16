@@ -71,7 +71,7 @@ test("集市筛选使用真实参数，进入详情并返回保留筛选；游�
   await expect(page.locator(".post-market-price")).toContainText("88");
   expect(await page.locator(".post-market-summary").evaluate((el) => {
     const summary = el.getBoundingClientRect();
-    const gallery = document.querySelector(".post-detail-gallery")!.getBoundingClientRect();
+    const gallery = document.querySelector(".media-showcase")!.getBoundingClientRect();
     return summary.bottom <= gallery.top + 1 || summary.left >= gallery.right - 1;
   })).toBe(true);
   await page.getByRole("button", { name: "返回列表" }).click();
@@ -150,47 +150,21 @@ test("集市加载、失败重试与空态保留筛选", async ({ page }) => {
   expect(state.errors).toEqual([]);
 });
 
-test("进入集市导航收成图标，离开与浏览器返回恢复，快速切换和减少动态效果不残留", async ({ page }) => {
+test("集市与其他页面共用完整侧栏，切换和返回时侧栏宽度不变", async ({ page }) => {
   await setupMarket(page);
   await page.goto("community");
   const sidebar = page.getByLabel("主导航");
   const sidebarWidth = () => sidebar.evaluate((el) => el.getBoundingClientRect().width);
   await expect.poll(sidebarWidth).toBe(208);
-  await sidebar.evaluate((el) => {
-    (window as any).__navWidths = [];
-    el.addEventListener("transitionrun", () => {
-      const start = performance.now();
-      const measure = () => {
-        (window as any).__navWidths.push(el.getBoundingClientRect().width);
-        if (performance.now() - start < 250) requestAnimationFrame(measure);
-      };
-      requestAnimationFrame(measure);
-    }, { once: true });
-  });
-  await sidebar.getByRole("link", { name: "二手集市", exact: true }).click();
-  await expect.poll(sidebarWidth).toBe(60);
-  expect(await page.evaluate(() => (window as any).__navWidths.some((width: number) => width > 60 && width < 208))).toBe(true);
-  await expect(sidebar.getByRole("link", { name: "食堂", exact: true })).toHaveAttribute("title", "食堂");
-  await sidebar.getByRole("link", { name: "食堂", exact: true }).click();
-  await expect.poll(sidebarWidth).toBe(208);
-  await page.goBack();
-  await expect.poll(sidebarWidth).toBe(60);
-  await page.goForward();
-  await expect.poll(sidebarWidth).toBe(208);
-  await sidebar.getByRole("link", { name: "二手集市", exact: true }).press("Enter");
-  await expect(page.locator(".app-shell")).toHaveClass(/market-shell/);
-  expect(await sidebar.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
-  await sidebar.getByRole("link", { name: "食堂", exact: true }).click();
-  await expect.poll(sidebarWidth).toBe(208);
-  await sidebar.getByRole("link", { name: "二手集市", exact: true }).click();
-  await sidebar.getByRole("link", { name: "校园首页", exact: true }).click();
-  await expect.poll(sidebarWidth).toBe(208);
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await sidebar.getByRole("link", { name: "二手集市", exact: true }).click();
   await expect(page).toHaveURL(/\/market$/);
-  await expect(page.locator(".app-shell")).toHaveClass(/market-shell/);
-  expect(await sidebarWidth()).toBe(60);
-  expect(await sidebar.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
+  await expect(page.locator(".market-card")).toHaveCount(5);
+  expect(await sidebarWidth()).toBe(208);
+  await expect(sidebar.locator(".nav-text").filter({ hasText: "二手集市" })).toBeVisible();
+  await page.goBack();
+  expect(await sidebarWidth()).toBe(208);
+  await page.goForward();
+  expect(await sidebarWidth()).toBe(208);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("navigation", { name: "底部导航" }).getByRole("link", { name: "首页", exact: true }).click();
   await page.getByRole("button", { name: "打开导航" }).click();
@@ -217,7 +191,7 @@ test("集市深色和 130% 文字保持商品信息可读", async ({ page }) => 
   await page.screenshot({ path: "artifacts/web-social-redesign-2026-10-09/market-mobile-dark-large-text.png" });
 });
 
-type ShellFrame = { route: string; marketShell: boolean; width: number; x: number; icons: number[]; brand: number; opacity: number; overflow: boolean; columns: string; cardWidth: number; bg: string };
+type ShellFrame = { route: string; width: number; x: number; icons: number[]; brand: number; opacity: number; overflow: boolean; columns: string; cardWidth: number; bg: string };
 
 async function recordShell(page: Page, reverse = false) {
   await page.evaluate((reverse) => {
@@ -229,7 +203,6 @@ async function recordShell(page: Page, reverse = false) {
       const shell = document.querySelector(".app-shell")!;
       frames.push({
         route: location.pathname,
-        marketShell: shell.classList.contains("market-shell"),
         width: document.querySelector(".sidebar")!.getBoundingClientRect().width,
         x: workspace.getBoundingClientRect().left,
         icons: Array.from(document.querySelectorAll(".sidebar .nav-icon")).filter(el => !el.closest("details:not([open])")).map((el) => el.getBoundingClientRect().top),
@@ -275,7 +248,7 @@ async function shellFrames(page: Page): Promise<ShellFrame[]> {
   return page.evaluate(() => (window as any).__shellFrames);
 }
 
-test("公共外壳一致，收展逐帧没有图标跳位、透明闪屏、网格换列或横向溢出", async ({ page }) => {
+test("公共外壳一致，切换逐帧没有图标跳位、正文位移、透明闪屏、网格换列或横向溢出", async ({ page }) => {
   await setupMarket(page);
   for (const width of [1440, 1040, 820]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -284,41 +257,20 @@ test("公共外壳一致，收展逐帧没有图标跳位、透明闪屏、网�
     await recordShell(page);
     await page.getByLabel("主导航").getByRole("link", { name: "二手集市", exact: true }).click();
     const frames = await shellFrames(page);
-    const activeFrames = frames.filter(frame => frame.marketShell);
-    const movedIcons = activeFrames.flatMap((frame, sample) => frame.icons.flatMap((top, icon) => Math.abs(top - activeFrames[0].icons[icon]) >= 1 ? [{ width, sample, icon, delta: top - activeFrames[0].icons[icon] }] : []));
+    const movedIcons = frames.flatMap((frame, sample) => frame.icons.flatMap((top, icon) => Math.abs(top - frames[0].icons[icon]) >= 1 ? [{ width, sample, icon, delta: top - frames[0].icons[icon] }] : []));
     expect(movedIcons).toEqual([]);
-    const centeredGap = await page.evaluate(() => {
-      const nav = document.querySelector(".sidebar")!.getBoundingClientRect();
-      const scroll = document.querySelector(".sidebar-scroll")!.getBoundingClientRect();
-      return Math.abs((scroll.top - nav.top) - (nav.bottom - scroll.bottom));
-    });
-    expect(centeredGap).toBeLessThan(28);
-    const railInsets = await page.locator(".market-shell .sidebar-scroll").evaluate(rail => {
-      const bounds = rail.getBoundingClientRect();
-      return [...rail.querySelectorAll(".nav-item.active, .sidebar-more summary")].map(control => {
-        const rect = control.getBoundingClientRect();
-        return { left: rect.left - bounds.left, right: bounds.right - rect.right };
-      });
-    });
-    expect(railInsets).toHaveLength(2);
-    for (const { left, right } of railInsets) {
-      expect(left).toBeGreaterThan(0);
-      expect(right).toBeCloseTo(left);
-    }
     const changedShell = frames.filter(frame => frame.brand !== frames[0].brand || frame.bg !== frames[0].bg || frame.opacity !== 1 || frame.overflow);
     expect(changedShell.map(frame => ({ width, route: frame.route, brand: frame.brand, initialBrand: frames[0].brand, opacity: frame.opacity, overflow: frame.overflow, bg: frame.bg, initialBg: frames[0].bg }))).toEqual([]);
     const products = frames.filter((frame) => frame.cardWidth > 0);
     expect(products.length).toBeGreaterThan(2);
     expect(new Set(products.map((frame) => frame.columns)).size).toBe(1);
     expect(Math.max(...products.map((frame) => frame.cardWidth)) - Math.min(...products.map((frame) => frame.cardWidth))).toBeLessThan(1);
-    if (width > 860) {
-      expect(frames.filter((frame) => frame.x < frames[0].x - 1 && frame.x > frames.at(-1)!.x + 1).length).toBeGreaterThan(2);
-      expect(Math.max(...frames.slice(1).map((frame, i) => Math.abs(frame.x - frames[i].x)))).toBeLessThan(80);
-    }
+    // 集市与社区共用同一外壳，正文起点在切换中不移动。
+    expect(frames.every((frame) => Math.abs(frame.x - frames[0].x) < 1)).toBe(true);
     await recordShell(page);
     await page.getByLabel("主导航").getByRole("link", { name: "校园首页", exact: true }).click();
     const expanded = await shellFrames(page);
-    const homeFrames = expanded.filter(frame => !frame.marketShell);
+    const homeFrames = expanded;
     expect(homeFrames.every((frame) => frame.icons.every((top, i) => Math.abs(top - homeFrames[0].icons[i]) < 1) && frame.bg === frames[0].bg && !frame.overflow)).toBe(true);
     const material = await page.locator(".today-card").evaluate((el) => {
       const style = getComputedStyle(el);

@@ -5,6 +5,14 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <!-- 教务站只发送叶证书。仅对该主机补充签发 CA，供教学评价 WebView 使用。 -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">jxw.sylu.edu.cn</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/jiaowu_issuer" />
+        </trust-anchors>
+    </domain-config>
     <!-- 体测上游目前只开放 HTTP；仅对白名单主机放行，其他流量仍强制 HTTPS。 -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">47.92.231.221</domain>

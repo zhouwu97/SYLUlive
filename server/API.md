@@ -33,6 +33,22 @@
 - **内容类型 (Content-Type)**: `application/json` (除文件上传外)
 - **鉴权方式 (Authentication)**: 大部分接口依赖 JWT 进行鉴权，通过 `Authorization: Bearer <token>` 传递。
 
+### 身份与写入重试
+
+- 必需登录的接口在当前请求核验签名、账号、角色、令牌版本和适用的协议状态。令牌带 `session_id` 时还要求该用户的同一设备会话族仍有效。撤销先于本次鉴权查询提交时，旧设备请求返回 401。账号风险封禁或强制协议限制返回 403。身份数据读取失败返回 503。公开接口的可选登录校验未通过时按访客处理。
+- 接入通用 `Idempotency-Key` 的写请求先通过路由的登录、角色和社区规则检查。登录账号、键、方法与完整路径定位同一操作，正文指纹区分内容。角色变化不产生新操作。取得写入名额或准备重放时再次查库，等待期间退出、权限或协议失效会阻止执行和重放。
+- 每个登录账号限 1,000 条未到期记录。旧版反馈的匿名请求按来源 IP 区分重试，单个匿名来源限 240 条未到期记录，所有匿名来源合计限 1,000 条，变更 UA 或未通过验证的凭据不会增加总额。新键超额返回 429 `idempotency_scope_limit`，已有键仍能查询。匿名超额日志 `IDEMPOTENCY_QUOTA` 的 `bucket` 按 `anonymous_source` 和 `anonymous_global` 区分单来源及全局容量告警，不记录来源标识。记录自占位起 24 小时到期，按批清理。超过该时限须先核对实际业务结果。
+- 登录、验证码、刷新、密码、绑定及授权等凭据接口不缓存通用回执。教务配置、集成草稿、表情和主题投稿等自行保存结果的接口沿用各自契约。教师及课程合并的只读预览每次重新计算。
+
+| 重试结果 | 调用方处理 |
+| --- | --- |
+| `Idempotency-Replay: true` | 接收原状态码和原正文。课程评价、工单、评论、私信和日历等先复核资源归属、可见性或成员资格。通知已读等返回路由授权范围内的原确认消息。原接口返回 204 时仍无正文。 |
+| 409 `idempotency_request_in_progress` | 尚未取得结果。等待预算为 30 秒，覆盖数据库查询和锁竞争。稍后使用同一请求和原键重试。 |
+| 409 `idempotency_result_unavailable` | 写入已完成。敏感或未开放正文重放、旧记录缺少正文、无法定位资源或正文超过 256 KiB 时先查业务详情。没有可用 JSON 时不返回空的成功回执。 |
+| 403 `idempotency_replay_forbidden` | 当前不可读取原结果，不返回原文。 |
+| 409 `idempotency_request_failed`、`idempotency_request_expired` | 上次结果未知。先查业务记录，不自动换键重发。 |
+| 409 `idempotency_legacy_conflict`、`idempotency_key_reused` | 旧版指纹无法匹配，或新版同键对应不同内容。核对原记录与当前请求，禁止把冲突自动改为新操作。 |
+
 ### 社区页面上下文（只读增量）
 
 现有 `POST /api/ai/runs` 的 `context.context_refs` 增加 `post`、`reply` 两种引用，ID 为十进制字符串。仅在服务端开启 `AI_COMMUNITY_READ_ENABLED` 且相应读取工具已注册时接受；继续使用当前 JWT 身份和现有 AI 额度。
@@ -210,6 +226,13 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 - 返回 `courses` 和 `classes`。课程包括 `name`、`date` 或 `weekday` 与 `weeks`、`start_section`、`end_section`、`location`、`teacher`、`note`。单次相对周安排在服务端按周一为起点换算成 `date`。只识别到钟点时，另返回可选的 `start_time`、`end_time`（`HH:mm`），未确定的节次填 0。新版 App 仅按当前标准作息的精确端点换算，无法匹配时提示补充节次。不同班级有不同安排时返回班级候选，App 携带选定的 `class_label` 重新提交。App 校验后展示预览，用户确认后才写入当前学期的本机加密课表。
 - 无素材或格式错误返回 400，过大返回 413，无课程返回 422，超过每账号一分钟八次返回 429。关闭时返回 503，上游失败或超时返回 502 或 504。素材和模型结果仅作本次识别处理。
 
+### 考试 AI 导入
+
+- `POST /api/ai/exam-import` 需要有效 App 登录，表单、图片限制、参考日期和班级筛选参数与课表导入相同，复用课表识别配置。该接口单独限制每账号一分钟八次。
+- 返回 `exams` 和 `classes`。每场考试包含 `name`、`date`（`YYYY-MM-DD`）、`start_time`、`end_time`（`HH:mm`）及 `location`。缺失日期、钟点或地点保留空字符串，不推测考试时长；不返回考生姓名、学号、座位号或监考教师。班级安排不同时先返回候选标签，携带 `class_label` 再识别。
+- App 要求科目、日期和起止钟点齐全才显示确认预览；地点可留空。用户确认后添加到选定学期的本机考试日程，不写课程表。本站不持久化请求、识别结果或幂等响应，响应使用 `Cache-Control: no-store`。
+- 输入格式、图片格式、体积、鉴权与限流状态分别为 400、400、413、401/403 和 429；无考试为 422 / `exam_import_no_exams`，未配置为 503 / `exam_import_unavailable`，上游错误为 502 / `exam_import_provider_failed`，超时为 504 / `exam_import_timeout`。
+
 ## 4. 帖子与社区 (Posts & Replies)
 
 **帖子 (Posts)**
@@ -220,6 +243,18 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 | `GET` | `/api/posts/:id` | 获取单篇帖子详情 |
 | `DELETE` | `/api/posts/:id` | 删除帖子 |
 | `POST` | `/api/posts/:id/like` | 点赞帖子 |
+
+公共集市列表（`board=2`）只返回进行中的发布。筛选出售或求购时，`type=sell`、`type=buy` 和对应旧值 `marketplace_sell`、`marketplace_buy` 都会匹配同类历史记录。新建和编辑统一写入 `sell`、`buy`。已完成发布保留在详情和个人集市记录中。搜索匹配标题与正文，分页沿用 `page`、`limit` 和响应中的 `has_more`。
+
+集市列表 `type=trade` 读取出售、求购和办事，`type=lost_found` 读取寻物和招领。过期发布从公共列表和搜索的分页候选中移除，详情和个人集市记录保留并返回 `market_expires_at`。出售和寻物默认 30 天，求购 14 天，招领 60 天。寻物、招领发布或编辑时至少保留 1 张图片，历史无图帖子仍可正常浏览。
+
+办事发布接口可传整小时 `market_duration_hours`（1–168，缺省为 168），自成功发布起计时。作者可用 `PATCH /api/posts/:id/status` 传 `status=normal` 续期，办事可同时指定新的 `market_duration_hours`，自续期时重新计算。编辑正文或评论不延长期限，续期保留原帖编号、发布时间和收藏。
+
+寻物和招领接口可附 `lost_found_at`（RFC3339）、`lost_found_place`（1–80 字）及选填的 `lost_found_area`（预设片区 ID）。发布表单可省略这些字段，编辑时省略则保留已有字段。寻物、招领分类按事发时间排序，记录没有该字段时用发布时间，集市搜索可匹配手填地点。校内片区由 `GET /cats/api/areas` 提供。
+
+表单字段 `file_ids` 传逗号分隔的图片编号。编辑时省略该字段会保留原图，传空字符串会申请移除所有原图，仍须满足发布类型的图片要求。
+
+作者可用 `GET /api/user/:id/market-posts?post_type=all&pending=1` 查看已过期和三天内到期的发布。每个发布在同一有效期内只生成一次 `market_expiring` 站内提醒，续期后按新截止时间重新计算。
 
 **回复与评论 (Replies)**
 | Method | Endpoint | Description |
@@ -448,6 +483,11 @@ FEED-H1 加固：
 
 详情读取先固定本账号该会话的通知 ID 水位。读取期间新增的消息和通知继续保留未读；读取失败、无权访问或已读写入失败均不消费工单未读。已读操作不推进工单业务 `updated_at`。客户端从旧缓存工单通知进入详情时，返回后重新读取通用通知列表。
 
+工单诊断快照（`diagnostics_json`）适用于以下两个用户写入接口：
+
+- `POST /api/feedback/tickets`：可选提交 `diagnostics_json`（JSON 对象字符串，建议采用 `schema_version: 2`，含 `environment`、`runtime_status`、`log_stats`、`recent_logs`）。服务端限制原始大小不超过 `64 KB`，超限时返回 `400`（`诊断数据超出大小限制`）且不落库；入库前按精确敏感键词组剔除凭据与敏感标识，并对字符串值内的 `Bearer`、JWT 三段式及 `cookie/password/token/authorization` 键值进行 `[REDACTED]` 脱敏。
+- `POST /api/feedback/tickets/:id/messages`：仅工单提交人可用，`content` 仍必填；新增可选字段 `diagnostics_json`，遵循同一 `64 KB` 上限与清洗规则。非空时以 `{"diagnostics": <cleaned>}` 写入 `feedback_messages.metadata_json`，为空时不写入 `metadata_json`。
+
 ## 6.1 统一搜索 (Search)
 
 | Method | Endpoint | Description |
@@ -484,6 +524,23 @@ FEED-H1 加固：
 
 管理用户摘要中的 `student_id` 依次取可信身份学号、最近更新的有效云端配置学号、旧登录账号字段。`academic_configured` 仅表示存在有效配置，`student_verified` 在管理摘要中保留为历史身份投影，不能作为业务准入依据；食堂评价、集市发布和试卷库统一按 `edu_authorized`（兼容旧 `edu_bound`）判断教务认证准入，登记配置或仅本机连接不授予权限。搜索包含所有有效云端配置学号，已删除配置不用于搜索或展示。本机连接尚未同步时服务端无法据此登记；管理接口不返回学校密码、Cookie 或会话，公开用户接口也不增加学号。
 
+### 教师与课程合并
+
+管理员使用 `/api/admin/teacher-governance`。保留旧客户端的 `/api/api/admin/teacher-governance` 前缀，两者执行相同的登录和管理员权限检查。
+
+| 操作 | 预览 | 执行 |
+| --- | --- | --- |
+| 教师合并 | `POST /merge-preview` | `POST /merge` |
+| 课程合并 | `POST /course-merge-preview` | `POST /course-merge` |
+
+确认预览后提交同一份输入和服务端签发的 `snapshot_token`。课程合并中的 `teacher_pairs` 固定每对来源教师、保留教师及最终姓名。修改名称或配对需重新预览。教师、课程归属及相关数据变化时，执行事务拒绝旧快照并返回 409 `GOVERNANCE_SNAPSHOT_STALE`。升级前生成的旧版预览也需重新获取。写入失败时合并与审计一起回滚。
+
+同一管理员携带相同方案、原因与原凭证重试时，服务端从合并审计返回原执行结果。教师合并回执保留迁移、去重和投票统计，剔除学生冲突明细与评价原文。重新预览相同已执行方案会标记已合并。旧记录缺少完整凭据或回执、批次仅部分重合、管理员或方案改变时返回冲突。预览查询失败返回错误。并发修改关联评价、投票或提交时遇到行锁冲突返回 409，刷新预览后由管理员重新确认。
+
+快照包含相关课程和教师别名。预览按最终教师规范名与别名的归属检查冲突，包含不同来源课程、独立迁入与配对改名。`total_submissions_relinked` 统计本次实际迁入目标课程的来源投稿，排除历史淘汰项及在教师配对阶段被归档且未迁入的来源记录。归属、去重键或状态被治理操作修改的评价推进 `revision`，客户端需刷新后再编辑。
+
+课程合并预览的 `course_aliases_to_create` 和 `total_teacher_aliases_to_create` 分别给出待新增的课程别名列表与教师别名总数，已有别名重挂不计入新增。同名教师合并且保留原名时，新增教师别名数为 0。目标课程改名时，旧名只在该批次的一条课程记录中计数。处理记录的 `loser_course` 和 `subject_name` 分别表示原课程和保留课程。
+
 ### 安全中心
 
 | Method | Endpoint | 权限与行为 |
@@ -509,19 +566,64 @@ FEED-H1 加固：
 
 ## 8. 公共服务 (Public & AI)
 
+### 本人 AI 权限总览
+
+| 方法 | 路径 | 结果 |
+| --- | --- | --- |
+| GET | `/api/ai/permissions/overview` | 需登录，`Cache-Control: no-store`。返回 `services`（服务 ID、名称、站点配置状态、说明）、`policies`（可选策略）、`permissions`（当前用户每项 scope、策略、名称、说明和可编辑状态）、`competition_profile_enabled`。 |
+| PUT | `/api/ai/personal-data-access` | 用 `scope` 和 `policy` 更新本账号的单项偏好，策略为 `ask`、`always` 或 `never`。 |
+| PUT | `/api/user/competition-capability-profile/ai-access` | 用 `enabled` 更新本账号的竞赛画像 AI 解释授权。 |
+
+`GET /api/ai/capabilities` 同时返回 `services` 和总览路径。连接范围仍由本人连接接口管理。机器人 runtime 新增 `publication`，每项含 `action`、`reason`、`message`。插件仅在 `/bot/policy` 包含 `publication_controls_supported: true` 时在心跳附加本机评论与发帖开关。详见[统一权限契约](../docs/design/adr/006-ai-permission-management.md)。
+
+### 其他公共服务
+
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/upload` | 上传单张图片/文件 |
 | `POST` | `/api/upload_multiple` | 逐项返回结果的图片批量上传，1–9 张 |
 | `GET` | `/api/announcements/active` | 获取活跃系统公告 |
 | `POST` | `/api/feedback` | 提交产品功能建议或Bug |
-| `POST` | `/api/v1/question/solve` | 触发大模型 AI 解答题目接口 |
+| `POST` | `/api/ai/schedule-import` | 已登录用户提交课表通知，返回待核对的预览，详见上文「课表 AI 导入」。 |
+| `POST` | `/api/ai/exam-import` | 已登录用户提交考试通知，返回班级选项或待确认的考试安排，详见上文「考试 AI 导入」。 |
 
 > **注**: 以上仅为摘要级接口列表。请求载荷 (Body) 和返回体结构请参考对应处理器 (Handlers) 的 Go 源码定义。
 
 图片上传接受 JPG、PNG、GIF，单张最多 10 MiB，最长边不超过 12000 像素且总像素不超过 5000 万；先校验尺寸，再解码验证图片内容。客户端选择后即可上传，响应继续返回 `file_id`、`url`，发帖只需认领已上传的文件。上传后仍为 `temporary/private`，未发出的图片沿用临时文件留存与配额规则；成功重传相同图片会刷新当前用户授权的临时保留窗口，文件创建时间与访问权限保持不变，正在删除的文件仍拒绝复用。发帖认领后才生成公开预览任务。GIF 保留动画原文件，静态首帧预览使用保留透明度的 PNG；PNG 预览同样保留透明度并采用无损编码压缩。
 
 预览沿用 `_v1_thumb`、`_v1_medium`、`_v1_viewer` 路径与原图回退。普通图片的长边上限仍为 480、1280、2048；长宽比达到 3 的长图改按短边 320、960、1280 和总像素 150 万、500 万、1000 万的双重预算等比缩放，避免长截图文字被固定长边缩成窄条，不放大小图，不为达到固定字节数强行降清晰度。已有 ready 预览和原图保持不变，无需迁移或批量重编码。
+
+### 校园猫图鉴、识猫与投票
+
+图鉴接口允许游客访问。识猫、待辨认照片、投票和本人投稿复用主站账号鉴权。识别请求必须提供 `site: {"source":"photo","lat_e3":41727,"lon_e3":123488}`；数值是 WGS84 千分之一度整数。`source=camera` 只供本次现场拍摄，须附终点 `accuracy_m`、`captured_at` 和 `capture`：`start_lat_e3/start_lon_e3/start_accuracy_m/start_fix_at/opened_at/returned_at/end_fix_at`。时间为 RFC3339。相机前取点在打开前 15 秒内，返回后自动取点在 20 秒内（2 秒时钟容差），窗口最多 90 秒，收到请求距返回不超过五分钟。前后网格距离不得超过 150 米，两点及定位误差必须均可确认在校内。图片带有 GPSHPositioningError 时通过 `accuracy_m` 向上取整传入。无校内凭据、校外或靠近校界导致无法确认时返回 422，不送视觉网关。通过后 `verified_site` 只返回给任务所有者。公开投稿传 `share_location=true` 才使用已核验地点，发布端不能另传坐标覆盖；默认不公开地点。只有已归档且有点的目击进入地图，旧记录不补点。公开投稿可带选填的 `observation`（去首尾空白后最多 120 个 Unicode 码点），一并用于所选裁剪区域；管理员需核对观察与照片。公开投稿按猫咪裁剪区域独立审核。待审核图只对管理员开放。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| `GET /cats/map` | 目击地图；默认显示列表，主动打开高德底图才连接第三方。 |
+| `GET /cats/api/feed` | 加 `located=1` 只查有地点的记录，额外返回 `lat_e3`、`lon_e3`。 公开的已归档目击，按目击时间、目击 ID 倒序；同时传回 `after_seen`、`after_id` 翻页。每项含档案编号、猫名、照片、目击时间及选填的 `observation`。 |
+| `GET /cats/api/home` | 图鉴列表、最近 30 天活跃档案数和待投票数。`q` 按名称片段或编号查全库，`ids` 可传最多 200 个以逗号分隔的收藏 ID，`sort=recent` 按最后目击排序 |
+| `GET /cats/api/cats/{id}` | 档案和公开目击，包含目击时间、图像与缩略图地址 |
+| `GET /cats/media/{crop\|thumb}/{sighting_id}.jpg` | 已归档的公开区域图。待辨认、无有效结论或已撤回的图片返回 404 |
+| `PUT /api/campus-cats/recognitions/{id}` | 上传识别，接受后返回 202 和任务状态 |
+| `GET /api/campus-cats/recognitions/{id}` | 当前账号指定任务的状态和结果 |
+| `GET /api/campus-cats/recognitions/latest` | 当前账号最近一个未过期任务 |
+| `GET /api/campus-cats/recognitions/{id}/crops/{region}` | 本人读取待发布的实际裁剪图，区域下标从 0 开始 |
+| `POST /api/campus-cats/recognitions/{id}/publish` | 显式提交 `{"regions":[1],"observed_at":"2026-11-30T07:32:00Z","publish_photo":true}`，生成待审核记录。同任务重复提交返回首次结果 |
+| `GET /api/campus-cats/ballots` | 读取开放的投票、候选档案的公开参考照、票数和本人已选项。`id` 可定位指定投票 |
+| `GET /api/campus-cats/ballots/{id}/photo` | 读取开放投票的裁剪图 |
+| `POST /api/campus-cats/ballots/{id}/vote` | 提交 `{"option_id":123}`，截止前可改选，截止后返回 409 |
+| `GET /api/campus-cats/sightings` | 本人投稿、目击时间、投票截止时间和驳回原因。`sort=recent` 按提交顺序倒排，`status` 可筛选 `review`、`pending`、`confirmed`、`rejected` |
+| `DELETE /api/campus-cats/sightings/{id}` | 撤回本人投稿并删除对应照片与开放投票，返回 204 |
+| `GET /api/admin/campus-cats/cats/{id}/sightings` | 下架管理分页，每页 40 条；下一页同时传回 `next_after_id`、`next_after_seen` 对应的 `after_id`、`after_seen`。 |
+| `GET /api/admin/campus-cats/reviews` | 管理员读取待审核队列 |
+| `GET /api/admin/campus-cats/reviews/{id}/photo` | 管理员查看待审核裁剪图 |
+| `POST /api/admin/campus-cats/reviews/{id}` | 管理员提交 `{"action":"approve"}` 或 `{"action":"reject","reason":"…"}`，驳回必须填写原因。重复审核返回 409 |
+
+列表支持 `after_id`，每页最多 40 条，`next_after_id=0` 表示读完。图鉴及档案详情使用 `sort=recent` 时，同时传回响应中的 `next_after_seen` 作为下一页 `after_seen`。历史记录以提交时间作为目击时间。
+
+识别接受 JPG、PNG、WebP，解码前照片大小上限 6 MiB，同时限制像素。`id` 格式为 `cats-` 加 32 位小写十六进制。`cloud_photo=true` 表示本人同意照片交由统一视觉网关处理。新版发送 `stage_publication=true` 暂存可公开区域供本人预览，可附 `reference_cat_id` 优先比对当前档案。`publish_photo=true` 的旧版请求在识别成功后将可公开区域提交审核。识别状态为 `queued`、`running`、`done`、`failed`，猫框为 0 到 1 的 `[x, y, width, height]`。`scene_status=no_cat` 返回空列表。网络重发沿用任务编号。任务和未发表裁剪预览最多在内存保留 30 分钟。单实例运行一个识别任务并保留四个等待位置，每账号每 30 分钟接受六次。
+
+审核通过后才按分数归档、建档或开放 24 小时投票。投票期限从审核通过计算，图鉴按用户提交的目击时间展示。统一视觉网关最多接收 12 个档案参考照，参考列表截断时停止自动建档。已有档案分数达到 0.70 且不低于新猫选项时可自动归档。参考完整且新猫分数达到 0.80 并领先候选时可自动建档。投票按有效票数、模型分数和选项编号结算，同一张照片的两个区域不能归到同一档案。零有效票时清除对应图像。驳回时清除裁剪图并保留原因。审核和操作日志同事务提交。
 
 ## 表情包导入、投稿与审核
 
@@ -614,10 +716,10 @@ FEED-H1 加固：
 | `POST /api/connected-apps/device-requests/lookup` | 本人 App 登录 | JSON `user_code`，返回待核对范围与一次性确认 nonce |
 | `POST /api/connected-apps/device-requests/:id/decision` | 本人当前有效 App 登录 | `allow`、`scopes`、`confirmation_nonce`；替换还须旧 `replace_binding_id` 与 `expected_epoch` |
 | `POST /api/connected-apps/:id/revoke` | 本人 App 登录 | 立即撤销，无近期登录额外门槛 |
-| `GET /api/connected-apps/bot` | 本人 App 登录 | 返回 `policy_supported`、安全公开板块选项、`bot`（独立ID、名字、头像、启停、公开创建者、policy）和实际自动评论开关／授权状态 |
+| `GET /api/connected-apps/bot` | 本人 App 登录 | 返回 `can_create`（当前角色是否允许新建）、`policy_supported`、安全公开板块选项、`bot`（独立ID、名字、头像、启停、公开创建者、policy）和实际自动评论开关／授权状态 |
 | `GET /api/connected-apps/bot/runtime` | 本人 App 登录 | 本人机器人的控制／连接／心跳综合状态及最近浏览、计划、成功发言元数据；不返回凭据或执行会话ID |
 | `POST /api/integrations/v1/bot/runtime` | 有效集成授权及 `community:read` | 仅报告绑定自己的非正文运行元数据并获得两分钟执行占用；不授予内容写入权限 |
-| `POST /api/connected-apps/bot` | 本人当前有效 App 登录 | `{name,avatar,enabled,policy}`；可创建暂停账号，一人一个。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
+| `POST /api/connected-apps/bot` | 本人当前有效 App 登录；新建仅限管理员／超级管理员 | `{name,avatar,enabled,policy}`；一人一个。普通用户新建返回 `403 admin_required`，已存在的本人机器人仍可编辑、启用或暂停。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
 | `GET /api/integrations/v1/bot/policy` | `community:read` | 仅返回本连接对应bot的ID、启停和policy，不含创建者私有资料；无bot返回null |
 | `GET /api/integrations/v1/binding` | scoped Bearer | `profile:read_minimal`，账号 ID 与昵称、授权范围 |
 | `GET /api/integrations/v1/community/posts` | `community:read` | `query`、`after_id`、`limit`（1至20），最近/搜索公开普通水帖 |
@@ -682,7 +784,7 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 | `GET /api/themes` | 公开 | 查询参数：`sort`（`latest`/`popular`/`official`）、`tag`、`q`、`ids`（最多 50 个，批量检查更新）、`cursor`；每页 20 条，支持 `ETag` / `304` |
 | `GET /api/themes/:familyId` | 公开 | 已上架主题详情及规范化 `manifest`，支持 `ETag` / `304` |
 | `GET /api/themes/:familyId/versions/:version/package` | 公开 | 指定版本规范包，支持 `Range`、`ETag`（规范包 SHA-256）、`Cache-Control: public, no-cache`；仅版本为 `approved`/`superseded` 且根记录非 `removed`/`withdrawn` 时可下载，无 `Range` 或 `Range: bytes=0-*` 时根记录 `downloads` 加 1 |
-| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，访问条件同上 |
+| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，访问条件同上；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），其他取值返回原图 |
 | `GET /api/users/:id/themes` | 公开 | 指定作者已上架的主题列表 |
 | `POST /api/themes/submissions` | 登录 | `multipart/form-data`（上限 49MB）：`package`（`.sltheme`）、`idempotencyKey`，可选 `familyId`、`source`（仅管理员可指定 `official`）及元数据覆盖；配额为待审不超过 3 个、24 小时不超过 5 个（超限返回 `429 theme_quota`） |
 | `GET /api/themes/submissions` | 登录 | 本人投稿列表（`Cache-Control: private, no-store`） |
@@ -692,3 +794,11 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 | `GET /api/admin/themes?status=` | 管理员 | 审核队列（默认 `pending`），每项附带规范 `manifest` 与同版本族当前 `currentApproved` 摘要 |
 | `POST /api/admin/themes/:id/review` | 管理员 | JSON `{approve, reasonCode, note}`；禁止自审，根记录加锁保证单 `approved` 且版本号只进不退 |
 | `POST /api/admin/themes/:familyId/remove` | 管理员 | JSON `{reasonCode, note}`；下架整个版本族 |
+
+## 公众法庭退役
+
+不再受理新的社区治理申诉，不再派发陪审、投票、回避或公开公示。旧版的 `POST /api/posts/:id/appeal`、`POST /api/appeals/post/:id`、`POST /api/appeals/report/:id`、`POST /api/appeals/:id/vote`、`POST /api/appeals/:id/recuse` 和 `GET /api/appeals/public` 返回 `410 public_court_retired`（原需登录的接口继续先鉴权）。
+
+历史数据不删除、不迁移。未结案记录进入既有管理员人工复核待办，原处理人及申诉人不能裁决本案。旧客户端的鉴权读取继续供当事人和有权管理员回看，原陪审身份不再单独授予读取权限。普通举报、编辑整改和整改复审照常保留。
+
+回退使用上一版服务端与客户端代码，无反向迁移；已完成的人工复核决定不撤回。禁止在同一数据库同时运行新旧治理服务，以免旧实例继续自动陪审结案。

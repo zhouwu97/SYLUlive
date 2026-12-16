@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, captureAuthSession, useApi, write, time } from "./api";
 import { Empty, QueryState } from "./ui";
-import { integrationScopeLabels as labels, integrationScopeTitles as titles } from "./integration-scopes";
+import { integrationScopeLabels as labels, integrationScopeTitles as titles, scopeProblems } from "./integration-scopes";
 import "./integration-management.css";
 
 type Binding = {
@@ -85,7 +85,7 @@ function PermissionEditor({ binding: b, refreshing, changed }: { binding: Bindin
   const mounted = useRef(true), inFlight = useRef(false), trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   const removed = b.scopes.filter(scope => !scopes.includes(scope));
-  const ready = confirmed && reason.trim().length >= 3 && (mode === "revoke" || (removed.length > 0 && scopes.length > 0));
+  const ready = confirmed && reason.trim().length >= 3 && (mode === "revoke" || (removed.length > 0 && scopeProblems(scopes).length === 0));
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   function cancel() {
     setOpen(false); setScopes(b.scopes); setMode("reduce"); setReason(""); setConfirmed(false); setMessage("");
@@ -130,6 +130,7 @@ function PermissionEditor({ binding: b, refreshing, changed }: { binding: Bindin
         <label className="field">处理原因<textarea rows={2} maxLength={240} minLength={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="请填写处理原因（至少 3 个字）" required /></label>
         <label className="integration-confirm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />确认使旧凭证失效，用户需要重新连接并本人授权</label>
         <div className="integration-submit">
+          {mode === "reduce" && removed.length > 0 && scopes.length > 0 && scopeProblems(scopes).map(problem => <p key={problem} role="status">{problem}</p>)}
           <button className={`btn ${mode === "revoke" ? "danger" : "primary"}`} disabled={!ready || busy || refreshing} type="submit">{busy ? "正在保存…" : mode === "revoke" ? "撤销此授权" : "保存缩减权限"}</button>
           <button className="btn" type="button" disabled={busy} onClick={cancel}>取消</button>
         </div>

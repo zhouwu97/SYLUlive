@@ -1,4 +1,5 @@
 @echo off
+setlocal
 flutter build apk --release --target-platform android-arm64 ^
   --dart-define=APP_API_URL=https://sylulive.online/api ^
   --dart-define=JPUSH_APP_KEY=fbbd87f741e919f39519afe6

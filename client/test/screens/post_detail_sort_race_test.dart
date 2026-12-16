@@ -19,6 +19,11 @@ class SortRaceDio extends Fake implements Dio {
 
   final Duration postDelay;
   bool postCompleted = false;
+  int account = 1;
+  bool failFirst = false;
+  bool paging = false;
+  int pageAttempts = 0;
+
   final Duration hotDelay;
   final Duration latestDelay;
 
@@ -38,16 +43,45 @@ class SortRaceDio extends Fake implements Dio {
     if (path.startsWith('/posts/300/replies')) {
       final sort = queryParameters?['sort'] as String? ?? 'hot';
       requestedSorts.add(sort);
-      final delay = sort == 'latest' ? latestDelay : hotDelay;
+      final owner = account;
+      if (failFirst) {
+        failFirst = false;
+        throw DioException(requestOptions: RequestOptions(path: path));
+      }
+      if (queryParameters?['cursor'] == 'p2') {
+        if (++pageAttempts == 1) {
+          throw DioException(requestOptions: RequestOptions(path: path));
+        }
+        return Response<T>(
+            requestOptions: RequestOptions(path: path),
+            data: {
+              'replies': [
+                _reply(1, '重复首条'),
+                _reply(2, '下一页'),
+                _reply(2, '重复下一页')
+              ],
+              'total': 2,
+              'next_cursor': '',
+            } as dynamic);
+      }
+      final delay = owner == 2
+          ? Duration.zero
+          : (sort == 'latest' ? latestDelay : hotDelay);
       await Future<void>.delayed(delay);
       if (sort == 'latest') latestRequests++;
       if (sort == 'hot') hotRequests++;
       final data = <String, dynamic>{
         'replies': <Map<String, dynamic>>[
-          _reply(1, sort == 'latest' ? '最新第一条' : '热门第一条'),
+          _reply(
+              1,
+              owner == 2
+                  ? '新账号评论'
+                  : sort == 'latest'
+                      ? '最新第一条'
+                      : '热门第一条'),
         ],
-        'total': 1,
-        'next_cursor': '',
+        'total': paging ? 2 : 1,
+        'next_cursor': paging ? 'p2' : '',
       };
       return Response<T>(
         requestOptions: RequestOptions(path: path),
@@ -68,7 +102,7 @@ class SortRaceDio extends Fake implements Dio {
         data: {
           'id': 300,
           'title': '排序测试帖',
-          'reply_count': 1,
+          'reply_count': paging ? 2 : 1,
           'content': '内容',
           'board_id': 1,
           'author_id': 1,
@@ -106,7 +140,11 @@ class RaceAuthProvider extends Fake
   bool get isLoggedIn => true;
 
   @override
-  int get accountSessionEpoch => 0;
+  int get accountSessionEpoch => _dio.account;
+  void reLogin() {
+    _dio.account++;
+    notifyListeners();
+  }
 
   @override
   String? get token => 'test-token';
@@ -134,30 +172,8 @@ class RacePostProvider extends Fake
   void updatePostInCache(Post post) {}
 }
 
-class RaceThemeProvider extends Fake
-    with ChangeNotifier
-    implements ThemeProvider {
-  @override
-  bool get usesThemeWallpapers => false;
-  @override
-  bool get hasThemeColors => false;
-  @override
-  bool get canCustomizeCardMaterial => false;
-
-  @override
-  bool get isDarkMode => false;
-
-  @override
-  bool get shouldShowCustomBackground => false;
-
-  @override
-  double get effectiveComponentOpacity => 1;
-
-  @override
-  bool get frostedGlass => false;
-
-  @override
-  ThemeTrialSession? get trial => null;
+class RaceThemeProvider extends ThemeProvider {
+  RaceThemeProvider() : super(loadOnStart: false);
 }
 
 Widget buildRaceApp(SortRaceDio dio) {
@@ -180,6 +196,55 @@ Widget buildRaceApp(SortRaceDio dio) {
 }
 
 void main() {
+  testWidgets('同一账号重新登录后，旧首屏请求不得覆盖新会话', (tester) async {
+    final dio = SortRaceDio(hotDelay: const Duration(seconds: 2));
+    await tester.pumpWidget(buildRaceApp(dio));
+    await tester.pump(const Duration(milliseconds: 30));
+    final auth = tester
+        .element(find.byType(PostDetailScreen))
+        .read<AuthProvider>() as RaceAuthProvider;
+    expect(dio.requestedSorts, ['hot']);
+    auth.reLogin();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.textContaining('新账号评论'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(dio.requestedSorts, ['hot', 'hot']);
+    expect(find.textContaining('热门第一条'), findsNothing);
+    expect(find.textContaining('新账号评论'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首屏和翻页失败均能原地重试，重复评论不改变已有行', (tester) async {
+    final dio = SortRaceDio()
+      ..failFirst = true
+      ..paging = true;
+    await tester.pumpWidget(buildRaceApp(dio));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    const retry = '评论加载失败，点击重试';
+    await tap(retry);
+    expect(find.textContaining('热门第一条'), findsOneWidget);
+    await tap('加载更多评论');
+    expect(find.textContaining('热门第一条'), findsOneWidget);
+    await tap(retry);
+    expect(dio.pageAttempts, 2);
+    expect(find.textContaining('热门第一条'), findsOneWidget);
+    expect(find.textContaining('下一页'), findsOneWidget);
+    expect(find.textContaining('重复'), findsNothing);
+    expect(find.text('加载更多评论'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('评论与正文并行请求，短时间重新打开不重复下载评论', (tester) async {
     final dio = SortRaceDio(postDelay: const Duration(seconds: 1));
     await tester.pumpWidget(buildRaceApp(dio));

@@ -37,6 +37,7 @@ class CompetitionBatchActionSheet extends StatelessWidget {
     final primaryColor = CompetitionUiTokens.accent(isDark);
 
     return AppCardSurface(
+      followCardOpacity: false,
       decoration: BoxDecoration(
         color: bg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),

@@ -43,6 +43,8 @@
   .social-shell .topbar { display: none; }
   .social-shell .frame { padding: 0 12px; }
   .social-shell .workspace { padding: 8px 0 calc(100px + env(safe-area-inset-bottom)); }
+  /* 有悬浮发布按钮时多留出按钮高度，最后一张卡片的操作区不被遮住。 */
+  .social-shell:has(.mobile-publish) .workspace { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
   .social-shell .workspace-grid, .social-shell .main-pane { min-width: 0; }
   .social-shell .page { min-width: 0; }
   .social-shell .sidebar { width: min(348px, calc(100vw - 40px)); padding: 22px 14px; }
@@ -57,6 +59,9 @@
   .mobile-header-title { flex: 1; font-size: 18px; font-weight: 600; text-align: center; }
   .social-shell:has(.mobile-header:not(.mobile-home-header)):not([data-mobile-page="post"]) .page-head > .page-title { display: none; }
   .social-shell:has(.mobile-header:not(.mobile-home-header)):not([data-mobile-page="post"]) .page-head:has(.head-actions:empty) { display: none; }
+  /* 子页面标题已在顶栏，页头只剩操作按钮：靠右排成胶囊按钮，不在标签栏上方堆一排大块。 */
+  .social-shell:has(.mobile-header:not(.mobile-home-header)):not([data-mobile-page="post"]) .page-head .head-actions { justify-content: flex-end; gap: 8px; width: 100%; }
+  .social-shell:has(.mobile-header:not(.mobile-home-header)):not([data-mobile-page="post"]) .page-head .head-actions > :is(.btn, a.btn, label.btn) { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 14px; }
   .social-shell .post-detail-head.mobile-detail-header { margin: -8px 0 12px; padding-inline: 4px; background: var(--brand-soft); }
   .mobile-detail-header h1 { flex: 1; margin: 0; font-size: 18px; text-align: center; }
   .mobile-detail-header .post-more-label { display: none; }

@@ -24,14 +24,15 @@ import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
 
 class _Auth extends AuthProvider {
-  _Auth(super.dio) : super(loadStoredAuth: false) {
+  _Auth(super.dio, {this.role = 'admin'}) : super(loadStoredAuth: false) {
     // UI 替身身份不写 AuthProvider 私有登录状态；由下方合成传输处理请求。
     dio.interceptors.clear();
   }
+  final String role;
   int id = 7, epoch = 1;
   @override
-  User get user =>
-      User(id: id, studentId: '', nickname: '合成创建者', createdAt: DateTime(2026));
+  User get user => User(
+      id: id, studentId: '', nickname: '合成创建者', role: role, createdAt: DateTime(2026));
   @override
   bool get isLoggedIn => true;
   @override
@@ -191,6 +192,130 @@ Future<double> _appBarContrast(WidgetTester tester, GlobalKey boundary) async {
 }
 
 void main() {
+  testWidgets('AI 权限总览失败可重试且保存后回读本人策略', (tester) async {
+    final auth =
+        _Auth(Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api')));
+    final boundary = GlobalKey();
+    addTearDown(() {
+      auth.dio.close();
+      auth.dispose();
+    });
+    var reads = 0;
+    var policy = 'ask';
+    var competition = false;
+    final writes = <dynamic>[];
+    auth.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.path == '/ai/permissions/overview') {
+        if (++reads == 1) {
+          handler.reject(DioException(requestOptions: request));
+          return;
+        }
+        handler.resolve(Response(requestOptions: request, data: {
+          'services': [
+            {
+              'id': 'schedule_import',
+              'title': '课表通知识别',
+              'enabled': true,
+              'detail': '确认预览后保存。'
+            }
+          ],
+          'policies': [
+            {'value': 'ask', 'label': '每次询问'},
+            {'value': 'never', 'label': '永不允许'}
+          ],
+          'permissions': [
+            {
+              'scope': 'academic_cloud_storage',
+              'policy': policy,
+              'editable': true,
+              'title': '使用云端学业快照',
+              'detail': '也影响 QQ 查询。'
+            }
+          ],
+          'competition_profile_enabled': competition,
+        }));
+      } else if (request.path == '/ai/personal-data-access') {
+        expect(request.extra['expectedAuthUserId'], auth.id);
+        writes.add(request.data);
+        policy = request.data['policy'] as String;
+        handler.resolve(Response(
+            requestOptions: request, data: {'permission': request.data}));
+      } else if (request.path ==
+          '/user/competition-capability-profile/ai-access') {
+        expect(request.method, 'PUT');
+        expect(request.extra['expectedAuthUserId'], auth.id);
+        expect(request.data, {'enabled': true});
+        competition = request.data['enabled'] as bool;
+        handler.resolve(
+            Response(requestOptions: request, data: {'enabled': competition}));
+      } else {
+        handler.resolve(Response(requestOptions: request, data: _status(null)));
+      }
+    }));
+    await _pump(tester, auth, boundary: boundary);
+    await tester.pumpAndSettle();
+    final heading = find.text('AI 服务与资料权限');
+    await _show(tester, heading, 240);
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    final retry = find.text('重新读取权限');
+    await _show(tester, retry, 180);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    final selector = find.byType(DropdownButton<String>);
+    await _show(tester, selector, 180);
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('永不允许').last);
+    await tester.pumpAndSettle();
+    expect(writes, [
+      {'scope': 'academic_cloud_storage', 'policy': 'never'}
+    ]);
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'never');
+    expect(reads, 3);
+    final profile = find.widgetWithText(SwitchListTile, '允许 AI 使用竞赛画像解释匹配');
+    await _show(tester, profile, 140);
+    await tester.tap(profile);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(profile).value, isTrue);
+    expect(reads, 4);
+    await _show(tester, heading, -200);
+    await _capture(tester, boundary, 'ai-permissions');
+  });
+
+  testWidgets('普通用户没有机器人时无新建表单，已有机器人仍可管理', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api'));
+    final auth = _Auth(dio, role: 'user');
+    addTearDown(() {
+      auth.dispose();
+      dio.close();
+    });
+    Map<String, dynamic>? bot;
+    var writes = 0;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (options.method == 'POST') writes++;
+      handler.resolve(Response(
+          requestOptions: options,
+          data: {..._status(bot), 'can_create': false}));
+    }));
+    final boundary = GlobalKey();
+    await _pump(tester, auth, boundary: boundary);
+    await tester.pumpAndSettle();
+    expect(find.text('仅管理员可创建 AI 机器人。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('bot-name')), findsNothing);
+    expect(find.byKey(const ValueKey('bot-save-profile')), findsNothing);
+    await _capture(tester, boundary, 'bot-create-restricted');
+
+    bot = {'name': '已有机器人', 'enabled': true};
+    await tester.tap(find.byTooltip('重新读取机器人状态'));
+    await tester.pumpAndSettle();
+    expect(find.text('仅管理员可创建 AI 机器人。'), findsNothing);
+    await _show(tester, find.text('暂停机器人'), 160);
+    expect(find.text('保存资料与权限'), findsOneWidget);
+    expect(writes, 0);
+  });
+
   for (final existing in [false, true]) {
     testWidgets('服务端规则优先且保存后采用确认结果 existing=$existing', (tester) async {
       final dio = Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api'));

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -260,5 +261,51 @@ func TestUserMarketPostFiltersKeepCountsAndPaginationScoped(t *testing.T) {
 			require.Equal(t, 1, body.Limit)
 			require.Equal(t, author.ID, body.Items[0].AuthorID)
 		})
+	}
+}
+
+func TestMarketPendingAndExpiryReminder(t *testing.T) {
+	db := newPostFeedTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.Notification{}, &models.Topic{}, &models.PostTopic{}))
+	author := seedFeedAuthor(t, db)
+	other := seedFeedAuthor(t, db)
+	now := time.Now().UTC()
+	ids := map[int]uint{}
+	for _, hours := range []int{-1, 1, 73} {
+		post := seedFeedPost(t, db, author, models.BoardMarket, models.PostStatusNormal, "测试出售")
+		ids[hours] = post.ID
+		require.NoError(t, db.Model(&post).Updates(map[string]any{
+			"market_expires_at": now.Add(time.Duration(hours) * time.Hour), "post_type": "sell",
+		}).Error)
+	}
+	require.NoError(t, notifyMarketExpiry(db, now))
+	require.NoError(t, notifyMarketExpiry(db, now))
+	var notices []models.Notification
+	require.NoError(t, db.Find(&notices).Error)
+	require.Len(t, notices, 1)
+	require.Equal(t, author.ID, notices[0].UserID)
+	require.Equal(t, ids[1], notices[0].PostID)
+	require.False(t, notices[0].IsRead)
+
+	for _, viewer := range []uint{other.ID, author.ID} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		id := strconv.FormatUint(uint64(author.ID), 10)
+		c.Params = gin.Params{{Key: "id", Value: id}}
+		c.Set("user_id", viewer)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/user/"+id+"/market-posts?post_type=all&pending=1", nil)
+		NewUserHandler(db).GetUserMarketPosts(c)
+		if viewer != author.ID {
+			require.Equal(t, http.StatusForbidden, recorder.Code)
+			continue
+		}
+		require.Equal(t, http.StatusOK, recorder.Code)
+		var result struct {
+			Items []models.Post
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+		require.Len(t, result.Items, 2)
+		require.Equal(t, ids[-1], result.Items[0].ID)
+		require.Equal(t, ids[1], result.Items[1].ID)
 	}
 }

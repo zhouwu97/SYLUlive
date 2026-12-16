@@ -1824,3 +1824,41 @@
 [data-theme="dark"] .ai-bot-identity[data-ai-level="6"] { --ai-bg: #2f1d18; --ai-text: #fdba9c; }
 [data-theme="dark"] .ai-bot-identity[data-ai-level="7"] { --ai-bg: #2e1820; --ai-text: #fda4af; }
 [data-theme="dark"] .ai-bot-identity[data-ai-level="8"] { --ai-bg: #26282c; --ai-text: #e5e7eb; --ai-chip: #f3f4f6; --ai-chip-text: #111; }
+
+/* 手机集市详情对照 App：整宽轮播在上，内容卡片圆角上移 20px 叠在图片上；标题 22px、价格 30px，卖家行合并联系方式。 */
+@media (max-width: 600px) {
+  .social-shell .mobile-header.mobile-detail-header { align-items: center; }
+  .social-shell .mobile-header.mobile-detail-header > h1 { margin: 0; line-height: 1.4; }
+  /* 普通帖子：标题与正文间距 8px，和 App 的水帖详情一致。 */
+  .social-shell .post-detail-page .post-full:not(.post-market-mobile) > h1 { margin: 0 0 8px; }
+  .social-shell .post-detail-page .post-full:not(.post-market-mobile) > h1 + .post-body,
+  .social-shell .post-detail-page .post-full:not(.post-market-mobile) > h1 ~ .post-body { margin-top: 0; }
+  .social-shell .post-detail-page .post-full.post-market-mobile { display: block; margin: 0; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .post-market-mobile .media-carousel { position: relative; overflow: hidden; border-radius: 20px 20px 0 0; }
+  .post-market-mobile .media-carousel-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .post-market-mobile .media-carousel-track::-webkit-scrollbar { display: none; }
+  .post-market-mobile .media-carousel-slide { position: relative; flex: 0 0 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; scroll-snap-align: center; cursor: zoom-in; }
+  .post-market-mobile .media-carousel-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .post-market-mobile .media-carousel-count { position: absolute; right: 12px; bottom: 32px; padding: 2px 10px; border-radius: 999px; background: rgb(17 17 20 / .58); color: #fff; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  .post-market-mobile .post-market-sheet { position: relative; display: grid; gap: 12px; padding: 20px 16px 8px; border: 1px solid var(--theme-card-border); border-radius: 20px; background: var(--theme-card); }
+  .post-market-mobile.has-media .post-market-sheet { margin-top: -20px; }
+  .post-market-mobile .post-market-sheet > h1 { margin: 0; color: var(--theme-text-primary); font-size: 22px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
+  .post-market-mobile .post-market-price-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .post-market-mobile .post-market-price { color: var(--color-price, #c2410c); font-size: 30px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .post-market-mobile .post-market-price small { margin-right: 2px; font-size: 18px; }
+  .post-market-mobile .post-market-price.is-note { color: var(--theme-text-secondary); font-size: 18px; font-weight: 700; }
+  .post-market-mobile .post-market-state { padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--theme-text-secondary); font-size: 12px; font-weight: 600; }
+  .post-market-mobile .post-market-state.is-open { background: color-mix(in srgb, var(--color-accent-fill) 12%, var(--theme-card)); color: var(--color-accent-fill); }
+  .post-market-mobile .post-market-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .post-market-mobile .post-market-tags > span { padding: 3px 10px; border: 1px solid var(--theme-card-border); border-radius: 8px; color: var(--theme-text-secondary); font-size: 13px; }
+  .social-shell .post-detail-page .post-market-mobile .post-body { margin: 0; padding: 0; color: var(--theme-text-primary); font-size: 16px; line-height: 1.65; }
+  .post-market-mobile .post-market-seller { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-top: 4px; padding: 12px; border: 1px solid var(--theme-card-border); border-radius: 14px; background: var(--surface-2); }
+  .post-market-mobile .post-market-seller .post-avatar, .post-market-mobile .post-market-seller .server-avatar, .post-market-mobile .post-market-seller .server-avatar-fallback { width: 40px; height: 40px; }
+  .post-market-mobile .post-market-seller-copy { display: grid; gap: 2px; min-width: 0; }
+  .post-market-mobile .post-market-seller-copy a { color: inherit; text-decoration: none; }
+  .post-market-mobile .post-market-seller-copy b { overflow: hidden; color: var(--theme-text-primary); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+  .post-market-mobile .post-market-seller-copy small { overflow: hidden; color: var(--theme-text-tertiary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .post-market-mobile .post-market-copy { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--color-accent-fill); color: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .post-market-mobile .post-market-contact-line { margin: -4px 2px 0; color: var(--theme-text-tertiary); font-size: 13px; }
+  .post-market-mobile .post-market-contact-line span { color: var(--theme-text-secondary); user-select: all; }
+}

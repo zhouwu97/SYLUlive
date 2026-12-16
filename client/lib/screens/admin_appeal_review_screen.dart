@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import '../widgets/app_page_background.dart';
 import '../app_bootstrap.dart';
 import '../widgets/app_page_app_bar.dart';
-import 'court_screen.dart';
+import 'archived_appeal_screen.dart';
 import '../widgets/app_card.dart';
 
-/// 管理员处理陪审人数不足、平票等 review_required 案件。
+/// 管理员处理退役前未结案的申诉。
 class AdminAppealReviewScreen extends StatefulWidget {
   const AdminAppealReviewScreen({super.key});
 
@@ -100,7 +100,7 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-          builder: (_) => CourtScreen(appealId: id, adminReviewMode: true)),
+          builder: (_) => ArchivedAppealScreen(appealId: id)),
     );
     if (mounted) _load();
   }
@@ -110,7 +110,7 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('公众法庭复核')),
+      appBar: const AppPageAppBar(title: Text('历史申诉复核')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: _loading
@@ -140,7 +140,7 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
     switch (_errorKind!) {
       case _ReviewLoadError.forbidden:
         icon = Icons.lock_outline;
-        title = '你暂无公众法庭复核权限';
+        title = '你暂无历史申诉复核权限';
         subtitle = _errorDetail ?? '请确认你的管理员身份是否拥有复核权限';
       case _ReviewLoadError.network:
         icon = Icons.wifi_off;

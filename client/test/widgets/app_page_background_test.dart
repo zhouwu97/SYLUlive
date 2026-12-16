@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -8,6 +9,34 @@ import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 
 void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
+
+  for (final brightness in Brightness.values) {
+    testWidgets('普通二级页面的手势导航区透明，图标随主题切换 $brightness', (tester) async {
+      final theme = ThemeProvider(loadOnStart: false);
+      addTearDown(theme.dispose);
+      await theme.setBackgroundImage('morenbeijing.jpeg');
+      tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          theme: theme.buildAppTheme(brightness),
+          home: AppPageBackground(
+              builder: (context) => Scaffold(
+                    appBar: AppBar(title: const Text('二级页面')),
+                    body: const SizedBox.expand(),
+                  )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final style = SystemChrome.latestStyle!;
+      expect(style.systemNavigationBarColor, Colors.transparent);
+      expect(style.systemNavigationBarDividerColor, Colors.transparent);
+      expect(style.systemNavigationBarContrastEnforced, isFalse);
+      expect(style.systemNavigationBarIconBrightness,
+          brightness == Brightness.light ? Brightness.dark : Brightness.light);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }
 
   testWidgets('切换背景不重建 Scaffold 状态、不清空表单和滚动位置', (tester) async {
     final theme = ThemeProvider(loadOnStart: false);

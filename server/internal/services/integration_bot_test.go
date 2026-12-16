@@ -12,6 +12,13 @@ import (
 	"time"
 )
 
+func integrationBotFixture(t *testing.T) (*gorm.DB, *IntegrationActionService, models.IntegrationBinding, models.Post) {
+	t.Helper()
+	db, s, binding, post := integrationActionFixture(t)
+	require.NoError(t, db.Model(&models.User{}).Where("id = ?", binding.OwnerID).Update("role", models.RoleAdmin).Error)
+	return db, s, binding, post
+}
+
 func grantBotParticipation(t *testing.T, db *gorm.DB, bot models.ManagedBot) {
 	t.Helper()
 	policy := DefaultManagedBotPolicy()
@@ -23,7 +30,7 @@ func grantBotParticipation(t *testing.T, db *gorm.DB, bot models.ManagedBot) {
 }
 
 func TestIntegrationBotUniqueActorScopeAndQuota(t *testing.T) {
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "大肥鱼", true)
@@ -67,7 +74,7 @@ func TestIntegrationBotUniqueActorScopeAndQuota(t *testing.T) {
 }
 
 func TestIntegrationBotConcurrentCreationAndSticker(t *testing.T) {
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -111,7 +118,7 @@ func TestIntegrationBotConcurrentCreationAndSticker(t *testing.T) {
 }
 
 func TestIntegrationBotDailyQuotaRevocationAndPause(t *testing.T) {
-	db, s, b, source := integrationActionFixture(t)
+	db, s, b, source := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "鱼", true)

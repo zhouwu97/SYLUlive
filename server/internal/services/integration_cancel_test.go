@@ -33,7 +33,7 @@ func TestIntegrationCancelDeviceRecoversPendingApprovedAndConsumedRequests(t *te
 				require.NoError(t, err)
 			}
 			if stage == "approved" || stage == "consumed" || stage == "expired" {
-				binding, err = auth.DecideConsent(ctx, 1, consent.ID, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
+				binding, err = auth.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce})
 				require.NoError(t, err)
 			}
 			if stage == "consumed" {
@@ -104,7 +104,7 @@ func TestIntegrationCancelDeviceSerializesWithApproveAndExchange(t *testing.T) {
 			require.NoError(t, err)
 			decision := IntegrationConsentDecision{Allow: true, Scopes: consent.RequestedScopes, Nonce: consent.Nonce}
 			if phase == "exchange" {
-				_, err = auth.DecideConsent(ctx, 1, consent.ID, decision)
+				_, err = auth.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, decision)
 				require.NoError(t, err)
 				require.NoError(t, db.Model(&models.IntegrationDeviceRequest{}).Where("id = ?", consent.ID).Update("next_poll_at", time.Now().Add(-time.Second)).Error)
 			}
@@ -114,7 +114,7 @@ func TestIntegrationCancelDeviceSerializesWithApproveAndExchange(t *testing.T) {
 				defer close(finished)
 				<-start
 				if phase == "approve" {
-					_, _ = auth.DecideConsent(ctx, 1, consent.ID, decision)
+					_, _ = auth.DecideConsent(ctx, 1, consent.ID, fixtureGrantFeatures, decision)
 				} else {
 					_, _ = auth.ExchangeDevice(ctx, device.DeviceCode)
 				}

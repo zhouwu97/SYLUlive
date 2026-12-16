@@ -45,7 +45,8 @@ class AppChoiceChip extends ChoiceChip {
 
   @override
   Widget build(BuildContext context) {
-    final glass = context.watch<ThemeProvider?>()?.frostedGlass == true;
+    final glass = !AppSolidSurfaceScope.isActive(context) &&
+        context.watch<ThemeProvider?>()?.frostedGlass == true;
     final theme = Theme.of(context);
     final states = <WidgetState>{
       if (selected) WidgetState.selected,

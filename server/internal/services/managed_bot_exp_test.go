@@ -11,7 +11,7 @@ import (
 
 func TestManagedBotEarnsPublishAndHumanLikeExp(t *testing.T) {
 	require.NoError(t, academiccalendar.InitializeTimezone())
-	db, s, b, post := integrationActionFixture(t)
+	db, s, b, post := integrationBotFixture(t)
 	require.NoError(t, db.AutoMigrate(&models.ManagedBot{}, &models.ExpLog{}))
 	ctx := context.Background()
 	bot, err := s.ManageBot(ctx, 1, "大肥鱼", true)

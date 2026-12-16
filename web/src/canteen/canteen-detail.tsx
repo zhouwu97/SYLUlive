@@ -1,10 +1,10 @@
-import {useState, type CSSProperties} from 'react';
+import {type CSSProperties} from 'react';
 import {Link, useParams} from 'react-router-dom';
 import {asset, entity, rows, useApi, type Entity} from '../api';
 import {useAuth} from '../auth';
 import {CanteenArchiveManagement, CanteenDetailActions, CanteenReviewForm, CanteenReviews, DishDetail, OFFLINE_READONLY_TEXT} from './canteen';
 import {formatScore} from './canteen-data';
-import {MediaGallery} from '../media';
+import {ListImage, MediaGallery} from '../media';
 import {Empty, Icon, QueryState, useUI} from '../ui';
 import './canteen-detail.css';
 import {CanteenManagement} from './canteen-management';
@@ -12,11 +12,10 @@ import {CanteenManagement} from './canteen-management';
 const dimensions = [['taste', '口味'], ['value', '性价比'], ['queue', '排队体验'], ['hygiene', '卫生'], ['service', '服务']] as const;
 
 function DishImage({src, name}:{src:unknown; name:string}) {
-  const url = asset(src), [failed, setFailed] = useState('');
-  return <span className="canteen-dish-cover">{url && failed !== url
-    ? <img key={url} src={url} alt={`${name}实拍`} loading="lazy" onError={()=>setFailed(url)}/>
-    : <span className="canteen-image-fallback"><Icon name="canteen" size={28}/><small>{url?'实拍暂不可用':'暂无实拍'}</small></span>}
-  </span>;
+  const label = asset(src)?'实拍暂不可用':'暂无实拍';
+  // 菜品封面只有 64px，占位只放图标，文字给读屏和悬停提示。
+  const fallback = <span className="canteen-image-fallback" role="img" aria-label={label} title={label}><Icon name="canteen" size={28}/><small>{label}</small></span>;
+  return <span className="canteen-dish-cover image-slot"><ListImage src={src} alt={`${name}实拍`} fallback={fallback}/></span>;
 }
 
 export function CanteenDetailPage() {

@@ -66,7 +66,8 @@ test("双图保持既定外框，长图展示顶部内容，预览与原图保�
   expect(preview.height).toBeGreaterThan(240);
   expect(preview.fit).toBe("cover");
   expect(preview.position).toBe("50% 0%");
-  expect(state.requests).not.toContain("/uploads/media-thumb.svg");
+  // 信息流大图不能用裁切过的 thumb；侧栏的小缩略图可以。
+  expect(await gallery.locator("img").evaluateAll(images => images.map(img => img.getAttribute("src")))).not.toContain("/uploads/media-thumb.svg");
   await gallery.locator("img").evaluateAll(async images => { await Promise.all(images.map(img => (img as HTMLImageElement).decode())); });
   await page.screenshot({ path: ".codex-captures/desktop-white-blue/post-media-preview.png" });
   await gallery.getByRole("button").first().click();

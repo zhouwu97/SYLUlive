@@ -301,31 +301,32 @@ class _GlassPainter extends CustomPainter {
     final oldCapture = resources.capture;
     final oldBlurred = resources.blurred;
     resources.capture = capture.image;
-    final ratio = capture.image.width / capture.rect.width;
-    // Material is selected explicitly. Press changes the lens shape and optics,
-    // but must not silently turn the ordinary frosted material into clear glass.
-    final blur = settings.blur;
-    final recorder = ui.PictureRecorder();
-    final blurCanvas = Canvas(recorder);
-    blurCanvas.saveLayer(
-      null,
-      Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: blur * ratio,
-          sigmaY: blur * ratio,
-          tileMode: TileMode.clamp,
-        ),
-    );
-    blurCanvas.drawImage(capture.image, Offset.zero, Paint());
-    blurCanvas.restore();
-    final picture = recorder.endRecording();
-    resources.blurred = picture.toImageSync(
-      capture.image.width,
-      capture.image.height,
-    );
-    picture.dispose();
+    // 清透材质直接采样原图，避免每一帧为零半径滤镜再创建整条底栏的纹理。
+    resources.blurred = null;
+    if (settings.blur > 0) {
+      final sigma = settings.blur * capture.image.width / capture.rect.width;
+      final recorder = ui.PictureRecorder();
+      final blurCanvas = Canvas(recorder);
+      blurCanvas.saveLayer(
+        null,
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: sigma,
+            sigmaY: sigma,
+            tileMode: TileMode.clamp,
+          ),
+      );
+      blurCanvas.drawImage(capture.image, Offset.zero, Paint());
+      blurCanvas.restore();
+      final picture = recorder.endRecording();
+      resources.blurred = picture.toImageSync(
+        capture.image.width,
+        capture.image.height,
+      );
+      picture.dispose();
+    }
     _ensureAtlas(size);
-    shader.setImageSampler(0, resources.blurred!);
+    shader.setImageSampler(0, resources.blurred ?? capture.image);
     shader.setImageSampler(1, resources.atlas!);
     // 云考导航透镜使用原始背景，底座继续使用用户选择的磨砂材质。
     shader.setImageSampler(2, capture.image);

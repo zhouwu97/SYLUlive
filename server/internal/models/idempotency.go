@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -15,17 +16,19 @@ import (
 type IdempotencyRecord struct {
 	ID uint `gorm:"primaryKey" json:"-"`
 
-	Scope        string `gorm:"size:160;not null;index:idx_idempotency_scope_expires,priority:1;uniqueIndex:idx_idempotency_scope_key_route,priority:1" json:"-"`
-	Key          string `gorm:"column:idempotency_key;size:200;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:2" json:"-"`
-	Method       string `gorm:"size:12;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:3" json:"-"`
-	Path         string `gorm:"size:512;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:4" json:"-"`
-	RequestHash  string `gorm:"size:64;not null" json:"-"`
+	Scope       string `gorm:"size:160;not null;index:idx_idempotency_scope_expires,priority:1;uniqueIndex:idx_idempotency_scope_key_route,priority:1" json:"-"`
+	Key         string `gorm:"column:idempotency_key;size:200;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:2" json:"-"`
+	Method      string `gorm:"size:12;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:3" json:"-"`
+	Path        string `gorm:"size:512;not null;uniqueIndex:idx_idempotency_scope_key_route,priority:4" json:"-"`
+	RequestHash string `gorm:"size:64;not null" json:"-"`
+	// 仅用于识别将角色写入指纹的旧记录。新版指纹带版本前缀，角色只参与权限判断。
+	RoleBound    bool   `gorm:"not null;default:false" json:"-"`
 	State        string `gorm:"size:20;not null;index" json:"-"`
 	ResponseCode int    `gorm:"not null;default:200" json:"-"`
 	ContentType  string `gorm:"size:160;not null;default:''" json:"-"`
 	ResponseBody []byte `gorm:"type:bytea" json:"-"`
-	// ResponseBodyOmitted 表示成功响应体超出缓存上限，重放时只给状态码不给正文。
-	// 写入已经发生，宁可让调用方按状态码处理后重新读取，也不能让它误以为没成功再执行一次。
+	// ResponseBodyOmitted 表示该路由只保留完成状态，或正文超出缓存上限。
+	// 写入已经发生，缺失正文时用明确的错误码要求回查，禁止重新执行。
 	ResponseBodyOmitted bool `gorm:"not null;default:false" json:"-"`
 	// 给旧表补列时使用数据库当前时间，避免已有 processing 记录导致 NOT NULL 迁移失败。
 	ExpiresAt time.Time `gorm:"not null;default:CURRENT_TIMESTAMP;index:idx_idempotency_scope_expires,priority:2;index" json:"-"`
@@ -46,7 +49,19 @@ func EnsureIdempotencySchema(db *gorm.DB) error {
 	if db == nil {
 		return errors.New("idempotency schema migration requires database")
 	}
-	return db.AutoMigrate(&IdempotencyRecord{})
+	if err := db.AutoMigrate(&IdempotencyRecord{}); err != nil {
+		return err
+	}
+	// 旧版本缓存过会话凭据。仅清除这些接口的响应，保留原键和完成状态，滚动升级时可重复执行。
+	var conditions []string
+	var args []any
+	for _, prefix := range credentialPaths {
+		conditions = append(conditions, "path LIKE ? ESCAPE '!'")
+		args = append(args, strings.ReplaceAll(prefix, "_", "!_")+"%")
+	}
+	return db.Model(&IdempotencyRecord{}).Where("response_body IS NOT NULL").Where("("+strings.Join(conditions, " OR ")+")", args...).UpdateColumns(map[string]any{
+		"response_body": nil, "content_type": "", "response_body_omitted": true,
+	}).Error
 }
 
 // CleanupExpiredIdempotencyRecords 回收已过期的响应缓存，并把已超时的占位记录
@@ -90,4 +105,20 @@ func CleanupExpiredIdempotencyRecords(db *gorm.DB, now time.Time, batchSize int)
 	}
 	result := db.Where("id IN ?", ids).Delete(&IdempotencyRecord{})
 	return result.RowsAffected, result.Error
+}
+
+var credentialPaths = []string{
+	"/api/login", "/api/register", "/api/logout", "/api/refresh", "/api/auth/", "/api/send_code", "/api/verify_code",
+	"/api/forgot_password", "/api/change_password", "/api/password/", "/api/edu/", "/api/user/email", "/api/user/invitations/",
+	"/api/student-identity", "/api/academic-transfer/", "/api/api/academic-transfer/", "/api/oauth/", "/api/integrations/", "/api/connected-apps",
+}
+
+// IsCredentialEndpoint 认证、绑定及凭证轮换使用独立的会话协议。
+func IsCredentialEndpoint(path string) bool {
+	for _, prefix := range credentialPaths {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }

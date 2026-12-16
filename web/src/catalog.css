@@ -1,0 +1,14 @@
+/* 教师·专业评价列表：右侧显示分数、星级和评价人数，分数按好/中/差着色。 */
+.catalog-score { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: end; column-gap: 6px; row-gap: 2px; flex: none; margin-left: auto; text-align: right; }
+.catalog-score > b { font-size: 18px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.catalog-score > small { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; }
+.catalog-score.is-good > b { color: var(--color-success, #15803d); }
+.catalog-score.is-mid > b { color: var(--icon-amber, #aa650e); }
+.catalog-score.is-low > b { color: var(--color-error, #b91c1c); }
+.catalog-score.is-empty { display: block; color: var(--text-3); font-size: 13px; }
+.catalog-stars { position: relative; display: inline-block; width: 66px; height: 13px; font-size: 13px; line-height: 13px; letter-spacing: 0; }
+.catalog-stars::before, .catalog-stars::after { content: "★★★★★"; position: absolute; inset: 0; overflow: hidden; white-space: nowrap; }
+.catalog-stars::before { color: var(--line); }
+.catalog-stars::after { width: var(--fill, 0%); color: #f59e0b; }
+.catalog-row .list-main { min-width: 0; }
+.catalog-row .list-main p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

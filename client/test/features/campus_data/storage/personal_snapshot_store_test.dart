@@ -85,42 +85,54 @@ void main() {
     expect(storedText, isNot(contains('sid-a')));
   });
 
-  test('篡改密文后认证失败，不能返回部分数据', () async {
-    final secureStore = MemoryPersonalSnapshotSecureStore();
-    final files = MemoryPersonalSnapshotFileBackend();
-    final store = AesGcmAccountScopedSnapshotStore(
-      appUserId: 'user-a',
-      secureStore: secureStore,
-      fileBackend: files,
-      randomBytes: IncrementingRandomBytes().call,
-    );
-    await store.write(
-      type: PersonalDataType.physical,
-      schemaVersion: 2,
-      sourceSystem: 'physical',
-      sourceAccountId: 'sid-a',
-      payload: <String, dynamic>{'score': 90},
-    );
-
-    final fileKey = files.values.keys.single;
-    final envelope =
-        jsonDecode(utf8.decode(files.values[fileKey]!)) as Map<String, dynamic>;
-    final ciphertext = base64Decode(envelope['ciphertext'] as String);
-    ciphertext[ciphertext.length ~/ 2] ^= 0x01;
-    envelope['ciphertext'] = base64Encode(ciphertext);
-    files.values[fileKey] = Uint8List.fromList(
-      utf8.encode(jsonEncode(envelope)),
-    );
-
-    await expectLater(
-      store.read(
+  // 大快照走后台 isolate 加解密，小快照留在当前 isolate，两条路径都要能往返并拒绝篡改。
+  for (final (label, payload) in <(String, Map<String, dynamic>)>[
+    ('小快照', <String, dynamic>{'score': 90}),
+    ('大快照', <String, dynamic>{'notes': List.filled(4000, '成绩构成明细')}),
+  ]) {
+    test('$label篡改密文后认证失败，不能返回部分数据', () async {
+      final secureStore = MemoryPersonalSnapshotSecureStore();
+      final files = MemoryPersonalSnapshotFileBackend();
+      final store = AesGcmAccountScopedSnapshotStore(
+        appUserId: 'user-a',
+        secureStore: secureStore,
+        fileBackend: files,
+        randomBytes: IncrementingRandomBytes().call,
+      );
+      await store.write(
+        type: PersonalDataType.physical,
+        schemaVersion: 2,
+        sourceSystem: 'physical',
+        sourceAccountId: 'sid-a',
+        payload: payload,
+      );
+      final restored = await store.read(
         type: PersonalDataType.physical,
         sourceSystem: 'physical',
         sourceAccountId: 'sid-a',
-      ),
-      throwsA(isA<PersonalSnapshotStoreException>()),
-    );
-  });
+      );
+      expect(jsonEncode(restored?.payload), jsonEncode(payload));
+
+      final fileKey = files.values.keys.single;
+      final envelope = jsonDecode(utf8.decode(files.values[fileKey]!))
+          as Map<String, dynamic>;
+      final ciphertext = base64Decode(envelope['ciphertext'] as String);
+      ciphertext[ciphertext.length ~/ 2] ^= 0x01;
+      envelope['ciphertext'] = base64Encode(ciphertext);
+      files.values[fileKey] = Uint8List.fromList(
+        utf8.encode(jsonEncode(envelope)),
+      );
+
+      await expectLater(
+        store.read(
+          type: PersonalDataType.physical,
+          sourceSystem: 'physical',
+          sourceAccountId: 'sid-a',
+        ),
+        throwsA(isA<PersonalSnapshotStoreException>()),
+      );
+    });
+  }
 
   test('读取阶段设备盐缺失时失败关闭且不自动重建', () async {
     final secureStore = MemoryPersonalSnapshotSecureStore();

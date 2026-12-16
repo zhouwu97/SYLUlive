@@ -30,6 +30,7 @@ class _AiHistorySheetState extends State<AiHistorySheet> {
       expand: false,
       builder: (context, scrollController) {
         return AppCardSurface(
+          followCardOpacity: false,
           decoration: BoxDecoration(
             color: colors.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),

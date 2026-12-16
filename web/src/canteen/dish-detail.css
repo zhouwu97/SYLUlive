@@ -1,0 +1,54 @@
+/* 菜品详情弹窗。桌面：左侧实拍、右侧评分；手机底部弹层：上下堆叠。 */
+.dish-detail { display: grid; gap: 20px; min-width: 0; color: var(--text); }
+.dish-detail-top { display: grid; gap: 18px; }
+.dish-detail-top.has-photo { grid-template-columns: minmax(0, 240px) minmax(0, 1fr); align-items: start; }
+.dish-detail-photo { min-width: 0; }
+.dish-detail-photo .media-showcase-thumbs button { width: 52px; height: 52px; }
+
+.dish-detail-summary { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.dish-detail-store { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+.dish-detail-store .svg-icon { color: var(--text-3); }
+.dish-detail-store .tag { margin-left: 4px; }
+.dish-detail-meta { margin: -4px 0 0; color: var(--text-3); font-size: 13px; }
+.dish-detail-score { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.dish-detail-score > b { font-size: 36px; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.dish-detail-score > span { display: grid; gap: 4px; }
+.dish-detail-score small { color: var(--text-3); font-size: 12px; }
+.dish-detail-stars { position: relative; display: inline-block; width: 74px; height: 14px; font-size: 14px; line-height: 14px; letter-spacing: 1px; }
+.dish-detail-stars::before, .dish-detail-stars::after { content: "★★★★★"; position: absolute; inset: 0; overflow: hidden; white-space: nowrap; }
+.dish-detail-stars::before { color: var(--line); }
+.dish-detail-stars::after { width: var(--fill, 0%); color: #f59e0b; }
+.dish-detail-bars { display: grid; gap: 8px; margin: 4px 0 0; }
+.dish-detail-bars > div { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 2em; align-items: center; gap: 10px; font-size: 13px; }
+.dish-detail-bars dt { color: var(--text-2); }
+.dish-detail-bars dd { height: 6px; margin: 0; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
+.dish-detail-bars dd > span { display: block; width: var(--v, 0%); height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent-fill) 55%, var(--surface)), var(--color-accent-fill)); }
+.dish-detail-bars b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dish-detail-empty { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); color: var(--text-3); font-size: 13px; }
+.dish-detail-note { margin: 0; color: var(--text-3); font-size: 12px; }
+
+.dish-detail-reviews { display: grid; gap: 4px; padding-top: 16px; border-top: 1px solid var(--line-2, var(--line)); }
+.dish-detail-reviews h4 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.dish-detail-reviews h4 span { color: var(--text-3); font-weight: 500; }
+.dish-detail-reviews ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.dish-detail-reviews li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 12px 0; }
+.dish-detail-reviews li + li { border-top: 1px solid var(--line-2, var(--line)); }
+.dish-detail-avatar, .dish-detail-avatar .server-avatar, .dish-detail-avatar .server-avatar-fallback { width: 36px; height: 36px; border-radius: 50%; }
+.dish-detail-avatar .server-avatar { display: block; object-fit: cover; }
+.dish-detail-avatar .server-avatar-fallback { display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); font-size: 14px; font-weight: 600; }
+.dish-detail-review-body { display: grid; gap: 6px; min-width: 0; }
+.dish-detail-review-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dish-detail-review-head a { color: inherit; text-decoration: none; }
+.dish-detail-review-head b { font-size: 14px; font-weight: 600; }
+.dish-detail-review-head time { flex: none; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dish-detail-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dish-detail-chips span { padding: 1px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dish-detail-review-body p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.dish-detail-store-link { justify-self: stretch; justify-content: center; gap: 4px; }
+.dish-detail-store-link .svg-icon { transform: rotate(-90deg); }
+
+@media (max-width: 600px) {
+  .dish-detail-top.has-photo { grid-template-columns: minmax(0, 1fr); }
+  .dish-detail-photo .media-showcase-stage { aspect-ratio: 4 / 3; }
+  .dish-detail-score > b { font-size: 32px; }
+}

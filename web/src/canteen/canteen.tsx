@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {useQueryClient} from '@tanstack/react-query';
 import {DISH_DIMENSIONS,MAX_REVIEW_DISHES,formatScore,preservedReviewData,readReviewDishes,reviewTime,stringList} from './canteen-data';
@@ -7,8 +7,9 @@ import {useAuth} from '../auth';
 import {Empty,Form,Icon,QueryState,useUI,type Field} from '../ui';
 import {ServerAvatar} from '../server-avatar';
 import {displayName,userHref} from '../user-level';
-import {MediaGallery} from '../media';
+import {MediaGallery,MediaShowcase} from '../media';
 import './canteen-detail.css';
+import './dish-detail.css';
 
 /** 1–5 分统一用下拉选择，避免数字框误输入；文案与 App 的分值按钮一致。 */
 const SCORE_OPTIONS:[string,string][]=[['5','5 · 很满意'],['4','4 · 满意'],['3','3 · 一般'],['2','2 · 较差'],['1','1 · 很差']];
@@ -196,17 +197,48 @@ export function CanteenContributions(){
 }
 
 /** 菜品详情：实拍、三维评分与同学评价（含每条评价的菜品打分）。 */
+/** 菜品详情弹窗：对照 App 菜品页——实拍、综合分与三项评分、「大家怎么说」点评列表、去店铺入口。弹窗标题已是菜名，正文不再重复。 */
 export function DishDetail({canteenId,id}:{canteenId:string;id:number}){
   const q=useApi(`/api/canteens/${canteenId}/dishes/${id}`),reviews=useApi(`/api/canteens/dishes/${id}/reviews`);
+  const ui=useUI(),auth=useAuth();
   const d=entity(q.data,'dish'),scores=(q.data?.scores||{}) as Entity,rated=Number(q.data?.rated_count)||0;
-  return <QueryState query={q}>
-    <h3>{d.name}</h3>{d.canteen_name&&<p className="muted">{d.canteen_name}</p>}
-    <p>{rated>0?<>综合 <b>{formatScore(scores.average)}</b> 分 · {DISH_DIMENSIONS.map(([key,label])=>`${label} ${formatScore(scores[key])}`).join(' · ')}（{rated} 人打分）</>:'还没有同学给这道菜打分'}</p>
-    <MediaGallery items={rows(q.data,'photos').map(p=>({id:p.id,url:p.image}))} title={`${d.name}实拍`}/>
-    <QueryState query={reviews}>{rows(reviews.data,'reviews').map(r=><div className="comment-row" key={`${r.review_source||''}:${r.id}`}>
-      <b>{r.user_name||r.user?.nickname||'同学'}</b>
-      {Number(r.portion_score)>0&&<small className="muted canteen-review-dims">{DISH_DIMENSIONS.map(([key,label])=>`${label} ${r[`${key}_score`]}`).join(' · ')}</small>}
-      <p>{r.comment}</p><small>{reviewTime(r)}</small>
-    </div>)}{!rows(reviews.data,'reviews').length&&<Empty title="还没有评价"/>}</QueryState>
-  </QueryState>;
+  const photos=rows(q.data,'photos').filter(p=>p.image).map(p=>({id:p.id,url:p.image}));
+  const photoTotal=Math.max(Number(q.data?.photo_count)||0,photos.length),mentions=Number(q.data?.mention_count)||0;
+  const list=rows(reviews.data,'reviews'),offline=d.canteen_operating_status==='offline';
+  const average=Math.max(0,Math.min(5,Number(scores.average)||0));
+  return <QueryState query={q}><div className="dish-detail">
+    <div className={`dish-detail-top${photos.length?' has-photo':''}`}>
+      {photos.length>0&&<div className="dish-detail-photo"><MediaShowcase items={photos} title={`${d.name||'菜品'}实拍`}/></div>}
+      <section className="dish-detail-summary" aria-label="菜品评分">
+        {d.canteen_name&&<p className="dish-detail-store"><Icon name="canteen" size={15}/>{d.canteen_name}{offline&&<span className="tag">已下架</span>}</p>}
+        <p className="dish-detail-meta">{mentions} 人评价中提到 · {photoTotal} 张同学实拍</p>
+        {rated>0?<>
+          <div className="dish-detail-score">
+            <b>{formatScore(scores.average)}</b>
+            <span><span className="dish-detail-stars" style={{'--fill':`${average/5*100}%`} as CSSProperties} aria-hidden="true"/><small>{rated} 人打分</small></span>
+          </div>
+          <dl className="dish-detail-bars">{DISH_DIMENSIONS.map(([key,label])=>{const v=Math.max(0,Math.min(5,Number(scores[key])||0));return <div key={key}>
+            <dt>{label}</dt><dd><span style={{'--v':`${v/5*100}%`} as CSSProperties}/></dd><b>{formatScore(scores[key])}</b>
+          </div>;})}</dl>
+        </>:<p className="dish-detail-empty">还没有同学给这道菜打分，写评价时可以顺手打个分</p>}
+        {offline&&<p className="dish-detail-note">所属商家已下架，历史菜品与实拍仅供参考</p>}
+      </section>
+    </div>
+    <section className="dish-detail-reviews" aria-labelledby={`dish-reviews-${id}`}>
+      <h4 id={`dish-reviews-${id}`}>大家怎么说{list.length>0&&<span> · {list.length}</span>}</h4>
+      <QueryState query={reviews}>{list.length?<ul>{list.map(r=>{
+        const name=displayName(r.user_name||r.user?.nickname,'同学'),href=r.is_anonymous?null:userHref(r.user_id,auth.user?.id);
+        const dims=Number(r.portion_score)>0||Number(r.taste_score)>0?DISH_DIMENSIONS.filter(([key])=>Number(r[`${key}_score`])>0):[];
+        return <li key={`${r.review_source||''}:${r.id}`}>
+          <span className="dish-detail-avatar"><ServerAvatar src={r.user_avatar} name={name}/></span>
+          <div className="dish-detail-review-body">
+            <div className="dish-detail-review-head">{href?<Link to={href} onClick={()=>ui.close()}><b>{name}</b></Link>:<b>{name}</b>}<time>{reviewTime(r)}</time></div>
+            {dims.length>0&&<div className="dish-detail-chips">{dims.map(([key,label])=><span key={key}>{label} {r[`${key}_score`]}</span>)}</div>}
+            {r.comment&&<p>{r.comment}</p>}
+          </div>
+        </li>;})}</ul>:<p className="dish-detail-empty">还没有同学评价这道菜</p>}</QueryState>
+    </section>
+    {canteenId&&<Link className="btn dish-detail-store-link" to={`/canteen/${canteenId}`} onClick={()=>ui.close()}>查看{d.canteen_name?`「${d.canteen_name}」`:'店铺'}的全部菜品与点评<Icon name="chevron" size={15}/></Link>}
+  </div></QueryState>;
 }
+

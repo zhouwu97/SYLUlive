@@ -21,7 +21,7 @@ import '../../services/poll_service.dart';
 import '../../services/post_reply_service.dart';
 import '../../services/post_reply_reads.dart';
 import '../../services/reply_notification_session.dart';
-import '../../services/idempotency_key.dart';
+import '../../services/publish_session_scope.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/app_action_popup_menu.dart';
 import '../../widgets/post_reply/post_reply_list.dart';
@@ -39,16 +39,21 @@ class PollDetailScreen extends StatefulWidget {
   final int? targetReplyId;
   final bool isDesktopSplitMode;
   final bool hideBackButton;
+  final VoidCallback? onBack;
+  final VoidCallback? onDeleted;
   final ValueChanged<int>? onAuthorTap;
 
-  const PollDetailScreen(
-      {super.key,
-      required this.pollId,
-      this.initialPost,
-      this.targetReplyId,
-      this.isDesktopSplitMode = false,
-      this.hideBackButton = false,
-      this.onAuthorTap});
+  const PollDetailScreen({
+    super.key,
+    required this.pollId,
+    this.initialPost,
+    this.targetReplyId,
+    this.isDesktopSplitMode = false,
+    this.hideBackButton = false,
+    this.onBack,
+    this.onDeleted,
+    this.onAuthorTap,
+  });
 
   @override
   State<PollDetailScreen> createState() => _PollDetailScreenState();
@@ -71,8 +76,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   bool _loadingMoreReplies = false;
   int _replyRequestVersion = 0;
   bool _sending = false;
-  String? _replyIdempotencyKey;
-  String? _replyIdempotencyFingerprint;
   late final PollService _service;
   late final PostReplyService _replyService;
   final _replyAnchorKeys = <int, GlobalKey>{};
@@ -96,7 +99,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
     _notificationSession = ReplyNotificationSession.capture(auth);
     final dio = auth.dio;
     _service = PollService(dio);
-    _replyService = PostReplyService(dio);
+    _replyService = context.read<PostReplyService?>() ?? PostReplyService(dio);
     _reload();
   }
 
@@ -229,7 +232,9 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         if (_postReads?.session.isCurrent(auth) != true) {
           _postReads?.dispose();
           _postReads = PostReplyReads(auth, postId,
-              targetReplyId: _notificationSession.isCurrent(auth) ? widget.targetReplyId : null);
+              targetReplyId: _notificationSession.isCurrent(auth)
+                  ? widget.targetReplyId
+                  : null);
         }
         unawaited(_postReads!.refresh());
       }
@@ -361,17 +366,18 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         mounted &&
         auth.user?.id == accountId &&
         auth.accountSessionEpoch == epoch;
-    final fingerprint = _replyFingerprint(_post!.id, draft);
-    if (_replyIdempotencyFingerprint != fingerprint) {
-      _replyIdempotencyFingerprint = fingerprint;
-      _replyIdempotencyKey = newIdempotencyKey('reply');
-    }
     setState(() => _sending = true);
     try {
       final reply = await _replyService.submit(
         _post!.id,
         draft,
-        idempotencyKey: _replyIdempotencyKey,
+        confirmResend: () async =>
+            mounted &&
+            current() &&
+            await PostReplyComposer.confirmResend(context) &&
+            current(),
+        session: PublishSessionScope(
+            accountId: accountId!, accountSessionEpoch: epoch),
       );
       if (!mounted || !current()) return null;
       setState(() {
@@ -387,9 +393,9 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       });
       context.read<PostProvider>().applyExternalPostUpdate(_post!);
       context.read<PollProvider>().applyExternalPostUpdate(_post!);
-      _replyIdempotencyKey = null;
-      _replyIdempotencyFingerprint = null;
       return reply;
+    } on ReplyReviewRequired {
+      return null;
     } on DioException catch (error) {
       if (mounted && current()) {
         AppFeedback.showSnackBar(
@@ -399,20 +405,17 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         );
       }
       return null;
-    } catch (_) {
+    } catch (error) {
       if (mounted && current()) {
-        AppFeedback.showSnackBar(context, '评论失败', isError: true);
+        AppFeedback.showSnackBar(
+            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论失败',
+            isError: true);
       }
       return null;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
-
-  String _replyFingerprint(int postId, PostReplyDraft draft) =>
-      '$postId|${draft.text}|${draft.parentReplyId}|${draft.replyToUserId}|'
-      '${draft.replyToReplyId}|${draft.sticker?.id}|${draft.favoriteImage?.key}|'
-      '${draft.localImage?.path}';
 
   void _openLogin() {
     Navigator.of(context).pushNamed('/login');
@@ -687,7 +690,11 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
 
     if (!mounted) return;
     if (deleted) {
-      Navigator.pop(context, true);
+      if (widget.onDeleted != null) {
+        widget.onDeleted!();
+      } else {
+        Navigator.pop(context, true);
+      }
     }
   }
 
@@ -701,20 +708,23 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
+    final transparentBackground = widget.isDesktopSplitMode ||
+        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true;
     final post = _post;
     if (post == null) {
       return Scaffold(
-        backgroundColor: customBackground ? Colors.transparent : null,
-        appBar: widget.hideBackButton
-            ? null
-            : AppBar(
-                title: const Text('投票详情'),
-                backgroundColor: customBackground ? Colors.transparent : null,
-                surfaceTintColor: Colors.transparent,
-                scrolledUnderElevation: 0,
-              ),
+        backgroundColor: transparentBackground ? Colors.transparent : null,
+        appBar: AppBar(
+          automaticallyImplyLeading: !widget.hideBackButton,
+          leading: widget.hideBackButton
+              ? null
+              : BackButton(onPressed: widget.onBack),
+          titleSpacing: widget.hideBackButton ? 16 : 0,
+          title: const Text('投票详情'),
+          backgroundColor: transparentBackground ? Colors.transparent : null,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+        ),
         body: SafeArea(
           child: PostStatusSurface(
             isLoading: _loading || (!_pollNotFound && _pollError == null),
@@ -727,17 +737,19 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       );
     }
     return Scaffold(
-      backgroundColor: customBackground ? Colors.transparent : null,
+      backgroundColor: transparentBackground ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
-      appBar: widget.hideBackButton
-          ? null
-          : AppBar(
-              title: const Text('投票详情'),
-              backgroundColor: customBackground ? Colors.transparent : null,
-              surfaceTintColor: Colors.transparent,
-              scrolledUnderElevation: 0,
-              actions: [_buildMoreMenu(post)],
-            ),
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.hideBackButton,
+        leading:
+            widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
+        titleSpacing: widget.hideBackButton ? 16 : 0,
+        title: const Text('投票详情'),
+        backgroundColor: transparentBackground ? Colors.transparent : null,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        actions: [_buildMoreMenu(post)],
+      ),
       body: _buildKeyboardAwareDetail(
         child: Column(
           children: [
@@ -792,6 +804,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     AppCardSurface(
                       key: const ValueKey('poll-comments-surface'),
+                      followCardOpacity: false,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
                         color: Theme.of(context).brightness == Brightness.dark

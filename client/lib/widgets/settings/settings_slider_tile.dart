@@ -3,7 +3,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 
 /// 专用的全宽 Slider 设置项组件 (支持 valueText / valueLabel 兼容)
-class SettingsSliderTile extends StatelessWidget {
+class SettingsSliderTile extends StatefulWidget {
   final IconData? icon;
   final Color? iconColor;
   final Color? iconBgColor;
@@ -18,6 +18,7 @@ class SettingsSliderTile extends StatelessWidget {
   final String? valueText;
   final String? valueLabel;
   final bool enabled;
+  final bool applyOnRelease;
 
   const SettingsSliderTile({
     super.key,
@@ -35,23 +36,57 @@ class SettingsSliderTile extends StatelessWidget {
     this.valueText,
     this.valueLabel,
     this.enabled = true,
+    this.applyOnRelease = false,
   });
 
-  String get _displayValueText => valueText ?? valueLabel ?? '';
+  @override
+  State<SettingsSliderTile> createState() => _SettingsSliderTileState();
+}
+
+class _SettingsSliderTileState extends State<SettingsSliderTile> {
+  double? _dragValue;
+
+  @override
+  void didUpdateWidget(SettingsSliderTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _dragValue = null;
+  }
+
+  void _change(double value) {
+    // 键盘或无障碍单步调节也可直接生效，不依赖触摸结束事件。
+    if (_dragValue == null) {
+      widget.onChanged(value);
+    } else {
+      setState(() => _dragValue = value);
+    }
+  }
+
+  void _finish(double value) {
+    if (_dragValue == null) return;
+    setState(() => _dragValue = null);
+    if (value != widget.value) widget.onChanged(value);
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppThemeTokens.of(context).primary;
 
-    final effectiveIconColor = iconColor ?? primaryColor;
-    final effectiveIconBgColor = iconBgColor ??
+    final value = _dragValue ?? widget.value;
+    final label = (_dragValue == null
+            ? null
+            : widget.semanticFormatterCallback?.call(value)) ??
+        widget.valueText ??
+        widget.valueLabel ??
+        '';
+    final effectiveIconColor = widget.iconColor ?? primaryColor;
+    final effectiveIconBgColor = widget.iconBgColor ??
         (isDark
             ? AppThemeTokens.of(context).primary.withValues(alpha: 0.15)
             : AppThemeTokens.of(context).primaryContainer);
 
     return Opacity(
-      opacity: enabled ? 1.0 : 0.5,
+      opacity: widget.enabled ? 1.0 : 0.5,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         child: Column(
@@ -59,7 +94,7 @@ class SettingsSliderTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (icon != null) ...[
+                if (widget.icon != null) ...[
                   Container(
                     width: 38,
                     height: 38,
@@ -68,7 +103,7 @@ class SettingsSliderTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(11),
                     ),
                     child: Icon(
-                      icon,
+                      widget.icon,
                       size: 22,
                       color: effectiveIconColor,
                     ),
@@ -80,17 +115,17 @@ class SettingsSliderTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        title,
+                        widget.title,
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
                           color: AppThemeTokens.of(context).textPrimary,
                         ),
                       ),
-                      if (subtitle != null) ...[
+                      if (widget.subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
-                          subtitle!,
+                          widget.subtitle!,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: appContentSecondaryColor(context,
@@ -101,10 +136,10 @@ class SettingsSliderTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (_displayValueText.isNotEmpty) ...[
+                if (label.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Text(
-                    _displayValueText,
+                    label,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -131,11 +166,14 @@ class SettingsSliderTile extends StatelessWidget {
               ),
               child: Slider(
                 value: value,
-                min: min,
-                max: max,
-                divisions: divisions,
-                semanticFormatterCallback: semanticFormatterCallback,
-                onChanged: enabled ? onChanged : null,
+                min: widget.min,
+                max: widget.max,
+                divisions: widget.divisions,
+                semanticFormatterCallback: widget.semanticFormatterCallback,
+                onChangeStart:
+                    widget.applyOnRelease ? (v) => _dragValue = v : null,
+                onChanged: widget.enabled ? _change : null,
+                onChangeEnd: widget.applyOnRelease ? _finish : null,
               ),
             ),
           ],

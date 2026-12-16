@@ -1,22 +1,34 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/exam_paper.dart';
+import 'package:shenliyuan/models/user.dart';
+import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/screens/exam_papers/exam_paper_preview_screen.dart';
 import 'package:shenliyuan/services/exam_paper_service.dart';
+import 'package:shenliyuan/services/publish_session_scope.dart';
 
 class _RetryPreviewService extends ExamPaperService {
   _RetryPreviewService() : super(Dio());
 
-  final Completer<File> retryCompleter = Completer<File>();
+  final retryCompleter = Completer<Uint8List>();
+  CancelToken? request;
+  PublishSessionScope? requestSession;
   int calls = 0;
 
   @override
-  Future<File> downloadPreview(ExamPaper paper) {
+  Future<Uint8List> downloadPreview(
+    ExamPaper paper, {
+    CancelToken? cancelToken,
+    PublishSessionScope? session,
+  }) {
     calls += 1;
+    request = cancelToken;
+    requestSession = session;
     if (calls == 1) {
       throw const ExamPaperApiException(
         message: '首次加载失败',
@@ -24,6 +36,22 @@ class _RetryPreviewService extends ExamPaperService {
       );
     }
     return retryCompleter.future;
+  }
+}
+
+class _PreviewAuthProvider extends AuthProvider {
+  _PreviewAuthProvider() : super(Dio(), loadStoredAuth: false);
+
+  @override
+  final user = User.fromJson({'id': 1, 'nickname': '测试用户'});
+  int _epoch = 1;
+
+  @override
+  int get accountSessionEpoch => _epoch;
+
+  void signInAgain() {
+    _epoch++;
+    notifyListeners();
   }
 }
 
@@ -47,6 +75,33 @@ void main() {
     expect(service.calls, 2);
     expect(find.text('首次加载失败'), findsNothing);
     expect(find.text('正在准备安全预览…'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(service.request!.isCancelled, isTrue);
+  });
+
+  testWidgets('同账号重新登录会取消旧预览并阻止旧响应显示', (tester) async {
+    final service = _RetryPreviewService()..calls = 1;
+    final auth = _PreviewAuthProvider();
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: auth,
+        child: MaterialApp(
+          home: ExamPaperPreviewScreen(paper: _paper(), service: service),
+        ),
+      ),
+    );
+    expect(service.requestSession!.accountSessionEpoch, 1);
+
+    auth.signInAgain();
+    await tester.pump();
+    expect(service.request!.isCancelled, isTrue);
+    service.retryCompleter.complete(Uint8List(0));
+    await tester.pump();
+
+    expect(find.text('登录状态已变化，请返回后重新打开试卷'), findsOneWidget);
+    expect(find.text('重新加载'), findsNothing);
   });
 }
 

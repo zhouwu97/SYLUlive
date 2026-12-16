@@ -335,6 +335,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
         : themeProvider.hasBackground;
 
     return AppCardSurface(
+      followCardOpacity: false,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.of(context).size.height * 0.82,
       ),

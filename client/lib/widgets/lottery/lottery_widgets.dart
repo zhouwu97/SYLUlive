@@ -314,8 +314,8 @@ class LotteryHeroCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${event.title} · ${formatLotteryBeijing(event.drawTime, withYear: false)} 开奖（北京时间）',
-                  maxLines: 1,
+                  '${event.title} · 抽 ${event.winnerCount} 名 · ${formatLotteryBeijing(event.drawTime, withYear: false)} 开奖（北京时间）',
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: tokens.textSecondary),
                 ),
@@ -507,8 +507,114 @@ class _LotteryResultStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    final winner = event.winner;
+    final winners = event.winners;
+    final drawnTotal = event.drawnWinnerTotal;
+    final deletedCount = event.deletedWinnerCount;
     final drawnAt = event.drawnAt ?? event.drawTime;
+
+    if (event.isDrawn && drawnTotal > 1) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: tokens.primaryContainer,
+          borderRadius: BorderRadius.circular(AppShape.of(context).md),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '共 $drawnTotal 位中奖者',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${formatLotteryBeijing(drawnAt, withYear: false)} 按权重摇号产生',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.onPrimaryContainer
+                              .withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const LotteryStatusChip(
+                    label: '恭喜中奖', tone: LotteryTone.warning, dot: false),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final w in winners)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
+                    decoration: BoxDecoration(
+                      color: tokens.card.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CachedAvatar(
+                          radius: 11,
+                          imageUrl: w.avatar.isNotEmpty
+                              ? ApiConstants.fullUrl(w.avatar)
+                              : null,
+                          fallbackText: w.nickname,
+                        ),
+                        const SizedBox(width: 6),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 140),
+                          child: Text(
+                            w.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (deletedCount > 0)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: tokens.card.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      deletedCount == 1 ? '已注销用户' : '已注销用户 ×$deletedCount',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final winner = winners.isNotEmpty ? winners.first : event.winner;
     final String title;
     final String subtitle;
     if (event.isDrawn && winner != null) {

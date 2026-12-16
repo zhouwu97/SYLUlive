@@ -54,12 +54,10 @@ void main() {
                   .widget<BottomSheet>(find.byType(BottomSheet))
                   .showDragHandle,
               isTrue);
-          expect(activeBackdropFilters(),
-              glass && !clean ? findsOneWidget : findsNothing);
-          if (glass) {
-            final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
-            expect(sheet.backgroundColor!.a, closeTo(clean ? 1 : .925, .005));
-          }
+          // 底部弹层独立于卡片不透明度与毛玻璃，始终保持实色底面。
+          expect(activeBackdropFilters(), findsNothing);
+          final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+          expect(sheet.backgroundColor?.a ?? 1.0, closeTo(1.0, .005));
           await tester.tap(find.text('选择'));
           await tester.pumpAndSettle();
           expect(selected, 42);

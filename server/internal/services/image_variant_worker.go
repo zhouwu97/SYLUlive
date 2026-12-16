@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"shenliyuan/internal/models"
@@ -52,14 +53,16 @@ func NewImageVariantWorker(db *gorm.DB, uploadDir string) *ImageVariantWorker {
 }
 
 // StartImageVariantWorkers 启动有限数量的后台 worker，所有 goroutine 都随 ctx 结束。
-func StartImageVariantWorkers(ctx context.Context, db *gorm.DB, uploadDir string, workerCount int) {
+func StartImageVariantWorkers(ctx context.Context, db *gorm.DB, uploadDir string, workerCount int) func() {
 	if workerCount <= 0 {
 		workerCount = 1
 	}
+	var workers sync.WaitGroup
 	for range workerCount {
 		worker := NewImageVariantWorker(db, uploadDir)
-		go worker.Start(ctx)
+		workers.Go(func() { worker.Start(ctx) })
 	}
+	return workers.Wait
 }
 
 // Start 持续轮询任务表；单个任务错误只影响自身状态，不中断后台循环。

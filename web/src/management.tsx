@@ -193,8 +193,6 @@ function ReleaseForm({item={}}:{item?:Entity}){
         form.set('minimum_supported_version_code',String(minimum));
         form.set('release_notes',String(values.changelog||''));
         form.set('min_supported_version_code',String(values.minimum_supported_version_code||1));
-        const file=form.get('apk');
-        if(file instanceof File&&file.size>0&&!form.get('package'))form.set('package',file);
         await write(base,form);
       }
       await ui.act(async()=>{},'版本草稿已保存');ui.close();

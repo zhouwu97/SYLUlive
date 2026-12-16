@@ -1,4 +1,5 @@
 import '../../theme/app_theme_tokens.dart';
+import '../../config/team_recruitment_availability.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme_style.dart';
 import '../../theme/app_palette.dart';
@@ -12,6 +13,7 @@ class CampusServiceGrid extends StatelessWidget {
   final VoidCallback onCanteenTap;
   final VoidCallback onRateTap;
   final VoidCallback onTeamTap;
+  final VoidCallback onCatsTap;
   final VoidCallback onMapTap;
   final VoidCallback onCalendarTap;
 
@@ -22,6 +24,7 @@ class CampusServiceGrid extends StatelessWidget {
     required this.onCanteenTap,
     required this.onRateTap,
     required this.onTeamTap,
+    required this.onCatsTap,
     required this.onMapTap,
     required this.onCalendarTap,
   });
@@ -50,12 +53,20 @@ class CampusServiceGrid extends StatelessWidget {
         color: CampusTheme.orange,
         onTap: onRateTap,
       ),
+      if (teamRecruitmentAvailable)
+        CampusServiceItem(
+          title: '组队',
+          themeKey: 'team',
+          icon: Icons.groups_2_rounded,
+          color: AppThemeTokens.of(context).primary,
+          onTap: onTeamTap,
+        ),
       CampusServiceItem(
-        title: '组队',
-        themeKey: 'team',
-        icon: Icons.groups_2_rounded,
+        title: '校园猫',
+        themeKey: 'cats',
+        icon: Icons.pets_rounded,
         color: AppThemeTokens.of(context).primary,
-        onTap: onTeamTap,
+        onTap: onCatsTap,
       ),
       CampusServiceItem(
         title: '校园地图',

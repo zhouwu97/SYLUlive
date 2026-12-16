@@ -1,4 +1,156 @@
 import {test, expect, type Page} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+
+test('版本草稿仅发送一次安装包文件',async({page})=>{
+  let body='';
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成超管',role:'super_admin'}});
+    if(path==='/api/super/app-releases'&&route.request().method()==='POST'){
+      body=route.request().postData()!;return route.fulfill({json:{id:16,status:'draft'}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=releases');
+  await page.getByRole('button',{name:'新增版本草稿'}).click();
+  const dialog=page.getByRole('dialog',{name:'版本管理'});
+  await dialog.getByRole('textbox',{name:'版本名称',exact:true}).fill('1.7.21');
+  await dialog.getByRole('spinbutton',{name:/版本号（正整数）/}).fill('1735');
+  await dialog.getByRole('textbox',{name:'更新标题',exact:true}).fill('合成版本更新');
+  await dialog.getByRole('textbox',{name:'更新说明',exact:true}).fill('合成说明');
+  await dialog.getByRole('spinbutton',{name:'最低支持版本号'}).fill('1726');
+  await dialog.locator('input[type=file]').setInputFiles({name:'fixture.apk',mimeType:'application/octet-stream',buffer:Buffer.from('synthetic apk')});
+  await dialog.getByRole('button',{name:'保存',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(body.match(/filename="fixture.apk"/g)).toHaveLength(1);
+  expect(body).toContain('name="apk"');
+  expect(body).not.toContain('name="package"');
+});
+
+test('主题新版投稿仅列本人作品，失败保留选择并复用幂等键',async({page})=>{
+  const requests:string[]=[];
+  await page.route('**/api/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成管理员',role:'admin'}});
+    if(path==='/api/users/900/themes')return route.fulfill({json:{items:[{familyId:'own-family',name:'本人作品',version:2,source:'official'}]}});
+    if(path==='/api/themes/submissions'){
+      requests.push(route.request().postData()!);
+      return requests.length===1?route.fulfill({status:503,json:{error:'投稿暂时不可用'}}):route.fulfill({json:{name:'本人作品',version:3}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=themes');
+  await page.getByRole('button',{name:'提交我的主题新版'}).click();
+  const dialog=page.getByRole('dialog',{name:'提交主题新版本'});
+  await expect(dialog.getByRole('combobox')).toHaveValue('own-family');
+  await dialog.locator('input[type=file]').setInputFiles({name:'fixture.sltheme',mimeType:'application/zip',buffer:Buffer.from('test fixture')});
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button',{name:'提交新版审核'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('投稿暂时不可用');
+  await dialog.getByRole('button',{name:'提交新版审核'}).click();
+  await expect(dialog).toHaveCount(0);
+  const field=(body:string,name:string)=>body.match(new RegExp('name="'+name+'"\\r\\n\\r\\n([^\\r]+)'))?.[1];
+  expect(requests).toHaveLength(2);
+  expect(field(requests[0],'source')).toBe('official');
+  expect(field(requests[0],'rightsConfirmed')).toBe('true');
+  expect(field(requests[0],'idempotencyKey')).toBeTruthy();
+  expect(field(requests[1],'idempotencyKey')).toBe(field(requests[0],'idempotencyKey'));
+});
+
+test('主题审核保留失败草稿、校验驳回原因并禁止本人审核', async ({page}) => {
+  const pending = [{id:'theme-other',name:'合成主题',version:3,authorUserId:2,status:'pending',license:'personal-use',minAppVersion:'1.7.20'},
+    {id:'theme-own',name:'本人主题',version:1,authorUserId:900,status:'pending'}];
+  const writes: unknown[] = [];
+  await page.route('**/api/**', async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/user/profile')return route.fulfill({json:{id:900,nickname:'合成管理员',role:'admin'}});
+    if(path==='/api/admin/themes')return route.fulfill({json:{items:pending}});
+    if(path.endsWith('/preview/light')||path.endsWith('/preview/dark'))return route.fulfill({status:404});
+    if(path==='/api/admin/themes/theme-other/review'){
+      writes.push(route.request().postDataJSON());
+      if(writes.length===1)return route.fulfill({status:503,json:{error:'审核暂时不可用'}});
+      pending.shift();return route.fulfill({json:{status:'approved'}});
+    }
+    return route.fulfill({json:{items:[]}});
+  });
+  await page.goto('admin?tab=themes');
+  await page.getByText('合成主题 · v3',{exact:true}).locator('..').locator('..').getByRole('button',{name:'处理'}).click();
+  let dialog=page.getByRole('dialog',{name:'主题审核'});
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog.getByRole('alert').filter({hasText:'请选择驳回原因'})).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await dialog.getByRole('combobox',{name:/^审核决定/}).selectOption('approve');
+  await dialog.getByRole('textbox',{name:/^审核说明/}).fill('已完成本机试用');
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog.getByRole('alert').filter({hasText:'审核暂时不可用'})).toBeVisible();
+  await expect(dialog.getByRole('textbox',{name:/^审核说明/})).toHaveValue('已完成本机试用');
+  await dialog.getByRole('button',{name:'提交主题审核'}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([{approve:true,note:'已完成本机试用'},{approve:true,note:'已完成本机试用'}]);
+  await page.getByRole('button',{name:'处理',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'主题审核'});
+  await expect(dialog.getByText('管理员不能审核自己的投稿，请交由其他管理员处理。')).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'提交主题审核'})).toHaveCount(0);
+});
+
+test('校园猫审核核对裁剪图，驳回失败保留原因，成功后刷新队列', async ({page}, info) => {
+  const base = '/api/admin/campus-cats/reviews';
+  const sample = process.env.CAMPUS_CATS_QA_PHOTO;
+  const photo = sample ? readFileSync(sample) : Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRv0AAAAASUVORK5CYII=', 'base64',
+  );
+  const pending = [12, 13].map(id => ({
+    id, observed_at: '2026-11-29T06:20:00Z', created_at: '2026-11-30T06:20:00Z',
+    campus_verified: id === 13,
+  }));
+  const writes: object[] = [];
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/user/profile') {
+      return route.fulfill({json: {id: 900, nickname: '合成管理员', role: 'admin'}});
+    }
+    if (path === base) return route.fulfill({json: {items: pending, next_after_id: 0}});
+    if (path.startsWith(base) && path.endsWith('/photo')) {
+      return route.fulfill({body: photo, contentType: sample ? 'image/jpeg' : 'image/png'});
+    }
+    if (request.method() === 'POST' && path.startsWith(base)) {
+      const body = request.postDataJSON();
+      writes.push(body);
+      if (writes.length === 1) return route.fulfill({status: 503, json: {message: '审核暂时不可用'}});
+      pending.splice(pending.findIndex(item => path === base + '/' + item.id), 1);
+      return route.fulfill({json: {status: body.action === 'approve' ? 'pending' : 'rejected'}});
+    }
+    return route.fulfill({json: {items: []}});
+  });
+  await page.goto('admin?tab=campus-cats');
+  const first = page.getByRole('article').filter({hasText: '投稿 #12'});
+  await first.getByRole('button', {name: '查看裁剪图'}).click();
+  await expect(first.getByRole('img', {name: '待审核的猫咪裁剪图'})).toBeVisible();
+  await expect(first.getByRole('button', {name: '审核通过'})).toBeDisabled();
+  pending[0].campus_verified = true;
+  await page.getByRole('button', {name: '刷新', exact: true}).click();
+  await expect(first.getByRole('button', {name: '审核通过'})).toBeEnabled();
+  if (sample) await page.screenshot({path: info.outputPath('campus-cats-review.png')});
+  await first.getByRole('button', {name: '驳回', exact: true}).click();
+  const reason = first.getByRole('textbox', {name: '驳回原因'});
+  await reason.fill('猫咪特征不清楚');
+  await first.getByRole('button', {name: '确认驳回'}).click();
+  await expect(first.getByRole('alert')).toHaveText('审核暂时不可用');
+  await expect(reason).toHaveValue('猫咪特征不清楚');
+  await first.getByRole('button', {name: '确认驳回'}).click();
+  await expect(first).toHaveCount(0);
+  const second = page.getByRole('article').filter({hasText: '投稿 #13'});
+  await second.getByRole('button', {name: '查看裁剪图'}).click();
+  await second.getByRole('button', {name: '审核通过'}).click();
+  await expect(page.getByText('暂无待审核投稿')).toBeVisible();
+  expect(writes).toEqual([
+    {action: 'reject', reason: '猫咪特征不清楚'},
+    {action: 'reject', reason: '猫咪特征不清楚'},
+    {action: 'approve', reason: ''},
+  ]);
+});
 
 async function setup(page: Page) {
   const ticket = {id: 8, ticket_no: 'SY2611130008', title: '合成工单', status: 'pending', type: 'bug', user_id: 7,

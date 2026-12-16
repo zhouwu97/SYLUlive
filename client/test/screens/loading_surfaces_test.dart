@@ -14,6 +14,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/exam_papers/exam_paper_detail_screen.dart';
 import 'package:shenliyuan/services/exam_paper_service.dart';
+import 'package:shenliyuan/services/publish_session_scope.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/erke_query_progress.dart';
@@ -33,7 +34,7 @@ const _canvas = ValueKey('loading-qa-canvas');
 class _PaperService extends ExamPaperService {
   _PaperService() : super(Dio());
   final download = Completer<File>();
-  final preview = Completer<File>();
+  final preview = Completer<Uint8List>();
   int downloads = 0;
   int previews = 0;
 
@@ -44,7 +45,11 @@ class _PaperService extends ExamPaperService {
   }
 
   @override
-  Future<File> downloadPreview(ExamPaper paper) {
+  Future<Uint8List> downloadPreview(
+    ExamPaper paper, {
+    CancelToken? cancelToken,
+    PublishSessionScope? session,
+  }) {
     previews++;
     return preview.future;
   }
@@ -277,8 +282,9 @@ void main() {
               original.width, inInclusiveRange(minimumWidth, availableWidth));
           expect(original.center.dx, viewport.width / 2);
         }
+        final isModalDialog = scene == 'course-fetch';
         expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-            findsOneWidget);
+            isModalDialog ? findsNothing : findsOneWidget);
         await _capture(tester, '$scene-loading-${profile.$1}');
         for (final glass in [false, true]) {
           await appearance.setFrostedGlass(glass);
@@ -286,7 +292,7 @@ void main() {
           expect(tester.getRect(surface), original);
           expect(
               find.descendant(of: surface, matching: activeBackdropFilters()),
-              glass ? findsOneWidget : findsNothing);
+              !isModalDialog && glass ? findsOneWidget : findsNothing);
         }
         await appearance.setFrostedGlassStrength(0);
         await tester.pump();

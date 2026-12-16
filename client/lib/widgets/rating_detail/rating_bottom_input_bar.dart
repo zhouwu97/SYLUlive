@@ -23,6 +23,7 @@ class RatingBottomInputBar extends StatelessWidget {
         accent.computeLuminance() > .179 ? Colors.black : Colors.white;
 
     return AppCardSurface(
+      followCardOpacity: false,
       padding: EdgeInsets.only(
         left: 16,
         right: 16,

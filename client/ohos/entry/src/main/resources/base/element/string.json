@@ -20,6 +20,7 @@
       "name": "EntryAbility_label",
       "value": "沈理校园"
     },
+    {"name":"cat_location_reason","value":"仅在选择定位并拍照后，在打开相机前和返回时各获取一次位置核验目击"},
     {
       "name": "calendar_permission_reason",
       "value": "用于添加和管理考试或课程表日程"

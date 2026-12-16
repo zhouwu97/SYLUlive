@@ -1,27 +1,50 @@
-// 连接卡片使用简短名称，授权边界仍由确认页的详细说明和服务端决定。
-export const integrationScopeTitles: Record<string, string> = {
-  'profile:read_minimal': '账号编号与昵称',
-  'community:read': '公开社区浏览',
-  'content:read_own_public': '本人公开帖子',
-  'actions:read_own': '草稿与发布结果',
-  'community:propose': '创建待确认草稿',
-  'community:bot_reply': '机器人自动评论',
-  'community:bot_post': '机器人自动发帖',
-  'academic:grades:read': '本人已同步成绩',
-  'academic:erke:read': '本人已同步二课摘要',
-  'checkin:write': '本人签到',
-};
+import catalog from "../../server/internal/services/integration_permissions.json";
 
-// 管理中心逐条展示授权边界，使用完整说明；连接卡片仍用上面的简短名称。
-export const integrationScopeLabels: Record<string, string> = {
-  'profile:read_minimal': '账号编号与昵称',
-  'community:read': '公开帖子与评论、作者昵称、互动统计、公开图片和表情目录',
-  'content:read_own_public': '本人公开帖子',
-  'actions:read_own': '本授权创建的草稿与发布结果',
-  'community:propose': '创建待本人确认的帖子或评论草稿',
-  'community:bot_reply': '允许独立 AI 机器人自主评论',
-  'community:bot_post': '允许独立 AI 机器人自主发帖',
-  'checkin:write': '查看本人签到状态，并按本人指令每日签到（不含补签）',
-  'academic:grades:read': '本账号已同步成绩（本人查询，非学校实时查询）',
-  'academic:erke:read': '本账号已同步二课摘要（本人查询）',
+type Scope = {
+  title: string;
+  label: string;
+  explicit: boolean;
+  group: string;
+  feature?: string;
+  requires?: string[];
 };
+const scopes: Record<string, Scope> = catalog.scopes;
+const features: Record<string, { requiresConfirmed: boolean }> = catalog.features;
+const entries = Object.entries(scopes);
+export const integrationFeatureErrors = Object.fromEntries(
+  Object.values(catalog.features).map(feature => [feature.denied, feature.message])
+);
+export const integrationScopeTitles = Object.fromEntries(entries.map(([id, row]) => [id, row.title]));
+export const integrationScopeLabels = Object.fromEntries(entries.map(([id, row]) => [id, row.label]));
+export const scopeGroup = (group: string) => entries.filter(([, row]) => row.group === group).map(([id]) => id);
+export const defaultScope = (id: string) => scopes[id]?.explicit === false;
+
+export function unavailableScopes(flags?: Partial<Record<keyof typeof catalog.features, boolean>>) {
+  return new Set(entries.filter(([, row]) => {
+    if (!row.feature) return false;
+    const enabled = flags?.[row.feature as keyof typeof catalog.features];
+    return features[row.feature].requiresConfirmed ? enabled !== true : enabled === false;
+  }).map(([id]) => id));
+}
+
+export function scopeDependencies(ids: string[]): string[] {
+  const result = new Set<string>();
+  function add(id: string) {
+    if (result.has(id)) return;
+    for (const dependency of scopes[id]?.requires ?? []) add(dependency);
+    result.add(id);
+  }
+  ids.forEach(add);
+  return [...result];
+}
+
+export const botWriteScopes = ["community:bot_reply", "community:bot_post"];
+export const botParticipationScopes = scopeDependencies(botWriteScopes);
+export function missingDependencies(ids: string[]) {
+  return scopeDependencies(ids).filter(id => !ids.includes(id));
+}
+export function scopeProblems(ids: string[]) {
+  if (!ids.length) return ["请至少保留一项权限；不再需要时请改用「断开此连接」。"];
+  const missing = missingDependencies(ids);
+  return missing.length ? [`还需选择：${missing.map(id => integrationScopeTitles[id]).join("、")}。`] : [];
+}

@@ -77,11 +77,24 @@ class EduGrade {
     return text.isEmpty ? null : text;
   }
 
+  // 教务在待出分课程的数值栏也会返回 0，是否已公布以成绩文本为准。
+  static bool isPendingGrade(String grade) => const {
+        '', '--', '未录入', '暂无', '无', 'null', 'NULL', '缓考',
+      }.contains(grade.trim());
+
+  bool get isPending => isPendingGrade(displayGrade);
+
+  String get scoreLabel =>
+      isPending && displayGrade.trim() != '缓考' ? '待出分' : displayGrade;
+
+  bool get hasScore => !isPending && displayGrade.trim() != '免修';
+  double? get effectiveGpa => hasScore ? gpa : null;
+
   /// Whether this course has been passed.
   ///
   /// - `true`: passed
   /// - `false`: failed
-  /// - `null`: unknown (empty, 未录入, 缓考, 缺考, 旷考, 作弊, --, unrecognized)
+  /// - `null`: pending or unrecognized
   bool? get isPassed {
     final t = displayGrade.trim();
 
@@ -90,9 +103,6 @@ class EduGrade {
 
     // Text-based: explicit fail
     if (RegExp(r'^(不及格|不合格|未通过|缺考|旷考|作弊)$').hasMatch(t)) return false;
-
-    // Text-based: explicitly unknown / pending
-    if (RegExp(r'^(未录入|缓考|--|)$').hasMatch(t)) return null;
 
     // Numeric: try to parse
     final numeric = double.tryParse(t);
@@ -107,15 +117,16 @@ class EduGrade {
 
   /// Weighted average GPA: sum(gpa × credits) ÷ sum(credits).
   ///
-  /// Only courses with non-null [gpa] and [credits] > 0 participate.
+  /// Only courses with non-null [effectiveGpa] and [credits] > 0 participate.
   /// Returns `null` (not 0.0) when no valid courses → display "--".
   static double? computeWeightedGpa(List<EduGrade> grades) {
     double totalWeighted = 0;
     double totalCredits = 0;
 
     for (final g in grades) {
-      if (g.gpa != null && g.credits > 0) {
-        totalWeighted += g.gpa! * g.credits;
+      final gpa = g.effectiveGpa;
+      if (gpa != null && g.credits > 0) {
+        totalWeighted += gpa * g.credits;
         totalCredits += g.credits;
       }
     }
@@ -234,11 +245,6 @@ class GradeDiff {
   bool get hasChanges =>
       added.isNotEmpty || changed.isNotEmpty || removed.isNotEmpty;
 
-  static bool _isUnscored(EduGrade grade) {
-    final t = grade.displayGrade.trim();
-    return t.isEmpty || t == '--' || t == '未录入';
-  }
-
   /// 比较本地旧成绩快照与教务最新快照的差异
   static GradeDiff compute(List<EduGrade> oldGrades, List<EduGrade> newGrades) {
     final oldMap = <String, EduGrade>{};
@@ -260,16 +266,10 @@ class GradeDiff {
       final newG = entry.value;
       final oldG = oldMap[key];
 
-      if (oldG == null) {
-        added.add(newG);
+      if (oldG == null || oldG.isPending) {
+        if (!newG.isPending) added.add(newG);
       } else {
-        final wasUnscored = _isUnscored(oldG);
-        final isNowScored = !_isUnscored(newG);
-
-        if (wasUnscored && isNowScored) {
-          // 原先未出分（--/未录入），现在出分了 -> 属于新增成绩
-          added.add(newG);
-        } else if (oldG.displayGrade.trim() != newG.displayGrade.trim()) {
+        if (oldG.displayGrade.trim() != newG.displayGrade.trim()) {
           changed.add(GradeChange(
             oldGrade: oldG,
             newGrade: newG,

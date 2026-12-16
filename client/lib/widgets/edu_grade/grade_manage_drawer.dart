@@ -1,6 +1,3 @@
-import 'package:shenliyuan/widgets/app_surface_transition.dart';
-import '../../providers/theme_provider.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import '../../utils/edu_semester_utils.dart';
 import '../../models/edu_academic_situation.dart';
@@ -55,10 +52,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     final data = await widget.onRefreshGrades!();
     if (!mounted) return;
     setState(() => _isRefreshingGrades = false);
-    if (data != null) {
-      await Future.delayed(const Duration(milliseconds: 300));
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (data != null) Scaffold.of(context).closeEndDrawer();
   }
 
   Future<void> _handleRefreshAcademic() async {
@@ -76,7 +70,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     final success = await widget.onSemesterChanged(year, semester);
     if (!mounted) return;
     if (success) {
-      Navigator.of(context).pop();
+      Scaffold.of(context).closeEndDrawer();
     } else {
       setState(() => _loadingSemesterKey = null);
     }
@@ -88,27 +82,24 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     return Drawer(
       width: (MediaQuery.sizeOf(context).width * 0.80).clamp(300.0, 340.0),
       elevation: 0,
-      backgroundColor: Colors.transparent,
+      backgroundColor: isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4),
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(
           left: Radius.circular(24),
         ),
       ),
-      child: AppCardSurface(
-        followCardOpacity: false,
-        decoration: BoxDecoration(color: isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4),
-          borderRadius: const BorderRadius.horizontal(left: Radius.circular(24))),
+      child: AppSolidSurfaceScope(
         child: SafeArea(
-        child: AnimatedSwitcher(
-          transitionBuilder: (child, animation) =>
-              AppSurfaceFadeTransition(opacity: animation, child: child),
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: _page == _DrawerPage.menu
-              ? _buildMenu(context)
-              : _buildSemesterList(context),
-        ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: _page == _DrawerPage.menu
+                ? _buildMenu(context)
+                : _buildSemesterList(context),
+          ),
         ),
       ),
     );
@@ -145,7 +136,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         ),
         IconButton(
           tooltip: '关闭',
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Scaffold.of(context).closeEndDrawer(),
           icon: const Icon(Icons.close_rounded),
         ),
       ],
@@ -304,7 +295,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: context.watch<ThemeProvider?>()?.frostedGlass == true ? Colors.transparent : isDark
+              color: isDark
                   ? Colors.white.withValues(alpha: 0.08)
                   : const Color(0xFFE6E8EB),
             ),
@@ -351,7 +342,6 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         label: '刷新当前成绩',
         onTap: _handleRefreshGrades,
         loading: _isRefreshingGrades,
-        fullWidth: true,
       );
     }
 
@@ -383,7 +373,6 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     required String label,
     required VoidCallback? onTap,
     bool loading = false,
-    bool fullWidth = false,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
@@ -396,12 +385,12 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         onTap: loading ? null : onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: context.watch<ThemeProvider?>()?.frostedGlass == true ? Colors.transparent : isDark
+              color: isDark
                   ? Colors.white.withValues(alpha: 0.08)
                   : const Color(0xFFE6E8EB),
             ),
@@ -421,12 +410,15 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
               else
                 Icon(icon, size: 18, color: accent),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: textColor,
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
                 ),
               ),
             ],
@@ -477,8 +469,6 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            addRepaintBoundaries:
-                context.watch<ThemeProvider?>()?.frostedGlass != true,
             children: () {
               String? lastYear;
               final widgets = <Widget>[];

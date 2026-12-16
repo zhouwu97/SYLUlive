@@ -35,10 +35,13 @@ class GradeCourseItem extends StatelessWidget {
     final borderColor =
         isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE8EEE9);
     final titleColor = isDark ? Colors.white : const Color(0xFF1F2328);
-    final metaColor = isDark ? Colors.grey.shade400 : const Color(0xFF747B82);
-
-    final gpaText =
-        grade.gpa != null ? '绩点 ${grade.gpa!.toStringAsFixed(2)}' : '绩点 --';
+    final metaColor = appContentSecondaryColor(
+        context, isDark ? Colors.grey.shade400 : const Color(0xFF747B82));
+    final gpa = grade.effectiveGpa;
+    final meta = [
+      '${grade.credits.toStringAsFixed(1)} 学分',
+      if (gpa != null) '绩点 ${gpa.toStringAsFixed(2)}',
+    ];
 
     final content = AppCardSurface(
       margin: const EdgeInsets.only(bottom: 10),
@@ -99,11 +102,11 @@ class GradeCourseItem extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 88),
                 child: Text(
-                  grade.displayGrade,
+                  grade.scoreLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: _scoreFontSize(grade.displayGrade),
+                    fontSize: _scoreFontSize(grade.scoreLabel),
                     height: 1,
                     fontWeight: FontWeight.w800,
                     color: scoreColor,
@@ -122,7 +125,7 @@ class GradeCourseItem extends StatelessWidget {
           ),
           const SizedBox(height: 7),
           Text(
-            '${grade.credits.toStringAsFixed(1)} 学分 · $gpaText',
+            meta.join(' · '),
             style: TextStyle(
               fontSize: 13,
               height: 1.2,

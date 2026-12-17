@@ -158,6 +158,13 @@ void main() {
         _expectColor(_pixel(translucent, fill), base);
         await theme.setFrostedGlass(true);
         await tester.pumpAndSettle();
+        if (scene == 'poll') {
+          final card = tester.widget<Card>(find
+              .descendant(
+                  of: find.byType(PollPostCard), matching: find.byType(Card))
+              .first);
+          _expectColor(card.color!, base);
+        }
         expect(find.descendant(of: surface, matching: activeBackdropFilters()),
             findsNothing);
         expect(tester.getRect(surface), rect);

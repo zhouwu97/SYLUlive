@@ -189,6 +189,11 @@ class ThemePackStore {
 
   Future<String> adoptWallpaper(String source) async {
     final root = await directory;
+    // 预设原图已经保存在应用文档目录，保留其稳定路径和校验标记。
+    if (path.dirname(source) == root.parent.path &&
+        path.basename(source).startsWith('remote_')) {
+      return source;
+    }
     if (path.isWithin(path.join(root.path, 'user'), source)) return source;
     final old = File(source);
     if (!await old.exists()) return source;

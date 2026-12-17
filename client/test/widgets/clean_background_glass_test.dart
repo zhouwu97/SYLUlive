@@ -79,7 +79,7 @@ void main() {
       expect(theme.frostedGlassStrength, .65);
       expect(theme.componentOpacity, .43);
       expect(theme.bottomNavAnimationIntensity, .35);
-      expect(theme.bottomNavShaderEnabled, isTrue);
+      expect(theme.bottomNavShaderEnabled, isFalse);
       final prefs = await AppPreferencesStore.getInstance();
       expect(prefs.getBool('frosted_glass_enabled'), isTrue);
       expect(prefs.getDouble('frosted_glass_strength'), .65);
@@ -90,6 +90,7 @@ void main() {
       expect(restored.frostedGlassStrength, .65);
       await theme.trySetCustomBackgroundMode();
       await tester.pumpAndSettle();
+      expect(theme.bottomNavShaderEnabled, isTrue);
       expect(theme.frostedGlass, isTrue);
       expect(theme.frostedGlassPerformanceMode,
           FrostedGlassPerformanceMode.custom);

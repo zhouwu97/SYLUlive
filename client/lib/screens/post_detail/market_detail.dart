@@ -18,6 +18,7 @@ extension _MarketDetail on _PostDetailScreenState {
 
   Widget _buildMarketDetailLayout(bool isDark, {required bool useSplitLayout}) {
     final p = _post!;
+    final colors = AppThemeTokens.of(context);
     if (useSplitLayout) {
       return Row(
         key: const ValueKey('market-detail-split'),
@@ -31,10 +32,10 @@ extension _MarketDetail on _PostDetailScreenState {
                 Expanded(
                   child: _buildInputDismissRegion(
                     child: AppCardSurface(
+                      followCardOpacity: false,
+                      applyCardStyle: true,
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? AppColors.surfaceSecondaryDark
-                            : AppColors.surfaceSecondaryLight,
+                        color: colors.card,
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       child: SingleChildScrollView(
@@ -56,46 +57,17 @@ extension _MarketDetail on _PostDetailScreenState {
                                       style: TextStyle(
                                         fontSize: 24,
                                         fontWeight: FontWeight.bold,
-                                        color: isDark
-                                            ? Colors.white
-                                            : Colors.black87,
+                                        color: colors.textPrimary,
                                       ),
                                     ),
                                     const SizedBox(height: 12),
                                   ],
                                   if (p.price > 0) ...[
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        const Text(
-                                          '¥ ',
-                                          style: TextStyle(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFFFF6B6B),
-                                          ),
-                                        ),
-                                        Text(
-                                          p.price.toStringAsFixed(
-                                            p.price.truncateToDouble() ==
-                                                    p.price
-                                                ? 0
-                                                : 2,
-                                          ),
-                                          style: const TextStyle(
-                                            fontSize: 32,
-                                            fontWeight: FontWeight.w900,
-                                            color: Color(0xFFFF6B6B),
-                                            height: 1.0,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                    _buildMarketPrice(p.price, isDark),
                                     const SizedBox(height: 16),
                                   ],
                                   if (p.marketTags.isNotEmpty) ...[
-                                    _buildMarketTagWrap(p.marketTags, isDark),
+                                    _buildMarketTagWrap(p.marketTags),
                                     const SizedBox(height: 16),
                                   ],
                                   PostContentLinkText(
@@ -104,19 +76,17 @@ extension _MarketDetail on _PostDetailScreenState {
                                     style: TextStyle(
                                       fontSize: 16,
                                       height: 1.6,
-                                      color: isDark
-                                          ? Colors.white70
-                                          : Colors.black87,
+                                      color: colors.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 24),
-                                  _buildMarketSellerRow(p, isDark),
+                                  _buildMarketSellerRow(p),
                                   if (_canUseOwnerMarketActions()) ...[
                                     const SizedBox(height: 24),
                                     _buildOwnerMarketActions(isDark),
                                   ],
                                   const SizedBox(height: 32),
-                                  _buildActionBar(isDark),
+                                  _buildActionBar(),
                                 ],
                               ),
                             ),
@@ -209,14 +179,15 @@ extension _MarketDetail on _PostDetailScreenState {
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: AppCardSurface(
+                    followCardOpacity: false,
+                    applyCardStyle: true,
                     width: double.infinity,
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.surfaceSecondaryDark
-                          : AppColors.surfaceSecondaryLight,
+                      color: colors.card,
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                     ),
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                    padding: EdgeInsets.fromLTRB(
+                        16, p.images.isEmpty ? 24 : 36, 16, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -233,43 +204,17 @@ extension _MarketDetail on _PostDetailScreenState {
                                   style: TextStyle(
                                     fontSize: 24,
                                     fontWeight: FontWeight.bold,
-                                    color:
-                                        isDark ? Colors.white : Colors.black87,
+                                    color: colors.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 12),
                               ],
                               if (p.price > 0) ...[
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    const Text(
-                                      '¥ ',
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFFFF6B6B),
-                                      ),
-                                    ),
-                                    Text(
-                                      p.price.toStringAsFixed(
-                                        p.price.truncateToDouble() == p.price
-                                            ? 0
-                                            : 2,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 32,
-                                        fontWeight: FontWeight.w900,
-                                        color: Color(0xFFFF6B6B),
-                                        height: 1.0,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                _buildMarketPrice(p.price, isDark),
                                 const SizedBox(height: 16),
                               ],
                               if (p.marketTags.isNotEmpty) ...[
-                                _buildMarketTagWrap(p.marketTags, isDark),
+                                _buildMarketTagWrap(p.marketTags),
                                 const SizedBox(height: 16),
                               ],
                               PostContentLinkText(
@@ -278,18 +223,17 @@ extension _MarketDetail on _PostDetailScreenState {
                                 style: TextStyle(
                                   fontSize: 16,
                                   height: 1.6,
-                                  color:
-                                      isDark ? Colors.white70 : Colors.black87,
+                                  color: colors.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: 24),
-                              _buildMarketSellerRow(p, isDark),
+                              _buildMarketSellerRow(p),
                               if (_canUseOwnerMarketActions()) ...[
                                 const SizedBox(height: 24),
                                 _buildOwnerMarketActions(isDark),
                               ],
                               const SizedBox(height: 32),
-                              _buildActionBar(isDark),
+                              _buildActionBar(),
                             ],
                           ),
                         ),
@@ -318,8 +262,27 @@ extension _MarketDetail on _PostDetailScreenState {
     );
   }
 
-  Widget _buildMarketTagWrap(List<String> tags, bool isDark) {
-    final primary = Theme.of(context).colorScheme.primary;
+  Widget _buildMarketPrice(double price, bool isDark) {
+    final color = MarketPostCard.priceColor(isDark);
+    return Text.rich(
+      TextSpan(
+        children: [
+          const TextSpan(
+            text: '¥ ',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          TextSpan(
+              text: price
+                  .toStringAsFixed(price.truncateToDouble() == price ? 0 : 2)),
+        ],
+      ),
+      style: TextStyle(
+          fontSize: 32, fontWeight: FontWeight.w900, color: color, height: 1),
+    );
+  }
+
+  Widget _buildMarketTagWrap(List<String> tags) {
+    final colors = AppThemeTokens.of(context);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -328,19 +291,14 @@ extension _MarketDetail on _PostDetailScreenState {
             (tag) => Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: isDark
-                    ? primary.withValues(alpha: 0.14)
-                    : primary.withValues(alpha: 0.08),
+                color: colors.tagBackground,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: primary.withValues(alpha: isDark ? 0.24 : 0.16),
-                ),
               ),
               child: Text(
                 tag,
                 style: TextStyle(
                   fontSize: 13,
-                  color: primary,
+                  color: colors.tagText,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -358,7 +316,8 @@ extension _MarketDetail on _PostDetailScreenState {
     );
   }
 
-  Widget _buildMarketSellerRow(Post post, bool isDark) {
+  Widget _buildMarketSellerRow(Post post) {
+    final colors = AppThemeTokens.of(context);
     final contact = post.contact.trim();
     final contactLabel = marketContactTypeLabel(post.contactType);
     final sellerName = post.author?.nickname.trim().isNotEmpty == true
@@ -369,13 +328,9 @@ extension _MarketDetail on _PostDetailScreenState {
       key: const ValueKey('market-seller-row'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF222731) : const Color(0xFFF8F9FA),
+        color: Color.lerp(colors.card, colors.primaryContainer, .52),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : Colors.black.withValues(alpha: 0.05),
-        ),
+        border: Border.all(color: colors.cardBorder.withValues(alpha: .55)),
       ),
       child: Row(
         children: [
@@ -410,7 +365,7 @@ extension _MarketDetail on _PostDetailScreenState {
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : Colors.black87,
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -420,7 +375,7 @@ extension _MarketDetail on _PostDetailScreenState {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: isDark ? Colors.white54 : Colors.grey[600],
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

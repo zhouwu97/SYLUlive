@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -34,7 +36,17 @@ class _BottomNavigationSettingsScreenState
 
   Future<void> _saveEffect(Future<bool> Function(ThemeProvider) save) async {
     final generation = ++_saveGeneration;
-    final saved = await save(context.read<ThemeProvider>());
+    final theme = context.read<ThemeProvider>();
+    bool saved;
+    try {
+      if (theme.appearanceMode == AppAppearanceMode.clean) {
+        await theme.switchAppearanceMode(AppAppearanceMode.custom);
+      }
+      if (!mounted || generation != _saveGeneration) return;
+      saved = await save(theme);
+    } on FileSystemException {
+      saved = false;
+    }
     if (mounted && generation == _saveGeneration && _saveFailed != !saved) {
       setState(() => _saveFailed = !saved);
     }
@@ -80,7 +92,10 @@ class _BottomNavigationSettingsScreenState
               trailing: SettingsSwitch(
                 key: const ValueKey('bottom-nav-clear-material'),
                 value: theme.bottomNavClearMaterial,
-                onChanged: theme.setBottomNavClearMaterial,
+                onChanged: (value) => _saveEffect((theme) async {
+                  await theme.setBottomNavClearMaterial(value);
+                  return true;
+                }),
               ),
             ),
           ]),

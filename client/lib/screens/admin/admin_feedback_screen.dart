@@ -5,7 +5,7 @@ import '../../widgets/app_page_background.dart';
 import '../../models/feedback_ticket.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../feedback/feedback_detail_screen.dart';
 import '../../widgets/app_card.dart';
@@ -211,15 +211,17 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     return '${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 
-  Widget _buildStatsHeader(bool isDark) {
+  Widget _buildStatsHeader() {
+    final colors = AppThemeTokens.of(context);
     return AppCardSurface(
+      themeArt: false,
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: colors.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
+          color: colors.cardBorder,
           width: 0.8,
         ),
       ),
@@ -229,18 +231,18 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
             Align(
               alignment: Alignment.centerLeft,
               child: Text(_statsError!,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  style: TextStyle(fontSize: 11, color: colors.textSecondary)),
             ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildStatItem('待受理', '$_pendingCount', Colors.orange, 2),
-              _buildStatDivider(isDark),
+              _buildStatDivider(),
               _buildStatItem(
                   '待补充', '$_waitingCount', const Color(0xFFEA580C), 4),
-              _buildStatDivider(isDark),
+              _buildStatDivider(),
               _buildStatItem('测试中', '$_testingCount', Colors.teal, 5),
-              _buildStatDivider(isDark),
+              _buildStatDivider(),
               _buildStatItem('未查看', '$_unviewedCount', Colors.red, 1),
             ],
           ),
@@ -249,15 +251,13 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     );
   }
 
-  Widget _buildStatDivider(bool isDark) {
+  Widget _buildStatDivider() {
     return Container(
       width: 1,
       height: 24,
       color: context.watch<ThemeProvider>().frostedGlass
           ? Colors.transparent
-          : isDark
-              ? Colors.white12
-              : const Color(0xFFE2EFEA),
+          : AppThemeTokens.of(context).divider,
     );
   }
 
@@ -284,7 +284,9 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
               const SizedBox(height: 2),
               Text(
                 label,
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                style: TextStyle(
+                    fontSize: 12,
+                    color: AppThemeTokens.of(context).textSecondary),
               ),
             ],
           ),
@@ -293,9 +295,10 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
     );
   }
 
-  Widget _buildAdminTicketCard(FeedbackTicket ticket, bool isDark) {
-    final cardBg = isDark ? const Color(0xFF1E2226) : Colors.white;
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFE8EEE9);
+  Widget _buildAdminTicketCard(FeedbackTicket ticket) {
+    final colors = AppThemeTokens.of(context);
+    final cardBg = colors.card;
+    final borderColor = colors.cardBorder;
 
     final isUnviewed = !ticket.adminViewed || ticket.adminUnreadCount > 0;
     final isWaiting = ticket.status == 'waiting_user';
@@ -370,10 +373,10 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                     ] else ...[
                       Text(
                         ticket.adminStatusDisplayName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.brandPrimary,
+                          color: colors.primary,
                         ),
                       ),
                     ],
@@ -412,7 +415,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : const Color(0xFF1F2328),
+                    color: colors.textPrimary,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -423,7 +426,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                 Row(
                   children: [
                     Icon(Icons.person_outline,
-                        size: 14, color: isDark ? Colors.white54 : Colors.grey),
+                        size: 14, color: colors.textSecondary),
                     const SizedBox(width: 4),
                     Text(
                       ticket.assigneeAdminName == null
@@ -431,7 +434,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                           : '负责人：${ticket.assigneeAdminName}',
                       style: TextStyle(
                         fontSize: 11,
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: colors.textSecondary,
                       ),
                     ),
                   ],
@@ -445,22 +448,20 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                       ticket.typeLabel,
                       style: TextStyle(
                         fontSize: 11,
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: colors.textSecondary,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       '#${ticket.ticketNo}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontFamily: 'monospace',
-                        color: Colors.grey,
-                      ),
+                      style:
+                          TextStyle(fontSize: 11, color: colors.textSecondary),
                     ),
                     const Spacer(),
                     Text(
                       _formatTimeAgo(ticket.updatedAt),
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
+                      style:
+                          TextStyle(fontSize: 11, color: colors.textSecondary),
                     ),
                   ],
                 ),
@@ -477,13 +478,11 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
 
   Widget _buildPage(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = themeProvider.isCleanBackgroundMode && !isDark
-        ? const Color(0xFFFFFAF4)
-        : Theme.of(context).colorScheme.surface;
+    final colors = AppThemeTokens.of(context);
+    final pageBg = AppPageBackground.color(context, colors.background);
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, pageBg),
+      backgroundColor: pageBg,
       appBar: AppBar(
         title: _showSearch
             ? TextField(
@@ -501,7 +500,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
               ),
         centerTitle: true,
         elevation: 0,
-        backgroundColor: AppPageBackground.color(context, pageBg),
+        backgroundColor: pageBg,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -525,14 +524,12 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
       ),
       body: Column(
         children: [
-          _buildStatsHeader(isDark),
+          _buildStatsHeader(),
           AppTabBarSurface(
             height: 44,
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : const Color(0xFFF1F5F3),
+              color: colors.surfaceMuted,
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: TabBar(
@@ -541,13 +538,11 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               indicator: BoxDecoration(
-                color: (isDark ? const Color(0xFF262C33) : Colors.white)
-                    .withValues(
-                        alpha: themeProvider.shouldShowCustomBackground
-                            ? themeProvider.effectiveComponentOpacity
-                            : 1),
+                color: colors.primaryContainer.withValues(
+                  alpha: themeProvider.effectiveComponentOpacity,
+                ),
                 borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                boxShadow: isDark
+                boxShadow: colors.isDark
                     ? null
                     : [
                         BoxShadow(
@@ -559,9 +554,8 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
               ),
               indicatorSize: TabBarIndicatorSize.tab,
               dividerColor: Colors.transparent,
-              labelColor: isDark ? Colors.white : AppColors.brandPrimary,
-              unselectedLabelColor:
-                  isDark ? Colors.white54 : const Color(0xFF718096),
+              labelColor: colors.onPrimaryContainer,
+              unselectedLabelColor: colors.textSecondary,
               labelStyle:
                   const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               tabs: _tabs.map((t) => Tab(text: t)).toList(),
@@ -597,7 +591,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                               await _loadStats();
                               await _loadTickets();
                             },
-                            color: AppColors.brandPrimary,
+                            color: colors.primary,
                             child: ListView(
                               addRepaintBoundaries: false,
                               controller: _listScrollController,
@@ -619,7 +613,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                               await _loadStats();
                               await _loadTickets();
                             },
-                            color: AppColors.brandPrimary,
+                            color: colors.primary,
                             child: ListView.builder(
                               addRepaintBoundaries: false,
                               controller: _listScrollController,
@@ -636,8 +630,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                                           child: CircularProgressIndicator(
                                               strokeWidth: 2)),
                                     )
-                                  : _buildAdminTicketCard(
-                                      _tickets[idx], isDark),
+                                  : _buildAdminTicketCard(_tickets[idx]),
                             ),
                           ),
           ),

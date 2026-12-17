@@ -201,6 +201,10 @@ class _ThemeSectionState extends State<ThemeSection> {
     return OutlinedButton.icon(
       onPressed: onPressed,
       style: OutlinedButton.styleFrom(
+        backgroundColor:
+            context.read<ThemeProvider>().effectiveComponentOpacity < 1
+                ? Theme.of(context).colorScheme.surface.withValues(alpha: .8)
+                : null,
         visualDensity: VisualDensity.compact,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../../../theme/app_theme_tokens.dart';
+import '../../../config/api_constants.dart';
 import '../../../config/wallpaper_catalog.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/theme_provider.dart';
@@ -42,6 +43,7 @@ class BackgroundPickerSheet extends StatefulWidget {
 
 class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
   late bool _isLandscape;
+  String? _pending;
 
   @override
   void initState() {
@@ -50,6 +52,9 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
   }
 
   String? _remoteWallpaperUrl(String assetName) {
+    if (downloadableWallpapers.contains(assetName)) {
+      return '${ApiConstants.appAssets}/$assetName';
+    }
     if (!assetName.startsWith('tablet_landscape_') &&
         !assetName.startsWith('phone_wallpaper_')) {
       return null;
@@ -57,15 +62,11 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
     return '${WallpaperPrefetchService.baseUrl}/$assetName';
   }
 
-  String _wallpaperThumbnailAsset(String assetName) {
-    return 'assets/images/wallpaper_thumbs/${path.basenameWithoutExtension(assetName)}.jpg';
-  }
-
   String _backgroundPreviewAsset(String assetName) {
     if (_remoteWallpaperUrl(assetName) == null) {
       return ThemeProvider.resolveBundledAssetPath(assetName);
     }
-    return _wallpaperThumbnailAsset(assetName);
+    return wallpaperThumbnail(assetName);
   }
 
   Future<void> _setBackground(
@@ -112,6 +113,26 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
     String assetName,
     bool isLandscape,
   ) async {
+    if (_pending != null) return;
+    setState(() => _pending = assetName);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _applyPreset(themeProvider, assetName, isLandscape);
+      if (mounted && ModalRoute.of(context)!.isCurrent) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('壁纸保存失败，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _pending = null);
+    }
+  }
+
+  Future<void> _applyPreset(
+    ThemeProvider themeProvider,
+    String assetName,
+    bool isLandscape,
+  ) async {
     final remoteUrl = _remoteWallpaperUrl(assetName);
     if (remoteUrl == null) {
       await _setBackground(
@@ -134,51 +155,45 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
     }
 
     if (!mounted) return;
-    final auth = context.read<AuthProvider>();
-    if (!auth.isLoggedIn) {
+    if (!downloadableWallpapers.contains(assetName) &&
+        !context.read<AuthProvider>().isLoggedIn) {
       await _setBackground(
         themeProvider,
         isLandscape,
-        _wallpaperThumbnailAsset(assetName),
+        wallpaperThumbnail(assetName),
         fillScreen: true,
       );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('当前使用压缩预览图，登录后可自动下载高清壁纸'),
+            content: Text('当前使用预览图，登录后重新选择可下载高清壁纸'),
           ),
         );
       }
       return;
     }
 
+    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+    String source;
     try {
-      final savedPath = await WallpaperPrefetchService.localPathFor(assetName);
+      source = await WallpaperPrefetchService.localPathFor(assetName);
       await WallpaperPrefetchService.downloadAndVerifyImage(
-        Dio(),
+        dio,
         remoteUrl,
-        savedPath,
+        source,
       );
-      await _setBackground(
-        themeProvider,
-        isLandscape,
-        savedPath,
-        fillScreen: true,
+    } catch (_) {
+      source = wallpaperThumbnail(assetName);
+    } finally {
+      dio.close();
+    }
+    if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
+    await _setBackground(themeProvider, isLandscape, source, fillScreen: true);
+    if (mounted && source == wallpaperThumbnail(assetName)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('已使用离线预览图，重新选择可重试高清下载')),
       );
-    } catch (e) {
-      debugPrint('Download wallpaper failed: $e');
-      await _setBackground(
-        themeProvider,
-        isLandscape,
-        _wallpaperThumbnailAsset(assetName),
-        fillScreen: true,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('高清壁纸下载失败，当前使用压缩预览图')),
-        );
-      }
     }
   }
 
@@ -401,6 +416,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
             ],
             selectedValue: _isLandscape,
             onSelectionChanged: (selected) {
+              if (_pending != null) return;
               setState(() {
                 _isLandscape = selected;
               });
@@ -427,19 +443,15 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                       final previewAsset = _backgroundPreviewAsset(assetName);
                       final currentName = path.basename(currentBg ?? '');
                       final isSelected = currentBg == assetName ||
-                          currentBg == _remoteWallpaperUrl(assetName) ||
+                          currentBg == previewAsset ||
+                          (currentBg != null &&
+                              currentBg == _remoteWallpaperUrl(assetName)) ||
                           currentName == assetName ||
                           currentName == 'remote_$assetName';
 
                       return GestureDetector(
-                        onTap: () async {
-                          await _useBundledBackground(
-                            themeProvider,
-                            assetName,
-                            _isLandscape,
-                          );
-                          if (context.mounted) Navigator.pop(context);
-                        },
+                        onTap: () => _useBundledBackground(
+                            themeProvider, assetName, _isLandscape),
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
@@ -476,7 +488,10 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                                         const Icon(Icons.image_not_supported),
                                   ),
                                 ),
-                                if (isSelected)
+                                if (_pending == assetName)
+                                  const Center(
+                                      child: CircularProgressIndicator())
+                                else if (isSelected)
                                   Positioned(
                                     top: 6,
                                     right: 6,
@@ -509,10 +524,12 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                     borderRadius: BorderRadius.circular(14),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => _pickGalleryBackground(
-                        themeProvider,
-                        _isLandscape,
-                      ),
+                      onTap: _pending != null
+                          ? null
+                          : () => _pickGalleryBackground(
+                                themeProvider,
+                                _isLandscape,
+                              ),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         alignment: Alignment.center,
@@ -550,8 +567,10 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                         color: Colors.transparent,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () =>
-                              _confirmClearCurrentDirection(themeProvider),
+                          onTap: _pending != null
+                              ? null
+                              : () =>
+                                  _confirmClearCurrentDirection(themeProvider),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             child: Row(
@@ -592,7 +611,9 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                         color: Colors.transparent,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: () => _confirmClearAll(themeProvider),
+                          onTap: _pending != null
+                              ? null
+                              : () => _confirmClearAll(themeProvider),
                           child: const Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
                             child: Row(

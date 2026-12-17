@@ -196,6 +196,36 @@ class AppContentSurface extends StatelessWidget {
   }
 }
 
+/// 首张可见卡片的阴影也会进入同组毛玻璃的背景采样。沿原轮廓挖空，
+/// 保留外侧的偏移和模糊，避免滚到首位时底面变暗。
+class _OuterCardShadow extends ShapeDecoration {
+  const _OuterCardShadow({required super.shape, required super.shadows});
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _OuterCardShadowPainter(this);
+}
+
+class _OuterCardShadowPainter extends BoxPainter {
+  _OuterCardShadowPainter(this.decoration);
+  final _OuterCardShadow decoration;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final rect = offset & configuration.size!;
+    final outline = decoration.getClipPath(rect, configuration.textDirection!);
+    canvas.save();
+    canvas.clipPath(Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(canvas.getLocalClipBounds())
+      ..addPath(outline, Offset.zero));
+    for (final shadow in decoration.shadows!) {
+      canvas.drawPath(outline.shift(shadow.offset), shadow.toPaint());
+    }
+    canvas.restore();
+  }
+}
+
 /// 所有内容卡片共用的材质。模糊开关与底面不透明度分别控制。
 ///
 /// 卡片只模糊背后的内容；文字、图标、封面和点击区域仍按原样绘制。
@@ -292,16 +322,14 @@ class AppCardSurface extends Container {
     final box =
         decoration is BoxDecoration ? decoration! as BoxDecoration : null;
     final extCardStyle = AppCardStyle.of(context);
-    final cardStyle = !solid &&
+    // 评论底面和成绩面板需要实色隔离，显式开启时仍使用主题描边与插画。
+    final cardStyle = (!solid || applyCardStyle == true) &&
             _shouldApplyCardStyle(context, box) &&
             extCardStyle.hasOverrides
         ? extCardStyle
         : null;
     final tokens = AppThemeTokens.of(context);
     final resolvedBorder = cardStyle?.resolveBoxBorder(tokens.cardBorder);
-    final outerShadows = cardStyle?.resolveBoxShadows(
-      Theme.of(context).brightness == Brightness.dark,
-    );
     final baseSurface = color ?? box?.color ?? tokens.card;
     // 主题卡片填充为 tint 时，只给默认卡片底色混入 primaryContainer，显式指定底色的卡片保持原样。
     final surface = cardStyle?.tinted == true && baseSurface == tokens.card
@@ -311,6 +339,7 @@ class AppCardSurface extends Container {
         ? (surfaceOpacity ?? 1.0)
         : (surfaceOpacity ?? settings?.effectiveComponentOpacity ?? 1.0) *
             progress;
+    final outerShadows = cardStyle?.resolveBoxShadows(tokens.isDark);
     final scopedChild = child != null && !followCardOpacity && !inheritedSolid
         ? AppSolidSurfaceScope(child: child!)
         : child;
@@ -364,13 +393,15 @@ class AppCardSurface extends Container {
       constraints: constraints,
       transform: transform,
       transformAlignment: transformAlignment,
-      decoration: (outerShadows != null && outerShadows.isNotEmpty)
-          ? BoxDecoration(
-              borderRadius: box?.shape == BoxShape.circle ? null : radius,
-              shape: box?.shape ?? BoxShape.rectangle,
-              boxShadow: outerShadows,
-            )
-          : null,
+      decoration: outerShadows == null || outerShadows.isEmpty
+          ? null
+          : alpha < 1
+              ? _OuterCardShadow(shape: shape, shadows: outerShadows)
+              : BoxDecoration(
+                  borderRadius: box?.shape == BoxShape.circle ? null : radius,
+                  shape: box?.shape ?? BoxShape.rectangle,
+                  boxShadow: outerShadows,
+                ),
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: shape),
         child: FrostedGlass(
@@ -381,7 +412,7 @@ class AppCardSurface extends Container {
           child: glassSource == null
               ? DecoratedBox(
                   decoration: material,
-                  child: solid
+                  child: solid && applyCardStyle != true
                       ? Container(
                           alignment: alignment,
                           padding: decoration?.padding == null
@@ -481,12 +512,10 @@ class AppCard extends Card {
                 Theme.of(context).useMaterial3 ? AppRadius.md : 4));
     final extCardStyle =
         theme.extension<AppCardStyle>() ?? const AppCardStyle();
-    final cardStyle = !solid &&
-            (applyCardStyle ??
-                context.findAncestorWidgetOfExactType<Dialog>() == null) &&
-            extCardStyle.hasOverrides
-        ? extCardStyle
-        : null;
+    final useCardStyle = applyCardStyle ??
+        (!solid && context.findAncestorWidgetOfExactType<Dialog>() == null);
+    final cardStyle =
+        useCardStyle && extCardStyle.hasOverrides ? extCardStyle : null;
     final tokens = AppThemeTokens.of(context);
     var effectiveShape =
         glass && !preserveBorder && originalShape is OutlinedBorder
@@ -499,9 +528,7 @@ class AppCard extends Card {
         side: cardStyle!.resolveBorderSide(tokens.cardBorder)!,
       );
     }
-    final outerShadows = cardStyle?.resolveBoxShadows(
-      theme.brightness == Brightness.dark,
-    );
+    final outerShadows = cardStyle?.resolveBoxShadows(tokens.isDark);
     final baseSurface = color ?? cardTheme.color ?? tokens.card;
     final surface = cardStyle?.tinted == true && baseSurface == tokens.card
         ? Color.lerp(tokens.card, tokens.primaryContainer, 0.32)!
@@ -543,10 +570,9 @@ class AppCard extends Card {
     );
     if (outerShadows != null && outerShadows.isNotEmpty) {
       clipped = DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: effectiveShape,
-          shadows: outerShadows,
-        ),
+        decoration: alpha * progress < 1
+            ? _OuterCardShadow(shape: effectiveShape, shadows: outerShadows)
+            : ShapeDecoration(shape: effectiveShape, shadows: outerShadows),
         child: clipped,
       );
     }

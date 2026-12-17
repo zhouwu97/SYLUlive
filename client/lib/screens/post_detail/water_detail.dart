@@ -10,13 +10,13 @@ extension _WaterDetail on _PostDetailScreenState {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(
-          // 白色内容卡片：作者 + 标题 + 正文 + 图片 + 信息 + 操作栏
+          // 内容卡片：作者 + 标题 + 正文 + 图片 + 信息 + 操作栏
           child: _buildPostContentDismissWrapper(
             child: AppCardSurface(
+              followCardOpacity: false,
+              applyCardStyle: true,
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.surfaceSecondaryDark
-                    : AppColors.surfaceSecondaryLight,
+                color: AppThemeTokens.of(context).card,
                 borderRadius: BorderRadius.circular(AppRadius.lg),
               ),
               child: Column(
@@ -24,7 +24,7 @@ extension _WaterDetail on _PostDetailScreenState {
                 children: [
                   _buildModerationBanner(isDark),
                   const SizedBox(height: 12),
-                  _buildWaterAuthorHeader(p, isDark),
+                  _buildWaterAuthorHeader(p),
                   if (p.title.isNotEmpty || p.content.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     _buildWaterPostBody(p, isDark),
@@ -48,10 +48,9 @@ extension _WaterDetail on _PostDetailScreenState {
           child: AppCardSurface(
             key: _commentsSectionKey,
             followCardOpacity: false,
+            applyCardStyle: true,
             decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.surfaceSecondaryDark
-                  : AppColors.surfaceSecondaryLight,
+              color: AppThemeTokens.of(context).card,
               borderRadius: BorderRadius.circular(AppRadius.lg),
             ),
             child: Padding(
@@ -66,7 +65,7 @@ extension _WaterDetail on _PostDetailScreenState {
 
   // ---- 水帖作者头部（紧凑，无灰色背景） ----
 
-  Widget _buildWaterAuthorHeader(Post p, bool isDark) {
+  Widget _buildWaterAuthorHeader(Post p) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
@@ -112,14 +111,14 @@ extension _WaterDetail on _PostDetailScreenState {
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
-                            color: isDark ? Colors.white : Colors.black87,
+                            color: AppThemeTokens.of(context).textPrimary,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (p.author != null && !p.author!.isAiBot) ...[
                         const SizedBox(width: 6),
-                        _buildLevelBadge(p.author!, isDark),
+                        PostLevelBadge(user: p.author!),
                       ],
                       if (p.waterSectionAuthorMeta != null) ...[
                         const SizedBox(width: 6),
@@ -133,7 +132,7 @@ extension _WaterDetail on _PostDetailScreenState {
                     '${_formatTime(p.createdAt)} · 诚信${p.author?.creditScore ?? 100}%',
                     style: TextStyle(
                       fontSize: 11,
-                      color: isDark ? Colors.white38 : const Color(0xFF9AA0A6),
+                      color: AppThemeTokens.of(context).textSecondary,
                     ),
                   ),
                 ],
@@ -145,7 +144,7 @@ extension _WaterDetail on _PostDetailScreenState {
               textAlign: TextAlign.right,
               style: TextStyle(
                 fontSize: 11.5,
-                color: isDark ? Colors.white54 : const Color(0xFF60646C),
+                color: AppThemeTokens.of(context).textSecondary,
               ),
             ),
           ],
@@ -175,7 +174,7 @@ extension _WaterDetail on _PostDetailScreenState {
                       fontSize: 18.5,
                       fontWeight: FontWeight.w700,
                       height: 1.25,
-                      color: isDark ? Colors.white : Colors.black87,
+                      color: AppThemeTokens.of(context).textPrimary,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -187,9 +186,7 @@ extension _WaterDetail on _PostDetailScreenState {
                     style: TextStyle(
                       fontSize: 14.5,
                       height: 1.55,
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.82)
-                          : const Color(0xFF333333),
+                      color: AppThemeTokens.of(context).textPrimary,
                     ),
                   ),
               ],
@@ -246,9 +243,7 @@ extension _WaterDetail on _PostDetailScreenState {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFF3F4F6),
+        color: AppThemeTokens.of(context).tagBackground,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -257,7 +252,7 @@ extension _WaterDetail on _PostDetailScreenState {
           Icon(
             icon,
             size: 12,
-            color: isDark ? Colors.white54 : const Color(0xFF60646C),
+            color: AppThemeTokens.of(context).textSecondary,
           ),
           const SizedBox(width: 4),
           Text(
@@ -265,7 +260,7 @@ extension _WaterDetail on _PostDetailScreenState {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white60 : const Color(0xFF60646C),
+              color: AppThemeTokens.of(context).textSecondary,
             ),
           ),
         ],
@@ -313,7 +308,7 @@ extension _WaterDetail on _PostDetailScreenState {
                           size: 16,
                           color: _post?.isLiked == true
                               ? Theme.of(context).primaryColor
-                              : (isDark ? Colors.white38 : Colors.grey[500]),
+                              : (AppThemeTokens.of(context).textSecondary),
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -322,7 +317,7 @@ extension _WaterDetail on _PostDetailScreenState {
                             fontSize: 11.5,
                             color: _post?.isLiked == true
                                 ? Theme.of(context).primaryColor
-                                : (isDark ? Colors.white38 : Colors.grey[500]),
+                                : (AppThemeTokens.of(context).textSecondary),
                           ),
                         ),
                       ],
@@ -338,14 +333,14 @@ extension _WaterDetail on _PostDetailScreenState {
                         Icon(
                           Icons.chat_bubble_outline,
                           size: 16,
-                          color: isDark ? Colors.white38 : Colors.grey[500],
+                          color: AppThemeTokens.of(context).textSecondary,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '评论 ${_post?.replyCount ?? 0}',
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: isDark ? Colors.white38 : Colors.grey[500],
+                            color: AppThemeTokens.of(context).textSecondary,
                           ),
                         ),
                       ],
@@ -356,14 +351,14 @@ extension _WaterDetail on _PostDetailScreenState {
                   Icon(
                     Icons.visibility_outlined,
                     size: 14,
-                    color: isDark ? Colors.white24 : Colors.grey[400],
+                    color: AppThemeTokens.of(context).textSecondary,
                   ),
                   const SizedBox(width: 3),
                   Text(
                     '浏览 ${_post?.viewCount ?? 0}',
                     style: TextStyle(
                       fontSize: 11,
-                      color: isDark ? Colors.white24 : Colors.grey[400],
+                      color: AppThemeTokens.of(context).textSecondary,
                     ),
                   ),
                 ],
@@ -391,7 +386,7 @@ extension _WaterDetail on _PostDetailScreenState {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : Colors.black87,
+                  color: AppThemeTokens.of(context).textPrimary,
                 ),
               ),
               const Spacer(),

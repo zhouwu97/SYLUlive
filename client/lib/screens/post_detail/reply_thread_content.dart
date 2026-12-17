@@ -9,7 +9,7 @@ extension _ReplyThreadContent on _PostDetailScreenState {
   }) {
     if (r.isDeleted) {
       // tombstone 根：显示删除占位，不提供回复/点赞/更多入口。
-      final muted = isDark ? Colors.white38 : Colors.grey[500];
+      final muted = Theme.of(context).colorScheme.onSurfaceVariant;
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -74,21 +74,19 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: isDark
-                            ? Colors.white.withValues(alpha: 0.82)
-                            : Colors.black87,
+                        color: AppThemeTokens.of(context).textPrimary,
                       ),
                     ),
                     if (r.author != null && !r.author!.isAiBot) ...[
                       const SizedBox(width: 4),
-                      _buildLevelBadgeSmall(r.author!, isDark),
+                      PostLevelBadge(user: r.author!, compact: true),
                     ],
                     const SizedBox(width: 8),
                     Text(
                       _formatTime(r.createdAt),
                       style: TextStyle(
                         fontSize: 11,
-                        color: isDark ? Colors.white24 : Colors.grey[400],
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -96,8 +94,7 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                 const SizedBox(height: 4),
                 AiBotIdentity(user: r.author),
                 VisibleReplyBody(
-                    reply: r,
-                    child: _buildReplyContent(r, isDark, onTextTap: onReply)),
+                    reply: r, child: _buildReplyContent(r, onTextTap: onReply)),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -109,21 +106,24 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                           Icon(
                             Icons.reply,
                             size: 14,
-                            color: isDark ? Colors.white38 : Colors.grey[500],
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             '回复',
                             style: TextStyle(
                               fontSize: 12,
-                              color: isDark ? Colors.white38 : Colors.grey[500],
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ],
                       ),
                     ),
                     const Spacer(),
-                    _buildSheetReplyLikeButton(r, isDark),
+                    _buildSheetReplyLikeButton(r),
                     GestureDetector(
                       onTap: () {
                         Navigator.pop(sheetContext);
@@ -139,7 +139,7 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                         child: Icon(
                           Icons.more_horiz,
                           size: 16,
-                          color: isDark ? Colors.white24 : Colors.grey[300],
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -205,7 +205,7 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                     '加载失败，点击重试',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark ? Colors.white54 : Colors.grey[600],
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -296,19 +296,20 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
-                            color: isDark ? Colors.white70 : Colors.black87,
+                            color: AppThemeTokens.of(context).textPrimary,
                           ),
                         ),
                         if (child.author != null && !child.author!.isAiBot) ...[
                           const SizedBox(width: 4),
-                          _buildLevelBadgeSmall(child.author!, isDark),
+                          PostLevelBadge(user: child.author!, compact: true),
                         ],
                         const SizedBox(width: 8),
                         Text(
                           _formatTime(child.createdAt),
                           style: TextStyle(
                             fontSize: 11,
-                            color: isDark ? Colors.white24 : Colors.grey[400],
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -316,8 +317,7 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                     const SizedBox(height: 4),
                     VisibleReplyBody(
                         reply: child,
-                        child: _buildChildContent(child, isDark,
-                            onTextTap: onReply)),
+                        child: _buildChildContent(child, onTextTap: onReply)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -328,12 +328,14 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
-                              color: isDark ? Colors.white38 : Colors.grey[500],
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                             ),
                           ),
                         ),
                         const Spacer(),
-                        _buildSheetReplyLikeButton(child, isDark),
+                        _buildSheetReplyLikeButton(child),
                         if (isOwn || isAdmin)
                           GestureDetector(
                             onTap: () async {
@@ -359,8 +361,9 @@ extension _ReplyThreadContent on _PostDetailScreenState {
                               '举报',
                               style: TextStyle(
                                 fontSize: 11,
-                                color:
-                                    isDark ? Colors.white24 : Colors.grey[400],
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ),
@@ -376,9 +379,9 @@ extension _ReplyThreadContent on _PostDetailScreenState {
     );
   }
 
-  Widget _buildSheetReplyLikeButton(Reply reply, bool isDark) {
+  Widget _buildSheetReplyLikeButton(Reply reply) {
     final activeColor = Theme.of(context).primaryColor;
-    final idleColor = isDark ? Colors.white38 : Colors.grey[400];
+    final idleColor = Theme.of(context).colorScheme.onSurfaceVariant;
     return ListenableBuilder(
         listenable: _timeline,
         builder: (context, _) {

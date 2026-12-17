@@ -15,7 +15,6 @@ import '../../widgets/app_card.dart';
 
 
 import 'theme_appearance.dart';
-import 'theme_appearance_exporter.dart';
 import 'theme_contrast.dart';
 import 'theme_downloads.dart';
 import 'theme_font_registry.dart';
@@ -59,7 +58,6 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
   bool _saving = false;
   String? _error;
   bool _requiresUpdate = false;
-  bool _fromDownloads = false;
   Brightness _brightness = Brightness.light;
   int _generation = 0;
   int? _incomingGeneration;
@@ -81,7 +79,6 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
           ThemeIncomingCoordinator.instance.current ?? widget.incomingRequest!;
       _startIncoming(active, initialBuild: true);
     } else if (widget.downloadFile case final file?) {
-      _fromDownloads = true;
       _reading = true;
       unawaited(_loadFromPath(file.name, ++_generation, download: file));
     }
@@ -176,7 +173,6 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
   }
 
   Future<void> _pick() async {
-    _fromDownloads = false;
     final previousIncomingGen = _incomingGeneration;
     _incomingGeneration = null;
     if (previousIncomingGen != null) {
@@ -319,18 +315,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
       if (_installed != null) {
         target = _installed!;
       } else {
-        final existing = await provider.themePacks.findInstalledVersion(
-          _pack!.manifest.id,
-          _pack!.manifest.version,
-        );
-        if (Platform.isAndroid && !_fromDownloads && existing == null) {
-          final pack = _pack!;
-          final name = ThemeAppearanceExporter.sanitizeFileName(
-              pack.manifest.name, fallback: pack.manifest.id);
-          await ThemeDownloads.save('$name-v${pack.manifest.version}.sltheme',
-              await ThemePackCodec.encode(pack.manifest, pack.contents));
-        }
-        target = existing ?? await provider.installTheme(_pack!);
+        target = await provider.installTheme(_pack!, reuseExisting: true);
         if (mounted && launchGen == _generation) {
           _installed = target;
         }

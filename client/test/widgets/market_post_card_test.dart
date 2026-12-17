@@ -47,6 +47,10 @@ void main() {
                     child: MarketPostCard(
                         post: post, compact: true, onTap: () => taps++))))));
     await tester.pumpAndSettle();
+    expect(activeBackdropFilters(), findsNothing);
+    final surface = tester.widget<AppCardSurface>(find.byType(AppCardSurface));
+    expect(surface.followCardOpacity, isFalse);
+    expect(surface.applyCardStyle, isTrue);
     final card = tester.getRect(find.byType(AppCardSurface));
     final cover = tester.getRect(find.byType(AspectRatio));
     expect(cover.topLeft, card.topLeft + const Offset(1, 1));

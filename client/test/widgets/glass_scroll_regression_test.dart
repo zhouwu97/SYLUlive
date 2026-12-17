@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/settings/appearance_settings_screen.dart';
+import 'package:shenliyuan/theme/app_palette.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_scroll_behavior.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
@@ -83,6 +84,66 @@ Future<List<int>> _pixels(
 void main() {
   setUpAll(loadTestFonts);
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
+
+  testWidgets('透明卡片滚到首位时，主题阴影只出现在卡片外侧', (tester) async {
+    final theme = ThemeProvider(loadOnStart: false);
+    addTearDown(theme.dispose);
+    await theme.setBackgroundImage('morenbeijing.jpeg');
+    await theme.setFrostedGlassStrength(.05);
+    await theme.setComponentOpacity(.2);
+    final capture = GlobalKey();
+    final previous = debugDisableShadows;
+    debugDisableShadows = false;
+    try {
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          theme: ThemeData(extensions: const [AppCardStyle(shadow: 'soft')]),
+          home: RepaintBoundary(
+            key: capture,
+            child: ColoredBox(
+              color: Colors.white,
+              child: BackdropGroup(
+                child: ListView(
+                  addRepaintBoundaries: false,
+                  children: [
+                    for (var i = 0; i < 8; i++)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: SizedBox(
+                          height: 120,
+                          child: i.isEven
+                              ? AppCardSurface(color: Colors.white)
+                              : const AppCard(
+                                  color: Colors.white, margin: EdgeInsets.zero),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      for (final offset in [0.0, 144.0]) {
+        scroll.position.jumpTo(offset);
+        await tester.pumpAndSettle();
+        expect(
+            await _pixels(
+                tester, capture, const Offset(100, 70), 'inside-$offset'),
+            [255, 255, 255, 255]);
+        expect(
+            (await _pixels(
+                    tester, capture, const Offset(10, 70), 'outside-$offset'))
+                .first,
+            lessThan(255));
+      }
+    } finally {
+      debugDisableShadows = previous;
+    }
+  });
 
   for (final dark in [false, true]) {
     for (final layout in ['portrait', 'landscape', 'drawer']) {
@@ -178,7 +239,7 @@ void main() {
             () => precacheImage(image.image, capture.currentContext!));
       }
       await tester.pumpAndSettle();
-      final selector = find.byType(CampusSegmentedControl<AppBackgroundMode>);
+      final selector = find.byType(CampusSegmentedControl<AppAppearanceMode>);
       expect(find.ancestor(of: selector, matching: find.byType(AppCardSurface)),
           findsNothing);
       final surface =
@@ -202,7 +263,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(theme.isCleanBackgroundMode, isTrue);
       expect(theme.backgroundImage, 'morenbeijing.jpeg');
-      await tester.tap(find.text('自定义背景'));
+      await tester.tap(find.text('自定义模式'));
       await tester.pumpAndSettle();
       expect(theme.shouldShowCustomBackground, isTrue);
       expect(theme.componentOpacity, .7);

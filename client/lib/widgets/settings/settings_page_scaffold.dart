@@ -9,6 +9,7 @@ import '../liquid_glass/liquid_glass_scene.dart';
 /// 统一的设置中心页面脚手架 (恢复 18dp 标准舒服边距)
 class SettingsPageScaffold extends StatelessWidget {
   final String title;
+  final bool centerTitle;
   final List<Widget> children;
   final List<Widget>? actions;
   final Future<void> Function()? onRefresh;
@@ -19,6 +20,7 @@ class SettingsPageScaffold extends StatelessWidget {
   const SettingsPageScaffold({
     super.key,
     required this.title,
+    this.centerTitle = false,
     required this.children,
     this.actions,
     this.onRefresh,
@@ -72,7 +74,7 @@ class SettingsPageScaffold extends StatelessWidget {
             color: AppThemeTokens.of(context).textPrimary,
           ),
         ),
-        centerTitle: false,
+        centerTitle: centerTitle,
         backgroundColor: pageBg,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,

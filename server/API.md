@@ -119,11 +119,15 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 
 动态头像保存后，通用 `avatar` 字段返回 PNG 封面。本人资料额外返回功能门槛 `avatar_animation_min_level`。本人和公开个人主页接口仅在头像所有者达标时返回 `avatar_animation_url`，用于展示 GIF。等级回落后资料只提供封面，重新达标后恢复原动图。换头像和账号注销时，旧动图及派生封面的公开访问按剩余的公开业务引用重新计算。
 
-每段连续签到第 7 天获得首张补签卡，此后每隔 14 天再获得 1 张。补签或补偿接续连续天数时按同一规则计发新增奖励。已发出的卡沿原期限使用。
+补签卡永久有效。所有新发卡由 `HasVerifiedAcademicIdentity` 校验，要求有有效的认证时间，且来源为学校核验（`school_profile`）或历史服务端认证回填（`legacy_migration`）。仅本机声明或同步课表配置不能领卡，未认证仍可签到获得经验。每段连签按天数整除 7 计算，每满 7 天奖励 1 张，补签和补偿只结算新增档位。未认证时错过的奖励不在日后重建时补发。升级只补当前连签差额，保留当日有效余额，已使用和已过期的卡不恢复。
+
+同一帖子首次被设为版块或首页精华时，认证通过的帖子作者获得 1 张。两个入口共享结算标记，取消后再加精不重复发卡。升级前已有加精记录的帖子不追发。主题销售奖励见[主题商城](#主题商城投稿与审核)。
 
 补签响应中的 `check_in_exp` 为补签日经验，`exp_earned` 为本次总入账经验，包含补签日及后续受影响日期的连续签到补差。每个受影响日期用重算奖励减去原连签规则奖励与已入账经验中的较高值，差额最低为 0。
 
-补签日期限上海时间本月今天之前的未签到日期。每张卡从实际发放之日起，到次月对应日期零点失效。次月没有对应日时，在次月最后一天零点失效。例如 1 月 31 日发放的卡在平年 2 月 28 日零点失效。接口的 `makeup_cards` 仅统计可用卡，每次补签优先消耗最早到期的一张，重复请求不重复发卡或扣卡。
+补签日期限上海时间本月今天之前的未签到日期。每次补签使用 1 张，重复请求不重复扣卡。`makeup_cards` 为有效批次余额，`makeup_cards_awarded` 为本次签到或补签实际发放数量。
+
+已报名且未截止的抽奖可调用 `POST /api/lottery/:id/boost`，请求 `{"target_boost":3}` 指定本期目标加成 1 至 5。累计消耗依次为 1、3、7、15、31 张，按目标减当前档累计用量扣差额，重复或更低目标不扣卡。`GET /api/lottery/current` 和加权响应均含 `card_boost`、`my_weight`、`makeup_cards`，加权响应另含实扣 `spent`。余额不足或已截止返回 409。开奖按最新等级加本期加成计算，开奖后使用结算权重。
 
 运维与超级管理员管理接口：
 - `POST /api/admin/checkin/users/:id/rebuild`：根据不可变事实表重算并更新指定用户的连续签到天数、最长天数与补签卡汇总。
@@ -741,9 +745,13 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 | 方法与路径 | 权限 | 说明 |
 | --- | --- | --- |
 | `GET /api/themes` | 公开 | 查询参数：`sort`（`latest`/`popular`/`official`）、`tag`、`q`、`ids`（最多 50 个，批量检查更新）、`cursor`；每页 20 条，支持 `ETag` / `304` |
-| `GET /api/themes/:familyId` | 公开 | 已上架主题详情及规范化 `manifest`，支持 `ETag` / `304` |
-| `GET /api/themes/:familyId/versions/:version/package` | 公开 | 指定版本规范包，支持 `Range`、`ETag`（规范包 SHA-256）、`Cache-Control: public, no-cache`；仅版本为 `approved`/`superseded` 且根记录非 `removed`/`withdrawn` 时可下载，无 `Range` 或 `Range: bytes=0-*` 时根记录 `downloads` 加 1 |
-| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，访问条件同上；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），其他取值返回原图 |
+| `GET /api/themes/:familyId` | 公开 | 已上架主题详情与预览地址，完整外观配置随授权包下载，支持 `ETag` / `304` |
+| `GET /api/themes/library` | 登录 | 本人已购、旧版领取和本人发布的在架作品，每款只展示最新上架版本，分页筛选同目录，私有响应不缓存 |
+| `GET /api/themes/:familyId/purchase` | 登录 | 查询 `owned`、`price` 和 `makeup_cards` |
+| `POST /api/themes/:familyId/purchase` | 登录 | 购买入库，首次扣 3 张，已认证作者获 1 张，余额不足返回 `409 insufficient_makeup_cards`。作者本人、已购、重复请求均不扣不奖。返回字段同查询 |
+| `POST /api/themes/:familyId/claim-installed` | 登录 | 旧版安装凭据包含 `version` 和 App 的 `installedAt`。只认升级前已上架的同款版本，旧网页无安装时间。合格则免费入库，未通过返回 `owned=false`，不自动扣款，不奖励作者 |
+| `GET/HEAD /api/themes/:familyId/versions/:version/package` | 作者或已拥有者 | 指定版本规范包，未登录返回 401，未购买返回 `403 theme_purchase_required`。重装、更新、续传不扣卡，支持 `Range`、`ETag`（规范包 SHA-256）、`Cache-Control: private, no-store`；仅版本为 `approved`/`superseded` 且根记录非 `removed`/`withdrawn` 时可下载，无 `Range` 或 `Range: bytes=0-*` 时根记录 `downloads` 加 1 |
+| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，公开预览遵守同样的下架和撤回规则；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），其他取值返回原图 |
 | `GET /api/users/:id/themes` | 公开 | 指定作者已上架的主题列表 |
 | `POST /api/themes/submissions` | 登录 | `multipart/form-data`（上限 49MB）：`package`（`.sltheme`）、`idempotencyKey`，可选 `familyId`、`source`（仅管理员可指定 `official`）及元数据覆盖；配额为待审不超过 3 个、24 小时不超过 5 个（超限返回 `429 theme_quota`） |
 | `GET /api/themes/submissions` | 登录 | 本人投稿列表（`Cache-Control: private, no-store`） |

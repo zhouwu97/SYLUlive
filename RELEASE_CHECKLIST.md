@@ -151,6 +151,8 @@ dependency_audit_status：
 
 ## 7. Android 发布物检查
 
+- [ ] 浅色、深色和自定义主题均检查首页、二级页和弹层的真实屏幕底边。手势导航与三键导航下背景延伸至系统栏，无多余黑带，底部操作避开系统手势区和曲面屏圆角。
+
 按 docs/ops/app-release.md 和 client/scripts/build_release.ps1 构建正式包：
 
 - [ ] 版本号、包名、目标 API 和发布渠道正确。

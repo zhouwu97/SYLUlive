@@ -34,8 +34,13 @@ func registerThemePackRoutes(r *gin.Engine, db *gorm.DB, uploadDir, jwtSecret st
 	submissions.POST("/:id/withdraw", h.Withdraw)
 
 	themes.GET("/:familyId", h.GetDetail)
-	themes.GET("/:familyId/versions/:version/package", h.ServePublicPackage)
-	themes.HEAD("/:familyId/versions/:version/package", h.ServePublicPackage)
+	auth := middleware.AuthMiddleware(db, jwtSecret)
+	themes.GET("/library", auth, h.ListLibrary)
+	themes.GET("/:familyId/purchase", auth, h.Purchase)
+	themes.POST("/:familyId/purchase", auth, h.Purchase)
+	themes.POST("/:familyId/claim-installed", auth, h.ClaimInstalled)
+	themes.GET("/:familyId/versions/:version/package", auth, h.ServePurchasedPackage)
+	themes.HEAD("/:familyId/versions/:version/package", auth, h.ServePurchasedPackage)
 	themes.GET("/:familyId/versions/:version/preview/:mode", h.ServePublicPreview)
 	themes.HEAD("/:familyId/versions/:version/preview/:mode", h.ServePublicPreview)
 

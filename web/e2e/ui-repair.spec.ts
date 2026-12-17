@@ -230,3 +230,25 @@ for (const recovered of ['empty','items'] as const) test(`抽奖历史错误可�
   expect(historyLoads).toBe(historyBeforeRetry+1);expect(currentLoads).toBe(currentBeforeRetry);
   await expect(dialog.getByRole('button',{name:'参加本期活动'})).toBeEnabled();
 });
+
+test('抽奖加权确认前不扣卡，升到三档耗七张', async ({page}) => {
+  await setup(page,'user');
+  let paid = false;
+  await page.route('**/api/lottery/current',route=>route.fulfill({json:{
+    event:{id:7,title:'校园抽奖',prize_name:'纪念品',status:0,draw_time:'2099-01-01T00:00:00Z'},
+    joined:true, academic_configured:true, my_weight:paid?5:2, card_boost:paid?3:0, makeup_cards:paid?0:7,
+  }}));
+  await page.route('**/api/lottery/history?*',route=>route.fulfill({json:{items:[]}}));
+  await page.route('**/api/lottery/7/boost',route=>{
+    expect(route.request().postDataJSON()).toEqual({target_boost:3});
+    paid = true;
+    return route.fulfill({json:{my_weight:5,card_boost:3,makeup_cards:0}});
+  });
+  await page.goto('toolbox');
+  await page.getByRole('button',{name:/抽奖活动/}).click();
+  await page.getByRole('button',{name:'+3 份 · 7 张'}).click();
+  expect(paid).toBe(false);
+  await page.getByRole('button',{name:'确认消耗 7 张，提升至 +3'}).click();
+  await expect(page.getByRole('dialog')).toContainText('本期权重 5 份');
+  await expect(page.getByRole('button',{name:'+4 份 · 8 张'})).toBeDisabled();
+});

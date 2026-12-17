@@ -254,6 +254,7 @@ class LotteryHeroCard extends StatelessWidget {
     required this.participantCount,
     required this.remaining,
     this.myWeight,
+    this.cardBoost,
     this.localImageBytes,
   });
 
@@ -265,96 +266,130 @@ class LotteryHeroCard extends StatelessWidget {
 
   /// 已参与时的实时权重；未参与为 null。
   final int? myWeight;
+  final int? cardBoost;
   final Uint8List? localImageBytes;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    return LotteryCard(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AspectRatio(
-            aspectRatio: 338 / 196,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                LotteryPrizeArt(
-                    imagePath: event.prizeImage,
-                    localImageBytes: localImageBytes,
-                    iconSize: 96),
-                Positioned(
-                  left: 10,
-                  top: 10,
-                  child: LotteryStatusChip(
-                    label: event.statusLabel,
-                    tone: lotteryStatusTone(event.status),
-                    solid: true,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 16, 6, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  event.prizeName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppThemeStyle.of(context).title(TextStyle(
-                    fontSize: 22,
-                    height: 1.25,
-                    fontWeight: FontWeight.w800,
-                    color: tokens.textPrimary,
+    final t = AppThemeTokens.of(context);
+    final open = event.isOngoing && remaining > Duration.zero;
+    final joined = myWeight != null;
+    final mode = event.drawMode == LotteryDrawMode.manual ? '手动补开' : '自动摇号';
+    final stats = [
+      ('当前参与', '$participantCount 人'),
+      ('我的权重', joined ? '$myWeight 份' : '—'),
+      if (cardBoost != null)
+        ('本期加成', '+$cardBoost 份')
+      else
+        ('中奖名额', '${event.winnerCount} 名'),
+    ];
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: ColoredBox(
+            color: t.primaryContainer,
+            child: Stack(children: [
+              Positioned.fill(
+                  child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FractionallySizedBox(
+                        widthFactor: .48,
+                        heightFactor: 1,
+                        child: LotteryPrizeArt(
+                            imagePath: event.prizeImage,
+                            localImageBytes: localImageBytes,
+                            radius: 0,
+                            iconSize: 112),
+                      ))),
+              Positioned.fill(
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                colors: [
+                  t.primaryContainer,
+                  t.primaryContainer,
+                  t.primaryContainer.withValues(alpha: 0)
+                ],
+                stops: const [0, .52, .71],
+              )))),
+              FractionallySizedBox(
+                  widthFactor: .62,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 0, 17),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LotteryStatusChip(
+                              label: open && joined ? '已参与' : event.statusLabel,
+                              tone: lotteryStatusTone(event.status),
+                              solid: true),
+                          const SizedBox(height: 12),
+                          Text(event.prizeName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppThemeStyle.of(context).title(TextStyle(
+                                  fontSize: 22,
+                                  height: 1.24,
+                                  color: t.onPrimaryContainer,
+                                  fontWeight: FontWeight.w800))),
+                          const SizedBox(height: 6),
+                          Text('${event.title} · 抽 ${event.winnerCount} 名',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 13, color: t.onPrimaryContainer)),
+                          if (event.isOngoing) ...[
+                            const SizedBox(height: 15),
+                            _LotteryCountdown(remaining: remaining),
+                          ],
+                        ]),
                   )),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${event.title} · 抽 ${event.winnerCount} 名 · ${formatLotteryBeijing(event.drawTime, withYear: false)} 开奖（北京时间）',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: tokens.textSecondary),
-                ),
-                const SizedBox(height: 14),
-                if (event.isOngoing)
-                  _LotteryCountdown(remaining: remaining)
-                else
-                  _LotteryResultStrip(event: event),
-                const SizedBox(height: 14),
-                Divider(height: 1, color: tokens.divider),
-                const SizedBox(height: 12),
-                IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      _HeroStat(
-                          icon: Icons.group_outlined,
-                          label: '当前参与',
-                          value: '$participantCount 人'),
-                      VerticalDivider(width: 24, color: tokens.divider),
-                      _HeroStat(
-                          icon: Icons.trending_up_rounded,
-                          label: '我的权重',
-                          value: myWeight == null ? '—' : '$myWeight 份'),
-                      VerticalDivider(width: 24, color: tokens.divider),
-                      _HeroStat(
-                          icon: Icons.verified_user_outlined,
-                          label: '开奖方式',
-                          value: event.drawMode == LotteryDrawMode.manual
-                              ? '手动补开'
-                              : '自动摇号'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+            ])),
       ),
-    );
+      Padding(
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 3),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Text(
+                  '${formatLotteryBeijing(event.drawTime, withYear: false)} 开奖 · 北京时间',
+                  style: TextStyle(color: t.textSecondary, fontSize: 12.5)),
+              Text(mode,
+                  style: TextStyle(color: t.textSecondary, fontSize: 12.5)),
+            ],
+          )),
+      if (!event.isOngoing)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: LotteryCard(child: _LotteryResultStrip(event: event))),
+      LotteryCard(
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 4),
+          child: Row(children: [
+            for (final stat in stats) ...[
+              if (stat != stats.first)
+                SizedBox(
+                    height: 35 * scale,
+                    child: VerticalDivider(width: 1, color: t.divider)),
+              Expanded(
+                  child: Column(children: [
+                Text(stat.$1,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 12.5, color: t.textSecondary)),
+                const SizedBox(height: 5),
+                Text(stat.$2,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 19,
+                        height: 1.2,
+                        color: t.textPrimary,
+                        fontWeight: FontWeight.w700)),
+              ])),
+            ],
+          ])),
+    ]);
   }
 }
 
@@ -363,139 +398,43 @@ abstract final class LotteryDrawMode {
   static const manual = 'manual';
 }
 
-class _HeroStat extends StatelessWidget {
-  const _HeroStat(
-      {required this.icon, required this.label, required this.value});
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 15, color: tokens.primary),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        TextStyle(fontSize: 12, color: tokens.textSecondary)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: tokens.textPrimary)),
-        ],
-      ),
-    );
-  }
-}
-
 class _LotteryCountdown extends StatelessWidget {
   const _LotteryCountdown({required this.remaining});
-
   final Duration remaining;
-
   @override
   Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    final radius = AppShape.of(context).md;
-    final label = Text('距离开奖',
-        style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: tokens.textSecondary));
+    final t = AppThemeTokens.of(context);
     if (remaining <= Duration.zero) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          label,
-          const SizedBox(height: 8),
-          Container(
-            height: 50,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: tokens.primaryContainer,
-              borderRadius: BorderRadius.circular(radius),
-            ),
-            child: Text('已截止，等待系统开奖',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.onPrimaryContainer)),
-          ),
-        ],
-      );
+      return Text('已截止，等待系统开奖',
+          style: TextStyle(
+              fontWeight: FontWeight.w600, color: t.onPrimaryContainer));
     }
-    final parts = [
-      (remaining.inDays, '天'),
-      (remaining.inHours % 24, '时'),
-      (remaining.inMinutes % 60, '分'),
-      (remaining.inSeconds % 60, '秒'),
-    ];
+    final stamp = [
+      remaining.inHours,
+      remaining.inMinutes % 60,
+      remaining.inSeconds % 60
+    ].map((part) => part.toString().padLeft(2, '0')).join(' : ');
     return Semantics(
-      label: '距离开奖 ${parts.map((p) => '${p.$1}${p.$2}').join()}',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          label,
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (var i = 0; i < parts.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    height: 50,
-                    decoration: BoxDecoration(
-                      color: tokens.primaryContainer,
-                      borderRadius: BorderRadius.circular(radius),
-                    ),
-                    alignment: Alignment.center,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                            text: parts[i].$1.toString().padLeft(2, '0'),
-                            style: const TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          TextSpan(
-                            text: ' ${parts[i].$2}',
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w500),
-                          ),
-                        ]),
-                        style: TextStyle(color: tokens.onPrimaryContainer),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
+        label:
+            '距离开奖 ${remaining.inHours}时${remaining.inMinutes % 60}分${remaining.inSeconds % 60}秒',
+        excludeSemantics: true,
+        child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                  text: stamp,
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: t.onPrimaryContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()]),
+                  children: const [
+                    TextSpan(
+                        text: '  后开奖',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w500))
+                  ]),
+            )));
   }
 }
 
@@ -541,8 +480,8 @@ class _LotteryResultStrip extends StatelessWidget {
                         '${formatLotteryBeijing(drawnAt, withYear: false)} 按权重摇号产生',
                         style: TextStyle(
                           fontSize: 12,
-                          color: tokens.onPrimaryContainer
-                              .withValues(alpha: 0.75),
+                          color:
+                              tokens.onPrimaryContainer.withValues(alpha: 0.75),
                         ),
                       ),
                     ],

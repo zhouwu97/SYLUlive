@@ -1,4 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
+import { ApiError, captureAuthSession, write } from "./api";
 
 export const MOBILE_THEME_STORAGE_KEY = "sylulive-theme-pack-v1";
 const DEFAULT_THEME_STORAGE_KEY = "sylulive-theme-default-v1";
@@ -38,6 +39,7 @@ export interface SavedMobileThemeMeta {
   version: number;
   name: string;
   authorName: string;
+  installedAt?: string;
   packageUrl: string;
   light: SavedVariantMeta;
   dark: SavedVariantMeta;
@@ -437,6 +439,26 @@ async function applyFontFromEntries(
   }
 }
 
+// 旧版网页只保存当前和初始主题，领取时只提交作品版本，不上传配色与素材。
+export function legacyThemeFor(familyId: string) {
+  return [snapshot.saved, defaultTheme].find(item => item?.familyId === familyId && !item.installedAt);
+}
+
+export async function syncLegacyThemes(signal: AbortSignal) {
+  const ids = new Set([snapshot.saved?.familyId, defaultTheme?.familyId]);
+  for (const id of ids) {
+    if (!id || signal.aborted) continue;
+    const saved = legacyThemeFor(id);
+    if (!saved) continue;
+    try {
+      await write(`/api/themes/${encodeURIComponent(id)}/claim-installed`, {version: saved.version});
+    } catch (error) {
+      // 已下架的本地旧主题不能阻断其他作品入库。
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
+  }
+}
+
 async function loadThemeResources(
   source: SavedMobileThemeMeta | CatalogThemeItem,
   action: "hydrate" | "retry" | "apply" | "restore",
@@ -454,23 +476,32 @@ async function loadThemeResources(
 
   let prepared: Map<string, HTMLImageElement> | undefined;
   try {
-    const resp = await fetch(source.packageUrl, {
+    const current = captureAuthSession();
+    const download = () => fetch(source.packageUrl, {
+      headers: {"X-Requested-With": "SYLUlive-Web", "X-Auth-Transport": "cookie"},
       signal: controller.signal,
       credentials: "same-origin",
       cache: action === "retry" ? "no-cache" : "default",
     });
+    let resp = await download();
+    if (resp.status === 403 && "light" in source && !source.installedAt && !controller.signal.aborted) {
+      const result = await write(`/api/themes/${encodeURIComponent(source.familyId)}/claim-installed`, {version:source.version});
+      if (result.owned) resp = await download();
+    }
     if (!resp.ok) throw new Error(`下载主题包失败 (${resp.status})`);
     const buf = await resp.arrayBuffer();
     if (gen !== resourceGeneration) return;
     const entries = await extractSlthemeEntries(buf);
     if (gen !== resourceGeneration) return;
 
+    if (action === "apply" && !current()) throw new Error("账号已切换，请重新选择主题");
     const saved = "light" in source ? source : readCatalogTheme(source, entries);
     prepared = await prepareWallpapers(saved, entries);
     if (gen !== resourceGeneration) return;
     await applyFontFromEntries(saved, entries, gen);
     if (gen !== resourceGeneration) return;
 
+    if (action === "apply" && !current()) throw new Error("账号已切换，请重新选择主题");
     let storageWarning = snapshot.storageWarning;
     if (action === "apply" || action === "restore") {
       defaultTheme ??= saved;
@@ -524,6 +555,7 @@ function readCatalogTheme(item: CatalogThemeItem, entries: Map<string, Uint8Arra
     familyId: item.familyId,
     version: item.version,
     name: item.name || String(manifest.name || "主题"),
+    installedAt: new Date().toISOString(),
     authorName: item.author?.nickname || String(manifest.author || ""),
     packageUrl: item.packageUrl,
     light: {

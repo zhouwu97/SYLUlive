@@ -3,6 +3,7 @@ import 'features/academic_transfer/academic_transfer_payload.dart';
 import 'screens/academic_transfer/academic_transfer_screen.dart';
 import 'features/emoji/application/emoji_recent_manager.dart';
 import 'dart:async';
+import 'dart:math' show max;
 import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart'
@@ -390,6 +391,8 @@ Future<void> appBootstrap() async {
       SystemChrome.setSystemUIOverlayStyle(
         const SystemUiOverlayStyle(
           systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
           statusBarColor: Colors.transparent,
         ),
       );
@@ -2108,14 +2111,43 @@ class _AppContent extends StatelessWidget {
           mediaQuery.textScaler,
           themeProvider.fontSizePreset.scaleFactor,
         ).clamp(maxScaleFactor: AppTextScaler.maxScaleFactor);
+        Widget content = AppUpdateGate(
+          navigatorKey: appNavigatorKey,
+          child: ThemeTrialBannerHost(child: child ?? const SizedBox.shrink()),
+        );
+        if (AppPlatforms.current.isAndroid) {
+          // Flutter 会从屏幕底边单独取系统栏样式。放在 Navigator 外层，
+          // 避免新路由和弹层沿用 AppBar 的黑底，页面仍按原安全区布局。
+          content = Stack(fit: StackFit.expand, children: [
+            content,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: max(
+                mediaQuery.viewPadding.bottom,
+                mediaQuery.systemGestureInsets.bottom,
+              ) + 1,
+              child: IgnorePointer(
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: SystemUiOverlayStyle(
+                    systemNavigationBarColor: Colors.transparent,
+                    systemNavigationBarDividerColor: Colors.transparent,
+                    systemNavigationBarContrastEnforced: false,
+                    systemNavigationBarIconBrightness:
+                        Theme.of(context).brightness == Brightness.dark
+                            ? Brightness.light
+                            : Brightness.dark,
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ]);
+        }
         return MediaQuery(
           data: mediaQuery.copyWith(textScaler: appTextScaler),
-          child: AppUpdateGate(
-            navigatorKey: appNavigatorKey,
-            child: ThemeTrialBannerHost(
-              child: child ?? const SizedBox.shrink(),
-            ),
-          ),
+          child: content,
         );
       },
       routes: {

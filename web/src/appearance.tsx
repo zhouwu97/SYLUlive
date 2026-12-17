@@ -123,6 +123,11 @@ export function AppearanceButton() {
             <span>主题商城</span>
             <Icon name="chevron" size={15} />
           </Link>
+          <Link className="appearance-theme-link" to="/themes/library" onClick={() => setOpen(false)}>
+            <Icon name="palette" size={18} />
+            <span>主题仓库</span>
+            <Icon name="chevron" size={15} />
+          </Link>
         </div>
       )}
     </div>

@@ -274,6 +274,8 @@ const SAKURA_ZIP = buildThemeZip({
 
 async function setupThemeApi(page: Page) {
   const state = {
+    owned: new Set([SEA_ID, SAKURA_ID]),
+    purchases: 0,
     failPackage: false,
     corruptSeaFont: false,
     paginatedCatalog: false,
@@ -359,6 +361,17 @@ async function setupThemeApi(page: Page) {
         },
       });
     }
+    if (url.pathname === "/api/themes/library") {
+      return route.fulfill({json: {items: [seaItem,sakuraItem].filter(item=>state.owned.has(item.familyId))}});
+    }
+    if (url.pathname.endsWith("/purchase")) {
+      const id = url.pathname.split("/")[3];
+      if (route.request().method() === "POST") {
+        state.owned.add(id);
+        state.purchases++;
+      }
+      return route.fulfill({json:{owned:state.owned.has(id),price:3,makeup_cards:3-state.purchases*3}});
+    }
     if (url.pathname === "/api/themes") {
       const sort = url.searchParams.get("sort") || "latest";
       const cursor = url.searchParams.get("cursor") || "";
@@ -432,6 +445,7 @@ async function setupThemeApi(page: Page) {
 test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保配色与重试、恢复默认及 1280 桌面零影响", async ({ page }) => {
   const state = await setupThemeApi(page);
 
+  state.owned.delete(SEA_ID);
   // 注入首帧绘制前探针与 objectURL 追踪
   await page.addInitScript(() => {
     const win = window as unknown as Record<string, any>;
@@ -496,7 +510,17 @@ test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保�
   const openInAppLink = page.getByRole("link", { name: "在 App 中打开", exact: true });
   await expect(openInAppLink).toHaveAttribute("href", `sylulive://theme/${SEA_ID}`);
 
-  // 点击“在网页上应用”
+  // 商城购买不触发下载和应用，只有进入当前账号仓库后才可以切换。
+  await expect(page.getByText("在网页上应用")).toHaveCount(0);
+  await page.getByRole("button",{name:"用 3 张补签卡购买"}).click();
+  await page.getByRole("button",{name:"取消",exact:true}).click();
+  expect(state.purchases).toBe(0);
+  await page.getByRole("button",{name:"用 3 张补签卡购买"}).click();
+  await page.getByRole("button",{name:"确认购买"}).click();
+  await page.getByRole("link",{name:"已拥有，前往主题仓库"}).click();
+  expect(state.purchases).toBe(1);
+  expect(state.seaPackageHits).toBe(0);
+  await page.locator(".mobile-theme-card").filter({hasText:"海盐蓝"}).click();
   await page.getByRole("button", { name: "在网页上应用", exact: true }).click();
   await expect(page.getByRole("button", { name: "已在网页上应用", exact: true })).toBeVisible();
 
@@ -600,7 +624,7 @@ test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保�
 
   // 切回手机视口，换一套主题后恢复首次应用的海盐蓝。
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`theme/${SAKURA_ID}`);
+  await page.goto(`themes/library/${SAKURA_ID}`);
   await page.getByRole("button", { name: "在网页上应用", exact: true }).click();
   await expect(page.getByRole("button", { name: "已在网页上应用", exact: true })).toBeVisible();
   await page.reload();
@@ -632,7 +656,7 @@ test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保�
   await expect(page.getByTestId("mobile-theme-wallpaper")).toBeVisible();
 
   // localStorage 写入抛错时：当前会话仍生效并展示存储受限提示
-  await page.goto(`theme/${SAKURA_ID}`);
+  await page.goto(`themes/library/${SAKURA_ID}`);
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException("QuotaExceededError", "QuotaExceededError");
@@ -703,8 +727,8 @@ test("移动网页主题：目录分页与筛选取消旧请求、详情按 ID �
   releaseSakuraDetail();
   await expect(page.getByRole("heading", { name: "樱粉", exact: true })).toBeVisible();
 
-  // 4. 落地页主题变量仅在 ≤600px 生效：手机端应用海盐蓝后，390px 落地页标签变色，1280px 落地页完全不变
-  await page.goto(`theme/${SEA_ID}`);
+  // 4. 仓库详情仅在手机端支持应用主题，桌面布局与商城保持一致。
+  await page.goto(`themes/library/${SEA_ID}`);
   await expect(page.getByRole("heading", { name: "海盐蓝", exact: true })).toBeVisible();
   await captureThemeUi(page, "web-mobile-detail");
 

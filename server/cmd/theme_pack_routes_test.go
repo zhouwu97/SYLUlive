@@ -152,7 +152,8 @@ func newThemeRouteFixtureOpt(t *testing.T, buildZip bool) *themeRouteFixture {
 			&models.Notification{},
 			&models.Report{},
 			&models.SystemConfig{},
-			&models.ThemePack{},
+			&models.ThemePack{}, &models.ThemePurchase{}, &models.AppSchemaMigration{}, &models.AcademicIdentityBinding{},
+			&models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{},
 		))
 	}
 	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_report_target ON reports (reporter_id, target_type, target_id, target_key) WHERE status = 'pending'`).Error)
@@ -299,18 +300,38 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 	v1PackageURL := v1Entry["packageUrl"].(string)
 	v1SHA256 := v1Entry["packageSha256"].(string)
 
-	dlV1Full := f.req(http.MethodGet, v1PackageURL, 0, nil, nil)
+	require.Equal(t, http.StatusUnauthorized, f.req("GET", "/api/themes/library", 0, nil, nil).Code)
+	require.JSONEq(t, `{"items":[]}`, f.req("GET", "/api/themes/library", 2, nil, nil).Body.String())
+	purchaseURL := "/api/themes/" + familyID + "/purchase"
+	require.Equal(t, http.StatusUnauthorized, f.req(http.MethodGet, v1PackageURL, 0, nil, nil).Code)
+	require.Equal(t, http.StatusForbidden, f.req(http.MethodHead, v1PackageURL, 2, nil, nil).Code)
+	require.Equal(t, http.StatusForbidden, f.req(http.MethodGet, v1PackageURL, 2, nil, map[string]string{"Range": "bytes=0-99"}).Code)
+	require.Equal(t, http.StatusOK, f.req(http.MethodHead, v1PackageURL, 1, nil, nil).Code)
+	require.Equal(t, http.StatusOK, f.req(http.MethodPost, purchaseURL, 1, nil, nil).Code)
+	require.Equal(t, http.StatusConflict, f.req(http.MethodPost, purchaseURL, 2, nil, nil).Code)
+	now := time.Now().In(time.FixedZone("CST", 8*3600))
+	require.NoError(t, f.db.Create(&models.AcademicIdentityBinding{UserID: 1, StudentID: "author", ProviderID: models.AcademicProviderUndergraduate, VerificationMethod: models.AcademicVerificationMethodSchoolProfile, VerifiedAt: now}).Error)
+	require.NoError(t, models.GrantCheckInMakeupCards(f.db, 2, now, 2))
+	require.Equal(t, http.StatusConflict, f.req(http.MethodPost, purchaseURL, 2, nil, nil).Code)
+	require.NoError(t, models.GrantCheckInMakeupCards(f.db, 2, now, 1))
+	for range 2 {
+		resp := f.req(http.MethodPost, purchaseURL, 2, nil, nil)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		require.JSONEq(t, `{"owned":true,"price":3,"makeup_cards":0}`, resp.Body.String())
+	}
+	require.Equal(t, http.StatusForbidden, f.req(http.MethodGet, v1PackageURL, 4, nil, nil).Code)
+	dlV1Full := f.req(http.MethodGet, v1PackageURL, 2, nil, nil)
 	require.Equal(t, http.StatusOK, dlV1Full.Code)
-	require.Equal(t, "public, no-cache", dlV1Full.Header().Get("Cache-Control"))
+	require.Equal(t, "private, no-store", dlV1Full.Header().Get("Cache-Control"))
 	require.Equal(t, "bytes", dlV1Full.Header().Get("Accept-Ranges"))
 	sumV1 := sha256.Sum256(dlV1Full.Body.Bytes())
 	require.Equal(t, v1SHA256, hex.EncodeToString(sumV1[:]))
 
 	pkgETag := dlV1Full.Header().Get("ETag")
 	require.NotEmpty(t, pkgETag)
-	dl304 := f.req(http.MethodGet, v1PackageURL, 0, nil, map[string]string{"If-None-Match": pkgETag})
+	dl304 := f.req(http.MethodGet, v1PackageURL, 2, nil, map[string]string{"If-None-Match": pkgETag})
 	require.Equal(t, http.StatusNotModified, dl304.Code)
-	require.Equal(t, "public, no-cache", dl304.Header().Get("Cache-Control"))
+	require.Equal(t, "private, no-store", dl304.Header().Get("Cache-Control"))
 
 	v1PreviewLightURL := fmt.Sprintf("/api/themes/%s/versions/1/preview/light", familyID)
 	prevV1 := f.req(http.MethodGet, v1PreviewLightURL, 0, nil, nil)
@@ -348,11 +369,11 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 
 	fullBytes := dlV1Full.Body.Bytes()
 	splitAt := len(fullBytes) / 2
-	part1 := f.req(http.MethodGet, v1PackageURL, 0, nil, map[string]string{
+	part1 := f.req(http.MethodGet, v1PackageURL, 2, nil, map[string]string{
 		"Range": fmt.Sprintf("bytes=0-%d", splitAt-1),
 	})
 	require.Equal(t, http.StatusPartialContent, part1.Code)
-	part2 := f.req(http.MethodGet, v1PackageURL, 0, nil, map[string]string{
+	part2 := f.req(http.MethodGet, v1PackageURL, 2, nil, map[string]string{
 		"Range": fmt.Sprintf("bytes=%d-%d", splitAt, len(fullBytes)-1),
 	})
 	require.Equal(t, http.StatusPartialContent, part2.Code)
@@ -369,7 +390,38 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 	require.Len(t, batchBody.Items, 1)
 	require.Equal(t, float64(2), batchBody.Items[0]["version"])
 	require.Equal(t, float64(2), batchBody.Items[0]["downloads"])
+	lib := f.req("GET", "/api/themes/library", 2, nil, nil)
+	require.Equal(t, "private, no-store", lib.Header().Get("Cache-Control"))
+	require.JSONEq(t, batchResp.Body.String(), lib.Body.String())
+	require.JSONEq(t, `{"items":[]}`, f.req("GET", "/api/themes/library", 4, nil, nil).Body.String())
 	v2PackageURL := batchBody.Items[0]["packageUrl"].(string)
+
+	require.Equal(t, http.StatusOK, f.req(http.MethodGet, v2PackageURL, 2, nil, nil).Code)
+	require.JSONEq(t, `{"owned":true,"price":3,"makeup_cards":0}`, f.req(http.MethodGet, purchaseURL, 2, nil, nil).Body.String())
+	balance, err := services.MakeupCardBalance(f.db, 1, now)
+	require.NoError(t, err)
+	require.Equal(t, 1, balance)
+	var purchases int64
+	require.NoError(t, f.db.Model(&models.ThemePurchase{}).Count(&purchases).Error)
+	require.EqualValues(t, 1, purchases)
+
+	// 旧版安装只能领取已在升级前上架的版本；不扣卡，也不触发作者奖励。
+	var old models.ThemePack
+	require.NoError(t, f.db.First(&old, "id = ?", subV1ID).Error)
+	require.NoError(t, f.db.Create(&models.AppSchemaMigration{Version: models.CheckInWeeklyCardMigrationVersion, AppliedAt: *old.ReviewedAt}).Error)
+	claim := func(body string) *httptest.ResponseRecorder {
+		return f.req(http.MethodPost, "/api/themes/"+familyID+"/claim-installed", 4, strings.NewReader(body), map[string]string{"Content-Type": "application/json"})
+	}
+	require.Equal(t, 400, claim(`{"version":0}`).Code)
+	require.JSONEq(t, `{"owned":false,"price":3,"makeup_cards":0}`, claim(`{"version":2}`).Body.String())
+	require.JSONEq(t, `{"owned":false,"price":3,"makeup_cards":0}`, claim(`{"version":1,"installedAt":"2099-01-01T00:00:00Z"}`).Body.String())
+	for range 2 {
+		require.JSONEq(t, `{"owned":true,"price":3,"makeup_cards":0}`, claim(`{"version":1}`).Body.String())
+	}
+	require.Equal(t, http.StatusOK, f.req(http.MethodGet, v2PackageURL, 4, nil, nil).Code)
+	balance, err = services.MakeupCardBalance(f.db, 1, now)
+	require.NoError(t, err)
+	require.Equal(t, 1, balance)
 
 	// 6. 举报接口支持 target_type=theme（familyId）
 	repResp := f.req(http.MethodPost, "/api/reports", 2,
@@ -389,9 +441,9 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 	require.NoError(t, json.Unmarshal(catAfterRm.Body.Bytes(), &catPendingBody))
 	require.Empty(t, catPendingBody.Items)
 	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, "/api/themes/"+familyID, 0, nil, nil).Code)
-	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PackageURL, 0, nil, nil).Code)
-	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PackageURL, 0, nil, map[string]string{"If-None-Match": pkgETag}).Code)
-	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v2PackageURL, 0, nil, nil).Code)
+	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PackageURL, 2, nil, nil).Code)
+	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PackageURL, 2, nil, map[string]string{"If-None-Match": pkgETag}).Code)
+	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v2PackageURL, 2, nil, nil).Code)
 	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PreviewLightURL, 0, nil, nil).Code)
 	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, v1PreviewLightURL, 0, nil, map[string]string{"If-None-Match": prevETag}).Code)
 	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, fmt.Sprintf("/api/themes/%s/versions/2/preview/dark", familyID), 0, nil, nil).Code)
@@ -421,8 +473,8 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 
 	withdrawResp := f.req(http.MethodPost, fmt.Sprintf("/api/themes/submissions/%s/withdraw", w2ID), 2, nil, nil)
 	require.Equal(t, http.StatusOK, withdrawResp.Code)
-	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, fmt.Sprintf("/api/themes/%s/versions/1/package", wFam), 0, nil, nil).Code)
-	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, fmt.Sprintf("/api/themes/%s/versions/2/package", wFam), 0, nil, nil).Code)
+	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, fmt.Sprintf("/api/themes/%s/versions/1/package", wFam), 2, nil, nil).Code)
+	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, fmt.Sprintf("/api/themes/%s/versions/2/package", wFam), 2, nil, nil).Code)
 	require.Equal(t, http.StatusNotFound, f.req(http.MethodGet, "/api/themes/"+wFam, 0, nil, nil).Code)
 
 	redir := f.req(http.MethodGet, "/theme/"+wFam, 0, nil, nil)
@@ -580,6 +632,7 @@ func TestThemeLoopbackHarness(t *testing.T) {
 		return
 	}
 	f := newThemeRouteFixtureOpt(t, false)
+	require.NoError(t, models.GrantCheckInMakeupCards(f.db, 2, time.Now().Add(-24*time.Hour), 3))
 	done := make(chan struct{})
 	var stopOnce sync.Once
 	f.router.POST("/__harness/stop", func(c *gin.Context) {

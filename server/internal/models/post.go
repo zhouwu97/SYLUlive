@@ -85,6 +85,7 @@ type Post struct {
 	PinnedWeight           int                    `gorm:"default:0;index" json:"pinned_weight"`
 	PinnedReason           string                 `gorm:"size:500" json:"pinned_reason"`
 	IsFeatured             bool                   `gorm:"default:false;index" json:"is_featured"`
+	FeaturedCardSettled    bool                   `gorm:"not null;default:false" json:"-"`
 	FeaturedAt             *time.Time             `json:"featured_at"`
 	FeaturedBy             uint                   `gorm:"index" json:"featured_by"`
 	FeaturedReason         string                 `gorm:"size:500" json:"featured_reason"`

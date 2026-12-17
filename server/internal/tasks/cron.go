@@ -324,6 +324,7 @@ type eligibleLotteryParticipant struct {
 	ParticipantID uint
 	UserID        uint
 	SavedWeight   int
+	CardBoost     int
 	Nickname      string
 	Exp           int
 	CurrentWeight int
@@ -358,7 +359,7 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 		// 只纳入仍存在且处于 active 状态的参与者，剔除已注销或已删除账号。
 		var candidates []eligibleLotteryParticipant
 		if err := tx.Table("lottery_participants AS lp").
-			Select("lp.id AS participant_id, lp.user_id AS user_id, lp.weight AS saved_weight, u.nickname AS nickname, u.exp AS exp").
+			Select("lp.id AS participant_id, lp.user_id AS user_id, lp.weight AS saved_weight, lp.card_boost, u.nickname AS nickname, u.exp AS exp").
 			Joins("JOIN users AS u ON u.id = lp.user_id").
 			Where("lp.lottery_id = ? AND COALESCE(u.account_status, '') IN (?, ?)", event.ID, "", "active").
 			Order("lp.id ASC").
@@ -388,7 +389,7 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 
 		var totalWeight int64
 		for i := range candidates {
-			currentWeight := services.CalculateLotteryWeightByLevel(candidates[i].Exp)
+			currentWeight := services.CalculateLotteryWeightByLevel(candidates[i].Exp) + candidates[i].CardBoost
 			candidates[i].CurrentWeight = currentWeight
 			totalWeight += int64(currentWeight)
 
@@ -482,7 +483,7 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 			winnerLine = fmt.Sprintf("恭喜以下 %d 位用户幸运地抽中了【%s】：%s！", len(winners), event.PrizeName, strings.Join(names, "、"))
 		}
 		announcementContent := fmt.Sprintf(
-			"本次抽奖已于 %s（北京时间）由%s开出！\n\n经过公平的底层真随机算法与等级加权计算，%s\n\n（本系统抽奖权重规则：用户等级即抽奖权重，Lv.1=1份权重，Lv.8=8份权重；开奖前会按最新等级重新计算。）",
+			"本次抽奖已于 %s（北京时间）由%s开出！\n\n本期按权重随机抽取，%s\n\n开奖权重为最新等级（1 至 8 份）加上本期补签卡提升的权重（最多 5 份）。",
 			beijingTime,
 			modeLabel,
 			winnerLine,

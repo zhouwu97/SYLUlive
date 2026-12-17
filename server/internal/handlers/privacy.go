@@ -138,7 +138,7 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 	}
 	payload := gin.H{
 		"exported_at":             time.Now().UTC(),
-		"scope":                   "账户资料、法律文件授权记录、食堂收藏、表情包投稿和个人信息请求记录；不含密码、教务 Cookie、会话令牌、推送标识及内部文件地址",
+		"scope":                   "账户资料、法律文件授权记录、食堂收藏、表情包投稿、主题投稿与购买记录和个人信息请求记录；不含密码、教务 Cookie、会话令牌、推送标识及内部文件地址",
 		"legal_consents_active":   consentState == models.LegalConsentStateActive,
 		"legal_consents_required": consentState == models.LegalConsentStateRequired,
 		"consent_revoked_at":      user.LegalConsentRevokedAt,
@@ -197,6 +197,13 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 				return nil, err
 			}
 			payload["emoji_submissions"] = packs
+		}
+		if h.db.Migrator().HasTable(&models.ThemePurchase{}) {
+			purchases := []models.ThemePurchase{}
+			if err := h.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&purchases).Error; err != nil {
+				return nil, err
+			}
+			payload["theme_purchases"] = purchases
 		}
 		if h.db.Migrator().HasTable(&models.ThemePack{}) {
 			themes := []models.ThemePack{}
@@ -656,6 +663,11 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 	}
 	if err := services.WithdrawEmojiPacksForUser(tx, userID); err != nil {
 		return err
+	}
+	if tx.Migrator().HasTable(&models.ThemePurchase{}) {
+		if err := tx.Where("user_id = ?", userID).Delete(&models.ThemePurchase{}).Error; err != nil {
+			return err
+		}
 	}
 	if err := services.WithdrawThemePacksForUser(tx, userID); err != nil {
 		return err

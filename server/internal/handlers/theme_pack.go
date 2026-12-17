@@ -269,6 +269,14 @@ func respondJSONWithETag(c *gin.Context, cacheControl string, payload any) {
 
 // ListCatalog 处理 GET /api/themes（支持 sort、tag、q、ids、cursor 与 ETag）。
 func (h *ThemePackHandler) ListCatalog(c *gin.Context) {
+	h.listCatalog(c, false)
+}
+
+func (h *ThemePackHandler) ListLibrary(c *gin.Context) {
+	h.listCatalog(c, true)
+}
+
+func (h *ThemePackHandler) listCatalog(c *gin.Context, library bool) {
 	if !h.requireStoreEnabled(c) {
 		return
 	}
@@ -281,6 +289,13 @@ func (h *ThemePackHandler) ListCatalog(c *gin.Context) {
 			[]string{models.ThemeStatusRemoved, models.ThemeStatusWithdrawn},
 		)
 
+	cacheControl := "public, max-age=0, must-revalidate"
+	if library {
+		userID := c.GetUint("user_id")
+		owned := db.Model(&models.ThemePurchase{}).Select("family_id").Where("user_id = ?", userID)
+		baseQuery = baseQuery.Where("(theme_packs.author_user_id = ? OR theme_packs.family_id IN (?))", userID, owned)
+		cacheControl = "private, no-store"
+	}
 	if idsRaw := strings.TrimSpace(c.Query("ids")); idsRaw != "" {
 		parts := strings.Split(idsRaw, ",")
 		ids := make([]string, 0, len(parts))
@@ -313,7 +328,7 @@ func (h *ThemePackHandler) ListCatalog(c *gin.Context) {
 		for _, r := range rows {
 			items = append(items, formatPublicCatalogItem(r, authors[r.AuthorUserID]))
 		}
-		respondJSONWithETag(c, "public, max-age=0, must-revalidate", gin.H{"items": items})
+		respondJSONWithETag(c, cacheControl, gin.H{"items": items})
 		return
 	}
 
@@ -411,7 +426,7 @@ func (h *ThemePackHandler) ListCatalog(c *gin.Context) {
 	if nextCursor != "" {
 		resp["nextCursor"] = nextCursor
 	}
-	respondJSONWithETag(c, "public, max-age=0, must-revalidate", resp)
+	respondJSONWithETag(c, cacheControl, resp)
 }
 
 // GetDetail 处理 GET /api/themes/:familyId。
@@ -437,10 +452,43 @@ func (h *ThemePackHandler) GetDetail(c *gin.Context) {
 	}
 	authors := h.loadAuthorsMap(c, []uint{row.AuthorUserID})
 	item := formatPublicCatalogItem(row, authors[row.AuthorUserID])
-	if manifest := h.service.ReadStoredManifest(row.ID); manifest != nil {
-		item["manifest"] = manifest
-	}
 	respondJSONWithETag(c, "public, max-age=0, must-revalidate", item)
+}
+
+func (h *ThemePackHandler) ClaimInstalled(c *gin.Context) {
+	var claim services.InstalledThemeClaim
+	if err := c.ShouldBindJSON(&claim); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "theme_install_invalid", "error": "旧版安装记录无效"})
+		return
+	}
+	h.themeAccess(c, &claim)
+}
+
+func (h *ThemePackHandler) Purchase(c *gin.Context) {
+	h.themeAccess(c, nil)
+}
+
+func (h *ThemePackHandler) themeAccess(c *gin.Context, claim *services.InstalledThemeClaim) {
+	if !h.requireStoreEnabled(c) {
+		return
+	}
+	now, err := shanghaiNow()
+	if err != nil {
+		writeThemeError(c, err)
+		return
+	}
+	familyID := strings.ToLower(strings.TrimSpace(c.Param("familyId")))
+	owned, balance, err := h.service.ThemeAccess(c.Request.Context(), c.GetUint("user_id"), familyID, claim == nil && c.Request.Method == http.MethodPost, claim, now)
+	if errors.Is(err, services.ErrNoMakeupCards) {
+		c.JSON(http.StatusConflict, gin.H{"code": "insufficient_makeup_cards", "error": "补签卡不足，购买主题需要 3 张"})
+		return
+	}
+	if err != nil {
+		writeThemeError(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.JSON(http.StatusOK, gin.H{"owned": owned, "price": services.ThemeCardPrice, "makeup_cards": balance})
 }
 
 func (h *ThemePackHandler) findDownloadableVersion(c *gin.Context, familyID string, version int) (*models.ThemePack, error) {
@@ -463,8 +511,8 @@ func (h *ThemePackHandler) findDownloadableVersion(c *gin.Context, familyID stri
 	return &pack, nil
 }
 
-// ServePublicPackage 处理 GET /api/themes/:familyId/versions/:version/package。
-func (h *ThemePackHandler) ServePublicPackage(c *gin.Context) {
+// ServePurchasedPackage 处理 GET /api/themes/:familyId/versions/:version/package。
+func (h *ThemePackHandler) ServePurchasedPackage(c *gin.Context) {
 	familyID := strings.ToLower(strings.TrimSpace(c.Param("familyId")))
 	version, err := strconv.Atoi(c.Param("version"))
 	if err != nil || version < 1 {
@@ -477,8 +525,17 @@ func (h *ThemePackHandler) ServePublicPackage(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "private, no-store")
+	owned, err := services.CanDownloadTheme(h.service.DB.WithContext(c.Request.Context()), c.GetUint("user_id"), *pack)
+	if err != nil {
+		writeThemeError(c, err)
+		return
+	}
+	if !owned {
+		c.JSON(http.StatusForbidden, gin.H{"code": "theme_purchase_required", "error": "请先在主题商城购买该主题"})
+		return
+	}
 	etag := `"` + pack.PackageSHA256 + `"`
-	c.Header("Cache-Control", "public, no-cache")
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Type", "application/vnd.sylulive.theme+zip")
 	c.Header("ETag", etag)

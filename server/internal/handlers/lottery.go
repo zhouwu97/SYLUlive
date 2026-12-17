@@ -228,16 +228,25 @@ func (h *LotteryHandler) GetCurrent(c *gin.Context) {
 	}
 
 	var joined bool
-	var myWeight int
+	var myWeight, cardBoost, balance int
 	var academicConfigured bool
 	if userID := c.GetUint("user_id"); userID != 0 {
+		now, err := shanghaiNow()
+		if err == nil {
+			balance, err = services.MakeupCardBalance(h.db, userID, now)
+		}
+		if err != nil {
+			middleware.WriteAPIError(c, http.StatusInternalServerError, "lottery_load_failed", "读取补签卡余额失败", nil)
+			return
+		}
 		var user models.User
 		if err := h.db.Select("id", "exp").First(&user, userID).Error; err == nil {
 			var p models.LotteryParticipant
 			if err := h.db.Where("lottery_id = ? AND user_id = ?", event.ID, userID).First(&p).Error; err == nil {
 				joined = true
+				cardBoost = p.CardBoost
 				if event.Status == models.LotteryStatusOngoing {
-					myWeight = services.CalculateLotteryWeightByLevel(user.Exp)
+					myWeight = services.CalculateLotteryWeightByLevel(user.Exp) + cardBoost
 				} else {
 					myWeight = p.Weight
 				}
@@ -255,6 +264,8 @@ func (h *LotteryHandler) GetCurrent(c *gin.Context) {
 		"participant_count":   participantCount,
 		"joined":              joined,
 		"my_weight":           myWeight,
+		"card_boost":          cardBoost,
+		"makeup_cards":        balance,
 		"academic_configured": academicConfigured,
 		"server_time":         time.Now().UTC().Format(time.RFC3339),
 	})
@@ -384,6 +395,71 @@ func (h *LotteryHandler) Join(c *gin.Context) {
 		"message": "参与成功",
 		"weight":  weight,
 	})
+}
+
+// Boost 按本期目标档位扣差额。重复或乱序请求不降低档位，也不会再次扣卡。
+func (h *LotteryHandler) Boost(c *gin.Context) {
+	userID := c.GetUint("user_id")
+	if userID == 0 {
+		middleware.WriteAPIError(c, http.StatusUnauthorized, "authentication_required", "请先登录", nil)
+		return
+	}
+	eventID, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
+	var input struct {
+		Target int `json:"target_boost" binding:"min=1,max=5"`
+	}
+	if err != nil || eventID == 0 || c.ShouldBindJSON(&input) != nil {
+		middleware.WriteAPIError(c, http.StatusBadRequest, "lottery_boost_invalid", "请选择 1 到 5 档加权", nil)
+		return
+	}
+	var participant models.LotteryParticipant
+	var balance, spent, weight int
+	err = h.db.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		var event models.LotteryEvent
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&event, uint(eventID)).Error; err != nil {
+			return err
+		}
+		var user models.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "exp").
+			Where("COALESCE(account_status, '') IN ?", []string{"", "active"}).First(&user, userID).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("lottery_id = ? AND user_id = ?", event.ID, userID).First(&participant).Error; err != nil {
+			return err
+		}
+		now, err := shanghaiNow()
+		if err != nil {
+			return err
+		}
+		if event.Status != models.LotteryStatusOngoing || !event.DrawTime.After(now) {
+			return tasks.ErrLotteryAlreadyDrawn
+		}
+		if input.Target > participant.CardBoost {
+			spent = (1 << input.Target) - (1 << participant.CardBoost)
+			if err := services.SpendMakeupCards(tx, userID, now, spent); err != nil {
+				return err
+			}
+			participant.CardBoost = input.Target
+			if err := tx.Model(&participant).Update("card_boost", input.Target).Error; err != nil {
+				return err
+			}
+		}
+		weight = services.CalculateLotteryWeightByLevel(user.Exp) + participant.CardBoost
+		balance, err = services.MakeupCardBalance(tx, userID, now)
+		return err
+	})
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		middleware.WriteAPIError(c, http.StatusNotFound, "lottery_not_joined", "请先参与本期抽奖", nil)
+	case errors.Is(err, tasks.ErrLotteryAlreadyDrawn):
+		middleware.WriteAPIError(c, http.StatusConflict, "lottery_boost_closed", "本期抽奖已截止", nil)
+	case errors.Is(err, services.ErrNoMakeupCards):
+		middleware.WriteAPIError(c, http.StatusConflict, "insufficient_makeup_cards", err.Error(), nil)
+	case err != nil:
+		middleware.WriteAPIError(c, http.StatusInternalServerError, "lottery_boost_failed", "加权失败，请稍后重试", nil)
+	default:
+		c.JSON(http.StatusOK, gin.H{"my_weight": weight, "card_boost": participant.CardBoost, "makeup_cards": balance, "spent": spent})
+	}
 }
 
 // Draw 超级管理员兜底手动补开（仅允许到点后对未开奖活动补开）

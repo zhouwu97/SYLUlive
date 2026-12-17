@@ -64,7 +64,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 850));
     await tester.pumpAndSettle();
     expect(find.text('发现主题商城'), findsOneWidget);
-    expect(find.text('去试用'), findsOneWidget);
+    expect(find.text('逛商城'), findsOneWidget);
     final prefs = await AppPreferencesStore.getInstance();
     expect(prefs.getBool('theme_store_setup_hint_seen'), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());

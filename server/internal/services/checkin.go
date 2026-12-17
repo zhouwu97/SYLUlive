@@ -91,7 +91,7 @@ func (s *CheckInService) CheckIn(userID uint, now time.Time) (CheckInResult, err
 			result.Already = true
 			result.StreakDays = existing.StreakDays
 			result.TotalExp = user.Exp
-			result.MakeupCards, err = makeupCardBalance(tx, userID, today)
+			result.MakeupCards, err = MakeupCardBalance(tx, userID, today)
 			return err
 		}
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -122,25 +122,19 @@ func (s *CheckInService) CheckIn(userID uint, now time.Time) (CheckInResult, err
 			return err
 		}
 
-		stat, err := upsertCheckInStat(tx, userID, today, streak)
-		if err != nil {
+		if _, err := upsertCheckInStat(tx, userID, today, streak); err != nil {
 			return err
 		}
 		if models.IsCheckInMakeupCardRewardDay(streak) {
-			stat.MakeupCardsEarned++
-			if err := tx.Model(&models.UserCheckInStat{}).Where("user_id = ?", userID).
-				Update("makeup_cards_earned", stat.MakeupCardsEarned).Error; err != nil {
+			result.MakeupCardsAwarded, err = awardStreakCards(tx, userID, today, 1, false)
+			if err != nil {
 				return err
 			}
-			if err := models.GrantCheckInMakeupCards(tx, userID, today, 1); err != nil {
-				return err
-			}
-			result.MakeupCardsAwarded = 1
 		}
 		result.StreakDays = streak
 		result.ExpEarned = expEarned
 		result.TotalExp = user.Exp + expEarned
-		result.MakeupCards, err = makeupCardBalance(tx, userID, today)
+		result.MakeupCards, err = MakeupCardBalance(tx, userID, today)
 		return err
 	})
 	return result, err
@@ -155,7 +149,7 @@ func (s *CheckInService) Status(userID uint, now time.Time) (CheckInStatus, erro
 		return status, err
 	}
 	status.TotalExp = user.Exp
-	balance, err := makeupCardBalance(s.db, userID, today)
+	balance, err := MakeupCardBalance(s.db, userID, today)
 	if err != nil {
 		return status, err
 	}
@@ -248,7 +242,7 @@ func (s *CheckInService) Makeup(userID uint, targetDate, now time.Time) (MakeupC
 			result.StreakDays = existing.StreakDays
 			result.CheckInExp = existing.ExpEarned
 			result.TotalExp = user.Exp
-			result.MakeupCards, err = makeupCardBalance(tx, userID, today)
+			result.MakeupCards, err = MakeupCardBalance(tx, userID, today)
 			return err
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -258,14 +252,7 @@ func (s *CheckInService) Makeup(userID uint, targetDate, now time.Time) (MakeupC
 		if err := tx.Where("user_id = ?", userID).Find(&previousStat).Error; err != nil {
 			return err
 		}
-		var grant models.CheckInMakeupCardGrant
-		if err := activeMakeupCardGrants(tx, userID, today).Order("expires_on ASC, id ASC").Take(&grant).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrNoMakeupCards
-			}
-			return err
-		}
-		if err := tx.Model(&grant).UpdateColumn("remaining", grant.Remaining-1).Error; err != nil {
+		if err := SpendMakeupCards(tx, userID, today, 1); err != nil {
 			return err
 		}
 
@@ -335,11 +322,11 @@ func (s *CheckInService) Makeup(userID uint, targetDate, now time.Time) (MakeupC
 		}
 
 		retainedCards := stat.MakeupCardsGranted - previousStat.MakeupCardsGranted
-		result.MakeupCardsAwarded = max(0, stat.MakeupCardsEarned-previousStat.MakeupCardsEarned)
-		if err := models.GrantCheckInMakeupCards(tx, userID, today, result.MakeupCardsAwarded); err != nil {
+		result.MakeupCardsAwarded, err = awardStreakCards(tx, userID, today, stat.MakeupCardsEarned-previousStat.MakeupCardsEarned, true)
+		if err != nil {
 			return err
 		}
-		result.MakeupCards, err = makeupCardBalance(tx, userID, today)
+		result.MakeupCards, err = MakeupCardBalance(tx, userID, today)
 		if err != nil {
 			return err
 		}
@@ -418,14 +405,64 @@ func upsertCheckInStat(tx *gorm.DB, userID uint, date time.Time, currentStreak i
 	return stat, err
 }
 
+// 补签和补偿已重算过全部周奖励，普通签到只增加当天跨过的一档。
+func awardStreakCards(tx *gorm.DB, userID uint, today time.Time, count int, rebuilt bool) (int, error) {
+	if count <= 0 {
+		return 0, nil
+	}
+	granted, err := models.GrantVerifiedCards(tx, userID, today, count)
+	if err != nil {
+		return 0, err
+	}
+	delta := granted
+	if rebuilt {
+		delta -= count
+	}
+	return granted, tx.Model(&models.UserCheckInStat{}).Where("user_id = ?", userID).
+		Updates(map[string]any{"makeup_cards_earned": gorm.Expr("makeup_cards_earned + ?", delta),
+			"makeup_cards_skipped": gorm.Expr("makeup_cards_skipped + ?", count-granted)}).Error
+}
+
+// RewardCommunityCard 在首次购买或加精事务中调用，用户行锁保证与解绑、签到重算串行。
+func RewardCommunityCard(tx *gorm.DB, userID uint, today time.Time) error {
+	granted, err := models.GrantVerifiedCards(tx, userID, today, 1)
+	if err != nil || granted == 0 {
+		return err
+	}
+	return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}},
+		DoUpdates: clause.Assignments(map[string]any{"makeup_cards_granted": gorm.Expr("user_check_in_stats.makeup_cards_granted + 1")}),
+	}).Create(&models.UserCheckInStat{UserID: userID, MakeupCardsGranted: 1}).Error
+}
+
+// SpendMakeupCards 调用方持有用户行锁；跨批次扣款和业务记录同事务，余额不足时一起回滚。
+func SpendMakeupCards(tx *gorm.DB, userID uint, today time.Time, count int) error {
+	var grants []models.CheckInMakeupCardGrant
+	if err := activeMakeupCardGrants(tx, userID, checkInDateOnly(today)).Order("id").Limit(count).Find(&grants).Error; err != nil {
+		return err
+	}
+	left := count
+	for _, grant := range grants {
+		used := min(left, grant.Remaining)
+		if err := tx.Model(&grant).UpdateColumn("remaining", grant.Remaining-used).Error; err != nil {
+			return err
+		}
+		left -= used
+		if left == 0 {
+			return tx.Model(&models.UserCheckInStat{}).Where("user_id = ?", userID).
+				UpdateColumn("makeup_cards_used", gorm.Expr("makeup_cards_used + ?", count)).Error
+		}
+	}
+	return ErrNoMakeupCards
+}
+
 func activeMakeupCardGrants(db *gorm.DB, userID uint, today time.Time) *gorm.DB {
 	return db.Model(&models.CheckInMakeupCardGrant{}).
 		Where("user_id = ? AND awarded_on <= ? AND expires_on > ? AND remaining > 0", userID, today, today)
 }
 
-func makeupCardBalance(db *gorm.DB, userID uint, today time.Time) (int, error) {
+func MakeupCardBalance(db *gorm.DB, userID uint, today time.Time) (int, error) {
 	var balance int
-	err := activeMakeupCardGrants(db, userID, today).Select("COALESCE(SUM(remaining), 0)").Scan(&balance).Error
+	err := activeMakeupCardGrants(db, userID, checkInDateOnly(today)).Select("COALESCE(SUM(remaining), 0)").Scan(&balance).Error
 	return balance, err
 }
 

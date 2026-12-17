@@ -1011,6 +1011,10 @@ void main() {
           brightness: brightness,
           scale: 1.5));
       await tester.pumpAndSettle();
+      expect(find.text('主题仓库'), findsOneWidget);
+      await tester.ensureVisible(find.text('恢复外观'));
+      await tester.tap(find.text('恢复外观'));
+      await tester.pumpAndSettle();
       expect(find.text('恢复上一个外观'), findsOneWidget);
       final original = find.byKey(const ValueKey('theme-original-default'));
       await tester.ensureVisible(original);
@@ -1349,7 +1353,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('当前外观'), findsOneWidget);
+    expect(find.text('测试主题'), findsOneWidget);
+    await tester.tap(find.byTooltip('实时预览'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('测试主题 v1'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('导出当前外观'));
 
     await tester.runAsync(() async {
       await tester.tap(find.text('导出当前外观'));

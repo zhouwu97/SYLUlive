@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/app_bootstrap.dart';
@@ -24,6 +25,48 @@ void main() {
       listen: false,
     );
     expect(repository.sourceKind, AcademicSourceKind.legacy);
+  });
+
+  testWidgets('Android 二级页面使用透明系统导航栏并保留底部安全区', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 72);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 72);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpWidget(const MyApp());
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+              appBar: AppBar(systemOverlayStyle: SystemUiOverlayStyle.dark),
+              body: const SafeArea(
+                  child: Align(
+                      alignment: Alignment.bottomCenter, child: Text('底部操作'))),
+            )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final view = tester.view;
+    final screen = view.physicalSize;
+    final style =
+        tester.binding.renderViews.first.debugLayer!.find<SystemUiOverlayStyle>(
+      Offset(screen.width / 2, screen.height - view.padding.bottom / 2 - 1),
+    );
+    expect(style?.systemNavigationBarColor, Colors.transparent);
+    expect(style?.systemNavigationBarDividerColor, Colors.transparent);
+    expect(style?.systemNavigationBarContrastEnforced, isFalse);
+    expect(
+        tester.getBottomLeft(find.text('底部操作')).dy,
+        lessThanOrEqualTo(
+            (screen.height - view.padding.bottom) / view.devicePixelRatio));
+    // 部分设备收起导航条后仅上报手势区，路由不能退回 AppBar 的黑色底栏。
+    view.systemGestureInsets = const FakeViewPadding(bottom: 96);
+    addTearDown(view.resetSystemGestureInsets);
+    view.padding = const FakeViewPadding();
+    view.viewPadding = const FakeViewPadding();
+    await tester.pump();
+    final gestureStyle = tester.binding.renderViews.first.debugLayer!
+        .find<SystemUiOverlayStyle>(Offset(screen.width / 2, screen.height - 1));
+    expect(gestureStyle?.systemNavigationBarColor, Colors.transparent);
+    expect(gestureStyle?.systemNavigationBarContrastEnforced, isFalse);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('应用字体档位叠加系统字体缩放并限制组合倍率', (tester) async {

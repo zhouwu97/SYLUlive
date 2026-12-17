@@ -178,26 +178,27 @@ void main() {
             () => precacheImage(image.image, capture.currentContext!));
       }
       await tester.pumpAndSettle();
-      final selector = find.byType(CampusSegmentedControl<AppBackgroundMode>);
-      expect(find.ancestor(of: selector, matching: find.byType(AppCardSurface)),
-          findsNothing);
-      final surface =
-          find.descendant(of: selector, matching: find.byType(AppCardSurface));
-      expect(surface, findsOneWidget);
-      expect(tester.getSize(surface).height, 48);
       final mask = profile == 'dark'
           ? Colors.black.withValues(alpha: .35)
           : Colors.white.withValues(alpha: .25);
-      final preview = find.ancestor(
-          of: find.text('实时预览'), matching: find.byType(AnimatedContainer));
+      final preview = find.byKey(const ValueKey('theme-current-banner'));
       expect(
           find.descendant(
               of: preview,
-              matching: find.byWidgetPredicate(
-                  (w) => w is ColoredBox && w.color == mask)),
+              matching: find
+                  .byWidgetPredicate((w) => w is Container && w.color == mask)),
           findsOneWidget);
       await _pixels(
           tester, capture, const Offset(20, 20), 'appearance-$profile');
+      final selector = find.byType(CampusSegmentedControl<AppBackgroundMode>);
+      await tester.scrollUntilVisible(selector, 180,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.ancestor(of: selector, matching: find.byType(AppCardSurface)),
+          findsNothing);
+      final surface = find.byType(AppCardSurface).first;
+      expect(surface, findsOneWidget);
+      expect(tester.getSize(surface).height, 48);
       await tester.tap(find.text('简洁模式'));
       await tester.pumpAndSettle();
       expect(theme.isCleanBackgroundMode, isTrue);
@@ -213,8 +214,11 @@ void main() {
   for (final profile in ['light', 'dark', 'large-text']) {
     for (final kind in ['drawer', 'list', 'single']) {
       testWidgets('$kind $profile 有效滚动及边缘持续拖动保持毛玻璃', (tester) async {
-        await setGoldenViewport(tester,
-            kind == 'drawer' ? const Size(390, 640) : GoldenViewports.phone390x844);
+        await setGoldenViewport(
+            tester,
+            kind == 'drawer'
+                ? const Size(390, 640)
+                : GoldenViewports.phone390x844);
         final theme = ThemeProvider(loadOnStart: false);
         addTearDown(theme.dispose);
         await theme.setBackgroundImage('morenbeijing.jpeg', fillScreen: true);

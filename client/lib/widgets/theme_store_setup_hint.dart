@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import '../features/theme_pack/theme_store_screen.dart';
 import '../providers/theme_provider.dart';
 
-/// 首次使用时的主题商城试用引导，复用底栏首次提示的延迟展示与防重复逻辑。
+/// 首次使用时的主题商城引导，复用底栏首次提示的延迟展示与防重复逻辑。
 class ThemeStoreSetupHint extends StatefulWidget {
   const ThemeStoreSetupHint({super.key, this.eligible = true});
 
@@ -95,7 +95,7 @@ class _ThemeStoreSetupHintState extends State<ThemeStoreSetupHint>
                     '发现主题商城',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  const Text('去主题商城免费试用各种主题，随时一键切换或恢复默认外观。'),
+                  const Text('在主题商城用 3 张补签卡购买喜欢的主题，前往主题仓库试用、切换和免费更新。'),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -112,7 +112,7 @@ class _ThemeStoreSetupHintState extends State<ThemeStoreSetupHint>
                             ),
                           );
                         },
-                        child: const Text('去试用'),
+                        child: const Text('逛商城'),
                       ),
                     ],
                   ),

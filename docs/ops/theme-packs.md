@@ -18,14 +18,14 @@
 
 - `/api/themes/submissions`：单独设置 `client_max_body_size 49m`（承载最大 48MB `.sltheme` 文件及 multipart 表单头），高于通用 `/api/` 的请求体上限；其余接口体积上限保持不变。
 - `/theme/`：转发到 Go 服务（校验 UUID 后 `302` 跳转至 `/web/theme/:id`），避免被静态站点根路径兜底吞没。
-- 公开版本包与预览图接口（`GET /api/themes/:familyId/versions/:version/package` 与 `/preview/:mode`）返回 `Cache-Control: public, no-cache` 并携带 `ETag` 与 `Range` 支持：正常状态下客户端缓存经 `If-None-Match` 命中 `304`，一旦作品被作者撤回或管理员下架，带 `If-None-Match` 的再验证请求也立即返回 `404`。
+- 主题包的 GET、HEAD、Range、ETag 请求均先验证账号与作品权益，返回 `Cache-Control: private, no-store`。预览图继续公开，返回 `public, no-cache`。撤回或下架后，已登录的包请求和公开预览均返回 404。切换时清理网关旧包缓存，禁止回退后重新开放公开包路径。迁移和恢复见[服务端说明](../../server/README.md#数据库与迁移)。
 
 ## 商城开关
 
 `system_configs` 表中的 `theme_store_enabled` 控制在线商城可用性（未配置时默认开启；设为 `false`、`0` 或 `off` 时关闭）：
 
-- 关闭后，公开目录（`GET /api/themes`）、详情（`GET /api/themes/:familyId`）、作者作品（`GET /api/users/:id/themes`）和新投稿（`POST /api/themes/submissions`）返回 `503 theme_store_disabled`；客户端商城入口收到关闭状态时不开放浏览与投稿，本机主题导入、应用、混搭导出和主题工坊不受影响。
-- 已发布版本的不可变下载接口（`GET /api/themes/:familyId/versions/:version/package` 与 `/preview/:mode`）在开关关闭期间继续按版本状态服务已缓存目录的客户端续传。
+- 关闭后，仓库、购买、旧版领取、公开目录（`GET /api/themes`）、详情（`GET /api/themes/:familyId`）、作者作品（`GET /api/users/:id/themes`）和新投稿（`POST /api/themes/submissions`）返回 `503 theme_store_disabled`；客户端商城入口收到关闭状态时不开放浏览与投稿，本机主题导入、应用、混搭导出和主题工坊不受影响。
+- 已发布版本的不可变下载接口（`GET /api/themes/:familyId/versions/:version/package` 与 `/preview/:mode`）在开关关闭期间继续按版本状态及包下载权益服务已缓存目录的客户端续传。
 
 ## 审核、撤回与下架
 

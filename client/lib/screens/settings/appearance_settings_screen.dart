@@ -1,10 +1,8 @@
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../theme/app_theme_tokens.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_text_scaler.dart';
 import '../../utils/responsive_util.dart';
@@ -14,15 +12,12 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_slider_tile.dart';
 import '../../widgets/settings/settings_switch.dart';
 import '../../widgets/settings/settings_tile.dart';
-import '../../widgets/app_cached_image.dart';
 import 'widgets/background_picker_sheet.dart';
 import 'bottom_navigation_settings_screen.dart';
 import 'frosted_glass_settings_screen.dart';
-import '../../widgets/app_card.dart';
 import '../../features/theme_pack/theme_layout_decoration_screen.dart';
 import '../../features/theme_pack/theme_section.dart';
 import '../../features/theme_pack/theme_workshop_screen.dart';
-import '../../features/theme_pack/themed_wallpaper_layer.dart';
 
 /// 界面设置二级页
 class AppearanceSettingsScreen extends StatefulWidget {
@@ -88,252 +83,6 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     }
   }
 
-  /// 智能自适应微缩预览模型 (引用全局 CampusTheme 标准规范 Token)
-  Widget _buildLivePreviewCard(
-      BuildContext context, ThemeProvider themeProvider) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = AppThemeTokens.of(context).primary;
-
-    // 统一引用全局主题规范 Token
-    final pageBgColor = AppThemeTokens.of(context).background;
-    final outerContainerBg = isDark
-        ? AppThemeTokens.of(context).card.withValues(alpha: 0.5)
-        : AppThemeTokens.of(context).cardBorder.withValues(alpha: 0.4);
-
-    final isLandscapeScreen =
-        MediaQuery.of(context).orientation == Orientation.landscape;
-    final bgPath = themeProvider.shouldShowCustomBackground
-        ? themeProvider.getCustomBackgroundImageFor(context)
-        : null;
-
-    final isLandscapeBg = isLandscapeScreen ||
-        (bgPath != null &&
-            themeProvider.landscapeBackgroundImage != null &&
-            bgPath == themeProvider.landscapeBackgroundImage);
-
-    Widget backgroundWidget;
-    if (themeProvider.usesThemeWallpapers &&
-        themeProvider.themeWallpaper != null) {
-      backgroundWidget = ThemedWallpaperLayer(
-        settings: themeProvider.themeWallpaper,
-      );
-    } else if (bgPath != null &&
-        bgPath.isNotEmpty &&
-        !themeProvider.isCleanBackgroundMode) {
-      final isAsset = ThemeProvider.isBundledAssetBackground(bgPath);
-      final isLocalFile = ThemeProvider.isLocalFileBackground(bgPath);
-      if (isAsset || isLocalFile) {
-        final imageProvider = isAsset
-            ? AssetImage(ThemeProvider.resolveBundledAssetPath(bgPath))
-                as ImageProvider
-            : FileImage(File(bgPath)) as ImageProvider;
-        backgroundWidget = Image(
-          image: imageProvider,
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-          errorBuilder: (_, __, ___) => Container(color: pageBgColor),
-        );
-      } else {
-        backgroundWidget = AppCachedImage.public(
-          imageUrl: bgPath,
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-          memCacheWidth: 1024,
-          memCacheHeight: 1024,
-          errorWidget: (_, __, ___) => Container(color: pageBgColor),
-        );
-      }
-
-      // 微缩预览按实际显示比例缩小模糊值，避免小预览糊成一整块。
-      final customBackgroundActive =
-          themeProvider.isCustomBackgroundMode && bgPath.isNotEmpty;
-
-      if (customBackgroundActive && themeProvider.backgroundBlur > 0.01) {
-        final previewBlur =
-            (themeProvider.backgroundBlur * 0.3).clamp(0.0, 9.0);
-
-        backgroundWidget = ClipRect(
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: previewBlur,
-              sigmaY: previewBlur,
-            ),
-            child: Transform.scale(
-              scale: 1.0 + previewBlur / 100.0,
-              child: backgroundWidget,
-            ),
-          ),
-        );
-      }
-      // 缩略预览与真实页面保持相同明暗遮罩，深色下不再显示过亮壁纸。
-      backgroundWidget = Stack(fit: StackFit.expand, children: [
-        ColoredBox(color: pageBgColor, child: backgroundWidget),
-        ColoredBox(
-          color: isDark
-              ? Colors.black
-                  .withValues(alpha: 0.35) // theme: fixed 设备模型装饰色、图片明暗遮罩和光照阴影
-              : Colors.white
-                  .withValues(alpha: 0.25), // theme: fixed 设备模型装饰色、图片明暗遮罩和光照阴影
-        ),
-      ]);
-    } else {
-      backgroundWidget = Container(color: pageBgColor);
-    }
-
-    final cardOpacity = themeProvider.effectiveComponentOpacity;
-
-    final frameWidth = isLandscapeBg ? 230.0 : 122.0;
-    final frameHeight = isLandscapeBg ? 130.0 : 216.0;
-
-    return AppCardSurface(
-      height: 240,
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: outerContainerBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppThemeTokens.of(context).cardBorder,
-        ),
-      ),
-      child: Center(
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          width: frameWidth,
-          height: frameHeight,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white30
-                  : Colors.white, // theme: fixed 设备模型装饰色、图片明暗遮罩和光照阴影
-              width: 3,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                    alpha: 0.12), // theme: fixed 设备模型装饰色、图片明暗遮罩和光照阴影
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                backgroundWidget,
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (AppThemeTokens.of(context).card)
-                              .withValues(alpha: cardOpacity),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: AppThemeTokens.of(context).cardBorder,
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Text(
-                          '实时预览',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: primaryColor,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: (AppThemeTokens.of(context).card)
-                              .withValues(alpha: cardOpacity),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppThemeTokens.of(context).cardBorder,
-                            width: 0.8,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                  alpha:
-                                      0.03), // theme: fixed 设备模型装饰色、图片明暗遮罩和光照阴影
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: primaryColor.withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.person_rounded,
-                                size: 10,
-                                color: primaryColor,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    height: 5,
-                                    width: 45,
-                                    decoration: BoxDecoration(
-                                      color: AppThemeTokens.of(context)
-                                          .textPrimary,
-                                      borderRadius: BorderRadius.circular(2.5),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Container(
-                                    height: 3.5,
-                                    width: 65,
-                                    decoration: BoxDecoration(
-                                      color: AppThemeTokens.of(context)
-                                          .textSecondary,
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
@@ -354,11 +103,9 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     );
     return SettingsPageScaffold(
       title: '界面设置',
+      centerTitle: true,
       children: [
-        if (widget.showThemeFirst) themeSection,
-        // 智能实时自适应微缩预览卡片
-        _buildLivePreviewCard(context, themeProvider),
-        if (!widget.showThemeFirst) themeSection,
+        themeSection,
 
         // 主题模式段落
         SettingsSection(

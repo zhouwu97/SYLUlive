@@ -259,7 +259,8 @@ Widget _wrapWithProviders({
       darkTheme: themeProvider.buildAppTheme(Brightness.dark),
       themeMode: themeMode,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: ThemeTrialBannerHost(
           child: child ?? const SizedBox.shrink(),
         ),
@@ -479,6 +480,9 @@ void main() {
     await tester.tap(find.text('前往主题设置'));
     await tester.pumpAndSettle();
     expect(find.text('界面设置'), findsOneWidget);
+    await tester.ensureVisible(find.text('恢复外观'));
+    await tester.tap(find.text('恢复外观'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('恢复上一个外观'));
     await _settleIo(tester);
     expect(themeProvider.hasThemeColors, isFalse);
@@ -670,7 +674,7 @@ void main() {
     await streamCtrl.close();
   });
 
-  testWidgets('商城内置经典主题离线应用、取消、失败重试与筛选', (tester) async {
+  testWidgets('仓库内置经典主题离线应用、取消、失败重试与筛选', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -683,7 +687,7 @@ void main() {
       await pending.future;
       return ResponseBody.fromString('offline', 502);
     });
-    final auth = _TestAuth(dio)..active = null;
+    final auth = _TestAuth(Dio());
     final boundary = GlobalKey();
     await themeProvider.setBackgroundImage('morenbeijing.jpeg');
     await themeProvider.setComponentOpacity(.8);
@@ -692,7 +696,8 @@ void main() {
       themeProvider: themeProvider,
       home: RepaintBoundary(
         key: boundary,
-        child: ThemeStoreScreen(repository: ThemeStoreRepository(dio)),
+        child: ThemeStoreScreen(
+            library: true, repository: ThemeStoreRepository(dio)),
       ),
     ));
     await _settleIo(tester);
@@ -707,7 +712,7 @@ void main() {
 
     pending.complete();
     await _settleIo(tester);
-    expect(find.textContaining('加载主题商城失败'), findsOneWidget);
+    expect(find.textContaining('加载主题仓库失败'), findsOneWidget);
     await captureEmojiQA(tester, boundary, 'theme-store-classic-offline');
     prefs.failAppearanceWrite = true;
     await tester.ensureVisible(classic);
@@ -730,6 +735,8 @@ void main() {
 
     ScaffoldMessenger.of(tester.element(classic)).clearSnackBars();
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('搜索主题'));
+    await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('theme-store-search-input'));
     await tester.ensureVisible(search);
     await tester.enterText(search, '经典');
@@ -742,9 +749,13 @@ void main() {
     expect(classic, findsNothing);
     await tester.tap(find.byTooltip('清除搜索'));
     await _settleIo(tester);
+    await tester.tap(find.byTooltip('筛选风格'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('浅色'));
     await _settleIo(tester);
     expect(classic, findsOneWidget);
+    await tester.tap(find.byTooltip('筛选风格'));
+    await tester.pumpAndSettle();
     final cute = find.text('可爱');
     await tester.ensureVisible(cute);
     await tester.tap(cute);
@@ -753,7 +764,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('主题商城深色大字号显示内置主题和官方主题各一次', (tester) async {
+  testWidgets('主题仓库深色大字号显示内置主题和官方主题各一次', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -761,34 +772,41 @@ void main() {
     final requestedSorts = <String>[];
     var catalogVersion = 1;
     final installed = await tester.runAsync(() async {
-      final pack = await ThemePackCodec.decode(sharedPackBytes, appVersion: '1.7.15');
+      final pack =
+          await ThemePackCodec.decode(sharedPackBytes, appVersion: '1.7.15');
       return themeProvider.installTheme(pack);
     });
     final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
     dio.httpClientAdapter = _StreamStubAdapter((options) async {
       requestedSorts.add(options.queryParameters['sort'] as String);
-      return ResponseBody.fromString(jsonEncode({
-        'items': [{
-          'familyId': '11111111-2222-4333-8444-555555555555',
-          'version': catalogVersion,
-          'name': '明风 · 晴蓝 V2',
-          'previewDark': '/unavailable-preview.jpg',
-          'source': 'official',
-          'author': {'nickname': '超级管理员'},
-        }],
-      }), 200, headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      });
+      return ResponseBody.fromString(
+          jsonEncode({
+            'items': [
+              {
+                'familyId': '11111111-2222-4333-8444-555555555555',
+                'version': catalogVersion,
+                'name': '明风 · 晴蓝 V2',
+                'previewDark': '/unavailable-preview.jpg',
+                'source': 'official',
+                'author': {'nickname': '超级管理员'},
+              }
+            ],
+          }),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          });
     });
     final boundary = GlobalKey();
     await tester.pumpWidget(_wrapWithProviders(
-      auth: _TestAuth(dio),
+      auth: _TestAuth(Dio()),
       themeProvider: themeProvider,
       themeMode: ThemeMode.dark,
       textScale: 2,
       home: RepaintBoundary(
         key: boundary,
-        child: ThemeStoreScreen(repository: ThemeStoreRepository(dio)),
+        child: ThemeStoreScreen(
+            library: true, repository: ThemeStoreRepository(dio)),
       ),
     ));
     for (var i = 0; i < 40 && requestedSorts.isEmpty; i++) {
@@ -796,27 +814,39 @@ void main() {
     }
     await _settleIo(tester);
     expect(requestedSorts, ['latest']);
-    expect(find.text('默认主题（经典）'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('theme-store-original-default')),
+            matching: find.text('默认主题（经典）')),
+        findsOneWidget);
     expect(find.text('明风 · 晴蓝 V2'), findsOneWidget);
     final localPreview = FileImage(File(
       '${installed!.directory}/${(installed.manifest.data['preview'] as Map)['dark']}',
     ));
     expect(find.image(localPreview), findsOneWidget);
-    expect(find.byWidgetPredicate(
-      (widget) => widget is Image && widget.image is NetworkImage,
-    ), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image is NetworkImage,
+        ),
+        findsNothing);
     await captureEmojiQA(tester, boundary, 'theme-store-classic-dark-large');
     expect(tester.takeException(), isNull);
     catalogVersion = 2;
+    await tester.tap(find.text('全部'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('热门'));
-    for (var i = 0; i < 40 && find.image(localPreview).evaluate().isNotEmpty; i++) {
+    for (var i = 0;
+        i < 40 && find.image(localPreview).evaluate().isNotEmpty;
+        i++) {
       await _settleIo(tester);
     }
     await _settleIo(tester);
     expect(find.image(localPreview), findsNothing);
-    expect(find.byWidgetPredicate(
-      (widget) => widget is Image && widget.image is NetworkImage,
-    ), findsOneWidget);
+    expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image is NetworkImage,
+        ),
+        findsOneWidget);
   });
 
   testWidgets('分页期间切换排序后可继续翻页', (tester) async {
@@ -970,22 +1000,76 @@ void main() {
     }
     expect(requests, 2);
     expect(find.text('海盐蓝'), findsNothing);
-    expect(find.text('默认主题（经典）'), findsOneWidget);
+    expect(find.text('默认主题（经典）'), findsNothing);
     expect(find.textContaining('本机已安装副本保留'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('商城列表状态、详情六态按钮与跨页面全局试用横条', (tester) async {
+  testWidgets('商城列表状态、购买入库、仓库详情六态与切号隔离', (tester) async {
     const familyId = '11111111-2222-4333-8444-555555555555';
     var storeState = 'disabled'; // disabled -> error -> empty -> loaded
     var serverVersion = 1;
     var minAppVer = '1.0.0';
+    var bought = false;
+    var libraryLoads = 0;
+    var denyAccess = true;
+    var purchases = 0;
     Completer<void>? holdDownload;
 
     final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
     dio.httpClientAdapter = _StreamStubAdapter((options) async {
       final path = options.uri.path;
       final hold = holdDownload;
+      if (path.endsWith('/checkin/status')) {
+        return ResponseBody.fromString(
+            jsonEncode({'makeup_cards': bought ? 0 : 3}), 200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType]
+            });
+      }
+      if (path.endsWith('/library') &&
+          options.queryParameters.containsKey('ids')) {
+        return ResponseBody.fromString(
+            jsonEncode({
+              'items': bought
+                  ? [
+                      {'familyId': familyId}
+                    ]
+                  : []
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType]
+            });
+      }
+      if (path.endsWith('/library')) {
+        if (options.extra['expectedAuthUserId'] == 2) {
+          return ResponseBody.fromString('{"items":[]}', 200, headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          });
+        }
+        expect(options.extra['expectedAuthUserId'], 1);
+        libraryLoads++;
+      }
+      if (path.endsWith('/purchase') || path.endsWith('/claim-installed')) {
+        if (denyAccess) return ResponseBody.fromString('offline', 502);
+        if (path.endsWith('/purchase') && options.method == 'POST') {
+          expect(options.extra, containsPair('expectedAuthUserId', 1));
+          expect(options.extra, containsPair('expectedAuthSessionEpoch', 1));
+          purchases++;
+          bought = true;
+        }
+        return ResponseBody.fromString(
+            jsonEncode({
+              'owned': bought,
+              'price': 3,
+              'makeup_cards': bought ? 0 : 3,
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            });
+      }
       if (path == '/custom-cdn/exact-pack-v1.sltheme' ||
           path == '/custom-cdn/exact-pack-v2.sltheme') {
         if (hold != null) {
@@ -1070,7 +1154,7 @@ void main() {
       );
     });
 
-    final auth = _TestAuth(dio);
+    final auth = _TestAuth(Dio());
     final repo = ThemeStoreRepository(dio);
     final downloader = ThemePackDownloadManager(store: store, repository: repo);
     final catalogBoundary = GlobalKey();
@@ -1091,7 +1175,8 @@ void main() {
     );
     await _settleIo(tester);
     expect(find.text('主题商城暂未开放'), findsOneWidget);
-    expect(find.byKey(const ValueKey('theme-store-original-default')), findsOneWidget);
+    expect(find.byKey(const ValueKey('theme-store-original-default')),
+        findsNothing);
 
     storeState = 'error';
     await tester.tap(find.text('重试'));
@@ -1101,13 +1186,14 @@ void main() {
     storeState = 'empty';
     await tester.tap(find.text('重试'));
     await _settleIo(tester);
-    expect(find.text('默认主题（经典）'), findsOneWidget);
-    expect(find.textContaining('暂无符合条件的主题'), findsNothing);
+    expect(find.text('默认主题（经典）'), findsNothing);
+    expect(find.textContaining('暂无符合条件的主题'), findsOneWidget);
 
     storeState = 'loaded';
     await tester.tap(find.text('热门'));
     await _settleIo(tester);
-    expect(find.byKey(const ValueKey('theme-store-official-shelf')), findsNothing);
+    expect(
+        find.byKey(const ValueKey('theme-store-official-shelf')), findsNothing);
     expect(find.text('海盐蓝'), findsOneWidget);
     final qaDirectory = Platform.environment['THEME_WORKSHOP_QA_DIR'];
     if (qaDirectory != null) {
@@ -1134,10 +1220,36 @@ void main() {
     // 进入详情页：状态 1 未安装
     await tester.tap(find.text('海盐蓝').first);
     await _settleIo(tester);
-    expect(find.text('下载并应用'), findsOneWidget);
+    expect(find.text('无法获取购买状态'), findsOneWidget);
+    denyAccess = false;
+    await tester.tap(find.text('重试'));
+    await _settleIo(tester);
+    final buy = find.text('用 3 张补签卡购买');
+    expect(buy, findsOneWidget);
+    expect(find.text('试用'), findsNothing);
+    await tester.tap(buy);
+    await _settleIo(tester);
+    await tester.tap(find.text('取消'));
+    await _settleIo(tester);
+    expect(purchases, 0);
 
-    // 状态 2（下载中 + 取消）：阻塞流并在进行中点击取消，恢复未安装状态
+    // 取消下载保留已购权益，重试和更新不再扣卡。
     holdDownload = Completer<void>();
+    await tester.tap(buy);
+    await _settleIo(tester);
+    expect(find.text('3 张  →  0 张'), findsOneWidget);
+    await tester.tap(find.text('确认消耗 3 张'));
+    await _settleIo(tester);
+    expect(purchases, 1);
+    expect(downloader.activeTaskForFamily(familyId), isNull);
+    expect(find.text('下载并应用'), findsNothing);
+    await tester.tap(find.text('已拥有，前往主题仓库'));
+    await _settleIo(tester);
+    expect(find.text('主题仓库'), findsOneWidget);
+    expect(libraryLoads, 1);
+    ScaffoldMessenger.of(tester.element(find.text('主题仓库'))).clearSnackBars();
+    await tester.tap(find.text('海盐蓝').first);
+    await _settleIo(tester);
     await tester.tap(find.text('下载并应用'));
     for (var i = 0;
         i < 30 &&
@@ -1160,7 +1272,7 @@ void main() {
     await _settleIo(tester);
     expect(find.text('下载并应用'), findsOneWidget);
 
-    // 跨页全局试用：点击试用（先下载安装再进入试用） -> 返回商城列表 -> 顶部试用条保持可见 -> 结束恢复原外观
+    // 跨页全局试用：点击试用（先下载安装再进入试用） -> 返回仓库列表 -> 顶部试用条保持可见 -> 结束恢复原外观
     final originalPrimary =
         themeProvider.buildAppTheme(Brightness.light).colorScheme.primary;
     await tester.tap(find.byKey(const ValueKey('theme-detail-trial-button')));
@@ -1172,7 +1284,7 @@ void main() {
 
     await tester.pageBack();
     await _settleIo(tester);
-    expect(find.text('主题商城'), findsOneWidget);
+    expect(find.text('主题仓库'), findsOneWidget);
     expect(find.byKey(const ValueKey('theme-trial-banner')), findsOneWidget);
 
     await tester.runAsync(() async {
@@ -1213,23 +1325,32 @@ void main() {
     serverVersion = 2;
     await tester.pageBack();
     await _settleIo(tester);
-    await tester.tap(find.text('海盐蓝').first);
+    await tester.tap(find.text('查看详情'));
     await _waitKey(tester, const ValueKey('theme-detail-state-update'));
     expect(
       find.byKey(const ValueKey('theme-detail-state-update')),
       findsOneWidget,
     );
 
+    expect(purchases, 1);
+
     // 服务端要求最低版本 99.0.0 -> 状态 6（需要更新 App）
     minAppVer = '99.0.0';
     await tester.pageBack();
     await _settleIo(tester);
-    await tester.tap(find.text('海盐蓝').first);
+    await tester.tap(find.text('查看详情'));
     await _waitKey(tester, const ValueKey('theme-detail-state-too-old'));
     expect(
       find.byKey(const ValueKey('theme-detail-state-too-old')),
       findsOneWidget,
     );
+    await tester.pageBack();
+    await _settleIo(tester);
+    auth.switchUser(id: 2);
+    await tester.pump();
+    expect(find.byKey(const ValueKey(familyId)), findsNothing);
+    await _waitKey(tester, const ValueKey('theme-library-empty'));
+    expect(find.textContaining('还没有已购主题'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1606,6 +1727,15 @@ void main() {
             latestPage.items.firstWhere((e) => e.familyId == familyId);
         expect(catalogV1.version, 1);
 
+        const scopeC =
+            PublishSessionScope(accountId: 2, accountSessionEpoch: 1);
+        final before = await repoC.themeAccess(familyId, session: scopeC);
+        expect(before.owned, isFalse);
+        expect(before.balance, 3);
+        final purchase =
+            await repoC.themeAccess(familyId, session: scopeC, purchase: true);
+        expect(purchase.owned, isTrue);
+        expect(purchase.balance, 0);
         final installedV1 = await dlC.downloadAndInstall(
           item: catalogV1,
           provider: themeProvider,
@@ -1665,6 +1795,10 @@ void main() {
         final updateMap = await repoC.checkUpdates([familyId]);
         expect(updateMap[familyId]?.version, 2);
 
+        final updateAccess = await repoC.themeAccess(familyId,
+            session: scopeC, installed: installedV1);
+        expect(updateAccess.owned, isTrue);
+        expect(updateAccess.balance, 0);
         final installedV2 = await dlC.downloadAndInstall(
           item: updateMap[familyId]!,
           provider: themeProvider,

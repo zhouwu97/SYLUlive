@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Empty, Icon } from "./ui";
+import { captureAuthSession, request, write } from "./api";
+import { useAuth } from "./auth";
 import { useMobile } from "./mobile";
 import {
   applyMobileThemeFromCatalog,
+  legacyThemeFor,
+  syncLegacyThemes,
   restoreDefaultMobileTheme,
   retryMobileThemeResources,
   useMobileThemeRuntime,
@@ -107,7 +111,10 @@ function ThemeResourceNotice({
   );
 }
 
-export function MobileThemesPage({ dark }: { dark: boolean }) {
+export function MobileThemesPage({ dark, library = false }: { dark: boolean; library?: boolean }) {
+  const auth = useAuth();
+  const endpoint = library ? "/api/themes/library" : "/api/themes";
+  const title = library ? "主题仓库" : "主题商城";
   const runtime = useMobileThemeRuntime();
   const mobile = useMobile();
   const [sort, setSort] = useState<"latest" | "popular">("latest");
@@ -122,10 +129,12 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const syncedLegacy = useRef(false);
 
   useEffect(() => {
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = null;
+    if (library && !auth.user) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadingMore(false);
@@ -135,10 +144,16 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
     const params = new URLSearchParams({ sort });
     if (selectedTag) params.set("tag", selectedTag);
     if (appliedQuery) params.set("q", appliedQuery);
-    fetchJson<{ items: CatalogThemeItem[]; nextCursor?: string }>(
-      `/api/themes?${params.toString()}`,
-      controller.signal,
-    )
+    const load = async () => {
+      if (library && !syncedLegacy.current) {
+        await syncLegacyThemes(controller.signal);
+        if (!controller.signal.aborted) syncedLegacy.current = true;
+      }
+      return request<{ items: CatalogThemeItem[]; nextCursor?: string }>(
+        `${endpoint}?${params.toString()}`, {signal:controller.signal},
+      );
+    };
+    load()
       .then((data) => {
         if (!controller.signal.aborted) {
           setItems(Array.isArray(data.items) ? data.items : []);
@@ -157,7 +172,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
       loadMoreControllerRef.current?.abort();
       loadMoreControllerRef.current = null;
     };
-  }, [sort, selectedTag, appliedQuery, reloadTick]);
+  }, [sort, selectedTag, appliedQuery, reloadTick, library, endpoint, auth.user?.id]);
 
   const handleLoadMore = () => {
     if (!nextCursor || loading || loadingMore) return;
@@ -169,9 +184,8 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
     const params = new URLSearchParams({ sort, cursor: nextCursor });
     if (selectedTag) params.set("tag", selectedTag);
     if (appliedQuery) params.set("q", appliedQuery);
-    fetchJson<{ items: CatalogThemeItem[]; nextCursor?: string }>(
-      `/api/themes?${params.toString()}`,
-      controller.signal,
+    request<{ items: CatalogThemeItem[]; nextCursor?: string }>(
+      `${endpoint}?${params.toString()}`, {signal:controller.signal},
     )
       .then((data) => {
         if (!controller.signal.aborted && loadMoreControllerRef.current === controller) {
@@ -205,8 +219,9 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
   return (
     <div className="mobile-themes-page">
       <header className="theme-gallery-heading">
-        <h1>主题商城</h1>
-        {mobile && (
+        <h1>{title}</h1>
+        <Link className="btn" to={library ? "/themes" : "/themes/library"}>{library ? "主题商城" : "主题仓库"}</Link>
+        {mobile && library && (
           <div className="theme-current">
             <span className="theme-current-icon"><Icon name="palette" size={20} /></span>
             <div>
@@ -281,7 +296,9 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
         ))}
       </div>
 
-      {loading ? (
+      {library && !auth.loading && !auth.user ? (
+        <Empty title="登录后查看主题仓库"><button className="btn primary" onClick={auth.login}>登录</button></Empty>
+      ) : loading ? (
         <div className="theme-catalog-loading" role="status">
           <span>正在加载主题列表…</span>
           <div className="mobile-theme-grid" aria-hidden="true">
@@ -289,13 +306,13 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
           </div>
         </div>
       ) : error ? (
-        <Empty title="无法加载主题商城" description={error}>
+        <Empty title={`无法加载${title}`} description={error}>
           <button type="button" className="btn primary" onClick={() => setReloadTick((v) => v + 1)}>
             重试
           </button>
         </Empty>
       ) : items.length === 0 ? (
-        <Empty icon="palette" title="暂无符合条件的主题">
+        <Empty icon="palette" title={library && !appliedQuery && !selectedTag ? "还没有已购主题" : "暂无符合条件的主题"}>
           {(appliedQuery || selectedTag) && (
             <button type="button" className="btn" onClick={() => {
               clearSearch();
@@ -313,7 +330,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
               return (
                 <Link
                   key={item.familyId}
-                  to={`/theme/${item.familyId}`}
+                  to={`${library ? "/themes/library" : "/theme"}/${item.familyId}`}
                   className="mobile-theme-card"
                 >
                   <div className="mobile-theme-card-cover">
@@ -330,7 +347,7 @@ export function MobileThemesPage({ dark }: { dark: boolean }) {
                   </div>
                   <div className="mobile-theme-card-body">
                     <b>{item.name}</b>
-                    <small>{item.author?.nickname || "创作者"} · v{item.version}</small>
+                    <small>{item.author?.nickname || "创作者"} · {library ? `v${item.version}` : "3 张补签卡"}</small>
                     <span className="theme-card-arrow"><Icon name="chevron" size={16} /></span>
                   </div>
                 </Link>
@@ -368,7 +385,69 @@ interface BoundThemeDetailState {
   error: string | null;
 }
 
-export function ThemeLandingPage() {
+type ThemeAccess = {owned: boolean; price: number; makeup_cards: number};
+
+function ThemePurchaseAction({item, library, children}: {
+  item: CatalogThemeItem;
+  library: boolean;
+  children: React.ReactNode;
+}) {
+  const auth = useAuth();
+  const [access,setAccess] = useState<ThemeAccess>();
+  const [error,setError] = useState("");
+  const [confirming,setConfirming] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [retry,setRetry] = useState(0);
+  const base = `/api/themes/${encodeURIComponent(item.familyId)}`;
+  useEffect(() => {
+    if (!auth.user) return;
+    const controller = new AbortController();
+    const old = legacyThemeFor(item.familyId);
+    const load = old
+      ? write<ThemeAccess>(`${base}/claim-installed`,{version:old.version})
+      : request<ThemeAccess>(`${base}/purchase`,{signal:controller.signal});
+    void load.then(data => {
+      if (!controller.signal.aborted) setAccess(data);
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(err.message || "无法读取购买状态");
+    });
+    return () => controller.abort();
+  }, [auth.user?.id, base, item.familyId, retry]);
+  async function buy() {
+    const current = captureAuthSession();
+    setBusy(true);
+    try {
+      const result = await write<ThemeAccess>(`${base}/purchase`);
+      if (current()) setAccess(result);
+    } catch (err) {
+      if (current()) setError(err instanceof Error ? err.message : "未能确认购买结果，请重试");
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  }
+  if (auth.loading) return <span role="status">正在读取账号…</span>;
+  if (!auth.user) return <button className="btn primary" onClick={auth.login}>登录后查看</button>;
+  if (library && access && !access.owned) {
+    return <Link className="btn" to={`/theme/${item.familyId}`}>前往商城购买</Link>;
+  }
+  if (error || (access && !access.owned && access.makeup_cards < access.price)) return <>
+    <span role="alert">{error || `需要 ${access!.price} 张补签卡，当前有 ${access!.makeup_cards} 张`}</span>
+    <button className="btn" onClick={() => {setAccess(undefined); setError(""); setRetry(v=>v+1);}}>{error ? "重试" : "刷新余额"}</button>
+  </>;
+  if (!access) return <span role="status">正在查询购买状态…</span>;
+  if (library) return children;
+  if (access.owned) return <Link className="btn primary" to="/themes/library">已拥有，前往主题仓库</Link>;
+  return confirming ? <>
+    <span>可用 {access.makeup_cards} 张，本次消耗 {access.price} 张。购买后在仓库使用，更新免费。通过教务认证的发布者可得 1 张。</span>
+    <button className="btn primary" disabled={busy} onClick={()=>void buy()}>{busy ? "正在购买…" : "确认购买"}</button>
+    <button className="btn" disabled={busy} onClick={()=>setConfirming(false)}>取消</button>
+  </> : <button className="btn primary" onClick={()=>setConfirming(true)}>用 {access.price} 张补签卡购买</button>;
+}
+
+export function ThemeLandingPage({ library = false }: {library?: boolean}) {
+  const auth = useAuth();
+  const back = library ? "/themes/library" : "/themes";
   const { id = "" } = useParams();
   const runtime = useMobileThemeRuntime();
   const mobile = useMobile();
@@ -464,7 +543,7 @@ export function ThemeLandingPage() {
 
   return (
     <div className="theme-landing-page">
-      <Link className="theme-back-link" to="/themes"><Icon name="arrow" size={16} />主题商城</Link>
+      <Link className="theme-back-link" to={back}><Icon name="arrow" size={16} />{library ? "主题仓库" : "主题商城"}</Link>
       <section className="panel theme-landing-layout">
         <header className="theme-detail-intro">
           <h1>{item.name}</h1>
@@ -506,30 +585,32 @@ export function ThemeLandingPage() {
             />
           )}
           <div className="theme-detail-buttons">
-            {mobile && (
-              <button
-                type="button"
-                className="btn primary"
-                disabled={isApplyingThis || isApplied}
-                onClick={() => void handleApplyOnWeb()}
-              >
-                {isApplied && <Icon name="check" size={16} />}
-                {isApplyingThis ? "正在应用…" : isApplied ? "已在网页上应用" : "在网页上应用"}
-              </button>
-            )}
+            <ThemePurchaseAction key={`${auth.user?.id}:${id}`} item={item} library={library}>
+              {mobile && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={isApplyingThis || isApplied}
+                  onClick={() => void handleApplyOnWeb()}
+                >
+                  {isApplied && <Icon name="check" size={16} />}
+                  {isApplyingThis ? "正在应用…" : isApplied ? "已在网页上应用" : "在网页上应用"}
+                </button>
+              )}
+            </ThemePurchaseAction>
             <a
               className={`btn${mobile ? "" : " primary"}`}
               href={`sylulive://theme/${encodeURIComponent(item.familyId)}`}
             >
               在 App 中打开
             </a>
-            {mobile && isApplied && (
+            {library && mobile && isApplied && (
               <button type="button" className="btn" disabled={runtime.loading} onClick={restoreDefaultMobileTheme}>
                 恢复默认
               </button>
             )}
           </div>
-          {!mobile && <p className="theme-device-hint">用手机浏览器打开此页，即可应用到移动网页。</p>}
+          {!mobile && <p className="theme-device-hint">在 App 或手机网页的主题仓库中使用已购主题。</p>}
         </div>
       </section>
     </div>

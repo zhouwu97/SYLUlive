@@ -68,7 +68,7 @@ function Free(){
   if(!availability.ready)return <Empty title={availability.title} description={availability.description}>{schedule}</Empty>;
   return <><p>第 {availability.week} 周 · 基于当前课表，本地计算</p>{availability.days.map((periods,i)=><p key={i}>周{'一二三四五六日'[i]}：{periods.join('、')||'没有空闲节次'}</p>)}<p className="muted">结果仅依据已导入的排课，临时调课、考试和其他活动请另行核对。</p>{schedule}</>;
 }
-function Checkin(){const q=useApi('/api/user/checkin/status'),ui=useUI();return <QueryState query={q}><p>{q.data?.check_in_date} · {q.data?.checked_in?'今天已签到':'今天未签到'}</p><p>连续 {q.data?.streak_days||0} 天 · 补签卡 {q.data?.makeup_cards||0} 张</p><button className="btn primary" disabled={q.data?.checked_in} onClick={()=>void ui.act(()=>write('/api/user/checkin'),'签到成功')}>今日签到</button><Form fields={[{name:'check_in_date',label:'补签日期',type:'date',required:true}]} submit="使用补签卡" onSubmit={async values=>{await write('/api/user/checkin/makeup',values);await q.refetch();ui.notify('补签成功')}}/></QueryState>}
+function Checkin(){const q=useApi('/api/user/checkin/status'),ui=useUI();return <QueryState query={q}><p>{q.data?.check_in_date} · {q.data?.checked_in?'今天已签到':'今天未签到'}</p><p>连续 {q.data?.streak_days||0} 天 · 补签卡 {q.data?.makeup_cards||0} 张</p><p className="muted">通过教务认证后，连签每满 7 天、帖子首次加精、主题每售出一次各得 1 张。补签卡永久有效。</p><button className="btn primary" disabled={q.data?.checked_in} onClick={()=>void ui.act(()=>write('/api/user/checkin'),'签到成功')}>今日签到</button><Form fields={[{name:'check_in_date',label:'补签日期',type:'date',required:true}]} submit="使用补签卡" onSubmit={async values=>{await write('/api/user/checkin/makeup',values);await q.refetch();ui.notify('补签成功')}}/></QueryState>}
 function formatLotteryCountdown(drawTime?:string,nowMs:number=Date.now()){
   if(!drawTime)return '-';
   const target=new Date(drawTime).getTime();
@@ -104,6 +104,7 @@ function lotteryWinnerSummary(ev:any){
   return names.join('、')||'暂无中奖者';
 }
 function Lottery(){
+  const auth = useAuth();
   const q=useApi('/api/lottery/current');
   const historyQ=useApi('/api/lottery/history?page=1&page_size=10');
   const {refetch:refetchCurrent}=q;
@@ -117,6 +118,22 @@ function Lottery(){
   const drawMs=event.draw_time?new Date(event.draw_time).getTime():NaN;
   const isDue=!Number.isNaN(drawMs)&&drawMs<=nowMs;
   const academicConfigured=q.data?.academic_configured!==false;
+  const boost = Number(q.data?.card_boost ?? 0);
+  const balance = Number(q.data?.makeup_cards ?? 0);
+  const [pending, setPending] = useState<{userId: number; eventId: number; target: number; from: number} | null>(null);
+  const [boosting, setBoosting] = useState(false);
+  const target = pending && pending.userId === auth.user?.id && pending.eventId === event.id && pending.from === boost ? pending.target : undefined;
+  const cost = (to: number) => 2 ** to - 2 ** boost;
+  async function confirmBoost(to: number) {
+    setBoosting(true);
+    try {
+      const ok = await ui.act(() => write(`/api/lottery/${event.id}/boost`, {target_boost: to}), '本期权重已更新');
+      if (!ok) await q.refetch();
+      setPending(null);
+    } finally {
+      setBoosting(false);
+    }
+  }
 
   useEffect(()=>{
     if(!isOngoing||isDue)return;
@@ -146,9 +163,30 @@ function Lottery(){
       </p>
       {Number(event.status)===1&&<p><b>获奖者：</b>{lotteryWinnerSummary(event)}</p>}
       {Number(event.status)===2&&<p className="muted">本期无有效参与者，已流拍。</p>}
-      {q.data?.joined&&<p className="muted">已参与本期抽奖，当前实时等级权重：{q.data?.my_weight||1} 份（开奖前按最新等级重算）。</p>}
+      {q.data?.joined && <p>本期权重 {q.data?.my_weight || 1} 份，含补签卡加成 {boost} 份</p>}
+      {auth.user && q.data?.joined && isOngoing && !isDue && q.data?.makeup_cards != null && (
+        <section aria-label="补签卡加权">
+          <h4>补签卡加权 · 可用 {balance} 张</h4>
+          {boost === 5 ? <p>本期加成已达上限</p> : <>
+            <p className="muted">{balance < cost(boost+1) ? `下一档需要 ${cost(boost+1)} 张，补签卡不足` : '选择本期目标加成，仅扣除差额'}</p>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+              {[1,2,3,4,5].filter(level=>level>boost).map(level=>
+                <button key={level} className="btn" type="button" aria-pressed={target===level}
+                  disabled={boosting || cost(level)>balance}
+                  onClick={()=>auth.user && setPending({userId:auth.user.id, eventId:event.id, target:level, from:boost})}>
+                  +{level} 份 · {cost(level)} 张
+                </button>)}
+            </div>
+            {target && <p>
+              <button type="button" className="btn primary" disabled={boosting || cost(target)>balance}
+                onClick={()=>void confirmBoost(target)}>确认消耗 {cost(target)} 张，提升至 +{target}</button>
+              <button type="button" className="btn" disabled={boosting} onClick={()=>setPending(null)}>取消</button>
+            </p>}
+          </>}
+        </section>
+      )}
       {isOngoing&&!q.data?.joined&&!academicConfigured&&<p className="muted">参与抽奖需先完成教务连接并同步课表配置。</p>}
-      <p className="muted">规则：已完成教务配置的账号均可参与一次；用户等级即抽奖权重（Lv.1~Lv.8 对应 1~8 份）。</p>
+      <p className="muted">已完成教务配置的账号每期可参与一次。开奖权重为最新等级加上本期加成，每档依次消耗 1、2、4、8、16 张补签卡。</p>
       <button type="button" className="btn primary" disabled={joinDisabled} onClick={()=>void ui.act(async()=>{await write(`/api/lottery/${event.id}/join`);await q.refetch();},'参与成功')}>{joinLabel}</button>
     </QueryState>}
     <section style={{marginTop:16}}>

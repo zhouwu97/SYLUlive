@@ -587,7 +587,7 @@ void main() {
       await tester.tap(find.text('使用补签卡补签 7 月 16 日'));
       await tester.pumpAndSettle();
       expect(find.text('使用补签卡'), findsOneWidget);
-      expect(find.textContaining('补签卡到账满一个月自动过期'), findsOneWidget);
+      expect(find.textContaining('补签卡永久有效'), findsOneWidget);
       final confirmButton = tester.widget<FilledButton>(
         find.ancestor(
           of: find.text('确认补签'),

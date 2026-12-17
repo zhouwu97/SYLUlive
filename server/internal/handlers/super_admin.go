@@ -290,6 +290,11 @@ func (h *SuperAdminHandler) DeleteUser(c *gin.Context) {
 				return err
 			}
 		}
+		if tx.Migrator().HasTable(&models.ThemePurchase{}) {
+			if err := tx.Where("user_id = ?", user.ID).Delete(&models.ThemePurchase{}).Error; err != nil {
+				return err
+			}
+		}
 		return tx.Delete(&user).Error
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库操作失败"})
@@ -951,7 +956,7 @@ func (h *SuperAdminHandler) GetLotteryParticipants(c *gin.Context) {
 		level := services.CalculateUserLevel(p.User.Exp)
 		currentWeight := p.Weight
 		if event.Status == models.LotteryStatusOngoing {
-			currentWeight = services.CalculateLotteryWeightByLevel(p.User.Exp)
+			currentWeight = services.CalculateLotteryWeightByLevel(p.User.Exp) + p.CardBoost
 		}
 		nickname := p.User.Nickname
 		if nickname == "" {

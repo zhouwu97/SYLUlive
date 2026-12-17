@@ -221,7 +221,7 @@ func (s *CheckInCompensationService) Claim(userID, campaignID uint, checkInDate,
 			if err != nil {
 				return err
 			}
-			if err := models.GrantCheckInMakeupCards(tx, userID, today, stat.MakeupCardsEarned-before.MakeupCardsEarned); err != nil {
+			if _, err := awardStreakCards(tx, userID, today, stat.MakeupCardsEarned-before.MakeupCardsEarned, true); err != nil {
 				return err
 			}
 		}

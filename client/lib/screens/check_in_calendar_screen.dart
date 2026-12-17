@@ -359,7 +359,7 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
           title: const Text('使用补签卡'),
           content: Text(
             '确定补签 ${date.month} 月 ${date.day} 日吗？\n'
-            '补签只限本月，先使用最早到期的卡。补签卡到账满一个月自动过期。\n'
+            '补签只限本月，补签卡永久有效。\n'
             '将消耗 1 张补签卡，并按连续签到规则补发经验。',
           ),
           actions: [
@@ -458,7 +458,8 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
         AppFeedback.showSnackBar(context, '今天已经签过到了');
       } else {
         HapticFeedback.lightImpact();
-        await _showSuccessSheet(streak, earnedExp);
+        await _showSuccessSheet(
+            streak, earnedExp, _readInt(data['makeup_cards_awarded']));
       }
     } on DioException catch (error) {
       if (!mounted) return;
@@ -475,7 +476,8 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     }
   }
 
-  Future<void> _showSuccessSheet(int streakDays, int earnedExp) {
+  Future<void> _showSuccessSheet(
+      int streakDays, int earnedExp, int cardsAwarded) {
     return showAppModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -513,6 +515,9 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                   '连续 $streakDays 天 · 经验 +$earnedExp',
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
+                if (cardsAwarded > 0)
+                  Text('补签卡 +$cardsAwarded',
+                      style: TextStyle(color: scheme.primary)),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -943,6 +948,11 @@ class _CheckInSummary extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '通过教务认证后，每连续签到 7 天可得 1 张永久补签卡。帖子首次加精、主题每售出一次也各得 1 张。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: foreground.withValues(alpha: 0.78)),
           ),
         ],
       ),

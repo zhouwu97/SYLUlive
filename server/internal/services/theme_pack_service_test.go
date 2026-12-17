@@ -1200,7 +1200,7 @@ func TestThemePackPostgresAutoMigrateAndConcurrency(t *testing.T) {
 			&models.AdminLog{},
 			&models.Notification{},
 			&models.SystemConfig{},
-			&models.ThemePack{},
+			&models.ThemePack{}, &models.ThemePurchase{},
 		))
 	}
 	runThemePackConcurrencyAndLifecycleSuite(t, db)

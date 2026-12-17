@@ -42,3 +42,11 @@ type ThemePack struct {
 	CreatedAt        time.Time  `json:"createdAt"`
 	UpdatedAt        time.Time  `json:"updatedAt"`
 }
+
+// ThemePurchase 按作品授权，换设备、重新安装和版本更新共用同一条购买记录。
+type ThemePurchase struct {
+	LegacyVersion int       `gorm:"not null;default:0" json:"legacyVersion,omitempty"`
+	UserID        uint      `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	FamilyID      string    `gorm:"size:64;primaryKey" json:"familyId"`
+	CreatedAt     time.Time `json:"createdAt"`
+}

@@ -179,7 +179,9 @@ func TestWithdrawConsentQueuesEduCredentialCleanupWithoutWaitingForRemoteService
 }
 
 func TestPrivacyExportExcludesCredentials(t *testing.T) {
-	handler, _, user := newPrivacyTestHandler(t)
+	handler, db, user := newPrivacyTestHandler(t)
+	require.NoError(t, db.AutoMigrate(&models.ThemePurchase{}))
+	require.NoError(t, db.Create(&[]models.ThemePurchase{{UserID: user.ID, FamilyID: "own-theme"}, {UserID: user.ID + 1, FamilyID: "other-theme"}}).Error)
 	context, recorder := privacyContext(http.MethodGet, "/api/user/privacy/export", "", user.ID)
 	handler.ExportMyData(context)
 	if recorder.Code != http.StatusOK {
@@ -195,6 +197,8 @@ func TestPrivacyExportExcludesCredentials(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode export: %v", err)
 	}
+	require.Contains(t, body, "own-theme")
+	require.NotContains(t, body, "other-theme")
 	if payload["account"] == nil {
 		t.Fatalf("missing account export: %s", body)
 	}
@@ -203,7 +207,8 @@ func TestPrivacyExportExcludesCredentials(t *testing.T) {
 func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 	handler, db, user := newPrivacyTestHandler(t)
 	const provider = models.AcademicProviderUndergraduate
-	require.NoError(t, db.AutoMigrate(&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}))
+	require.NoError(t, db.AutoMigrate(&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.ThemePurchase{}))
+	require.NoError(t, db.Create(&models.ThemePurchase{UserID: user.ID, FamilyID: "own-theme"}).Error)
 	bind := func(owner uint) error {
 		return persistAcademicIdentityBinding(db, owner, provider, user.StudentID, time.Now(), models.AcademicVerificationMethodSchoolProfile, "v1")
 	}
@@ -235,7 +240,7 @@ func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 		t.Fatalf("token version=%d want %d", cancelled.TokenVersion, user.TokenVersion+1)
 	}
 	require.NoError(t, bind(other.ID))
-	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}} {
+	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.ThemePurchase{}} {
 		var count int64
 		require.NoError(t, db.Model(model).Where("user_id = ?", user.ID).Count(&count).Error)
 		require.Zero(t, count)

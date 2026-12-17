@@ -125,7 +125,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('界面设置'), findsOneWidget);
-    expect(find.text('实时预览'), findsOneWidget);
+    expect(find.byTooltip('实时预览'), findsOneWidget);
+    expect(find.text('主题商城'), findsOneWidget);
+    expect(find.text('主题仓库'), findsOneWidget);
     expect(find.text('简洁模式'), findsOneWidget);
     expect(find.text('自定义背景'), findsOneWidget);
     expect(find.text('深色模式'), findsOneWidget);
@@ -177,7 +179,7 @@ void main() {
     await tester
         .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
     await tester.pumpAndSettle();
-    expect(find.byType(CustomBackgroundLayer), findsOneWidget);
+    expect(find.byType(CustomBackgroundLayer), findsNWidgets(2));
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
         Colors.transparent);
     expect(activeBackdropFilters(), findsWidgets);
@@ -469,9 +471,11 @@ void main() {
       ('floating', '悬浮底栏'),
     ]) {
       final prefs = await AppPreferencesStore.getInstance();
-      await prefs.setString(ThemeProvider.appearanceKey, jsonEncode({
-        'navigation': {'style': style, 'iconTint': 'template', 'icons': {}},
-      }));
+      await prefs.setString(
+          ThemeProvider.appearanceKey,
+          jsonEncode({
+            'navigation': {'style': style, 'iconTint': 'template', 'icons': {}},
+          }));
       final themed = ThemeProvider(loadOnStart: false);
       addTearDown(themed.dispose);
       await themed.loadThemeForTesting();

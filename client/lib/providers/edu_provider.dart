@@ -19,7 +19,6 @@ import '../features/academic/storage/academic_connection_store.dart';
 import '../models/edu_academic_situation.dart';
 import '../models/edu_credit_requirement.dart';
 import '../models/edu_grade.dart';
-import '../utils/edu_semester_utils.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 
 /// 操作结果，包含成功状态和错误信息
@@ -635,7 +634,7 @@ class EduProvider extends ChangeNotifier {
     _applyAcademicSessionState();
   }
 
-  /// 重新读取当前账号的教务状态，供 Agent 恢复原请求前确认会话确实可用。
+  /// 重新读取当前账号的教务状态。
   Future<void> refreshStatus() async {
     final userId = _userId;
     if (userId == null || userId.isEmpty) return;
@@ -1167,67 +1166,6 @@ class EduProvider extends ChangeNotifier {
     return OperationResult.fail(
       raw?.errorMessage ?? '获取成绩失败',
       errorCode: raw?.errorCode,
-    );
-  }
-
-  /// 为个人助手同步从入学至今的全部有效学期，并在加密仓库中记录完整性。
-  Future<OperationResult<int>> syncAllGrades() async {
-    final requestUserId = _userId;
-    final requestSourceAccountId = _studentId.trim();
-    final requestSourceKind = _activeAcademicSourceKind;
-    if (requestUserId == null || requestSourceAccountId.isEmpty) {
-      return OperationResult.fail('请先完成教务绑定');
-    }
-    await _persistenceReady;
-    final terms = EduSemester.buildSemesterList(enrollmentYear);
-    var syncedTerms = 0;
-    String? lastError;
-    String? lastErrorCode;
-    for (final term in terms) {
-      final result = await fetchGrades(term.year, term.semester);
-      if (!_isSameAcademicContext(
-        requestUserId,
-        requestSourceAccountId,
-        requestSourceKind,
-      )) {
-        return OperationResult.fail('用户已切换');
-      }
-      if (result.success) {
-        syncedTerms++;
-      } else {
-        lastError = result.errorMessage;
-        lastErrorCode = result.errorCode;
-        break;
-      }
-    }
-    if (syncedTerms == terms.length) {
-      final store = _academicCacheStoreFor(
-        appUserId: requestUserId,
-        sourceAccountId: requestSourceAccountId,
-      );
-      try {
-        await store?.markGradeSyncComplete();
-      } catch (error) {
-        debugPrint('保存成绩完整同步标记失败: ${error.runtimeType}');
-        return OperationResult.fail(
-          '成绩已获取，但保存加密成绩失败',
-          errorCode: 'local_storage_failed',
-        );
-      }
-      return OperationResult.ok(syncedTerms);
-    }
-    if (syncedTerms > 0) {
-      // 部分学期可用时仍返回已同步数量，Gateway 会标记为需要刷新并明确提示范围不完整。
-      return OperationResult(
-        success: true,
-        data: syncedTerms,
-        errorMessage: '仅同步了部分学期，已保留已有缓存',
-        errorCode: 'refresh_incomplete',
-      );
-    }
-    return OperationResult.fail(
-      lastError ?? '自动同步成绩失败',
-      errorCode: lastErrorCode,
     );
   }
 

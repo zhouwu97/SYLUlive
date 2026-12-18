@@ -21,7 +21,7 @@ import '../features/academic/domain/academic_repository.dart'
     show AcademicSourceKind;
 import '../features/academic/presentation/academic_login_dialog.dart';
 import '../features/academic/presentation/academic_restore_status.dart';
-import '../features/ai_runtime/skills/schedule_skill_models.dart'
+import 'package:timetable/timetable_core.dart'
     show scheduleSectionEnds, scheduleSectionStarts;
 import '../services/course_reminder_service.dart';
 import '../services/app_resume_coordinator.dart';

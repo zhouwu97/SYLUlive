@@ -109,11 +109,6 @@ type PolicyQueryPlan struct {
 	RequiredAnswerSections []string `json:"required_answer_sections,omitempty"`
 }
 
-// AllowsHistorical 报告本次检索是否可以引用历史制度文件。
-func (p PolicyQueryPlan) AllowsHistorical() bool {
-	return p.AllowHistorical || p.HistoricalMode == HistoricalPolicyFallback || p.HistoricalMode == HistoricalPolicyRequired
-}
-
 func (p PolicyQueryPlan) retrievalQuery() string {
 	if strings.TrimSpace(p.ExpandedQuery) != "" {
 		return strings.TrimSpace(p.ExpandedQuery)

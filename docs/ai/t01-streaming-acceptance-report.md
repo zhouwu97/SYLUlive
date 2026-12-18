@@ -1,5 +1,7 @@
 # T01 真流式回答本地验收报告
 
+> 以下为旧版本验收记录。App 对话入口和对应 Flutter 测试已移除，当前范围见[客户端 AI 功能现状](client-ai-complete-stage-summary.md)。
+
 ## 结论
 
 状态：`preflight_pass`（证据类型：`fixture`）。
@@ -16,8 +18,6 @@ go test -race ./internal/ai -run TestRuntimeBroadcastsFirstDeltaBeforeProviderCo
 go test ./internal/ai -run 'TestRuntimeBroadcastsFirstDeltaBeforeProviderCompletion|TestRuntimeToolLoopStreamsDeltasAndRollsBackBetweenRounds|TestRuntimeToolLoopPureToolRoundEmitsNoDeltaOrRollback|TestAnswerStreamEmitterPersistenceAndBroadcast' -count=10
 go test ./...
 go vet ./...
-# client/
-flutter test --no-pub test/providers/ai_assistant_provider_test.dart test/models/ai_run_event_test.dart
 # 仓库根目录
 python -m pytest scripts -q
 git diff --check

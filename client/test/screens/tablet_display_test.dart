@@ -7,14 +7,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:shenliyuan/models/ai_capabilities.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/canteen_provider.dart';
-import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
-import 'package:shenliyuan/screens/ai/ai_assistant_screen.dart';
 import 'package:shenliyuan/screens/canteen_dish_list_screen.dart';
 import 'package:shenliyuan/screens/login_screen.dart';
 import 'package:shenliyuan/screens/market_screen.dart';
@@ -24,7 +21,6 @@ import 'package:shenliyuan/widgets/responsive_content.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
-import 'ai/ai_assistant_screen_test.dart' as ai;
 
 // 本机保存证据图时显式开启；CI 只执行行为和几何断言，不更新 canonical。
 const _capture = bool.fromEnvironment('TABLET_CAPTURE');
@@ -118,7 +114,7 @@ void main() {
     (GoldenViewports.tabletLandscape1024x768, 1.5, ThemeMode.dark),
     (GoldenViewports.tabletLandscape1280x800, 1, ThemeMode.light),
   ]) {
-    for (final screen in ['dishes', 'market', 'ai', 'login']) {
+    for (final screen in ['dishes', 'market', 'login']) {
       testWidgets('$screen Pad ${profile.$1.width.toInt()} / ${profile.$2}×',
           (tester) async {
         tester.view.devicePixelRatio = 1;
@@ -131,27 +127,6 @@ void main() {
               create: (_) => CanteenProvider(dio),
               child: const CanteenDishListScreen(
                   canteenId: 1, canteenName: '测试食堂'));
-        } else if (screen == 'ai') {
-          page = MultiProvider(
-              providers: [
-                ChangeNotifierProvider<AuthProvider>.value(
-                    value: ai.FakeAuthProvider()),
-                ChangeNotifierProvider<EduProvider>.value(
-                    value: ai.FakeEduProvider()),
-              ],
-              child: AiAssistantScreen(
-                  service: ai.FakeAiAssistantService(),
-                  dio: dio,
-                  capabilities: AiCapabilities.fromJson({
-                    'enabled': true,
-                    'access_allowed': true,
-                    'chat_enabled': true,
-                    'quota': {
-                      'limit': 20,
-                      'remaining': 20,
-                      'window_seconds': 3600
-                    }
-                  })));
         } else if (screen == 'login') {
           page = ChangeNotifierProvider(
               create: (_) => AuthProvider(dio, loadStoredAuth: false),
@@ -194,39 +169,20 @@ void main() {
                 matching: find.byType(ConstrainedBox),
               )
               .first);
-          expect(content.width, lessThanOrEqualTo(screen == 'ai' ? 840 : 680));
+          expect(content.width, lessThanOrEqualTo(680));
           expect(content.center.dx, closeTo(profile.$1.width / 2, 0.1));
-          if (screen == 'ai') {
-            await tester.tap(find.text('学业风险'));
-            await tester.pump();
-            expect(
-                tester
-                    .widget<TextField>(find.byType(TextField))
-                    .controller!
-                    .text,
-                contains('分析我的学业'));
-          } else {
-            await tester.enterText(
-                find.byType(TextField).first, 'pad@example.test');
-            await tester.pumpAndSettle();
-            expect(
-                tester
-                    .widget<TextField>(find.byType(TextField).first)
-                    .controller!
-                    .text,
-                'pad@example.test');
-          }
+          await tester.enterText(
+              find.byType(TextField).first, 'pad@example.test');
+          await tester.pumpAndSettle();
+          expect(
+              tester
+                  .widget<TextField>(find.byType(TextField).first)
+                  .controller!
+                  .text,
+              'pad@example.test');
         }
         await _capturePage(
             tester, boundaryKey, '$screen-${profile.$1.width.toInt()}');
-        if (screen == 'ai') {
-          await tester.tap(find.text('个人助手'));
-          await tester.pumpAndSettle();
-          expect(find.text('竞赛搜索'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-          await _capturePage(
-              tester, boundaryKey, 'ai-personal-${profile.$1.width.toInt()}');
-        }
         if (screen == 'login' && profile.$1.width > 680) {
           final editable = find.descendant(
               of: find.byType(TextField).first,

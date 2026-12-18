@@ -71,7 +71,7 @@ class ErkeSnapshotUploadException implements Exception {
 
 /// 发送到服务端的最小化二课结构化快照。
 ///
-/// 只包含校园 Agent 生成二课概览所需的汇总、分类缺口和最近活动摘要，
+/// 只包含二课概览所需的汇总、分类缺口和最近活动摘要，
 /// 不会从本地缓存透传密码、Cookie、会话、HTML 或完整活动历史。
 class ErkeSnapshotUploadPayload {
   const ErkeSnapshotUploadPayload._(this._value);

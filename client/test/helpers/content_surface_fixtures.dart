@@ -12,8 +12,6 @@ import 'package:shenliyuan/screens/browsing_history_screen.dart';
 import 'package:shenliyuan/screens/social_list_screen.dart';
 import 'package:shenliyuan/screens/poll/poll_detail_screen.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
-import 'package:shenliyuan/screens/ai/ai_feature_settings_screen.dart';
-import 'package:shenliyuan/screens/ai/campus_personal_data_permission_screen.dart';
 
 class SurfaceFixtureAuth extends AuthProvider {
   SurfaceFixtureAuth(super.dio) : super(loadStoredAuth: false);
@@ -107,8 +105,6 @@ Dio surfaceFixtureDio() {
         ],
         'total': 1
       };
-    } else if (o.path == '/ai/personal-data-access') {
-      data = {'permissions': []};
     } else if (o.path == '/polls/101') {
       data = surfacePost(poll: true);
     } else if (o.path.contains('/replies')) {
@@ -153,8 +149,6 @@ Widget surfaceFixtureScene(String scene, Dio dio) => MultiProvider(
         'likes' => const LikesReceivedScreen(),
         'history' => const BrowsingHistoryScreen(),
         'social' => const SocialListScreen(userId: 2),
-        'flags' => const AIFeatureSettingsScreen(),
-        'permissions' => CampusPersonalDataPermissionScreen(dio: dio),
         'poll' => const PollDetailScreen(pollId: 101),
         'post' => const PostDetailScreen(postId: 300),
         'market-detail' => const PostDetailScreen(postId: 300, isMarket: true),

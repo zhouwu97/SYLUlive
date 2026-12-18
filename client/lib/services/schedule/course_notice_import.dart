@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:timetable/timetable_core.dart'
+    show scheduleSectionEnds, scheduleSectionStarts;
 
-import '../../features/ai_runtime/skills/schedule_skill_models.dart';
 import '../../providers/course_schedule_provider.dart';
 import 'notice_import.dart';
 

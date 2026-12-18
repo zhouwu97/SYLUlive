@@ -1,5 +1,7 @@
 # T07 有界多轮上下文与客户端来源体验验收记录
 
+> 以下为旧版本验收记录。App 对话入口和对应 Flutter 测试已移除，当前范围见[客户端 AI 功能现状](client-ai-complete-stage-summary.md)。
+
 更新时间：2026-07-28
 
 ## 实现结论
@@ -32,7 +34,7 @@
 
 - Python：`python -m pytest tests -q`，70 项通过；仅有 1 条 `jieba/pkg_resources` 弃用警告。
 - Go：`go test ./internal/ai ./internal/handlers`，全部通过。
-- Flutter：`flutter test test/providers/ai_assistant_provider_test.dart test/screens/ai test/widgets/ai`，12 项通过。
+- 当时的 Flutter 助手会话组件测试通过 12 项。
 - Flutter 静态分析：`flutter analyze --no-fatal-warnings --no-fatal-infos`，退出码 0；仓库仍有 432 条非致命存量 warning/info。
 - 差异检查：`git diff --check` 通过，仅有 Git 的 LF/CRLF 工作区提示。
 

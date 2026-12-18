@@ -138,7 +138,6 @@ func (h *IntegrationHandler) LegalConsentDecision(c *gin.Context) {
 		writeIntegrationError(c, err, true)
 		return
 	}
-	middleware.InvalidateTokenVersionCache(result.OwnerID)
 	c.JSON(200, result)
 }
 

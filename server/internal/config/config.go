@@ -83,7 +83,7 @@ type Config struct {
 	AIMaxMessageChars                      int      // 用户消息最大 grapheme 数
 	AIHourlyMessageLimit                   int      // 每账号滚动一小时正式请求数
 	AIUnlimitedStudentIDs                  []string // 不受滚动小时次数限制的已验证学号
-	AIQuotaExemptUserIDs                   []uint   // 不受滚动小时次数限制的内部测试用户 ID
+	AIQuotaExemptUserIDs                   []uint   // 不受滚动小时及端侧每日任务次数限制的内部测试用户 ID
 	AIUserBudgetLimitMicroYuan             int64    // 新用户默认累计预算
 	AIReserveMicroYuan                     int64    // 每次模型调用的最坏成本预留
 	AIInputPriceMicroYuanPerMillionTokens  int64
@@ -92,6 +92,10 @@ type Config struct {
 	AILangChainRAGEnabled                  bool // 政策请求改由 Python LCEL 完整编排
 	AILangChainRAGRolloutPercent           int  // 稳定分配给 LangChain 的账号比例
 	AILegacyRAGEnabled                     bool // 旧 Go 检索与生成路径独立回滚开关
+	AIAgentDeviceEnabled                   bool
+	AIAgentDeviceUserIDs                   []uint
+	AIAgentDailyTaskLimit                  int
+	AIAgentTaskMaxCalls                    int
 	AIAgentEnabled                         bool // Agent Kernel v5 总开关
 	AICommunityReadEnabled                 bool // 公开水帖/评论/内置表情只读工具，默认关闭
 	IntegrationsEnabled                    bool
@@ -563,6 +567,10 @@ func Load() *Config {
 		"AI_LANGCHAIN_RAG_ROLLOUT_PERCENT", rolloutDefault, 0, 100,
 	)
 	// Agent 灰测必须显式开启，避免仅启用普通校园 AI 时意外进入全量 Agent 路径。
+	aiAgentDeviceEnabled := envBool("AI_AGENT_DEVICE_ENABLED", false)
+	if aiAgentDeviceEnabled && aiAPIKey == "" {
+		panic("AI_AGENT_DEVICE_ENABLED=true 时必须设置 AI_API_KEY")
+	}
 	aiAgentEnabled := envBool("AI_AGENT_ENABLED", false)
 	aiAgentRolloutDefault := 0
 	if aiAgentEnabled {
@@ -611,7 +619,7 @@ func Load() *Config {
 	competitionAIExplanationEnabled := envBool("COMPETITION_AI_EXPLANATION_ENABLED", false)
 	syluliveMCPGrant := strings.TrimSpace(os.Getenv("SYLULIVE_MCP_GRANT"))
 	if err := validateAIConfig(
-		aiEnabled, aiProvider, aiAPIKey,
+		aiEnabled || aiAgentDeviceEnabled, aiProvider, aiAPIKey,
 		aiBaseURL, aiChatModel, aiPolicyRAGEnabled,
 		aiLangChainRAGEnabled, aiLegacyRAGEnabled, aiLangChainRAGRolloutPercent,
 		ragServiceURL, ragServiceToken,
@@ -724,6 +732,10 @@ func Load() *Config {
 		AILangChainRAGEnabled:                  aiLangChainRAGEnabled,
 		AILangChainRAGRolloutPercent:           aiLangChainRAGRolloutPercent,
 		AILegacyRAGEnabled:                     aiLegacyRAGEnabled,
+		AIAgentDeviceEnabled:                   aiAgentDeviceEnabled,
+		AIAgentDeviceUserIDs:                   envPositiveUintList("AI_AGENT_DEVICE_USER_IDS"),
+		AIAgentDailyTaskLimit:                  envIntInRange("AI_AGENT_DAILY_TASK_LIMIT", 5, 1, 1000),
+		AIAgentTaskMaxCalls:                    envIntInRange("AI_AGENT_TASK_MAX_CALLS", 12, 1, 100),
 		AIAgentEnabled:                         aiAgentEnabled,
 		AICommunityReadEnabled:                 envBool("AI_COMMUNITY_READ_ENABLED", false),
 		IntegrationsEnabled:                    integrationEnabled,

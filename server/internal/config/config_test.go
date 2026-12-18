@@ -409,6 +409,23 @@ func setBaseConfigEnv(t *testing.T, ginMode string) {
 	t.Setenv("RAG_SERVICE_TOKEN", "")
 }
 
+func TestDeviceAgentIndependentGateway(t *testing.T) {
+	setBaseConfigEnv(t, "debug")
+	t.Setenv("AI_ENABLED", "false")
+	t.Setenv("AI_AGENT_ENABLED", "false")
+	t.Setenv("AI_AGENT_DEVICE_ENABLED", "true")
+	t.Setenv("AI_API_KEY", "device-test")
+	t.Setenv("AI_BASE_URL", "https://gateway.example.test/v1")
+	t.Setenv("AI_CHAT_MODEL", "gpt-6.2-sol")
+	cfg := Load()
+	require.False(t, cfg.AIEnabled)
+	require.False(t, cfg.AIAgentEnabled)
+	require.True(t, cfg.AIAgentDeviceEnabled)
+	require.Equal(t, "https://gateway.example.test/v1", cfg.AIBaseURL)
+	require.Equal(t, "device-test", cfg.AIAPIKey)
+	require.Equal(t, "gpt-6.2-sol", cfg.AIChatModel)
+}
+
 func TestLoadAIConfigDefaultsDisabled(t *testing.T) {
 	setBaseConfigEnv(t, "debug")
 	cfg := Load()

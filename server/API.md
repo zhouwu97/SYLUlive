@@ -539,6 +539,15 @@ FEED-H1 加固：
 
 ## 8. 公共服务 (Public & AI)
 
+### 端侧 Agent
+
+两个接口均要求本站登录，依次检查 `AI_AGENT_DEVICE_ENABLED`（默认关闭）、`AI_AGENT_DEVICE_USER_IDS`（逗号分隔，空名单放行所有登录账号）和有效教务配置（`models.HasAcademicConfig`）。端侧开关独立于 `AI_ENABLED`、`AI_AGENT_ENABLED`。拒绝时返回 403，错误码依次为 `agent_disabled`、`agent_not_allowed`、`agent_edu_required`。收到最后一种错误时引导绑定教务。
+
+- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、tools、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。预算含 timeout_seconds、max_rounds、max_tools_per_round 和 max_calls。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+- `POST /api/ai/agent/completions` 使用 OpenAI Chat Completions JSON，最大 1 MiB。model 必须匹配 AI_CHAT_MODEL。同一任务的每次请求使用相同的 `X-Agent-Task-Id` UUID。模型或任务 ID 错误返回 400，超长返回 413。服务端通过 AI_BASE_URL 和 AI_API_KEY 请求中转站。流式请求强制开启 stream_options.include_usage，并逐块转发 SSE。普通响应保留中转站状态码和正文。
+- 北京时间零点重置。AI_AGENT_DAILY_TASK_LIMIT 默认 5，AI_AGENT_TASK_MAX_CALLS 默认 12。超限返回 429 和 `agent_daily_limit` 或 `agent_task_limit`。AI_QUOTA_EXEMPT_USER_IDS 仅免每日限制，返回 unlimited=true、remaining=-1。一次调用在输出前失败时释放该调用的占位，仍计入该任务的调用次数。当天同任务存在其他在途或成功调用时仍占一次日额度。
+- Go 仅转发消息、工具数据和模型响应，正文不入库、不写日志。额度表关联账号、任务和调用 ID，用量表记录用户哈希、调用 ID、模型、Token、延迟和错误分类。升级前在既有 AI 表上执行 [增量迁移](sql/20261218_ai_device_agent.sql)。关闭端侧开关并重启可停用入口。回退旧版本时保留新增列和账本，旧滚动窗口忽略端侧状态。
+
 ### 本人 AI 权限总览
 
 | 方法 | 路径 | 结果 |

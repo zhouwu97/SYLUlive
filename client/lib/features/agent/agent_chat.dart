@@ -1,9 +1,8 @@
 import 'dart:io';
-import 'dart:convert';
 
 import 'package:agent_core/agent_core.dart';
 import 'package:dio/dio.dart' show CancelToken;
-import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -14,47 +13,50 @@ import '../../screens/publish/market_publish_form.dart';
 import '../../services/post_draft_service.dart';
 import '../../services/account_session_cleanup_coordinator.dart';
 import '../../services/schedule/notice_import.dart';
-import '../../theme/app_theme_tokens.dart';
-import '../../widgets/app_card.dart';
+import '../../platform/contracts/preferences_store.dart';
+import 'agent_attachment.dart';
+import 'agent_composer.dart';
+import 'agent_consent.dart';
+import 'agent_surface.dart';
+import 'agent_welcome.dart';
 import '../../widgets/app_page_background.dart';
 import '../academic/application/academic_session_controller.dart';
 import 'agent_repository.dart';
 import 'agent_tools.dart';
-import 'agent_proposal_card.dart';
+import 'agent_turn.dart';
+import 'agent_messages.dart';
 
 class AgentChat extends StatefulWidget {
   const AgentChat(
       {super.key,
       required this.repo,
       required this.initial,
+      required this.effort,
       required this.personal});
   final AgentConfigRepository repo;
   final AgentConfig initial;
   final bool personal;
+  final AgentEffort effort;
   @override
   State<AgentChat> createState() => _AgentChatState();
-}
-
-class _Line {
-  _Line(this.text, {this.user = false, this.card, this.image});
-  String text;
-  final bool user;
-  final AgentProposal? card;
-  final Uint8List? image;
 }
 
 class _AgentChatState extends State<AgentChat> {
   final input = TextEditingController();
   final scroll = ScrollController();
-  final lines = <_Line>[];
-  final history = <Data>[];
+  final turns = <AgentTurn>[];
+  final history = <(AgentTurn, Data)>[];
   late AgentConfig config = widget.initial;
   late final academic = context.read<AcademicSessionController>();
   late final int generation;
   late final registry = proposalRegistry(() => current ? generation : -1);
-  String? stage, error;
-  Uint8List? image;
-  String? photoPath;
+  String? error;
+  late bool personal = widget.personal;
+  late AgentEffort effort = widget.effort;
+  final photos = <AgentPhoto>[];
+  AgentFile? file;
+  bool menu = false;
+  final focus = FocusNode();
   late final draftStore = PostDraftService.marketplace(widget.repo.user);
   PostDraft? savedDraft;
   Route<bool>? draftRoute;
@@ -78,12 +80,51 @@ class _AgentChatState extends State<AgentChat> {
     super.initState();
     generation = academic.contextGeneration;
     academic.addListener(checkSession);
-    if (widget.personal) {
-      draftStore.load().then((value) {
-        if (current && value != null) setState(() => savedDraft = value);
-      });
-    }
+    if (personal) loadLocal();
     AccountSessionCleanupCoordinator.instance.register(this, closeSession);
+  }
+
+  void loadLocal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!current || !personal) return;
+      final schedule = context.read<CourseScheduleProvider>();
+      if (schedule.courses.isEmpty) schedule.loadCachedCoursesIfAvailable();
+    });
+    draftStore.load().then((value) {
+      if (current && personal && value != null) {
+        setState(() => savedDraft = value);
+      }
+    });
+  }
+
+  void newChat() {
+    history.clear();
+    turns.clear();
+    photos.clear();
+    input.clear();
+    file = null;
+    error = null;
+    menu = false;
+  }
+
+  Future<void> togglePersonal() async {
+    if (menu) setState(() => menu = false);
+    if (!personal && await askAgentConsent(context) != true) return;
+    if (!current) return;
+    setState(() {
+      personal = !personal;
+      if (!personal) {
+        newChat();
+        savedDraft = null;
+      } else {
+        loadLocal();
+      }
+    });
+    final prefs = await AppPreferencesStore.getInstance();
+    if (current) {
+      await prefs.setBool(
+          AgentConfigRepository.consentKey(widget.repo.user), personal);
+    }
   }
 
   void checkSession() {
@@ -94,9 +135,7 @@ class _AgentChatState extends State<AgentChat> {
     if (closed) return;
     closed = true;
     stop();
-    history.clear();
-    lines.clear();
-    image = null;
+    newChat();
     if (mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -122,58 +161,62 @@ class _AgentChatState extends State<AgentChat> {
     academic.removeListener(checkSession);
     closed = true;
     stop();
+    focus.dispose();
     input.dispose();
     scroll.dispose();
     super.dispose();
   }
 
-  void bottom() {
+  void bottom({bool force = false}) {
+    if (!force && scroll.hasClients && scroll.position.extentAfter > 72) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+      // 结果卡出现时保留正文位置，避免长课表把回答推到屏幕外。
+      if (!mounted || closed || !scroll.hasClients || turns.isEmpty) return;
+      final turn = turns.last;
+      if (force || !turn.done || turn.cards.isEmpty || turn.error != null) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      }
     });
   }
 
-  Future<void> attach() async {
-    final source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        builder: (ctx) => SafeArea(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                  leading: const Icon(Icons.photo_camera_outlined),
-                  title: const Text('拍照'),
-                  onTap: () => Navigator.pop(ctx, ImageSource.camera)),
-              ListTile(
-                  leading: const Icon(Icons.photo_outlined),
-                  title: const Text('从相册选择'),
-                  onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
-            ])));
-    if (source == null || !current) return;
-    setState(() => picking = true);
+  Future<void> toggleMenu() async {
+    if (!personal) await togglePersonal();
+    if (!current || !personal) return;
+    focus.unfocus();
+    setState(() => menu = !menu);
+  }
+
+  Future<void> attach(AttachmentSource source) async {
+    setState(() {
+      menu = false;
+      picking = true;
+      error = null;
+    });
     try {
-      final file = await ImagePicker().pickImage(
-          source: source,
-          maxWidth: 1280,
-          maxHeight: 1280,
-          imageQuality: 82,
-          requestFullMetadata: false);
-      if (file == null || !current) return;
-      final bytes =
-          await compute(prepareNoticeImportImage, await file.readAsBytes());
-      if (!current) return;
-      if (bytes.length > 650000) throw const FormatException('图片过大，请裁剪后重试');
-      setState(() {
-        photoPath = file.path;
-        image = bytes;
-        error = null;
-      });
-    } catch (e) {
-      if (current) {
-        setState(
-            () => error = e is FormatException ? e.message : '无法读取图片，请重新选择');
+      if (source == AttachmentSource.file) {
+        final selected = await pickAgentFile();
+        if (current) file = selected;
+      } else {
+        final selected = await pickAgentPhotos(source, 3 - photos.length);
+        if (current) photos.addAll(selected);
       }
+    } catch (e) {
+      if (current) error = e is FormatException ? e.message : '无法读取附件，请重新选择';
     } finally {
       if (current) setState(() => picking = false);
     }
+  }
+
+  void edit(AgentTurn turn) {
+    setState(() {
+      turns.remove(turn);
+      input.text = turn.question;
+      photos
+        ..clear()
+        ..addAll(turn.photos);
+      file = turn.file;
+      focus.requestFocus();
+    });
   }
 
   Future<String> openDraft(PostDraft draft) async {
@@ -220,34 +263,36 @@ class _AgentChatState extends State<AgentChat> {
     }
   }
 
-  Future<void> send() async {
-    final question = input.text.trim();
-    final photo = image;
-    if (!current ||
-        busy ||
-        picking ||
-        exhausted ||
-        question.isEmpty && photo == null) {
-      return;
-    }
-    final text = question.isEmpty ? '请根据图片内容帮我处理' : question;
+  Future<void> send({AgentTurn? retry, String? prompt}) async {
+    if (!current || busy || picking || exhausted) return;
+    final fromInput = retry == null && prompt == null;
+    final question = retry?.question ?? prompt ?? input.text.trim();
+    final turn = AgentTurn(question.isEmpty ? '请根据附件内容帮我处理' : question,
+        photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
+        file: fromInput ? file : retry?.file);
     final repo = widget.repo;
     final edu = context.read<EduProvider>();
     final schedule = context.read<CourseScheduleProvider>();
-    final answer = _Line('');
+    focus.unfocus();
     final connection = client = HttpClient();
     final task = budget = AgentBudget(
         deadline: Duration(seconds: config.seconds), maxRequests: config.calls);
     final token = cancel = CancelToken();
     bool active() => current && task.active;
     setState(() {
-      lines.addAll([_Line(text, user: true, image: photo), answer]);
-      input.clear();
-      image = null;
+      menu = false;
+      if (fromInput) {
+        input.clear();
+        photos.clear();
+        file = null;
+      } else if (retry != null) {
+        turns.remove(retry);
+        history.removeWhere((e) => e.$1 == retry && e.$2['role'] != 'system');
+      }
+      turns.add(turn);
       error = null;
-      stage = '正在思考…';
     });
-    bottom();
+    bottom(force: true);
     final tools = AgentTools(
         dio: repo.auth.dio,
         edu: edu,
@@ -267,48 +312,39 @@ class _AgentChatState extends State<AgentChat> {
             '',
         revision: generation,
         current: () => current,
-        question: text,
-        image: photo,
         cancel: token,
-        photoPath: photo == null ? null : photoPath,
         openDraft: openDraft,
-        preview: (card) {
-          if (active()) {
-            setState(() => lines.insert(
-                lines.indexOf(answer), _Line('', card: card as AgentProposal)));
-            bottom();
-          }
+        turn: turn,
+        onProgress: () {
+          if (!active()) return;
+          setState(() => turn.answer = '');
+          bottom();
         });
 
     final exchange = ModelExchange(connection, task);
+    var firstCall = true;
     try {
       final endpoint =
           AgentEndpoint(repo.auth.token!, config.model, await repo.version);
       final result = await AgentRuntime(
-          tools: tools.register(config.tools, widget.personal),
+          tools: tools.register(config.tools, personal),
           maxSteps: config.rounds,
           maxToolsPerRound: config.perRound,
           budget: task,
           active: active,
           offered: tools.offered,
           onTool: (_) {},
-          onStage: (label) {
-            if (active()) setState(() => stage = '$label…');
-          },
+          onStage: (_) {},
           validate: (_, __) {},
           model: (messages, schemas, round) {
-            if (round > 0) {
+            firstCall = round == 0;
+            return requestAgentModel(
+                exchange, endpoint, messages, schemas, effort, (partial) {
+              if (!active()) return;
               setState(() {
-                answer.text = '';
-                stage = '正在整理结果…';
-              });
-            }
-            return requestAgentModel(exchange, endpoint, messages, schemas,
-                (partial) {
-              if (!active() || partial.text.isEmpty) return;
-              setState(() {
-                stage = null;
-                answer.text = beforeToolProtocol(partial.text);
+                final thought = partial.publicReasoning.trim();
+                if (thought.isNotEmpty) turn.thoughts[round] = thought;
+                turn.answer = beforeToolProtocol(partial.text);
               });
               bottom();
             });
@@ -318,46 +354,32 @@ class _AgentChatState extends State<AgentChat> {
           'content':
               '${config.prompt}\n当前时间 ${DateTime.now().toIso8601String()}。日期范围左闭右开。不得声称提案已执行。工具未同步时请说明同步入口。提案有效期五分钟。'
         },
-        ...history.skip(history.length > 10 ? history.length - 10 : 0),
-        {
-          'role': 'user',
-          'content': photo == null
-              ? text
-              : [
-                  {'type': 'text', 'text': text},
-                  {
-                    'type': 'image_url',
-                    'image_url': {
-                      'url': 'data:image/jpeg;base64,${base64Encode(photo)}'
-                    }
-                  }
-                ]
-        },
+        ...history
+            .skip(history.length > 10 ? history.length - 10 : 0)
+            .map((e) => e.$2),
+        turn.userMessage,
       ]);
-      if (!active()) return;
-      answer.text = result.text;
-      history.addAll([
-        {'role': 'user', 'content': text},
-        {'role': 'assistant', 'content': result.text}
-      ]);
+      task.check();
+      if (!current) return;
+      turn.answer = result.text;
+      turn.finish();
+      history.addAll(turn.history.map((m) => (turn, m)));
     } catch (e) {
       if (!current) return;
-      answer.text = task.active
-          ? switch (e) {
-              AgentProblem p => p.message,
-              NoticeImportException n => n.message,
-              AiEndpointException a => a.message,
-              _ => '请求未完成，请检查网络后重试',
-            }
-          : task.stopReason ?? '已停止';
-      if (task.active && input.text.isEmpty) {
-        input.text = question;
-        image = photo;
-      }
+      turn.finish(
+          failure: task.active
+              ? switch (e) {
+                  AgentProblem p => p.failureMessage(firstCall),
+                  NoticeImportException n => n.message,
+                  AiEndpointException a => a.message,
+                  _ => '请求未完成，请检查网络后重试',
+                }
+              : task.stopReason ??
+                  (task.expired ? task.timeoutMessage : '已停止'));
     } finally {
       connection.close(force: true);
       if (current) {
-        setState(() => stage = null);
+        setState(() {});
         bottom();
         await refresh();
         if (current) {
@@ -371,148 +393,93 @@ class _AgentChatState extends State<AgentChat> {
     }
   }
 
-  Widget message(_Line line) {
-    final tokens = AppThemeTokens.of(context);
-    if (line.card case final proposal?) {
-      return AgentProposalCard(
-          key: ObjectKey(proposal),
-          card: proposal,
-          registry: registry,
-          onResult: (result) => history.add({
-                'role': 'system',
-                'content': '用户处理了提案 ${proposal.type}，实际结果为 $result'
-              }));
-    }
-    if (line.text.isEmpty) return const SizedBox.shrink();
-    return Align(
-        alignment: line.user ? Alignment.centerRight : Alignment.centerLeft,
-        child: FractionallySizedBox(
-            widthFactor: 0.9,
-            child: AppCard(
-                color: line.user ? tokens.primaryContainer : tokens.card,
-                margin: const EdgeInsets.symmetric(vertical: 6),
-                child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (line.image != null)
-                            Image.memory(line.image!, height: 96),
-                          SelectableText(line.text,
-                              style: TextStyle(
-                                  color: tokens.textPrimary, height: 1.5)),
-                        ])))));
-  }
-
   @override
   Widget build(BuildContext context) {
     if (closed) return const SizedBox.shrink();
-    final tokens = AppThemeTokens.of(context);
+    final ready = !busy && !picking && !exhausted;
+    final ask = ready ? (String prompt) => send(prompt: prompt) : null;
     return AppPageBackground(
         builder: (ctx) => Scaffold(
             backgroundColor: AppPageBackground.color(
                 ctx, Theme.of(ctx).scaffoldBackgroundColor),
-            appBar: AppBar(title: const Text('校园助手'), actions: [
-              if (savedDraft case final draft?)
-                IconButton(
-                    tooltip: '继续编辑二手帖草稿',
-                    onPressed: () => openDraft(draft),
-                    icon: const Icon(Icons.edit_note)),
-              Padding(
-                  padding: const EdgeInsets.only(right: 16),
-                  child: Text(config.quota,
-                      style: Theme.of(ctx).textTheme.labelLarge))
-            ]),
-            body: SafeArea(
-                child: Column(children: [
-              Expanded(
-                  child: lines.isEmpty
-                      ? Center(
-                          child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(children: [
-                                Icon(Icons.auto_awesome_rounded,
-                                    size: 36, color: tokens.primary),
-                                const SizedBox(height: 16),
-                                Text(widget.personal ? '今天想了解什么？' : '仅查询公共信息',
-                                    style: Theme.of(ctx).textTheme.titleLarge),
-                                const SizedBox(height: 8),
-                                Text('离开页面后清除对话',
-                                    style:
-                                        TextStyle(color: tokens.textSecondary)),
-                                const SizedBox(height: 20),
-                                for (final example in [
-                                  if (widget.personal) '明天什么时候有空？',
-                                  '最近有哪些竞赛可以报名？',
-                                  '帮我查一下最新校园通知'
-                                ])
-                                  TextButton(
-                                      onPressed: () => input.text = example,
-                                      child: Text(example)),
-                              ])))
-                      : SingleChildScrollView(
-                          controller: scroll,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: lines.map(message).toList()))),
-              if (stage != null)
-                Padding(
-                    padding: const EdgeInsets.all(8),
-                    child:
-                        Text(stage!, style: TextStyle(color: tokens.primary))),
-              if (exhausted || error != null)
-                ListTile(
-                    title: Text(exhausted
-                        ? const AgentProblem('agent_daily_limit').message
-                        : error!),
-                    trailing: TextButton(
-                        onPressed: () {
-                          setState(() => error = null);
-                          refresh();
-                        },
-                        child: const Text('刷新'))),
-              if (image != null)
-                Row(children: [
-                  Image.memory(image!, height: 60),
-                  IconButton(
-                      tooltip: '移除图片',
-                      onPressed: () => setState(() => image = null),
-                      icon: const Icon(Icons.close))
-                ]),
-              AppCard(
-                  margin: const EdgeInsets.all(12),
-                  child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Row(children: [
-                        if (widget.personal)
-                          IconButton(
-                              tooltip: '添加图片',
-                              onPressed:
-                                  busy || picking || exhausted ? null : attach,
-                              icon: const Icon(
-                                  Icons.add_photo_alternate_outlined)),
-                        Expanded(
-                            child: TextField(
-                                controller: input,
-                                enabled: !busy && !exhausted,
-                                minLines: 1,
-                                maxLines: 4,
-                                decoration: InputDecoration(
-                                    hintText: picking ? '正在处理图片…' : '输入问题',
-                                    border: InputBorder.none))),
-                        IconButton.filled(
-                            tooltip: busy ? '停止' : '发送',
-                            onPressed: busy
-                                ? stop
-                                : picking || exhausted
-                                    ? null
-                                    : send,
-                            icon: Icon(busy
-                                ? Icons.stop_rounded
-                                : Icons.arrow_upward_rounded)),
-                      ]))),
-            ]))));
+            body: AgentLayout(
+                quota: config.quota,
+                onClear: busy || picking ? null : () => setState(newChat),
+                dismiss: () => setState(() => menu = false),
+                menu: menu
+                    ? AttachmentMenu(
+                        pick: attach,
+                        canPhoto: photos.length < 3,
+                        canFile: file == null)
+                    : null,
+                content: turns.isEmpty
+                    ? AgentWelcome(
+                        data: personal
+                            ? scheduleOverview(
+                                ctx.watch<CourseScheduleProvider>())
+                            : null,
+                        openDraft: savedDraft == null
+                            ? null
+                            : () => openDraft(savedDraft!),
+                        onSelect: ask)
+                    : SingleChildScrollView(
+                        controller: scroll,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final turn in turns)
+                                AgentMessages(turn,
+                                    key: ObjectKey(turn),
+                                    registry: registry,
+                                    retry:
+                                        ready ? () => send(retry: turn) : null,
+                                    edit: ready ? () => edit(turn) : null,
+                                    ask: ask,
+                                    onResult: (data) =>
+                                        history.add((turn, data)))
+                            ])),
+                composer: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (exhausted || error != null)
+                    AgentGlass(
+                        child: ListTile(
+                            title: Text(exhausted
+                                ? const AgentProblem('agent_daily_limit')
+                                    .message
+                                : error!),
+                            trailing: TextButton(
+                                onPressed: () {
+                                  setState(() => error = null);
+                                  refresh();
+                                },
+                                child: const Text('刷新')))),
+                  AgentComposer(
+                      input: input,
+                      focus: focus,
+                      photos: photos,
+                      file: file,
+                      remove: (i) => setState(() {
+                            if (i == photos.length) {
+                              file = null;
+                            } else {
+                              photos.removeAt(i);
+                            }
+                          }),
+                      personal: personal,
+                      togglePersonal: togglePersonal,
+                      menu: menu,
+                      toggleMenu: toggleMenu,
+                      effort: effort,
+                      onEffort: (level) async {
+                        setState(() => effort = level);
+                        (await AppPreferencesStore.getInstance())
+                            .setString(AgentEffort.key, level.name);
+                      },
+                      send: ready ? send : null,
+                      stop: busy ? stop : null,
+                      picking: picking)
+                ]))));
   }
 }

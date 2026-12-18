@@ -9,11 +9,21 @@ import '../../providers/auth_provider.dart';
 import '../../services/app_update_coordinator.dart';
 import '../../services/request_id.dart';
 import 'agent_tools.dart';
+import 'agent_attachment.dart';
 
 class AgentEndpoint implements AiEndpoint {
   AgentEndpoint(this.token, this.model, this.version);
   final String token;
   final AppVersionHeaders version;
+
+  String requestBody(
+          List<Data> messages, List<Data> schemas, AgentEffort effort) =>
+      serializeStreamingRequest(this, {
+        'messages': messages,
+        'reasoning_effort': effort.name,
+        if (schemas.isNotEmpty) 'tools': schemas,
+      });
+
   final String _uuid = RequestId.newId();
   @override
   final String model;
@@ -30,6 +40,16 @@ class AgentEndpoint implements AiEndpoint {
 class AgentProblem implements Exception {
   const AgentProblem(this.code);
   final String code;
+  // 仅首次调用在额度占用前被拒绝时，才能确定没有扣次。
+  String failureMessage(bool firstCall) => firstCall &&
+          const {
+            'agent_body_too_large',
+            'agent_daily_limit',
+            'agent_model_not_allowed',
+            'agent_invalid_request'
+          }.contains(code)
+      ? '$message。本次不计次数。'
+      : message;
   bool get hidden => const {
         'agent_disabled',
         'agent_not_allowed',
@@ -39,8 +59,12 @@ class AgentProblem implements Exception {
         'agent_edu_required' => '绑定教务后即可使用校园助手',
         'agent_version_required' => '请更新 App 后使用校园助手',
         'agent_daily_limit' => '今日次数已用完，北京时间次日 00:00 重置',
+        'agent_upstream_failed' => '模型服务暂不可用，请稍后重试',
         'agent_task_limit' => '本次任务已达调用上限，请缩小问题范围',
-        'agent_body_too_large' => '消息过长，请缩短内容或重新打开对话',
+        'agent_body_too_large' => '消息过长，请减少附件或缩短内容',
+        'agent_model_not_allowed' => '模型配置已更新，请重新提问',
+        'agent_invalid_request' => '请求格式有误，请编辑后重发',
+        'agent_quota_unavailable' => '暂时无法查询可用次数，请稍后重试',
         'agent_disabled' || 'agent_not_allowed' => '校园助手暂未开放',
         'login_required' => '请重新登录',
         _ => '暂时无法连接校园助手，请稍后重试',
@@ -131,11 +155,11 @@ Future<Completion> requestAgentModel(
     AgentEndpoint endpoint,
     List<Data> messages,
     List<Data> schemas,
+    AgentEffort effort,
     void Function(Completion) update) async {
-  final body = serializeStreamingRequest(endpoint,
-      {'messages': messages, if (schemas.isNotEmpty) 'tools': schemas});
+  final body = endpoint.requestBody(messages, schemas, effort);
   final bytes = utf8.encode(body);
-  if (bytes.length > 1 << 20) throw const AgentProblem('agent_body_too_large');
+  if (bytes.length > 8 << 20) throw const AgentProblem('agent_body_too_large');
   final req = await exchange.connect(endpoint);
   exchange.budget.model(input: bytes.length);
   writeSerializedRequest(req, endpoint, body);

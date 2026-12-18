@@ -22,6 +22,10 @@ List<Data> _rows(dynamic list, List<String> fields) {
   ];
 }
 
+bool hasAgentSchedule(CourseScheduleProvider schedule) =>
+    schedule.semesterStart != null &&
+    (schedule.courses.isNotEmpty || schedule.lastFetchedAt != null);
+
 Data _missing(String page) => {'status': '未同步', 'action': '请到$page同步后重试'};
 
 extension _Reads on AgentTools {
@@ -142,8 +146,7 @@ extension _Reads on AgentTools {
           await schedule.loadCachedCoursesIfAvailable();
         }
         if (!current()) throw const AiEndpointException('会话已结束');
-        if (!examsOnly &&
-            (schedule.semesterStart == null || schedule.courses.isEmpty)) {
+        if (!examsOnly && !hasAgentSchedule(schedule)) {
           return _missing('课表页');
         }
         final exams =
@@ -158,16 +161,26 @@ extension _Reads on AgentTools {
                 ? await calendar.listEvents(from: range.start, to: range.end)
                 : const []);
         if (free) {
+          turn.busy = timeline;
           return {
             'slots': freeSlots(range, timeline, args['minutes']),
             'scope': '按现有课表、考试及个人日历查询，08:00 至 22:00',
             if (exams!.isEmpty) 'exams': _missing('考试安排页')
           };
         }
+        final sections = {
+          if (!examsOnly)
+            for (final c in schedule.courses)
+              c.id.toString(): c.startSection == c.endSection
+                  ? '第${c.startSection}节'
+                  : '第${c.startSection}–${c.endSection}节'
+        };
         return [
           for (final item in timeline.take(30))
             {
               'title': item.title,
+              if (!examsOnly)
+                'section': sections[item.sourceId.split(':').first],
               'from': item.startAt.toIso8601String(),
               'to': item.endAt.toIso8601String(),
               'location': item.location

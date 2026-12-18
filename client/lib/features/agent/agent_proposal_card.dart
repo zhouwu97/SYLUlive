@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:agent_core/agent_core.dart';
 import 'package:flutter/material.dart';
 
-import '../../widgets/app_card.dart';
+import '../../theme/app_theme_tokens.dart';
 import 'agent_tools.dart';
 
 class AgentProposalCard extends StatefulWidget {
@@ -70,7 +70,10 @@ class _ProposalCardState extends State<AgentProposalCard> {
   @override
   Widget build(BuildContext context) {
     final disabled = status != null || busy;
-    return AppCard(
+    return Container(
+        decoration: BoxDecoration(
+            color: AppThemeTokens.of(context).surfaceMuted,
+            borderRadius: BorderRadius.circular(16)),
         margin: const EdgeInsets.symmetric(vertical: 8),
         child: Padding(
             padding: const EdgeInsets.all(16),

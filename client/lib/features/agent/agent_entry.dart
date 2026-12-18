@@ -6,30 +6,13 @@ import '../../providers/auth_provider.dart';
 import '../../providers/edu_provider.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
-import '../../widgets/app_dialog.dart';
+import 'agent_consent.dart';
 import '../academic/application/academic_login_coordinator.dart';
 import '../academic/application/academic_session_controller.dart';
 import '../academic/presentation/academic_login_dialog.dart';
 import 'agent_chat.dart';
+import 'agent_attachment.dart';
 import 'agent_repository.dart';
-
-Future<bool?> _askConsent(BuildContext context) => showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => AppAlertDialog(
-        title: const Text('允许使用个人资料？'),
-        content: const SingleChildScrollView(
-            child: Text(
-                '你的问题和工具结果会经本站服务端转发给模型。开启后，助手可按需读取成绩、课表、考试、二课、体测和个人日历，也可处理你选择的图片。\n\n按本功能的数据处理要求，服务端和模型服务不得保存对话正文。本站保留调用次数和用量。会话在离开页面时清除。\n\n选择“仅公共查询”后，只提供公共信息工具。你可以在设置的“隐私与数据”中更改选择。')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('仅公共查询')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('同意并开启')),
-        ],
-      ),
-    );
 
 class AgentPrivacySetting extends StatefulWidget {
   const AgentPrivacySetting(this.user, {super.key});
@@ -52,7 +35,7 @@ class _AgentPrivacySettingState extends State<AgentPrivacySetting> {
             subtitle: const Text('关闭后仅提供公共信息查询'),
             value: value,
             onChanged: (v) async {
-              if (v && await _askConsent(context) != true) return;
+              if (v && await askAgentConsent(context) != true) return;
               if (!mounted) return;
               await s.data!.setBool(key, v);
               if (mounted) setState(() {});
@@ -100,15 +83,22 @@ class _EntryState extends State<_Entry> {
     if (!mounted || !repo.current) return;
     final key = AgentConfigRepository.consentKey(repo.user);
     final saved = prefs.getBool(key);
-    final consent = saved ?? await _askConsent(context);
+    final consent = saved ?? await askAgentConsent(context);
     if (!mounted || !repo.current || consent == null) return;
     if (saved == null) await prefs.setBool(key, consent);
     if (!mounted || !repo.current) return;
     await Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) =>
-                AgentChat(repo: repo, initial: config, personal: consent)));
+            builder: (_) => AgentChat(
+                repo: repo,
+                initial: config,
+                personal: consent,
+                effort: AgentEffort.values
+                        .where((level) =>
+                            level.name == prefs.getString(AgentEffort.key))
+                        .firstOrNull ??
+                    AgentEffort.medium)));
     reload();
   }
 

@@ -118,7 +118,7 @@ class CampusAvailabilityEngine {
       if (busyStart.difference(cursor) >= duration) {
         available.add(CampusAvailableSlot(
           start: cursor,
-          end: cursor.add(duration),
+          end: busyStart,
         ));
         if (available.length - dayAvailableBefore >= remaining) return;
       }
@@ -134,8 +134,7 @@ class CampusAvailabilityEngine {
       }
     }
     if (end.difference(cursor) >= duration) {
-      available
-          .add(CampusAvailableSlot(start: cursor, end: cursor.add(duration)));
+      available.add(CampusAvailableSlot(start: cursor, end: end));
     } else if (dayBusy.isNotEmpty && available.length == dayAvailableBefore) {
       conflicts.add(CampusTimelineConflict(
         slot: CampusAvailableSlot(start: start, end: end),

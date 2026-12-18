@@ -91,8 +91,9 @@ extension _Proposals on AgentTools {
         final now = DateTime.now();
         final term = ExamScheduleRepository.currentSemester(now);
         final result = await ExamNoticeImportService(dio).recognize((
-          text: question,
-          imageBytes: image,
+          text: [turn.question, if (turn.file != null) turn.file!.text!]
+              .join('\n'),
+          imageBytes: turn.photos.firstOrNull?.bytes,
           classLabel: args['class_label'],
           referenceDate: now.toIso8601String().substring(0, 10),
           authEpoch: epoch,
@@ -119,14 +120,16 @@ extension _Proposals on AgentTools {
             title: args['title'],
             content: args['content'],
             postType: 'sell',
-            draftImagePaths: [if (photoPath != null) photoPath!],
+            draftImagePaths: [
+              if (turn.photos.firstOrNull?.path case final path?) path
+            ],
             updatedAt: DateTime.now());
         if (draft.title.trim().isEmpty || draft.content.trim().isEmpty) {
           throw const FormatException();
         }
         return AgentProposal(
             name,
-            '${draft.title}\n${draft.content}\n${image == null ? '' : '附图 1 张 · '}仅生成草稿，请在集市发布页自行发布',
+            '${draft.title}\n${draft.content}\n${turn.photos.isEmpty ? '' : '附图 1 张 · '}仅生成草稿，请在集市发布页自行发布',
             revision,
             () => openDraft(draft));
     }

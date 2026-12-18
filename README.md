@@ -3,29 +3,23 @@
 
 # 沈理校园 · SYLUlive
 
-### 沈理学生自己的校园 App
+沈阳理工大学学生开发的开源校园应用
 
-课表、成绩、考试、学业、食堂、社区、竞赛和通知，都放在一个 App 里。
-
-**目前已有近 500 名用户加入。**
+查课表和学分，逛闲置集市，认认路上遇到的校园猫。
 
 <p>
-  <a href="https://sylulive.online/"><b>官方网站</b></a>
+  <a href="https://sylulive.online/download.html"><b>下载 Android APK · iOS 自签 IPA</b></a>
   ·
-  <a href="https://sylulive.online/download.html"><b>下载 Android</b></a>
+  <a href="https://sylulive.online/web/"><b>打开 Web 版</b></a>
+  ·
+  <a href="https://sylulive.online/">官网</a>
   ·
   <a href="https://github.com/zhouwu97/SYLUlive/releases">版本发布</a>
   ·
   <a href="./docs/README.md">文档中心</a>
-  ·
-  <a href="./DEVELOPMENT_STANDARD.md">开发与交付规范</a>
-  ·
-  <a href="./DEPLOY.md">部署文档</a>
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/用户-近%20500%20人-111827" alt="近 500 名用户">
-  <img src="https://img.shields.io/badge/Android-正式版本-3DDC84?logo=android&logoColor=white" alt="Android 正式版本">
   <img src="https://img.shields.io/badge/Go-1.26.12+-00ADD8?logo=go&logoColor=white" alt="Go 1.26.12+">
   <img src="https://img.shields.io/badge/Flutter-3.41.8-02569B?logo=flutter&logoColor=white" alt="Flutter 3.41.8">
   <img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions CI">
@@ -36,75 +30,51 @@
 > [!NOTE]
 > 沈理校园由学生开发和维护，是非官方校园应用，不代表沈阳理工大学官方立场。教务通知、考试安排、培养方案等重要信息请以学校官方渠道为准。
 
-## 关于这个项目
+## 第一次使用
 
-沈理校园是一款面向沈阳理工大学学生的非官方校园应用。
+| 设备 | 从哪里开始 |
+| --- | --- |
+| Android | 在[下载页](https://sylulive.online/download.html)获取稳定版 APK。已安装的用户也可以在 App 内检查更新。 |
+| iPhone / iPad | 在[下载页](https://sylulive.online/download.html)获取未签名 IPA，需自行签名安装。小组件和主 App 需要使用同一个 App Group。 |
+| 电脑 / 手机浏览器 | 直接打开 [Web 版](https://sylulive.online/web/)。查看个人教务资料时，可用手机 App 扫码同步，或按网页提示安装[教务助手](./web/README.md#扩展安装与本机查询)。 |
 
-从每天都会打开的课表，到成绩、考试和学业进度，再到食堂评价、校园社区、竞赛、组队和校园服务，我们希望把学生真正高频使用的功能放进一个 App。
-
-不是把学校网站重新装进手机，而是重新整理校园信息和学生真正需要的使用方式。
+在手机上登录后，按教务页面提示连接学校系统。已有课表的同学可以在网页打开「手机 App 扫码同步」，再从手机课表设置扫码。核对两端账号并选择资料后确认发送。网页刷新后需重新同步。[查看同步说明](./web/README.md#手机-app-扫码同步)
 
 ## 界面预览
 
-<table>
-  <tr>
-    <td align="center"><b>校园首页</b></td>
-    <td align="center"><b>课程表</b></td>
-    <td align="center"><b>成绩</b></td>
-  </tr>
-  <tr>
-    <td><img src="./sylulive_site_v5/assets/campus.webp" alt="沈理校园首页"></td>
-    <td><img src="./sylulive_site_v5/assets/schedule.webp" alt="沈理校园课程表"></td>
-    <td><img src="./sylulive_site_v5/assets/grades.webp" alt="沈理校园成绩"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>学业总览</b></td>
-    <td align="center"><b>校园食堂</b></td>
-    <td align="center"><b>校园社区</b></td>
-  </tr>
-  <tr>
-    <td><img src="./sylulive_site_v5/assets/credits.webp" alt="沈理校园学业总览"></td>
-    <td><img src="./sylulive_site_v5/assets/canteen.webp" alt="沈理校园食堂"></td>
-    <td><img src="./sylulive_site_v5/assets/community.webp" alt="沈理校园社区"></td>
-  </tr>
-</table>
+以下为当前开发版 Flutter 界面，使用演示数据。各平台发布进度不同，已发布功能请看[版本说明](https://github.com/zhouwu97/SYLUlive/releases)。
 
-## 现在可以用它做什么
+| 校园首页 | 周课表 | 考试日程 |
+| :---: | :---: | :---: |
+| ![校园首页](./sylulive_site_v5/assets/campus.webp) | ![周课表](./sylulive_site_v5/assets/schedule.webp) | ![考试日程](./sylulive_site_v5/assets/exams.webp) |
 
-| 模块 | 能力 |
+| 学期成绩 | 学业总览 | 外观与主题 |
+| :---: | :---: | :---: |
+| ![学期成绩](./sylulive_site_v5/assets/grades.webp) | ![学业总览](./sylulive_site_v5/assets/credits.webp) | ![外观与主题](./sylulive_site_v5/assets/appearance.webp) |
+
+| 校园社区 | 闲置集市 | 食堂排行 |
+| :---: | :---: | :---: |
+| ![校园社区](./sylulive_site_v5/assets/community.webp) | ![闲置集市](./sylulive_site_v5/assets/market.webp) | ![食堂排行](./sylulive_site_v5/assets/canteen.webp) |
+
+## 在校园里能做什么
+
+| 场景 | 功能 |
 | --- | --- |
-| **课表** | 多学期、周次、课程详情、本地调课、课表存档、桌面小组件 |
-| **成绩与学业** | 成绩、GPA、考试、学分要求、培养方案、二课、体测 |
-| **食堂** | 店铺与菜品评价、用户实拍、评价历史、综合排行 |
-| **校园社区** | 帖子、评论、关注、匿名、投票、二手、失物招领、曝光 |
-| **竞赛与组队** | 赛事中心、赛事信息、个人竞赛中心、获奖记录、组队招募 |
-| **校园工具** | 校历、校园地图、试卷库、签到、通知和其他公开校园信息 |
-| **反馈与治理** | Bug / 建议工单、处理进度、管理员沟通、举报与申诉 |
+| 课程与考试 | 切换学期和周次、本地调课、桌面小组件、课表存档。用通知文字或图片导入课程，核对预览后再保存。考试日程可手动添加或导入导出 JSON。 |
+| 成绩与学业 | 查看成绩、GPA、学分要求、培养方案、二课和体测。研究生教务目前支持登录与课表，尚未接入成绩、考试和 GPA。 |
+| 校园猫 | 在图鉴里认猫，查目击动态，拍照识猫并补充资料。识别和地图功能以服务开放情况为准。 |
+| 个性主题 | 从主题商城试用主题，搭配壁纸、卡片和液态玻璃底栏，导入或导出 `.sltheme` 主题包。[主题制作指南](./docs/design/theme-creation-guide.md) |
+| 食堂与集市 | 看商家排行、菜品实拍和评价，发布或搜索二手、求购和失物招领信息。 |
+| 社区与活动 | 发帖、评论、投票、抽奖、关注、查看竞赛和招募队友。App 私信暂停开放，Web 以服务端状态为准。 |
+| 更多服务 | 校历、校园地图、试卷库、签到、通知、反馈工单和申诉。[AstrBot 连接与权限](./docs/ai/astrbot-connection-guide.md) |
 
-不同端和教务类型的开放范围不同：App 私信目前暂停开放，Web 按服务端状态显示；研究生教务当前支持登录与课表，成绩、考试和 GPA 尚未接入。考试日程支持手动维护与 JSON 导入导出，当前不提供学校自动拉取入口。具体状态以功能页面和相应模块 README 为准。
-
-## 下载与使用
-
-目前主要面向 Android 用户提供正式版本。
-
-- [官网下载](https://sylulive.online/download.html)
-- [GitHub Releases](https://github.com/zhouwu97/SYLUlive/releases)
-- App 内版本更新
-
-安装和更新遇到问题，可以直接在 App 内提交反馈工单。
+**开发版说明**　仓库已支持[考试通知图文导入](./client/README.md#课表与考试存档)，需配套服务端。Android 1.7.21 未包含此入口。考试日程不会自动从学校拉取，请按学校通知核对时间和地点。
 
 ## 教务数据与隐私
 
 新版客户端的个人教务访问正在转向设备侧完成，课表、成绩等个人数据优先在本地获取和保存。仓库仍保留迁移期兼容能力；具体数据处理范围以当前版本的隐私说明和生产配置为准。
 
-```text
-账号 / 社区 / 通知 / 竞赛 / 公共服务
-                    │
-                    ▼
-              SYLUlive Server
-
-个人教务访问 ──► 客户端本地安全存储与缓存 ──► 学校系统
-```
+在 App 使用 AI 导入时，提交的通知文字和图片会经服务端发送给配置的模型服务。请先移除无关的个人信息，核对识别结果后再保存。[查看第三方服务清单](./docs/third-party-service-inventory.md)
 
 学校密码、Cookie 和个人教务会话不应进入日志、AI、MCP、队列或备份。迁移期兼容服务是否启用由 `SCHOOL_AUTHORITY_RETIRED`、`SCHOOL_ACADEMIC_ROUTES_RETIRED` 等生产开关控制，不能仅依据 README 判断。
 
@@ -112,7 +82,6 @@
 - [本地存储清单](./docs/local-storage-inventory.md)
 - [隐私发布检查](./docs/privacy-release-checklist.md)
 - [留存与备份清单](./docs/retention-and-backup-inventory.md)
-- [第三方服务清单](./docs/third-party-service-inventory.md)
 
 ## 技术实现
 
@@ -121,16 +90,21 @@
 | 客户端 | Flutter / Dart / Kotlin |
 | 服务端 | Go / Gin / GORM |
 | 数据 | PostgreSQL 15 / pgvector |
-| 校园 AI | Python / LangChain / RAG |
+| Web 与扩展 | React / TypeScript / Manifest V3 |
+| 公共知识检索 | Python / RAG |
 | 网关 | Nginx |
 | 部署 | systemd / Docker Compose / Shell |
 
-```text
-                         ┌─ PostgreSQL / pgvector
-Flutter ── HTTPS ────────┤
-                         └─ Go Server ── Python RAG ── 公共知识库
-
-Flutter ── 本地教务客户端 ── 学校个人系统
+```mermaid
+flowchart LR
+    app[Flutter App] -->|HTTPS| api[Go 服务端]
+    web[Web 版] -->|HTTPS| api
+    api --> db[(PostgreSQL / pgvector)]
+    api -->|公共知识检索| rag[Python RAG]
+    api -->|用户提交的导入材料| model[模型服务]
+    app -->|本机教务访问| school[学校系统]
+    web <-->|本机消息| ext[浏览器教务助手]
+    ext --> school
 ```
 
 ## 仓库结构
@@ -145,41 +119,24 @@ web/                  Web 应用
 browser-extension/    浏览器教务助手
 packages/             Web 与扩展共享契约
 _mcp/                 MCP 能力适配服务
+astrbot_plugin_sylulive/  AstrBot 插件
 experiments/jiaowu_dart_poc/  正式客户端依赖的教务协议库
 deploy/、nginx/        部署脚本与网关配置
 docs/                 项目文档
 sylulive_site_v5/     官方网站
 ```
 
-功能回归测试、测试夹具、CI 和构建脚本属于可维护的软件项目，应与源码一起保留。一次性 AI 任务计划、源码替换脚本、独立诊断应用、截图和本地发布产物不纳入源码；历史材料可从 Git 历史查阅。`experiments/jiaowu_dart_poc/` 虽沿用实验目录名，已是客户端的正式依赖，不能作为临时文件删除。
-
 ## 本地运行
 
-### Flutter 客户端
+开发前先读[开发与交付规范](./DEVELOPMENT_STANDARD.md)和[贡献指南](./CONTRIBUTING.md)。按需选择模块，官网可以独立预览。
 
-```bash
-cd client
-flutter pub get
-flutter run
-```
-
-### Go 服务端
-
-```bash
-cd server
-go run ./cmd
-```
-
-默认监听 `http://localhost:8080`。数据库、认证、邮件和安全中心配置请参考 [服务端说明](./server/README.md) 与 [环境变量示例](./.env.example)。
-
-### RAG 服务
-
-```bash
-cd python-rag-service
-uvicorn app.main:app --host 127.0.0.1 --port 8001
-```
-
-生产部署请阅读 [部署总入口](./DEPLOY.md)。
+| 模块 | 运行入口 |
+| --- | --- |
+| [Flutter 客户端](./client/README.md#运行) | 在 `client/` 运行 `flutter pub get` 和 `flutter run`。Windows 本地联调可用[一键配置](./一键配置本地环境.bat)。 |
+| [Go 服务端](./server/README.md) | 按[环境变量示例](./.env.example)配置数据库和认证，在 `server/` 运行 `go run ./cmd`，默认端口 8080。 |
+| [Web](./web/README.md#运行) 与[教务助手](./browser-extension/README.md) | 在仓库根目录运行 `pnpm install --frozen-lockfile`，再按模块说明启动。 |
+| [静态官网](./sylulive_site_v5/README.md) | 在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1 --directory sylulive_site_v5`，打开 [本地首页](http://127.0.0.1:8000/)。 |
+| [RAG 服务](./python-rag-service/README.md) | 在 `python-rag-service/` 按模块说明安装依赖并启动。 |
 
 ## 文档入口
 

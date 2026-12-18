@@ -4,16 +4,23 @@
 
 ## 当前生产拓扑
 
+| 域名 | DNS 目标 | 职责 |
+| --- | --- | --- |
+| `sylulive.online` | 香港 `101.36.125.129`，DNS only | 官网和 Web 静态文件；业务路径经 HTTPS 转发洛杉矶 |
+| `www.sylulive.online` | CNAME `sylulive.online`，DNS only | 跟随主域名 |
+| `api.sylulive.online` | 洛杉矶 `38.189.48.23`，DNS only | Go 业务接口入口 |
+| `paper.sylulive.online` | 香港 `101.36.125.129`，DNS only | 试卷文件服务 |
+
 ~~~text
-公网 HTTPS
-    │
-    ▼
-  Nginx ──► Go Server :8080 ──► PostgreSQL 15 / pgvector
-                    ├──► Python RAG :8001
-                    └──► 迁移期教务服务 :8000（按开关启用）
+主域名 / www ──► 香港 Nginx ──► 官网 / Web 静态目录
+                        └──► HTTPS ──► 洛杉矶 Nginx ──► Go :8080
+api 域名 ────────────────────────────► 洛杉矶 Nginx ──► Go :8080
+paper 域名 ───► 香港 Nginx ──► paper-storage :8081
 ~~~
 
 Go 的 8080 只允许本机或 Docker 内部访问，公网流量必须经过 Nginx。Python 教务服务不是新版客户端的默认个人教务路径。
+
+网页网关、真实客户端 IP、证书续期和切换验证见 [官网部署](docs/ops/website.md)。
 
 公开 `/terms`、`/privacy`、`/extension/privacy` 由 Go 二进制中的文档提供，必须在公网网关保留对应路由；正文来源、版本一致性、候选检查与回退见 [公开法律文档运维](docs/ops/public-legal-documents.md)。
 
@@ -51,6 +58,20 @@ SECURITY_SOURCE_ATTRIBUTION_VALID_FROM=<真实来源修复生效时间>
 7. 观察错误率、邮件队列、数据库连接和安全事件，再宣布发布完成。
 
 部署脚本会检查安全环境变量并在冒烟失败时回滚。不要在生产运行目录执行 git pull，也不要使用旧的根目录 deploy.sh 作为正式入口。
+
+### AI 网关配置
+
+生产统一使用 `https://gugaapi.online/v1`，当前聊天、识图和课表／考试识别模型为 `gpt-6.2-sol`。在服务端环境文件中显式设置下列配置；密钥只在服务器注入，不进入仓库或客户端：
+
+| 功能 | 网关 | 密钥 |
+| --- | --- | --- |
+| 主 AI | `AI_BASE_URL` | `AI_API_KEY` |
+| 校园猫识图 | `AI_VISION_BASE_URL` | `AI_VISION_API_KEY` |
+| 课表与考试识别 | `AI_SCHEDULE_IMPORT_BASE_URL` | `AI_SCHEDULE_IMPORT_API_KEY` |
+| 旧配置兼容项 | `DEEPSEEK_BASE_URL` | `DEEPSEEK_API_KEY` |
+| RAG 生成通道 | `RAG_PROVIDER_BASE_URL` | `RAG_PROVIDER_API_KEY` |
+
+`RAG_PROVIDER_ALLOWED_BASE_URLS` 与网关地址保持一致。更换网关与密钥时保留现有功能开关；环境文件备份保留在服务器并限制为 `0600`。更改后受控重启对应服务，检查健康、进程实际加载值以及文字／图片的真实识别结果；RAG 未运行时先配置，随对应服务启用时验收。
 
 ## 图片公开上传的授权静态传输（Docker P3）
 
@@ -115,6 +136,8 @@ docker compose run --rm --no-deps nginx nginx -t
 - 若变体 worker 出现异常，先将 `IMAGE_VARIANT_WORKER_ENABLED` 改回 `false` 并重启 Go；保留原图和已生成变体，不删除任务记录或文件。
 
 ## 独立试卷文件服务器 (139.196.148.174)
+
+本节保留 139 独立文件服务器的安装和迁移流程。当前生产试卷入口以本文「当前生产拓扑」中的 `paper` 域名为准；不得把本节的 IP 直连参数套用到当前香港域名服务。
 
 试卷文件服务直接使用公网 IP `139.196.148.174`，不配置或复用 `sylulive.online` 业务域名。生产 TLS 证书的 SAN 必须包含 `IP Address:139.196.148.174`，客户端上传、预览和下载均直连该 IP。不得记录服务器密码到仓库、部署日志或切换报告中；聊天中曾共享过的密码应在上线前轮换。
 

@@ -84,6 +84,70 @@ class AttachmentMenu extends StatelessWidget {
   }
 }
 
+/// 思考强度菜单：与附件菜单同一套玻璃样式，当前档位打勾。
+class EffortMenu extends StatelessWidget {
+  const EffortMenu({super.key, required this.value, required this.select});
+  final AgentEffort value;
+  final ValueChanged<AgentEffort> select;
+  @override
+  Widget build(BuildContext context) {
+    final t = AppThemeTokens.of(context);
+    return SizedBox(
+        width: 248,
+        child: AgentGlass(
+            child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final (level, icon, hint) in const [
+                    (AgentEffort.low, Icons.bolt_outlined, '简单查询，回答最快'),
+                    (AgentEffort.medium, Icons.tune_rounded, '默认，兼顾速度和质量'),
+                    (AgentEffort.high, Icons.psychology_outlined, '复杂规划，多想一会'),
+                  ]) ...[
+                    if (level != AgentEffort.low)
+                      Divider(indent: 46, height: 1, color: t.divider),
+                    Semantics(
+                        selected: level == value,
+                        child: InkWell(
+                            onTap: () => select(level),
+                            child: Container(
+                                constraints:
+                                    const BoxConstraints(minHeight: 55.3),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 5),
+                                child: Row(children: [
+                                  CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: level == value
+                                          ? t.primaryContainer
+                                          : t.surfaceMuted,
+                                      child: Icon(icon,
+                                          size: 21, color: t.primary)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                        Text(level.label,
+                                            style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                                color: t.textPrimary)),
+                                        Text(hint,
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                color: t.textSecondary))
+                                      ])),
+                                  if (level == value)
+                                    Icon(Icons.check_rounded,
+                                        size: 20, color: t.primary)
+                                ]))))
+                  ]
+                ]))));
+  }
+}
+
 class AgentComposer extends StatelessWidget {
   const AgentComposer(
       {super.key,
@@ -97,7 +161,8 @@ class AgentComposer extends StatelessWidget {
       required this.menu,
       required this.toggleMenu,
       required this.effort,
-      required this.onEffort,
+      required this.effortOpen,
+      required this.toggleEffort,
       required this.send,
       required this.stop,
       required this.picking});
@@ -110,7 +175,8 @@ class AgentComposer extends StatelessWidget {
   final VoidCallback togglePersonal, toggleMenu;
   final VoidCallback? send, stop;
   final AgentEffort effort;
-  final ValueChanged<AgentEffort> onEffort;
+  final bool effortOpen;
+  final VoidCallback toggleEffort;
 
   @override
   Widget build(BuildContext context) {
@@ -286,26 +352,34 @@ class AgentComposer extends StatelessWidget {
                                         TextStyle(color: shade, fontSize: 12.5))
                               ]),
                               active: personal))),
-                  PopupMenuButton<AgentEffort>(
-                      tooltip: '思考强度',
-                      enabled: enabled,
-                      initialValue: effort,
-                      onSelected: onEffort,
-                      itemBuilder: (_) => [
-                            for (final level in AgentEffort.values)
-                              PopupMenuItem(
-                                  value: level, child: Text(level.label))
-                          ],
-                      child:
-                          pill(Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.bolt_outlined,
-                            size: 17, color: t.textSecondary),
-                        Text(effort.label,
-                            style: TextStyle(
-                                fontSize: 12.5, color: t.textSecondary)),
-                        Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 16, color: t.textSecondary)
-                      ])))
+                  InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: enabled ? toggleEffort : null,
+                      child: Tooltip(
+                          message: '思考强度',
+                          child: pill(
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(Icons.bolt_outlined,
+                                    size: 17,
+                                    color: effortOpen
+                                        ? t.onPrimaryContainer
+                                        : t.textSecondary),
+                                Text(effort.label,
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: effortOpen
+                                            ? t.onPrimaryContainer
+                                            : t.textSecondary)),
+                                Icon(
+                                    effortOpen
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    size: 16,
+                                    color: effortOpen
+                                        ? t.onPrimaryContainer
+                                        : t.textSecondary)
+                              ]),
+                              active: effortOpen)))
                 ])),
                 ValueListenableBuilder(
                     valueListenable: input,

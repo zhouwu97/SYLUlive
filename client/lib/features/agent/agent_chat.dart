@@ -56,6 +56,7 @@ class _AgentChatState extends State<AgentChat> {
   final photos = <AgentPhoto>[];
   AgentFile? file;
   bool menu = false;
+  bool effortMenu = false;
   final focus = FocusNode();
   late final draftStore = PostDraftService.marketplace(widget.repo.user);
   PostDraft? savedDraft;
@@ -105,10 +106,13 @@ class _AgentChatState extends State<AgentChat> {
     file = null;
     error = null;
     menu = false;
+    effortMenu = false;
   }
 
   Future<void> togglePersonal() async {
-    if (menu) setState(() => menu = false);
+    if (menu || effortMenu) {
+      setState(() => menu = effortMenu = false);
+    }
     if (!personal && await askAgentConsent(context) != true) return;
     if (!current) return;
     setState(() {
@@ -183,7 +187,10 @@ class _AgentChatState extends State<AgentChat> {
     if (!personal) await togglePersonal();
     if (!current || !personal) return;
     focus.unfocus();
-    setState(() => menu = !menu);
+    setState(() {
+      menu = !menu;
+      effortMenu = false;
+    });
   }
 
   Future<void> attach(AttachmentSource source) async {
@@ -405,13 +412,27 @@ class _AgentChatState extends State<AgentChat> {
             body: AgentLayout(
                 quota: config.quota,
                 onClear: busy || picking ? null : () => setState(newChat),
-                dismiss: () => setState(() => menu = false),
+                dismiss: () => setState(() => menu = effortMenu = false),
                 menu: menu
                     ? AttachmentMenu(
                         pick: attach,
                         canPhoto: photos.length < 3,
                         canFile: file == null)
-                    : null,
+                    : effortMenu
+                        ? Padding(
+                            // 对准输入框里的思考强度胶囊。
+                            padding: const EdgeInsets.only(left: 112),
+                            child: EffortMenu(
+                                value: effort,
+                                select: (level) async {
+                                  setState(() {
+                                    effort = level;
+                                    effortMenu = false;
+                                  });
+                                  (await AppPreferencesStore.getInstance())
+                                      .setString(AgentEffort.key, level.name);
+                                }))
+                        : null,
                 content: turns.isEmpty
                     ? AgentWelcome(
                         data: personal
@@ -472,10 +493,13 @@ class _AgentChatState extends State<AgentChat> {
                       menu: menu,
                       toggleMenu: toggleMenu,
                       effort: effort,
-                      onEffort: (level) async {
-                        setState(() => effort = level);
-                        (await AppPreferencesStore.getInstance())
-                            .setString(AgentEffort.key, level.name);
+                      effortOpen: effortMenu,
+                      toggleEffort: () {
+                        focus.unfocus();
+                        setState(() {
+                          effortMenu = !effortMenu;
+                          menu = false;
+                        });
                       },
                       send: ready ? send : null,
                       stop: busy ? stop : null,

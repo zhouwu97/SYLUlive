@@ -1,15 +1,3 @@
-.official-home .ai{background:#edf5f0;color:var(--ink)}
-.official-home .ai :is(.eyebrow,h2 span,.text-link,.retrieval){color:var(--brand)}
-.official-home .ai :is(.ai-lead,.ai-point,.ai-id small,.ai-status,.ai-example-note){color:#526b60}
-.official-home .ai-console{background:#fff;border-color:#cfdfd5;box-shadow:0 16px 50px #24453908}
-.official-home .ai :is(.console-top,.ai-example-note){border-color:#dce8df}
-.official-home .bubble.user{background:#dceee4;color:#234d40}
-.official-home .bubble.bot{background:#f3f6f1}
-.official-home .ai-point i{background:var(--brand)}
-.question-topics{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
-.question-topics span{padding:7px 12px;border:1px solid #ccded2;border-radius:30px;font-size:11px;color:#426454;background:#ffffff90}
-.answer-guide{margin-top:20px;border-top:1px dashed #cbded1;padding-top:15px;font-size:11px;color:var(--brand)}
-.answer-guide span{display:block;margin-top:6px;color:var(--muted);line-height:1.8}
 .community-banner{display:flex;align-items:center;gap:24px;padding:24px 28px;background:#eaf3ed;border:1px solid var(--line);border-radius:18px;margin-bottom:16px}
 .octocat{width:72px;height:72px;flex:none;color:#244b3e}
 .community-banner small{font-size:9px;letter-spacing:.14em;color:var(--brand)}
@@ -31,3 +19,14 @@
 .start-note b{font-size:13px}.start-note li span{display:block;font-size:11px;color:var(--muted);margin-top:4px}
 .platform-note{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px 28px;padding-top:20px;border-top:1px solid #c6ddce;font-size:11px;color:#526b60}
 @media(max-width:600px){.official-home .final-inner{grid-template-columns:1fr;padding:28px 22px;gap:24px}.official-home .final p{max-width:none}.community-banner{padding:20px;gap:16px}.octocat{width:52px;height:52px}.community-banner h3{font-size:18px}.contribute-links{gap:6px}.contribute-links a{padding:12px 8px}.start-note{padding:20px}.platform-note{gap:10px 18px}}
+
+@media(max-width:600px){
+  #product .story-intro br{display:block}
+  .official-home .life-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .official-home .life-tab{padding-inline:0;white-space:nowrap}
+  #product .story-pagination{gap:4px}
+}
+@media(max-width:360px){
+  #product .story-pagination{flex-basis:100%}
+  #product .story-controls{flex-wrap:wrap;justify-content:center}
+}

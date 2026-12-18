@@ -118,7 +118,7 @@ func run(appCtx context.Context, stopApp context.CancelFunc, cfg *config.Config)
 	api.registerAdmin(account, community, examStorage.handler, teacherHandler, competitionHandler)
 	api.registerUploads(uploadHandler)
 	api.registerAcademic(school)
-	api.registerSuperAdmin(account, school, appUpdateHandler)
+	api.registerSuperAdmin(account, appUpdateHandler)
 	api.registerErke()
 	api.registerFeedback()
 

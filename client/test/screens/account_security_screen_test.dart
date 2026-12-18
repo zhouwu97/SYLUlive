@@ -26,14 +26,12 @@ class _Auth extends AuthProvider {
       studentId: 'OLD-GRADUATE',
       loginAccount: 'ORIGINAL',
       nickname: '测试用户',
-      createdAt: DateTime(2026),
-      studentVerified: true);
+      createdAt: DateTime(2026));
   @override
   bool get isLoggedIn => true;
   @override
   Future<Map<String, dynamic>?> getAccountSecurity() async => {
         'student_id': 'OLD-GRADUATE',
-        'student_verified': true,
         'login_account': 'ORIGINAL',
         'login_methods': ['student_id'],
         'email_bound': false

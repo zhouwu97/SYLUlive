@@ -49,7 +49,6 @@ const _configuredUser = {
   'nickname': '已登记教务用户',
   'student_id': 'configured-901',
   'academic_configured': true,
-  'student_verified': false,
   'edu_bound': false,
   'role': 'admin',
 };

@@ -18,7 +18,7 @@ func TestSchoolSecretsFreezePreservesCleanupAndIdentityVerification(t *testing.T
 		{"POST", "/api/edu/session/resume", true}, {"POST", "/api/login_edu", true},
 		{"DELETE", "/api/edu/bind", false}, {"DELETE", "/api/edu/authorization", false},
 		{"POST", "/api/edu/session/logout", false}, {"POST", "/api/edu/pre_verify", false},
-		{"POST", "/api/student-identity/change", false},
+		{"POST", "/api/student-identity/verify-session", false},
 	} {
 		t.Run(test.method+test.path, func(t *testing.T) {
 			router := gin.New()

@@ -88,7 +88,7 @@ void main() {
             data = {
               ...user.toJson(),
               'student_id': identity.studentId,
-              'student_verified': true,
+              'academic_configured': true,
             };
           } else if (request.path == '/student-identity') {
             identityRequests++;
@@ -197,7 +197,7 @@ void main() {
         if (!scenario.failVerification) {
           expect(profileRequests, greaterThan(0));
           expect(auth.user?.studentId, identity.studentId);
-          expect(auth.user?.studentVerified, true);
+          expect(auth.user?.academicConfigured, true);
           expect(
               connection.bindingSyncState, AcademicBindingSyncState.verified);
         } else {

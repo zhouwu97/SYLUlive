@@ -66,7 +66,7 @@ func newSchoolServices(db *gorm.DB, cfg *config.Config) schoolServices {
 	}
 	academicIdentityHandler, err := handlers.NewAcademicIdentityHandler(db, os.Getenv("ACADEMIC_CHALLENGE_KEY"))
 	if err != nil {
-		log.Fatal("初始化教务身份 challenge 失败:", err)
+		log.Fatal("初始化教务身份核验失败:", err)
 	}
 	graduateIdentityProvider, err := handlers.NewGraduateAcademicIdentityProvider(graduateProviderBaseURL)
 	if err != nil {

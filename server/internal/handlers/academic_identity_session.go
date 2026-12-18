@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -19,10 +20,6 @@ import (
 type academicSessionProof struct {
 	Cookies       []string `json:"cookies"`
 	SessionPrefix string   `json:"session_path_prefix,omitempty"`
-}
-
-type academicSessionVerifier interface {
-	VerifySchoolSession(context.Context, string, academicSessionProof) (AcademicVerifiedProfile, error)
 }
 
 func sessionProofCookies(proof academicSessionProof, provider string) ([]*http.Cookie, error) {
@@ -91,9 +88,8 @@ func (h *AcademicIdentityHandler) VerifySession(c *gin.Context) {
 		c.JSON(400, gin.H{"code": "ACADEMIC_SESSION_INVALID"})
 		return
 	}
-	provider, ok := h.provider(input.ProviderID)
-	verifier, supported := provider.(academicSessionVerifier)
-	if !ok || !supported {
+	verifier, ok := h.provider(input.ProviderID)
+	if !ok {
 		writeAcademicVerificationError(c, ErrAcademicProviderUnavailable)
 		return
 	}
@@ -225,7 +221,7 @@ func (undergraduateAcademicIdentityProvider) VerifySchoolSession(ctx context.Con
 	if err != nil {
 		return AcademicVerifiedProfile{}, ErrAcademicProviderUnavailable
 	}
-	var result undergraduatePreVerifyResponse
+	var result undergraduateSessionResponse
 	if json.Unmarshal(response.Body(), &result) != nil {
 		return AcademicVerifiedProfile{}, ErrAcademicProviderUnavailable
 	}
@@ -247,7 +243,7 @@ func (p *GraduateAcademicIdentityProvider) VerifySchoolSession(ctx context.Conte
 	if err != nil {
 		return AcademicVerifiedProfile{}, err
 	}
-	jar, err := newGraduateCookieJar()
+	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return AcademicVerifiedProfile{}, ErrAcademicProviderUnavailable
 	}

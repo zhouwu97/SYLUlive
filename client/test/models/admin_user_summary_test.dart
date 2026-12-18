@@ -12,7 +12,6 @@ void main() {
       'credit_score': 95,
       'report_count': 1,
       'edu_bound': true,
-      'student_verified': false,
     });
 
     expect(user.id, 123);
@@ -37,7 +36,6 @@ void main() {
       'id': 901,
       'student_id': 'configured-901',
       'academic_configured': true,
-      'student_verified': false,
     });
 
     expect(user.accountLabel, '学号/账号：configured-901');

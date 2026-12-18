@@ -404,12 +404,6 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
 
   Future<void> _cancel() async {
     if (_submitting) return;
-    if (widget.changeIdentity &&
-        _coordinator.pendingIdentityChallenge != null) {
-      _coordinator.cancelIdentityVerification();
-      if (mounted) Navigator.of(context).pop(false);
-      return;
-    }
     setState(() => _submitting = true);
     final result = await _coordinator.cancelLogin();
     if (!mounted) return;

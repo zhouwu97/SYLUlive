@@ -12,7 +12,6 @@ import '../domain/academic_repository.dart';
 import '../domain/academic_failure.dart';
 import '../domain/academic_provider.dart';
 import '../domain/academic_captcha_submission_policy.dart';
-import '../domain/academic_captcha_recognizer.dart';
 import '../data/academic_identity_client.dart';
 import 'academic_session_controller.dart';
 
@@ -81,7 +80,6 @@ final class AcademicLoginCoordinator {
     this.captchaSubmissionPolicy = const AcademicCaptchaSubmissionPolicy(),
     this.silentCaptcha = true,
     this.bindingRetryDelay = const Duration(seconds: 30),
-    AcademicCaptchaRecognizer Function()? identityCaptchaRecognizerFactory,
   })  : credentialStore = credentialStore ?? PlatformAcademicCredentialStore(),
         _preferencesLoader =
             preferencesLoader ?? AppPreferencesStore.getInstance {
@@ -168,8 +166,6 @@ final class AcademicLoginCoordinator {
   _PendingAcademicLogin? _pending;
   AcademicIdentityKey? _replacedIdentity;
 
-  AcademicIdentityChallenge? get pendingIdentityChallenge => null;
-
   Future<void>? _cleanupInFlight;
 
   Future<void> resumePendingCleanup() {
@@ -214,13 +210,8 @@ final class AcademicLoginCoordinator {
     });
   }
 
-  void cancelIdentityVerification() {
-    controller.dismissCaptchaChallenge();
-  }
-
   /// 取消临时认证时恢复原本机账号，已配置账号仍可稍后重新连接。
   Future<AcademicLoginOutcome> cancelLogin() async {
-    cancelIdentityVerification();
     _pending = null;
     controller.dismissCaptchaChallenge();
     try {

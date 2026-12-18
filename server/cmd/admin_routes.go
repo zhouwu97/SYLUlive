@@ -68,7 +68,7 @@ func (api routes) registerAdmin(account accountHandlers, community communityHand
 	}
 }
 
-func (api routes) registerSuperAdmin(account accountHandlers, school schoolServices, appUpdateHandler *handlers.AppUpdateHandler) {
+func (api routes) registerSuperAdmin(account accountHandlers, appUpdateHandler *handlers.AppUpdateHandler) {
 	r, db, cfg := api.engine, api.db, api.cfg
 
 	superAdminHandler := handlers.NewSuperAdminHandlerWithEmailVerification(db, api.security.verification)
@@ -78,8 +78,6 @@ func (api routes) registerSuperAdmin(account accountHandlers, school schoolServi
 	superAdmin := r.Group("/api/super")
 	superAdmin.Use(middleware.AuthMiddleware(db, cfg.JWTSecret), middleware.SuperAdminMiddleware(), api.idempotency())
 	{
-		// 学生身份依据盘点：只读，用来把 legacy_migration 的真实规模搞清楚再决定要不要收紧。
-		superAdmin.GET("/academic-identity/verification-inventory", school.identity.VerificationInventory)
 		superAdmin.GET("/security/blocks", api.security.admin.ListBlocks)
 		superAdmin.POST("/security/blocks", api.security.admin.CreateBlock)
 		superAdmin.DELETE("/security/blocks/:id", api.security.admin.RevokeBlock)

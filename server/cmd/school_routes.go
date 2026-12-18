@@ -65,7 +65,7 @@ func (api routes) registerAcademic(school schoolServices) {
 	studentIdentity := r.Group("/api/student-identity")
 	studentIdentity.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
 
-	// 过渡期仅由部署开关保留旧版流程，新版教务不再调用这些入口。
+	// 会话核验仍受学校退役和旧凭据冻结开关约束。
 	identityMutationHandler := func(handler gin.HandlerFunc) gin.HandlerFunc {
 		if cfg.SchoolAuthorityRetired || cfg.SchoolLegacySecretsFrozen {
 			return handlers.FrozenAcademicIdentityMutation
@@ -75,11 +75,7 @@ func (api routes) registerAcademic(school schoolServices) {
 
 	// 本机绑定不经过旧学校代理开关，服务器仅保存最小身份声明。
 	studentIdentity.POST("/bind", school.identity.BindLocal)
-	studentIdentity.POST("/challenge", identityMutationHandler(school.identity.CreateChallenge))
-	studentIdentity.POST("/verify", identityMutationHandler(school.identity.Verify))
 	studentIdentity.POST("/verify-session", identityMutationHandler(school.identity.VerifySession))
-	studentIdentity.POST("/change/challenge", identityMutationHandler(school.identity.CreateChangeChallenge))
-	studentIdentity.POST("/change", identityMutationHandler(school.identity.Change))
 	studentIdentity.GET("", school.identity.List)
 
 	academicConfigs := handlers.NewAcademicAccountConfigHandler(db)

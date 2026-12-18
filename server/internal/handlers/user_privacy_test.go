@@ -264,6 +264,9 @@ func TestUserProfileResponsesEnforcePrivacyBoundary(t *testing.T) {
 	if err := json.Unmarshal(selfRecorder.Body.Bytes(), &self); err != nil {
 		t.Fatalf("decode self response: %v", err)
 	}
+	if _, exists := self["student_verified"]; exists {
+		t.Fatal("本人资料仍返回旧认证标记")
+	}
 	if self["student_id"] != user.StudentID || self["edu_student_id"] != user.EduStudentID {
 		t.Fatalf("self response lost account data: %s", selfRecorder.Body.String())
 	}

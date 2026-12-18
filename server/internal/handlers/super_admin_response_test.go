@@ -46,13 +46,15 @@ func TestGetUsersReturnsAdminDTOAndSupportsInternalIDSearch(t *testing.T) {
 	if len(response) != 1 {
 		t.Fatalf("unexpected response: %s", recorder.Body.String())
 	}
-	for _, field := range []string{"id", "student_id", "nickname", "avatar", "role", "credit_score", "report_count", "edu_bound", "student_verified", "academic_configured", "created_at"} {
+	for _, field := range []string{"id", "student_id", "nickname", "avatar", "role", "credit_score", "report_count", "edu_bound", "academic_configured", "created_at"} {
 		if _, exists := response[0][field]; !exists {
 			t.Fatalf("admin response missing %s: %s", field, recorder.Body.String())
 		}
 	}
-	if _, exists := response[0]["edu_student_id"]; exists {
-		t.Fatalf("admin response leaked edu_student_id: %s", recorder.Body.String())
+	for _, field := range []string{"edu_student_id", "student_verified"} {
+		if _, exists := response[0][field]; exists {
+			t.Fatalf("admin response leaked %s: %s", field, recorder.Body.String())
+		}
 	}
 }
 
@@ -125,7 +127,7 @@ func TestGetUsersSeparatesAcademicConfigurationFromIdentityAndAuthorization(t *t
 			if response[0]["academic_configured"] != test.configured {
 				t.Fatalf("教务配置状态错误: %s", recorder.Body.String())
 			}
-			if response[0]["student_verified"] != test.configured || response[0]["edu_bound"] != false || response[0]["student_id"] != test.studentID {
+			if response[0]["edu_bound"] != false || response[0]["student_id"] != test.studentID {
 				t.Fatalf("有效配置只能授予校内功能资格: %s", recorder.Body.String())
 			}
 		})
@@ -156,7 +158,7 @@ func TestGetUsersSearchesActiveConfiguredStudentIDWithoutGrantingIdentity(t *tes
 		if len(response) != test.count {
 			t.Fatalf("search=%s: %s", test.search, recorder.Body.String())
 		}
-		if len(response) > 0 && (response[0]["student_id"] != test.search || response[0]["student_verified"] != true || response[0]["edu_bound"] != false) {
+		if len(response) > 0 && (response[0]["student_id"] != test.search || response[0]["academic_configured"] != true || response[0]["edu_bound"] != false) {
 			t.Fatalf("配置学号显示或权限错误: %s", recorder.Body.String())
 		}
 	}
@@ -196,7 +198,7 @@ func TestGetUsersUsesVerifiedAcademicStudentIDAndSearch(t *testing.T) {
 	if len(response) != 1 || response[0]["student_id"] != "2408010115" {
 		t.Fatalf("管理员用户列表未显示已验证教务学号: %s", recorder.Body.String())
 	}
-	if response[0]["student_verified"] != false || response[0]["edu_bound"] != false {
+	if response[0]["academic_configured"] != false || response[0]["edu_bound"] != false {
 		t.Fatalf("管理员身份状态语义错误: %s", recorder.Body.String())
 	}
 }

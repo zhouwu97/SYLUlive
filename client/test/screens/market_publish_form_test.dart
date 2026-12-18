@@ -590,7 +590,6 @@ void main() {
         nickname: '仅本机连接',
         avatar: '',
         createdAt: DateTime(2026, 1, 1),
-        studentVerified: false,
         eduAuthorized: false,
         eduBound: false,
       ),

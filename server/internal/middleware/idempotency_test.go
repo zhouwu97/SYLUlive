@@ -664,7 +664,7 @@ func TestIdempotencyNeverCapturesSessionEndpoints(t *testing.T) {
 	db := openIdempotencyTestDB(t)
 	r := gin.New()
 	r.Use(IdempotencyMiddlewareWithJWT(db, "secret"))
-	for _, path := range []string{"/api/login", "/api/login_edu", "/api/auth/refresh", "/api/refresh", "/api/register", "/api/register/email", "/api/register_with_edu", "/api/auth/reauthenticate", "/api/change_password", "/api/user/email", "/api/user/invitations/2/accept", "/api/password/email/reset", "/api/student-identity/challenge"} {
+	for _, path := range []string{"/api/login", "/api/login_edu", "/api/auth/refresh", "/api/refresh", "/api/register", "/api/register/email", "/api/register_with_edu", "/api/auth/reauthenticate", "/api/change_password", "/api/user/email", "/api/user/invitations/2/accept", "/api/password/email/reset", "/api/student-identity/verify-session"} {
 		calls := 0
 		r.POST(path, func(c *gin.Context) { calls++; c.JSON(200, gin.H{"refresh_token": "transient-session"}) })
 		for i := 0; i < 2; i++ {

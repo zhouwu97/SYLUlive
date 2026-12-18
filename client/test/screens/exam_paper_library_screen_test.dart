@@ -292,7 +292,6 @@ void main() {
         id: 2,
         studentId: '20260002',
         nickname: '另一账号',
-        studentVerified: false,
         eduBound: false,
         createdAt: DateTime(2026)));
     await tester.pump();

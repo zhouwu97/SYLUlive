@@ -58,7 +58,6 @@ type accountSecurityResponse struct {
 	LoginAccount       string   `json:"login_account"`
 	StudentID          string   `json:"student_id,omitempty"`
 	AcademicConfigured bool     `json:"academic_configured"`
-	StudentVerified    bool     `json:"student_verified"`
 	Email              string   `json:"email"`
 	EmailMasked        string   `json:"email_masked"`
 	EmailBound         bool     `json:"email_bound"`
@@ -480,7 +479,6 @@ func (h *AuthHandler) GetAccountSecurity(c *gin.Context) {
 	}
 	if !h.schoolDataVisible {
 		response.StudentID = ""
-		response.StudentVerified = false
 		response.CanResetViaEdu = false
 		response.EduAuthorized = false
 		response.EduSessionState = ""
@@ -494,7 +492,6 @@ func (h *AuthHandler) GetAccountSecurity(c *gin.Context) {
 	response.StudentID = profile.StudentID
 	response.LoginAccount = profile.LoginAccount
 	response.AcademicConfigured = profile.AcademicConfigured
-	response.StudentVerified = profile.StudentVerified
 	response.LoginMethods = profile.LoginMethods
 	response.CanResetViaEdu = profile.CanResetViaEdu
 	c.JSON(http.StatusOK, response)

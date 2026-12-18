@@ -2905,6 +2905,9 @@ func main() {
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 	aiCapabilities := r.Group("/api/ai")
 	aiCapabilities.Use(middleware.AuthMiddleware(db, cfg.JWTSecret))
+	device := handlers.NewDeviceAgentHandler(db, cfg)
+	aiCapabilities.GET("/agent/config", device.Config)
+	aiCapabilities.POST("/agent/completions", device.Completions)
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)
 		aiCapabilities.GET("/permissions/overview", aiUserPermissionHandler.Overview(aiCapabilitiesHandler, competitionHandler))

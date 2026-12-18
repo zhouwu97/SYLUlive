@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:shenliyuan/features/community/post_repository.dart';
 import 'package:shenliyuan/models/post.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
@@ -106,6 +107,36 @@ void main() {
       await hiveDir.delete(recursive: true);
     }
   });
+
+  for (final route in <String?, String>{
+    null: '/posts/featured',
+    'campus': '/posts',
+  }.entries) {
+    test('精华首屏按版块选择接口并传递请求预算 ${route.key}', () async {
+      final dio = Dio();
+      dio.interceptors.add(InterceptorsWrapper(
+        onRequest: (options, handler) => handler.resolve(_response(options, 1)),
+      ));
+      final response = await PostRepository(dio).firstPage(
+        boardId: 1,
+        sort: 'featured',
+        type: route.key,
+        budget: const Duration(seconds: 4),
+      );
+      final request = response.requestOptions;
+      expect(request.path, route.value);
+      expect(request.extra['request_budget_ms'], 4000);
+      expect(request.queryParameters, {
+        'board': 1,
+        'type': route.key,
+        'sort': 'featured',
+        'page': 1,
+        'limit': 20,
+        'scene': 'refresh',
+        'capabilities': 'poll_v1',
+      });
+    });
+  }
 
   test('different feed sorts keep independent results', () async {
     final dio = Dio();

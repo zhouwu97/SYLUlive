@@ -619,6 +619,39 @@ void main() {
         (tester) => exercisePublication(tester, gps, share));
   }
 
+  testWidgets('当前账号没有收藏时丢弃旧全局收藏', (tester) async {
+    AppPreferencesStore.setMockInitialValues({
+      'campus_cats_bookmarks': ['2'],
+    });
+    final dio = Dio(BaseOptions(baseUrl: 'http://127.0.0.1:9/api'));
+    final auth = _Auth(dio);
+    addTearDown(auth.dispose);
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final data = options.path.endsWith('/feed')
+          ? {'sightings': [], 'next_after_id': 0}
+          : {
+              'cats': [_cat],
+              'stats': {'cats': 1, 'pending': 0},
+              'next_after_id': 0,
+            };
+      handler.resolve(
+          Response(requestOptions: options, statusCode: 200, data: data));
+    }));
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+      value: auth,
+      child: GoldenTestApp(home: CampusCatsScreen(dio: dio)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('图鉴'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('收藏 校园猫 #2'), findsOneWidget);
+    await tester.tap(find.text('已收藏'));
+    await tester.pumpAndSettle();
+    expect(find.text('还没有收藏'), findsOneWidget);
+    final prefs = await AppPreferencesStore.getInstance();
+    expect(prefs.containsKey('campus_cats_bookmarks'), isFalse);
+  });
+
   testWidgets('320dp 大字号深色下待辨认照片和在途请求按会话隔离', (tester) async {
     tester.view.physicalSize = const Size(320, 760);
     tester.view.devicePixelRatio = 1;

@@ -99,11 +99,13 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
   Future<void> _readBookmarks(int? ownerId) async {
     try {
       final prefs = await AppPreferencesStore.getInstance();
+      // 全局收藏没有归属信息，不能迁给当前账号或游客。
+      if (prefs.containsKey(_legacyBookmarkKey)) {
+        await prefs.remove(_legacyBookmarkKey);
+      }
       if (!mounted || ownerId != _bookmarkOwnerId) return;
       final scopedKey = _bookmarkKeyFor(ownerId);
-      final raw = prefs.getStringList(scopedKey) ??
-          prefs.getStringList(_legacyBookmarkKey) ??
-          const <String>[];
+      final raw = prefs.getStringList(scopedKey) ?? const <String>[];
       setState(() {
         _prefs = prefs;
         _favorites

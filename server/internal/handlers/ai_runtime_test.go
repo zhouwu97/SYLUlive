@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/ai"
+	"shenliyuan/internal/config"
 	"shenliyuan/internal/models"
 )
 
@@ -425,4 +428,262 @@ func TestAIEventsReplaysPersistedEventsAfterLastEventID(t *testing.T) {
 	require.NotContains(t, body, "event: answer.checkpoint", "Last-Event-ID 之前的事件不得重复回放")
 	require.Contains(t, body, "最终全文")
 	require.NotContains(t, body, "部分")
+}
+
+const deviceBody = `{"model":"gpt-5.4","messages":[{"role":"user","content":"private"}]}`
+const deviceReply = `{"choices":[{"message":{"content":"answer"}}],"usage":{"prompt_tokens":9,"completion_tokens":3}}`
+
+func deviceFixture(t *testing.T, upstream http.HandlerFunc) (*DeviceAgentHandler, *gorm.DB) {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { pool.Close() })
+	require.NoError(t, db.AutoMigrate(&models.AcademicAccountConfig{}))
+	require.NoError(t, db.Create(&models.AcademicAccountConfig{UserID: 1, ProviderID: string(models.AcademicProviderUndergraduate), StudentID: "test", State: "active", Revision: 1}).Error)
+	require.NoError(t, db.AutoMigrate(&models.AIQuotaEntry{}, &models.AIUsageRecord{}))
+	server := httptest.NewServer(upstream)
+	t.Cleanup(server.Close)
+	cfg := &config.Config{AIAgentDeviceEnabled: true, AIAgentDailyTaskLimit: 5, AIAgentTaskMaxCalls: 12, AIBaseURL: server.URL, AIAPIKey: "gateway", AIChatModel: "gpt-5.4", JWTSecret: "test-only"}
+	return NewDeviceAgentHandler(db, cfg), db
+}
+
+func deviceRequest(h *DeviceAgentHandler, id uint, method, query, task, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", id)
+	c.Request = httptest.NewRequest(method, "/?"+query, strings.NewReader(body))
+	c.Request.Header.Set("X-Agent-Task-Id", task)
+	c.Request.Header.Set("Authorization", "Bearer local")
+	if method == "GET" {
+		h.Config(c)
+	} else {
+		h.Completions(c)
+	}
+	return w
+}
+
+func TestDeviceAgentAccess(t *testing.T) {
+	h, db := deviceFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected proxy call") })
+	for _, tc := range []struct {
+		name    string
+		user    uint
+		enabled bool
+		allow   []uint
+		code    string
+		status  int
+	}{
+		{"login", 0, false, nil, "login_required", 401},
+		{"disabled", 1, false, []uint{2}, "agent_disabled", 403},
+		{"rollout", 2, true, []uint{1}, "agent_not_allowed", 403},
+		{"edu", 2, true, nil, "agent_edu_required", 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h.cfg.AIAgentDeviceEnabled = tc.enabled
+			h.cfg.AIAgentDeviceUserIDs = tc.allow
+			for _, method := range []string{"GET", "POST"} {
+				w := deviceRequest(h, tc.user, method, "", "", "")
+				require.Equal(t, tc.status, w.Code)
+				require.Contains(t, w.Body.String(), tc.code)
+			}
+		})
+	}
+	h.cfg.AIAgentDeviceUserIDs = []uint{1}
+	for _, tc := range []struct {
+		body, task, code string
+		status           int
+	}{
+		{`{"model":"other"}`, "", "agent_model_not_allowed", 400},
+		{deviceBody, "", "agent_invalid_task_id", 400},
+		{deviceBody, "bad", "agent_invalid_task_id", 400},
+		{strings.Repeat("x", 1<<20+1), "", "agent_body_too_large", 413},
+	} {
+		w := deviceRequest(h, 1, "POST", "", tc.task, tc.body)
+		require.Equal(t, tc.status, w.Code)
+		require.Contains(t, w.Body.String(), tc.code)
+	}
+	for _, v := range []string{"1.7.20", "1.6.100", "invalid"} {
+		w := deviceRequest(h, 1, "GET", "client_version="+v, "", "")
+		require.Equal(t, 403, w.Code)
+		require.Contains(t, w.Body.String(), "agent_version_required")
+	}
+	var d ai.DeviceConfig
+	w := deviceRequest(h, 1, "GET", "client_version=1.10.0&tools=get_exams,unknown&tools=propose_reminder", "", "")
+	require.Equal(t, 200, w.Code)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &d))
+	require.Len(t, d.Tools, 2)
+	require.NotEmpty(t, d.Tools["get_exams"])
+	require.NotEmpty(t, d.Tools["propose_reminder"])
+	require.Equal(t, h.cfg.AIChatModel, d.Model)
+	require.Equal(t, 5, d.Remaining)
+	require.Equal(t, 0, d.ResetAt.Hour())
+	_, offset := d.ResetAt.Zone()
+	require.Equal(t, 8*3600, offset)
+	var n int64
+	require.NoError(t, db.Model(&models.AIQuotaEntry{}).Count(&n).Error)
+	require.Zero(t, n)
+}
+
+func TestDeviceAgentQuota(t *testing.T) {
+	for _, exempt := range []bool{false, true} {
+		t.Run(fmt.Sprintf("exempt=%v", exempt), func(t *testing.T) {
+			h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/chat/completions" || r.Header.Get("Authorization") != "Bearer gateway" || r.Header.Get("X-Agent-Task-Id") != "" {
+					t.Error("proxy headers or path")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, deviceReply)
+			})
+			if exempt {
+				h.cfg.AIQuotaExemptUserIDs = []uint{1}
+			}
+			ask := func(task string) *httptest.ResponseRecorder { return deviceRequest(h, 1, "POST", "", task, deviceBody) }
+			quota := func() ai.DeviceConfig {
+				w := deviceRequest(h, 1, "GET", "client_version=1.7.21", "", "")
+				require.Equal(t, 200, w.Code)
+				var d ai.DeviceConfig
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &d))
+				return d
+			}
+			task := uuid.NewString()
+			for i := 0; i < 12; i++ {
+				require.Equal(t, deviceReply, ask(task).Body.String())
+			}
+			require.Contains(t, ask(task).Body.String(), "agent_task_limit")
+			d := quota()
+			require.Equal(t, exempt, d.Unlimited)
+			if !exempt {
+				require.Equal(t, 4, d.Remaining)
+			}
+			var records []models.AIUsageRecord
+			require.NoError(t, db.Find(&records).Error)
+			require.Len(t, records, 12)
+			for _, u := range records {
+				require.NotEqual(t, task, u.RunID)
+				require.Equal(t, "device_agent", u.Purpose)
+				require.NotEmpty(t, u.UserHash)
+				require.Equal(t, 9, u.InputTokens)
+				require.Equal(t, 3, u.OutputTokens)
+				require.Empty(t, u.ErrorClass)
+			}
+			var hourly int64
+			require.NoError(t, db.Model(&models.AIQuotaEntry{}).Where("status IN ?", []string{"reserved", "consumed"}).Count(&hourly).Error)
+			require.Zero(t, hourly)
+			for i := 0; i < 4; i++ {
+				require.Equal(t, 200, ask(uuid.NewString()).Code)
+			}
+			sixth := ask(uuid.NewString())
+			if exempt {
+				require.Equal(t, 200, sixth.Code)
+				return
+			}
+			require.Equal(t, 429, sixth.Code)
+			require.Contains(t, sixth.Body.String(), "agent_daily_limit")
+			require.Zero(t, quota().Remaining)
+			require.NoError(t, db.Model(&models.AIQuotaEntry{}).Where("user_id = ?", 1).Update("created_at", d.ResetAt.Add(-24*time.Hour-time.Second).UTC()).Error)
+			require.Equal(t, 5, quota().Remaining)
+			require.Equal(t, 200, ask(uuid.NewString()).Code)
+		})
+	}
+}
+
+func TestDeviceAgentOutput(t *testing.T) {
+	for _, tc := range []struct {
+		status       int
+		reply, class string
+		left         int
+	}{
+		{503, `{"error":"unavailable"}`, "upstream_http_503", 5},
+		{200, "data: {\"error\":{\"message\":\"private\"}}\n\n", "upstream_error", 5},
+		{200, ": keepalive\n\ndata: [DONE]\n\n", "empty_response", 5},
+		{200, "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n", "incomplete_stream", 4},
+	} {
+		t.Run(tc.class, func(t *testing.T) {
+			h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); io.WriteString(w, tc.reply) })
+			w := deviceRequest(h, 1, "POST", "", uuid.NewString(), `{"model":"gpt-5.4","stream":true}`)
+			require.Equal(t, tc.status, w.Code)
+			require.Equal(t, tc.reply, w.Body.String())
+			var u models.AIUsageRecord
+			require.NoError(t, db.First(&u).Error)
+			require.Equal(t, tc.class, u.ErrorClass)
+			d, err := h.agent.Config(context.Background(), 1, "1.7.21", nil)
+			require.NoError(t, err)
+			require.Equal(t, tc.left, d.Remaining)
+		})
+	}
+}
+
+func TestDeviceAgentStream(t *testing.T) {
+	const first = ": ping\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"你"
+	const last = "好\"}}]}\r\n\r\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":4,\"prompt_tokens_details\":{\"cached_tokens\":2}}}\n\ndata: [DONE]\n\n"
+	next := make(chan struct{})
+	h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			Options map[string]bool `json:"stream_options"`
+		}
+		if json.NewDecoder(r.Body).Decode(&request) != nil || !request.Options["include_usage"] || !request.Options["other"] {
+			t.Error("missing stream options")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, first)
+		w.(http.Flusher).Flush()
+		select {
+		case <-next:
+			io.WriteString(w, last)
+		case <-time.After(5 * time.Second):
+			t.Error("client did not receive first chunk")
+		}
+	})
+	router := gin.New()
+	router.POST("/", func(c *gin.Context) { c.Set("user_id", uint(1)); h.Completions(c) })
+	proxy := httptest.NewServer(router)
+	defer proxy.Close()
+	req, err := http.NewRequest("POST", proxy.URL, strings.NewReader(`{"model":"gpt-5.4","stream":true,"stream_options":{"other":true,"include_usage":false}}`))
+	require.NoError(t, err)
+	req.Header.Set("X-Agent-Task-Id", uuid.NewString())
+	resp, err := proxy.Client().Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	part := make([]byte, len(first))
+	_, err = io.ReadFull(resp.Body, part)
+	require.NoError(t, err)
+	require.Equal(t, first, string(part))
+	close(next)
+	rest, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Equal(t, last, string(rest))
+	var usage models.AIUsageRecord
+	require.NoError(t, db.First(&usage).Error)
+	require.Equal(t, 11, usage.InputTokens)
+	require.Equal(t, 4, usage.OutputTokens)
+	require.Equal(t, 2, usage.CacheHitTokens)
+	require.Empty(t, usage.ErrorClass)
+}
+
+func TestDeviceAgentDisconnectBeforeOutput(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		cancel()
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+			t.Error("proxy did not cancel upstream")
+		}
+	})
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Set("user_id", uint(1))
+	c.Request = httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader(deviceBody))
+	c.Request.Header.Set("X-Agent-Task-Id", uuid.NewString())
+	h.Completions(c)
+	var usage models.AIUsageRecord
+	require.NoError(t, db.First(&usage).Error)
+	require.Equal(t, "client_cancelled", usage.ErrorClass)
+	var entry models.AIQuotaEntry
+	require.NoError(t, db.First(&entry).Error)
+	require.Equal(t, "released", entry.Status)
+	require.NotNil(t, entry.ReleasedAt)
 }

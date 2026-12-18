@@ -101,6 +101,9 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 
 	aiRoutes := r.Group("/api/ai", middleware.AuthMiddleware(db, cfg.JWTSecret))
+	device := handlers.NewDeviceAgentHandler(db, cfg)
+	aiRoutes.GET("/agent/config", device.Config)
+	aiRoutes.POST("/agent/completions", device.Completions)
 	aiCapabilities := aiRoutes.Group("", api.idempotency())
 	{
 		aiCapabilities.GET("/capabilities", aiCapabilitiesHandler.Get)

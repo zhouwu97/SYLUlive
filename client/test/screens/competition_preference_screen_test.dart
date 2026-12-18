@@ -1,3 +1,4 @@
+import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -88,7 +89,7 @@ Widget _app(Dio dio, {Object accountKey = 1, double textScale = 1}) {
   return MaterialApp(
     home: MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-      child: CompetitionPreferenceScreen(dio: dio, accountKey: accountKey),
+      child: CompetitionPreferenceScreen(repository: CompetitionRepository(dio), accountKey: accountKey),
     ),
   );
 }

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -136,6 +137,29 @@ FutureOr<ResponseBody> _catalogStub(RequestOptions options) {
 }
 
 void main() {
+  for (final route in {
+    false: '/competitions/events',
+    true: '/user/competitions/candidates',
+  }.entries) {
+    test('赛事仓库保留筛选和分页参数 ${route.value}', () async {
+      final adapter = _CompetitionAdapter((_) => _json({}));
+      await CompetitionRepository(_dio(adapter)).events(
+        isFit: route.key,
+        filters: const {'keyword': '设计', 'category_id': 3},
+        page: 2,
+        pageSize: 15,
+      );
+      final request = adapter.requests.single;
+      expect(request.path, route.value);
+      expect(request.queryParameters, {
+        'keyword': '设计',
+        'category_id': 3,
+        'page': 2,
+        'page_size': 15,
+      });
+    });
+  }
+
   group('分类加载失败提示底面', () {
     setUpAll(loadTestFonts);
     for (final dark in [false, true]) {

@@ -1,3 +1,4 @@
+import '../../features/competition/competition_repository.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -9,12 +10,12 @@ import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
 
 class CompetitionPreferenceScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final Object accountKey;
 
   const CompetitionPreferenceScreen({
     super.key,
-    required this.dio,
+    required this.repository,
     required this.accountKey,
   });
 
@@ -61,7 +62,7 @@ class _CompetitionPreferenceScreenState
   void didUpdateWidget(covariant CompetitionPreferenceScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountKey != widget.accountKey ||
-        oldWidget.dio != widget.dio) {
+        !oldWidget.repository.sharesClient(widget.repository)) {
       _resetForAccountChange();
       _load();
     }
@@ -140,7 +141,7 @@ class _CompetitionPreferenceScreenState
       });
     }
     try {
-      final response = await widget.dio.get('/user/competition-preference');
+      final response = await widget.repository.preference();
       if (!mounted || serial != _loadSerial) {
         return;
       }
@@ -233,10 +234,8 @@ class _CompetitionPreferenceScreenState
       ),
     );
     try {
-      final response = await widget.dio.put(
-        '/user/competition-preference',
-        data: preference.toJson(),
-      );
+      final response =
+          await widget.repository.savePreference(preference.toJson());
       if (!mounted) return;
       final saved = CompetitionPreference.fromJson(
         Map<String, dynamic>.from(response.data as Map),
@@ -297,7 +296,8 @@ class _CompetitionPreferenceScreenState
                     color: CompetitionUiTokens.accent(isDark)))
             : _error != null
                 ? Center(
-                    child: AppContentSurface.card(child: Padding(
+                    child: AppContentSurface.card(
+                        child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -517,7 +517,8 @@ class _CompetitionPreferenceScreenState
                   color: background,
                   border: Border(
                     top: BorderSide(
-                      color: appCardDividerColor(context, CompetitionUiTokens.borderColor(isDark)),
+                      color: appCardDividerColor(
+                          context, CompetitionUiTokens.borderColor(isDark)),
                     ),
                   ),
                 ),

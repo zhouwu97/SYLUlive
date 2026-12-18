@@ -1,3 +1,4 @@
+import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -91,7 +92,7 @@ void main() {
       final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
         ..httpClientAdapter = adapter;
       await tester.pumpWidget(
-          MaterialApp(home: CompetitionMyHubScreen(dio: dio, accountKey: 1)));
+          MaterialApp(home: CompetitionMyHubScreen(repository: CompetitionRepository(dio), accountKey: 1)));
       await tester.pumpAndSettle();
       expect(find.text('0项'), findsNothing);
       expect(find.text('请求的内容不存在或已被删除'), findsNothing);
@@ -121,7 +122,7 @@ void main() {
       ..httpClientAdapter = adapter;
     Future<void> show(int account) async {
       await tester.pumpWidget(MaterialApp(
-          home: CompetitionMyHubScreen(dio: dio, accountKey: account)));
+          home: CompetitionMyHubScreen(repository: CompetitionRepository(dio), accountKey: account)));
       for (var attempt = 0; attempt < 10; attempt++) {
         await tester.pump(const Duration(milliseconds: 10));
       }
@@ -150,7 +151,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: CompetitionMyHubScreen(dio: dio, accountKey: 1),
+        home: CompetitionMyHubScreen(repository: CompetitionRepository(dio), accountKey: 1),
       ),
     );
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import '../../features/competition/competition_repository.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -13,12 +14,12 @@ import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
 
 class CompetitionCapabilityProfileScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final Object accountKey;
 
   const CompetitionCapabilityProfileScreen({
     super.key,
-    required this.dio,
+    required this.repository,
     required this.accountKey,
   });
 
@@ -48,7 +49,7 @@ class _CompetitionCapabilityProfileScreenState
   void didUpdateWidget(covariant CompetitionCapabilityProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountKey != widget.accountKey ||
-        oldWidget.dio != widget.dio) {
+        !oldWidget.repository.sharesClient(widget.repository)) {
       setState(() {
         _profile = null;
         _aiAccess = null;
@@ -75,9 +76,7 @@ class _CompetitionCapabilityProfileScreenState
       });
     }
     try {
-      final response = await widget.dio.get(
-        '/user/competition-capability-profile',
-      );
+      final response = await widget.repository.profile();
       if (!mounted || serial != _loadSerial) return;
       setState(() {
         _profile = CompetitionCapabilityProfile.fromJson(
@@ -103,9 +102,7 @@ class _CompetitionCapabilityProfileScreenState
       _accessError = null;
     });
     try {
-      final response = await widget.dio.get(
-        '/user/competition-capability-profile/ai-access',
-      );
+      final response = await widget.repository.aiAccess();
       if (!mounted || account != widget.accountKey) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
@@ -128,10 +125,7 @@ class _CompetitionCapabilityProfileScreenState
     if (_savingAccess) return;
     setState(() => _savingAccess = true);
     try {
-      final response = await widget.dio.put(
-        '/user/competition-capability-profile/ai-access',
-        data: {'enabled': enabled},
-      );
+      final response = await widget.repository.setAiAccess(enabled);
       if (!mounted) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
@@ -235,7 +229,9 @@ class _CompetitionCapabilityProfileScreenState
     return Container(
       decoration: BoxDecoration(
         border: Border(
-          top: BorderSide(color: appCardDividerColor(context, CompetitionUiTokens.borderColor(isDark))),
+          top: BorderSide(
+              color: appCardDividerColor(
+                  context, CompetitionUiTokens.borderColor(isDark))),
         ),
       ),
       child: _accessError != null && _aiAccess == null
@@ -393,7 +389,7 @@ class _CompetitionCapabilityProfileScreenState
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CompetitionPreferenceScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           accountKey: widget.accountKey,
         ),
       ),
@@ -405,7 +401,7 @@ class _CompetitionCapabilityProfileScreenState
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CompetitionAwardScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           accountKey: widget.accountKey,
         ),
       ),

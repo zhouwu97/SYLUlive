@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	canteenbiz "shenliyuan/internal/canteen"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/utils"
 
@@ -141,10 +142,12 @@ func (h *CanteenDishPhotoAdminHandler) AdminMergeDish(c *gin.Context) {
 		if err := tx.Where("dish_id = ?", source.ID).Delete(&models.CanteenDishRatingSummary{}).Error; err != nil {
 			return err
 		}
+		authors := make([]canteenbiz.DishAuthor, 0, len(seenUsers))
 		for userID := range seenUsers {
-			if err := recomputeDishUserSummary(tx, target.ID, userID); err != nil {
-				return err
-			}
+			authors = append(authors, canteenbiz.DishAuthor{DishID: target.ID, UserID: userID})
+		}
+		if err := canteenbiz.RecomputeDishSummaries(tx, authors); err != nil {
+			return err
 		}
 		if err := tx.Model(&source).Updates(map[string]interface{}{
 			"status": models.DishStatusMerged, "merged_into_dish_id": target.ID, "updated_at": time.Now(),

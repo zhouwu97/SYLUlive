@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	canteenbiz "shenliyuan/internal/canteen"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
 
@@ -25,8 +26,6 @@ type CanteenHandler struct {
 	disableTimeDecay bool
 }
 
-var errCanteenOffline = errors.New("canteen_offline")
-
 // canteenOfflineReadonlyMessage 是商家下架后用户尝试改动内容时的统一提示：
 // 下架商家的评价、图片和投票都只读，食堂资料仅超级管理员可维护。
 const canteenOfflineReadonlyMessage = "该商家已下架，评价和图片仅供查看；食堂资料仅超级管理员可维护"
@@ -36,38 +35,9 @@ func respondCanteenOfflineReadonly(c *gin.Context) {
 	c.JSON(http.StatusConflict, gin.H{"code": "canteen_offline", "error": canteenOfflineReadonlyMessage})
 }
 
-// ensureCanteenNotOffline 只读校验商家仍在营业，用于投票这类不需要串行化的轻量写入。
-func ensureCanteenNotOffline(tx *gorm.DB, canteenID uint) error {
-	var canteen models.Canteen
-	if err := tx.Select("id", "operating_status").First(&canteen, canteenID).Error; err != nil {
-		return err
-	}
-	canteen.NormalizeOperatingStatus()
-	if canteen.IsOffline {
-		return errCanteenOffline
-	}
-	return nil
-}
-
 // canteenSubmissionRewardExp 用户提交食堂审核通过后的一次性经验奖励。
 // 下架/删除时收回，恢复营业时返还，保证经验与“店铺是否公开在列”对称。
 const canteenSubmissionRewardExp = 10
-
-// lockActiveCanteen 在写入事务内锁定并校验营业状态。
-// 事务外的预检查只能改善错误提示，不能防止“下架”和“提交”并发穿透。
-func lockActiveCanteen(tx *gorm.DB, canteenID uint) (models.Canteen, error) {
-	var canteen models.Canteen
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND verified = ?", canteenID, true).
-		First(&canteen).Error; err != nil {
-		return canteen, err
-	}
-	canteen.NormalizeOperatingStatus()
-	if canteen.IsOffline {
-		return canteen, errCanteenOffline
-	}
-	return canteen, nil
-}
 
 func NewCanteenHandler(db *gorm.DB) *CanteenHandler {
 	return &CanteenHandler{db: db}
@@ -320,14 +290,6 @@ func globalMeanStars(rows []canteenStatsRow) float64 {
 
 func isCanteenOperatingActive(status string) bool {
 	return status == "" || status == models.CanteenOperatingActive
-}
-
-func isCanteenReviewSchemaMissing(err error) bool {
-	if err == nil {
-		return false
-	}
-	lower := strings.ToLower(err.Error())
-	return strings.Contains(lower, "no such table") || strings.Contains(lower, "does not exist")
 }
 
 // sortRanking 按 mode 策略排序并赋 rank，tie-break 稳定（都退到 rating_count → average → created_at → id）。
@@ -601,17 +563,23 @@ func (h *CanteenHandler) GetDetail(c *gin.Context) {
 	// compact=1 是新客户端的轻量模式：不再重复返回旧 ratings / reviews 列表，
 	// 混合评价流只返回第一页，其余通过 /:id/display-reviews 分页拉取。
 	compact := c.Query("compact") == "1"
-	displayReviews, ratings, displayErr := h.buildDisplayReviewsForViewer(canteen, reviewSort, reviewFilter, viewerID)
+	limit := 0
+	if compact {
+		limit = 20
+		if parsed, err := strconv.Atoi(c.DefaultQuery("review_limit", "20")); err == nil && parsed > 0 && parsed <= 50 {
+			limit = parsed
+		}
+	}
+	display, displayErr := canteenbiz.DisplayReviews(h.db, canteen, viewerID, reviewSort, reviewFilter, 0, limit)
 	if displayErr != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取评价列表失败"})
 		return
 	}
 
-	var count int64
-	var avg float64
-	h.db.Model(&models.CanteenRating{}).Where("canteen_id = ? AND (status = ? OR status IS NULL OR status = '')", id, models.ReviewEventStatusActive).Count(&count)
-	if count > 0 {
-		h.db.Model(&models.CanteenRating{}).Where("canteen_id = ? AND (status = ? OR status IS NULL OR status = '')", id, models.ReviewEventStatusActive).Select("AVG(CAST(star AS FLOAT))").Scan(&avg)
+	stats, err := canteenbiz.ReviewStats(h.db, canteen.ID, time.Now())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取评价列表失败"})
+		return
 	}
 
 	var myRating *models.CanteenRating
@@ -625,106 +593,37 @@ func (h *CanteenHandler) GetDetail(c *gin.Context) {
 	}
 	if viewerID != 0 {
 		uid := viewerID
-		type ratingDishRecRow struct {
-			RatingID uint   `gorm:"column:rating_id"`
-			DishName string `gorm:"column:dish_name"`
-		}
-		var rating models.CanteenRating
-		if err := h.db.Where("canteen_id = ? AND user_id = ? AND (status = ? OR status IS NULL OR status = '')", id, uid, models.ReviewEventStatusActive).First(&rating).Error; err == nil {
-			var user models.User
-			if err := h.db.Select("nickname, student_id, avatar").First(&user, rating.UserID).Error; err == nil {
-				rating.UserName = user.Nickname
-				rating.UserAvatar = user.Avatar
-			}
-			var myRecRows []ratingDishRecRow
-			if err := h.db.Table("canteen_rating_dish_recommendations").
-				Select("rating_id, dish_name").
-				Where("rating_id = ?", rating.ID).
-				Order("id ASC").
-				Find(&myRecRows).Error; err == nil {
-				for _, row := range myRecRows {
-					rating.RecommendedDishNames = append(rating.RecommendedDishNames, row.DishName)
-				}
-			}
-			myRating = &rating
-		}
-		if latest, latestErr := h.loadMyLatestReviewPayload(uint(id), uid); latestErr != nil {
+		myRating = canteenbiz.MyRating(h.db, canteen.ID, uid)
+		if latest, latestErr := canteenbiz.LatestReviewPayload(h.db, uint(id), uid); latestErr != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "获取我的新版评价失败"})
 			return
 		} else {
 			myLatestReview = latest
 		}
-		if action, actionErr := h.buildReviewAction(uint(id), uid); actionErr != nil {
+		if action, actionErr := canteenbiz.ReviewAction(h.db, uint(id), uid); actionErr != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "获取评价操作状态失败"})
 			return
 		} else {
 			reviewAction = action
 		}
 	}
-	// V2 评价流与 /reviews 共用同一套“先按用户取最新、再筛选、再排序”的语义，
-	// 旧 reviews 字段继续保留给旧客户端；compact 模式下新客户端不读它，直接跳过。
-	reviews := []models.CanteenReviewEvent{}
-	if !compact {
-		loaded, reviewsErr := h.loadCanteenReviews(uint(id), reviewSort, reviewFilter, false)
-		if reviewsErr != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "获取评价列表失败"})
-			return
-		}
-		populateReviewDishNamesForViewer(h.db, loaded, viewerID)
-		populateReviewDishPhotosForViewer(h.db, loaded, viewerID)
-		if viewerID != 0 {
-			populateReviewVotes(h.db, loaded, viewerID)
-		}
-		reviews = loaded
-	}
 	canteen.NormalizeOperatingStatus()
-	var v2Stats *canteenStatsRow
-	if stats, statsErr := h.queryCanteenStatsFor([]uint{uint(id)}, true); statsErr == nil && len(stats) == 1 {
-		v2Stats = &stats[0]
-	}
-	if v2Stats != nil {
-		count = int64(v2Stats.RatingCount)
-		avg = v2Stats.AverageStar
-	}
-
-	responseRatings := ratings
-	displayTotal := len(displayReviews)
-	if compact {
-		responseRatings = []models.CanteenRating{}
-		limit := 20
-		if parsed, err := strconv.Atoi(c.DefaultQuery("review_limit", "20")); err == nil && parsed > 0 && parsed <= 50 {
-			limit = parsed
-		}
-		if len(displayReviews) > limit {
-			displayReviews = displayReviews[:limit]
-		}
-	}
 	c.JSON(http.StatusOK, gin.H{
 		"is_favorite":              h.isFavoriteCanteen(viewerID, uint(id)),
-		"display_reviews_total":    displayTotal,
-		"display_reviews_has_more": len(displayReviews) < displayTotal,
+		"display_reviews_total":    display.Total,
+		"display_reviews_has_more": len(display.Items) < display.Total,
 		"canteen":                  canteen,
-		"ratings":                  responseRatings,
-		"rating_count":             count,
-		"average_star":             avg,
+		"ratings":                  display.Ratings,
+		"rating_count":             stats.Count,
+		"average_star":             stats.Average,
 		"my_rating":                myRating,
 		"my_latest_review":         myLatestReview,
 		"review_action":            reviewAction,
-		"reviews":                  reviews,
-		"display_reviews":          displayReviews,
-		"reviewer_count":           count,
-		"visit_review_count": func() int {
-			if v2Stats == nil {
-				return int(count)
-			}
-			return v2Stats.VisitReviewCount
-		}(),
-		"dimension_scores": func() map[string]float64 {
-			if v2Stats == nil {
-				return map[string]float64{}
-			}
-			return v2Stats.DimensionScores
-		}(),
+		"reviews":                  display.Reviews,
+		"display_reviews":          display.Items,
+		"reviewer_count":           stats.Count,
+		"visit_review_count":       stats.Visits,
+		"dimension_scores":         stats.Dimensions,
 	})
 }
 
@@ -741,108 +640,6 @@ func normalizeDisplayReviewParams(sortBy, filter string) (string, string) {
 	return sortBy, filter
 }
 
-// loadLegacyRatingsForDisplay 读取旧版 /rate 评分（含当前用户的投票与推荐菜）。
-func (h *CanteenHandler) loadLegacyRatingsForDisplay(canteenID uint, sortBy, filter string, viewerID uint) ([]models.CanteenRating, error) {
-	ratingQuery := h.db.Where("canteen_id = ? AND (status = ? OR status IS NULL OR status = '')", canteenID, models.ReviewEventStatusActive).Preload("User")
-	switch filter {
-	case "with_image":
-		ratingQuery = ratingQuery.Where("images IS NOT NULL AND images <> '' AND images <> '[]'")
-	case "high":
-		ratingQuery = ratingQuery.Where("star >= ?", 4)
-	case "low":
-		ratingQuery = ratingQuery.Where("star <= ?", 2)
-	}
-
-	switch sortBy {
-	case "latest":
-		ratingQuery = ratingQuery.Order("created_at DESC")
-	case "best":
-		ratingQuery = ratingQuery.
-			Order("(helpful_count - unhelpful_count * 2) DESC").
-			Order("CASE WHEN comment IS NOT NULL AND TRIM(comment) <> '' THEN 1 ELSE 0 END DESC").
-			Order("helpful_count DESC").
-			Order("star DESC").
-			Order("created_at DESC")
-	default:
-		ratingQuery = ratingQuery.
-			Order("(helpful_count - unhelpful_count * 2) DESC").
-			Order("CASE WHEN comment IS NOT NULL AND TRIM(comment) <> '' THEN 1 ELSE 0 END DESC").
-			Order("helpful_count DESC").
-			Order("star DESC").
-			Order("created_at DESC")
-	}
-
-	var ratings []models.CanteenRating
-	if err := ratingQuery.Find(&ratings).Error; err != nil {
-		return nil, err
-	}
-
-	var ratingIDs []uint
-	for i := range ratings {
-		ratingIDs = append(ratingIDs, ratings[i].ID)
-	}
-	voteByRatingID := map[uint]string{}
-	if viewerID != 0 && len(ratingIDs) > 0 {
-		var votes []models.CanteenRatingVote
-		if err := h.db.Where("rating_id IN ? AND user_id = ?", ratingIDs, viewerID).Find(&votes).Error; err == nil {
-			for _, vote := range votes {
-				voteByRatingID[vote.RatingID] = vote.VoteType
-			}
-		}
-	}
-
-	type ratingDishRecRow struct {
-		RatingID uint   `gorm:"column:rating_id"`
-		DishName string `gorm:"column:dish_name"`
-	}
-	recsByRatingID := map[uint][]string{}
-	if len(ratingIDs) > 0 {
-		var recRows []ratingDishRecRow
-		if err := h.db.Table("canteen_rating_dish_recommendations").
-			Select("rating_id, dish_name").
-			Where("rating_id IN ?", ratingIDs).
-			Order("id ASC").
-			Find(&recRows).Error; err == nil {
-			for _, row := range recRows {
-				recsByRatingID[row.RatingID] = append(recsByRatingID[row.RatingID], row.DishName)
-			}
-		}
-	}
-
-	for i := range ratings {
-		if ratings[i].User != nil {
-			ratings[i].UserName = ratings[i].User.Nickname
-			ratings[i].UserAvatar = ratings[i].User.Avatar
-		}
-		if vote, ok := voteByRatingID[ratings[i].ID]; ok {
-			ratings[i].MyVote = &vote
-		}
-		if recs, ok := recsByRatingID[ratings[i].ID]; ok {
-			ratings[i].RecommendedDishNames = recs
-		}
-	}
-	return ratings, nil
-}
-
-// buildDisplayReviewsForViewer 生成某家店完整的混合评价流（V2 + 旧版），并补齐当前用户可见的
-// 菜品名、实拍与投票。详情页首屏和分页接口共用，保证翻页与首屏顺序一致。
-func (h *CanteenHandler) buildDisplayReviewsForViewer(canteen models.Canteen, sortBy, filter string, viewerID uint) ([]map[string]interface{}, []models.CanteenRating, error) {
-	ratings, err := h.loadLegacyRatingsForDisplay(canteen.ID, sortBy, filter, viewerID)
-	if err != nil {
-		return nil, nil, err
-	}
-	allV2Reviews, err := h.loadCanteenReviews(canteen.ID, "latest", "all", false)
-	if err != nil {
-		return nil, nil, err
-	}
-	populateReviewDishNamesForViewer(h.db, allV2Reviews, viewerID)
-	populateReviewDishPhotosForViewer(h.db, allV2Reviews, viewerID)
-	if viewerID != 0 {
-		populateReviewVotes(h.db, allV2Reviews, viewerID)
-	}
-	return buildCanteenDisplayReviews(canteen.Name, allV2Reviews, ratings, sortBy, filter), ratings, nil
-}
-
 // GetDisplayReviews 分页读取详情页的混合评价流；切换排序/筛选和“加载更多”只走这里，
 // 不再重拉整页详情。
 // GET /api/canteens/:id/display-reviews?sort=best|latest&filter=all|with_image|high|low&offset=0&limit=20
@@ -851,8 +648,8 @@ func (h *CanteenHandler) GetDisplayReviews(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var canteen models.Canteen
-	if err := h.db.Select("id", "name", "verified").First(&canteen, cid).Error; err != nil || !canteen.Verified {
+	canteen, err := canteenbiz.VerifiedCanteen(h.db, cid)
+	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "食堂不存在"})
 		return
 	}
@@ -869,165 +666,16 @@ func (h *CanteenHandler) GetDisplayReviews(c *gin.Context) {
 		return
 	}
 	sortBy, filter := normalizeDisplayReviewParams(c.DefaultQuery("sort", "best"), c.DefaultQuery("filter", "all"))
-	items, _, err := h.buildDisplayReviewsForViewer(canteen, sortBy, filter, viewerID)
+	display, err := canteenbiz.DisplayReviews(h.db, canteen, viewerID, sortBy, filter, offset, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取评价列表失败"})
 		return
 	}
-	total := len(items)
-	page := []map[string]interface{}{}
-	if offset < total {
-		end := total
-		if offset+limit < total {
-			end = offset + limit
-		}
-		page = items[offset:end]
-	}
+	page, total := display.Items, display.Total
 	c.JSON(http.StatusOK, gin.H{
 		"items": page, "total": total, "sort": sortBy, "filter": filter,
 		"has_more": offset+len(page) < total, "next_offset": offset + len(page),
 	})
-}
-
-// buildCanteenDisplayReviews 生成详情页唯一使用的混合评价流。
-// V2 优先于同一用户的 legacy 摘要；source 与 id 一起返回，避免两张表的自增 ID
-// 碰撞导致投票或举报落到另一个用户的内容上。
-func buildCanteenDisplayReviews(canteenName string, v2Reviews []models.CanteenReviewEvent, ratings []models.CanteenRating, sortBy, filter string) []map[string]interface{} {
-	items := make([]map[string]interface{}, 0, len(v2Reviews)+len(ratings))
-	v2Users := make(map[uint]struct{}, len(v2Reviews))
-	for _, review := range v2Reviews {
-		v2Users[review.UserID] = struct{}{}
-		item := map[string]interface{}{
-			"id": review.ID, "review_id": review.ID, "source": "v2", "review_source": "v2", "is_v2": true,
-			"canteen_name": canteenName, "canteen_id": review.CanteenID, "user_id": review.UserID,
-			"user_name": review.UserName, "user_avatar": review.UserAvatar, "credit_score": review.CreditScore,
-			"credit_weight": review.CreditWeight, "history_count": review.HistoryCount,
-			"star": review.OverallScore, "overall_score": review.OverallScore,
-			"taste_score": review.TasteScore, "value_score": review.ValueScore, "queue_score": review.QueueScore,
-			"hygiene_score": review.HygieneScore, "service_score": review.ServiceScore,
-			"dimension_scores": map[string]int{"taste": review.TasteScore, "value": review.ValueScore, "queue": review.QueueScore, "hygiene": review.HygieneScore, "service": review.ServiceScore},
-			"comment":          review.Comment, "images": review.Images, "tags": review.Tags,
-			"recommended_dishes": review.RecommendedDishNames, "recommended_dish_details": review.RecommendedDishDetails,
-			"dish_photos": review.DishPhotos, "helpful_count": review.HelpfulCount,
-			"unhelpful_count": review.UnhelpfulCount, "my_vote": review.MyVote, "score_version": review.ScoreVersion,
-			"created_at": review.CreatedAt, "updated_at": review.UpdatedAt,
-		}
-		if displayReviewMatchesFilter(item, filter) {
-			items = append(items, item)
-		}
-	}
-	for _, rating := range ratings {
-		if _, ok := v2Users[rating.UserID]; ok {
-			continue
-		}
-		item := map[string]interface{}{
-			"id": rating.ID, "review_id": rating.ID, "source": "legacy", "review_source": "legacy", "is_v2": false,
-			"canteen_name": canteenName, "canteen_id": rating.CanteenID, "user_id": rating.UserID,
-			"user_name": rating.UserName, "user_avatar": rating.UserAvatar, "credit_score": rating.CreditScore,
-			"credit_weight": rating.CreditWeight, "history_count": rating.HistoryCount,
-			"star": rating.Star, "overall_score": rating.Star, "comment": rating.Comment,
-			"images": rating.Images, "tags": rating.Tags, "recommended_dishes": rating.RecommendedDishNames,
-			"helpful_count": rating.HelpfulCount, "unhelpful_count": rating.UnhelpfulCount,
-			"my_vote": rating.MyVote, "score_version": 1, "created_at": rating.CreatedAt, "updated_at": rating.UpdatedAt,
-		}
-		if displayReviewMatchesFilter(item, filter) {
-			items = append(items, item)
-		}
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if sortBy == "latest" {
-			return displayReviewTime(items[i]).After(displayReviewTime(items[j]))
-		}
-		wi := displayReviewHelpfulScore(items[i])
-		wj := displayReviewHelpfulScore(items[j])
-		if wi != wj {
-			return wi > wj
-		}
-		ci := strings.TrimSpace(fmt.Sprint(items[i]["comment"])) != ""
-		cj := strings.TrimSpace(fmt.Sprint(items[j]["comment"])) != ""
-		if ci != cj {
-			return ci
-		}
-		hi := intFromDisplay(items[i]["helpful_count"])
-		hj := intFromDisplay(items[j]["helpful_count"])
-		if hi != hj {
-			return hi > hj
-		}
-		si := floatFromDisplay(items[i]["star"])
-		sj := floatFromDisplay(items[j]["star"])
-		if si != sj {
-			return si > sj
-		}
-		return displayReviewTime(items[i]).After(displayReviewTime(items[j]))
-	})
-	return items
-}
-
-func displayReviewMatchesFilter(item map[string]interface{}, filter string) bool {
-	switch filter {
-	case "with_image":
-		return hasReviewImages(fmt.Sprint(item["images"])) || hasDisplayDishPhotos(item["dish_photos"])
-	case "high":
-		return floatFromDisplay(item["star"]) >= 4-reviewScoreEpsilon
-	case "low":
-		return floatFromDisplay(item["star"]) <= 2+reviewScoreEpsilon
-	default:
-		return true
-	}
-}
-
-func hasDisplayDishPhotos(raw interface{}) bool {
-	switch photos := raw.(type) {
-	case []map[string]interface{}:
-		return len(photos) > 0
-	case []interface{}:
-		return len(photos) > 0
-	case nil:
-		return false
-	default:
-		return hasReviewImages(fmt.Sprint(raw))
-	}
-}
-
-func displayReviewTime(item map[string]interface{}) time.Time {
-	if value, ok := item["created_at"].(time.Time); ok {
-		return value
-	}
-	return time.Time{}
-}
-
-func displayReviewHelpfulScore(item map[string]interface{}) int {
-	return intFromDisplay(item["helpful_count"]) - 2*intFromDisplay(item["unhelpful_count"])
-}
-
-func intFromDisplay(value interface{}) int {
-	switch number := value.(type) {
-	case int:
-		return number
-	case int64:
-		return int(number)
-	case uint:
-		return int(number)
-	case float64:
-		return int(number)
-	default:
-		return 0
-	}
-}
-
-func floatFromDisplay(value interface{}) float64 {
-	switch number := value.(type) {
-	case float64:
-		return number
-	case float32:
-		return float64(number)
-	case int:
-		return float64(number)
-	case uint:
-		return float64(number)
-	default:
-		return 0
-	}
 }
 
 // VoteRating 给食堂评价点赞/点踩/取消投票
@@ -1062,9 +710,9 @@ func (h *CanteenHandler) VoteRating(c *gin.Context) {
 			return err
 		}
 		if rating.UserID == userID {
-			return errVoteOwnRating
+			return canteenbiz.ErrVoteOwnRating
 		}
-		if err := ensureCanteenNotOffline(tx, rating.CanteenID); err != nil {
+		if err := canteenbiz.EnsureCanteenNotOffline(tx, rating.CanteenID); err != nil {
 			return err
 		}
 
@@ -1084,7 +732,7 @@ func (h *CanteenHandler) VoteRating(c *gin.Context) {
 			nextVote = "none"
 		}
 
-		helpfulDelta, unhelpfulDelta := ratingVoteDeltas(oldVoteType, nextVote)
+		helpfulDelta, unhelpfulDelta := canteenbiz.RatingVoteDeltas(oldVoteType, nextVote)
 
 		if nextVote == "none" {
 			if oldVoteType != "" {
@@ -1111,10 +759,10 @@ func (h *CanteenHandler) VoteRating(c *gin.Context) {
 
 		updates := map[string]interface{}{}
 		if helpfulDelta != 0 {
-			updates["helpful_count"] = nonNegativeCountExpr(tx, "helpful_count", helpfulDelta)
+			updates["helpful_count"] = canteenbiz.NonNegativeCountExpr(tx, "helpful_count", helpfulDelta)
 		}
 		if unhelpfulDelta != 0 {
-			updates["unhelpful_count"] = nonNegativeCountExpr(tx, "unhelpful_count", unhelpfulDelta)
+			updates["unhelpful_count"] = canteenbiz.NonNegativeCountExpr(tx, "unhelpful_count", unhelpfulDelta)
 		}
 		if len(updates) > 0 {
 			if err := tx.Model(&models.CanteenRating{}).Where("id = ?", ratingID).UpdateColumns(updates).Error; err != nil {
@@ -1129,9 +777,9 @@ func (h *CanteenHandler) VoteRating(c *gin.Context) {
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "评价不存在"})
-		case errors.Is(err, errVoteOwnRating):
+		case errors.Is(err, canteenbiz.ErrVoteOwnRating):
 			c.JSON(http.StatusBadRequest, gin.H{"error": "不能给自己的评价投票"})
-		case errors.Is(err, errCanteenOffline):
+		case errors.Is(err, canteenbiz.ErrCanteenOffline):
 			respondCanteenOfflineReadonly(c)
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "投票失败"})
@@ -1150,31 +798,6 @@ func (h *CanteenHandler) VoteRating(c *gin.Context) {
 		"unhelpful_count": updated.UnhelpfulCount,
 		"my_vote":         voteValue,
 	})
-}
-
-var errVoteOwnRating = errors.New("cannot vote on own rating")
-
-func ratingVoteDeltas(oldVote, nextVote string) (int, int) {
-	helpfulDelta := 0
-	unhelpfulDelta := 0
-	if oldVote == "up" {
-		helpfulDelta--
-	} else if oldVote == "down" {
-		unhelpfulDelta--
-	}
-	if nextVote == "up" {
-		helpfulDelta++
-	} else if nextVote == "down" {
-		unhelpfulDelta++
-	}
-	return helpfulDelta, unhelpfulDelta
-}
-
-func nonNegativeCountExpr(db *gorm.DB, column string, delta int) clause.Expr {
-	if db.Dialector.Name() == "sqlite" {
-		return gorm.Expr("CASE WHEN "+column+" + ? < 0 THEN 0 ELSE "+column+" + ? END", delta, delta)
-	}
-	return gorm.Expr("GREATEST("+column+" + ?, 0)", delta)
 }
 
 // Create 提交食堂；普通用户提交进入待审核状态，不会直接公开或获得经验。
@@ -1284,6 +907,8 @@ func isUniqueConstraintError(err error) bool {
 	lower := strings.ToLower(err.Error())
 	return strings.Contains(lower, "unique constraint") || strings.Contains(lower, "duplicate key")
 }
+
+var errLegacyRatingSuperseded = errors.New("legacy_rating_superseded")
 
 // Rate 评价食堂
 func (h *CanteenHandler) Rate(c *gin.Context) {
@@ -1449,14 +1074,14 @@ func (h *CanteenHandler) Rate(c *gin.Context) {
 		}
 		lockedCanteen.NormalizeOperatingStatus()
 		if lockedCanteen.IsOffline {
-			return errCanteenOffline
+			return canteenbiz.ErrCanteenOffline
 		}
 		if tx.Migrator().HasTable(&models.CanteenReviewEvent{}) {
 			var activeV2Count int64
 			if err := tx.Model(&models.CanteenReviewEvent{}).
 				Where("canteen_id = ? AND user_id = ? AND status = ? AND (score_version >= ? OR score_version = ?)", cid, userID, models.ReviewEventStatusActive, 2, 0).
 				Count(&activeV2Count).Error; err != nil {
-				if !isCanteenReviewSchemaMissing(err) {
+				if !canteenbiz.IsCanteenReviewSchemaMissing(err) {
 					return err
 				}
 			}
@@ -1517,7 +1142,7 @@ func (h *CanteenHandler) Rate(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		if errors.Is(err, errCanteenOffline) {
+		if errors.Is(err, canteenbiz.ErrCanteenOffline) {
 			c.JSON(http.StatusConflict, gin.H{"code": "canteen_offline", "error": "该店当前已下架，暂不能发布新的评价"})
 			return
 		}

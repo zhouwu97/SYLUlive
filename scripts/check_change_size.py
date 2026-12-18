@@ -1,11 +1,31 @@
-"""Report unusually large additions and growing source files in a Git diff."""
+"""Report growing files and reject new direct Dio calls in Flutter UI code."""
 
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 
 LARGE_FILE = 10 * 1024 * 1024
+DART_NON_CODE = re.compile(
+    r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'" r'|"(?:\\.|[^"\\])*"', re.S
+)
+DIO_METHOD = (
+    r"\s*[?!]?\.\.?\s*(?:get|post|put|patch|delete|request|download)"
+    r"\s*(?:<[\w\s<>,?.]+>\s*)?\("
+)
+
+
+def dio_calls(source):
+    # 按完整文件匹配，避免 Dart 格式化把接收者和方法拆到不同行后改变计数。
+    code = DART_NON_CODE.sub(" ", source)
+    names = set(re.findall(r"\bDio\??\s+(?:get\s+)?(\w+)", code))
+    names.update(re.findall(
+        r"\b(\w+)\s*=\s*(?:(?:Dio|getSharedDio)\s*\(|(?:\w+\.)*_?dio\s*;)", code
+    ))
+    receivers = "|".join([r"_?dio", r"\w*Dio", r"\w+<Dio>", *names])
+    pattern = rf"\b(?:{receivers})\s*(?:\((?:[^();]|\([^();]*\))*\))?{DIO_METHOD}"
+    return len(re.findall(pattern, code))
 
 
 def line_limit(path):
@@ -58,34 +78,43 @@ def changes(base):
     added = git("diff", "--name-only", "--diff-filter=A", "-z", "-M", base, "--")
     untracked = git("ls-files", "--others", "--exclude-standard", "-z")
     for name in (added + untracked).split(b"\0")[:-1]:
-        yield os.fsdecode(name), None
+        yield os.fsdecode(name), None, None
 
     stats = git("diff", "--numstat", "--diff-filter=MR", "-z", "-M", base, "--")
     entries = iter(stats.split(b"\0")[:-1])
     for item in entries:
         plus, minus, name = item.split(b"\t", 2)
+        old_name = name
         if not name:
-            next(entries)  # 重命名时先列出原路径，再列出新路径。
+            old_name = next(entries)
             name = next(entries)
-        if plus != b"-" and int(plus) > int(minus):
-            yield os.fsdecode(name), int(plus) - int(minus)
+        if plus != b"-":
+            yield os.fsdecode(name), os.fsdecode(old_name), int(plus) - int(minus)
 
 
 def findings(base):
-    for name, growth in changes(base):
+    for name, old_name, growth in changes(base):
         path = Path(name)
         if path.is_symlink() or not path.is_file():
             continue
+        if name.endswith(".dart") and name.startswith(("client/lib/screens/", "client/lib/widgets/")):
+            # 两版调用总数之差等于新增减删除，与文件的净增行数无关。
+            before = git("show", f"{base}:{old_name}").decode() if old_name else ""
+            delta = dio_calls(path.read_text(encoding="utf-8")) - dio_calls(before)
+            if delta > 0:
+                yield name, "error", f"Dio 请求净增 {delta} 次，请将请求迁到模块 repository 或已有的 services 中。"
+        if growth is not None and growth <= 0:
+            continue
         size = path.stat().st_size
         if growth is None and size > LARGE_FILE:
-            yield name, f"新增文件 {size / 1024**2:.1f} MiB，请检查用途和现有资源。"
+            yield name, "warning", f"新增文件 {size / 1024**2:.1f} MiB，请检查用途和现有资源。"
         limit = line_limit(name)
         if limit:
             with path.open("rb") as source:
                 lines = sum(1 for _ in source)
             if lines > limit:
                 increase = lines if growth is None else growth
-                yield name, f"{lines} 行，增加 {increase} 行，超过 {limit} 行提醒值。请评估职责边界。"
+                yield name, "warning", f"{lines} 行，增加 {increase} 行，超过 {limit} 行提醒值。请评估职责边界。"
 
 
 def main():
@@ -97,9 +126,9 @@ def main():
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parents[1])
     base = ci_base() if args.ci else args.base
-    count = 0
-    for name, message in findings(base):
-        count += 1
+    counts = {"warning": 0, "error": 0}
+    for name, level, message in findings(base):
+        counts[level] += 1
         if args.ci:
             escaped = (
                 name.replace("%", "%25")
@@ -108,11 +137,12 @@ def main():
                 .replace(":", "%3A")
                 .replace(",", "%2C")
             )
-            print(f"::warning file={escaped}::{message}")
+            print(f"::{level} file={escaped}::{message}")
         else:
             print(f"{name!r}  {message}")
-    print(f"相对 {base} 共 {count} 条文件体积提醒。")
+    print(f"相对 {base} 共 {counts['warning']} 条文件体积提醒，{counts['error']} 个文件净增 Dio 请求。")
+    return int(counts["error"] > 0)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

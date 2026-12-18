@@ -28,9 +28,8 @@ jobs:
           EVENT_BEFORE: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/check-go-format.sh
-      - name: Check size of changed files
+      - name: Check Flutter Dio calls and report file sizes
         if: always()
-        continue-on-error: true
         env:
           EVENT_BEFORE: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}

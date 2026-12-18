@@ -125,6 +125,12 @@ git diff --stat
 
 体积检查只提示超出提醒值且新增或净增长的源码，以及新增大文件。审阅时核对职责边界、复用来源与独立交付要求。行数不参与风险分级或发布判定。
 
+#### 增量分层规则
+
+- Flutter 的 `client/lib/screens/**` 和 `client/lib/widgets/**` 不直接调用 Dio 的 `get/post/put/patch/delete/request/download`。请求放在 `client/lib/features/<模块>/` 下的 repository 或已有的 `client/lib/services/` 中。页面通过 Provider 或构造参数获取 repository，不逐层传递 `dio`。
+- Go handler 只负责解析参数、获取鉴权上下文、调用业务逻辑和组装响应。新增的多表查询、聚合和事务放在 `server/internal/services/` 或对应业务包。禁止在循环里逐条查库，列表补字段用一次批量查询。
+- 存量代码随修改逐步迁移，本次改到的页面请求随手迁出，不做一次性大迁移。`check_change_size.py` 按文件比较基准与当前版本，任一受限 Dart 文件的 Dio 请求调用净增大于 0 时检查失败。
+
 ### 4.2 Flutter 与客户端
 
 - UI、交互和动效改动先检查当前主题、共享组件、相邻页面和相关测试，具体设计按本次任务要求执行；功能、数据和权限边界以对应契约及仍有效的 ADR 为准。

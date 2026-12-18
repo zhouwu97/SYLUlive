@@ -20,7 +20,7 @@ class LegalDocument {
 
 /// 法律文档版本必须和服务端 models.LegalDocumentVersion 同步更新。
 class LegalDocuments {
-  static const version = '2026-12-16-r1';
+  static const version = '2026-12-07-r1';
 
   static const userAgreement = LegalDocument(
     id: 'user_agreement',

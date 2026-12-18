@@ -5,6 +5,17 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 
 /// 统一管理考试页与其它校园页面共享的本地考试安排。
 class ExamScheduleRepository {
+  static String currentSemester(DateTime now) {
+    final year = now.year;
+    if (now.month >= 8) {
+      return '$year-${year + 1}-01';
+    } else if (now.month <= 2) {
+      return '${year - 1}-$year-01';
+    } else {
+      return '${year - 1}-$year-02';
+    }
+  }
+
   static const localExamsKey = 'local_exams';
   static Future<void>? _pendingWrite;
 

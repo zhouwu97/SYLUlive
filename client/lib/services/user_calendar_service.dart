@@ -1,9 +1,12 @@
 import 'package:dio/dio.dart';
 
 import '../models/user_calendar.dart';
+import 'publish_session_scope.dart';
 
 class UserCalendarService {
-  UserCalendarService(this._dio);
+  UserCalendarService(this._dio, {this.session});
+
+  final PublishSessionScope? session;
 
   final Dio _dio;
 
@@ -131,10 +134,13 @@ class UserCalendarService {
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 
-  static Options? _writeOptions(String? idempotencyKey) {
+  Options? _writeOptions(String? idempotencyKey) {
     final key = idempotencyKey?.trim();
     if (key == null || key.isEmpty) return null;
-    return Options(headers: <String, dynamic>{'Idempotency-Key': key});
+    return Options(
+      headers: <String, dynamic>{'Idempotency-Key': key},
+      extra: session?.requestExtra,
+    );
   }
 
   static void _expect(Response<dynamic> response, int status) {

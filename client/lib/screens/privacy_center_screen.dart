@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../features/agent/agent_entry.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:convert';
@@ -354,6 +356,8 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
           const SizedBox(height: 10),
           _PrivacySectionCard(
             children: [
+              if (!kIsWeb && !restricted && auth.isLoggedIn && auth.user != null)
+                AgentPrivacySetting(auth.user!.id, key: ValueKey(auth.user!.id)),
               _PrivacyActionTile(
                 key: const ValueKey('access-personal-data'),
                 icon: Icons.person_search_outlined,

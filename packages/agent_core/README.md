@@ -1,0 +1,29 @@
+# agent_core
+
+来源为咕嘎提交 `c529315`（`c5293154533d9b420842e6a27f7322293294972c`）。本包提供端侧工具循环、模型传输、预算和提案确认。公共入口为 `package:agent_core/agent_core.dart`。
+
+## 复制清单与一次性改动
+
+下表源文件位于咕嘎 `lib/features/ai/`，目标位于本包 `lib/src/`。
+
+| 来源 | 调整 |
+| --- | --- |
+| `agent_runtime.dart` | 保留 LangChain 调度、工具注册、操作去重、取消与轮数限制。删除按咕嘎工具名划分权限的分支，移除 AgentRun、AG-UI 和工作区断点依赖。由宿主注册 ReadTool、WriteTool 和每轮工具数上限。 |
+| `agent_budget.dart` | 保留任务时限、模型请求、工具尝试、Token 与成本预算。去掉检索、读网页和 MCP 计数。 |
+| `model_adapter.dart` | 保留参数兼容观测和回退，移除端点哈希及依赖报告和生成式界面的 ModelPlan。思考参数由宿主传入，宿主按端点和模型隔离观测状态。 |
+| `model_exchange.dart`、`agent.dart` 的发包和计量片段 | 将通用发包、兼容回退与结算集中在 ModelExchange.complete。按任务预算、连接、首个有效输出、流式空闲分别计时。 |
+| `completion.dart`、`token_usage.dart` | 保留普通 JSON、SSE、工具增量、错误和用量解析。去掉连接测试入口，使用宿主请求头，观测开关改为 AGENT_OBSERVE_USAGE。 |
+| `session.dart` | 只取 Data 类型别名。 |
+
+咕嘎 `lib/ai_endpoint.dart` 在此改为 AiEndpoint 接口，保留必要异常和错误分类。新增 `proposal.dart`，参考 guga-card 和 `plans/plan_confirmation.dart` 的预览、有效期、修订检查与单次确认流程。包内没有会话存储、咕嘎工作区、生成式 UI、长期记忆、联网检索、MCP、文档工具和平台界面。
+
+## 宿主接入
+
+- AiEndpoint 提供完整请求 URI、请求头和模型名。宿主按任务提供独立 HttpClient、AgentBudget 与 ModelAdapter。AgentRuntime 和 ModelExchange 共享同一个预算。将下发的 timeout_seconds、max_calls 分别传给 deadline、maxRequests，将 max_rounds、max_tools_per_round 传给 maxSteps、maxToolsPerRound。宿主结束任务时关闭客户端。传输依赖 dart:io。
+- 在已获授权的工具中，按下发说明和本机参数 schema 调用 toolSchema 创建工具。ReadTool 返回 JSON 字符串。WriteTool 的 execute 只构造 Proposal，preview 只显示预览。模型收到待确认状态，工具循环没有确认入口。
+- 宿主按提案类型调用 ProposalRegistry.register 注册当前修订号读取函数与执行回调。用户确认时传回预览的同一对象，调用 confirm。账号、会话或业务数据变更时宿主应更新修订号。过期、修订不一致、重复确认和未知类型均拒绝执行。
+- 运行 `flutter pub get` 和 `flutter test`。测试从咕嘎 `test/` 的 `ai_agent_runtime_test.dart`、`ai_runtime_upgrade_test.dart`、`ai_usage_test.dart`、`ai_loopback.dart`、`ai_assistant_test.dart`、`ai_figure_delivery_test.dart`、`ai_lesson_test.dart`、`ai_model_flows.dart` 提取通用用例与回环夹具，合并为两份测试文件。新增的提案契约用例放在运行时测试中。
+
+## 同步规则
+
+从咕嘎同步修复时更新本文来源提交号，在提交说明中列出同步的文件。SYLUlive 专属逻辑放在 `client/lib/features/agent/`，在包外实现端点并注册工具与提案。包内只修复缺陷，同步向咕嘎回报。咕嘎继续使用自己的 `lib/features/ai/`，本仓库没有指向咕嘎工作目录的依赖。

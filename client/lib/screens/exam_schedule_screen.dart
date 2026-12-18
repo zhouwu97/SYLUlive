@@ -116,15 +116,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    final year = now.year;
-    if (now.month >= 8) {
-      _currentSemester = '$year-${year + 1}-01';
-    } else if (now.month <= 2) {
-      _currentSemester = '${year - 1}-$year-01';
-    } else {
-      _currentSemester = '${year - 1}-$year-02';
-    }
+    _currentSemester = ExamScheduleRepository.currentSemester(DateTime.now());
     _loadExams();
   }
 

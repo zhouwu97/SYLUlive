@@ -26,12 +26,14 @@ import '../../widgets/app_card.dart';
 /// Full-screen marketplace publish form (boardId == 2).
 class MarketPublishForm extends StatefulWidget {
   final String? defaultPostType;
+  final ({String title, String content, XFile? image})? initialDraft;
   final Post? editingPost;
   final List<String>? allowedPostTypes;
 
   const MarketPublishForm({
     super.key,
     this.defaultPostType,
+    this.initialDraft,
     this.editingPost,
     this.allowedPostTypes,
   });
@@ -480,6 +482,13 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       _postType = post.postType;
       _images.addAll(post.images.map(PublishImageItem.existing));
       _selectedMarketTags.addAll(post.marketTags);
+    } else if (widget.initialDraft case final draft?) {
+      _postType = 'sell';
+      _titleController.text = draft.title;
+      _contentController.text = draft.content;
+      if (draft.image case final image?) {
+        _images.add(PublishImageItem.local(image, _nextLocalImageId()));
+      }
     } else if (widget.defaultPostType != null) {
       _postType = widget.defaultPostType!;
     }

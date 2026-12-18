@@ -73,7 +73,9 @@ class PostDraft {
 /// 保存：标题 / 正文 / postType / waterTagId / 本地图片路径顺序 / updatedAt。
 /// 复用 AppPreferencesStore，不引入新存储层；composer 负责防抖节流。
 class PostDraftService {
-  static const String _draftKey = 'post_draft_v2';
+  PostDraftService() : _draftKey = 'post_draft_v2';
+  PostDraftService.marketplace(int userId) : _draftKey = 'market_draft_$userId';
+  final String _draftKey;
   static const String _legacyDraftKey = 'post_draft_v1';
 
   /// 保存草稿（覆盖）。
@@ -87,7 +89,7 @@ class PostDraftService {
     final prefs = await AppPreferencesStore.getInstance();
     var encoded = prefs.getString(_draftKey);
     var migrated = false;
-    if (encoded == null || encoded.isEmpty) {
+    if (_draftKey == 'post_draft_v2' && (encoded == null || encoded.isEmpty)) {
       encoded = prefs.getString(_legacyDraftKey);
       migrated = encoded != null && encoded.isNotEmpty;
     }
@@ -110,6 +112,6 @@ class PostDraftService {
   Future<void> clear() async {
     final prefs = await AppPreferencesStore.getInstance();
     await prefs.remove(_draftKey);
-    await prefs.remove(_legacyDraftKey);
+    if (_draftKey == 'post_draft_v2') await prefs.remove(_legacyDraftKey);
   }
 }

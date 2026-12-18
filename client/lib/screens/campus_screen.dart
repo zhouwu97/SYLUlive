@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../features/agent/agent_entry.dart';
 import '../widgets/app_page_background.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
 import '../features/campus_cats/campus_cats_screen.dart';
@@ -392,6 +394,7 @@ class _CampusScreenState extends State<CampusScreen>
                         date: widget.nowProvider?.call(),
                       ),
                     ),
+                    if (!kIsWeb) AgentEntry(refresh: _loadGeneration),
                     if (todayShown) ...[
                       const SizedBox(height: 10),
                       HomeTabRevealItem(

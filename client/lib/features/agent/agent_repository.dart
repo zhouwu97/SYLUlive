@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import 'package:agent_core/agent_core.dart';
+import 'package:dio/dio.dart';
+
+import '../../config/api_constants.dart';
+import '../../platform/contracts/preferences_store.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/app_update_coordinator.dart';
+import '../../services/request_id.dart';
+import 'agent_tools.dart';
+
+class AgentEndpoint implements AiEndpoint {
+  AgentEndpoint(this.token, this.model, this.version);
+  final String token;
+  final AppVersionHeaders version;
+  final String _uuid = RequestId.newId();
+  @override
+  final String model;
+  @override
+  Uri get url => Uri.parse('${ApiConstants.baseUrl}/ai/agent/completions');
+  @override
+  Map<String, String> get headers => {
+        ...version.toHeaders(),
+        'Authorization': 'Bearer $token',
+        'X-Agent-Task-Id': _uuid,
+      };
+}
+
+class AgentProblem implements Exception {
+  const AgentProblem(this.code);
+  final String code;
+  bool get hidden => const {
+        'agent_disabled',
+        'agent_not_allowed',
+        'login_required'
+      }.contains(code);
+  String get message => switch (code) {
+        'agent_edu_required' => '绑定教务后即可使用校园助手',
+        'agent_version_required' => '请更新 App 后使用校园助手',
+        'agent_daily_limit' => '今日次数已用完，北京时间次日 00:00 重置',
+        'agent_task_limit' => '本次任务已达调用上限，请缩小问题范围',
+        'agent_body_too_large' => '消息过长，请缩短内容或重新打开对话',
+        'agent_disabled' || 'agent_not_allowed' => '校园助手暂未开放',
+        'login_required' => '请重新登录',
+        _ => '暂时无法连接校园助手，请稍后重试',
+      };
+}
+
+class AgentConfig {
+  AgentConfig(Data data)
+      : model = data['model'],
+        prompt = data['system_prompt'],
+        tools = Map<String, String>.from(data['tools']),
+        remaining = data['remaining'],
+        unlimited = data['unlimited'],
+        resetAt = DateTime.parse(data['reset_at']),
+        seconds = data['budget']['timeout_seconds'],
+        rounds = data['budget']['max_rounds'],
+        perRound = data['budget']['max_tools_per_round'],
+        calls = data['budget']['max_calls'];
+  final String model, prompt;
+  final Map<String, String> tools;
+  final int remaining, seconds, rounds, perRound, calls;
+  final bool unlimited;
+  final DateTime resetAt;
+  String get quota => unlimited ? '今日不限次数' : '今日剩余 $remaining 次';
+}
+
+class AgentConfigRepository {
+  AgentConfigRepository(this.auth)
+      : user = auth.user!.id,
+        epoch = auth.accountSessionEpoch;
+  late final version = AppVersionHeaders.load();
+  final AuthProvider auth;
+  final int user, epoch;
+  bool get current =>
+      auth.isLoggedIn &&
+      auth.user?.id == user &&
+      auth.accountSessionEpoch == epoch;
+  static const prefix = 'device_agent_config_';
+  String get key => '$prefix$user';
+  static String consentKey(int user) => 'device_agent_consent_$user';
+  static Future<void> clearConfigs() async {
+    final prefs = await AppPreferencesStore.getInstance();
+    await Future.wait(
+        prefs.getKeys().where((k) => k.startsWith(prefix)).map(prefs.remove));
+  }
+
+  Future<AgentConfig> load() async {
+    final prefs = await AppPreferencesStore.getInstance();
+    final client = await version;
+    if (!current) throw const AgentProblem('login_required');
+    try {
+      final response = await auth.dio.get<Data>('/ai/agent/config',
+          queryParameters: {
+            'client_version': client.versionName,
+            'tools': agentToolNames.join(',')
+          },
+          options: Options(extra: {
+            'expectedAuthSessionEpoch': epoch,
+            'expectedAuthUserId': user
+          }));
+      if (!current) throw const AgentProblem('login_required');
+      final data = response.data!;
+      final config = AgentConfig(data);
+      await prefs.setString(key, jsonEncode(data));
+      return config;
+    } on DioException catch (e) {
+      final res = e.response;
+      if (!current) throw const AgentProblem('login_required');
+      if (res != null && res.statusCode! < 500) {
+        await prefs.remove(key);
+        final data = res.data;
+        throw AgentProblem(res.statusCode == 401
+            ? 'login_required'
+            : data is Map
+                ? data['code'] ?? 'unknown'
+                : 'unknown');
+      }
+      final cached = prefs.getString(key);
+      if (cached != null) return AgentConfig(jsonDecode(cached));
+      throw const AgentProblem('offline');
+    }
+  }
+}
+
+/// 保留代理错误码。每轮复用同一端点和预算，正文只交给流解析器。
+Future<Completion> requestAgentModel(
+    ModelExchange exchange,
+    AgentEndpoint endpoint,
+    List<Data> messages,
+    List<Data> schemas,
+    void Function(Completion) update) async {
+  final body = serializeStreamingRequest(endpoint,
+      {'messages': messages, if (schemas.isNotEmpty) 'tools': schemas});
+  final bytes = utf8.encode(body);
+  if (bytes.length > 1 << 20) throw const AgentProblem('agent_body_too_large');
+  final req = await exchange.connect(endpoint);
+  exchange.budget.model(input: bytes.length);
+  writeSerializedRequest(req, endpoint, body);
+  return exchange.receive(req, (response) async {
+    if (response.statusCode != 200) {
+      final text = await utf8.decodeStream(response);
+      if (text.trimLeft().startsWith('{')) {
+        final json = jsonDecode(text);
+        if (json is Map && json['code'] is String) {
+          throw AgentProblem(json['code']);
+        }
+      }
+      throw completionProblem(response.statusCode, text);
+    }
+    return readCompletion(response, update,
+        progress: exchange.progress,
+        active: () => exchange.budget.active,
+        onReport: exchange.budget.observe);
+  });
+}

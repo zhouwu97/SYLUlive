@@ -10,8 +10,8 @@ extension _PostMenu on _PostDetailScreenState {
     bool transparentBackground = false,
   }) {
     return AppBar(
-      backgroundColor: transparentBackground ||
-              context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
+      flexibleSpace: const PhotoHeaderBackdrop(),
+      backgroundColor: transparentBackground
           ? Colors.transparent
           : AppThemeTokens.of(context).background,
       surfaceTintColor: Colors.transparent,
@@ -26,7 +26,7 @@ extension _PostMenu on _PostDetailScreenState {
         style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w700,
-          color: isDark ? Colors.white : Colors.black87,
+          color: AppThemeTokens.of(context).textPrimary,
         ),
       ),
       actions: [
@@ -81,8 +81,8 @@ extension _PostMenu on _PostDetailScreenState {
     bool transparentBackground = false,
   }) {
     return AppBar(
-      backgroundColor: transparentBackground ||
-              context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true
+      flexibleSpace: const PhotoHeaderBackdrop(),
+      backgroundColor: transparentBackground
           ? Colors.transparent
           : AppThemeTokens.of(context).background,
       surfaceTintColor: Colors.transparent,

@@ -192,7 +192,8 @@ void main() {
     expect(find.text('界面设置'), findsOneWidget);
     expect(find.text('实时预览'), findsOneWidget);
     expect(find.text('简洁模式'), findsOneWidget);
-    expect(find.text('自定义背景'), findsOneWidget);
+    expect(find.text('自定义模式'), findsOneWidget);
+    expect(find.text('主题模式'), findsOneWidget);
     expect(find.text('深色模式'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -401,7 +402,7 @@ void main() {
     );
     expect(blurSlider.onChanged, isNull);
     expect(
-      find.text('仅在“自定义背景”模式下生效，请先选择背景图片'),
+      find.text('选择背景图片后可调节模糊程度'),
       findsOneWidget,
     );
   });

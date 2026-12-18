@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:shenliyuan/widgets/app_input_surface.dart';
 import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +11,7 @@ import '../../providers/theme_provider.dart';
 import '../../services/device_diagnostics_service.dart';
 import '../../services/idempotency_key.dart';
 import '../../services/publish_session_scope.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/image_upload_widget.dart';
@@ -221,7 +220,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   void _showDiagnosticsDialog() {
     final diag = _diagInfo;
     if (diag == null) return;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
     final env = diag.rawDetails['environment'] is Map<String, dynamic>
         ? diag.rawDetails['environment'] as Map<String, dynamic>
         : const <String, dynamic>{};
@@ -233,7 +232,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      backgroundColor: colors.card,
       shape: const RoundedRectangleBorder(
         borderRadius:
             BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
@@ -264,21 +263,19 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.teal.shade900.withValues(alpha: 0.3)
-                      : const Color(0xFFECFDF5),
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(Icons.shield_outlined,
-                        size: 16, color: Color(0xFF059669)),
-                    SizedBox(width: 8),
+                        size: 16, color: colors.onPrimaryContainer),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '不包含 JWT、Cookie、教务密码、学号及聊天正文；下方完整 JSON 即为实际发送内容。',
-                        style:
-                            TextStyle(fontSize: 12, color: Color(0xFF059669)),
+                        style: TextStyle(
+                            fontSize: 12, color: colors.onPrimaryContainer),
                       ),
                     ),
                   ],
@@ -300,14 +297,10 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.black.withValues(alpha: 0.25)
-                              : const Color(0xFFF8FAF9),
+                          color: colors.surfaceMuted,
                           borderRadius: BorderRadius.circular(AppRadius.md),
                           border: Border.all(
-                            color: isDark
-                                ? Colors.white12
-                                : const Color(0xFFE2EFEA),
+                            color: colors.cardBorder,
                           ),
                         ),
                         child: Column(
@@ -353,7 +346,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                                 : '未附带本地诊断日志'),
                         style: TextStyle(
                           fontSize: 12,
-                          color: isDark ? Colors.white70 : Colors.grey[700],
+                          color: colors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -362,12 +355,12 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                             .copyWith(dividerColor: Colors.transparent),
                         child: ExpansionTile(
                           tilePadding: EdgeInsets.zero,
-                          title: const Text(
+                          title: Text(
                             '查看完整 JSON',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.brandPrimary,
+                              color: colors.primary,
                             ),
                           ),
                           children: [
@@ -375,15 +368,11 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.black.withValues(alpha: 0.3)
-                                    : const Color(0xFFF8FAF9),
+                                color: colors.surfaceMuted,
                                 borderRadius:
                                     BorderRadius.circular(AppRadius.md),
                                 border: Border.all(
-                                  color: isDark
-                                      ? Colors.white12
-                                      : const Color(0xFFE2EFEA),
+                                  color: colors.cardBorder,
                                 ),
                               ),
                               child: SelectableText(
@@ -410,7 +399,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                   style: appGlassButtonStyle(
                       context,
                       ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.brandPrimary,
+                        backgroundColor: colors.primary,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md),
@@ -428,7 +417,10 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
 
   Widget _buildTypeChip(String type, String label, IconData icon) {
     final isSelected = _type == type;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
+    final foreground =
+        isSelected ? colors.onPrimaryContainer : colors.textSecondary;
+    final labelWidth = MediaQuery.textScalerOf(context).scale(13) * 4;
 
     return Expanded(
       child: GestureDetector(
@@ -441,63 +433,56 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
             _includeDiagnostics = type == 'bug';
           }
         }),
-        child: AppCardSurface(
-          foregroundDecoration: isSelected
-              ? BoxDecoration(
-                  border: Border.all(color: AppColors.brandPrimary, width: 1.6),
-                  borderRadius: BorderRadius.circular(AppRadius.md))
-              : null,
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.brandPrimary.withValues(alpha: isDark ? 0.25 : 0.1)
-                : (isDark
-                    ? Colors.white.withValues(alpha: 0.04)
-                    : const Color(0xFFF8FAF9)),
+            color: isSelected ? colors.primaryContainer : colors.surface,
             border: Border.all(
-              color: isSelected
-                  ? AppColors.brandPrimary
-                  : (isDark ? Colors.white12 : const Color(0xFFE2EFEA)),
+              color: isSelected ? colors.primary : colors.cardBorder,
               width: isSelected ? 1.6 : 0.8,
             ),
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: isSelected
-                    ? AppColors.brandPrimary
-                    : (isDark ? Colors.white70 : Colors.grey[700]),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected
-                      ? AppColors.brandPrimary
-                      : (isDark ? Colors.white70 : Colors.grey[800]),
+          child: LayoutBuilder(builder: (context, constraints) {
+            // 三类标签按最长的四个汉字统一判断，窄屏大字时保留完整文字。
+            final showIcon = constraints.maxWidth >= labelWidth + 28;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (showIcon) ...[
+                  Icon(icon, size: 18, color: foreground),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: foreground,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            );
+          }),
         ),
       ),
     );
   }
 
-  Widget _buildDiagnosticsCard(bool isDark) {
+  Widget _buildDiagnosticsCard() {
+    final colors = AppThemeTokens.of(context);
     return AppCardSurface(
+      themeArt: false,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: colors.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
+          color: colors.cardBorder,
           width: 0.8,
         ),
       ),
@@ -507,13 +492,13 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Row(
                   children: [
                     Icon(Icons.phonelink_setup_rounded,
-                        size: 18, color: AppColors.brandPrimary),
-                    SizedBox(width: 8),
-                    Expanded(
+                        size: 18, color: colors.primary),
+                    const SizedBox(width: 8),
+                    const Expanded(
                       child: Text(
                         '附带设备状态与最近诊断日志（最多 30 条）',
                         style: TextStyle(
@@ -525,7 +510,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               ),
               Switch.adaptive(
                 value: _includeDiagnostics,
-                activeTrackColor: AppColors.brandPrimary,
+                activeTrackColor: colors.primary,
                 onChanged: (val) => setState(() {
                   _userToggledDiagnostics = true;
                   _includeDiagnostics = val;
@@ -539,7 +524,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               _diagInfo!.summaryText,
               style: TextStyle(
                 fontSize: 12,
-                color: isDark ? Colors.white60 : Colors.grey[600],
+                color: colors.textSecondary,
                 height: 1.4,
               ),
             ),
@@ -555,11 +540,11 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               alignment: Alignment.centerRight,
               child: GestureDetector(
                 onTap: _showDiagnosticsDialog,
-                child: const Text(
+                child: Text(
                   '查看将发送的数据 >',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.brandPrimary,
+                    color: colors.primary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -575,14 +560,27 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   Widget build(BuildContext context) => AppPageBackground(builder: _buildPage);
 
   Widget _buildPage(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pageBg = themeProvider.isCleanBackgroundMode && !isDark
-        ? const Color(0xFFFFFAF4)
-        : Theme.of(context).colorScheme.surface;
+    final colors = AppThemeTokens.of(context);
+    final pageBg = AppPageBackground.color(context, colors.background);
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      borderSide: BorderSide(color: colors.outline),
+    );
+    final input = InputDecoration(
+      filled: true,
+      fillColor: colors.inputFill,
+      hintStyle: TextStyle(fontSize: 14, color: colors.textSecondary),
+      counterStyle: TextStyle(color: colors.textSecondary),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: outline,
+      enabledBorder: outline,
+      focusedBorder: outline.copyWith(
+        borderSide: BorderSide(color: colors.primary, width: 2),
+      ),
+    );
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, pageBg),
+      backgroundColor: pageBg,
       appBar: AppBar(
         title: Text(
           '创建工单',
@@ -593,7 +591,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
         ),
         centerTitle: true,
         elevation: 0,
-        backgroundColor: AppPageBackground.color(context, pageBg),
+        backgroundColor: pageBg,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -628,36 +626,15 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            AppInputSurface(
-                child: TextField(
+            TextField(
               controller: _titleController,
               maxLength: 60,
-              decoration: InputDecoration(
+              decoration: input.copyWith(
                 hintText:
                     _type == 'bug' ? '例如：课表重新同步后课程时间没有更新' : '例如：希望课表支持临时调整课程',
-                hintStyle: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                filled: false,
-                fillColor: Colors.transparent,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                  ),
-                ),
                 counterText: '',
               ),
-            )),
+            ),
             const SizedBox(height: 20),
 
             // 详细描述
@@ -666,35 +643,15 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            AppInputSurface(
-                child: TextField(
+            TextField(
               controller: _descController,
               maxLines: 5,
               maxLength: 1000,
-              decoration: InputDecoration(
+              decoration: input.copyWith(
                 hintText:
                     _type == 'bug' ? '请描述发生了什么，什么情况下会出现……' : '请描述你的想法与期望如何使用……',
-                hintStyle: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                filled: false,
-                fillColor: Colors.transparent,
-                contentPadding: const EdgeInsets.all(16),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                  ),
-                ),
               ),
-            )),
+            ),
             const SizedBox(height: 8),
 
             // 复现信息只对问题反馈开放，建议和其他类型保持简洁描述链路。
@@ -710,14 +667,14 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                             ? Icons.remove_circle_outline
                             : Icons.add_circle_outline,
                         size: 18,
-                        color: AppColors.brandPrimary,
+                        color: colors.primary,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         _expandRepro ? '收起复现信息' : '＋ 补充复现信息 (可选)',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.brandPrimary,
+                          color: colors.primary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -729,14 +686,13 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
             if (_type == 'bug' && _expandRepro) ...[
               const SizedBox(height: 8),
               AppCardSurface(
+                themeArt: false,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.03)
-                      : const Color(0xFFF9FBFA),
+                  color: colors.card,
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   border: Border.all(
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
+                    color: colors.cardBorder,
                   ),
                 ),
                 child: Column(
@@ -806,7 +762,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
             const SizedBox(height: 24),
 
             // 设备诊断信息卡片
-            _buildDiagnosticsCard(isDark),
+            _buildDiagnosticsCard(),
 
             const SizedBox(height: 32),
 
@@ -819,8 +775,8 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                 style: appGlassButtonStyle(
                     context,
                     ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.brandPrimary,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colors.primary,
+                      foregroundColor: colors.onPrimary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -838,8 +794,10 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                     : Text(
                         '提交反馈',
                         style: TextStyle(
-                          fontFamily:
-                              Theme.of(context).textTheme.labelLarge?.fontFamily,
+                          fontFamily: Theme.of(context)
+                              .textTheme
+                              .labelLarge
+                              ?.fontFamily,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),

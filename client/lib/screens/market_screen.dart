@@ -23,7 +23,8 @@ import 'create_post_screen.dart';
 abstract final class AppLayout {
   static const double floatingNavHeight = 64;
   static const double floatingNavBottomMargin = 12;
-  static const double fabNavGap = 12;
+  static const double listBottomPadding =
+      floatingNavHeight + floatingNavBottomMargin + 16;
 }
 
 final class _MarketTokens {
@@ -703,185 +704,125 @@ class _MarketScreenState extends State<MarketScreen> {
           final initialError =
               _searchQuery.isEmpty && allPosts.isEmpty && feedError != null;
 
-          return Stack(
+          return Column(
             children: [
-              RefreshIndicator(
-                onRefresh: _refreshCurrent,
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        MediaQuery.paddingOf(context).top + 8,
-                        16,
-                        8,
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildListDelegate([
-                          _buildHeader(isDark, themeProvider),
-                          const SizedBox(height: 12),
-                          _buildSearchBar(isDark),
-                          const SizedBox(height: 10),
-                          _buildCategoryRow(isDark),
-                          const SizedBox(height: 8),
-                          _buildSortFilterRow(isDark, marketPosts.length),
-                          if (_searchQuery.isEmpty &&
-                              feedError != null &&
-                              allPosts.isNotEmpty)
-                            _buildStaleErrorBanner(
-                              isDark,
-                              feedError,
-                            ),
-                        ]),
-                      ),
-                    ),
-                    if (_isSearching)
-                      const SliverFillRemaining(
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (initialError)
-                      SliverToBoxAdapter(
-                        child: _buildInitialErrorState(
-                          isDark,
-                          feedError,
-                        ),
-                      )
-                    else if (marketPosts.isEmpty)
-                      SliverToBoxAdapter(
-                        child: _buildEmptyState(isDark),
-                      )
-                    else if (themeProvider.marketIsListView)
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            marketPosts.length <= 2
-                                ? 12.0
-                                : AppLayout.floatingNavHeight +
-                                    AppLayout.floatingNavBottomMargin +
-                                    AppLayout.fabNavGap +
-                                    120),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) =>
-                                _buildMarketCard(marketPosts[index], false),
-                            childCount: marketPosts.length,
-                          ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            marketPosts.length <= 2
-                                ? 12.0
-                                : AppLayout.floatingNavHeight +
-                                    AppLayout.floatingNavBottomMargin +
-                                    AppLayout.fabNavGap +
-                                    120),
-                        sliver: SliverLayoutBuilder(
-                          builder: (context, constraints) =>
-                              SliverMasonryGrid.count(
-                            crossAxisCount: ResponsiveUtil.gridColumnCount(
-                              constraints.crossAxisExtent,
-                              spacing: 12,
-                            ),
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childCount: marketPosts.length,
-                            itemBuilder: (context, index) =>
-                                _buildMarketCard(marketPosts[index], true),
-                          ),
-                        ),
-                      ),
-                    if (_searchQuery.isEmpty &&
-                        !_isSearching &&
-                        marketPosts.isNotEmpty &&
-                        (isLoading || feedError != null))
-                      SliverToBoxAdapter(
-                        child: _buildPaginationFooter(
-                          isDark,
-                          isLoading: isLoading,
-                          error: feedError,
-                        ),
-                      ),
-                    if (!_isSearching &&
-                        _searchQuery.isEmpty &&
-                        marketPosts.isNotEmpty &&
-                        marketPosts.length <= 2)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            AppLayout.floatingNavHeight +
-                                AppLayout.floatingNavBottomMargin +
-                                AppLayout.fabNavGap +
-                                16),
-                        sliver: SliverToBoxAdapter(
-                            child: _buildSparseGuidance(isDark)),
-                      ),
-                  ],
+              PhotoHeaderBackdrop(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      16, MediaQuery.paddingOf(context).top + 8, 16, 12),
+                  child: _buildHeader(isDark, themeProvider,
+                      showPublish: marketPosts.isNotEmpty),
                 ),
               ),
-              if (marketPosts.isNotEmpty)
-                Positioned(
-                  right: 0,
-                  bottom: ResponsiveUtil.useSideNavigation(context)
-                      ? MediaQuery.paddingOf(context).bottom + 20
-                      : AppLayout.floatingNavHeight +
-                          AppLayout.floatingNavBottomMargin +
-                          AppLayout.fabNavGap +
-                          16,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: SizedBox(
-                      height: 48,
-                      child: FloatingActionButton.extended(
-                        heroTag: 'market_fab',
-                        elevation: 2,
-                        label: const Text('发布'),
-                        icon: const Icon(Icons.add),
-                        backgroundColor: _MarketTokens.accent(context, isDark),
-                        foregroundColor: _MarketTokens.onAccent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        onPressed: () async {
-                          final authProvider = context.read<AuthProvider>();
-                          if (!authProvider.isLoggedIn) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('请先登录')),
-                            );
-                            Navigator.pushNamed(context, '/login');
-                            return;
-                          }
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CreatePostScreen(
-                                boardId: 2,
-                                defaultPostType:
-                                    _defaultPublishTypeForCurrentView,
-                                allowedPostTypes: widget.onlyPostTypes,
-                              ),
-                            ),
-                          );
-                          if (mounted) {
-                            await _refreshCurrent();
-                          }
-                        },
-                      ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _refreshCurrent,
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
                     ),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        sliver: SliverList(
+                          delegate: SliverChildListDelegate([
+                            _buildSearchBar(isDark),
+                            const SizedBox(height: 10),
+                            _buildCategoryRow(isDark),
+                            const SizedBox(height: 8),
+                            _buildSortFilterRow(isDark, marketPosts.length),
+                            if (_searchQuery.isEmpty &&
+                                feedError != null &&
+                                allPosts.isNotEmpty)
+                              _buildStaleErrorBanner(
+                                isDark,
+                                feedError,
+                              ),
+                          ]),
+                        ),
+                      ),
+                      if (_isSearching)
+                        const SliverFillRemaining(
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (initialError)
+                        SliverToBoxAdapter(
+                          child: _buildInitialErrorState(
+                            isDark,
+                            feedError,
+                          ),
+                        )
+                      else if (marketPosts.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _buildEmptyState(isDark),
+                        )
+                      else if (themeProvider.marketIsListView)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              marketPosts.length <= 2
+                                  ? 12.0
+                                  : AppLayout.listBottomPadding),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) =>
+                                  _buildMarketCard(marketPosts[index], false),
+                              childCount: marketPosts.length,
+                            ),
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              marketPosts.length <= 2
+                                  ? 12.0
+                                  : AppLayout.listBottomPadding),
+                          sliver: SliverLayoutBuilder(
+                            builder: (context, constraints) =>
+                                SliverMasonryGrid.count(
+                              crossAxisCount: ResponsiveUtil.gridColumnCount(
+                                constraints.crossAxisExtent,
+                                spacing: 12,
+                              ),
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              childCount: marketPosts.length,
+                              itemBuilder: (context, index) =>
+                                  _buildMarketCard(marketPosts[index], true),
+                            ),
+                          ),
+                        ),
+                      if (_searchQuery.isEmpty &&
+                          !_isSearching &&
+                          marketPosts.isNotEmpty &&
+                          (isLoading || feedError != null))
+                        SliverToBoxAdapter(
+                          child: _buildPaginationFooter(
+                            isDark,
+                            isLoading: isLoading,
+                            error: feedError,
+                          ),
+                        ),
+                      if (!_isSearching &&
+                          _searchQuery.isEmpty &&
+                          marketPosts.isNotEmpty &&
+                          marketPosts.length <= 2)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(
+                              16, 0, 16, AppLayout.listBottomPadding),
+                          sliver: SliverToBoxAdapter(
+                              child: _buildSparseGuidance(isDark)),
+                        ),
+                    ],
                   ),
                 ),
+              ),
             ],
           );
         },
@@ -918,47 +859,54 @@ class _MarketScreenState extends State<MarketScreen> {
     final showProxy = _allowedTypes.contains('proxy');
     if (!showBuy && !showProxy) return const SizedBox.shrink();
     return AppCardSurface(
+      followCardOpacity: false,
+      applyCardStyle: true,
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
         color: _MarketTokens.cardBg(context),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: _MarketTokens.borderColor(context)),
       ),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '还没找到想要的？',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _MarketTokens.titleColor(context),
-                  ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '还没找到想要的？',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _MarketTokens.titleColor(context),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '发布求购或办事，让同学主动联系你',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: _MarketTokens.subColor(context),
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '发布求购或办事，让同学主动联系你',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _MarketTokens.subColor(context),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          if (showBuy)
-            _buildGuidanceChip('发布求购', isDark, () => _openMarketPublish('buy')),
-          if (showBuy && showProxy) const SizedBox(width: 8),
-          if (showProxy)
-            _buildGuidanceChip(
-                '发布办事', isDark, () => _openMarketPublish('proxy')),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (showBuy)
+                _buildGuidanceChip(
+                    '发布求购', isDark, () => _openMarketPublish('buy')),
+              if (showProxy)
+                _buildGuidanceChip(
+                    '发布办事', isDark, () => _openMarketPublish('proxy')),
+            ],
+          ),
         ],
       ),
     );
@@ -990,7 +938,8 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
-  Widget _buildHeader(bool isDark, ThemeProvider themeProvider) {
+  Widget _buildHeader(bool isDark, ThemeProvider themeProvider,
+      {required bool showPublish}) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1020,6 +969,25 @@ class _MarketScreenState extends State<MarketScreen> {
           ),
         ),
         _buildViewToggleButton(isDark, themeProvider),
+        if (showPublish) ...[
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: () =>
+                _openMarketPublish(_defaultPublishTypeForCurrentView),
+            icon: const Icon(Icons.add, size: 19),
+            label: const Text('发布'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 42),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              backgroundColor: _MarketTokens.accent(context, isDark),
+              foregroundColor: _MarketTokens.onAccent,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1195,18 +1163,35 @@ class _MarketScreenState extends State<MarketScreen> {
 
   Widget _buildSortFilterRow(bool isDark, int count) {
     final accent = _MarketTokens.accent(context, isDark);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final photo = context.watch<ThemeProvider>().needsPhotoContrast && count > 0;
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
       children: [
-        Text(
-          count > 0 ? '共 $count 条' : '',
-          style: TextStyle(
-            fontSize: 12,
-            color: _MarketTokens.subColor(context),
-            fontWeight: FontWeight.w600,
+        Container(
+          padding: photo
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+              : null,
+          decoration: photo
+              ? BoxDecoration(
+                  color: _MarketTokens.cardBg(context),
+                  borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
+                )
+              : null,
+          child: Text(
+            count > 0 ? '共 $count 条' : '',
+            style: TextStyle(
+              fontSize: 12,
+              color: _MarketTokens.subColor(context),
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
           children: [
             _buildPillButton(
               isDark: isDark,
@@ -1215,7 +1200,6 @@ class _MarketScreenState extends State<MarketScreen> {
               accent: accent,
               onTap: _showSortBottomSheet,
             ),
-            const SizedBox(width: 8),
             _buildPillButton(
               isDark: isDark,
               label: '筛选',
@@ -1292,6 +1276,8 @@ class _MarketScreenState extends State<MarketScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 48, 16, 0),
       child: AppCardSurface(
+        followCardOpacity: false,
+        applyCardStyle: true,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         decoration: BoxDecoration(
           color: _MarketTokens.cardBg(context),
@@ -1342,11 +1328,14 @@ class _MarketScreenState extends State<MarketScreen> {
 
   Widget _buildStaleErrorBanner(bool isDark, String error) {
     return AppCardSurface(
+      followCardOpacity: false,
+      themeArt: false,
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark
-            ? Colors.orange.withValues(alpha: 0.12)
+            ? Color.alphaBlend(Colors.orange.withValues(alpha: 0.12),
+                _MarketTokens.cardBg(context))
             : const Color(0xFFFFF4E5), // theme: fixed 刷新失败警告色
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
@@ -1404,17 +1393,14 @@ class _MarketScreenState extends State<MarketScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       child: Center(
-        child: TextButton.icon(
+        child: FilledButton.tonalIcon(
           onPressed: () => context.read<PostProvider>().loadPosts(
                 boardId: 2,
                 type: _selectedServerType,
                 sort: _sortType,
               ),
           icon: const Icon(Icons.refresh, size: 18),
-          label: Text(
-            '加载更多失败，点击重试',
-            style: TextStyle(color: AppThemeTokens.of(context).textSecondary),
-          ),
+          label: const Text('加载更多失败，点击重试'),
         ),
       ),
     );
@@ -1429,6 +1415,8 @@ class _MarketScreenState extends State<MarketScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 48, 16, 0),
       child: AppCardSurface(
+        followCardOpacity: false,
+        applyCardStyle: true,
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
         decoration: BoxDecoration(
           color: _MarketTokens.cardBg(context),
@@ -1479,29 +1467,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 width: 200,
                 height: 44,
                 child: ElevatedButton.icon(
-                  onPressed: () async {
-                    final authProvider = context.read<AuthProvider>();
-                    if (!authProvider.isLoggedIn) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('请先登录')),
-                      );
-                      Navigator.pushNamed(context, '/login');
-                      return;
-                    }
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CreatePostScreen(
-                          boardId: 2,
-                          defaultPostType: defaultType,
-                          allowedPostTypes: widget.onlyPostTypes,
-                        ),
-                      ),
-                    );
-                    if (mounted) {
-                      await _refreshCurrent();
-                    }
-                  },
+                  onPressed: () => _openMarketPublish(defaultType),
                   icon: const Icon(Icons.add, size: 18),
                   label: Text(
                     _publishLabel(defaultType),

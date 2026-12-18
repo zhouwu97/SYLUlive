@@ -13,9 +13,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/poll_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
+import '../../widgets/app_page_background.dart';
 import '../../widgets/global_background_wrapper.dart';
 import '../../services/poll_service.dart';
 import '../../services/post_reply_service.dart';
@@ -708,13 +709,14 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final transparentBackground = widget.isDesktopSplitMode ||
-        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true;
+    final transparentBackground =
+        widget.isDesktopSplitMode || AppPageBackground.showsWallpaper(context);
     final post = _post;
     if (post == null) {
       return Scaffold(
         backgroundColor: transparentBackground ? Colors.transparent : null,
         appBar: AppBar(
+          flexibleSpace: const PhotoHeaderBackdrop(),
           automaticallyImplyLeading: !widget.hideBackButton,
           leading: widget.hideBackButton
               ? null
@@ -740,6 +742,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       backgroundColor: transparentBackground ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
+        flexibleSpace: const PhotoHeaderBackdrop(),
         automaticallyImplyLeading: !widget.hideBackButton,
         leading:
             widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
@@ -763,8 +766,17 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                   children: [
                     Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg),
-                        child: AppContentSurface.reading(
+                            horizontal: AppSpacing.sm),
+                        child: AppCardSurface(
+                          followCardOpacity: false,
+                          applyCardStyle: false,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs),
+                          decoration: BoxDecoration(
+                            color: AppThemeTokens.of(context).card,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -784,32 +796,33 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                           ),
                         )),
                     const SizedBox(height: 8),
-                    PollPostCard(
-                      post: post,
-                      variant: PollCardVariant.centerFull,
-                      margin: EdgeInsets.zero,
-                      onPostUpdated: (updated) {
-                        setState(() {
-                          _post = updated;
-                        });
-                      },
-                      onAuthorTap: widget.onAuthorTap ??
-                          (id) => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UserHomeScreen(userId: id),
+                    AppSolidSurfaceScope(
+                      child: PollPostCard(
+                        post: post,
+                        variant: PollCardVariant.centerFull,
+                        margin: EdgeInsets.zero,
+                        onPostUpdated: (updated) {
+                          setState(() {
+                            _post = updated;
+                          });
+                        },
+                        onAuthorTap: widget.onAuthorTap ??
+                            (id) => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => UserHomeScreen(userId: id),
+                                  ),
                                 ),
-                              ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCardSurface(
                       key: const ValueKey('poll-comments-surface'),
                       followCardOpacity: false,
+                      applyCardStyle: true,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.surfaceSecondaryDark
-                            : AppColors.surfaceSecondaryLight,
+                        color: AppThemeTokens.of(context).card,
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       child: Column(

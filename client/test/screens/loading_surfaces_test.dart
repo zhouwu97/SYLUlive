@@ -402,7 +402,8 @@ void main() {
         expect(original.right, viewport.width - 16);
         expect(original.height, greaterThan(600));
         expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-            findsOneWidget);
+            findsNothing);
+        expect(tester.widget<AppCardSurface>(surface).followCardOpacity, isFalse);
         await appearance.setFrostedGlass(false);
         await tester.pump();
         expect(tester.getRect(surface), original);

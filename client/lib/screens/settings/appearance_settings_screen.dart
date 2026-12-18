@@ -21,6 +21,8 @@ import 'frosted_glass_settings_screen.dart';
 import '../../widgets/app_card.dart';
 import '../../features/theme_pack/theme_layout_decoration_screen.dart';
 import '../../features/theme_pack/theme_section.dart';
+import '../../features/theme_pack/installed_themes_screen.dart';
+import '../../features/theme_pack/theme_store_screen.dart';
 import '../../features/theme_pack/theme_workshop_screen.dart';
 import '../../features/theme_pack/themed_wallpaper_layer.dart';
 
@@ -96,29 +98,32 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     ));
   }
 
-  Future<void> _handleBackgroundModeChange(
-    BuildContext context,
-    ThemeProvider themeProvider,
-    AppBackgroundMode mode,
-  ) async {
-    if (mode == AppBackgroundMode.clean) {
-      await themeProvider.setCleanBackgroundMode();
+  bool _switchingMode = false;
+
+  Future<void> _selectMode(AppAppearanceMode mode) async {
+    if (_switchingMode) return;
+    final theme = context.read<ThemeProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    if (theme.isInTrial) {
+      messenger.showSnackBar(const SnackBar(content: Text('请先结束或应用正在试用的主题')));
       return;
     }
-
-    if (themeProvider.hasAnyBackground) {
-      await themeProvider.trySetCustomBackgroundMode();
-      return;
-    }
-
-    final isLandscapeScreen =
-        MediaQuery.of(context).orientation == Orientation.landscape;
-
-    if (context.mounted) {
-      await BackgroundPickerSheet.show(
-        context,
-        isLandscape: isLandscapeScreen,
-      );
+    setState(() => _switchingMode = true);
+    try {
+      if (await theme.switchAppearanceMode(mode) || !mounted) return;
+      final installed = await theme.installedThemes();
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => installed.isEmpty
+            ? const ThemeStoreScreen()
+            : const InstalledThemesScreen(),
+      ));
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('外观切换失败，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _switchingMode = false);
     }
   }
 
@@ -396,34 +401,25 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     return SettingsPageScaffold(
       title: '界面设置',
       children: [
-        if (widget.showThemeFirst) themeSection,
-        // 智能实时自适应微缩预览卡片
-        _buildLivePreviewCard(context, themeProvider),
-        if (!widget.showThemeFirst) themeSection,
-
-        // 主题模式段落
+        // 模式选择置于可变高度的主题摘要之前，切换后按钮保持原位。
         SettingsSection(
-          title: '界面主题模式',
+          title: '外观模式',
           showCard: false,
           children: [
-            CampusSegmentedControl<AppBackgroundMode>(
-              items: const [
-                CampusSegmentItem(
-                  value: AppBackgroundMode.clean,
-                  label: '简洁模式',
-                ),
-                CampusSegmentItem(
-                  value: AppBackgroundMode.custom,
-                  label: '自定义背景',
-                ),
+            CampusSegmentedControl<AppAppearanceMode>(
+              items: [
+                for (final mode in AppAppearanceMode.values)
+                  CampusSegmentItem(value: mode, label: mode.label),
               ],
-              selectedValue: themeProvider.backgroundMode,
-              onSelectionChanged: (mode) =>
-                  _handleBackgroundModeChange(context, themeProvider, mode),
+              selectedValue: themeProvider.appearanceMode,
+              onSelectionChanged: _selectMode,
             ),
+            if (_switchingMode) const LinearProgressIndicator(),
           ],
         ),
 
+        if (widget.showThemeFirst) themeSection,
+        _buildLivePreviewCard(context, themeProvider),
         SettingsSection(
           title: '配色模式',
           showCard: false,
@@ -442,6 +438,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
           ],
         ),
 
+        if (!widget.showThemeFirst) themeSection,
         SettingsSection(
           title: '文字显示',
           children: [
@@ -526,7 +523,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               title: '背景高斯模糊',
               subtitle: customBackgroundActive
                   ? '仅模糊自定义背景图片，不影响文字、卡片和按钮'
-                  : '仅在“自定义背景”模式下生效，请先选择背景图片',
+                  : '选择背景图片后可调节模糊程度',
               value: themeProvider.backgroundBlur,
               min: 0,
               max: 30,

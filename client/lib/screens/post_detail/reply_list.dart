@@ -3,6 +3,7 @@ part of '../post_detail_screen.dart';
 extension _ReplyList on _PostDetailScreenState {
   /// 评论排序选择器：热门 / 最新。
   Widget _buildReplySortSelector(bool isDark) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _showReplySortSheet(isDark),
@@ -18,7 +19,7 @@ extension _ReplyList on _PostDetailScreenState {
                 height: 12,
                 child: CircularProgressIndicator(
                   strokeWidth: 1.6,
-                  color: isDark ? Colors.white38 : Colors.grey[500],
+                  color: color,
                 ),
               ),
               const SizedBox(width: 6),
@@ -28,14 +29,14 @@ extension _ReplyList on _PostDetailScreenState {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: isDark ? Colors.white54 : Colors.grey[600],
+                color: color,
               ),
             ),
             const SizedBox(width: 2),
             Icon(
               Icons.arrow_drop_down,
               size: 18,
-              color: isDark ? Colors.white38 : Colors.grey[500],
+              color: color,
             ),
           ],
         ),
@@ -132,7 +133,7 @@ extension _ReplyList on _PostDetailScreenState {
         Icon(
           Icons.forum_outlined,
           size: 18,
-          color: isDark ? Colors.white30 : Colors.grey[500],
+          color: AppThemeTokens.of(context).primary,
         ),
         const SizedBox(width: 8),
         Text(
@@ -140,7 +141,7 @@ extension _ReplyList on _PostDetailScreenState {
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white38 : Colors.grey[500],
+            color: AppThemeTokens.of(context).textPrimary,
           ),
         ),
         const Spacer(),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_theme_tokens.dart';
+import '../widgets/app_page_background.dart';
 import '../widgets/campus_map_image.dart';
 
 class CampusMapTabPage extends StatefulWidget {
@@ -11,20 +13,18 @@ class CampusMapTabPage extends StatefulWidget {
 }
 
 class _CampusMapTabPageState extends State<CampusMapTabPage> {
-  late final TransformationController _mapController;
+  final _mapController = TransformationController();
   bool _orientationOverridden = false;
+  bool _fullScreen = false;
   bool _changingOrientation = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _mapController = TransformationController();
-  }
 
   @override
   void dispose() {
     if (_orientationOverridden) {
       SystemChrome.setPreferredOrientations(const []);
+    }
+    if (_fullScreen) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _mapController.dispose();
     super.dispose();
@@ -32,21 +32,32 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
 
   Future<void> _toggleLandscape() async {
     if (_changingOrientation) return;
-    final useLandscape = !_orientationOverridden;
+    final landscape = !_orientationOverridden;
+    final phone = MediaQuery.sizeOf(context).shortestSide < 600;
+    final changeBars = _fullScreen || (landscape && phone);
     setState(() {
       _changingOrientation = true;
-      // 在请求完成前离开页面也必须恢复 App 默认的系统旋转策略。
-      _orientationOverridden = useLandscape;
+      _orientationOverridden = landscape;
+      _fullScreen = landscape && phone;
     });
+    _resetMap();
     try {
-      await SystemChrome.setPreferredOrientations(
-        useLandscape
-            ? const [
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ]
-            : const [],
-      );
+      await Future.wait([
+        SystemChrome.setPreferredOrientations(
+          landscape
+              ? const [
+                  DeviceOrientation.landscapeLeft,
+                  DeviceOrientation.landscapeRight,
+                ]
+              : const [],
+        ),
+        if (changeBars)
+          SystemChrome.setEnabledSystemUIMode(
+            _fullScreen
+                ? SystemUiMode.immersiveSticky
+                : SystemUiMode.edgeToEdge,
+          ),
+      ]);
     } finally {
       if (mounted) setState(() => _changingOrientation = false);
     }
@@ -55,92 +66,115 @@ class _CampusMapTabPageState extends State<CampusMapTabPage> {
   void _resetMap() => _mapController.value = Matrix4.identity();
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF111315) : const Color(0xFFFAF8F4);
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_fullScreen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _fullScreen) _toggleLandscape();
+        },
+        child: AppPageBackground(builder: _buildPage),
+      );
 
+  Widget _buildPage(BuildContext context) {
+    final colors = AppThemeTokens.of(context);
+    final phone = MediaQuery.sizeOf(context).shortestSide < 600;
+    final reset = IconButton(
+      tooltip: '复位地图',
+      onPressed: _resetMap,
+      icon: const Icon(Icons.restart_alt_rounded),
+    );
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: const Text('校园地图'),
-        centerTitle: true,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: bgColor,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: isDark ? Colors.white : const Color(0xFF20212B),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.pinch_rounded,
-                    size: 18,
-                    color: isDark ? Colors.white54 : Colors.black54,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '双指缩放 · 拖动查看',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? Colors.white60 : Colors.black54,
-                      ),
+      backgroundColor: _fullScreen
+          ? Colors.black
+          : AppPageBackground.color(context, colors.background),
+      appBar: _fullScreen
+          ? null
+          : AppBar(
+              leading: const BackButton(),
+              title: const Text('校园地图'),
+              centerTitle: true,
+              backgroundColor: Colors.transparent,
+              foregroundColor: colors.appBarForeground,
+              surfaceTintColor: Colors.transparent,
+            ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          SafeArea(
+            top: false,
+            bottom: !_fullScreen,
+            left: !_fullScreen,
+            right: !_fullScreen,
+            child: Column(
+              children: [
+                if (!_fullScreen)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Icon(Icons.pinch_rounded,
+                            size: 18, color: colors.textSecondary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text('双指缩放 · 拖动查看',
+                              style: TextStyle(
+                                  fontSize: 13, color: colors.textSecondary)),
+                        ),
+                        reset,
+                        IconButton(
+                          tooltip: _orientationOverridden
+                              ? '跟随系统旋转'
+                              : phone
+                                  ? '全屏查看'
+                                  : '横屏查看',
+                          onPressed:
+                              _changingOrientation ? null : _toggleLandscape,
+                          icon: Icon(_orientationOverridden
+                              ? Icons.stay_current_portrait_rounded
+                              : phone
+                                  ? Icons.fullscreen_rounded
+                                  : Icons.stay_current_landscape_rounded),
+                        ),
+                      ],
                     ),
                   ),
-                  Tooltip(
-                    message: '复位地图',
-                    child: IconButton(
-                      onPressed: _resetMap,
-                      icon: const Icon(Icons.restart_alt_rounded),
-                    ),
-                  ),
-                  Tooltip(
-                    message: _orientationOverridden ? '跟随系统旋转' : '横屏查看',
-                    child: IconButton(
-                      onPressed: _changingOrientation ? null : _toggleLandscape,
-                      icon: Icon(
-                        _orientationOverridden
-                            ? Icons.stay_current_portrait_rounded
-                            : Icons.stay_current_landscape_rounded,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E2226) : Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : const Color(0xFFE2EFEA),
-                    ),
-                  ),
+                Expanded(
                   child: InteractiveViewer(
                     transformationController: _mapController,
-                    minScale: 1,
                     maxScale: 5,
                     boundaryMargin: const EdgeInsets.all(160),
-                    child: const SizedBox.expand(
-                      child: CampusMapImage(alignment: Alignment.topCenter),
+                    child: const SizedBox.expand(child: CampusMapImage()),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_fullScreen)
+            SafeArea(
+              minimum: const EdgeInsets.all(8),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(24),
+                  child: IconTheme(
+                    data: const IconThemeData(color: Colors.white),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: '退出全屏',
+                          onPressed:
+                              _changingOrientation ? null : _toggleLandscape,
+                          icon: const Icon(Icons.fullscreen_exit_rounded),
+                        ),
+                        reset,
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
     );
   }

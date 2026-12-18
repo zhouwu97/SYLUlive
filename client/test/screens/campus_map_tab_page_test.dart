@@ -9,6 +9,42 @@ import 'package:shenliyuan/widgets/campus_map_image.dart';
 import '../helpers/golden_viewport.dart';
 
 void main() {
+  testWidgets('手机全屏复用地图，铺满横屏，返回先退出全屏并恢复系统栏', (tester) async {
+    final bars = <String>[];
+    final rotations = <List<dynamic>>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+        bars.add(call.arguments as String);
+      } else if (call.method == 'SystemChrome.setPreferredOrientations') {
+        rotations.add(call.arguments as List);
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    await tester.pumpWidget(const MaterialApp(home: CampusMapTabPage()));
+    final image = tester.state(find.byType(CampusMapImage));
+    await tester.tap(find.byTooltip('全屏查看'));
+    await tester.pump();
+    await setGoldenViewport(tester, const Size(844, 390));
+    await tester.pump();
+    expect(bars.last, 'SystemUiMode.immersiveSticky');
+    expect(rotations.last, contains('DeviceOrientation.landscapeLeft'));
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('双指缩放 · 拖动查看'), findsNothing);
+    expect(tester.getRect(find.byType(InteractiveViewer)),
+        const Rect.fromLTWH(0, 0, 844, 390));
+    expect(tester.state(find.byType(CampusMapImage)), same(image));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('校园地图'), findsOneWidget);
+    expect(bars.last, 'SystemUiMode.edgeToEdge');
+    expect(rotations.last, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('地图退出横屏或关闭页面后恢复系统方向策略', (tester) async {
     final calls = <List<dynamic>>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

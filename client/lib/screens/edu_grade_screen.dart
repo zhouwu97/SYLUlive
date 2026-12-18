@@ -16,6 +16,7 @@ import '../models/edu_academic_situation.dart';
 import '../models/edu_credit_requirement.dart';
 import '../models/edu_grade.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_theme_tokens.dart';
 import '../utils/edu_semester_utils.dart';
 import '../utils/grade_screen_registry.dart';
 import '../widgets/edu_grade/grade_summary_card.dart';
@@ -1041,10 +1042,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: AppPageBackground.color(
-          context,
-          Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF111315)
-              : const Color(0xFFFFFAF4)),
+          context, AppThemeTokens.of(context).background),
       endDrawerEnableOpenDragGesture: false,
       drawerScrimColor: Colors.black.withValues(alpha: 0.42),
       endDrawer: GradeManageDrawer(
@@ -1428,7 +1426,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
     required VoidCallback onTap,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+    final accent = AppThemeTokens.of(context).primary;
 
     return Material(
       color: selected
@@ -1466,7 +1464,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
 
   Widget _buildCourseSectionHeader() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+    final accent = AppThemeTokens.of(context).primary;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),

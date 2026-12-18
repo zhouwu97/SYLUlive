@@ -3,6 +3,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'package:provider/provider.dart';
 import '../../providers/theme_provider.dart';
 import '../campus/campus_theme.dart';
+import '../app_page_background.dart';
 import '../global_background_wrapper.dart';
 import '../liquid_glass/liquid_glass_scene.dart';
 
@@ -29,9 +30,14 @@ class SettingsPageScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseTheme = Theme.of(context);
     final appearance = context.watch<ThemeProvider?>();
-    final pageBg = appearance?.hasSeeThroughBackground == true
-        ? Colors.transparent
-        : CampusTheme.pageBackground(context);
+    final wallpaper = AppPageBackground.showsWallpaper(context);
+    final pageBg =
+        wallpaper ? Colors.transparent : CampusTheme.pageBackground(context);
+    // 透明度很低时只弱化设置页的壁纸，不改变主题卡片参数和壁纸预览。
+    final backdrop = wallpaper
+        ? AppThemeTokens.of(context).background.withValues(
+            alpha: .72 * (1 - appearance!.effectiveComponentOpacity))
+        : pageBg;
 
     Widget content = Center(
       child: ConstrainedBox(
@@ -63,7 +69,7 @@ class SettingsPageScaffold extends StatelessWidget {
     final page = Scaffold(
       backgroundColor: pageBg,
       appBar: AppBar(
-        flexibleSpace: appBarBackground,
+        flexibleSpace: appBarBackground ?? const PhotoHeaderBackdrop(),
         title: Text(
           title,
           style: TextStyle(
@@ -92,7 +98,7 @@ class SettingsPageScaffold extends StatelessWidget {
       child: LiquidGlassScene(
         background: Stack(fit: StackFit.expand, children: [
           if (appearance != null) const CustomBackgroundLayer(),
-          ColoredBox(color: pageBg),
+          ColoredBox(color: backdrop),
         ]),
         overlay: BackdropGroup(child: page),
       ),

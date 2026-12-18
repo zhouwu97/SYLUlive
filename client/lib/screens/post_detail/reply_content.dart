@@ -30,8 +30,7 @@ extension _ReplyContent on _PostDetailScreenState {
 
   /// 解析子回复内容中的 @用户名 并高亮
   Widget _buildChildContent(
-    Reply r,
-    bool isDark, {
+    Reply r, {
     VoidCallback? onTextTap,
   }) {
     // 含贴纸的子回复继续复用完整内容布局，避免把“文字 + 贴纸”回复裁掉；
@@ -39,7 +38,6 @@ extension _ReplyContent on _PostDetailScreenState {
     if (r.hasSticker || r.images.any(ReplyImageMedia.hasAnyImageUrl)) {
       return _buildReplyContent(
         r,
-        isDark,
         size: 104,
         onTextTap: onTextTap,
       );
@@ -66,14 +64,13 @@ extension _ReplyContent on _PostDetailScreenState {
       style: TextStyle(
         fontSize: 13,
         height: 1.4,
-        color: isDark ? Colors.white60 : Colors.grey[700],
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
 
   Widget _buildReplyContent(
-    Reply reply,
-    bool isDark, {
+    Reply reply, {
     double size = 132,
     VoidCallback? onTextTap,
   }) {
@@ -88,7 +85,7 @@ extension _ReplyContent on _PostDetailScreenState {
       style: TextStyle(
         fontSize: 14,
         height: 1.55,
-        color: isDark ? Colors.white70 : Colors.grey[800],
+        color: AppThemeTokens.of(context).textPrimary,
       ),
     );
     final contentWidgets = <Widget>[];
@@ -167,55 +164,19 @@ extension _ReplyContent on _PostDetailScreenState {
     );
   }
 
-  Widget _buildLevelBadge(User user, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: Color(user.levelColorValue).withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        user.levelLabel,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: Color(user.levelColorValue),
-        ),
-      ),
-    );
-  }
-
   Widget _buildSectionLevelBadge(WaterSectionAuthorMeta meta) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
-        color: const Color(0xFF6B8EFF).withValues(alpha: 0.15),
+        color: AppThemeTokens.of(context).tagBackground,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         meta.title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF6B8EFF),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLevelBadgeSmall(User user, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-      decoration: BoxDecoration(
-        color: Color(user.levelColorValue).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(3),
-      ),
-      child: Text(
-        user.levelLabel,
-        style: TextStyle(
-          fontSize: 8,
-          fontWeight: FontWeight.w700,
-          color: Color(user.levelColorValue),
+          color: AppThemeTokens.of(context).tagText,
         ),
       ),
     );

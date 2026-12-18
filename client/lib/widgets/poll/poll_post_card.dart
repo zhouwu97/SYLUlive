@@ -10,6 +10,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
 import '../../utils/post_media_access.dart';
 import '../cached_avatar.dart';
@@ -123,6 +124,7 @@ class _PollPostCardState extends State<PollPostCard> {
     final provider = context.watch<PollProvider>();
     final isMutating = provider.isMutating(poll.id);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
     final homeCompact = widget.variant == PollCardVariant.homeCompact;
     final primary = homeCompact && !isDark
         ? AppColors.brandPrimary
@@ -139,9 +141,8 @@ class _PollPostCardState extends State<PollPostCard> {
       margin: widget.margin ??
           EdgeInsets.only(bottom: homeCompact ? AppSpacing.xs : 10),
       elevation: 0,
-      color: isDark
-          ? AppColors.surfaceSecondaryDark
-          : AppColors.surfaceSecondaryLight,
+      color: colors.card,
+      applyCardStyle: true,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(
           widget.variant == PollCardVariant.centerFull
@@ -151,10 +152,7 @@ class _PollPostCardState extends State<PollPostCard> {
                   : AppRadius.sm,
         ),
         side: BorderSide(
-          color: (isDark
-                  ? AppColors.borderSubtleDark
-                  : AppColors.borderSubtleLight)
-              .withValues(alpha: homeCompact ? 0.52 : 1),
+          color: colors.cardBorder.withValues(alpha: homeCompact ? 0.52 : 1),
           width: homeCompact ? 0.8 : 1,
         ),
       ),
@@ -199,7 +197,9 @@ class _PollPostCardState extends State<PollPostCard> {
                           _relativeTime(widget.post.createdAt),
                           style: TextStyle(
                               fontSize: 11.5,
-                              color: Theme.of(context).hintColor),
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -234,21 +234,15 @@ class _PollPostCardState extends State<PollPostCard> {
               Text(widget.post.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.feedTitle.copyWith(
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
-                  )),
+                  style: AppTextStyles.feedTitle
+                      .copyWith(color: colors.textPrimary)),
               if (widget.post.content.trim().isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(widget.post.content,
                     maxLines: homeCompact ? 3 : 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.feedBody.copyWith(
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : const Color(0xFF4E565A),
-                    )),
+                    style: AppTextStyles.feedBody
+                        .copyWith(color: colors.textSecondary)),
               ],
               if (widget.post.images.any(
                 (image) => image.resolvedOriginUrl.isNotEmpty,

@@ -12,6 +12,7 @@ import 'package:shenliyuan/widgets/post_reply_composer.dart';
 import 'package:shenliyuan/widgets/post_content_link_text.dart';
 import 'package:shenliyuan/widgets/post_media/post_media_view.dart';
 
+import '../helpers/active_backdrop_filters.dart';
 import '../helpers/content_surface_fixtures.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
@@ -43,6 +44,7 @@ void main() {
           final theme = ThemeProvider(loadOnStart: false);
           addTearDown(theme.dispose);
           await theme.setBackgroundImage('morenbeijing.jpeg');
+          await theme.setComponentOpacity(.2);
           final dio = surfaceFixtureDio();
           dio.interceptors.insert(0, InterceptorsWrapper(onRequest: (o, h) {
             if (o.path == '/posts/300') {
@@ -84,6 +86,8 @@ void main() {
           for (final glass in [false, true, false]) {
             await theme.setFrostedGlass(glass);
             await tester.pumpAndSettle();
+            expect(activeBackdropFilters(), findsNothing,
+                reason: '帖子与集市详情的阅读区不采样壁纸，保留实色底面');
             if (scene == 'post') {
               tester
                   .state<ScrollableState>(find.byType(Scrollable).first)
@@ -95,6 +99,8 @@ void main() {
               final surface = tester.widget<AppCardSurface>(find
                   .ancestor(of: title, matching: find.byType(AppCardSurface))
                   .first);
+              expect(surface.followCardOpacity, isFalse);
+              expect(surface.applyCardStyle, isTrue);
               expect((surface.decoration! as BoxDecoration).borderRadius,
                   BorderRadius.circular(AppRadius.lg),
                   reason: '正文使用统一卡片圆角，切换材质不能改变圆角');
@@ -125,6 +131,8 @@ void main() {
             final rect = tester.getRect(surface);
             if (scene == 'post' || scene == 'market-detail') {
               final card = tester.widget<AppCardSurface>(surface);
+              expect(card.followCardOpacity, isFalse);
+              expect(card.applyCardStyle, isTrue);
               expect((card.decoration! as BoxDecoration).borderRadius,
                   BorderRadius.circular(AppRadius.lg));
             }
@@ -137,18 +145,15 @@ void main() {
                   find.byKey(const ValueKey('post-detail-action-bar'));
               final dividers = find.descendant(
                   of: action, matching: find.byType(AppCardDivider));
-              expect(dividers, findsOneWidget,
-                  reason: '操作栏只分隔正文，卡片底边不能再叠一条线');
+              expect(dividers, findsOneWidget, reason: '操作栏只分隔正文，卡片底边不能再叠一条线');
               final lines = find.descendant(
                   of: action, matching: find.byType(DecoratedBox));
-              expect(lines, glass ? findsNothing : findsOneWidget);
-              if (!glass) {
-                final line = tester.getRect(lines);
-                final bar = tester.getRect(action);
-                expect(line.left, bar.left + 16);
-                expect(line.right, bar.right - 16);
-                expect(line.bottom, lessThan(bar.center.dy));
-              }
+              expect(lines, findsOneWidget);
+              final line = tester.getRect(lines);
+              final bar = tester.getRect(action);
+              expect(line.left, bar.left + 16);
+              expect(line.right, bar.right - 16);
+              expect(line.bottom, lessThan(bar.center.dy));
             }
             if (before != null) expect(rect, before);
             before = rect;

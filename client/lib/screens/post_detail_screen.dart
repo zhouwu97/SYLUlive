@@ -18,7 +18,6 @@ import '../models/browsing_history_item.dart';
 import '../models/post.dart';
 import '../models/reply.dart';
 import '../models/startup_destination.dart';
-import '../models/user.dart';
 import '../models/water_section.dart';
 import '../providers/auth_provider.dart';
 import '../providers/post_provider.dart';
@@ -33,10 +32,10 @@ import '../services/post_reply_reads.dart';
 import '../services/publish_session_scope.dart';
 import '../services/reply_notification_session.dart';
 import '../services/root_page_state_service.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_theme_tokens.dart';
+import '../widgets/app_page_background.dart';
 import '../utils/app_feedback.dart';
 import '../utils/app_navigation.dart';
 import '../utils/app_navigator.dart';
@@ -50,6 +49,7 @@ import '../widgets/app_card.dart';
 import '../widgets/cached_avatar.dart';
 import '../widgets/emoji/sticker_catalog.dart';
 import '../widgets/global_background_wrapper.dart';
+import '../widgets/market_post_card.dart';
 import '../widgets/post_content_link_text.dart';
 import '../widgets/post_media/post_media_view.dart';
 import '../widgets/post_reply/post_reply_list.dart';
@@ -494,8 +494,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
       );
     }
     final backgroundSettings = context.watch<ThemeProvider?>();
-    final customBackground =
-        backgroundSettings?.hasSeeThroughBackground == true;
+    final customBackground = AppPageBackground.showsWallpaper(context);
     final currentUser = context.watch<AuthProvider>().user;
     final canDelete = _post != null &&
         currentUser != null &&
@@ -529,7 +528,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
                   canDelete: canDelete,
                   isOwn: isOwn,
                   isAdmin: isAdmin,
-                  transparentBackground: transparentMode,
+                  transparentBackground: transparentMode || customBackground,
                 )
               : _buildWaterAppBar(
                   isDark,
@@ -537,7 +536,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
                   canDelete: canDelete,
                   isOwn: isOwn,
                   isAdmin: isAdmin,
-                  transparentBackground: transparentMode,
+                  transparentBackground: transparentMode || customBackground,
                 ),
           body: Stack(
             children: [

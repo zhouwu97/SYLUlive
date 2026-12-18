@@ -152,7 +152,8 @@ extension _MarketActions on _PostDetailScreenState {
     );
   }
 
-  Widget _buildActionBar(bool isDark) {
+  Widget _buildActionBar() {
+    final colors = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
@@ -160,14 +161,14 @@ extension _MarketActions on _PostDetailScreenState {
           icon:
               _post?.isLiked == true ? Icons.thumb_up : Icons.thumb_up_outlined,
           color: _post?.isLiked == true
-              ? const Color(0xFFFF6B6B)
-              : (isDark ? Colors.white38 : Colors.grey.shade500),
+              ? colors.primary
+              : colors.onSurfaceVariant,
           label: '${_post?.likeCount ?? 0}',
           onTap: _toggleLike,
         ),
         _buildActionButton(
           icon: Icons.chat_bubble_outline,
-          color: isDark ? Colors.white38 : Colors.grey.shade500,
+          color: colors.onSurfaceVariant,
           label:
               '${_timeline.total > 0 ? _timeline.total : _timeline.replies.length}',
           onTap: _openReplyComposer,
@@ -175,7 +176,7 @@ extension _MarketActions on _PostDetailScreenState {
         IconButton(
           icon: Icon(
             Icons.report_outlined,
-            color: isDark ? Colors.white30 : Colors.grey[400],
+            color: colors.onSurfaceVariant,
             size: 20,
           ),
           onPressed: () => showReportSheet(

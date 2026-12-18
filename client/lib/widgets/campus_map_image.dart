@@ -48,20 +48,24 @@ class _CampusMapImageState extends State<CampusMapImage> {
   late Future<ImageProvider> _image = widget.load();
 
   Widget _retry() => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('校园地图加载失败，请检查网络后重试', textAlign: TextAlign.center),
-              FilledButton.icon(
-                onPressed: () => setState(() {
-                  _image = widget.load();
-                }),
-                icon: const Icon(Icons.refresh),
-                label: const Text('重试'),
-              ),
-            ],
+        child: Material(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('校园地图加载失败，请检查网络后重试', textAlign: TextAlign.center),
+                FilledButton.icon(
+                  onPressed: () => setState(() {
+                    _image = widget.load();
+                  }),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('重试'),
+                ),
+              ],
+            ),
           ),
         ),
       );

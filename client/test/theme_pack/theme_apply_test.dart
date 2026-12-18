@@ -12,6 +12,7 @@ import 'package:image/image.dart' as img;
 import 'package:shenliyuan/widgets/liquid_glass/liquid_glass_renderer.dart';
 import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/screens/campus_map_tab_page.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'package:shenliyuan/features/theme_pack/installed_themes_screen.dart';
@@ -174,6 +175,151 @@ void main() {
     provider.dispose();
     AppPreferencesStore.setCustomInstance(null);
     await temp.delete(recursive: true);
+  });
+
+  test('三种模式独立保存，简洁模式重启后无装扮，恢复主题不覆盖自定义和撤回记录', () async {
+    expect(
+        await provider.switchAppearanceMode(AppAppearanceMode.theme), isFalse);
+    await provider.setThemeMode(ThemeMode.dark);
+    await provider.setPredictiveBack(true);
+    await provider.setBackgroundImage('custom.jpg');
+    await provider.setComponentOpacity(.58);
+    await provider.updateHeaderLayout('home', {'preset': 'immersive'});
+    final installed = await provider.installTheme(
+        _pack(wallpaper: true, navigation: true, material: true, fill: 'tint'));
+    await provider.applyInstalledTheme(installed, ThemeGroup.applicable);
+    final themed = provider.appearance;
+    final wallpaper = provider.backgroundImage!;
+    expect(provider.appearanceMode, AppAppearanceMode.theme);
+    await provider.switchAppearanceMode(AppAppearanceMode.clean);
+    expect(provider.appearanceMode, AppAppearanceMode.clean);
+    final restarted = ThemeProvider(loadOnStart: false, themePackStore: store);
+    addTearDown(restarted.dispose);
+    await restarted.loadThemeForTesting();
+    expect(restarted.appearanceMode, AppAppearanceMode.clean);
+    expect(restarted.themeMode, ThemeMode.dark);
+    expect(restarted.predictiveBack, isTrue);
+    expect(restarted.frostedGlass, isFalse);
+    expect(restarted.effectiveComponentOpacity, 1);
+    expect(restarted.shouldShowCustomBackground, isFalse);
+    for (final group in ThemeProvider.builtInDefaultGroups) {
+      expect(restarted.appearance.group(group), isNull, reason: group.name);
+    }
+    expect(restarted.appearance.group(ThemeGroup.widgets),
+        themed.group(ThemeGroup.widgets));
+    await restarted.switchAppearanceMode(AppAppearanceMode.custom);
+    expect(restarted.backgroundImage, 'custom.jpg');
+    expect(restarted.componentOpacity, .58);
+    expect(
+        restarted.appearance.group(ThemeGroup.layout)!['value']['home']
+            ['preset'],
+        'immersive');
+    await restarted.setComponentOpacity(.74);
+    await restarted.switchAppearanceMode(AppAppearanceMode.theme);
+    expect(restarted.hasThemeColors, isTrue);
+    expect(restarted.componentOpacity, .95);
+    expect(restarted.backgroundImage, wallpaper);
+    expect(await File(wallpaper).exists(), isTrue);
+    expect(restarted.appearance.group(ThemeGroup.navigation)!['icons'],
+        themed.group(ThemeGroup.navigation)!['icons']);
+    await restarted.switchAppearanceMode(AppAppearanceMode.custom);
+    expect(restarted.componentOpacity, .74);
+    await restarted.restorePreviousAppearance();
+    expect(restarted.appearanceMode, AppAppearanceMode.custom);
+    expect(restarted.componentOpacity, .58);
+  });
+
+  test('仅混搭颜色属于自定义外观，切回主题仍保留整套原主题', () async {
+    final full = await provider.installTheme(_pack(wallpaper: true));
+    final other = await provider.installTheme(_pack(suffix: '2'));
+    await provider.applyInstalledTheme(full, ThemeGroup.defaultApply);
+    await provider.applyInstalledTheme(other, {ThemeGroup.colors});
+    expect(provider.appearanceMode, AppAppearanceMode.custom);
+    expect(provider.isThemeVersionActive(other.manifest.id, 1), isTrue);
+    await provider.switchAppearanceMode(AppAppearanceMode.theme);
+    expect(provider.isThemeVersionActive(full.manifest.id, 1), isTrue);
+    expect(provider.backgroundImage, contains(full.directory));
+    await provider.switchAppearanceMode(AppAppearanceMode.custom);
+    expect(provider.isThemeVersionActive(other.manifest.id, 1), isTrue);
+  });
+
+  test('简洁模式中编辑装扮沿用自定义分组，清空背景后不复活旧壁纸', () async {
+    await provider.setBackgroundImage('saved.jpg');
+    await provider.setComponentOpacity(.72);
+    await provider.switchAppearanceMode(AppAppearanceMode.clean);
+    await provider.updateHeaderLayout('home', {'preset': 'immersive'});
+    expect(provider.appearanceMode, AppAppearanceMode.custom);
+    expect(provider.componentOpacity, .72);
+    expect(provider.backgroundImage, 'saved.jpg');
+    await provider.switchAppearanceMode(AppAppearanceMode.clean);
+    await provider.clearBackground();
+    expect(provider.appearanceMode, AppAppearanceMode.clean);
+    await provider.switchAppearanceMode(AppAppearanceMode.custom);
+    expect(provider.backgroundImage, isNull);
+    expect(
+        provider.appearance.group(ThemeGroup.layout)!['value']['home']
+            ['preset'],
+        'immersive');
+  });
+
+  testWidgets('主题只配置二级页壁纸时，地图和顶栏透明，切换简洁模式后恢复实色', (tester) async {
+    final data = themeFixture();
+    for (final mode in ['light', 'dark']) {
+      data[mode]['wallpapers'] = {
+        'secondary': {'portrait': 'wallpaper/secondary.png', 'fit': 'cover'},
+      };
+    }
+    await tester.runAsync(() async {
+      final installed = await provider.installTheme(
+          PreparedThemePack(ThemeManifest.parse(data, appVersion: '9.0.0'), {
+        'preview/cover.png': themeImage(1080, 2340),
+        'wallpaper/secondary.png': themeImage(64, 64),
+      }));
+      await provider.applyInstalledTheme(installed, {ThemeGroup.wallpapers});
+    });
+    expect(provider.themeWallpaper, isNull);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: provider,
+      child: MaterialApp(navigatorKey: nav, home: const Scaffold()),
+    ));
+    nav.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const CampusMapTabPage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
+        Colors.transparent);
+    expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+        Colors.transparent);
+    await tester
+        .runAsync(() => provider.switchAppearanceMode(AppAppearanceMode.clean));
+    await tester.pump();
+    expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor!.a,
+        1);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('试用中不切换模式，切换写入失败保持原外观，重试后生效', () async {
+    final prefs = _FailingPreferences();
+    AppPreferencesStore.setCustomInstance(prefs);
+    final installed = await provider.installTheme(_pack(wallpaper: true));
+    await provider.startTrial(
+        installed: installed, groups: ThemeGroup.defaultApply);
+    expect(
+        await provider.switchAppearanceMode(AppAppearanceMode.clean), isFalse);
+    expect(provider.isInTrial, isTrue);
+    await provider.applyTrial();
+    prefs.fail = true;
+    await expectLater(provider.switchAppearanceMode(AppAppearanceMode.clean),
+        throwsA(isA<FileSystemException>()));
+    expect(provider.appearanceMode, AppAppearanceMode.theme);
+    expect(provider.hasThemeColors, isTrue);
+    prefs.fail = false;
+    await provider.switchAppearanceMode(AppAppearanceMode.clean);
+    expect(provider.hasThemeColors, isFalse);
+    await provider.switchAppearanceMode(AppAppearanceMode.theme);
+    expect(provider.hasThemeColors, isTrue);
   });
 
   test('完整应用主题同步全部外观设置，保留设备液态强度与材质并在重启后保持', () async {

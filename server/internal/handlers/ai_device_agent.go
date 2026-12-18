@@ -74,7 +74,7 @@ func (h *DeviceAgentHandler) Completions(c *gin.Context) {
 	if !h.admit(c) {
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<20))
 	var limit *http.MaxBytesError
 	if errors.As(err, &limit) {
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "agent_body_too_large"})

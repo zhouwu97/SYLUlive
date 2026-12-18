@@ -498,7 +498,8 @@ func TestDeviceAgentAccess(t *testing.T) {
 		{`{"model":"other"}`, "", "agent_model_not_allowed", 400},
 		{deviceBody, "", "agent_invalid_task_id", 400},
 		{deviceBody, "bad", "agent_invalid_task_id", 400},
-		{strings.Repeat("x", 1<<20+1), "", "agent_body_too_large", 413},
+		{strings.Repeat("x", 8<<20), "", "agent_invalid_request", 400},
+		{strings.Repeat("x", 8<<20+1), "", "agent_body_too_large", 413},
 	} {
 		w := deviceRequest(h, 1, "POST", "", tc.task, tc.body)
 		require.Equal(t, tc.status, w.Code)

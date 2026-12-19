@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agent_core/agent_core.dart';
@@ -9,6 +10,65 @@ Data _call(String name, Data args, {String? id}) => {
 };
 
 void main() {
+  for (final (scenario, seconds, after, reason) in [
+    ('允许后正常返回', 20, 2, null),
+    ('等待时立即取消', 20, 0, '已取消'),
+    ('恢复整轮剩余时限', 20, 15, '任务超时'),
+    ('恢复工具剩余时限', 40, 25, '工具等待超时'),
+  ]) {
+    testWidgets('授权等待不计时 · $scenario', (tester) async {
+      final budget = AgentBudget(
+        deadline: Duration(seconds: seconds),
+        stopwatch: tester.binding.clock.stopwatch(),
+      );
+      final choice = Completer<bool>();
+      var waiting = false;
+      final result = AgentRuntime(
+        budget: budget,
+        tools: [
+          ReadTool(toolSchema('probe', '查询', {}), '查询', (_) async {
+            await Future<void>.delayed(const Duration(seconds: 5));
+            waiting = true;
+            await budget
+                .userWait(choice.future)
+                .whenComplete(() => waiting = false);
+            await Future<void>.delayed(const Duration(seconds: 2));
+            if (reason != null) await budget.whenCancelled;
+            return '[]';
+          }),
+        ],
+        maxSteps: 2,
+        active: () => budget.active,
+        onTool: (_) {},
+        onStage: (_) {},
+        validate: (_, __) {},
+        model: (_, _, round) async => round == 0
+            ? (Completion()..calls[0] = _call('probe', {}))
+            : (Completion()..text = '完成'),
+      ).execute([]);
+      final checked = expectLater(
+        result,
+        reason == null
+            ? completion(isA<Completion>().having((c) => c.text, '回答', '完成'))
+            : throwsA(isA<AiEndpointException>()),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 65));
+      expect(waiting, isTrue);
+      expect(budget.elapsed, const Duration(seconds: 5));
+      expect(budget.active, isTrue);
+      if (after == 0) {
+        budget.cancel(reason: reason);
+      } else {
+        choice.complete(true);
+      }
+      await tester.pump(Duration(seconds: after));
+      expect(waiting, isFalse);
+      if (reason != null) expect(budget.stopReason, startsWith(reason));
+      await checked;
+    });
+  }
+
   test('工具名称不允许静默覆盖，错误结果不会被记录为成功', () async {
     final t = ReadTool(
       toolSchema('calculate', '运算', {}),

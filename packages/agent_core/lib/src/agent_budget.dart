@@ -53,7 +53,8 @@ class AgentBudget {
     this.deadline = const Duration(minutes: 3),
     this.maxRequests = maxModels,
     this.policy = const TaskLimits(),
-  });
+    Stopwatch? stopwatch,
+  }) : _elapsed = (stopwatch ?? Stopwatch())..start();
   static const maxModels = 9, maxTools = 24;
   final Duration deadline;
   final int maxRequests;
@@ -78,7 +79,8 @@ class AgentBudget {
     return sums;
   }
 
-  final _elapsed = Stopwatch()..start();
+  final Stopwatch _elapsed;
+  final _timers = <void Function()>{};
   int _spentMs = 0, _models = 0;
   int _repairs = 0, _compatibility = 0, _supplements = 0;
   int get repairRequests => _repairs;
@@ -115,13 +117,51 @@ class AgentBudget {
   String get timeoutMessage => '任务超时（${deadline.inSeconds} 秒），已停止后续请求';
 
   /// 独立调用者也有整轮截止点。整个工具循环共用，重试时不重新开始。
-  Future<T> withinDeadline<T>(Future<T> Function() work) async {
+  Future<T> withinDeadline<T>(Future<T> Function() work) =>
+      _timed(work, deadline, timeoutMessage);
+
+  Future<T> withinTool<T>(FutureOr<T> Function() work) =>
+      _timed(work, elapsed + const Duration(seconds: 30), '工具等待超时，已停止');
+
+  // 整轮、模型与工具的计时可以嵌套。截止点都以实际运行时间为准。
+  Future<T> _timed<T>(
+    FutureOr<T> Function() work,
+    Duration end,
+    String reason,
+  ) async {
     check();
-    final timer = Timer(remaining, () => cancel(reason: timeoutMessage));
+    Timer? timer;
+    void syncTimer() {
+      timer?.cancel();
+      if (_elapsed.isRunning) {
+        timer = Timer(end - elapsed, () => cancel(reason: reason));
+      }
+    }
+
+    _timers.add(syncTimer);
+    syncTimer();
     try {
-      return await wait(work());
+      return await wait(Future.sync(work));
     } finally {
-      timer.cancel();
+      _timers.remove(syncTimer);
+      timer?.cancel();
+    }
+  }
+
+  Future<T> userWait<T>(Future<T> work) async {
+    _elapsed.stop();
+    for (final sync in _timers) {
+      sync();
+    }
+    try {
+      return await wait(work);
+    } finally {
+      if (!_cancelled) {
+        _elapsed.start();
+        for (final sync in _timers) {
+          sync();
+        }
+      }
     }
   }
 

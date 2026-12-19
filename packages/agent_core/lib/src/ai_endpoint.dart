@@ -57,3 +57,76 @@ bool rejectsEffort(int status, String body) =>
       r'unsupported|not (supported|allowed|permitted)|does not support|only supports?|unknown|unrecognized|invalid|unexpected|extra inputs|不支持|无效|不允许',
       caseSensitive: false,
     ).hasMatch(body);
+
+const effortLabels = {
+  'low': '轻度',
+  'medium': '中',
+  'high': '高',
+  'xhigh': '极高',
+  'max': 'Ultra',
+};
+const _standardEfforts = ['low', 'medium', 'high'];
+const _extendedEfforts = [..._standardEfforts, 'xhigh'];
+const _allEfforts = [..._extendedEfforts, 'max'];
+const _maxModels = {
+  'gpt-5.6',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
+  'gpt-6-astra',
+  'gpt-6-sol',
+  'gpt-6-luna',
+  'gpt-6.1-sol',
+  'gpt-6.1-terra',
+  'gpt-6.2-astra',
+  'gpt-6.2-sol',
+  'gpt-6.3-astra',
+};
+
+String _modelId(String model) => model
+    .split('/')
+    .last
+    .trim()
+    .toLowerCase()
+    .replaceFirst(RegExp(r'-(?:\d{4}-\d{2}-\d{2}|latest)$'), '');
+
+/// 只为已知支持 max 的型号提供 Ultra。兼容接口的服务商前缀和日期快照不影响匹配。
+List<String> effortOptions(String model) {
+  final id = _modelId(model);
+  if (id.isEmpty ||
+      RegExp(r'^(gpt-4|gpt-3|embedding|text-embedding)').hasMatch(id) ||
+      id.endsWith('-chat') ||
+      id == 'deepseek-reasoner' ||
+      id.startsWith('deepseek-r1') ||
+      id.startsWith('deepseek-v3')) {
+    return const [];
+  }
+  if (_maxModels.contains(id)) return _allEfforts;
+  if (RegExp(r'^deepseek-(?:v4(?:\.1)?-)?(?:flash|pro)$').hasMatch(id)) {
+    return const ['low', 'high', 'max'];
+  }
+  if (RegExp(r'^gpt-5\.[245]-pro$').hasMatch(id)) {
+    return const ['medium', 'high', 'xhigh'];
+  }
+  if (RegExp(r'^gpt-5\.[2-5](?:-(?:mini|nano|codex))?$').hasMatch(id) ||
+      id == 'gpt-5.1-codex-max') {
+    return _extendedEfforts;
+  }
+  return _standardEfforts;
+}
+
+/// 旧版关闭思考的配置从轻度起步，已知的非推理模型仍不传参数。
+String? selectedEffort(String model, String effort) {
+  final choices = effortOptions(model);
+  if (choices.isEmpty) return null;
+  if (choices.contains(effort)) return effort;
+  // 已存强度超出新模型的范围时，取它能提供的最高档。
+  if (effort == 'max') return choices.last;
+  if (effort == 'medium' || effort == 'xhigh') return 'high';
+  if (effort == 'off' ||
+      model.toLowerCase().contains('deepseek') ||
+      RegExp(r'^(gpt-\d|o[134])').hasMatch(_modelId(model))) {
+    return choices.first;
+  }
+  return null;
+}

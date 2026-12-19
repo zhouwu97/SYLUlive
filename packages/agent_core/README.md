@@ -15,7 +15,7 @@
 | `completion.dart`、`token_usage.dart` | 保留普通 JSON、SSE、工具增量、错误和用量解析。去掉连接测试入口，使用宿主请求头，观测开关改为 AGENT_OBSERVE_USAGE。 |
 | `session.dart` | 只取 Data 类型别名。 |
 
-咕嘎 `lib/ai_endpoint.dart` 在此改为 AiEndpoint 接口，保留必要异常和错误分类。新增 `proposal.dart`，参考 guga-card 和 `plans/plan_confirmation.dart` 的预览、有效期、修订检查与单次确认流程。包内没有会话存储、咕嘎工作区、生成式 UI、长期记忆、联网检索、MCP、文档工具和平台界面。
+咕嘎 `lib/ai_endpoint.dart` 在此改为 AiEndpoint 接口，保留必要异常和错误分类。另从咕嘎 `4f6e2c5` 的同名文件移植模型强度选项、档位回退，复用已有参数拒绝识别，按模型名与偏好选择档位。新增 `proposal.dart`，参考 guga-card 和 `plans/plan_confirmation.dart` 的预览、有效期、修订检查与单次确认流程。包内没有会话存储、咕嘎工作区、生成式 UI、长期记忆、联网检索、MCP、文档工具和平台界面。
 
 ## 宿主接入
 

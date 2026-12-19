@@ -171,9 +171,9 @@ class AgentRuntime {
               return toolError('该操作已提交过，不能自动重复');
             }
             if (tool is WriteTool) {
-              final proposal = await limits
-                  .wait(Future.sync(() => tool.execute(args)))
-                  .timeout(const Duration(seconds: 30));
+              final proposal = await limits.withinTool(
+                () => tool.execute(args),
+              );
               _checkActive();
               tool.preview(proposal);
               hasObservation = true;
@@ -183,9 +183,9 @@ class AgentRuntime {
                 'type': proposal.type,
               });
             }
-            final value = await limits
-                .wait(Future.sync(() => (tool as ReadTool).execute(args)))
-                .timeout(const Duration(seconds: 30));
+            final value = await limits.withinTool(
+              () => (tool as ReadTool).execute(args),
+            );
             _checkActive();
             final data = jsonDecode(value);
             if (data is Map && data['requires_confirmation'] == true) {

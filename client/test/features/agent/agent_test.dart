@@ -459,7 +459,7 @@ void main() {
     });
   }
   test('空闲时段不含已经过去的时间', () {
-    final today = DateTime(2026, 12, 19, 15, 30);
+    final today = DateTime(2026, 12, 19, 15, 29, 12);
     final slots = freeSlots(
         DateTimeRange(
             start: DateTime(2026, 12, 14), end: DateTime(2026, 12, 21)),

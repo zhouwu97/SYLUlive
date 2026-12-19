@@ -154,7 +154,10 @@ class CampusAvailabilityEngine {
 List<Map<String, String>> freeSlots(
     DateTimeRange range, List<CampusTimelineItem> busy, int minutes,
     {DateTime? now}) {
-  final from = now ?? DateTime.now();
+  final t = now ?? DateTime.now();
+  // 取整到下一分钟，避免时长显示成「12小时29分」这类带秒的零头。
+  final from = DateTime(t.year, t.month, t.day, t.hour, t.minute)
+      .add(Duration(minutes: t.second > 0 || t.millisecond > 0 ? 1 : 0));
   if (!range.end.isAfter(from)) return const [];
   final result = const CampusAvailabilityEngine().findFreeTime(
       request: CampusAvailabilityRequest(

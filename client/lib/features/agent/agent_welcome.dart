@@ -4,6 +4,7 @@ import '../../providers/course_schedule_provider.dart';
 import '../../services/unified_timeline_service.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'agent_surface.dart';
+import 'agent_motion.dart';
 import 'agent_turn.dart';
 import 'agent_tools.dart';
 
@@ -55,132 +56,135 @@ AgentOverview scheduleOverview(CourseScheduleProvider schedule) {
 class AgentWelcome extends StatelessWidget {
   const AgentWelcome(
       {super.key, required this.data, required this.onSelect, this.openDraft});
-  final AgentOverview? data;
+  final AgentOverview data;
   final ValueChanged<String>? onSelect;
   final VoidCallback? openDraft;
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
-    final prompts = [
-      if (data != null) (Icons.schedule, '明天什么时候有空？'),
-      (Icons.emoji_events_outlined, '最近有哪些竞赛可以报名？'),
-      (Icons.notifications_none_rounded, '帮我查一下最新校园通知'),
-    ];
-    return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-              decoration: t.isDark
-                  ? BoxDecoration(
-                      color: t.surface.withValues(alpha: .94),
-                      borderRadius: BorderRadius.circular(16))
-                  : null,
-              padding: EdgeInsets.symmetric(
-                  horizontal: 8, vertical: t.isDark ? 8 : 0),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        data?.greeting ??
-                            overview(DateTime.now(), null).greeting,
-                        style: TextStyle(
-                            color: t.textSecondary, fontSize: 15, height: 1.4)),
-                    Text(data?.summary ?? '仅查询公共信息',
-                        style: TextStyle(
-                            color: t.textPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 25,
-                            height: 1.4)),
-                    if (data?.next case final next?)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: AgentGlass(
-                              radius: 15,
-                              child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 13, vertical: 6),
-                                  child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text('下一节',
-                                            style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: t.textTertiary)),
-                                        const SizedBox(width: 14),
-                                        Flexible(
-                                            child: Text(next,
-                                                style: TextStyle(
-                                                    color: t.textPrimary,
-                                                    fontSize: 12.5,
-                                                    fontWeight:
-                                                        FontWeight.w600)))
-                                      ]))))
-                  ])),
-          const SizedBox(height: 14),
-          AgentGlass(
-              child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 7),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('可以这样问',
-                            style: TextStyle(
-                                color: t.textSecondary, fontSize: 12)),
-                        const SizedBox(height: 9),
-                        for (final (icon, question) in prompts) ...[
-                          if (question != prompts.first.$2)
-                            Divider(height: 1, indent: 40, color: t.divider),
-                          InkWell(
-                              onTap: onSelect == null
-                                  ? null
-                                  : () => onSelect!(question),
-                              child: Container(
-                                  constraints:
-                                      const BoxConstraints(minHeight: 46),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 2, vertical: 5),
-                                  child: Row(children: [
-                                    CircleAvatar(
-                                        radius: 16,
-                                        backgroundColor: t.surfaceMuted,
-                                        child: Icon(icon,
-                                            color: t.primary, size: 19)),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                        child: Text(question,
-                                            style: TextStyle(
-                                                fontSize: 15,
-                                                color: t.textPrimary))),
-                                    Icon(Icons.chevron_right_rounded,
-                                        color: t.textTertiary, size: 20)
-                                  ])))
-                        ]
-                      ]))),
-          Container(
-              decoration: MediaQuery.sizeOf(context).width < 360 ||
-                      MediaQuery.textScalerOf(context).scale(12) > 14 ||
-                      t.isDark
-                  ? BoxDecoration(
-                      color: t.surface.withValues(alpha: .94),
-                      borderRadius: BorderRadius.circular(16))
-                  : null,
-              margin: const EdgeInsets.only(top: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(children: [
-                Icon(Icons.lock_outline_rounded,
-                    size: 13, color: t.textSecondary),
-                const SizedBox(width: 5),
-                Flexible(
-                    child: Text('对话只留在本机，离开页面即清除',
-                        style:
-                            TextStyle(color: t.textSecondary, fontSize: 11.5)))
-              ])),
+    final wall = AgentStyle.wall(context);
+    const prompts = ['明天什么时候有空？', '最近有哪些竞赛可以报名？', '帮我查一下最新校园通知'];
+    final next = data.next;
+    final chip = Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('下一节', style: TextStyle(fontSize: 13, color: t.textSecondary)),
+      const SizedBox(width: 14),
+      Flexible(
+          child: Text(wall ? next ?? '' : next?.split(' · ').first ?? '',
+              style: TextStyle(
+                  fontSize: 13,
+                  color: t.textPrimary,
+                  fontWeight: FontWeight.w600)))
+    ]);
+    final greeting = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            wall ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          if (wall)
+            Text(data.greeting,
+                style: TextStyle(fontSize: 15, color: t.textSecondary)),
+          Text(
+              wall
+                  ? data.summary
+                  : '${data.greeting}，${data.summary.replaceFirst('，全天没有课', '没有课')}',
+              textAlign: wall ? TextAlign.start : TextAlign.center,
+              style: TextStyle(
+                  fontSize: wall ? 25 : 23,
+                  height: 1.4,
+                  color: t.textPrimary,
+                  fontWeight: FontWeight.bold)),
+          if (next != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: wall
+                    ? AgentGlass(
+                        radius: 15,
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 13, vertical: 6),
+                            child: chip))
+                    : Container(
+                        decoration: BoxDecoration(
+                            color: t.surfaceMuted,
+                            borderRadius: BorderRadius.circular(16)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 6),
+                        child: chip))
+        ]);
+    final rows = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (wall) ...[
+            Text('可以这样问',
+                style: TextStyle(color: t.textSecondary, fontSize: 12)),
+            const SizedBox(height: 8)
+          ],
+          for (final question in prompts) ...[
+            if (wall && question != prompts.first)
+              Divider(height: 1, color: t.divider),
+            AiPressable(
+                onTap: onSelect == null ? null : () => onSelect!(question),
+                child: Container(
+                    constraints: BoxConstraints(minHeight: wall ? 45 : 44),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(question,
+                              style: TextStyle(
+                                  color: t.textPrimary, fontSize: 15.5))),
+                      if (wall)
+                        Icon(Icons.chevron_right_rounded,
+                            size: 19, color: t.textTertiary)
+                    ])))
+          ],
           if (openDraft != null)
+            AiPressable(
+                onTap: openDraft,
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child:
+                        Text('继续编辑二手帖草稿', style: TextStyle(color: t.primary))))
+        ]);
+    final top = agentHeaderHeight(context) + 14;
+    if (wall) {
+      return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(16, top, 16, 16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: greeting),
+            const SizedBox(height: 14),
             AgentGlass(
-                child: TextButton.icon(
-                    onPressed: openDraft,
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('继续编辑二手帖草稿')))
-        ]));
+                child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: rows))
+          ]));
+    }
+    return LayoutBuilder(builder: (_, bounds) {
+      final available =
+          (bounds.maxHeight - top - 12).clamp(0.0, double.infinity);
+      return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(24, top, 24, 12),
+          child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: available),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Padding(
+                        padding: EdgeInsets.only(
+                            top: (MediaQuery.sizeOf(context).height * .37 - top)
+                                .clamp(0.0, available * .4)),
+                        child: greeting),
+                    Padding(
+                        padding: EdgeInsets.only(
+                            bottom: (bounds.maxHeight -
+                                    MediaQuery.sizeOf(context).height +
+                                    150)
+                                .clamp(0.0, 80.0)),
+                        child: rows)
+                  ])));
+    });
   }
 }

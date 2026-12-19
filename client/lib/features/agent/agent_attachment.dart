@@ -9,16 +9,6 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../services/schedule/notice_import.dart';
 
-enum AgentEffort {
-  low('快速'),
-  medium('均衡'),
-  high('深入');
-
-  const AgentEffort(this.label);
-  final String label;
-  static const key = 'device_agent_effort';
-}
-
 enum AttachmentSource { camera, gallery, file }
 
 typedef AgentPhoto = ({Uint8List bytes, String path});

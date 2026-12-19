@@ -6,12 +6,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/edu_provider.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
-import 'agent_consent.dart';
 import '../academic/application/academic_login_coordinator.dart';
 import '../academic/application/academic_session_controller.dart';
 import '../academic/presentation/academic_login_dialog.dart';
 import 'agent_chat.dart';
-import 'agent_attachment.dart';
 import 'agent_repository.dart';
 
 class AgentPrivacySetting extends StatefulWidget {
@@ -28,18 +26,17 @@ class _AgentPrivacySettingState extends State<AgentPrivacySetting> {
       future: prefs,
       builder: (context, s) {
         final key = AgentConfigRepository.consentKey(widget.user);
-        final value = s.data?.getBool(key);
-        if (value == null) return const SizedBox.shrink();
+        final value = s.data?.getBool(key) ?? false;
         return SwitchListTile(
-            title: const Text('校园助手使用个人资料'),
-            subtitle: const Text('关闭后仅提供公共信息查询'),
+            title: const Text('校园助手始终允许读取个人资料'),
+            subtitle: const Text('关闭后，助手每次读取前会询问'),
             value: value,
-            onChanged: (v) async {
-              if (v && await askAgentConsent(context) != true) return;
-              if (!mounted) return;
-              await s.data!.setBool(key, v);
-              if (mounted) setState(() {});
-            });
+            onChanged: s.data == null
+                ? null
+                : (v) async {
+                    await s.data!.setBool(key, v);
+                    if (mounted) setState(() {});
+                  });
       });
 }
 
@@ -81,24 +78,11 @@ class _EntryState extends State<_Entry> {
   Future<void> open(AgentConfig config) async {
     final prefs = await AppPreferencesStore.getInstance();
     if (!mounted || !repo.current) return;
-    final key = AgentConfigRepository.consentKey(repo.user);
-    final saved = prefs.getBool(key);
-    final consent = saved ?? await askAgentConsent(context);
-    if (!mounted || !repo.current || consent == null) return;
-    if (saved == null) await prefs.setBool(key, consent);
-    if (!mounted || !repo.current) return;
     await Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) => AgentChat(
-                repo: repo,
-                initial: config,
-                personal: consent,
-                effort: AgentEffort.values
-                        .where((level) =>
-                            level.name == prefs.getString(AgentEffort.key))
-                        .firstOrNull ??
-                    AgentEffort.medium)));
+            builder: (_) =>
+                AgentChat(repo: repo, initial: config, prefs: prefs)));
     reload();
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
 import 'agent_tools.dart';
+import 'agent_motion.dart';
 
 class AgentProposalCard extends StatefulWidget {
   const AgentProposalCard(
@@ -88,12 +89,26 @@ class _ProposalCardState extends State<AgentProposalCard> {
                   Text(status ?? (busy ? '正在处理…' : '等待确认 · 5 分钟内有效'),
                       style: Theme.of(context).textTheme.bodySmall),
                   Wrap(alignment: WrapAlignment.end, spacing: 10, children: [
-                    TextButton(
-                        onPressed: disabled ? null : () => finish('已取消'),
-                        child: const Text('取消')),
-                    FilledButton(
-                        onPressed: disabled ? null : confirm,
-                        child: const Text('确认')),
+                    for (final (label, action) in [
+                      ('取消', () => finish('已取消')),
+                      ('确认', confirm)
+                    ])
+                      AiPressable(
+                          onTap: disabled ? null : action,
+                          child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 18, vertical: 10),
+                              decoration: BoxDecoration(
+                                  color: label == '确认'
+                                      ? AppThemeTokens.of(context).primary
+                                      : AppThemeTokens.of(context).card,
+                                  borderRadius: BorderRadius.circular(20)),
+                              child: Text(label,
+                                  style: TextStyle(
+                                      color: label == '确认'
+                                          ? AppThemeTokens.of(context).onPrimary
+                                          : AppThemeTokens.of(context)
+                                              .textPrimary))))
                   ])
                 ])));
   }

@@ -16,10 +16,13 @@ import '../../services/schedule/notice_import.dart';
 import '../../platform/contracts/preferences_store.dart';
 import 'agent_attachment.dart';
 import 'agent_composer.dart';
+import 'agent_effort.dart';
 import 'agent_consent.dart';
 import 'agent_surface.dart';
+import 'agent_motion.dart';
 import 'agent_welcome.dart';
 import '../../widgets/app_page_background.dart';
+import '../../widgets/global_background_wrapper.dart';
 import '../academic/application/academic_session_controller.dart';
 import 'agent_repository.dart';
 import 'agent_tools.dart';
@@ -31,12 +34,10 @@ class AgentChat extends StatefulWidget {
       {super.key,
       required this.repo,
       required this.initial,
-      required this.effort,
-      required this.personal});
+      required this.prefs});
   final AgentConfigRepository repo;
   final AgentConfig initial;
-  final bool personal;
-  final AgentEffort effort;
+  final AppPreferencesStore prefs;
   @override
   State<AgentChat> createState() => _AgentChatState();
 }
@@ -51,8 +52,10 @@ class _AgentChatState extends State<AgentChat> {
   late final int generation;
   late final registry = proposalRegistry(() => current ? generation : -1);
   String? error;
-  late bool personal = widget.personal;
-  late AgentEffort effort = widget.effort;
+  late final access = AgentAccess(
+      widget.prefs, AgentConfigRepository.consentKey(widget.repo.user));
+  String? get effort => selectedEffort(
+      config.model, widget.prefs.getString(agentEffortKey) ?? 'medium');
   final photos = <AgentPhoto>[];
   AgentFile? file;
   bool menu = false;
@@ -81,24 +84,25 @@ class _AgentChatState extends State<AgentChat> {
     super.initState();
     generation = academic.contextGeneration;
     academic.addListener(checkSession);
-    if (personal) loadLocal();
+    loadLocal();
     AccountSessionCleanupCoordinator.instance.register(this, closeSession);
   }
 
   void loadLocal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!current || !personal) return;
+      if (!current) return;
       final schedule = context.read<CourseScheduleProvider>();
       if (schedule.courses.isEmpty) schedule.loadCachedCoursesIfAvailable();
     });
     draftStore.load().then((value) {
-      if (current && personal && value != null) {
+      if (current && value != null) {
         setState(() => savedDraft = value);
       }
     });
   }
 
   void newChat() {
+    access.conversation = false;
     history.clear();
     turns.clear();
     photos.clear();
@@ -107,28 +111,6 @@ class _AgentChatState extends State<AgentChat> {
     error = null;
     menu = false;
     effortMenu = false;
-  }
-
-  Future<void> togglePersonal() async {
-    if (menu || effortMenu) {
-      setState(() => menu = effortMenu = false);
-    }
-    if (!personal && await askAgentConsent(context) != true) return;
-    if (!current) return;
-    setState(() {
-      personal = !personal;
-      if (!personal) {
-        newChat();
-        savedDraft = null;
-      } else {
-        loadLocal();
-      }
-    });
-    final prefs = await AppPreferencesStore.getInstance();
-    if (current) {
-      await prefs.setBool(
-          AgentConfigRepository.consentKey(widget.repo.user), personal);
-    }
   }
 
   void checkSession() {
@@ -154,6 +136,7 @@ class _AgentChatState extends State<AgentChat> {
   }
 
   void stop() {
+    turns.lastOrNull?.access.cancel();
     budget?.cancel();
     client?.close(force: true);
     cancel?.cancel();
@@ -183,9 +166,8 @@ class _AgentChatState extends State<AgentChat> {
     });
   }
 
-  Future<void> toggleMenu() async {
-    if (!personal) await togglePersonal();
-    if (!current || !personal) return;
+  void toggleMenu() {
+    if (!current) return;
     focus.unfocus();
     setState(() {
       menu = !menu;
@@ -281,6 +263,7 @@ class _AgentChatState extends State<AgentChat> {
     final edu = context.read<EduProvider>();
     final schedule = context.read<CourseScheduleProvider>();
     focus.unfocus();
+    effortMenu = false;
     final connection = client = HttpClient();
     final task = budget = AgentBudget(
         deadline: Duration(seconds: config.seconds), maxRequests: config.calls);
@@ -322,10 +305,11 @@ class _AgentChatState extends State<AgentChat> {
         cancel: token,
         openDraft: openDraft,
         turn: turn,
+        access: access,
         onProgress: () {
           if (!active()) return;
           setState(() => turn.answer = '');
-          bottom();
+          bottom(force: turn.access.pending != null);
         });
 
     final exchange = ModelExchange(connection, task);
@@ -334,7 +318,7 @@ class _AgentChatState extends State<AgentChat> {
       final endpoint =
           AgentEndpoint(repo.auth.token!, config.model, await repo.version);
       final result = await AgentRuntime(
-          tools: tools.register(config.tools, personal),
+          tools: tools.register(config.tools, task),
           maxSteps: config.rounds,
           maxToolsPerRound: config.perRound,
           budget: task,
@@ -405,105 +389,110 @@ class _AgentChatState extends State<AgentChat> {
     if (closed) return const SizedBox.shrink();
     final ready = !busy && !picking && !exhausted;
     final ask = ready ? (String prompt) => send(prompt: prompt) : null;
-    return AppPageBackground(
-        builder: (ctx) => Scaffold(
-            backgroundColor: AppPageBackground.color(
-                ctx, Theme.of(ctx).scaffoldBackgroundColor),
-            body: AgentLayout(
-                quota: config.quota,
-                onClear: busy || picking ? null : () => setState(newChat),
-                dismiss: () => setState(() => menu = effortMenu = false),
-                menu: menu
-                    ? AttachmentMenu(
-                        pick: attach,
-                        canPhoto: photos.length < 3,
-                        canFile: file == null)
-                    : effortMenu
-                        ? Padding(
-                            // 对准输入框里的思考强度胶囊。
-                            padding: const EdgeInsets.only(left: 112),
-                            child: EffortMenu(
-                                value: effort,
-                                select: (level) async {
-                                  setState(() {
-                                    effort = level;
-                                    effortMenu = false;
-                                  });
-                                  (await AppPreferencesStore.getInstance())
-                                      .setString(AgentEffort.key, level.name);
-                                }))
-                        : null,
-                content: turns.isEmpty
-                    ? AgentWelcome(
-                        data: personal
-                            ? scheduleOverview(
-                                ctx.watch<CourseScheduleProvider>())
-                            : null,
-                        openDraft: savedDraft == null
-                            ? null
-                            : () => openDraft(savedDraft!),
-                        onSelect: ask)
-                    : SingleChildScrollView(
-                        controller: scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (final turn in turns)
-                                AgentMessages(turn,
-                                    key: ObjectKey(turn),
-                                    registry: registry,
-                                    retry:
-                                        ready ? () => send(retry: turn) : null,
-                                    edit: ready ? () => edit(turn) : null,
-                                    ask: ask,
-                                    onResult: (data) =>
-                                        history.add((turn, data)))
-                            ])),
-                composer: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (exhausted || error != null)
-                    AgentGlass(
-                        child: ListTile(
-                            title: Text(exhausted
-                                ? const AgentProblem('agent_daily_limit')
-                                    .message
-                                : error!),
-                            trailing: TextButton(
-                                onPressed: () {
-                                  setState(() => error = null);
-                                  refresh();
-                                },
-                                child: const Text('刷新')))),
-                  AgentComposer(
-                      input: input,
-                      focus: focus,
-                      photos: photos,
-                      file: file,
-                      remove: (i) => setState(() {
-                            if (i == photos.length) {
-                              file = null;
-                            } else {
-                              photos.removeAt(i);
-                            }
-                          }),
-                      personal: personal,
-                      togglePersonal: togglePersonal,
-                      menu: menu,
-                      toggleMenu: toggleMenu,
-                      effort: effort,
-                      effortOpen: effortMenu,
-                      toggleEffort: () {
-                        focus.unfocus();
-                        setState(() {
-                          effortMenu = !effortMenu;
-                          menu = false;
-                        });
-                      },
-                      send: ready ? send : null,
-                      stop: busy ? stop : null,
-                      picking: picking)
-                ]))));
+    return AppPageBackground(builder: (ctx) {
+      final wall = AppPageBackground.showsWallpaper(ctx);
+      final theme = Theme.of(ctx);
+      return AgentStyle(
+          wallpaper: wall,
+          child: Theme(
+              data: wall ? theme : AgentStyle.plain(theme),
+              child: Scaffold(
+                  backgroundColor: wall ? Colors.transparent : null,
+                  body: AgentLayout(
+                      headerBackdrop:
+                          wall ? const CustomBackgroundLayer() : null,
+                      right: effortMenu,
+                      quota: config.quota,
+                      onClear: busy || picking ? null : () => setState(newChat),
+                      dismiss: () => setState(() => menu = effortMenu = false),
+                      menu: menu
+                          ? AttachmentMenu(
+                              pick: attach,
+                              canPhoto: photos.length < 3,
+                              canFile: file == null)
+                          : effortMenu && effort != null
+                              ? EffortMenu(
+                                  model: config.model,
+                                  value: effort!,
+                                  select: (level) {
+                                    widget.prefs
+                                        .setString(agentEffortKey, level);
+                                    setState(() {});
+                                  })
+                              : null,
+                      content: turns.isEmpty
+                          ? AgentWelcome(
+                              data: scheduleOverview(
+                                  ctx.watch<CourseScheduleProvider>()),
+                              openDraft: savedDraft == null
+                                  ? null
+                                  : () => openDraft(savedDraft!),
+                              onSelect: ask)
+                          : SingleChildScrollView(
+                              controller: scroll,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: EdgeInsets.fromLTRB(
+                                  16, agentHeaderHeight(ctx), 16, 16),
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final turn in turns)
+                                      AgentMessages(turn,
+                                          key: ObjectKey(turn),
+                                          registry: registry,
+                                          retry: ready
+                                              ? () => send(retry: turn)
+                                              : null,
+                                          edit: ready ? () => edit(turn) : null,
+                                          ask: ask,
+                                          onResult: (data) =>
+                                              history.add((turn, data)))
+                                  ])),
+                      composer:
+                          Column(mainAxisSize: MainAxisSize.min, children: [
+                        if (exhausted || error != null)
+                          AgentGlass(
+                              child: ListTile(
+                                  title: Text(exhausted
+                                      ? const AgentProblem('agent_daily_limit')
+                                          .message
+                                      : error!),
+                                  trailing: AiPressable(
+                                      onTap: () {
+                                        setState(() => error = null);
+                                        refresh();
+                                      },
+                                      child: const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: Text('刷新'))))),
+                        AgentComposer(
+                            input: input,
+                            focus: focus,
+                            photos: photos,
+                            file: file,
+                            remove: (i) => setState(() {
+                                  if (i == photos.length) {
+                                    file = null;
+                                  } else {
+                                    photos.removeAt(i);
+                                  }
+                                }),
+                            menu: menu,
+                            toggleMenu: toggleMenu,
+                            effort: effort,
+                            effortOpen: effortMenu,
+                            toggleEffort: () {
+                              setState(() {
+                                effortMenu = !effortMenu;
+                                menu = false;
+                              });
+                            },
+                            send: ready ? send : null,
+                            stop: busy ? stop : null,
+                            picking: picking)
+                      ])))));
+    });
   }
 }

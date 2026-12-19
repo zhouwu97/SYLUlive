@@ -1,4 +1,14 @@
+import 'package:shenliyuan/features/agent/agent_result_card.dart';
+import 'package:agent_core/agent_core.dart'
+    show AgentBudget, ModelExchange, selectedEffort;
+import 'package:shenliyuan/features/agent/agent_composer.dart';
+import 'package:shenliyuan/features/agent/agent_consent.dart';
+import 'package:shenliyuan/features/agent/agent_effort.dart';
+import 'package:shenliyuan/features/agent/agent_entry.dart';
+import 'package:shenliyuan/features/agent/agent_motion.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'dart:convert';
+import 'dart:io';
 import 'package:shenliyuan/services/app_update_coordinator.dart';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
@@ -19,7 +29,53 @@ import 'package:shenliyuan/models/campus_timeline.dart';
 import 'package:shenliyuan/models/edu_grade.dart';
 import 'package:shenliyuan/models/edu_credit_requirement.dart';
 
+class _LocalEndpoint extends AgentEndpoint {
+  _LocalEndpoint(this.url)
+      : super('test', 'gpt-6.2-sol', AppVersionHeaders.forTesting());
+  @override
+  final Uri url;
+}
+
+class _Loopback extends HttpOverrides {}
+
 void main() {
+  for (final (status, message, retries) in [
+    (400, 'unsupported reasoning_effort', true),
+    (422, 'invalid thinking', true),
+    (400, 'invalid model', false),
+    (429, 'unsupported reasoning_effort', false)
+  ]) {
+    test('强度兼容 $status $message', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final client = _Loopback().createHttpClient(null);
+      addTearDown(() async {
+        client.close(force: true);
+        await server.close(force: true);
+      });
+      final requests = <Map>[];
+      final ids = <String?>[];
+      server.listen((req) async {
+        requests.add(jsonDecode(await utf8.decodeStream(req)));
+        ids.add(req.headers.value('X-Agent-Task-Id'));
+        req.response.statusCode = status;
+        req.response.write(jsonEncode({'code': 'invalid', 'message': message}));
+        await req.response.close();
+      });
+      final endpoint =
+          _LocalEndpoint(Uri.parse('http://127.0.0.1:${server.port}/chat'));
+      await expectLater(
+          requestAgentModel(ModelExchange(client, AgentBudget()), endpoint, [],
+              [], 'max', (_) {}),
+          throwsA(isA<AgentProblem>()));
+      expect(requests.first['reasoning_effort'], 'max');
+      expect(requests.length, retries ? 2 : 1);
+      if (retries) {
+        expect(requests.last.containsKey('reasoning_effort'), false);
+        expect(ids.last, ids.first);
+      }
+    });
+  }
+
   final now = DateTime(2026, 12, 18, 15);
   CampusTimelineItem course(int day, int hour) => CampusTimelineItem(
       type: CampusTimelineType.course,
@@ -71,20 +127,168 @@ void main() {
       expect(followUps([tool]).firstOrNull, prompt);
     });
   }
-  for (final (label, level) in [
-    ('快速', 'low'),
-    ('均衡', 'medium'),
-    ('深入', 'high')
+  for (final (model, saved, levels, chosen) in [
+    ('gpt-6.2-sol', 'max', 5, 'max'),
+    ('gpt-6.2-sol', 'high', 5, 'high'),
+    ('gpt-5', 'max', 3, 'high'),
+    ('gpt-4o', 'medium', 0, null)
   ]) {
-    test('思考强度 $label', () {
+    testWidgets('模型档位与实际传参 $model $saved', (tester) async {
       final endpoint =
-          AgentEndpoint('token', 'test', AppVersionHeaders.forTesting());
-      final effort = AgentEffort.values.singleWhere((e) => e.label == label);
-      expect(
-          jsonDecode(endpoint.requestBody([], [], effort))['reasoning_effort'],
-          level);
+          AgentEndpoint('token', model, AppVersionHeaders.forTesting());
+      final effort = selectedEffort(model, saved);
+      expect(effort, chosen);
+      final body = jsonDecode(endpoint.requestBody([], [], effort));
+      if (chosen == null) {
+        expect(body.containsKey('reasoning_effort'), false);
+        return;
+      }
+      expect(body['reasoning_effort'], chosen);
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: EffortMenu(model: model, value: chosen, select: (_) {}))));
+      EffortTrackPainter track() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((p) => p.painter)
+          .whereType<EffortTrackPainter>()
+          .single;
+      expect(track().steps + 1, levels);
+      expect(track().hasUltra, chosen == 'max');
+      if (chosen == 'max') {
+        await tester.tap(find.text('高'));
+        await tester.pump();
+        expect(track().hasUltra, false);
+      }
     });
   }
+  testWidgets('减少动态效果时 Ultra 保留渐变并停用星点', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+                body: EffortMenu(
+                    model: 'gpt-6.2-sol', value: 'max', select: (_) {})))));
+    await tester.pumpAndSettle();
+    final track = tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((p) => p.painter)
+        .whereType<EffortTrackPainter>()
+        .single;
+    expect(track.hasUltra, true);
+    expect(track.stars, false);
+  });
+  for (final name in ['get_schedule', 'get_exams']) {
+    testWidgets('$name 先显示两天，展开收起保留单一标题', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: AgentResultCard(name, [
+        for (final d in [21, 22, 23])
+          {
+            'from': '2026-12-${d}T08:00',
+            'to': '2026-12-${d}T09:40',
+            'title': '科目$d',
+            'location': '201'
+          }
+      ], busy: const [])))));
+      expect(
+          find.text(name == 'get_schedule' ? '课程安排' : '考试安排'), findsOneWidget);
+      expect(find.text('科目23'), findsNothing);
+      await tester.tap(find.text('展开其余 1 天'));
+      await tester.pumpAndSettle();
+      expect(find.text('科目23'), findsOneWidget);
+      await tester.tap(find.text('收起'));
+      await tester.pumpAndSettle();
+      expect(find.text('科目23'), findsNothing);
+    });
+  }
+  testWidgets('输入栏随焦点和正文收展', (tester) async {
+    final input = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(input.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: AgentComposer(
+                input: input,
+                focus: focus,
+                photos: const [],
+                file: null,
+                remove: (_) {},
+                menu: false,
+                toggleMenu: () {},
+                effort: 'medium',
+                effortOpen: false,
+                toggleEffort: () {},
+                send: () {},
+                stop: null,
+                picking: false))));
+    double height() => tester.getSize(find.byType(AgentComposer)).height;
+    expect(height(), 56);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(height(), 108);
+    expect(find.text('中'), findsOneWidget);
+    input.text = '问题';
+    focus.unfocus();
+    await tester.pumpAndSettle();
+    expect(height(), 108);
+    input.clear();
+    await tester.pumpAndSettle();
+    expect(height(), 56);
+  });
+  for (final (label, conversation, always, deny) in [
+    ('仅此一次', false, false, false),
+    ('本次对话都允许', true, false, false),
+    ('始终允许，不再询问', false, true, false),
+    ('不允许，只用公开信息回答', false, false, true)
+  ]) {
+    testWidgets('资料工具暂停和继续 $label', (tester) async {
+      AppPreferencesStore.setMockInitialValues({});
+      final prefs = await AppPreferencesStore.getInstance();
+      final access = AgentAccess(prefs, AgentConfigRepository.consentKey(9));
+      final turn = AgentTurn('查课表');
+      final budget = AgentBudget();
+      var calls = 0;
+      Future<Object> query() => turn.access
+          .read('get_schedule', access, budget, () {}, () async => ++calls);
+      final result = query();
+      expect(calls, 0);
+      await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: ConsentCard(turn.access.pending!))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pump();
+      expect(await result, deny ? {'status': '用户未授权读取个人资料，请只用公开信息回答'} : 1);
+      expect(calls, deny ? 0 : 1);
+      expect(access.conversation, conversation);
+      expect(prefs.getBool(access.key) == true, always);
+      final next = query();
+      expect(turn.access.pending != null, !deny && !conversation && !always);
+      turn.access.cancel();
+      await next;
+      expect(
+          calls,
+          deny
+              ? 0
+              : always || conversation
+                  ? 2
+                  : 1);
+    });
+  }
+  testWidgets('设置始终显示，直接开启，关闭恢复逐次询问', (tester) async {
+    AppPreferencesStore.setMockInitialValues({});
+    final prefs = await AppPreferencesStore.getInstance();
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: AgentPrivacySetting(9))));
+    await tester.pumpAndSettle();
+    for (final value in [true, false]) {
+      await tester.tap(find.text('校园助手始终允许读取个人资料'));
+      await tester.pumpAndSettle();
+      expect(prefs.getBool(AgentConfigRepository.consentKey(9)), value);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+  });
   for (final (text, expected) in [
     ('考试&amp;时间', '考试&时间'),
     ('😀' * 12001, '😀' * 12000)
@@ -290,15 +494,15 @@ void main() {
       expect(AgentProblem(code).failureMessage(first).contains('本次不计次数'), free);
     });
   }
-  for (final personal in [true, false]) {
-    testWidgets('推荐直接提问，个人资料授权 $personal', (tester) async {
+  for (final synced in [true, false]) {
+    testWidgets('推荐直接提问，本机课表 $synced', (tester) async {
       String? asked;
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(
               body: AgentWelcome(
-                  data: personal ? overview(now, null) : null,
+                  data: overview(now, synced ? [course(19, 9)] : null),
                   onSelect: (q) => asked = q))));
-      expect(find.text('明天什么时候有空？'), personal ? findsOneWidget : findsNothing);
+      expect(find.text('明天什么时候有空？'), findsOneWidget);
       const question = '最近有哪些竞赛可以报名？';
       await tester.tap(find.text(question));
       expect(asked, question);
@@ -347,7 +551,11 @@ void main() {
             _ => '已添加到个人日历'
           }),
           findsOneWidget);
-      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      expect(
+          tester
+              .widget<AiPressable>(find.ancestor(
+                  of: find.text("确认"), matching: find.byType(AiPressable)))
+              .onTap,
           isNull);
       expect(calls, action == '确认' ? 1 : 0);
     });

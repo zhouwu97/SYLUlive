@@ -12,6 +12,7 @@ import 'agent_progress.dart';
 import 'agent_proposal_card.dart';
 import 'agent_result_card.dart';
 import 'agent_surface.dart';
+import 'agent_motion.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
 
@@ -32,113 +33,173 @@ class AgentMessages extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
+    final wall = AgentStyle.wall(context);
     final prompts = followUps(
         turn.steps.where((s) => s.success == true).map((e) => e.name));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-              constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * .82),
-              margin: const EdgeInsets.only(top: 20, bottom: 14),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              decoration: BoxDecoration(
-                  color: t.primaryContainer,
-                  borderRadius: const BorderRadius.all(Radius.circular(20))
-                      .copyWith(bottomRight: const Radius.circular(6))),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (turn.photos.isNotEmpty)
-                      Wrap(spacing: 6, runSpacing: 6, children: [
-                        for (final p in turn.photos)
-                          ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: Image.memory(p.bytes,
-                                  width: 66, height: 66, fit: BoxFit.cover))
-                      ]),
-                    if (turn.file case final f?)
-                      Text(f.name,
-                          style: TextStyle(
-                              color: t.onPrimaryContainer, fontSize: 12)),
-                    SelectableText(turn.question,
+      AiRise(
+          child: Padding(
+              padding: EdgeInsets.only(top: 14, bottom: wall ? 16 : 32),
+              child:
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                if (turn.photos.isNotEmpty)
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final photo in turn.photos)
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.memory(photo.bytes,
+                              width: 66, height: 66, fit: BoxFit.cover))
+                  ]),
+                if (turn.file case final file?)
+                  Container(
+                      width: 232,
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                          color: t.card,
+                          border: Border.all(width: .6, color: t.cardBorder),
+                          borderRadius: BorderRadius.circular(16)),
+                      child: Row(children: [
+                        Container(
+                            width: 28,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                                color: file.type == 'PDF' ? t.error : t.primary,
+                                borderRadius: BorderRadius.circular(6)),
+                            child: FittedBox(
+                                child: Text(file.type,
+                                    style: const TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold)))),
+                        const SizedBox(width: 10),
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(file.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.textPrimary)),
+                              Text(file.status,
+                                  style: TextStyle(
+                                      fontSize: 12, color: t.textSecondary))
+                            ]))
+                      ])),
+                Container(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .82),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 11),
+                    decoration: BoxDecoration(
+                        color: wall ? t.primaryContainer : t.surfaceMuted,
+                        borderRadius: BorderRadius.circular(21).copyWith(
+                            bottomRight: Radius.circular(wall ? 6 : 21))),
+                    child: SelectableText(turn.question,
                         style: TextStyle(
-                            color: t.onPrimaryContainer,
+                            color: wall ? t.onPrimaryContainer : t.textPrimary,
                             fontSize: 15,
-                            height: 22 / 15))
-                  ]))),
-      if (turn.error case final error?)
-        _Failure(error, retry, edit)
-      else
-        AgentProgress(turn,
-            answer: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AgentAnswer(turn.answer, streaming: !turn.done),
-                  if (turn.done) ...[
-                    for (final entry in turn.cards.entries)
-                      AgentResultCard(entry.key, entry.value, busy: turn.busy),
-                    for (final proposal in turn.proposals)
-                      AgentProposalCard(
-                          key: ObjectKey(proposal),
-                          card: proposal as AgentProposal,
-                          registry: registry,
-                          onResult: (result) => onResult({
-                                'role': 'system',
-                                'content':
-                                    '用户处理了提案 ${proposal.type}，实际结果为 $result'
-                              })),
-                    for (final name in turn.notices) _SyncNotice(name),
-                    const SizedBox(height: 15),
-                    Divider(height: 1, color: t.divider),
-                    Row(children: [
-                      IconButton(
-                          tooltip: '复制',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          color: t.textSecondary,
-                          onPressed: () async {
-                            await Clipboard.setData(
-                                ClipboardData(text: turn.answer));
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('已复制回答')));
-                            }
-                          }),
-                      IconButton(
-                          tooltip: '重新回答',
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh_rounded, size: 20),
-                          color: t.textSecondary,
-                          onPressed: retry),
-                      Expanded(
-                          child: Text('以 App 已同步的数据为准',
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                  color: t.textSecondary, fontSize: 11.5)))
-                    ]),
-                    if (prompts.isNotEmpty)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 14, bottom: 12),
-                          child: Wrap(spacing: 10, runSpacing: 8, children: [
-                            for (final prompt in prompts)
-                              OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 34),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 14),
-                                      backgroundColor: t.surface,
-                                      foregroundColor: t.primary,
-                                      side: BorderSide(color: t.divider)),
-                                  onPressed:
-                                      ask == null ? null : () => ask!(prompt),
-                                  child: Text(prompt,
-                                      style: const TextStyle(fontSize: 13)))
-                          ]))
-                  ]
-                ])),
+                            height: 22 / 15)))
+              ]))),
+      AiRise(
+          delay: const Duration(milliseconds: 40),
+          child: turn.error != null
+              ? _Failure(turn.error!, retry, edit)
+              : AgentProgress(turn,
+                  answer: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AgentAnswer(turn.answer, streaming: !turn.done),
+                        if (turn.done) ...[
+                          for (final entry in turn.cards.entries)
+                            AiRise(
+                                delay: const Duration(milliseconds: 80),
+                                child: AgentResultCard(entry.key, entry.value,
+                                    busy: turn.busy)),
+                          for (final proposal in turn.proposals)
+                            AgentProposalCard(
+                                key: ObjectKey(proposal),
+                                card: proposal as AgentProposal,
+                                registry: registry,
+                                onResult: (result) => onResult({
+                                      'role': 'system',
+                                      'content':
+                                          '用户处理了提案 ${proposal.type}，实际结果为 $result'
+                                    })),
+                          for (final name in turn.notices) _SyncNotice(name),
+                          const SizedBox(height: 12),
+                          if (wall) Divider(height: 1, color: t.divider),
+                          Row(children: [
+                            AiPressable(
+                                tooltip: '复制',
+                                child: SizedBox.square(
+                                    dimension: 36,
+                                    child: Icon(Icons.copy_rounded,
+                                        size: 18, color: t.textSecondary)),
+                                onTap: () async {
+                                  await Clipboard.setData(
+                                      ClipboardData(text: turn.answer));
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('已复制回答')));
+                                  }
+                                }),
+                            AiPressable(
+                                tooltip: '重新回答',
+                                onTap: retry,
+                                child: SizedBox.square(
+                                    dimension: 36,
+                                    child: Icon(Icons.refresh_rounded,
+                                        size: 20, color: t.textSecondary))),
+                            if (wall)
+                              Expanded(
+                                  child: Text('以 App 已同步的数据为准',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                          color: t.textSecondary,
+                                          fontSize: 11.5)))
+                          ]),
+                          if (prompts.isNotEmpty)
+                            AiRise(
+                                delay: const Duration(milliseconds: 120),
+                                child: Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Wrap(
+                                        spacing: 10,
+                                        runSpacing: 8,
+                                        children: [
+                                          for (final prompt in prompts)
+                                            AiPressable(
+                                                onTap: ask == null
+                                                    ? null
+                                                    : () => ask!(prompt),
+                                                child: Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                            horizontal: 14,
+                                                            vertical: 7),
+                                                    decoration: BoxDecoration(
+                                                        color: t.card,
+                                                        border: Border.all(
+                                                            width: .7,
+                                                            color:
+                                                                t.cardBorder),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(18)),
+                                                    child: Text(prompt,
+                                                        style: TextStyle(
+                                                            fontSize: 13,
+                                                            color: wall
+                                                                ? t.primary
+                                                                : t.textPrimary))))
+                                        ])))
+                        ]
+                      ]))),
     ]);
   }
 }
@@ -180,29 +241,27 @@ class _Failure extends StatelessWidget {
                               style: TextStyle(
                                   color: t.textSecondary, fontSize: 12.5))),
                     const SizedBox(height: 12),
-                    Wrap(spacing: 10, children: [
-                      FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                              minimumSize: const Size(84, 36),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              backgroundColor: t.primary,
-                              foregroundColor: t.onPrimary),
-                          onPressed: retry,
-                          icon: const Icon(Icons.refresh, size: 17),
-                          label: const Text('重试',
-                              style: TextStyle(fontSize: 13.5))),
-                      OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(104, 36),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              foregroundColor: t.primary,
-                              backgroundColor: t.surface,
-                              side: BorderSide(color: t.divider)),
-                          onPressed: edit,
-                          child: const Text('编辑后重发',
-                              style: TextStyle(fontSize: 13.5)))
+                    Wrap(spacing: 10, runSpacing: 8, children: [
+                      for (final (label, action) in [
+                        ('重试', retry),
+                        ('编辑后重发', edit)
+                      ])
+                        AiPressable(
+                            onTap: action,
+                            child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 18, vertical: 9),
+                                decoration: BoxDecoration(
+                                    color: label == '重试'
+                                        ? t.primary
+                                        : t.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(20)),
+                                child: Text(label,
+                                    style: TextStyle(
+                                        color: label == '重试'
+                                            ? t.onPrimary
+                                            : t.primary,
+                                        fontSize: 13.5))))
                     ])
                   ]))
             ])));
@@ -241,9 +300,8 @@ class _SyncNotice extends StatelessWidget {
         child: Material(
             color: t.warning.withValues(alpha: .14),
             borderRadius: BorderRadius.circular(12),
-            child: InkWell(
+            child: AiPressable(
                 onTap: () => open(context),
-                borderRadius: BorderRadius.circular(12),
                 child: Container(
                     constraints: const BoxConstraints(minHeight: 40),
                     padding:

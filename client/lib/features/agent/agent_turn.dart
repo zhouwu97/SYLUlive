@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:agent_core/agent_core.dart';
 import '../../models/campus_timeline.dart';
 import 'agent_attachment.dart';
+import 'agent_consent.dart';
 
 String weekday(DateTime day) => '周${'一二三四五六日'[day.weekday - 1]}';
 String clock(DateTime date) => date.toIso8601String().substring(11, 16);
@@ -61,6 +62,7 @@ class AgentTurn {
   final List<AgentPhoto> photos;
   final AgentFile? file;
   final watch = Stopwatch()..start();
+  final access = TurnAccess();
   final steps = <AgentStep>[];
   final cards = <String, Object>{};
   final proposals = <Proposal>[];
@@ -124,6 +126,7 @@ class AgentTurn {
 
   void finish({String? failure}) {
     watch.stop();
+    access.cancel();
     done = true;
     error = failure;
     for (final step in steps.where((s) => s.success == null)) {

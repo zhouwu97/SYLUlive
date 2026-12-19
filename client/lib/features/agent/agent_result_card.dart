@@ -2,21 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
 import '../../models/campus_timeline.dart';
+import '../../utils/app_navigation.dart';
+import 'agent_motion.dart';
+import 'agent_surface.dart';
 
 typedef _Item = ({
   DateTime start,
   DateTime end,
-  String? section,
   String? title,
   String? location
 });
 
-String _date(DateTime d) =>
-    '${d.month}月${d.day}日  周${'一二三四五六日'[d.weekday - 1]}';
 String _time(DateTime d) => d.toString().substring(11, 16);
 String _range(_Item item) => '${_time(item.start)}–${_time(item.end)}';
 
-class AgentResultCard extends StatelessWidget {
+class AgentResultCard extends StatefulWidget {
   const AgentResultCard(this.name, this.result,
       {super.key, required this.busy});
   final List<CampusTimelineItem> busy;
@@ -24,16 +24,26 @@ class AgentResultCard extends StatelessWidget {
   final Object result;
 
   @override
+  State<AgentResultCard> createState() => _ResultState();
+}
+
+class _ResultState extends State<AgentResultCard> {
+  bool expanded = false;
+  @override
   Widget build(BuildContext context) {
+    final name = widget.name, result = widget.result;
     final t = AppThemeTokens.of(context);
-    final styles = Theme.of(context).textTheme;
+    final wall = AgentStyle.wall(context);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
     final free = name == 'find_free_slots';
     final exam = name == 'get_exams';
     final (icon, title) = free
         ? (Icons.schedule, '空闲时段')
         : exam
             ? (Icons.assignment_outlined, '考试安排')
-            : (Icons.calendar_view_day_outlined, '课程安排');
+            : (Icons.calendar_today_outlined, '课程安排');
     final rows = (free ? (result as Map)['slots'] : result) as List;
     final days = <DateTime, List<_Item>>{};
     for (final row in rows) {
@@ -41,81 +51,167 @@ class AgentResultCard extends StatelessWidget {
       (days[DateUtils.dateOnly(start)] ??= []).add((
         start: start,
         end: DateTime.parse(row[free ? 'end' : 'to']),
-        section: row['section'],
         title: row['title'],
         location: row['location']
       ));
     }
+    final accent = exam ? Color(t.isDark ? 0xffffb340 : 0xffc96f00) : t.primary;
+    final secondary = TextStyle(color: t.textSecondary, fontSize: 12);
+    String range() {
+      if (days.isEmpty) return '';
+      final first = days.keys.first, last = days.keys.last;
+      final tail = first == last
+          ? ''
+          : '–${first.month == last.month ? '' : '${last.month}月'}${last.day}日';
+      return '${first.month}月${first.day}日$tail · ${rows.length} ${free ? '段' : exam ? '场' : '节'}';
+    }
+
     return Container(
         margin: const EdgeInsets.only(top: 14),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
         decoration: BoxDecoration(
-            color: t.surfaceMuted, borderRadius: BorderRadius.circular(16)),
+            color: t.isDark ? t.card : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border:
+                Border.all(color: wall ? t.divider : t.cardBorder, width: .6)),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (rows.isEmpty) Text(free ? '查询范围内没有符合时长的空档' : '查询范围内没有$title'),
-          for (final day in days.entries) ...[
-            if (day.key != days.keys.first)
-              Divider(height: 24, color: t.divider),
-            Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(icon, size: 18, color: t.primary),
-                    const SizedBox(width: 8),
-                    Text(title,
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: t.textPrimary))
-                  ]),
-                  Text(_date(day.key),
+          Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 17, color: t.textPrimary),
+                  const SizedBox(width: 7),
+                  Text(title,
                       style: TextStyle(
-                          fontSize: 12.5,
-                          color: t.primary,
-                          fontWeight: FontWeight.w600))
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: t.textPrimary))
                 ]),
-            if (free)
-              _AvailabilityBar(day.key, day.value, busy)
-            else
-              for (final item in day.value)
-                Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Flexible(
-                              flex: 4,
-                              fit: FlexFit.tight,
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                Text(range(), style: secondary)
+              ]),
+          if (rows.isEmpty)
+            Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(free ? '查询范围内没有符合时长的空档' : '查询范围内没有$title',
+                    style: secondary)),
+          AnimatedSize(
+              duration: motion,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final day in days.entries
+                        .take(expanded || free ? days.length : 2)) ...[
+                      Padding(
+                          padding: const EdgeInsets.only(top: 10, bottom: 4),
+                          child: Text(
+                              '周${'一二三四五六日'[day.key.weekday - 1]} ${day.key.month}月${day.key.day}日',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: wall ? t.primary : t.textSecondary))),
+                      if (free)
+                        _AvailabilityBar(day.key, day.value, widget.busy)
+                      else
+                        for (final (i, item) in day.value.indexed) ...[
+                          if (i > 0)
+                            Divider(
+                                height: .6, thickness: .6, color: t.divider),
+                          Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Row(children: [
+                                SizedBox(
+                                    width: MediaQuery.textScalerOf(context)
+                                        .scale(48),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(_time(item.start),
+                                              style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: t.textPrimary)),
+                                          Text(_time(item.end),
+                                              style: secondary)
+                                        ])),
+                                Container(
+                                    width: 3,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                        color: accent,
+                                        borderRadius:
+                                            BorderRadius.circular(2))),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      Text(item.title!,
+                                          style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                              color: t.textPrimary)),
+                                      Text(
+                                          item.location!.isEmpty
+                                              ? '地点未注明'
+                                              : item.location!,
+                                          style: secondary)
+                                    ]))
+                              ]))
+                        ]
+                    ]
+                  ])),
+          if (!free) ...[
+            Divider(height: 12, color: t.divider),
+            DefaultTextStyle(
+                style: Theme.of(context)
+                    .textTheme
+                    .labelLarge!
+                    .copyWith(color: t.primary, fontWeight: FontWeight.w600),
+                child: Wrap(
+                    alignment: days.length > 2
+                        ? WrapAlignment.spaceBetween
+                        : WrapAlignment.end,
+                    children: [
+                      if (days.length > 2)
+                        AiPressable(
+                            onTap: () => setState(() => expanded = !expanded),
+                            child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 7),
+                                child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(expanded
+                                          ? '收起'
+                                          : '展开其余 ${days.length - 2} 天'),
+                                      AnimatedRotation(
+                                          turns: expanded ? .5 : 0,
+                                          duration: motion,
+                                          curve: Curves.easeOutCubic,
+                                          child: Icon(
+                                              Icons.keyboard_arrow_down_rounded,
+                                              color: t.primary,
+                                              size: 18))
+                                    ]))),
+                      AiPressable(
+                          onTap: () => AppNavigation.openTimetable(context),
+                          child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (item.section != null)
-                                      Text(item.section!,
-                                          style: styles.labelLarge),
-                                    Text(_range(item),
-                                        style: styles.labelMedium
-                                            ?.copyWith(color: t.textSecondary)),
-                                  ])),
-                          const SizedBox(width: 8),
-                          Expanded(
-                              flex: 6,
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(item.title!,
-                                        style: styles.bodyMedium?.copyWith(
-                                            fontWeight: FontWeight.w600)),
-                                    Text(
-                                        item.location!.isEmpty
-                                            ? '地点未注明'
-                                            : item.location!,
-                                        style: styles.bodySmall
-                                            ?.copyWith(color: t.textSecondary)),
-                                  ])),
-                        ])),
-          ],
+                                    const Text('跳到课表'),
+                                    Icon(Icons.chevron_right,
+                                        color: t.primary, size: 17)
+                                  ])))
+                    ]))
+          ]
         ]));
   }
 }

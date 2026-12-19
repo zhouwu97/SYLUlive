@@ -458,6 +458,25 @@ void main() {
       expect(result['erke'], contains('未同步'));
     });
   }
+  test('空闲时段不含已经过去的时间', () {
+    final today = DateTime(2026, 12, 19, 15, 30);
+    final slots = freeSlots(
+        DateTimeRange(
+            start: DateTime(2026, 12, 14), end: DateTime(2026, 12, 21)),
+        const [],
+        60,
+        now: today);
+    expect(slots.first['start'], contains('2026-12-19T15:30'));
+    expect(slots, hasLength(2));
+    expect(
+        freeSlots(
+            DateTimeRange(
+                start: DateTime(2026, 12, 14), end: DateTime(2026, 12, 18)),
+            const [],
+            60,
+            now: today),
+        isEmpty);
+  });
   final day = DateTime(2026, 12, 18);
   for (final (minutes, count) in [(60, 2), (61, 1), (121, 0)]) {
     test('重叠课程和考试后的 $minutes 分钟空档', () {
@@ -477,7 +496,8 @@ void main() {
                   importance: 'normal',
                   editable: false)
           ],
-          minutes);
+          minutes,
+          now: day);
       expect(slots, hasLength(count));
       if (count > 0) {
         expect(slots.last['start'], contains('T11:00'));

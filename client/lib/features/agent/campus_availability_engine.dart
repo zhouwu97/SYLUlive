@@ -150,11 +150,17 @@ class CampusAvailabilityEngine {
       DateTime(day.year, day.month, day.day, time.hour, time.minute);
 }
 
+/// 只返回当前时刻之后的空档：模型给的范围可能包含已经过去的日期。
 List<Map<String, String>> freeSlots(
-    DateTimeRange range, List<CampusTimelineItem> busy, int minutes) {
+    DateTimeRange range, List<CampusTimelineItem> busy, int minutes,
+    {DateTime? now}) {
+  final from = now ?? DateTime.now();
+  if (!range.end.isAfter(from)) return const [];
   final result = const CampusAvailabilityEngine().findFreeTime(
       request: CampusAvailabilityRequest(
-          range: range,
+          range: range.start.isBefore(from)
+              ? DateTimeRange(start: from, end: range.end)
+              : range,
           duration: Duration(minutes: minutes),
           requiredSlots: 20),
       busyItems: busy);

@@ -164,7 +164,7 @@ extension _Reads on AgentTools {
           turn.busy = timeline;
           return {
             'slots': freeSlots(range, timeline, args['minutes']),
-            'scope': '按现有课表、考试及个人日历查询，08:00 至 22:00',
+            'scope': '按现有课表、考试及个人日历查询，08:00 至 22:00，只含当前时刻之后',
             if (exams!.isEmpty) 'exams': _missing('考试安排页')
           };
         }

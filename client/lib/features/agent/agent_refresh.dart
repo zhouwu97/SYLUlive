@@ -9,9 +9,13 @@ class _SchoolReads {
   final _terms = <String, GradeCacheEntry>{};
   CreditRequirementCacheEntry? _credits;
   ErkeSnapshot? _erke;
+  Future<EduAcademicSituation?>? _situation;
   String? _physicalYear;
   final _years = <String, Future<Data?>>{};
   Future<bool>? _login;
+
+  /// 成绩和学分要求共用教务会话，每轮只弹一次登录。
+  Future<bool>? _academicLogin;
 
   String get student => tools.student;
   String get uid => tools.user.toString();
@@ -28,13 +32,14 @@ class _SchoolReads {
       tools.onProgress();
     }
 
+    final began = budget.elapsed;
     final sources = schoolSources[name]!;
     final errors = await Future.wait([
       for (final source in sources)
         _refreshes.putIfAbsent(source, () => _refresh(source, progress))
     ]);
     _check();
-    final result = await _result(name, args, errors);
+    final result = await _result(name, args, errors, began);
     _check();
     return result;
   }
@@ -126,7 +131,8 @@ class _SchoolReads {
       }
       prompted = true;
       progress('等待教务登录');
-      if (!await _prompt(() => tools.openAcademicLogin(student))) {
+      if (!await _prompt(
+          () => _academicLogin ??= tools.openAcademicLogin(student))) {
         skipped = true;
         return null;
       }
@@ -197,6 +203,25 @@ class _SchoolReads {
     if (entry != null) {
       _terms['${schedule.selectedYear}_${schedule.selectedSemester}'] ??= entry;
     }
+  }
+
+  /// 官方绩点和在读、未通过门数。成绩没拉到时不再请求学校，只看本机缓存。
+  Future<EduAcademicSituation?> _loadSituation(
+      bool live, Duration began) async {
+    // 单个工具满 30 秒会中止整轮，成绩和官方绩点合计留在 27 秒内。
+    final left = began + const Duration(seconds: 27) - budget.elapsed;
+    if (live) {
+      try {
+        final result = await tools.edu
+            .fetchAcademicSituation(forceRefresh: true)
+            .timeout(left);
+        _check();
+        if (result.success) return result.data;
+      } on TimeoutException {
+        _check();
+      }
+    }
+    return (await tools.edu.restoreCachedAcademicSituation())?.data;
   }
 
   Future<List<String>?> _savedPasswords(String target) async {

@@ -15,6 +15,45 @@ RequirementState _state(EduCreditRequirementModule module) {
   return RequirementState.completed;
 }
 
+/// 二课各类别的要求、已得和缺口。
+List<Map<String, dynamic>> erkeCategories(ErkeGraduationSummary summary) => [
+      for (final c in summary.categories)
+        {
+          'name': c.name,
+          'earned': c.earned,
+          'required': c.required,
+          'gap': c.gap
+        }
+    ];
+
+/// 列出在读和未通过的课程，重修通过的不再算未通过。学分已修够的模块只列未通过。
+Map<String, dynamic> _courses(EduCreditRequirementModule module) {
+  final passed = {
+    for (final c in module.courses)
+      if (c.completed == true) c.courseName
+  };
+  final open = module.courses.where((c) => !passed.contains(c.courseName));
+  List<EduRequirementCourse> pick(String status) => {
+        for (final c in open)
+          if (c.rawStatus == status) c.courseName: c
+      }.values.toList();
+  List<String> names(List<EduRequirementCourse> courses) =>
+      [for (final c in courses) '${c.courseName}（${c.creditsText} 学分）'];
+  final taking = pick('已选');
+  final failed = pick('不及格');
+  if (_state(module) != RequirementState.notCompleted) {
+    return {if (failed.isNotEmpty) 'failed': names(failed)};
+  }
+  final credits = taking.fold(0.0, (sum, c) => sum + c.credits);
+  return {
+    if (taking.isNotEmpty) 'in_progress': names(taking),
+    if (failed.isNotEmpty) 'failed': names(failed),
+    if (module.requiredCredits != null)
+      'gap_after_in_progress':
+          max(0, module.requiredCredits! - module.earnedCredits - credits),
+  };
+}
+
 /// 仅对照教务已同步的官方模块和二课要求，不把局部结果解释为最终毕业结论。
 class GraduationRequirementEngine {
   Map<String, dynamic> evaluate(
@@ -37,6 +76,7 @@ class GraduationRequirementEngine {
               if (m.requiredCourseCount != null)
                 'course_gap':
                     max(0, m.requiredCourseCount! - m.completedCourseCount),
+              ..._courses(m),
             }
         ],
       'erke': erke == null
@@ -44,7 +84,8 @@ class GraduationRequirementEngine {
           : {
               'earned': erke.earnedTotal,
               'required': erke.requiredTotal,
-              'gap': erke.graduationGap
+              'gap': erke.graduationGap,
+              'categories': erkeCategories(erke)
             },
     };
   }

@@ -29,23 +29,162 @@ bool hasAgentSchedule(CourseScheduleProvider schedule) =>
 String _day(DateTime time) => time.toLocal().toIso8601String().substring(0, 10);
 Data _missing(String page) => {'status': '未同步', 'action': '请到$page同步后重试'};
 
+/// 忽略标点，按相邻两字的重合程度匹配，至少命中一半，命中多的在前，同分保持原顺序。
+/// “四六级报名”因此能找到标题写作“四、六级考试”的通知。
+List<T> _matchText<T>(
+    Iterable<T> items, String query, String Function(T) textOf) {
+  String plain(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+  final parts = <String>{};
+  for (final word in query.split(RegExp(r'\s+'))) {
+    final text = plain(word);
+    if (text.length == 1) parts.add(text);
+    for (var i = 0; i + 1 < text.length; i++) {
+      parts.add(text.substring(i, i + 2));
+    }
+  }
+  if (parts.isEmpty) return items.toList();
+  final hits = <int, List<T>>{};
+  for (final item in items) {
+    final text = plain(textOf(item));
+    final hit = parts.where(text.contains).length;
+    if (hit * 2 >= parts.length) (hits[hit] ??= []).add(item);
+  }
+  return [
+    for (final hit in hits.keys.toList()..sort((a, b) => b - a)) ...hits[hit]!
+  ];
+}
+
+@visibleForTesting
+List<CampusArticleSummary> matchNotices(
+        List<CampusArticleSummary> articles, String query) =>
+    // 学校通知把补考写作二考。
+    _matchText(articles, query.replaceAll('补考', '二考'),
+        (a) => '${a.title}${a.authorDepartment}');
+
+final _fullDate = RegExp(r'(20\d\d)[-年](\d{1,2})[-月](\d{1,2})');
+
+/// 目录多为往届日期，已截止的按上届月日推算下次临近程度，报名中的排最前。
+@visibleForTesting
+Data matchCompetitions(List<Map> events, String query, DateTime now) {
+  DateTime? time(Map e, String key) =>
+      DateTime.tryParse('${e[key]}')?.toLocal();
+  final today = DateUtils.dateOnly(now);
+  final timing = <Map, (int, String)>{};
+  for (final e in events) {
+    final years = '${e['eligible_entry_years']}';
+    if (years.contains('研究生') &&
+        !years.contains(RegExp(r'[\[ ]本科生')) &&
+        !query.contains('研究生')) {
+      continue;
+    }
+    final start = time(e, 'registration_start');
+    final end = time(e, 'registration_end');
+    // 没有结构化日期时，用报名说明里的第一个完整日期估计月份。
+    final written = _fullDate.firstMatch('${e['registration_time_text']}');
+    final date = end ??
+        time(e, 'sort_date') ??
+        (written == null
+            ? null
+            : DateTime(int.parse(written[1]!), int.parse(written[2]!),
+                int.parse(written[3]!)));
+    if (start != null && start.isAfter(now)) {
+      timing[e] = (start.difference(today).inDays, '尚未开始报名');
+    } else if (end != null && !end.isBefore(now)) {
+      timing[e] = (-1, '报名中');
+    } else if (date == null) {
+      timing[e] = (999, '日期未定，以报名说明为准');
+    } else if (!date.isBefore(today)) {
+      timing[e] = (date.difference(today).inDays, '报名截止日期未公布');
+    } else {
+      var next = DateTime(now.year, date.month, date.day);
+      if (next.isBefore(today)) {
+        next = DateTime(now.year + 1, date.month, date.day);
+      }
+      timing[e] = (
+        next.difference(today).inDays,
+        '${date.year} 年 ${date.month} 月已过，下次日期未公布，预计时间相近'
+      );
+    }
+  }
+  final sorted = timing.keys.toList();
+  // 需要稳定排序，同一天的国赛保持在省赛前。
+  mergeSort(sorted, compare: (a, b) => timing[a]!.$1.compareTo(timing[b]!.$1));
+  List<String> list(Map e, String key) => List<String>.from(e[key] ?? const []);
+  final matches = {
+    ..._matchText(sorted, query, (e) => '${e['title']}'),
+    // “软件工程”“计算机科学与技术”等专业名对应目录里的“软件工程”“计算机类”。
+    ...sorted.where((e) => list(e, 'eligible_majors').any((m) {
+          final major = m.replaceAll(RegExp(r'(相关专业|相关|类)$'), '');
+          return major.length > 1 && query.contains(major);
+        })),
+    ..._matchText(
+        sorted,
+        query,
+        (e) => [
+              e['title'],
+              ...list(e, 'tags'),
+              ...list(e, 'eligible_majors'),
+              e['primary_category']?['name']
+            ].join(' '))
+  };
+  // 同一赛事的国赛和省赛条目常共用一份报名说明，只留一条。
+  final unique = <String, Map>{};
+  for (final e in matches) {
+    final name = '${e['title']}'.split(RegExp('[（(]')).first;
+    unique.putIfAbsent('$name${e['registration_time_text']}', () => e);
+  }
+  final ordered = [
+    ...unique.values.where((e) => timing[e]!.$1 < 0),
+    ...unique.values.where((e) => timing[e]!.$1 >= 0)
+  ];
+  String cut(dynamic text, int size) => '$text'.characters.take(size).join();
+  return {
+    'count': ordered.length,
+    'open_count': ordered.where((e) => timing[e]!.$1 < 0).length,
+    'items': [
+      for (final (i, e) in ordered.take(10).indexed)
+        {
+          'title': e['title'],
+          'status': timing[e]!.$2,
+          'registration': cut(e['registration_time_text'] ?? '', 120),
+          'event_time': cut(e['event_time_text'] ?? '', 80),
+          'level': e['competition_level'] == 'national' ? '国家级' : '省级',
+          // 学校认定只有 A–E 类，其余取值是站内评级。
+          if ('${e['school_recognition_grade']}'.endsWith('类'))
+            'school_grade': e['school_recognition_grade'],
+          'majors': list(e, 'eligible_majors'),
+          if (i < 3) 'guide': cut(e['description'] ?? '', 400),
+        }
+    ]
+  };
+}
+
 extension _Reads on AgentTools {
+  Future<List<Map>> _loadCompetitions() async {
+    final repository = CompetitionRepository(dio);
+    Future<Map> load(int page) async => (await repository.events(
+            isFit: false, filters: const {}, page: page, pageSize: 50))
+        .data;
+    final first = await load(1);
+    final rest = await Future.wait(
+        [for (var i = 2; (i - 1) * 50 < first['total']; i++) load(i)]);
+    return [
+      for (final page in [first, ...rest]) ...List<Map>.from(page['items'])
+    ];
+  }
+
   Future<Object> _remoteData(String name, Data args) async {
     final q = (args['query'] as String? ?? '').trim();
     switch (name) {
       case 'search_competitions':
-        final r = await CompetitionRepository(dio).events(
-            isFit: false, filters: {'keyword': q}, page: 1, pageSize: 8);
-        return _rows(r.data['items'], [
-          'id',
-          'title',
-          'summary',
-          'target_audience',
-          'registration_time_text',
-          'registration_end',
-          'event_start',
-          'location'
-        ]);
+        final events = _competitions ??= await _loadCompetitions();
+        return matchCompetitions(events, q, DateTime.now());
+      case 'search_policies':
+        final response =
+            await dio.get('/ai/agent/policies', queryParameters: {'query': q});
+        return response.data['items'] as List;
       case 'search_posts':
       case 'search_marketplace':
         final market = name == 'search_marketplace';
@@ -96,23 +235,35 @@ extension _Reads on AgentTools {
         };
       case 'search_campus_notices':
         final service = CampusArticleService(dio);
-        final articles = await service.getArticles(pageSize: 30);
-        final matches = articles.items
-            .where((a) => a.title.contains(q) || a.authorDepartment.contains(q))
-            .take(6);
+        // 接口按日期倒序，单页最多 50 条，取最近 200 条，约半年。
+        final articles = _articles ??= [
+          for (final page in await Future.wait([
+            for (var i = 1; i <= 4; i++)
+              service.getArticles(page: i, pageSize: 50)
+          ]))
+            ...page.items
+        ];
+        final matches = matchNotices(articles, q).take(6).toList();
+        if (matches.isEmpty) {
+          return {
+            'count': 0,
+            'scope':
+                '已查最近 ${articles.length} 条教务通知${articles.isEmpty ? '' : '，最早到 ${articles.last.publishDate}'}，可换关键词再查'
+          };
+        }
+        final detail = await service.getArticleDetail(matches.first.id);
         return [
           for (final a in matches)
             {
               'title': a.title,
               'date': a.publishDate,
               'department': a.authorDepartment,
-              'id': a.id,
-              if (a == matches.first)
-                'text': (await service.getArticleDetail(a.id))
-                    .contentText
-                    .characters
-                    .take(900)
-                    .join()
+              if (a.hasAttachment) 'has_attachment': true,
+              if (a == matches.first) ...{
+                'text': detail.contentText.characters.take(900).join(),
+                if (detail.attachments.isNotEmpty)
+                  'attachments': [for (final f in detail.attachments) f.name],
+              }
             }
         ];
       default:
@@ -209,6 +360,22 @@ extension _Reads on AgentTools {
   }
 }
 
+String _termLabel(String id) {
+  final [year, semester] = id.split('_');
+  return EduSemester.fullLabel(year, int.parse(semester));
+}
+
+Data _gradeRow(EduGrade g) => {
+      'name': g.name,
+      'score': g.scoreLabel,
+      'credits': g.credits,
+      if (g.effectiveGpa != null) 'gpa': g.gpa,
+      if (g.isPassed == false) 'passed': false,
+      if (g.isDegree) 'degree': true,
+      // 同名课程靠考试性质区分首考、补考和重修。
+      if (g.examType != null && g.examType != '正常考试') 'exam': g.examType,
+    };
+
 DateTime _earlier(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
 
 Data _source(DateTime? date, String? reason) {
@@ -224,7 +391,8 @@ Data _source(DateTime? date, String? reason) {
 }
 
 extension _SchoolResults on _SchoolReads {
-  Future<Data> _result(String name, Data args, List<String?> errors) async {
+  Future<Data> _result(
+      String name, Data args, List<String?> errors, Duration began) async {
     switch (name) {
       case 'get_grades':
       case 'calculate_academics':
@@ -232,23 +400,38 @@ extension _SchoolResults on _SchoolReads {
         if (grades.isEmpty) return _missing('教务 · 成绩查询');
         final oldest = _terms.values.map((e) => e.updatedAt).reduce(_earlier);
         final query = args['course'] as String? ?? '';
+        final now = EduSemester.current();
+        final matched = grades.where((g) => g.name.contains(query));
+        final keys = _terms.keys.where((k) => _terms[k]!.grades.isNotEmpty);
+        // 学期名按字面倒序即为由近到远。
+        final terms = {for (final k in keys) _termLabel(k): _terms[k]!.grades};
+        final labels = terms.keys.toList()..sort((a, b) => b.compareTo(a));
+        final official = name == 'calculate_academics'
+            ? await (_situation ??=
+                _loadSituation(errors.single == null, began))
+            : null;
         return {
           ..._source(oldest, errors.single),
-          'cached_terms': _terms.keys.toList()..sort(),
+          'cached_terms': labels,
           'oldest_synced_at': _day(oldest),
           if (name == 'calculate_academics')
             ...AcademicCalculationEngine().calculate(grades,
+                official: official,
                 target: (args['target_gpa'] as num?)?.toDouble(),
                 remainingCredits:
                     (args['remaining_credits'] as num?)?.toDouble())
           else ...{
-            'major': tools.edu.major,
-            'count': grades.where((g) => g.name.contains(query)).length,
-            'grades': [
-              for (final g
-                  in grades.where((g) => g.name.contains(query)).take(40))
-                {'name': g.name, 'score': g.scoreLabel, 'credits': g.credits}
-            ]
+            'current_term': EduSemester.fullLabel(now.year, now.semester),
+            'count': matched.length,
+            'grades': {
+              for (final label in labels)
+                if ([
+                  for (final g in terms[label]!)
+                    if (g.name.contains(query)) _gradeRow(g)
+                ]
+                    case final rows when rows.isNotEmpty)
+                  label: rows
+            }
           }
         };
       case 'get_erke':
@@ -260,6 +443,8 @@ extension _SchoolResults on _SchoolReads {
           if (data.isPartial) 'partial': '上次同步有部分页面失败',
           'earned': data.graduation?.earnedTotal,
           'gap': data.graduation?.graduationGap,
+          if (data.graduation case final summary?)
+            'categories': erkeCategories(summary),
           'count': data.activities.length,
           'activities': [
             for (final a in data.activities.take(16))

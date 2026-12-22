@@ -150,7 +150,7 @@ class ConsentCard extends StatelessWidget {
                           color: t.textPrimary)),
                   const SizedBox(height: 8),
                   Text(
-                      '用来$purpose。${request.refresh ? '会先从学校拉取最新数据，失败或超时时使用本机缓存。' : ''}内容会经本站转发给模型，服务端和模型都不保存对话。',
+                      '用来$purpose。${request.refresh ? '会先从学校拉取最新数据，失败或超时时使用本机缓存。' : ''}选“本次对话”或“始终允许”后，提问时会附上你的学院、专业和年级。内容会经本站转发给模型，服务端和模型都不保存对话。',
                       style: TextStyle(
                           fontSize: 13.5,
                           height: 1.55,

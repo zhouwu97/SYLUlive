@@ -37,7 +37,10 @@ import 'package:shenliyuan/features/agent/agent_repository.dart';
 import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/campus_availability_engine.dart';
 import 'package:shenliyuan/features/agent/graduation_requirement_engine.dart';
+import 'package:shenliyuan/features/campus_data/erke/erke_models.dart';
 import 'package:shenliyuan/models/campus_timeline.dart';
+import 'package:shenliyuan/models/campus_article.dart';
+import 'package:shenliyuan/models/edu_academic_situation.dart';
 import 'package:shenliyuan/models/edu_grade.dart';
 import 'package:shenliyuan/models/edu_credit_requirement.dart';
 
@@ -77,8 +80,8 @@ class _SyncEdu extends EduProvider {
             providerId: AcademicProviderId.syluUndergraduate,
             providerTermId: '$i',
             displayName: '第 $i 学期',
-            localYear: '2022-2023',
-            localSemester: i)
+            localYear: '2022',
+            localSemester: i == 1 ? 3 : 12)
     ]);
   }
 
@@ -89,7 +92,13 @@ class _SyncEdu extends EduProvider {
     fetches++;
     await response.future;
     return OperationResult.ok([
-      EduGrade.fromJson({'name': '课程$semester', 'grade': '90', 'credits': 2})
+      EduGrade.fromJson({
+        'name': '网络',
+        'grade': semester == 3 ? '54' : '70',
+        'credits': 2,
+        'gpa': semester == 3 ? 0 : 2,
+        'exam_type': semester == 3 ? '正常考试' : '重修'
+      })
     ]);
   }
 
@@ -98,9 +107,20 @@ class _SyncEdu extends EduProvider {
     cached++;
     if (scenario == '无缓存') return null;
     return GradeCacheEntry(updatedAt: DateTime(2025, 12, 3), grades: [
-      EduGrade.fromJson({'name': '缓存课程', 'grade': '75', 'credits': 3})
+      EduGrade.fromJson(
+          {'name': '缓存课程', 'grade': '75', 'credits': 3, 'gpa': 2.5})
     ]);
   }
+
+  @override
+  Future<OperationResult<EduAcademicSituation>> fetchAcademicSituation(
+          {bool forceRefresh = false}) async =>
+      OperationResult.ok(
+          EduAcademicSituation.fromJson({'all_gpa': 1.9, 'failed_courses': 1}));
+
+  @override
+  Future<AcademicSituationCacheEntry?> restoreCachedAcademicSituation() async =>
+      null;
 
   @override
   Future<OperationResult<EduCreditRequirementOverview>> fetchCreditRequirements(
@@ -200,7 +220,7 @@ void main() {
       '后天呢？'
     ),
     ('get_exams', [1], '1 场', '哪门最近？'),
-    ('search_competitions', [1, 2], '2 条', '哪些适合大一？'),
+    ('search_competitions', {'count': 2}, '2 项', '哪些适合大一？'),
     ('get_personal_calendar', [], '0 个日程', null),
     ('get_grades', {'status': '未同步'}, '未同步', null),
     ('get_erke', {'error': '失败'}, '失败', null),
@@ -449,9 +469,9 @@ void main() {
     test('步骤说明 $text', () => expect(stepQuery(args), text));
   }
 
-  test('19 个工具均有独立中文动作名', () {
+  test('20 个工具均有独立中文动作名', () {
     final labels = agentToolNames.map(agentToolLabel).toSet();
-    expect(labels, hasLength(19));
+    expect(labels, hasLength(20));
     expect(labels, everyElement(matches(RegExp(r'^[\u4e00-\u9fff]+$'))));
   });
 
@@ -557,19 +577,119 @@ void main() {
     });
   }
 
-  for (final (score, expected) in [('优秀', 4.0), ('78', 3.0), ('待出分', null)]) {
-    test('重修取最佳成绩，排除待出分 $score', () {
+  for (final (score, point, official, gpa, passed, needed) in [
+    ('78', 2.8, null, 3.4, 4, 2.2),
+    ('--', 0, null, 4, 2, 2),
+    ('通过', null, null, 4, 4, 2),
+    ('78', 2.8, 3.2, 3.2, 4, 2.6),
+  ]) {
+    test('用学校单科绩点，重修取最高，官方值优先 $score $official', () {
       final result = AcademicCalculationEngine().calculate([
-        for (final value in ['59', '90'])
-          EduGrade.fromJson({'name': '代数', 'grade': value, 'credits': 2}),
-        EduGrade.fromJson({'name': '物理', 'grade': score, 'credits': 2}),
-      ], target: 3, remainingCredits: 2);
-      expect(result['passed_credits'], expected == null ? 2 : 4);
-      expect(result['gpa'], expected == null ? 4 : (4 + expected) / 2);
-      expect(
-          result['required_average_gpa'], expected == null ? 2 : 5 - expected);
+        for (final (value, point) in [('90', 4.0), ('59', 0)])
+          EduGrade.fromJson(
+              {'name': '代数', 'grade': value, 'credits': 2, 'gpa': point}),
+        EduGrade.fromJson(
+            {'name': '物理', 'grade': score, 'credits': 2, 'gpa': point}),
+      ],
+          official: official == null
+              ? null
+              : EduAcademicSituation.fromJson({'all_gpa': official}),
+          target: 3,
+          remainingCredits: 2);
+      expect(result['gpa'], closeTo(gpa, 1e-9));
+      expect(result['passed_credits'], passed);
+      expect(result['required_average_gpa'], closeTo(needed, 1e-9));
     });
   }
+  for (final (query, titles) in [
+    ('四六级报名', ['四、六级考试报名通知', '四、六级考前通知']),
+    ('材料学院 期末考试安排', ['材料学院重修考试和期末考试安排（二）', '机械学院期末考试安排', '材料学院二考考试安排']),
+    ('补考安排', ['材料学院二考考试安排']),
+    ('奖学金', <String>[]),
+  ]) {
+    test('通知匹配 $query', () {
+      final articles = [
+        for (final title in [
+          '四、六级考前通知',
+          '机械学院期末考试安排',
+          '材料学院重修考试和期末考试安排（二）',
+          '四、六级考试报名通知',
+          '材料学院二考考试安排',
+        ])
+          CampusArticleSummary(id: 1, title: title)
+      ];
+      expect([for (final a in matchNotices(articles, query)) a.title], titles);
+    });
+  }
+  for (final (query, titles) in [
+    ('', ['报名中', '一月', '文字三月', '六月', '无日期']),
+    ('软件工程', ['报名中', '一月']),
+    ('六月 竞赛', ['六月']),
+    ('研究生', ['研究生']),
+  ]) {
+    test('竞赛按下次临近程度排列，报名中的最前 $query', () {
+      Map event(String title, String? end,
+              {String text = '', List majors = const [], List? years}) =>
+          {
+            'title': title,
+            'registration_end': end,
+            'registration_time_text': text,
+            'eligible_majors': majors,
+            'eligible_entry_years': years,
+          };
+      final result = matchCompetitions([
+        event('一月', '2026-01-26', text: '同一份说明', majors: ['软件工程']),
+        event('一月（省级）', '2026-01-26', text: '同一份说明', majors: ['软件工程']),
+        event('六月', '2026-06-18'),
+        event('研究生', '2026-12-30', years: ['研究生']),
+        event('无日期', null),
+        event('文字三月', null, text: '2026-03-11 截止'),
+        event('报名中', '2027-03-01', majors: ['软件工程']),
+      ], query, DateTime(2026, 12, 22, 20));
+      expect([for (final e in result['items']) e['title']], titles);
+    });
+  }
+  test('毕业缺口分清在读、未通过和未修，二课列出类别', () {
+    Map course(String name, String status, bool? completed) => {
+          'course_name': name,
+          'credits': 2,
+          'raw_status': status,
+          'completed': completed
+        };
+    final result = GraduationRequirementEngine().evaluate(
+        EduCreditRequirementOverview.fromJson({
+          'modules': [
+            {
+              'name': '基础',
+              'required_credits': 10,
+              'earned_credits': 4,
+              'courses': [
+                course('代数', '不及格', false),
+                course('代数', '通过', true),
+                course('物理', '不及格', false),
+                course('化学', '已选', null),
+              ]
+            },
+            {
+              'name': '已修够',
+              'required_credits': 2,
+              'earned_credits': 2,
+              'courses': [course('网络', '不及格', false)]
+            }
+          ]
+        }),
+        ErkeGraduationSummary.fromJson({
+          'categories': [
+            {'name': '思想成长', 'required': 2, 'earned': 0.5}
+          ]
+        }));
+    final [module, enough] = result['modules'] as List;
+    expect(enough['failed'], ['网络（2 学分）']);
+    expect(module['failed'], ['物理（2 学分）']);
+    expect(module['in_progress'], ['化学（2 学分）']);
+    expect(module['gap_after_in_progress'], 4);
+    expect(result['erke']['categories'].single['gap'], 1.5);
+  });
   for (final (required, earned, courseCount, gap, state) in [
     (10, 7, null, 3, 'notCompleted'),
     (10, 11, null, 0, 'completed'),
@@ -961,6 +1081,20 @@ void main() {
             DateTime.now().toIso8601String().substring(0, 10));
         expect(result, isNot(contains('refresh_error')));
         expect(edu.cached, 0);
+        expect(result['grades'], {
+          '2022-2023 第二学期': [
+            {'name': '网络', 'score': '70', 'credits': 2, 'gpa': 2, 'exam': '重修'}
+          ],
+          '2022-2023 第一学期': [
+            {
+              'name': '网络',
+              'score': '54',
+              'credits': 2,
+              'gpa': 0,
+              'passed': false
+            }
+          ]
+        });
       }
       if (graduation) {
         expect((await read('get_erke'))['status'], '未同步');
@@ -970,7 +1104,7 @@ void main() {
       }
       final second = await read('calculate_academics');
       expect(second['source'], source);
-      expect(second['gpa'], closeTo(source == 'live' ? 4.0 : 2.7, 1e-12));
+      expect(second['gpa'], closeTo(source == 'live' ? 1.9 : 2.5, 1e-12));
       expect(edu.terms, scenario == '重新登录' ? 2 : 1);
       expect(
           edu.fetches,
@@ -981,6 +1115,11 @@ void main() {
                   : 0);
       expect(edu.cached, source == 'cache' ? 1 : 0);
       expect(prompts, [if (scenario == '重新登录' || scenario == '跳过') '教务']);
+      if (scenario == '跳过') {
+        // 学分要求和成绩同属教务，取消一次后不再弹出登录。
+        await read('check_graduation_requirements');
+        expect(prompts, ['教务', '第二课堂密码']);
+      }
     });
   }
   for (final action in ['确认', '取消', '过期', '修订变化']) {

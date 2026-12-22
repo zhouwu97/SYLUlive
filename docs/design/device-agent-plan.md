@@ -38,7 +38,7 @@ SYLUlive 的「校园 Agent」和「个人助手」已在 `f5460eb3` 下线，�
 │     ┌────────┴─────────┐                       │
 │   本机工具            远端数据工具              │
 │   课表/考试/成绩/      竞赛/帖子/集市/食堂/      │
-│   二课/体测/日历/提醒   通知/校园日历            │
+│   二课/体测/日历/提醒   通知/校园日历/学校规定   │
 │   （按授权读取）        （调现有 repository）     │
 │              │                                 │
 │   写操作 ─► 提案卡 ─► 用户确认 ─► 现有 service   │
@@ -47,13 +47,14 @@ SYLUlive 的「校园 Agent」和「个人助手」已在 `f5460eb3` 下线，�
                ▼
 Go 服务端
   GET  /api/ai/agent/config        按版本下发配置
+  GET  /api/ai/agent/policies      检索学校规定原文
   POST /api/ai/agent/completions   鉴权 ─► 额度 ─► 透传
                │ 服务端持有中转站密钥
                ▼
 自有中转站（gugaapi.online）─► 模型
 ```
 
-远端数据工具调用的是 App 现有接口，用户本来就已登录。本方案不为 Agent 新增服务端数据接口。
+远端数据工具调用的是 App 现有接口，用户本来就已登录。为 Agent 新增的服务端数据接口只有学校规定检索。
 
 ## 4. 本地包 `packages/agent_core`
 
@@ -106,11 +107,19 @@ Go 服务端
 
 成绩、绩点、毕业要求、二课和体测共用读取授权。拒绝后不访问学校或本机缓存。允许后每轮按数据源拉取一次，成绩覆盖全部学期，共用 25 秒，学分要求、二课和体测各 15 秒。学校登录由本机处理。失败、超时或跳过时使用本机缓存，缺少数据时提示未同步。工具用 `source` 和 `synced_at` 标注来源和日期，使用缓存时附上 `refresh_error`。毕业要求分别标明学分和二课的来源。
 
-确定性计算从 `2df73ce2^` 恢复后接入：`graduation_requirement_engine`、`academic_calculation_engine`、`campus_availability_engine`。绩点、学分缺口、空闲时段由这些代码计算，模型只负责解释结果。
+确定性计算从 `2df73ce2^` 恢复后接入：`graduation_requirement_engine`、`academic_calculation_engine`、`campus_availability_engine`。绩点、学分缺口、空闲时段由这些代码计算，模型只负责解释结果。单科绩点用教务成绩里的值，满绩点 5.0；总绩点和学位绩点优先用教务学业情况的官方值，取不到时按单科绩点加权估算，并用 `gpa_source` 标明。成绩按学期分组，补考和重修带考试性质。
+
+毕业要求对有缺口的模块分列在读和未通过的课程，并给出在读课程全部通过后仍缺的学分；二课列出各类别缺口。
+
+通知检索取最近 200 条，忽略标点，按相邻两字的重合程度匹配标题和部门。
+
+竞赛每轮读取一次完整目录，在本机按赛事名、面向专业和方向匹配。目录多为往届日期，因此报名中的排最前，其余按上届月日推算下次临近程度。
+
+学校规定由服务端 `GET /api/ai/agent/policies` 检索。原文嵌入服务端，取自 `knowledge-base/sylu-academic-policy` 的 v0.6 学业政策和 v0.8 资助政策，测试保证两边逐字节一致。更新规定时替换 `server/internal/ai/policies/` 并部署服务端，不需要发 App。
 
 ### 5.2 远端数据工具（只读）
 
-调用现有 repository，不新增服务端接口：`CompetitionRepository`、`PostRepository`、食堂接口、`CampusArticleService`、`CampusCalendarService`。
+除学校规定外，调用现有 repository，不新增服务端接口：`CompetitionRepository`、`PostRepository`、食堂接口、`CampusArticleService`、`CampusCalendarService`。
 
 工具返回的帖子、评论等用户生成内容一律视为不可信数据，不能据此触发写操作。
 

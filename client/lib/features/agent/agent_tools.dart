@@ -3,13 +3,17 @@ import 'dart:convert';
 
 import 'package:agent_core/agent_core.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 
+import '../../models/campus_article.dart';
+import '../../models/edu_academic_situation.dart';
 import '../../models/edu_grade.dart';
 import '../../models/user_calendar.dart';
 import '../../providers/course_schedule_provider.dart';
 import '../../providers/edu_provider.dart';
 import '../../providers/canteen_provider.dart';
+import '../../utils/edu_semester_utils.dart';
 import '../../services/campus_article_service.dart';
 import '../../services/campus_calendar_service.dart';
 import '../../services/exam_schedule_repository.dart';
@@ -49,9 +53,17 @@ const _text = {'type': 'string', 'minLength': 1, 'maxLength': 500};
 const _date = {'type': 'string', 'description': '本地时间 ISO 8601，包含日期与时分'};
 const _range = {'from': _date, 'to': _date};
 const _query = {'query': _text};
+const _notice = {
+  'query': {..._text, 'description': '事项关键词，如“四六级报名”“某某学院期末考试安排”，不写年份'}
+};
 const _minute = {'type': 'integer', 'minimum': 1, 'maximum': 1440};
 const _remote = {
-  'search_competitions': ('查询竞赛', _query),
+  'search_competitions': (
+    '查询竞赛',
+    {
+      'query': {..._text, 'description': '赛事名、方向或专业，如“数学建模”“计算机”，不填则看全部'}
+    }
+  ),
   'search_posts': (
     '搜索帖子',
     {
@@ -61,7 +73,13 @@ const _remote = {
   ),
   'search_marketplace': ('搜索二手集市', _query),
   'search_canteens': ('查询食堂和菜品', _query),
-  'search_campus_notices': ('查询校园通知', _query),
+  'search_campus_notices': ('查询校园通知', _notice),
+  'search_policies': (
+    '查询学校规定',
+    {
+      'query': {..._text, 'description': '两三个关键词，如“重修 成绩记载”“转专业 条件”'}
+    }
+  ),
   'get_campus_calendar': ('查看校历', _range),
 };
 const _local = {
@@ -72,7 +90,7 @@ const _local = {
   'calculate_academics': (
     '计算绩点和学分',
     {
-      'target_gpa': {'type': 'number', 'maximum': 4},
+      'target_gpa': {'type': 'number', 'maximum': 5},
       'remaining_credits': {'type': 'number', 'minimum': 0}
     }
   ),
@@ -214,6 +232,8 @@ class AgentTools {
           PublishSessionScope(accountId: user, accountSessionEpoch: epoch));
   final events = <int, UserCalendarEvent>{};
   bool _untrusted = false;
+  List<CampusArticleSummary>? _articles;
+  List<Map>? _competitions;
   bool offered(String name) =>
       current() &&
       (name != loadSkillName ||

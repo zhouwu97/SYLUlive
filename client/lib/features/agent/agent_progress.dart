@@ -22,6 +22,7 @@ IconData _icon(String name) => switch (name) {
       loadSkillName => Icons.menu_book_rounded,
       recallName => Icons.bookmark_border_rounded,
       'search_competitions' => Icons.emoji_events_outlined,
+      'search_policies' => Icons.gavel_rounded,
       _ => Icons.search_rounded
     };
 

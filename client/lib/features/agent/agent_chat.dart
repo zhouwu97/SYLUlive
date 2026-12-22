@@ -366,6 +366,18 @@ class _AgentChatState extends State<AgentChat> {
     return '草稿已保存，尚未发布';
   }
 
+  /// 只在对话授权或始终授权后附上，不含姓名和学号。
+  String _profile(EduProvider edu) {
+    final items = [
+      if (edu.college.isNotEmpty) '学院 ${edu.college}',
+      if (edu.major.isNotEmpty) '专业 ${edu.major}',
+      if (edu.grade.isNotEmpty) '年级 ${edu.grade}'
+    ];
+    return items.isEmpty
+        ? ''
+        : '用户的教务资料：${items.join('，')}。涉及本人学院、专业或年级时直接使用，不要再问。';
+  }
+
   Future<void> refresh() async {
     try {
       final latest = await widget.repo.load();
@@ -517,7 +529,7 @@ class _AgentChatState extends State<AgentChat> {
         {
           'role': 'system',
           'content':
-              '${config.prompt}\n当前时间 ${DateTime.now().toIso8601String()}。日期范围左闭右开。不得声称提案已执行。工具未同步时请说明同步入口。提案有效期五分钟。${skill?.instruction ?? AgentSkill.directory(skills)}${useMemory ? memoryPrompt(known) : ''}'
+              '${config.prompt}\n当前时间 ${DateTime.now().toIso8601String()}。日期范围左闭右开。不得声称提案已执行。工具未同步时请说明同步入口。提案有效期五分钟。${access.allowed ? _profile(edu) : ''}${skill?.instruction ?? AgentSkill.directory(skills)}${useMemory ? memoryPrompt(known) : ''}'
         },
         ...past,
         turn.userMessage,

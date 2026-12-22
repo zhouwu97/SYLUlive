@@ -70,6 +70,12 @@ func (h *DeviceAgentHandler) Config(c *gin.Context) {
 	}
 }
 
+func (h *DeviceAgentHandler) Policies(c *gin.Context) {
+	if h.admit(c) {
+		c.JSON(http.StatusOK, gin.H{"items": ai.SearchPolicies(c.Query("query"))})
+	}
+}
+
 func (h *DeviceAgentHandler) Completions(c *gin.Context) {
 	if !h.admit(c) {
 		return

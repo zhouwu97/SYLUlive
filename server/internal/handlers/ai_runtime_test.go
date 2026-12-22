@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -523,6 +524,13 @@ func TestDeviceAgentAccess(t *testing.T) {
 		require.NotEmpty(t, skill.Body)
 	}
 	require.Equal(t, h.cfg.AIChatModel, d.Model)
+	w = httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint(1))
+	c.Request = httptest.NewRequest("GET", "/?query="+url.QueryEscape("转专业"), nil)
+	h.Policies(c)
+	require.Equal(t, 200, w.Code)
+	require.Contains(t, w.Body.String(), "本科生转专业管理办法")
 	require.Equal(t, 5, d.Remaining)
 	require.Equal(t, 0, d.ResetAt.Hour())
 	_, offset := d.ResetAt.Zone()

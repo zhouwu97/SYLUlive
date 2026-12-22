@@ -103,6 +103,7 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 	aiRoutes := r.Group("/api/ai", middleware.AuthMiddleware(db, cfg.JWTSecret))
 	device := handlers.NewDeviceAgentHandler(db, cfg)
 	aiRoutes.GET("/agent/config", device.Config)
+	aiRoutes.GET("/agent/policies", device.Policies)
 	aiRoutes.POST("/agent/completions", device.Completions)
 	aiCapabilities := aiRoutes.Group("", api.idempotency())
 	{

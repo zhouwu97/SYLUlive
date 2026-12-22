@@ -24,6 +24,8 @@ knowledge-base/
 | 沈阳理工大学学生资助政策 | v0.7 | 过渡版本，待 v0.8 验证后退役混合文档 | `sylu-academic-policy/v0.7/` |
 | 沈阳理工大学官方学业政策 | v0.5 | 冻结历史基线，由 v0.6 候选替代 | `sylu-academic-policy/v0.5/` |
 
+校园助手直接检索 v0.6 学业政策和 v0.8 资助政策，副本在 `server/internal/ai/policies/`，与导入包逐字节一致，随服务端部署生效。
+
 当前管理端发布清单位于 `sylu-academic-policy/v0.8/release-manifest.v0.8.json`。其中固定记录内容 hash、预期 `document_type`、分块器版本、embedding 模型版本与真实维度；独立 MCP 的固定 SHA 清单位于同目录的 `policy-bundle-manifest.json`。
 
 ## 管理约定

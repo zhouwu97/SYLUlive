@@ -15,7 +15,11 @@
 | `completion.dart`、`token_usage.dart` | 保留普通 JSON、SSE、工具增量、错误和用量解析。去掉连接测试入口，使用宿主请求头，观测开关改为 AGENT_OBSERVE_USAGE。 |
 | `session.dart` | 只取 Data 类型别名。 |
 
-咕嘎 `lib/ai_endpoint.dart` 在此改为 AiEndpoint 接口，保留必要异常和错误分类。另从咕嘎 `4f6e2c5` 的同名文件移植模型强度选项、档位回退，复用已有参数拒绝识别，按模型名与偏好选择档位。新增 `proposal.dart`，参考 guga-card 和 `plans/plan_confirmation.dart` 的预览、有效期、修订检查与单次确认流程。包内没有会话存储、咕嘎工作区、生成式 UI、长期记忆、联网检索、MCP、文档工具和平台界面。
+咕嘎 `lib/ai_endpoint.dart` 在此改为 AiEndpoint 接口，保留必要异常和错误分类。另从咕嘎 `4f6e2c5` 的同名文件移植模型强度选项、档位回退，复用已有参数拒绝识别，按模型名与偏好选择档位。新增 `proposal.dart`，参考 guga-card 和 `plans/plan_confirmation.dart` 的预览、有效期、修订检查与单次确认流程。
+
+2026-12-22 从咕嘎 `c92dd7a` 同步 `model_exchange.dart` 的 send（繁忙、5xx、首字节前断连和工具增量中断时最多重试两次）、`completion.dart` 的 IncompleteCompletion 与繁忙识别、`ai_endpoint.dart` 的 modelBusy。同期 `agent_runtime.dart` 的改动服务于 MCP 目录、参考合批和 AgentRun 过程记录，本包没有这些功能，未同步。技能加载由宿主注册普通 ReadTool 实现。
+
+包内没有会话存储、咕嘎工作区、生成式 UI、长期记忆、联网检索、MCP、文档工具和平台界面。
 
 ## 宿主接入
 

@@ -24,6 +24,12 @@ void writeSerializedRequest(
   HttpClientRequest req,
   AiEndpoint endpoint,
   String serialized,
+) => writeStreamingBytes(req, endpoint, utf8.encode(serialized));
+
+void writeStreamingBytes(
+  HttpClientRequest req,
+  AiEndpoint endpoint,
+  List<int> bytes,
 ) {
   req.followRedirects = false;
   req.headers.contentType = ContentType.json;
@@ -33,7 +39,7 @@ void writeSerializedRequest(
   );
   req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
   endpoint.headers.forEach(req.headers.set);
-  req.add(utf8.encode(serialized));
+  req.add(bytes);
 }
 
 /// 只采信明确的窗口拒绝及其正整数上限。不能用报错中回显的输入长度来扩大窗口。
@@ -87,10 +93,7 @@ AiEndpointException completionProblem(int status, Object payload) {
   }
   if (endpointTimeout(status, data) case final error?) return error;
   final detail = payload.toString();
-  final busy = RegExp(
-    r'overloaded|over capacity|high demand|服务繁忙|过载',
-    caseSensitive: false,
-  ).hasMatch(detail);
+  final busy = modelBusy(detail);
   return AiEndpointException(
     switch (status) {
       401 || 403 => '接口拒绝访问，请检查登录状态和模型权限',
@@ -102,6 +105,7 @@ AiEndpointException completionProblem(int status, Object payload) {
       _ => '接口返回 $status，请检查模型和请求格式',
     },
     statusCode: status,
+    busy: busy,
     modelMissing:
         status == 404 ||
         RegExp(
@@ -279,6 +283,11 @@ class Completion {
   }
 }
 
+/// 流结束时缺少完整回答，区别于服务端明确拒绝或输出达到限制。
+class IncompleteCompletion extends AiEndpointException {
+  const IncompleteCompletion() : super('未收到完整回答，请重试');
+}
+
 Future<Completion> readCompletion(
   Stream<List<int>> bytes,
   void Function(Completion) update, {
@@ -312,7 +321,11 @@ Future<Completion> _readCompletion(
   void Function()? progress,
   bool Function()? active,
 ) async {
-  void receive(Object? data) {
+  void receive(String raw) {
+    if (!raw.trimLeft().startsWith('{') && modelBusy(raw)) {
+      throw completionProblem(200, raw);
+    }
+    final data = jsonDecode(raw);
     final before = result._progressLength;
     result.add(data);
     if (result._progressLength > before) progress?.call();
@@ -344,15 +357,15 @@ Future<Completion> _readCompletion(
       break;
     }
     if (data.isEmpty) continue;
-    receive(jsonDecode(data));
+    receive(data);
   }
   if (!result.streamed && plain.toString().trim().isNotEmpty) {
     if (active?.call() == false) throw const AiEndpointException('已停止');
-    receive(jsonDecode(plain.toString()));
+    receive(plain.toString());
   }
   if (!result.finished ||
       (result.text.trim().isEmpty && result.calls.isEmpty)) {
-    throw const AiEndpointException('未收到完整回答，请重试');
+    throw const IncompleteCompletion();
   }
   if (beforeToolProtocol(result.text, streaming: false) != result.text) {
     throw const AiEndpointException('模型把工具指令当成了正文，未执行这条指令，请重试');

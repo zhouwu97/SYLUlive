@@ -34,14 +34,21 @@ AiEndpointException? endpointTimeout(int status, Object? data) {
   return null;
 }
 
+bool modelBusy(Object? error) => RegExp(
+  r'overloaded|over capacity|high demand|\bbusy\b|繁忙|过载',
+  caseSensitive: false,
+).hasMatch(error.toString());
+
 class AiEndpointException implements Exception {
   const AiEndpointException(
     this.message, {
     this.statusCode,
     this.modelMissing = false,
+    this.busy = false,
   });
   final int? statusCode;
   final bool modelMissing;
+  final bool busy;
   final String message;
   @override
   String toString() => message;

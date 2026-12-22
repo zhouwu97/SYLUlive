@@ -23,7 +23,7 @@
   <img src="https://img.shields.io/badge/Go-1.26.12+-00ADD8?logo=go&logoColor=white" alt="Go 1.26.12+">
   <img src="https://img.shields.io/badge/Flutter-3.41.8-02569B?logo=flutter&logoColor=white" alt="Flutter 3.41.8">
   <img src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions CI">
-  <img src="https://img.shields.io/badge/License-MIT-22C55E" alt="MIT License">
+  <img src="https://img.shields.io/badge/License-MITNC--1.0-red" alt="MITNC-1.0 License">
 </p>
 </div>
 
@@ -150,7 +150,7 @@ sylulive_site_v5/     官方网站
 
 ## 贡献与许可证
 
-开发环境、测试命令和提交规范见 [贡献指南](./CONTRIBUTING.md)。项目源代码采用 [MIT License](./LICENSE)。App 图标使用的「明风」形象经原作者授权仅供本项目非商业使用，不随 MIT 许可转授，Fork 或二次分发请替换图标，详见 [图标授权说明](./ICON_LICENSE.md)。
+开发环境、测试命令和提交规范见 [贡献指南](./CONTRIBUTING.md)。项目源代码采用 [MITNC-1.0（MIT + NO CLAUDE）](./LICENSE)，此前已发布的版本仍按 MIT 许可。App 图标使用的「明风」形象经原作者授权仅供本项目非商业使用，不随 MITNC-1.0 许可转授，Fork 或二次分发请替换图标，详见 [图标授权说明](./ICON_LICENSE.md)。
 
 ## 致谢
 

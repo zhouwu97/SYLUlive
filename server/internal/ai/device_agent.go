@@ -22,11 +22,20 @@ import (
 //go:embed agentconfig/default.json
 var deviceConfigJSON []byte
 
+// DeviceSkill 是模型按需加载的做法说明，只作指引，不改变工具权限。
+type DeviceSkill struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Body        string `json:"body"`
+}
+
 type DeviceConfig struct {
 	MinVersion   string            `json:"min_client_version"`
 	SystemPrompt string            `json:"system_prompt"`
 	Model        string            `json:"model"`
 	Tools        map[string]string `json:"tools"`
+	Skills       []DeviceSkill     `json:"skills"`
 	Budget       struct {
 		TimeoutSeconds   int `json:"timeout_seconds"`
 		MaxRounds        int `json:"max_rounds"`

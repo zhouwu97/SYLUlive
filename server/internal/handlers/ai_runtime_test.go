@@ -517,6 +517,11 @@ func TestDeviceAgentAccess(t *testing.T) {
 	require.Len(t, d.Tools, 2)
 	require.NotEmpty(t, d.Tools["get_exams"])
 	require.NotEmpty(t, d.Tools["propose_reminder"])
+	require.NotEmpty(t, d.Skills)
+	for _, skill := range d.Skills {
+		require.NotEmpty(t, skill.ID+skill.Name+skill.Description)
+		require.NotEmpty(t, skill.Body)
+	}
 	require.Equal(t, h.cfg.AIChatModel, d.Model)
 	require.Equal(t, 5, d.Remaining)
 	require.Equal(t, 0, d.ResetAt.Hour())

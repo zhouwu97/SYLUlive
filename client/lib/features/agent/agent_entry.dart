@@ -29,7 +29,8 @@ class _AgentPrivacySettingState extends State<AgentPrivacySetting> {
         final value = s.data?.getBool(key) ?? false;
         return SwitchListTile(
             title: const Text('校园助手始终允许读取个人资料'),
-            subtitle: const Text('关闭后，助手每次读取前会询问'),
+            subtitle:
+                const Text('成绩、学分要求、二课和体测会先从学校拉取，失败或超时时使用本机缓存。关闭后，助手每次读取前会询问'),
             value: value,
             onChanged: s.data == null
                 ? null

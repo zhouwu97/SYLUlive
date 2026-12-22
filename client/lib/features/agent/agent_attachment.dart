@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../services/request_id.dart';
 import '../../services/schedule/notice_import.dart';
+import 'agent_photo_picker.dart';
 
 enum AttachmentSource { camera, gallery, file }
 
@@ -97,8 +101,38 @@ Future<AgentFile?> pickAgentFile() async {
   }
 }
 
+Future<AgentPhoto> _prepare(Uint8List bytes, String path) async =>
+    (path: path, bytes: await compute(prepareNoticeImportImage, bytes));
+
+/// 相册在 App 内选，没有相册权限时可改用系统选择器。
 Future<List<AgentPhoto>> pickAgentPhotos(
-    AttachmentSource source, int count) async {
+    BuildContext context, AttachmentSource source, int count,
+    {PhotoLibrary library = const SystemPhotoLibrary()}) async {
+  if (source == AttachmentSource.gallery) {
+    final pick = await showAgentPhotoPicker(context, library, count);
+    switch (pick) {
+      case null:
+        return const [];
+      case PickedPhotos(:final items):
+        final results = <AgentPhoto>[];
+        for (final item in items) {
+          final size = photoSendSize(item.width, item.height);
+          final bytes = await library.image(item, size.width, size.height, 82);
+          if (bytes == null) throw const FormatException('照片读取失败，请重新选择');
+          // 集市草稿按路径取图，与系统选择器一样在缓存目录留一份压缩图。
+          final file = File(
+              '${(await getTemporaryDirectory()).path}/agent_${RequestId.newId()}.jpg');
+          final photo = await _prepare(bytes, file.path);
+          await file.writeAsBytes(photo.bytes);
+          results.add(photo);
+        }
+        return results;
+      case PickWithCamera():
+        source = AttachmentSource.camera;
+      case PickWithSystem():
+        break;
+    }
+  }
   final picker = ImagePicker();
   final files = <XFile>[];
   if (source == AttachmentSource.camera || count == 1) {
@@ -119,11 +153,8 @@ Future<List<AgentPhoto>> pickAgentPhotos(
         imageQuality: 82,
         requestFullMetadata: false));
   }
-  final results = <AgentPhoto>[];
-  for (final file in files.take(count)) {
-    final bytes =
-        await compute(prepareNoticeImportImage, await file.readAsBytes());
-    results.add((path: file.path, bytes: bytes));
-  }
-  return results;
+  return [
+    for (final file in files.take(count))
+      await _prepare(await file.readAsBytes(), file.path)
+  ];
 }

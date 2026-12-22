@@ -35,7 +35,7 @@ class _ResultState extends State<AgentResultCard> {
     final t = AppThemeTokens.of(context);
     final wall = AgentStyle.wall(context);
     final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
+        ? const Duration(milliseconds: 1)
         : const Duration(milliseconds: 240);
     final free = name == 'find_free_slots';
     final exam = name == 'get_exams';

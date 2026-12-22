@@ -1,4 +1,12 @@
-enum PersonalDataType { academic, schedule, physical, erke, studentProfile }
+enum PersonalDataType {
+  academic,
+  schedule,
+  physical,
+  erke,
+  studentProfile,
+  agentMemory,
+  agentHistory,
+}
 
 /// 实际写入加密保险箱的数据类型；studentProfile 仅用于授权和审计。
 const snapshotBackedPersonalDataTypes = <PersonalDataType>[
@@ -15,6 +23,8 @@ extension PersonalDataTypeStorage on PersonalDataType {
         PersonalDataType.physical => 'physical',
         PersonalDataType.erke => 'erke',
         PersonalDataType.studentProfile => 'student_profile',
+        PersonalDataType.agentMemory => 'agent_memory',
+        PersonalDataType.agentHistory => 'agent_history',
       };
 
   static PersonalDataType fromStorage(String value) => switch (value) {
@@ -23,6 +33,8 @@ extension PersonalDataTypeStorage on PersonalDataType {
         'physical' => PersonalDataType.physical,
         'erke' => PersonalDataType.erke,
         'student_profile' => PersonalDataType.studentProfile,
+        'agent_memory' => PersonalDataType.agentMemory,
+        'agent_history' => PersonalDataType.agentHistory,
         _ => throw const FormatException('未知个人数据类型'),
       };
 }

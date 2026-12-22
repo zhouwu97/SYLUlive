@@ -1358,18 +1358,22 @@ class EduProvider extends ChangeNotifier {
     if (user == null || account.isEmpty) return null;
     await _persistenceReady;
     try {
-      final raw = await _academicCacheStoreFor(
+      final snapshot = await _academicCacheStoreFor(
         appUserId: user,
         sourceAccountId: account,
-      )?.readCreditRequirements();
+      )?.readSnapshot();
+      final raw = snapshot?.creditRequirements;
       if (raw == null ||
           generation != _academicSessionController?.contextGeneration ||
           !_isSameAcademicContext(user, account, source)) {
         return null;
       }
+      final value = EduCreditRequirementOverview.fromJson(raw);
       final entry = CreditRequirementCacheEntry(
-          data: EduCreditRequirementOverview.fromJson(raw),
-          updatedAt: DateTime.now());
+          data: value,
+          updatedAt: snapshot!.creditRequirementsFetchedAt ??
+              value.capturedAt ??
+              snapshot.fetchedAt);
       _creditRequirementCache[
           _creditRequirementCacheKey(user, account, source)] = entry;
       return entry;
@@ -1493,22 +1497,12 @@ class EduProvider extends ChangeNotifier {
       sourceAccountId,
       sourceKind,
     );
-    final cached = _creditRequirementCache[key];
-    if (!forceRefresh && cached != null) return OperationResult.ok(cached.data);
-    final cachedRaw = forceRefresh
-        ? null
-        : await _academicCacheStoreFor(
-            appUserId: requestUserId,
-            sourceAccountId: sourceAccountId,
-          )?.readCreditRequirements();
-    if (cachedRaw != null &&
-        _isSameAcademicContext(requestUserId, sourceAccountId, sourceKind)) {
-      final value = EduCreditRequirementOverview.fromJson(cachedRaw);
-      _creditRequirementCache[key] = CreditRequirementCacheEntry(
-        data: value,
-        updatedAt: DateTime.now(),
-      );
-      return OperationResult.ok(value);
+    if (!forceRefresh) {
+      final cached = await restoreCachedCreditRequirements();
+      if (!_isSameAcademicContext(requestUserId, sourceAccountId, sourceKind)) {
+        return OperationResult.fail('用户已切换');
+      }
+      if (cached != null) return OperationResult.ok(cached.data);
     }
     final controller = _academicSessionController;
     if (controller == null) {

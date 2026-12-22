@@ -8,9 +8,11 @@ import '../../screens/toolbox_screen.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_navigation.dart';
 import 'agent_answer.dart';
+import 'agent_memory.dart';
 import 'agent_progress.dart';
 import 'agent_proposal_card.dart';
 import 'agent_result_card.dart';
+import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'agent_motion.dart';
 import 'agent_tools.dart';
@@ -23,11 +25,13 @@ class AgentMessages extends StatelessWidget {
       required this.edit,
       required this.ask,
       required this.registry,
+      required this.undo,
       required this.onResult});
   final AgentTurn turn;
   final VoidCallback? retry, edit;
   final ValueChanged<String>? ask;
   final ProposalRegistry registry;
+  final ValueChanged<Remembered> undo;
   final ValueChanged<Data> onResult;
 
   @override
@@ -103,7 +107,18 @@ class AgentMessages extends StatelessWidget {
                         style: TextStyle(
                             color: wall ? t.onPrimaryContainer : t.textPrimary,
                             fontSize: 15,
-                            height: 22 / 15)))
+                            height: 22 / 15))),
+                if (turn.lost)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 4, right: 4),
+                      child: Text(
+                          [
+                            if (turn.lostPhotos > 0) '${turn.lostPhotos} 张照片',
+                            if (turn.lostFile case final name?) name,
+                            '附件未保存'
+                          ].join(' · '),
+                          style:
+                              TextStyle(fontSize: 12, color: t.textTertiary)))
               ]))),
       AiRise(
           delay: const Duration(milliseconds: 40),
@@ -130,7 +145,20 @@ class AgentMessages extends StatelessWidget {
                                       'content':
                                           '用户处理了提案 ${proposal.type}，实际结果为 $result'
                                     })),
+                          if (turn.lostProposal)
+                            Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text('当时的提案已失效，需要时请重新提问',
+                                    style: TextStyle(
+                                        fontSize: 13, color: t.textSecondary))),
                           for (final name in turn.notices) _SyncNotice(name),
+                          if (turn.remembered.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Divider(
+                                height: .6, thickness: .6, color: t.divider),
+                            for (final change in turn.remembered)
+                              RememberedLine(change, undo: () => undo(change))
+                          ],
                           const SizedBox(height: 12),
                           if (wall) Divider(height: 1, color: t.divider),
                           Row(children: [
@@ -155,9 +183,10 @@ class AgentMessages extends StatelessWidget {
                                     dimension: 36,
                                     child: Icon(Icons.refresh_rounded,
                                         size: 20, color: t.textSecondary))),
-                            if (wall)
+                            if (turn.sourceNotes.isNotEmpty)
                               Expanded(
-                                  child: Text('以 App 已同步的数据为准',
+                                  child: Text(
+                                      turn.sourceNotes.values.join('\n'),
                                       textAlign: TextAlign.end,
                                       style: TextStyle(
                                           color: t.textSecondary,

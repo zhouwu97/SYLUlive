@@ -16,6 +16,14 @@ class AgentAccess {
   bool get allowed => conversation || prefs.getBool(key) == true;
 }
 
+const schoolSources = {
+  'get_grades': ['grades'],
+  'calculate_academics': ['grades'],
+  'check_graduation_requirements': ['credit_requirements', 'erke'],
+  'get_erke': ['erke'],
+  'get_physical_tests': ['physical_tests'],
+};
+
 const _data = {
   'get_schedule': ('课表', '查看课程时间和地点'),
   'find_free_slots': ('课表、考试和个人日历', '算出可用的空闲时间'),
@@ -30,7 +38,10 @@ const _data = {
 
 class AgentPermission {
   final _response = Completer<PermissionChoice>();
-  AgentPermission(String name) : data = _data[name]!;
+  AgentPermission(String name)
+      : data = _data[name]!,
+        refresh = schoolSources.containsKey(name);
+  final bool refresh;
   final (String, String) data;
   void choose(PermissionChoice value) {
     if (!_response.isCompleted) _response.complete(value);
@@ -138,7 +149,8 @@ class ConsentCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: t.textPrimary)),
                   const SizedBox(height: 8),
-                  Text('用来$purpose。内容会经本站转发给模型，服务端和模型都不保存对话。',
+                  Text(
+                      '用来$purpose。${request.refresh ? '会先从学校拉取最新数据，失败或超时时使用本机缓存。' : ''}内容会经本站转发给模型，服务端和模型都不保存对话。',
                       style: TextStyle(
                           fontSize: 13.5,
                           height: 1.55,

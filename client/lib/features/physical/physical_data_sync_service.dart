@@ -12,16 +12,18 @@ class PhysicalDataSyncResult {
   const PhysicalDataSyncResult._({
     required this.success,
     required this.errorCode,
+    this.year,
   });
 
-  const PhysicalDataSyncResult.success()
-      : this._(success: true, errorCode: null);
+  const PhysicalDataSyncResult.success(String year)
+      : this._(success: true, errorCode: null, year: year);
 
   const PhysicalDataSyncResult.failure(String code)
       : this._(success: false, errorCode: code);
 
   final bool success;
   final String? errorCode;
+  final String? year;
 }
 
 /// 体测设备刷新器，只写入当前账号的 AES-GCM 快照。
@@ -57,6 +59,7 @@ class PhysicalDataSyncService {
     required String appUserId,
     required String sourceAccountId,
     required String password,
+    bool Function()? isCurrent,
   }) async {
     if (appUserId.trim().isEmpty ||
         sourceAccountId.trim().isEmpty ||
@@ -76,6 +79,9 @@ class PhysicalDataSyncService {
       return const PhysicalDataSyncResult.failure('physical_refresh_failed');
     }
 
+    if (isCurrent?.call() == false) {
+      return const PhysicalDataSyncResult.failure('session_changed');
+    }
     final now = DateTime.now();
     final fallbackYear = (now.month >= 9 ? now.year + 1 : now.year).toString();
     final year = login.schoolYear?.trim().isNotEmpty == true
@@ -97,6 +103,9 @@ class PhysicalDataSyncService {
           },
         ),
       );
+      if (isCurrent?.call() == false) {
+        return const PhysicalDataSyncResult.failure('session_changed');
+      }
       final body = _decodeMap(response.data);
       final data = body?['data'];
       if (response.statusCode != 200 || data is! Map) {
@@ -110,11 +119,12 @@ class PhysicalDataSyncService {
         appUserId: appUserId,
         sourceAccountId: sourceAccountId,
       ).writeYear(year, <String, dynamic>{
+        'fetched_at': DateTime.now().toUtc().toIso8601String(),
         'total_grade': data['total_grade']?.toString() ?? '',
         'total_score': _number(data['total_score']),
         'scores': scores,
       });
-      return const PhysicalDataSyncResult.success();
+      return PhysicalDataSyncResult.success(year);
     } on DioException {
       return const PhysicalDataSyncResult.failure('network_unavailable');
     } catch (_) {

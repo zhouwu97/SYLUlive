@@ -212,6 +212,11 @@ class _SessionCleanup {
       } catch (error) {
         debugPrint('清理未确认评论失败: ${error.runtimeType}');
       }
+      try {
+        await AgentStore(account).clearChats();
+      } catch (error) {
+        debugPrint('清理助手历史对话失败: ${error.runtimeType}');
+      }
     }
     if (!kIsWeb) {
       try {

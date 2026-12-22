@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import '../features/agent/agent_store.dart';
 import '../models/user.dart';
 import '../services/reply_submission_store.dart';
 import '../services/account_session_cleanup_coordinator.dart';
@@ -699,6 +700,13 @@ abstract class _AuthSession extends ChangeNotifier {
         '/user/account',
         data: {'password': password, 'confirmed': true},
       );
+      if (_user?.id case final account?) {
+        try {
+          await AgentStore(account).clearAll();
+        } catch (error) {
+          debugPrint('清理助手记忆失败: ${error.runtimeType}');
+        }
+      }
       await _cleanup._clearLocalSession(clearPushAlias: true);
       _isLoading = false;
       notifyListeners();

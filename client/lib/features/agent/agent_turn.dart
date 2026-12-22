@@ -1,17 +1,37 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:agent_core/agent_core.dart';
 import '../../models/campus_timeline.dart';
 import 'agent_attachment.dart';
 import 'agent_consent.dart';
+import 'agent_memory.dart' show recallName;
+import 'agent_skills.dart';
+import 'agent_store.dart';
 
 String weekday(DateTime day) => '周${'一二三四五六日'[day.weekday - 1]}';
 String clock(DateTime date) => date.toIso8601String().substring(11, 16);
 
 String stepSummary(String name, Object? result) {
   if (result == null || result is Map && result.containsKey('error')) {
-    return '失败';
+    return result is Map ? '${result['error']}' : '失败';
   }
+  if (name == loadSkillName) return '';
   if (result case {'status': String status}) return status;
+  if (name == 'calculate_academics' && result is Map) {
+    final gpa = result['gpa'];
+    return gpa is num ? gpa.toStringAsFixed(2) : '无可计算课程';
+  }
+  if (result case {'modules': List modules}) {
+    final short = modules.where((m) {
+      final gap = m['gap'];
+      return m['optional'] != true && gap is num && gap > 0;
+    }).length;
+    return short == 0 ? '学分已满足' : '学分差 $short 类';
+  }
+  if (result case {'count': int count}) {
+    return '$count ${name == 'get_grades' ? '门' : '项'}';
+  }
+  if (result case {'total': Object total}) return '$total 分';
   if (result case {'slots': List slots}) return '${slots.length} 段';
   if (result case {'canteens': List places, 'dishes': List dishes}) {
     return '${places.length + dishes.length} 条';
@@ -35,6 +55,35 @@ String stepSummary(String name, Object? result) {
   return '${rows.length} $unit';
 }
 
+/// 数据来自学校还是本机缓存，非学校数据返回空。
+String stepSource(Object? result) => switch (result) {
+      {'source': 'cache', 'refresh_error': String reason} =>
+        '使用缓存（${reason.split('，').first}）',
+      {'source': 'live'} => '学校最新数据',
+      _ => ''
+    };
+
+/// 本步查了什么，参数不完整时返回空，由工具自身报告错误。
+String stepQuery(Data args) {
+  final from = DateTime.tryParse('${args['from']}')?.toLocal();
+  final to = DateTime.tryParse('${args['to']}')?.toLocal();
+  String day(DateTime d) => '${d.month} 月 ${d.day} 日';
+  String? range;
+  if (from != null && to != null) {
+    // 结束时间不含在内，次日零点应显示为前一天。
+    final last = day(to.subtract(const Duration(seconds: 1)));
+    range = day(from) == last ? last : '${day(from)}至 $last';
+  }
+  return [
+    range,
+    if (args['minutes'] case final int minutes when minutes > 1)
+      '至少 $minutes 分钟',
+    args['query'] ?? args['course'] ?? args['title'],
+    if (args['year'] != null) '${args['year']} 学年',
+    if (args['target_gpa'] != null) '目标 ${args['target_gpa']}',
+  ].nonNulls.where((v) => '$v'.trim().isNotEmpty).join('，');
+}
+
 List<String> followUps(Iterable<String> names) {
   if (names.contains('find_free_slots')) return ['后天呢？', '这周哪天最空？'];
   if (names.contains('get_exams')) return ['哪门最近？'];
@@ -44,30 +93,57 @@ List<String> followUps(Iterable<String> names) {
 }
 
 class AgentStep {
-  AgentStep(this.label, {required this.name});
-  final String label, name;
+  AgentStep(this.label, {required this.name, this.query = '', this.round = 0});
+  final String label, name, query;
+  final int round;
   final watch = Stopwatch()..start();
   bool? success;
-  String detail = '完成';
+  String detail = '进行中', source = '';
+
+  /// 未授权或中途停止，不算失败。
+  bool skipped = false;
+
+  /// 从历史恢复，没有用时。
+  bool saved = false;
+  bool get failed => success == false && !skipped;
+
+  /// 载入技能和参考记忆只是准备，不算查过资料。
+  bool get guide => name == loadSkillName || name == recallName;
   void finish(bool ok) {
     watch.stop();
     success = ok;
-    if (!ok) detail = '失败';
+    detail = ok ? '完成' : '失败';
   }
 }
 
 class AgentTurn {
-  AgentTurn(this.question, {this.photos = const [], this.file});
+  AgentTurn(this.question,
+      {this.photos = const [], this.file, this.lostPhotos = 0, this.lostFile});
   final String question;
   final List<AgentPhoto> photos;
   final AgentFile? file;
+
+  /// 从历史恢复的轮次只留照片数量和文件名。
+  final int lostPhotos;
+  final String? lostFile;
+  bool get lost => lostPhotos > 0 || lostFile != null;
+  Duration? _elapsed;
+  Duration get elapsed => _elapsed ?? watch.elapsed;
+
+  /// 首次使用时等待用户选择是否开启记忆，停止时没有值。
+  Completer<bool?>? memoryAsk;
+  final remembered = <Remembered>[];
+  bool _hadProposal = false;
+  bool get lostProposal => _hadProposal && proposals.isEmpty;
   final watch = Stopwatch()..start();
   final access = TurnAccess();
   final steps = <AgentStep>[];
   final cards = <String, Object>{};
   final proposals = <Proposal>[];
   final thoughts = <int, String>{};
+  int round = 0;
   final missing = <String, List<String>>{};
+  final sourceNotes = <String, String>{};
   Iterable<String> get notices => missing.values.expand((e) => e).toSet();
   List<CampusTimelineItem> busy = [];
   String answer = '';
@@ -93,12 +169,103 @@ class AgentTurn {
     };
   }
 
-  List<Data> get history => !done || error != null
-      ? const []
-      : [
-          {'role': 'user', 'content': question},
-          {'role': 'assistant', 'content': answer},
-        ];
+  bool get attached => photos.isNotEmpty || file != null;
+
+  /// 带入后续提问的问答。结果不随历史保留，所以注明查过什么，避免模型误称没查过。
+  List<Data> history({bool attachments = false}) {
+    if (!done || error != null) return const [];
+    final checked = {
+      for (final step in steps)
+        if (step.success == true && !step.guide) step.label
+    };
+    return [
+      if (attachments)
+        userMessage
+      else
+        {
+          'role': 'user',
+          'content': [
+            question,
+            if (photos.isNotEmpty || lostPhotos > 0)
+              '（当时附有 ${photos.length + lostPhotos} 张照片，未随历史保留）',
+            if (file?.name ?? lostFile case final name?)
+              '（当时附有文件《$name》，未随历史保留）',
+          ].join('\n')
+        },
+      {'role': 'assistant', 'content': answer},
+      if (checked.isNotEmpty)
+        {
+          'role': 'system',
+          'content': '上一轮已查过：${checked.join('、')}。结果未随历史保留，需要具体数据时重新查询。'
+        },
+    ];
+  }
+
+  /// 存入本机历史。思考过程、照片和文件正文不保存，提案过期后也不能再执行。
+  Data toJson(Iterable<Data> results) => {
+        'question': question,
+        'answer': answer,
+        'ms': elapsed.inMilliseconds,
+        'photos': photos.length + lostPhotos,
+        'file': file?.name ?? lostFile,
+        'proposal': proposals.isNotEmpty || _hadProposal,
+        'steps': [
+          for (final s in steps)
+            {
+              'label': s.label,
+              'name': s.name,
+              'query': s.query,
+              'round': s.round,
+              'ok': s.success,
+              'skipped': s.skipped,
+              'detail': s.detail,
+              'source': s.source
+            }
+        ],
+        'cards': cards,
+        'missing': missing,
+        'sources': sourceNotes,
+        'busy': [for (final b in busy) b.toJson()],
+        'results': [...results],
+      };
+
+  factory AgentTurn.fromJson(Map data) {
+    final turn = AgentTurn(data['question'],
+        lostPhotos: data['photos'], lostFile: data['file'])
+      ..watch.stop()
+      ..done = true
+      ..answer = data['answer']
+      .._elapsed = Duration(milliseconds: data['ms'])
+      .._hadProposal = data['proposal']
+      ..busy = [
+        for (final b in data['busy'])
+          CampusTimelineItem(
+              type: CampusTimelineType.values.byName(b['type']),
+              title: b['title'],
+              startAt: DateTime.parse(b['start_at']),
+              endAt: DateTime.parse(b['end_at']),
+              allDay: b['all_day'],
+              location: b['location'],
+              sourceType: b['source_type'],
+              sourceId: b['source_id'],
+              importance: b['importance'],
+              editable: false)
+      ];
+    for (final s in data['steps']) {
+      turn.steps.add(AgentStep(s['label'],
+          name: s['name'], query: s['query'], round: s['round'])
+        ..finish(s['ok'])
+        ..saved = true
+        ..skipped = s['skipped']
+        ..detail = s['detail']
+        ..source = s['source']);
+    }
+    turn.cards.addAll(Map<String, Object>.from(data['cards']));
+    turn.sourceNotes.addAll(Map<String, String>.from(data['sources']));
+    (data['missing'] as Map).forEach(
+        (name, value) => turn.missing['$name'] = List<String>.from(value));
+    return turn;
+  }
 
   void record(String name, Object? result) {
     cards.remove(name);
@@ -108,6 +275,22 @@ class AgentTurn {
       cards[name] = result!;
     }
     if (result is Map) {
+      // 步骤收起后仍显示实际来源，毕业要求按系统分别标注。
+      final sources = result['sources'];
+      for (final source in schoolSources[name] ?? const <String>[]) {
+        final data = sources is Map ? sources[source] : result;
+        final label = switch (source) {
+          'grades' => '成绩',
+          'credit_requirements' => '学分要求',
+          'erke' => '第二课堂',
+          _ => '体测'
+        };
+        if (data case {'source': 'cache', 'refresh_error': String reason}) {
+          sourceNotes[source] = '$label · $reason';
+        } else if (data case {'source': 'live', 'synced_at': String date}) {
+          sourceNotes[source] = '$label · 学校实时数据（$date）';
+        }
+      }
       missing[name] = [
         if (result['status'] == '未同步')
           switch (name) {
@@ -124,13 +307,21 @@ class AgentTurn {
     }
   }
 
+  void cancelWait() {
+    access.cancel();
+    if (memoryAsk case final ask? when !ask.isCompleted) ask.complete(null);
+  }
+
   void finish({String? failure}) {
     watch.stop();
-    access.cancel();
+    cancelWait();
     done = true;
     error = failure;
     for (final step in steps.where((s) => s.success == null)) {
-      step.finish(false);
+      step
+        ..finish(false)
+        ..skipped = true
+        ..detail = '未完成';
     }
   }
 }

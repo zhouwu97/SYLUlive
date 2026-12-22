@@ -26,6 +26,7 @@ bool hasAgentSchedule(CourseScheduleProvider schedule) =>
     schedule.semesterStart != null &&
     (schedule.courses.isNotEmpty || schedule.lastFetchedAt != null);
 
+String _day(DateTime time) => time.toLocal().toIso8601String().substring(0, 10);
 Data _missing(String page) => {'status': '未同步', 'action': '请到$page同步后重试'};
 
 extension _Reads on AgentTools {
@@ -134,7 +135,6 @@ extension _Reads on AgentTools {
   }
 
   Future<Object> _localData(String name, Data args) async {
-    final uid = user.toString();
     switch (name) {
       case 'get_schedule':
       case 'find_free_slots':
@@ -203,60 +203,64 @@ extension _Reads on AgentTools {
               'location': e.location
             }
         ];
+      default:
+        throw const FormatException();
+    }
+  }
+}
+
+DateTime _earlier(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+
+Data _source(DateTime? date, String? reason) {
+  final local = date?.toLocal();
+  return {
+    'source': reason == null ? 'live' : 'cache',
+    'synced_at': local == null ? null : _day(local),
+    if (reason != null)
+      'refresh_error': local == null
+          ? '$reason，使用本机缓存（日期未知）'
+          : '$reason，使用 ${local.month} 月 ${local.day} 日的缓存',
+  };
+}
+
+extension _SchoolResults on _SchoolReads {
+  Future<Data> _result(String name, Data args, List<String?> errors) async {
+    switch (name) {
       case 'get_grades':
       case 'calculate_academics':
-        final store = AcademicCacheStore(
-            appUserId: uid,
-            sourceAccountId: student,
-            identityNamespace: edu.academicIdentityNamespace);
-        final snapshot = await store.readSnapshot();
-        await store.close();
-        if (!current()) throw const AiEndpointException('会话已结束');
-        final terms = {
-          for (final term in snapshot?.terms.values ?? <AcademicTermSnapshot>[])
-            term.termId:
-                edu.getCachedGrades(term.year, term.semester)?.grades ??
-                    term.grades.map(EduGrade.fromJson).toList()
-        };
-        final active = edu.getCachedGrades(
-            schedule.selectedYear, schedule.selectedSemester);
-        if (active != null) {
-          terms['${schedule.selectedYear}_${schedule.selectedSemester}'] =
-              active.grades;
-        }
-        final grades = terms.values.expand((v) => v).toList();
+        final grades = _terms.values.expand((entry) => entry.grades).toList();
         if (grades.isEmpty) return _missing('教务 · 成绩查询');
-        if (name == 'calculate_academics') {
-          return AcademicCalculationEngine().calculate(grades,
-              target: (args['target_gpa'] as num?)?.toDouble(),
-              remainingCredits:
-                  (args['remaining_credits'] as num?)?.toDouble());
-        }
+        final oldest = _terms.values.map((e) => e.updatedAt).reduce(_earlier);
         final query = args['course'] as String? ?? '';
         return {
-          'major': edu.major,
-          'grades': [
-            for (final g
-                in grades.where((g) => g.name.contains(query)).take(40))
-              {'name': g.name, 'score': g.scoreLabel, 'credits': g.credits}
-          ]
+          ..._source(oldest, errors.single),
+          'cached_terms': _terms.keys.toList()..sort(),
+          'oldest_synced_at': _day(oldest),
+          if (name == 'calculate_academics')
+            ...AcademicCalculationEngine().calculate(grades,
+                target: (args['target_gpa'] as num?)?.toDouble(),
+                remainingCredits:
+                    (args['remaining_credits'] as num?)?.toDouble())
+          else ...{
+            'major': tools.edu.major,
+            'count': grades.where((g) => g.name.contains(query)).length,
+            'grades': [
+              for (final g
+                  in grades.where((g) => g.name.contains(query)).take(40))
+                {'name': g.name, 'score': g.scoreLabel, 'credits': g.credits}
+            ]
+          }
         };
       case 'get_erke':
-      case 'check_graduation_requirements':
-        final cache = ErkeCacheStore(appUserId: uid, sourceAccountId: student);
-        final data = await cache.loadSnapshot();
-        await cache.close();
-        if (!current()) throw const AiEndpointException('会话已结束');
-        if (name == 'check_graduation_requirements') {
-          return GraduationRequirementEngine().evaluate(
-              (await edu.restoreCachedCreditRequirements())?.data,
-              data?.graduation);
-        }
+        final data = _erke;
         if (data == null) return _missing('第二课堂');
         return {
+          ..._source(_erkeDate, errors.single),
           'scope': '已同步活动记录，不含开放报名列表',
+          if (data.isPartial) 'partial': '上次同步有部分页面失败',
           'earned': data.graduation?.earnedTotal,
           'gap': data.graduation?.graduationGap,
+          'count': data.activities.length,
           'activities': [
             for (final a in data.activities.take(16))
               {
@@ -267,22 +271,61 @@ extension _Reads on AgentTools {
               }
           ]
         };
+      case 'check_graduation_requirements':
+        final rules = _credits?.data;
+        final erke = _erke?.graduation;
+        final result = GraduationRequirementEngine().evaluate(rules, erke);
+        // 混合来源按最旧数据标注，并保留各项实际来源。缺失项沿用未同步提示。
+        final parts = {
+          if (rules != null && rules.modules.isNotEmpty)
+            'credit_requirements': (_credits!.updatedAt, errors.first),
+          if (erke != null) 'erke': (_erkeDate, errors.last),
+        };
+        if (parts.isEmpty) return result;
+        final dates = parts.values.map((p) => p.$1).whereType<DateTime>();
+        final failures =
+            parts.values.map((p) => p.$2).whereType<String>().toSet();
+        return {
+          ...result,
+          ..._source(
+              dates.length == parts.length ? dates.reduce(_earlier) : null,
+              failures.isEmpty ? null : failures.join('、')),
+          'sources': {
+            for (final e in parts.entries)
+              e.key: _source(e.value.$1, e.value.$2)
+          }
+        };
       default:
-        final store =
-            PhysicalCacheStore(appUserId: uid, sourceAccountId: student);
         final now = DateTime.now();
         final year = args['year'] as String? ??
+            _physicalYear ??
             (now.year + (now.month >= 9 ? 1 : 0)).toString();
-        final result = await store.readYear(year);
-        await store.close();
+        final result = await _years.putIfAbsent(year, () => _readYear(year));
         if (result == null) return _missing('体测成绩页');
+        final reason =
+            errors.single ?? (year == _physicalYear ? null : '学校仅刷新最新学年');
         return {
+          ..._source(DateTime.tryParse(result['fetched_at'] ?? ''), reason),
           'year': year,
           'grade': result['total_grade'],
           'total': result['total_score'],
           'scores':
               _rows(result['scores'], ['sub_name', 'result', 'grade', 'score'])
         };
+    }
+  }
+
+  DateTime? get _erkeDate {
+    final date = _erke?.fetchedAt;
+    return date?.millisecondsSinceEpoch == 0 ? null : date;
+  }
+
+  Future<Data?> _readYear(String year) async {
+    final store = PhysicalCacheStore(appUserId: uid, sourceAccountId: student);
+    try {
+      return await store.readYear(year);
+    } finally {
+      await store.close();
     }
   }
 }

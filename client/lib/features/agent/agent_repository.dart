@@ -8,6 +8,7 @@ import '../../platform/contracts/preferences_store.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/app_update_coordinator.dart';
 import '../../services/request_id.dart';
+import 'agent_skills.dart';
 import 'agent_tools.dart';
 
 const agentEffortKey = 'device_agent_effort';
@@ -76,6 +77,9 @@ class AgentConfig {
       : model = data['model'],
         prompt = data['system_prompt'],
         tools = Map<String, String>.from(data['tools']),
+        skills = [
+          for (final s in data['skills'] ?? const []) AgentSkill(s as Map)
+        ],
         remaining = data['remaining'],
         unlimited = data['unlimited'],
         resetAt = DateTime.parse(data['reset_at']),
@@ -85,6 +89,7 @@ class AgentConfig {
         calls = data['budget']['max_calls'];
   final String model, prompt;
   final Map<String, String> tools;
+  final List<AgentSkill> skills;
   final int remaining, seconds, rounds, perRound, calls;
   final bool unlimited;
   final DateTime resetAt;
@@ -157,34 +162,45 @@ Future<Completion> requestAgentModel(
     List<Data> schemas,
     String? effort,
     void Function(Completion) update) async {
+  var bodyStarted = false;
+  var pendingCall = false;
   Future<Completion?> attempt(String? effort) async {
-    final body = endpoint.requestBody(messages, schemas, effort);
-    final bytes = utf8.encode(body);
+    final bytes = utf8.encode(endpoint.requestBody(messages, schemas, effort));
     if (bytes.length > 8 << 20) {
       throw const AgentProblem('agent_body_too_large');
     }
-    final req = await exchange.connect(endpoint);
-    exchange.budget.model(input: bytes.length);
-    writeSerializedRequest(req, endpoint, body);
-    return exchange.receive<Completion?>(req, (response) async {
-      if (response.statusCode != 200) {
-        final text = await utf8.decodeStream(response);
-        if (effort != null && rejectsEffort(response.statusCode, text)) {
-          return null;
-        }
-        if (text.trimLeft().startsWith('{')) {
-          final json = jsonDecode(text);
-          if (json is Map && json['code'] is String) {
-            throw AgentProblem(json['code']);
+    // 正文开始前遇到繁忙或断连时原样重发。工具结果已在历史里，不会重复执行。
+    return exchange.send<Completion?>(endpoint,
+        canRetry: () => !bodyStarted,
+        hasPendingToolCall: () => pendingCall,
+        write: (req, _) {
+          exchange.budget.model(input: bytes.length);
+          writeStreamingBytes(req, endpoint, bytes);
+        },
+        read: (status, response) async {
+          pendingCall = false;
+          if (status != 200) {
+            final text = await utf8.decodeStream(response);
+            if (effort != null && rejectsEffort(status, text)) {
+              return null;
+            }
+            if (text.trimLeft().startsWith('{')) {
+              final json = jsonDecode(text);
+              if (json is Map && json['code'] is String) {
+                throw AgentProblem(json['code']);
+              }
+            }
+            throw completionProblem(status, text);
           }
-        }
-        throw completionProblem(response.statusCode, text);
-      }
-      return readCompletion(response, update,
-          progress: exchange.progress,
-          active: () => exchange.budget.active,
-          onReport: exchange.budget.observe);
-    });
+          return readCompletion(response, (partial) {
+            bodyStarted = bodyStarted || partial.text.trim().isNotEmpty;
+            pendingCall = partial.calls.isNotEmpty && !partial.finished;
+            update(partial);
+          },
+              progress: exchange.progress,
+              active: () => exchange.budget.active,
+              onReport: exchange.budget.observe);
+        });
   }
 
   final answer = await attempt(effort);

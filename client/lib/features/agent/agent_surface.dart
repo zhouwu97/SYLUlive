@@ -135,6 +135,7 @@ class AgentLayout extends StatelessWidget {
       {super.key,
       required this.quota,
       required this.onClear,
+      this.onTitle,
       required this.content,
       required this.composer,
       this.menu,
@@ -142,7 +143,7 @@ class AgentLayout extends StatelessWidget {
       this.headerBackdrop,
       this.right = false});
   final String quota;
-  final VoidCallback? onClear, dismiss;
+  final VoidCallback? onClear, onTitle, dismiss;
   final Widget content, composer;
   final Widget? menu, headerBackdrop;
   final bool right;
@@ -215,33 +216,59 @@ class AgentLayout extends StatelessWidget {
                               action('返回', Icons.arrow_back_rounded,
                                   () => Navigator.maybePop(context)),
                               Flexible(
-                                  child: AgentGlass(
-                                      child: Container(
-                                          constraints: BoxConstraints(
-                                              minHeight: 44,
-                                              minWidth: AgentStyle.wall(context)
-                                                  ? 128
-                                                  : 116),
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10),
-                                          child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text('校园助手',
-                                                    style: TextStyle(
-                                                        fontSize: 15,
-                                                        height: 1.32,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: t.textPrimary)),
-                                                Text(quota,
-                                                    style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        height: 1.35,
-                                                        color: t.textSecondary))
-                                              ])))),
+                                  child: AiPressable(
+                                      tooltip: '记忆和历史对话',
+                                      onTap: onTitle,
+                                      child: AgentGlass(
+                                          child: Container(
+                                              constraints: BoxConstraints(
+                                                  minHeight: 44,
+                                                  minWidth:
+                                                      AgentStyle.wall(context)
+                                                          ? 128
+                                                          : 116),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 10),
+                                              child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  children: [
+                                                    Flexible(
+                                                        child: Column(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            mainAxisAlignment:
+                                                                MainAxisAlignment
+                                                                    .center,
+                                                            children: [
+                                                          Text('校园助手',
+                                                              style: TextStyle(
+                                                                  fontSize: 15,
+                                                                  height: 1.32,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  color: t
+                                                                      .textPrimary)),
+                                                          Text(quota,
+                                                              style: TextStyle(
+                                                                  fontSize:
+                                                                      10.5,
+                                                                  height: 1.35,
+                                                                  color: t
+                                                                      .textSecondary))
+                                                        ])),
+                                                    const SizedBox(width: 6),
+                                                    Icon(
+                                                        Icons
+                                                            .keyboard_arrow_down_rounded,
+                                                        size: 16,
+                                                        color: t.textSecondary)
+                                                  ]))))),
                               action('新对话', Icons.edit_square, onClear)
                             ])),
                     if (menu != null) ...[

@@ -87,6 +87,7 @@ import 'services/retry_interceptor.dart';
 import 'services/app_resume_coordinator.dart';
 import 'services/reply_notification_state.dart';
 import 'services/account_session_cleanup_coordinator.dart';
+import 'features/agent/agent_repository.dart';
 import 'services/campus_calendar_service.dart';
 import 'services/user_calendar_service.dart';
 import 'services/post_cache_service.dart';
@@ -1443,6 +1444,11 @@ Dio getSharedDio() {
       dio.interceptors.add(SafeLogInterceptor());
     }
 
+    if (!kIsWeb) {
+      AccountSessionCleanupCoordinator.instance.register(
+        AgentConfigRepository, AgentConfigRepository.clearConfigs,
+      );
+    }
     _sharedDio = dio;
   }
   return _sharedDio!;

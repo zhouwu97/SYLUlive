@@ -72,7 +72,7 @@ class ThemeAppearance {
   Map<String, dynamic>? group(ThemeGroup group) =>
       data[group.name] as Map<String, dynamic>?;
 
-  ThemeData buildTheme(Brightness brightness) {
+  ThemeData buildTheme(Brightness brightness, {String? defaultFont}) {
     final mode = brightness == Brightness.dark ? 'dark' : 'light';
     final colors = group(ThemeGroup.colors)?[mode] as Map<String, dynamic>?;
     final preset = group(ThemeGroup.shape)?['value'] as String? ?? 'standard';
@@ -100,7 +100,7 @@ class ThemeAppearance {
     }
     final base = AppTheme.build(
       brightness: brightness,
-      fontFamily: fontFamily,
+      fontFamily: fontFamily ?? defaultFont,
       rawCardStyle: rawCardStyle,
       palette: colors == null && textOverride == null && courseOverride == null
           ? null

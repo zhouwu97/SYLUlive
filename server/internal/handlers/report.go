@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	canteenbiz "shenliyuan/internal/canteen"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
 
@@ -543,7 +544,7 @@ func (h *ReportHandler) Handle(c *gin.Context) {
 				if err := services.RequireCanteenArchiveWrite(tx, review.CanteenID, userID.(uint)); err != nil {
 					return err
 				}
-				oldImageFileIDs, err := services.FileIDsByPublicPaths(tx, decodeStringList(review.Images)...)
+				oldImageFileIDs, err := services.FileIDsByPublicPaths(tx, canteenbiz.DecodeStringList(review.Images)...)
 				if err != nil {
 					return err
 				}
@@ -560,13 +561,15 @@ func (h *ReportHandler) Handle(c *gin.Context) {
 					return err
 				}
 				targetUserID = review.UserID
-				if err := recomputeCanteenUserSummary(tx, review.CanteenID, review.UserID); err != nil {
+				if err := canteenbiz.RecomputeCanteenUserSummary(tx, review.CanteenID, review.UserID); err != nil {
 					return err
 				}
+				authors := make([]canteenbiz.DishAuthor, 0, len(linkedDishReviews))
 				for _, dishReview := range linkedDishReviews {
-					if err := recomputeDishUserSummary(tx, dishReview.DishID, dishReview.UserID); err != nil {
-						return err
-					}
+					authors = append(authors, canteenbiz.DishAuthor{DishID: dishReview.DishID, UserID: dishReview.UserID})
+				}
+				if err := canteenbiz.RecomputeDishSummaries(tx, authors); err != nil {
+					return err
 				}
 				if err := services.ReconcileFilePublicAccess(tx, oldImageFileIDs...); err != nil {
 					return err
@@ -579,7 +582,7 @@ func (h *ReportHandler) Handle(c *gin.Context) {
 				if err := services.RequireCanteenArchiveWrite(tx, rating.CanteenID, userID.(uint)); err != nil {
 					return err
 				}
-				oldImageFileIDs, err := services.FileIDsByPublicPaths(tx, decodeStringList(rating.Images)...)
+				oldImageFileIDs, err := services.FileIDsByPublicPaths(tx, canteenbiz.DecodeStringList(rating.Images)...)
 				if err != nil {
 					return err
 				}
@@ -594,7 +597,7 @@ func (h *ReportHandler) Handle(c *gin.Context) {
 					Update("status", models.ReviewEventStatusHidden).Error; err != nil {
 					return err
 				}
-				if err := recomputeCanteenUserSummary(tx, rating.CanteenID, rating.UserID); err != nil {
+				if err := canteenbiz.RecomputeCanteenUserSummary(tx, rating.CanteenID, rating.UserID); err != nil {
 					return err
 				}
 				if err := services.ReconcileFilePublicAccess(tx, oldImageFileIDs...); err != nil {
@@ -613,7 +616,7 @@ func (h *ReportHandler) Handle(c *gin.Context) {
 				if err := tx.Model(&dishReview).Update("status", models.ReviewEventStatusHidden).Error; err != nil {
 					return err
 				}
-				if err := recomputeDishUserSummary(tx, dishReview.DishID, dishReview.UserID); err != nil {
+				if err := canteenbiz.RecomputeDishSummaries(tx, []canteenbiz.DishAuthor{{DishID: dishReview.DishID, UserID: dishReview.UserID}}); err != nil {
 					return err
 				}
 				targetUserID = dishReview.UserID

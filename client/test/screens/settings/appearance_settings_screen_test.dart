@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../../helpers/active_backdrop_filters.dart';
@@ -14,6 +15,43 @@ import 'package:shenliyuan/theme/app_text_scaler.dart';
 import 'package:shenliyuan/widgets/settings/settings_slider_tile.dart';
 import 'package:shenliyuan/widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
+
+class _FontDownloadTheme extends ThemeProvider {
+  _FontDownloadTheme() : super(loadOnStart: false);
+
+  final pending = Completer<void>();
+  int attempts = 0;
+
+  @override
+  bool get downloadingFont => attempts == 1 && !pending.isCompleted;
+  @override
+  bool get fullFontInstalled => attempts == 2;
+
+  @override
+  Future<void> installFullFont() async {
+    attempts++;
+    notifyListeners();
+    if (attempts == 1) {
+      await pending.future;
+      notifyListeners();
+      throw const FormatException();
+    }
+  }
+}
+
+class _BlurStore extends MemoryPreferencesStore {
+  int writes = 0;
+  bool fail = false;
+
+  @override
+  Future<bool> setDouble(String key, double value) async {
+    if (key == 'background_blur') {
+      writes++;
+      if (fail) return false;
+    }
+    return super.setDouble(key, value);
+  }
+}
 
 Widget _buildTestApp({
   required AuthProvider auth,
@@ -94,6 +132,33 @@ void main() {
     await themeProvider.loadThemeForTesting();
   });
 
+  testWidgets('完整字库只在点击后下载，下载中禁用重复操作，失败后可重试', (tester) async {
+    final theme = _FontDownloadTheme();
+    addTearDown(theme.dispose);
+    await tester.pumpWidget(_buildTestApp(auth: authProvider, theme: theme));
+    final title = find.text('完整中文字库');
+    await tester.scrollUntilVisible(
+      title,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(theme.attempts, 0);
+    await tester.tap(title);
+    await tester.pump();
+    expect(find.textContaining('正在下载'), findsOneWidget);
+    await tester.tap(title);
+    expect(theme.attempts, 1);
+    theme.pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('仍可使用常用字库'), findsOneWidget);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已下载，可离线使用'), findsOneWidget);
+    await tester.tap(title);
+    expect(theme.attempts, 2);
+  });
+
   testWidgets('平板界面设置显示侧边导航入口，旋转及收窄后名称和摘要同步', (tester) async {
     await tester
         .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
@@ -129,7 +194,8 @@ void main() {
     expect(find.text('主题商城'), findsOneWidget);
     expect(find.text('主题仓库'), findsOneWidget);
     expect(find.text('简洁模式'), findsOneWidget);
-    expect(find.text('自定义背景'), findsOneWidget);
+    expect(find.text('自定义模式'), findsOneWidget);
+    expect(find.text('主题模式'), findsOneWidget);
     expect(find.text('深色模式'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -338,7 +404,7 @@ void main() {
     );
     expect(blurSlider.onChanged, isNull);
     expect(
-      find.text('仅在“自定义背景”模式下生效，请先选择背景图片'),
+      find.text('选择背景图片后可调节模糊程度'),
       findsOneWidget,
     );
   });
@@ -368,7 +434,61 @@ void main() {
     );
   });
 
-  testWidgets('拖动模糊滑块实时更新 ThemeProvider 并持久化', (tester) async {
+  testWidgets('拖动壁纸模糊时数值跟手，松手才通知全局和保存', (tester) async {
+    await themeProvider.setBackgroundImage('morenbeijing.jpeg');
+    final prefs = _BlurStore();
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    await tester
+        .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
+    await tester.pumpAndSettle();
+    await _scrollToSlider(tester, titleFinder: find.text('背景高斯模糊'));
+    final slider = find.descendant(
+        of: find.widgetWithText(SettingsSliderTile, '背景高斯模糊'),
+        matching: find.byType(Slider));
+    var notifications = 0;
+    themeProvider.addListener(() => notifications++);
+    final rect = tester.getRect(slider);
+    final drag =
+        await tester.startGesture(rect.centerLeft + const Offset(24, 0));
+    for (var i = 1; i <= 16; i++) {
+      await drag.moveBy(const Offset(14, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final value = tester.widget<Slider>(slider).value;
+    expect(value, greaterThan(15));
+    expect(find.text('${value.toInt()}px'), findsOneWidget);
+    expect(notifications, 0);
+    expect(prefs.writes, 0);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(themeProvider.backgroundBlur, value);
+    expect(prefs.getDouble('background_blur'), value);
+    expect(prefs.writes, 1);
+    expect(notifications, 1);
+  });
+
+  testWidgets('壁纸模糊保存失败保留选值，可重试保存', (tester) async {
+    await themeProvider.setBackgroundImage('morenbeijing.jpeg');
+    final prefs = _BlurStore()..fail = true;
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    await tester
+        .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
+    final slider =
+        await _scrollToSlider(tester, titleFinder: find.text('背景高斯模糊'));
+    slider.onChanged!(13);
+    await tester.pumpAndSettle();
+    expect(find.text('背景模糊未保存'), findsOneWidget);
+    expect(themeProvider.backgroundBlur, 13);
+    prefs.fail = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(prefs.getDouble('background_blur'), 13);
+    expect(find.text('背景模糊未保存'), findsNothing);
+  });
+
+  testWidgets('拖动模糊滑块松手后更新 ThemeProvider 并持久化', (tester) async {
     await themeProvider.setBackgroundImage(
       'background_test.jpg',
       fillScreen: true,

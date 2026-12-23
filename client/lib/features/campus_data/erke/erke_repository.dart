@@ -11,6 +11,7 @@ import 'erke_parser.dart';
 /// 已保存密码；其余都是链路或上游问题，清密码会导致用户被误要求重输。
 enum ErkeFetchFailureCategory {
   credentialInvalid,
+  erkeLoginFailed,
   networkUnavailable,
   unknown,
 }
@@ -217,6 +218,7 @@ class ErkeRepository {
       failureCategory = ErkeFetchFailureCategory.networkUnavailable;
       fetchError = '学校服务连接失败或响应超时，请检查网络后重试';
     } else if (error is ErkeLoginException) {
+      failureCategory = ErkeFetchFailureCategory.erkeLoginFailed;
       fetchError = error.message;
       hasLiveSession = false;
       _client = null;

@@ -207,3 +207,96 @@ func scheduleImportRequest(t *testing.T, text, classLabel string, img []byte) *h
 	r.Header.Set("Content-Type", form.FormDataContentType())
 	return r
 }
+
+func TestExamImportTextImageAndBoundary(t *testing.T) {
+	const path = "/api/ai/exam-import"
+	var modelReply string
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Messages []struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"messages"`
+			ResponseFormat json.RawMessage `json:"response_format"`
+			Store          bool            `json:"store"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		require.Contains(t, string(body.ResponseFormat), `"name":"exam_import"`)
+		require.False(t, body.Store)
+		require.Contains(t, string(body.Messages[0].Content), "考试安排提取器")
+		if strings.Contains(string(body.Messages[1].Content), "image_url") {
+			require.Contains(t, string(body.Messages[1].Content), "data:image/png;base64,")
+		}
+		_ = json.NewEncoder(w).Encode(gin.H{"choices": []gin.H{{"message": gin.H{"content": modelReply}}}})
+	}))
+	defer upstream.Close()
+	importer, err := ai.NewScheduleImporter(upstream.URL, "fixture-key", "gpt-6.2-sol", upstream.Client())
+	require.NoError(t, err)
+	router := gin.New()
+	router.Use(middleware.RequestBodyLimitMiddleware(1<<20, middleware.BodyLimitRule{Prefix: path, Limit: ScheduleImportBodyLimit}))
+	router.POST(path, func(c *gin.Context) { c.Set("user_id", uint(1)) }, NewExamImportHandler(importer))
+	var img bytes.Buffer
+	require.NoError(t, png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 32, 32))))
+	valid := `{"exams":[{"name":"高等数学","date":"2027-01-06","start_time":"9:00","end_time":"11:00","location":"A101"}],"classes":[]}`
+	for _, test := range []struct {
+		name, reply, class string
+		image              []byte
+		code               int
+	}{
+		{name: "文字考试保留跨年与精确钟点", reply: valid, code: 200},
+		{name: "图片和补充说明", reply: valid, image: img.Bytes(), code: 200},
+		{name: "分班候选", reply: `{"exams":[],"classes":["测试一班","测试二班"]}`, image: img.Bytes(), code: 200},
+		{name: "班级筛选", reply: valid, class: "测试二班", image: img.Bytes(), code: 200},
+		{name: "缺失时刻不补造", reply: strings.Replace(valid, `"end_time":"11:00"`, `"end_time":""`, 1), code: 200},
+		{name: "无考试", reply: `{"exams":[],"classes":[]}`, code: 422},
+		{name: "畸形日期", reply: strings.Replace(valid, "2027-01-06", "2027-02-30", 1), code: 502},
+		{name: "结束早于开始", reply: strings.Replace(valid, "11:00", "08:00", 1), code: 502},
+		{name: "无效钟点", reply: strings.Replace(valid, "11:00", "25:00", 1), code: 502},
+		{name: "重复班级", reply: `{"exams":[],"classes":["测试一班","测试一班"]}`, code: 502},
+		{name: "已选班级仍返回候选", reply: `{"exams":[],"classes":["测试一班","测试二班"]}`, class: "测试一班", code: 502},
+		{name: "无效图片", reply: valid, image: []byte("invalid"), code: 400},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			modelReply = test.reply
+			request := scheduleImportRequest(t, "考试通知补充说明", test.class, test.image)
+			request.URL.Path = path
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, request)
+			require.Equal(t, test.code, w.Code, w.Body.String())
+			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+			if test.code == 200 && strings.Contains(test.reply, `"start_time"`) {
+				var result ai.ExamImportResult
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+				require.Equal(t, "09:00", result.Exams[0].StartTime)
+			}
+		})
+	}
+	unavailable := gin.New()
+	unavailable.POST(path, func(c *gin.Context) { c.Set("user_id", uint(1)) }, NewExamImportHandler(nil))
+	w := httptest.NewRecorder()
+	r := scheduleImportRequest(t, "文字", "", nil)
+	r.URL.Path = path
+	unavailable.ServeHTTP(w, r)
+	require.Equal(t, 503, w.Code)
+	require.Contains(t, w.Body.String(), "exam_import_unavailable")
+	anonymous := gin.New()
+	anonymous.POST(path, middleware.AuthMiddleware(nil, "fixture-secret"), NewExamImportHandler(importer))
+	w = httptest.NewRecorder()
+	r = scheduleImportRequest(t, "文字", "", nil)
+	r.URL.Path = path
+	anonymous.ServeHTTP(w, r)
+	require.Equal(t, 401, w.Code)
+	limited := gin.New()
+	limited.POST(path, func(c *gin.Context) { c.Set("user_id", uint(2)) }, middleware.ExamImportRateLimit(), NewExamImportHandler(nil))
+	for i := 0; i < 9; i++ {
+		w = httptest.NewRecorder()
+		r = scheduleImportRequest(t, "文字", "", nil)
+		r.URL.Path = path
+		limited.ServeHTTP(w, r)
+		if i < 8 {
+			require.Equal(t, 503, w.Code)
+		} else {
+			require.Equal(t, 429, w.Code)
+			require.NotEmpty(t, w.Header().Get("Retry-After"))
+		}
+	}
+}

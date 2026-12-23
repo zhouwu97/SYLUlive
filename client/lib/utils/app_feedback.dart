@@ -1,6 +1,7 @@
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../services/idempotency_key.dart';
 import '../theme/app_colors.dart';
 import 'app_navigator.dart';
 
@@ -20,6 +21,8 @@ class AppFeedback {
   }) {
     final data = e.response?.data;
     if (data is Map) {
+      final message = idempotencyUserMessage(data['code']?.toString(), '');
+      if (message.isNotEmpty) return message;
       final detail =
           data['message'] ?? data['details'] ?? data['detail'] ?? data['error'];
       if (detail is Map) {

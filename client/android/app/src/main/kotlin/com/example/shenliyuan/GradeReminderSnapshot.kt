@@ -32,22 +32,15 @@ data class GradeReminderSnapshot(
                 if (next.hasEffectiveGrade()) {
                     changes += GradeReminderChange(null, next, "added")
                 }
-            } else if (
-                (!previous.hasEffectiveGrade() && next.hasEffectiveGrade()) ||
+                return@forEach
+            }
+            if (!previous.hasEffectiveGrade() && !next.hasEffectiveGrade()) return@forEach
+            if (
                 previous.grade.trim() != next.grade.trim() ||
                 previous.gpa.orEmpty() != next.gpa.orEmpty() ||
                 previous.fraction.orEmpty() != next.fraction.orEmpty()
             ) {
-                if (
-                    previous.hasEffectiveGrade() ||
-                    next.hasEffectiveGrade() ||
-                    !previous.gpa.isNullOrBlank() ||
-                    !next.gpa.isNullOrBlank() ||
-                    !previous.fraction.isNullOrBlank() ||
-                    !next.fraction.isNullOrBlank()
-                ) {
-                    changes += GradeReminderChange(previous, next, "updated")
-                }
+                changes += GradeReminderChange(previous, next, "updated")
             }
         }
 

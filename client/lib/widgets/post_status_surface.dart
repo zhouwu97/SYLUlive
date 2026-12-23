@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import 'app_card.dart';
@@ -26,17 +26,16 @@ class PostStatusSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: AppCardSurface(
         key: const ValueKey('post-status-surface'),
+        followCardOpacity: false,
+        applyCardStyle: true,
         padding: const EdgeInsets.all(AppSpacing.xxl),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.surfaceSecondaryDark
-              : AppColors.surfaceSecondaryLight,
+          color: AppThemeTokens.of(context).card,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         child: SingleChildScrollView(

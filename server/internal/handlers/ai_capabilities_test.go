@@ -252,7 +252,7 @@ func TestAICapabilitiesOverviewUsesCurrentOwnerStores(t *testing.T) {
 			}
 		}
 		for _, service := range view.Services {
-			require.Equal(t, service.ID == "schedule_import", service.Enabled)
+			require.Equal(t, service.ID == "schedule_import" || service.ID == "exam_import", service.Enabled)
 		}
 	}
 }

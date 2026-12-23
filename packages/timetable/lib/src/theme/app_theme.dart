@@ -52,6 +52,8 @@ class AppTheme {
             : 'NotoSansCJKsc';
     final fallback = useSystemFont ? null : defaultFontFallback;
     final colors = palette ?? AppPalette.defaults(brightness);
+    final systemIconBrightness =
+        brightness == Brightness.dark ? Brightness.light : Brightness.dark;
     var scheme = ColorScheme.fromSeed(
       seedColor: palette == null ? AppColors.brandPrimary : seedColor,
       brightness: brightness,
@@ -106,9 +108,16 @@ class AppTheme {
         thickness: 0.5,
       ),
       appBarTheme: AppBarTheme(
-        systemOverlayStyle: brightness == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
+        // 页面底部没有单独的系统栏样式时，Flutter 也会从 AppBar 读取导航栏颜色。
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarBrightness: brightness,
+          statusBarIconBrightness: systemIconBrightness,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarContrastEnforced: false,
+          systemNavigationBarIconBrightness: systemIconBrightness,
+        ),
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 0,

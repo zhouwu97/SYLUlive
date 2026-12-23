@@ -33,8 +33,6 @@ void main() {
     'tablet'
   ]) {
     for (final scene in [
-      'flags',
-      'permissions',
       'likes',
       'social',
       'history',
@@ -95,25 +93,12 @@ void main() {
         await tester.pumpAndSettle();
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
         final body = tester.getRect(find.byWidget(scaffold.body!));
-        final permissionFuture = scene == 'permissions'
-            ? tester.element(find.byWidgetPredicate((w) => w is FutureBuilder))
-            : null;
         Rect? original;
         for (final glass in [false, true, false]) {
           await appearance.setFrostedGlass(glass);
           await tester.pump();
-          if (permissionFuture != null) {
-            expect(
-                tester
-                    .element(find.byWidgetPredicate((w) => w is FutureBuilder)),
-                same(permissionFuture));
-            expect(find.byType(CircularProgressIndicator), findsNothing,
-                reason: '仅切换材质不能重新进入异步加载状态');
-          }
           await tester.pumpAndSettle();
           final target = switch (scene) {
-            'flags' => find.byType(SwitchListTile).first,
-            'permissions' => find.byType(ListView).first,
             'likes' => find.byType(ListTile).first,
             'social' => find.byType(TabBarView),
             'history' => find.byType(Dismissible).first,
@@ -136,7 +121,7 @@ void main() {
           if (scene != 'document' && scene != 'article') {
             expect(rect.width, body.width - inset * 2);
           }
-          if (scene == 'flags' || scene == 'permissions' || scene == 'social') {
+          if (scene == 'social') {
             expect(rect.top, body.top);
           } else if (scene == 'likes') {
             expect(rect.top - body.top, 16);

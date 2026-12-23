@@ -27,7 +27,6 @@ class User {
   final String botOwnerNickname;
 
   // 账号身份与找回能力，仅在本人响应中由服务端返回。
-  final bool studentVerified;
   final bool academicConfigured;
   final String emailMasked;
   final bool emailBound;
@@ -76,7 +75,6 @@ class User {
     this.isAiBot = false,
     this.botOwnerId,
     this.botOwnerNickname = '',
-    this.studentVerified = false,
     this.academicConfigured = false,
     this.emailMasked = '',
     this.emailBound = false,
@@ -135,7 +133,6 @@ class User {
           : null,
       botOwnerNickname: ownerNickname is String ? ownerNickname.trim() : '',
       academicConfigured: json['academic_configured'] == true,
-      studentVerified: json['student_verified'] == true,
       emailMasked: json['email_masked']?.toString() ?? '',
       emailBound: json['email_bound'] == true,
       loginAccount: json['login_account']?.toString() ?? '',
@@ -188,7 +185,6 @@ class User {
           if (botOwnerId != null) 'owner_id': botOwnerId,
           'owner_nickname': botOwnerNickname,
         },
-      'student_verified': studentVerified,
       'academic_configured': academicConfigured,
       'email_masked': emailMasked,
       'email_bound': emailBound,

@@ -1,5 +1,7 @@
 # 客户端个人数据 Gateway 阶段 4A
 
+> 历史实施记录。个人助手只读数据网关及其专属测试已移除。下文仅记录旧版本行为，当前功能见[客户端 AI 功能现状](client-ai-complete-stage-summary.md)。
+
 ## 阶段边界
 
 本阶段建立个人数据的唯一只读入口 `PersonalDataGateway`，只接入已经通过
@@ -70,24 +72,3 @@ Payload、来源账号、App 用户 ID、密码、Cookie、Token 或密钥。
 - 退出或换号期间异步读取返回：generation 检查阻止旧上下文写回新会话。
 - 后续模型或页面越权：阶段 4A 没有模型调用、网络刷新或原始 Payload 出口；后续能力
   必须经由固定 Skill、权限预览和最小化结果协议实现。
-
-## 验证
-
-```bash
-cd client
-dart format lib/features/ai_runtime/personal_data \
-  test/features/ai_runtime/personal_data/gateway/personal_data_gateway_test.dart
-
-flutter analyze --no-fatal-warnings --no-fatal-infos \
-  lib/features/ai_runtime/personal_data \
-  test/features/ai_runtime/personal_data/gateway/personal_data_gateway_test.dart
-
-flutter test --no-pub \
-  test/features/ai_runtime/personal_data/gateway/personal_data_gateway_test.dart
-
-flutter test --no-pub
-git diff --check
-```
-
-回归测试至少覆盖：加密二课/体测快照、过期标识、来源账号变化、密文篡改、账号指纹
-不一致、统一会话关闭和需要重新同步状态。

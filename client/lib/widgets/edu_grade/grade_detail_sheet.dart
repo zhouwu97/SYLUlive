@@ -93,6 +93,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final gpa = grade.effectiveGpa;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -113,7 +114,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
             const SizedBox(height: 12),
             Center(
               child: Text(
-                grade.displayGrade,
+                grade.scoreLabel,
                 style: TextStyle(
                   fontSize: 40,
                   fontWeight: FontWeight.w700,
@@ -141,13 +142,12 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
             const SizedBox(height: 12),
             _sectionHeader('课程信息'),
             const SizedBox(height: 8),
-            _infoRow(context, '总成绩', grade.displayGrade),
-            if (grade.fraction != null)
+            _infoRow(context, '总成绩', grade.scoreLabel),
+            if (grade.hasScore && grade.fraction != null)
               _infoRow(context, '百分成绩', _formatDouble(grade.fraction!)),
-            if (grade.gpa != null)
-              _infoRow(context, '绩点', grade.gpa!.toStringAsFixed(2)),
+            if (gpa != null) _infoRow(context, '绩点', gpa.toStringAsFixed(2)),
             _infoRow(context, '学分', grade.credits.toStringAsFixed(1)),
-            if (grade.gradePoints != null)
+            if (grade.hasScore && grade.gradePoints != null)
               _infoRow(context, '学分绩点', grade.gradePoints!.toStringAsFixed(2)),
             if (grade.teacher != null)
               _infoRow(context, '任课教师', grade.teacher!),

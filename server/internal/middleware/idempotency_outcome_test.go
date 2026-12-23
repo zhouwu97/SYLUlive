@@ -69,9 +69,8 @@ func TestIdempotencyMiddlewareReplaysCommittedNonSuccessResponse(t *testing.T) {
 	}
 }
 
-// 成功响应体超过缓存上限时只重放状态码。写入已经发生，宁可让调用方重新读一次，
-// 也不能存半截正文、更不能放行同键重新执行。
-func TestIdempotencyMiddlewareOversizedResponseBodyIsReplayedAsStatusOnly(t *testing.T) {
+// 已提交的超限响应应提示回查，不重放空成功或不完整正文。
+func TestIdempotencyMiddlewareOversizedResponseRequiresReadback(t *testing.T) {
 	db := openIdempotencyTestDB(t)
 	var writes atomic.Int32
 	big := strings.Repeat("a", idempotencyMaxResponseSize+1024)
@@ -89,14 +88,8 @@ func TestIdempotencyMiddlewareOversizedResponseBodyIsReplayedAsStatusOnly(t *tes
 		t.Fatalf("首个响应应原样透传: status=%d len=%d", first.Code, first.Body.Len())
 	}
 	retry := request()
-	if retry.Code != http.StatusCreated {
-		t.Fatalf("重放状态 = %d", retry.Code)
-	}
-	if retry.Header().Get("Idempotency-Replay") != "body-omitted" {
-		t.Fatalf("超限响应应标记 body-omitted: %q", retry.Header().Get("Idempotency-Replay"))
-	}
-	if retry.Body.Len() != 0 {
-		t.Fatalf("超限响应不应重放正文: len=%d", retry.Body.Len())
+	if retry.Code != http.StatusConflict || !strings.Contains(retry.Body.String(), "idempotency_result_unavailable") {
+		t.Fatalf("超限响应需要明确提示回查，收到 %d %q", retry.Code, retry.Body.String())
 	}
 	if writes.Load() != 1 {
 		t.Fatalf("写入被重新执行: writes=%d", writes.Load())

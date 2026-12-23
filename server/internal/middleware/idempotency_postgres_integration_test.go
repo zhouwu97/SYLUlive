@@ -3,6 +3,7 @@
 package middleware
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"shenliyuan/internal/models"
@@ -226,4 +228,78 @@ func httptestResponse(t *testing.T, router *gin.Engine, method, path, key, user,
 	request.Header.Set("X-Test-User", user)
 	router.ServeHTTP(recorder, request)
 	return recorder
+}
+
+func TestIdempotencyMiddlewarePostgresLastQuotaSlot(t *testing.T) {
+	db, cleanup := openIdempotencyPostgresTestDB(t)
+	defer cleanup()
+	records := make([]models.IdempotencyRecord, idempotencyMaxActiveRecordsPerScope-1)
+	for i := range records {
+		records[i] = models.IdempotencyRecord{Scope: "user:limited", Key: fmt.Sprintf("quota-%d", i), Method: "POST", Path: "/write", RequestHash: "reserved", State: models.IdempotencyStateCompleted, ExpiresAt: time.Now().Add(time.Hour)}
+	}
+	require.NoError(t, db.CreateInBatches(&records, 200).Error)
+	var calls atomic.Int32
+	router := newPostgresIdempotencyRouter(db, func(c *gin.Context) { calls.Add(1); c.Status(201) })
+	start := make(chan struct{})
+	const contenders = 12
+	// 先同时拿满独立连接，避免连接握手把最后一个名额的竞争变成串行请求。
+	pool, err := db.DB()
+	require.NoError(t, err)
+	var connections []*sql.Conn
+	for i := 0; i < contenders; i++ {
+		conn, err := pool.Conn(t.Context())
+		require.NoError(t, err)
+		connections = append(connections, conn)
+	}
+	for _, conn := range connections {
+		require.NoError(t, conn.Close())
+	}
+	results := make(chan int, contenders)
+	for i := 0; i < contenders; i++ {
+		go func() {
+			<-start
+			results <- httptestResponse(t, router, "POST", "/write", fmt.Sprintf("concurrent-%d", i), "limited", "{}").Code
+		}()
+	}
+	close(start)
+	counts := map[int]int{}
+	for i := 0; i < contenders; i++ {
+		counts[<-results]++
+	}
+	require.Equal(t, map[int]int{201: 1, 429: contenders - 1}, counts)
+	var keys []string
+	require.NoError(t, db.Model(&models.IdempotencyRecord{}).
+		Where("scope = ? AND idempotency_key LIKE ?", "user:limited", "concurrent-%").
+		Pluck("idempotency_key", &keys).Error)
+	require.Len(t, keys, 1)
+	replay := httptestResponse(t, router, "POST", "/write", keys[0], "limited", "{}")
+	require.Equal(t, http.StatusCreated, replay.Code)
+	require.NotEmpty(t, replay.Header().Get("Idempotency-Replay"))
+	require.EqualValues(t, 1, calls.Load())
+	require.Equal(t, 201, httptestResponse(t, router, "POST", "/write", "independent", "other", "{}").Code)
+}
+
+func TestIdempotencyMiddlewarePostgresLockDeadline(t *testing.T) {
+	db, cleanup := openIdempotencyPostgresTestDB(t)
+	defer cleanup()
+	blocker := db.Begin()
+	require.NoError(t, blocker.Error)
+	defer blocker.Rollback()
+	require.NoError(t, blocker.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "idempotency:user:blocked").Error)
+	writes := 0
+	router := newPostgresIdempotencyRouter(db, func(c *gin.Context) { writes++; c.Status(204) })
+	req := requestWithKey("POST", "/write", "waiting", "{}")
+	req.Header.Set("X-Test-User", "blocked")
+	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req.WithContext(ctx))
+	require.Less(t, time.Since(started), 2*time.Second)
+	require.Equal(t, http.StatusConflict, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "idempotency_request_in_progress")
+	require.Zero(t, writes)
+	require.NoError(t, blocker.Rollback().Error)
+	require.Equal(t, 204, httptestResponse(t, router, "POST", "/write", "waiting", "blocked", "{}").Code)
+	require.Equal(t, 1, writes)
 }

@@ -47,7 +47,6 @@ func newCommunityRulesTestUser(t *testing.T, db *gorm.DB, rulesAccepted bool) (m
 
 func newCommunityRulesTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	clearTokenVersionCacheForTest()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("打开数据库失败: %v", err)

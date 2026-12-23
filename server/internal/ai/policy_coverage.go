@@ -167,11 +167,6 @@ type PolicyEvidenceCoverage struct {
 	Satisfied                bool
 }
 
-// HasSpecialCourseBoundary 报告是否存在可用于说明实践类课程边界的依据。
-func (c PolicyEvidenceCoverage) HasSpecialCourseBoundary() bool {
-	return c.HasCurrentRetake || c.HasHistoricalSecondExam
-}
-
 func evaluatePolicyEvidenceCoverage(plan PolicyQueryPlan, chunks []RetrievedChunk) PolicyEvidenceCoverage {
 	coverage := PolicyEvidenceCoverage{DistinctDocuments: distinctPolicyDocuments(chunks)}
 	for _, chunk := range chunks {

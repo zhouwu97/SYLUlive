@@ -17,9 +17,9 @@ class DeviceErkeCredentials {
       casPassword.trim().isNotEmpty && erkePassword.trim().isNotEmpty;
 }
 
-/// 将设备自动刷新所需的二课凭据保存在系统安全存储中。
+/// 将用户选择保存的二课凭据写入系统安全存储。
 ///
-/// 存储键只包含学号指纹；凭据不会进入普通偏好、日志、设备任务参数或服务端。
+/// 存储键只包含学号指纹，凭据不会进入普通偏好、日志或本站服务端。
 class DeviceCredentialStore {
   DeviceCredentialStore({AppSecretStore? secretStore})
       : _secretStore = secretStore ?? AppSecretStore.current();

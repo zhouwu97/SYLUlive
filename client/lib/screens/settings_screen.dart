@@ -65,7 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String _getAppearanceSummary(ThemeProvider theme) {
-    final modeText = theme.isCleanBackgroundMode ? '简洁模式' : '自定义背景';
+    final modeText = theme.appearanceMode.label;
     final brightnessText = switch (theme.themeMode) {
       ThemeMode.system => '跟随系统',
       ThemeMode.light => '浅色',

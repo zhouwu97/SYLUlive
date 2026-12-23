@@ -1,9 +1,12 @@
 import 'package:dio/dio.dart';
 
 import '../models/user_calendar.dart';
+import 'publish_session_scope.dart';
 
 class UserCalendarService {
-  UserCalendarService(this._dio);
+  UserCalendarService(this._dio, {this.session});
+
+  final PublishSessionScope? session;
 
   final Dio _dio;
 
@@ -117,70 +120,6 @@ class UserCalendarService {
     _expect(response, 204);
   }
 
-  Future<UserCalendarActionDraft> createEventDraft(
-    Map<String, dynamic> payload, {
-    String? idempotencyKey,
-  }) async {
-    final response = await _dio.post(
-      '/ai/action-drafts/calendar-event',
-      data: payload,
-      options: Options(headers: <String, dynamic>{
-        if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
-      }),
-    );
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw DioException.badResponse(
-        statusCode: response.statusCode ?? 0,
-        requestOptions: response.requestOptions,
-        response: response,
-      );
-    }
-    return UserCalendarActionDraft.fromJson(_map(response.data));
-  }
-
-  Future<UserCalendarActionDraft> createReminderDraft(
-    Map<String, dynamic> payload, {
-    String? idempotencyKey,
-  }) async {
-    final response = await _dio.post(
-      '/ai/action-drafts/calendar-reminder',
-      data: payload,
-      options: Options(headers: <String, dynamic>{
-        if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
-      }),
-    );
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      throw DioException.badResponse(
-        statusCode: response.statusCode ?? 0,
-        requestOptions: response.requestOptions,
-        response: response,
-      );
-    }
-    return UserCalendarActionDraft.fromJson(_map(response.data));
-  }
-
-  Future<UserCalendarActionDraft> confirmDraft(int id,
-      {String? idempotencyKey}) async {
-    final response = await _dio.post(
-      '/user/calendar-action-drafts/$id/confirm',
-      data: const <String, dynamic>{},
-      options: _writeOptions(idempotencyKey),
-    );
-    _expect(response, 200);
-    return UserCalendarActionDraft.fromJson(_map(response.data));
-  }
-
-  Future<UserCalendarActionDraft> cancelDraft(int id,
-      {String? idempotencyKey}) async {
-    final response = await _dio.post(
-      '/user/calendar-action-drafts/$id/cancel',
-      data: const <String, dynamic>{},
-      options: _writeOptions(idempotencyKey),
-    );
-    _expect(response, 200);
-    return UserCalendarActionDraft.fromJson(_map(response.data));
-  }
-
   static List<Map<String, dynamic>> _list(dynamic data, String key) {
     final map = _map(data);
     final value = map[key];
@@ -195,10 +134,13 @@ class UserCalendarService {
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 
-  static Options? _writeOptions(String? idempotencyKey) {
+  Options? _writeOptions(String? idempotencyKey) {
     final key = idempotencyKey?.trim();
     if (key == null || key.isEmpty) return null;
-    return Options(headers: <String, dynamic>{'Idempotency-Key': key});
+    return Options(
+      headers: <String, dynamic>{'Idempotency-Key': key},
+      extra: session?.requestExtra,
+    );
   }
 
   static void _expect(Response<dynamic> response, int status) {

@@ -18,9 +18,12 @@ def fixture(*, group="allowed-group", sender="member", platform="configured-plat
     module = importlib.import_module("astrbot_plugin_sylulive.main")
     plugin = module.SYLUlivePlugin.__new__(module.SYLUlivePlugin)
     plugin.owner, plugin.platform = "owner", "configured-platform"
+    plugin.origin = "https://fixture.invalid"
     plugin.installation = "00000000-0000-4000-8000-000000000001"
     plugin.config = {"public_read_group_ids": ["allowed-group"] if enabled else [], "allow_proposals": True}
     plugin.context = SimpleNamespace(get_config=lambda **kwargs: {"admins_id": ["owner"]})
+    from astrbot_plugin_sylulive.legal_consent import LegalConsents
+    plugin.legal_consents = LegalConsents(plugin)
     def missing_account(*args, **kwargs):
         raise IntegrationProblem("connect_first")
     plugin.accounts = SimpleNamespace(get=missing_account)

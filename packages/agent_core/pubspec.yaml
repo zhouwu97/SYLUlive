@@ -1,0 +1,11 @@
+name: agent_core
+description: 端侧 Agent 调度、模型适配、预算与提案确认。
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  langchain: 0.9.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

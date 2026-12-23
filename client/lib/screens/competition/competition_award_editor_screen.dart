@@ -1,3 +1,4 @@
+import '../../features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -29,12 +30,12 @@ class _EvidencePreviewItem {
 }
 
 class CompetitionAwardEditorScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final CompetitionAward? initial;
 
   const CompetitionAwardEditorScreen({
     super.key,
-    required this.dio,
+    required this.repository,
     this.initial,
   });
 
@@ -111,10 +112,7 @@ class _CompetitionAwardEditorScreenState
     final fileId = item.fileId;
     if (awardId == null || fileId == null) return;
     try {
-      final response = await widget.dio.get(
-        '/user/competition-awards/$awardId/evidence/$fileId',
-        options: Options(responseType: ResponseType.bytes),
-      );
+      final response = await widget.repository.evidence(awardId, fileId);
       if (!mounted) return;
       setState(() {
         item.bytes = Uint8List.fromList(List<int>.from(response.data as List));
@@ -165,12 +163,8 @@ class _CompetitionAwardEditorScreenState
       item.failed = false;
     });
     try {
-      final response = await widget.dio.post(
-        '/user/competition-awards/evidence',
-        data: FormData.fromMap({
-          'file': MultipartFile.fromBytes(bytes, filename: item.name),
-        }),
-      );
+      final response = await widget.repository.uploadEvidence(bytes, item.name,
+          endpoint: '/user/competition-awards/evidence');
       final id = response.data is Map
           ? (response.data['evidence_file_id'] as num?)?.toInt()
           : null;
@@ -202,7 +196,7 @@ class _CompetitionAwardEditorScreenState
     final selected = await Navigator.of(context).push<CompetitionEvent>(
       MaterialPageRoute(
         builder: (_) => _CompetitionEventPickerScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           initialEventId: _competitionEventId,
           initialTitle: _titleController.text,
         ),
@@ -271,11 +265,10 @@ class _CompetitionAwardEditorScreenState
     setState(() => _saving = true);
     try {
       if (widget.initial == null) {
-        await widget.dio
-            .post('/user/competition-awards', data: award.toPayload());
+        await widget.repository.createAward(award.toPayload());
       } else {
-        await widget.dio.put('/user/competition-awards/${widget.initial!.id}',
-            data: award.toPayload());
+        await widget.repository
+            .updateAward(widget.initial!.id, award.toPayload());
       }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
@@ -751,12 +744,12 @@ class _CompetitionAwardEditorScreenState
 }
 
 class _CompetitionEventPickerScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final int? initialEventId;
   final String initialTitle;
 
   const _CompetitionEventPickerScreen({
-    required this.dio,
+    required this.repository,
     required this.initialEventId,
     required this.initialTitle,
   });
@@ -827,14 +820,11 @@ class _CompetitionEventPickerScreenState
       }
     });
     try {
-      final response = await widget.dio.get(
-        '/competitions/events',
-        queryParameters: {
-          'keyword': _searchController.text.trim(),
-          'page': nextPage,
-          'page_size': _pageSize,
-        },
-      );
+      final response = await widget.repository.events(
+          isFit: false,
+          filters: {'keyword': _searchController.text.trim()},
+          page: nextPage,
+          pageSize: _pageSize);
       final data = Map<String, dynamic>.from(response.data as Map);
       final items = ((data['items'] as List?) ?? const [])
           .map(
@@ -923,7 +913,8 @@ class _CompetitionEventPickerScreenState
       );
     }
     if (_events.isEmpty) {
-      return const Center(child: AppContentSurface.reading(child: Text('没有找到匹配的目录赛事')));
+      return const Center(
+          child: AppContentSurface.reading(child: Text('没有找到匹配的目录赛事')));
     }
     return ListView(
       controller: _scrollController,

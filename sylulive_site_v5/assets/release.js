@@ -4,15 +4,15 @@
   const api = '/api/app/update?platform=android&channel=stable&version_name=0.0.0&version_code=1';
   // Keep the public download on the GitHub release while the in-app channel catches up.
   const githubRelease = {
-    latest_version_name: '1.7.15',
-    latest_version_code: 1726,
-    download_url: 'https://github.com/zhouwu97/SYLUlive/releases/download/v1.7.15/SYLUlive-1.7.15-1726-android-arm64.apk',
-    file_size: 104186180,
-    published_at: '2026-11-21T05:05:21Z',
-    sha256: 'd5af178c42751bee146a1e007d8d0c39508563e3c69d1b29694346c665cb70ef',
+    latest_version_name: '1.7.21',
+    latest_version_code: 1735,
+    download_url: 'https://github.com/zhouwu97/SYLUlive/releases/download/v1.7.21/shenliyuan-release.apk',
+    file_size: 149100988,
+    published_at: '2026-12-08T16:03:12Z',
+    sha256: 'fa7f03b25553d5df9672086b9b54f7a6f7cf136517871e561a7e7686ac6c8063',
     changelog: [
-      '1. 统一教务认证，完善课表和考试存档体验。',
-      '2. 完善主题相关体验。',
+      '1. 新增校园猫图鉴、目击动态和拍照识猫，完善课程导入预览与考试添加。',
+      '2. 改进集市搜索、到期续期和主题体验。已安装的主题请在主题商城单独更新。',
     ].join('\n'),
   };
   const ids = ['versionName', 'fileSize', 'publishedAt', 'changelog', 'downloadBtn', 'downloadText', 'downloadHint', 'shaText', 'retryBtn', 'releaseState', 'releaseCard'];

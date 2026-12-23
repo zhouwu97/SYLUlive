@@ -100,8 +100,10 @@ type TeacherMergeRecord struct {
 	AdminID   uint   `gorm:"not null;index" json:"admin_id"`
 	AdminName string `gorm:"size:100" json:"admin_name"`
 
-	Action string `gorm:"size:30;not null;default:teacher_merge" json:"action,omitempty"`
-	Reason string `gorm:"size:500" json:"reason,omitempty"`
+	// 每批首条记录保存执行回执，不包含学生评价正文和冲突用户明细。
+	MergeReceipt string `gorm:"type:text" json:"-"`
+	Action       string `gorm:"size:30;not null;default:teacher_merge" json:"action,omitempty"`
+	Reason       string `gorm:"size:500" json:"reason,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
 }

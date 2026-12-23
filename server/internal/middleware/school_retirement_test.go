@@ -112,7 +112,7 @@ func TestSchoolAuthorityRetirementGateMatchesAllRetiredPersonalPaths(t *testing.
 
 func TestSchoolCompatibilityGatePreservesLegacyRoutesUntilRetirement(t *testing.T) {
 	for _, retired := range []bool{false, true} {
-		for _, path := range []string{"/api/edu/pre_verify", "/api/edu/bind", "/api/edu/grades", "/api/student-identity/challenge", "/api/student-identity/change"} {
+		for _, path := range []string{"/api/edu/pre_verify", "/api/edu/bind", "/api/edu/grades", "/api/student-identity/verify-session"} {
 			router := gin.New()
 			router.Use(SchoolAuthorityRetirementGate(retired), SchoolLegacySecretsFreezeGate(false))
 			router.POST(path, func(c *gin.Context) { c.Status(http.StatusUnauthorized) })
@@ -148,7 +148,7 @@ func TestSchoolRetirementAllowsIdentityRevocationToReachAuthentication(t *testin
 		}
 	}
 
-	for _, path := range []string{"/api/student-identity", "/api/student-identity/bind", "/api/student-identity/challenge", "/api/student-identity/change"} {
+	for _, path := range []string{"/api/student-identity", "/api/student-identity/bind", "/api/student-identity/verify-session"} {
 		router := gin.New()
 		router.Use(SchoolAuthorityRetirementGate(true))
 		router.POST(path, func(c *gin.Context) { t.Fatal("retired identity writes must stay blocked") })

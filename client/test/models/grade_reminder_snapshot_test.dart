@@ -38,6 +38,25 @@ void main() {
       expect(diff.hasChanges, false);
     });
 
+    test('待出分的数值栏补零不提醒，发布零分与撤回成绩仍会提醒', () {
+      GradeReminderSnapshot snapshot(String grade, {double? value}) =>
+          GradeReminderSnapshot.fromGrades([
+            EduGrade.fromJson({
+              'class_id': 'jxb-1',
+              'name': '数据结构',
+              'grade': grade,
+              'gpa': value,
+              'fraction': value,
+            }),
+          ]);
+
+      final pending = snapshot('无', value: 0);
+      final published = snapshot('0', value: 0);
+      expect(pending.diffFrom(snapshot('--')).hasChanges, isFalse);
+      expect(published.diffFrom(pending).hasChanges, isTrue);
+      expect(pending.diffFrom(published).hasChanges, isTrue);
+    });
+
     test('-- 到 88 会提醒', () {
       final old = GradeReminderSnapshot.fromGrades([
         _grade(name: '数据结构', grade: '--', classId: 'jxb-1'),

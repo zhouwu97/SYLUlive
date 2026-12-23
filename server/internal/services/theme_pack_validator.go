@@ -174,12 +174,21 @@ const (
 	themeAssetFont      themeAssetKind = "font"
 	// 空状态、错误状态插画：透明 PNG/WebP，长边 ≤ 1024，≤ 1MB。
 	themeAssetIllustration themeAssetKind = "illustration"
+	themeAssetLoadingAtlas themeAssetKind = "loadingAtlas"
 )
 
-// 卡片角饰位置与可替换入口图标的键，与客户端 ThemeManifest 保持一致。
+// 主题素材槽位与客户端 ThemeManifest 保持一致。
 var (
-	themeOrnamentSlots   = []string{"postCard", "campusHeader", "campusNotice", "campusServices", "fab"}
-	themeServiceIconKeys = []string{"edu", "canteen", "ranking", "team", "map", "calendar", "erke", "fitness", "exam", "papers", "sites", "cloudGame", "lottery", "menu", "messages", "search"}
+	themeOrnamentSlots     = []string{"postCard", "campusHeader", "campusNotice", "campusServices", "fab"}
+	themeServiceIconKeys   = []string{"edu", "canteen", "ranking", "team", "map", "calendar", "erke", "fitness", "exam", "papers", "sites", "cloudGame", "lottery", "menu", "messages", "search"}
+	themeIllustrationSlots = []struct {
+		key  string
+		kind themeAssetKind
+	}{
+		{"empty", themeAssetIllustration},
+		{"error", themeAssetIllustration},
+		{"loading", themeAssetLoadingAtlas},
+	}
 )
 
 type themeAssetRef struct {
@@ -980,15 +989,15 @@ func parseVariant(raw any, field string, addRef func(string, themeAssetKind) str
 			return nil, err
 		}
 		illOut := map[string]any{}
-		for _, key := range []string{"empty", "error"} {
-			if illObj[key] == nil {
+		for _, slot := range themeIllustrationSlots {
+			if illObj[slot.key] == nil {
 				continue
 			}
-			img, err := parseAssetPath(illObj[key], field+".illustrations."+key, "decorations", true)
+			img, err := parseAssetPath(illObj[slot.key], field+".illustrations."+slot.key, "decorations", true)
 			if err != nil {
 				return nil, err
 			}
-			illOut[key] = addRef(img, themeAssetIllustration)
+			illOut[slot.key] = addRef(img, slot.kind)
 		}
 		out["illustrations"] = illOut
 	}
@@ -1424,8 +1433,10 @@ func rewriteManifestAssetPaths(manifest map[string]any, mapping map[string]strin
 			}
 		}
 		if ills, ok := variant["illustrations"].(map[string]any); ok {
-			for key, img := range ills {
-				ills[key] = mapping[string(themeAssetIllustration)+":"+img.(string)]
+			for _, slot := range themeIllustrationSlots {
+				if img, has := ills[slot.key]; has {
+					ills[slot.key] = mapping[string(slot.kind)+":"+img.(string)]
+				}
 			}
 		}
 		if orns, ok := variant["ornaments"].(map[string]any); ok {
@@ -1596,6 +1607,24 @@ func detectThemeImageFormat(data []byte) (string, bool) {
 	return "", false
 }
 
+// PNG 解码器只返回默认图像。APNG 的 acTL 必须出现在首个 IDAT 前，不能在压缩数据内搜索字符串。
+func hasPNGAnimationControl(data []byte) bool {
+	for chunks := data[8:]; len(chunks) >= 12; {
+		switch string(chunks[4:8]) {
+		case "acTL":
+			return true
+		case "IDAT":
+			return false
+		}
+		size := uint64(binary.BigEndian.Uint32(chunks)) + 12
+		if size > uint64(len(chunks)) {
+			break
+		}
+		chunks = chunks[size:]
+	}
+	return false
+}
+
 func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath string) ([]byte, string, error) {
 	imgErr := func() error {
 		return newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, fmt.Sprintf("主题图片不符合要求：%s", assetPath))
@@ -1620,7 +1649,7 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 		maxBytes = 1 * 1024 * 1024
 	case themeAssetSticker:
 		maxBytes = 512 * 1024
-	case themeAssetIllustration:
+	case themeAssetIllustration, themeAssetLoadingAtlas:
 		maxBytes = 1024 * 1024
 	case themeAssetIcon:
 		maxBytes = 256 * 1024
@@ -1661,6 +1690,13 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 	case themeAssetSticker, themeAssetIllustration:
 		if maxSide > 1024 {
 			return nil, "", imgErr()
+		}
+	case themeAssetLoadingAtlas:
+		if format == "png" && hasPNGAnimationControl(data) {
+			return nil, "", imgErr()
+		}
+		if cfg.Width != 1024 || cfg.Height != 744 {
+			return nil, "", newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, "加载分镜图须为 1024×744")
 		}
 	case themeAssetIcon:
 		if cfg.Width != cfg.Height || cfg.Width < 48 || cfg.Width > 256 {
@@ -1716,6 +1752,9 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 			}
 			if int64(out.Len()) <= maxBytes {
 				return out.Bytes(), ".png", nil
+			}
+			if kind == themeAssetLoadingAtlas {
+				return nil, "", newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, "加载分镜图转为 PNG 后须不超过 1 MiB")
 			}
 			minSide := 1
 			if kind == themeAssetIcon {

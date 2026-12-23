@@ -50,7 +50,16 @@ class LiquidGlassBackground extends StatelessWidget {
   }
 }
 
+// 引擎的逐帧回调无法注销。可见场景共享一个回调，离屏后解除订阅。
+class _SceneFrames extends ChangeNotifier {
+  _SceneFrames() {
+    SchedulerBinding.instance
+        .addPersistentFrameCallback((_) => notifyListeners());
+  }
+}
+
 class _LiquidGlassScopeState extends State<LiquidGlassScope> {
+  static final _frames = _SceneFrames();
   final source = LiquidGlassSceneSource();
 
   @override
@@ -58,22 +67,15 @@ class _LiquidGlassScopeState extends State<LiquidGlassScope> {
     super.didChangeDependencies();
     source.underlay =
         widget.composeWithParent ? LiquidGlassScene.maybeOf(context) : null;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    // Persistent callbacks do not request frames. During an existing frame this
-    // only invalidates the glass paint; scrolling/animated descendants therefore
-    // stay live without a timer, async readback or an idle capture loop.
-    final weakSource = WeakReference(source);
-    SchedulerBinding.instance.addPersistentFrameCallback((_) {
-      weakSource.target?.frameChanged();
-    });
+    _frames.removeListener(source.frameChanged);
+    if (TickerMode.valuesOf(context).enabled) {
+      _frames.addListener(source.frameChanged);
+    }
   }
 
   @override
   void dispose() {
+    _frames.removeListener(source.frameChanged);
     source.dispose();
     super.dispose();
   }

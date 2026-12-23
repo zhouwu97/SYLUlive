@@ -267,11 +267,8 @@ func (r *Runtime) CreateRun(ctx context.Context, userID uint, request CreateRunR
 	var run models.AIRun
 	duplicate := false
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if tx.Dialector.Name() == "postgres" {
-			// 同一用户的幂等、配额计数和预算预留必须串行化，避免并发穿透滚动窗口。
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", int64(userID)).Error; err != nil {
-				return err
-			}
+		if err := lockQuotaUser(tx, userID); err != nil {
+			return err
 		}
 		if err := tx.Where("user_id = ? AND client_request_id = ?", userID, request.ClientRequestID).First(&run).Error; err == nil {
 			duplicate = true
@@ -1358,8 +1355,20 @@ func deviceActivityStatus(stage string) string {
 	return "success"
 }
 
+// 按用户串行化额度检查与占位，模型请求不持锁。
+func lockQuotaUser(tx *gorm.DB, userID uint) error {
+	if tx.Dialector.Name() == "postgres" {
+		return tx.Exec("SELECT pg_advisory_xact_lock(?)", int64(userID)).Error
+	}
+	return nil
+}
+
+func settleQuota(tx *gorm.DB, runID, pending, status string, releasedAt *time.Time) error {
+	return tx.Model(&models.AIQuotaEntry{}).Where("run_id = ? AND status = ?", runID, pending).Updates(map[string]any{"status": status, "released_at": releasedAt}).Error
+}
+
 func (r *Runtime) markQuotaConsumed(runID string) {
-	_ = r.db.Model(&models.AIQuotaEntry{}).Where("run_id = ? AND status = ?", runID, "reserved").Update("status", "consumed").Error
+	_ = settleQuota(r.db, runID, "reserved", "consumed", nil)
 }
 
 func (r *Runtime) releaseQuotaAndBudget(runID string) {
@@ -1381,7 +1390,7 @@ func (r *Runtime) releaseQuotaAndBudget(runID string) {
 		if err := tx.Model(&reservation).Updates(map[string]interface{}{"status": "released", "settled_at": now}).Error; err != nil {
 			return err
 		}
-		return tx.Model(&models.AIQuotaEntry{}).Where("run_id = ? AND status = ?", runID, "reserved").Updates(map[string]interface{}{"status": "released", "released_at": now}).Error
+		return settleQuota(tx, runID, "reserved", "released", &now)
 	})
 }
 
@@ -1590,7 +1599,11 @@ func (r *Runtime) IsQuotaExempt(userID uint) bool {
 func (r *Runtime) Broker() *EventBroker { return r.broker }
 
 func (r *Runtime) hashUserID(userID uint) string {
-	mac := hmac.New(sha256.New, []byte(r.config.AuditHashSecret))
+	return hashUserID(r.config.AuditHashSecret, userID)
+}
+
+func hashUserID(secret string, userID uint) string {
+	mac := hmac.New(sha256.New, []byte(secret))
 	_, _ = fmt.Fprintf(mac, "%d", userID)
 	return hex.EncodeToString(mac.Sum(nil))
 }

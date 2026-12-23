@@ -334,7 +334,7 @@ class CourseEmptyStateCard extends StatelessWidget {
       case CourseEmptyStateType.unlogged:
         return '';
       case CourseEmptyStateType.unbound:
-        return '也可以手动添加课程';
+        return '打开教务系统';
       case CourseEmptyStateType.noCache:
         return '切换历史学期';
       case CourseEmptyStateType.currentTermNoCache:

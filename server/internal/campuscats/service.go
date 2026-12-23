@@ -67,15 +67,16 @@ func Migrate(db *gorm.DB) error {
 	})
 }
 
-func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string, vision *ai.OpenAICompatibleProvider) {
+func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string, vision *ai.OpenAICompatibleProvider) func() {
 	service := &Service{
 		db: db, vision: vision, queue: make(chan work, queueSize),
 		slots: make(chan struct{}, queueSize), jobs: make(map[taskKey]*task),
 	}
+	var workers sync.WaitGroup
 	for range workerCount {
-		go service.run(ctx)
+		workers.Go(func() { service.run(ctx) })
 	}
-	go service.maintain(ctx)
+	workers.Go(func() { service.maintain(ctx) })
 
 	public := r.Group("/cats")
 	RegisterMap(r, true)
@@ -111,6 +112,7 @@ func Register(ctx context.Context, r *gin.Engine, db *gorm.DB, jwtSecret string,
 	admin.PATCH("/cats/:id", service.adminUpdateCat)
 	admin.POST("/cats/:id/merge", service.adminMergeCat)
 	admin.DELETE("/sightings/:id", service.adminDeleteSighting)
+	return workers.Wait
 }
 
 // 合并独占身份变更；普通投票、审核、结算可并行，不能与搬票交错。

@@ -218,8 +218,7 @@ func (b AcademicIdentityBinding) Validate() error {
 	return nil
 }
 
-// AcademicIdentityChallenge 仅保存 challenge nonce 的摘要和消费状态。
-// challenge token 本体由服务端 AEAD 封装后交给客户端，数据库不落学校临时会话。
+// AcademicIdentityChallenge 记录会话核验尝试，用于限流、过期和解绑撤销，不保存学校会话。
 type AcademicIdentityChallenge struct {
 	ID            uint       `gorm:"primaryKey" json:"-"`
 	UserID        uint       `gorm:"not null;index:idx_academic_challenge_user_created,priority:1" json:"-"`

@@ -281,6 +281,8 @@ class SYLUlivePlugin(Star):
         self.accounts = Accounts(self.origin, self.platform, directory)
         from .group_confirmations import GroupConfirmations
         self.group_confirmations = GroupConfirmations()
+        from .legal_consent import LegalConsents
+        self.legal_consents = LegalConsents(self)
         self._create_binding_notifications()
         from astrbot.api import sp
 
@@ -692,7 +694,7 @@ class SYLUlivePlugin(Star):
             if not access_current():
                 return "权限或账号连接已变化，本次未发起签到操作或查询，请重新确认。"
         except IntegrationProblem as error:
-            return self.problem(error)
+            return await self.account_problem(event, error, "checkin")
         tokens = getattr(client, "tokens", None)
         if not tokens:
             return self.problem(IntegrationProblem("connect_first"))
@@ -701,7 +703,7 @@ class SYLUlivePlugin(Star):
                 # 官网可原地增减权限，本地 scope 缺项时先核对一次最新授权。
                 granted = await client.refresh_scope()
             except IntegrationProblem as error:
-                return self.problem(error)
+                return await self.account_problem(event, error, "checkin")
             if not access_current():
                 return "权限或账号连接已变化，本次未发起签到操作或查询，请重新确认。"
             if "checkin:write" not in granted.split():
@@ -743,6 +745,8 @@ class SYLUlivePlugin(Star):
                 )
             return f"{message}\n{date}，连续签到 {data['streak_days']} 天。"
         except IntegrationProblem as error:
+            if error.code == "legal_consent_required":
+                return await self.account_problem(event, error, "checkin")
             if error.code == "insufficient_scope":
                 return (
                     "当前授权没有每日签到权限，请本人在官网当前连接里点「修改权限」勾选后保存；未执行签到。"
@@ -822,7 +826,7 @@ class SYLUlivePlugin(Star):
                 return "你的查询结果已提交本人私聊。" if delivered else "未能确认私人结果投递，请检查私聊或重新查询；内容未回退发送到群里。"
             return message
         except IntegrationProblem as error:
-            return self.problem(error)
+            return await self.account_problem(event, error, dataset)
 
     async def send_personal_private(self, event, message):
         try:
@@ -879,6 +883,17 @@ class SYLUlivePlugin(Star):
             else:
                 text = result["presentation"]
             yield event.plain_result(text)
+        finally:
+            event.stop_event()
+
+    @filter.event_message_type(filter.EventMessageType.ALL, priority=10002)
+    async def legal_consent_reply(self, event: AstrMessageEvent):
+        text = await self.legal_consents.reply(event)
+        if text is None:
+            return
+        try:
+            event.should_call_llm(True)
+            yield self.checkin_reply(event, text)
         finally:
             event.stop_event()
 
@@ -1389,7 +1404,7 @@ class SYLUlivePlugin(Star):
                             raise
                     yield event.plain_result("你的校园连接已建立。可发送 /sylu-permissions 查看当前会话允许的功能；成绩、二课及签到按本人授权和后台群权限执行。")
                 except IntegrationProblem as error:
-                    yield event.plain_result(self.problem(error))
+                    yield event.plain_result(await self.account_problem(event, error, "status"))
                 return
             if not decision.allowed and self.public_only_session(event):
                 result = json.loads(
@@ -1430,7 +1445,7 @@ class SYLUlivePlugin(Star):
                 )
                 yield event.plain_result(f"已连接{account}。{storage}")
             except IntegrationProblem as error:
-                yield event.plain_result(self.problem(error))
+                yield event.plain_result(await self.account_problem(event, error, "status"))
         finally:
             event.stop_event()
 
@@ -1457,8 +1472,24 @@ class SYLUlivePlugin(Star):
         finally:
             event.stop_event()
 
-    @staticmethod
-    def problem(error):
+    async def account_problem(self, event, error, action):
+        if error.code != "legal_consent_required":
+            return self.problem(error)
+        try:
+            client, _ = self.subject_account(event, action)
+        except IntegrationProblem as changed:
+            return self.problem(changed)
+        return await self.legal_consents.request(event, client, action)
+
+    def problem(self, error):
+        if error.code == "legal_consent_required":
+            return (
+                "SYLUlive 协议已更新，请本人阅读并确认新版用户协议与隐私政策。\n"
+                f"用户协议：{self.origin}/terms\n"
+                f"隐私政策：{self.origin}/privacy\n"
+                f"登录并确认：{self.origin}/web/agreements\n"
+                "确认后重新发送刚才的命令。现有连接已保留，无需重新绑定。"
+            )
         messages = {
             "connect_first": "当前机器人没有保存你的 SYLUlive 账号连接凭据，无法代你操作。若以前绑定过，需重新授权以确认当前 QQ 对应的本人账号；此提示不能判断旧连接丢失的原因。请发送 /sylu-connect，使用原账号核对并确认授权，无需先解绑。",
             "legal_consent_required": "服务端未找到账号对当前版本必需协议的完整有效同意记录；旧版同意不代表同意更新后的内容，因此需要本人重新确认。请使用原绑定账号在官网「我的主页 → 协议与隐私」阅读并确认页面要求的协议，再重试本次操作，无需重新绑定 QQ。",
@@ -1477,6 +1508,9 @@ class SYLUlivePlugin(Star):
             "private_actor_required": "这是个人账号操作，请本人在获准会话使用；群内按后台权限和结果投递设置执行。",
             "local_account_limit": "本机连接数量已达上限，请联系维护者处理；未借用其他人的账号。",
             "local_binding_unavailable": "本机绑定信息暂时无法读取或保存，请联系维护者检查文件权限；未创建替代授权或借用他人连接。",
+            "legal_consent_changed": "协议版本已变化，刚才的同意未提交。请重新发送原命令，阅读当前版本后再确认。",
+            "legal_consent_expired": "这次协议确认已过期，未提交同意。请重新发送原命令，核对当前版本。",
+            "confirmation_required": "确认请求无效或已变化，未提交。请重新发起并核对。",
             "academic_sync_required": "尚无可查询的数据。请先在 SYLUlive App 或官网同步本人成绩／二课，再从机器人获准的会话查询；绑定不等于已同步学校数据。",
             "personal_data_disabled": "你已在隐私设置关闭该类数据，机器人不能读取；请本人在官网检查设置。",
             **FEATURE_ERRORS,

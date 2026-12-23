@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -52,7 +53,7 @@ class ThemeHeroController extends ChangeNotifier {
 
   /// 滚动或布局变化后调用；同一帧内多次调用只测量一次。
   void scheduleMeasure() {
-    if (_measureScheduled) return;
+    if (_measureScheduled || (_anchors.isEmpty && !_removedAnchor)) return;
     _measureScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _measureScheduled = false;
@@ -69,12 +70,19 @@ class ThemeHeroController extends ChangeNotifier {
           _extend[entry.key] = extend;
           changed = true;
         }
-        if ((_bottom[entry.key] ?? double.nan) != bottom ||
-            (_restBottom[entry.key] ?? double.nan) != rest) {
-          _bottom[entry.key] = bottom;
-          _restBottom[entry.key] = rest;
+        // 页头完全离开后，视差和状态栏遮罩都已定格。保持坐标最新，
+        // 只有滚回可见范围或布局改变时才触发页头重建。
+        final previous = _bottom[entry.key];
+        final previousRest = _restBottom[entry.key];
+        if (previous == null ||
+            previousRest == null ||
+            (previousRest - rest).abs() > precisionErrorTolerance ||
+            (previous != bottom &&
+                math.max(previous, bottom) > -ThemeHeroLayer.overlap)) {
           changed = true;
         }
+        _bottom[entry.key] = bottom;
+        _restBottom[entry.key] = rest;
       }
       if (changed) notifyListeners();
     });

@@ -44,8 +44,11 @@ go run .\cmd\sylulive-mcp -stdio
 
 ## 验证
 
+使用与服务端一致的 Go 1.26.12 或更高版本，在 `_mcp` 目录运行以下检查。
+
 ```powershell
 go test ./...
+govulncheck ./...
 ```
 
 `go test -race ./...` 同时验证 Streamable HTTP 和真实 stdio 子进程的初始化、工具调用、关闭、重连，以及不同 Grant 的会话隔离。测试只启动本机临时上游，使用合成 Grant，不读取真实学校资料。

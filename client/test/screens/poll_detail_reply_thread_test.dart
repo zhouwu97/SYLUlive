@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:shenliyuan/platform/contracts/blob_store.dart';
+import 'package:shenliyuan/services/post_reply_service.dart';
+import 'package:shenliyuan/services/reply_submission_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -81,8 +84,14 @@ Map<String, dynamic> _reply(int id, String content, {bool root = false}) => {
       },
     };
 
-class _ThreadAuth extends AuthProvider {
-  _ThreadAuth(super.dio) : super(loadStoredAuth: false);
+class _ThreadAuth extends Fake with ChangeNotifier implements AuthProvider {
+  _ThreadAuth(this.dio);
+  @override
+  final Dio dio;
+  @override
+  String? get token => null;
+  @override
+  int get sessionGeneration => epoch;
   int? account;
   int epoch = 0;
 
@@ -143,6 +152,15 @@ class _Fixture {
         };
       } else if (options.path == '/posts/1/replies' &&
           options.method == 'POST') {
+        if (lostReceipt) {
+          handler.reject(DioException(
+              requestOptions: options,
+              response: Response(
+                  requestOptions: options,
+                  statusCode: 409,
+                  data: {'code': 'idempotency_request_expired'})));
+          return;
+        }
         if (failSend) {
           _reject(options, handler, 503);
           return;
@@ -163,6 +181,7 @@ class _Fixture {
   final int childCount;
   final requests = <RequestOptions>[];
   bool failSend = false;
+  bool lostReceipt = false;
   void Function(RequestOptions, RequestInterceptorHandler)? onChildren;
 }
 
@@ -181,6 +200,10 @@ Widget _screen(_Fixture fixture,
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: fixture.auth),
+        Provider<PostReplyService>(
+          create: (_) => PostReplyService(fixture.dio,
+              submissions: ReplySubmissionStore(MemoryBlobStore())),
+        ),
         ChangeNotifierProvider(
             create: (_) => PollProvider(PollService(fixture.dio))),
         ChangeNotifierProvider(create: (_) => PostProvider(fixture.dio)),
@@ -269,6 +292,44 @@ void main() {
     expect(fixture.requests.last.queryParameters['cursor'], 'page-2');
   });
 
+  testWidgets('无回执时取消核对不发请求且保留草稿，用户另发才生成新键', (tester) async {
+    final fixture = _Fixture()..lostReceipt = true;
+    fixture.auth.account = 7;
+    await tester.pumpWidget(_screen(fixture));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('post-reply-input'));
+    final send = find.byKey(const ValueKey('post-reply-send-button'));
+    List<String> keys() => fixture.requests
+        .where((r) => r.method == 'POST')
+        .map((r) => r.headers['Idempotency-Key'] as String)
+        .toList();
+    await tester.enterText(input, '我的后续回复');
+    await tester.pump();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(keys(), hasLength(1));
+    fixture.lostReceipt = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(send);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('请先核对上次评论'), findsOneWidget);
+    await _capture(tester, 'review');
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(keys(), hasLength(1));
+    expect(tester.widget<TextField>(input).controller!.text, '我的后续回复');
+    await tester.tap(send);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('已核对，另发一条'));
+    await tester.pumpAndSettle();
+    expect(keys().toSet(), hasLength(2));
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('预览可点开讨论，选择子回复后沿用输入栏并保留失败草稿', (tester) async {
     final fixture = _Fixture()..failSend = true;
     fixture.auth.account = 7;
@@ -299,6 +360,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(sheetInput).controller!.text, '我的后续回复');
     final request = fixture.requests.lastWhere((r) => r.method == 'POST');
+    expect(request.extra, containsPair('expectedAuthUserId', 7));
+    expect(request.extra, containsPair('expectedAuthSessionEpoch', 0));
     final fields = Map.fromEntries((request.data as FormData).fields);
     expect(fields['parent_reply_id'], '21');
     expect(fields['reply_to_reply_id'], '24');

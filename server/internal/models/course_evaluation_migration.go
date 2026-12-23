@@ -47,6 +47,12 @@ func EnsureCourseEvaluationSchema(db *gorm.DB) error {
 	if err := dedupeSubmissionRatings(db); err != nil {
 		return err
 	}
+	// 历史行保留正文、归属和时间，仅交还活动评价使用的全量唯一键。
+	if err := db.Model(&CourseEvaluationSubmission{}).
+		Where("status = ? AND dedup_key <> ?", CourseEvaluationStatusSuperseded, SupersededEvaluationKey()).
+		UpdateColumn("dedup_key", SupersededEvaluationKey()).Error; err != nil {
+		return fmt.Errorf("整理历史评价去重键失败: %w", err)
+	}
 	if err := ensureCourseEvaluationIndexes(db); err != nil {
 		return err
 	}
@@ -492,10 +498,9 @@ func recomputeTeacherRatingVoteCounts(tx *gorm.DB, teacherID uint) error {
 // 三条语句均使用 IF NOT EXISTS，可在 SQLite 与 PostgreSQL 上重复执行。
 func ensureCourseEvaluationIndexes(db *gorm.DB) error {
 	// 兼容历史库：显式移除旧版全量唯一索引，避免阻止历史重复技术数据收敛
-	_ = db.Exec(`DROP INDEX IF EXISTS uq_teachers_subject_name`).Error
-	_ = db.Exec(`DROP INDEX IF EXISTS uq_course_subjects_normalized_name`).Error
-
 	statements := []string{
+		`DROP INDEX IF EXISTS uq_teachers_subject_name`,
+		`DROP INDEX IF EXISTS uq_course_subjects_normalized_name`,
 		// 只有活动课程占用规范名；软合并存档行保留旧名与旧 ID。
 		`CREATE UNIQUE INDEX IF NOT EXISTS uq_course_subjects_active_normalized_name
 		 ON course_subjects(normalized_name)

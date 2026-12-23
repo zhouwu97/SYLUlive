@@ -22,6 +22,7 @@ import 'package:shenliyuan/screens/feedback/feedback_create_screen.dart';
 import 'package:shenliyuan/screens/profile_screen.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/utils/app_navigator.dart';
+import 'package:shenliyuan/widgets/app_input_surface.dart';
 
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
@@ -270,7 +271,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('举报版块：校园日常'), findsOneWidget);
+    final description = find.byType(TextField).at(1);
+    expect(
+        find.ancestor(of: description, matching: find.byType(AppInputSurface)),
+        findsNothing,
+        reason: '输入边框和字数统计由同一个输入框排版，不能再套装饰卡片');
+    expect(tester.widget<TextField>(description).decoration!.filled, isTrue);
+    expect(tester.getTopLeft(find.text('0/1000')).dy,
+        greaterThan(tester.getBottomLeft(find.byType(EditableText).at(1)).dy));
     await tester.enterText(find.byType(TextField).at(1), '版块内长期出现广告');
+    await tester.pump();
+    expect(find.text('9/1000'), findsOneWidget);
     tester.testTextInput.hide();
     await tester.ensureVisible(find.text('提交反馈'));
     await tester.pumpAndSettle();

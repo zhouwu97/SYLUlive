@@ -23,10 +23,10 @@ uvicorn app.main:app --host 127.0.0.1 --port 8001
 | 组件 | 锁定版本 | 兼容边界 |
 | --- | --- | --- |
 | Python | 3.11 | Docker 与 CI 基准版本 |
-| FastEmbed | 0.9.1 | 允许 Pillow 13；保持显式模型、向量维度与下载权限配置 |
+| FastEmbed | 0.9.1 | 保持显式模型、向量维度与下载权限配置 |
 | ONNX Runtime | 1.30.0 | 保持已验证的推理输出；升级须单独核对模型数值兼容性 |
-| Pillow | 13.0.0 | Python 3.11+，图片处理安全修复 |
-| pypdf | 6.21.4 | 修复截断 PDF 交叉引用表等解析拒绝服务问题 |
+| Pillow | 13.1.0.dev0，固定修复提交 | 修复 CVE-2026-137940 |
+| pypdf | 7.2.0 | 修复 PDF 解析器安全问题 |
 | FastAPI | 0.141.1 | Pydantic v2 |
 | Pydantic | 2.12.5 | 禁止 v1 compatibility imports |
 | langchain | 1.4.0 | 仅使用 LCEL，不使用弃用 Chain 类 |

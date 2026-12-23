@@ -22,6 +22,7 @@ import 'package:shenliyuan/screens/post_detail_screen.dart';
 import 'package:shenliyuan/screens/user_home_screen.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/utils/app_navigator.dart';
+import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/market_post_card.dart';
 import 'package:shenliyuan/widgets/cached_avatar.dart';
@@ -358,18 +359,24 @@ void main() {
     final adapter = _Adapter()
       ..feedStatus = 503
       ..feedGate = Completer<void>();
-    await _show(tester, adapter: adapter);
+    final harness = await _show(tester, adapter: adapter);
+    await harness.theme.setBackgroundImage('morenbeijing.jpeg');
+    await harness.theme.setComponentOpacity(0);
+    await harness.theme.setFrostedGlass(true);
+    await _advance(tester);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('选择左侧商品查看详情'), findsOneWidget);
     adapter.feedGate!.complete();
     await _advance(tester);
-    expect(find.text('集市加载失败'), findsOneWidget);
+    expect(AppSolidSurfaceScope.isActive(tester.element(find.text('集市加载失败'))),
+        isTrue);
     expect(find.text('选择左侧商品查看详情'), findsOneWidget);
     adapter.feedStatus = 200;
     adapter.posts = [];
     await tester.tap(find.text('重试'));
     await _advance(tester);
-    expect(find.text('还没有商品'), findsOneWidget);
+    expect(AppSolidSurfaceScope.isActive(tester.element(find.text('还没有商品'))),
+        isTrue);
     expect(find.text('选择左侧商品查看详情'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -408,6 +415,28 @@ void main() {
     expect(find.text('平板商品 201'), findsOneWidget);
     expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('集市发布入口固定在列表上方，不遮住商品，游客仍需登录', (tester) async {
+    final h = await _show(tester,
+        size: const Size(360, 800),
+        scale: 1.3,
+        adapter: _Adapter()..posts = List.generate(12, (i) => _post(201 + i)));
+    h.auth.changeSession(login: false);
+    await _advance(tester);
+    final publish = find.text('发布');
+    final list = find.descendant(
+        of: find.byKey(const ValueKey('market-master-pane')),
+        matching: find.byType(CustomScrollView));
+    final position = tester.getRect(publish);
+    expect(position.bottom, lessThan(tester.getTopLeft(list).dy));
+    await tester.drag(list, const Offset(0, -200));
+    await _advance(tester);
+    expect(tester.getRect(publish), position);
+    await tester.tap(publish);
+    await _advance(tester);
+    expect(find.text('登录测试页'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

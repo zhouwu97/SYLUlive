@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/user.dart';
@@ -215,9 +216,23 @@ void main() {
     await _disposeHome(tester, page);
   });
 
-  testWidgets('底部导航可完整切换 首页/集市/课表/校园/我', (tester) async {
+  testWidgets('底部导航切换首页、集市、课表、校园和我时保持手势区透明', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
     final page = await _pumpHome(tester);
+    await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
+    await tester.pumpAndSettle();
 
+    void expectTransparentNavigation(String label) {
+      final style = SystemChrome.latestStyle!;
+      expect(style.systemNavigationBarColor, Colors.transparent, reason: label);
+      expect(style.systemNavigationBarDividerColor, Colors.transparent,
+          reason: label);
+      expect(style.systemNavigationBarContrastEnforced, isFalse, reason: label);
+      expect(style.systemNavigationBarIconBrightness, Brightness.dark,
+          reason: label);
+    }
+
+    expectTransparentNavigation('首页');
     const labels = ['集市', '课表', '校园', '我', '首页'];
     for (var index = 0; index < labels.length; index++) {
       final label = labels[index];
@@ -226,10 +241,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(_rootTabIndex(tester), expectedIndex,
           reason: '点击「$label」后应切到 Tab $expectedIndex');
+      expectTransparentNavigation(label);
     }
 
     await _disposeHome(tester, page);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('冷启动 start_on_timetable=true 不被上次停留的一级 Tab 覆盖', (tester) async {
     AppPreferencesStore.setMockInitialValues({

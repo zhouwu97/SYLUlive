@@ -33,19 +33,22 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   final EvaluationWebViewController _evalCtrl = EvaluationWebViewController();
   late final EvaluationAutomationController _automationCtrl;
 
-  bool _isPageLoading = true;
   double _loadingProgress = 0;
-  String? _statusMessage;
-  WebUri? _currentUrl;
+  bool _isRunning = false;
 
   @override
   void initState() {
     super.initState();
-    _automationCtrl =
-        EvaluationAutomationController(webViewController: _evalCtrl);
+    _automationCtrl = EvaluationAutomationController(webViewController: _evalCtrl)
+      ..addListener(_syncRunning);
     _evalCtrl.onPageTypeChanged = _onPageTypeChanged;
     _evalCtrl.onFillCompleted = _onFillCompleted;
     _evalCtrl.onError = _onError;
+  }
+
+  void _syncRunning() {
+    if (_isRunning == _automationCtrl.isRunning) return;
+    setState(() => _isRunning = _automationCtrl.isRunning);
   }
 
   @override
@@ -58,8 +61,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   void _onPageTypeChanged(EvaluationPageType type) {
     if (!mounted) return;
     setState(() {
-      _statusMessage = EvaluationPageDetector.hint(type);
+      if (type == EvaluationPageType.loading) _loadingProgress = 0;
     });
+    _automationCtrl.onPageTypeChanged(type);
   }
 
   void _onFillCompleted(EvaluationFillResult result) {
@@ -74,32 +78,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
     );
   }
 
-  Future<void> _handleRefresh() async {
-    await _evalCtrl.reload();
-    if (mounted) {
-      setState(() {
-        _isPageLoading = true;
-        _loadingProgress = 0;
-        _statusMessage = null;
-      });
-    }
-  }
-
-  Future<void> _handleGoToIndex() async {
-    await _evalCtrl.goToIndex();
-    if (mounted) {
-      setState(() {
-        _isPageLoading = true;
-        _loadingProgress = 0;
-        _statusMessage = null;
-      });
-    }
-  }
-
   Future<void> _handleFill() async {
-    if (_evalCtrl.isFilling) return;
+    if (_isRunning || _evalCtrl.isProbing) return;
 
-    setState(() {}); // Show loading if needed? Actually let probe happen
     final type = await _evalCtrl.probePage();
     if (!mounted) return;
 
@@ -108,13 +89,14 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
       return;
     }
 
+    final form = _evalCtrl.lastProbe;
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
         title: const Text('一键填写'),
         content: const Text(
           '将自动选择每项评价的最高分选项。\n\n'
-          '填写完成后不会自动提交，你需要在官方页面中检查并手动点击提交。',
+          '填写后会保存当前评价，最终提交需要你在官方页面中确认。',
         ),
         actions: [
           TextButton(
@@ -128,9 +110,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
-
-    setState(() {});
+    if (!mounted || confirmed != true || _evalCtrl.lastProbe != form) return;
     await _automationCtrl.fillAndSaveCurrent();
   }
 
@@ -153,7 +133,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     try {
       await _evalCtrl.clearCookies();
@@ -161,7 +141,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('已清除教务登录状态')));
-        await _handleRefresh();
+        await _evalCtrl.goToIndex();
       }
     } catch (e) {
       if (mounted) {
@@ -182,9 +162,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageType = _evalCtrl.currentPageType;
-    final isEvaluationPath = _currentUrl?.host == 'jxw.sylu.edu.cn' &&
-        _currentUrl?.path.contains('/xspjgl/') == true;
-    final canFill = isEvaluationPath && !_evalCtrl.isFilling;
+    final status = EvaluationPageDetector.hint(pageType);
+    final error = _evalCtrl.loadError;
+    final canFill = _evalCtrl.canEvaluate && !_isRunning;
 
     return Scaffold(
       backgroundColor: isDark ? Colors.black : Colors.white,
@@ -194,12 +174,12 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            onPressed: _evalCtrl.isFilling ? null : _handleRefresh,
+            onPressed: _isRunning ? null : _evalCtrl.reload,
             icon: const Icon(Icons.refresh),
             tooltip: '刷新页面',
           ),
           IconButton(
-            onPressed: _evalCtrl.isFilling ? null : _handleGoToIndex,
+            onPressed: _isRunning ? null : _evalCtrl.goToIndex,
             icon: const Icon(Icons.home_outlined),
             tooltip: '评价首页',
           ),
@@ -254,20 +234,51 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
       body: Column(
         children: [
           const EvaluationInfoBanner(),
-          if (_statusMessage != null)
+          if (status != null && error == null)
             EvaluationStatusChip(
               pageType: pageType,
-              hint: _statusMessage!,
+              hint: status,
               isDark: isDark,
             ),
-          if (_isPageLoading)
+          if (pageType == EvaluationPageType.loading)
             LinearProgressIndicator(
               value: _loadingProgress > 0 && _loadingProgress < 1
                   ? _loadingProgress
                   : null,
               minHeight: 2,
             ),
-          Expanded(child: _buildWebView()),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              bottom: !_evalCtrl.canEvaluate,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Offstage(offstage: error != null, child: _buildWebView()),
+                  if (error != null)
+                    Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.public_off, size: 40),
+                            const SizedBox(height: 16),
+                            Text(error, textAlign: TextAlign.center),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: _evalCtrl.goToIndex,
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('重试'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
           EvaluationAutomationBar(controller: _automationCtrl),
         ],
       ),
@@ -296,29 +307,16 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         _evalCtrl.attach(controller);
       },
       onLoadStart: (controller, url) {
-        if (mounted) {
-          setState(() {
-            _currentUrl = url;
-            _isPageLoading = true;
-            _loadingProgress = 0;
-          });
-        }
+        _evalCtrl.onLoadStart();
       },
       onProgressChanged: (controller, progress) {
-        if (mounted) {
+        if (mounted && _evalCtrl.currentPageType == EvaluationPageType.loading) {
           setState(() {
             _loadingProgress = progress / 100.0;
           });
         }
       },
       onLoadStop: (controller, url) async {
-        if (mounted) {
-          setState(() {
-            _currentUrl = url;
-            _isPageLoading = false;
-            _loadingProgress = 1;
-          });
-        }
         await _evalCtrl.probePage();
       },
       shouldOverrideUrlLoading: (controller, navigationAction) async {
@@ -350,29 +348,19 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         return NavigationActionPolicy.CANCEL;
       },
       onReceivedError: (controller, request, error) {
-        if (mounted) {
-          setState(() {
-            _isPageLoading = false;
-            _statusMessage = '加载失败: ${error.description}';
-          });
+        if (request.isForMainFrame == false ||
+            error.type == WebResourceErrorType.CANCELLED) {
+          return;
         }
+        final tls = error.type == WebResourceErrorType.FAILED_SSL_HANDSHAKE ||
+            error.type == WebResourceErrorType.SECURE_CONNECTION_FAILED;
+        _evalCtrl.onLoadError(tls
+            ? '无法与教务网站建立安全连接，请检查设备时间和网络后重试。'
+            : '无法连接教务网站，请检查网络后重试。');
       },
       onReceivedHttpError: (controller, request, errorResponse) {
         if (request.isForMainFrame != true) return;
-        final code = errorResponse.statusCode;
-        _evalCtrl.onHttpError(code);
-        // Only surface meaningful HTTP errors for the main frame
-        if (mounted &&
-            (code == 401 ||
-                code == 403 ||
-                code == 404 ||
-                code == 500 ||
-                code == 502 ||
-                code == 503)) {
-          setState(() {
-            _statusMessage = '服务器错误 (HTTP $code)';
-          });
-        }
+        _evalCtrl.onHttpError(errorResponse.statusCode);
       },
     );
   }
@@ -440,6 +428,7 @@ class EvaluationStatusChip extends StatelessWidget {
         return Colors.green;
       case EvaluationPageType.sessionExpired:
       case EvaluationPageType.accessDenied:
+      case EvaluationPageType.loadFailed:
         return Colors.red;
       case EvaluationPageType.loading:
       case EvaluationPageType.unknown:
@@ -476,8 +465,10 @@ class EvaluationStatusChip extends StatelessWidget {
             Expanded(
               child: Text(
                 hint,
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ],

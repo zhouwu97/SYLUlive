@@ -235,7 +235,6 @@ class PollProvider extends ChangeNotifier {
       return post;
     } on PollApiException catch (error) {
       if (!_isCurrentSession(requestGeneration, requestUserId)) return null;
-      _releaseIdempotencyKey(actionKeyForCreate(draft), error);
       lastActionError = error.userMessage;
       return null;
     }
@@ -269,7 +268,6 @@ class PollProvider extends ChangeNotifier {
       return true;
     } on PollApiException catch (error) {
       if (!_isCurrentSession(requestGeneration, requestUserId)) return false;
-      _releaseIdempotencyKey(actionKey, error);
       _mutationErrors[pollId] = error.userMessage;
       return false;
     } finally {
@@ -299,7 +297,6 @@ class PollProvider extends ChangeNotifier {
       return post;
     } on PollApiException catch (error) {
       if (!_isCurrentSession(requestGeneration, requestUserId)) return null;
-      _releaseIdempotencyKey(actionKey, error);
       _mutationErrors[pollId] = error.userMessage;
       return null;
     } finally {
@@ -341,16 +338,4 @@ class PollProvider extends ChangeNotifier {
         actionKey,
         () => newIdempotencyKey('poll'),
       );
-
-  /// 按错误结果决定幂等键的去留。
-  ///
-  /// 成功后丢键：这次操作已经落地，同样的内容再来一次是新的用户意图。
-  /// 明确失败但结果已知（业务校验、限流）时**保留**键：服务端不缓存失败响应，
-  /// 同一键可以原样重试；结果未知或键已被占用时丢键，让下一次点击成为新的一次操作。
-  /// 盲目"每次重试都换新键"只是把幂等冲突换成重复创建。
-  void _releaseIdempotencyKey(String actionKey, PollApiException error) {
-    if (idempotencyOutcomeFor(error.code) == IdempotencyOutcome.exhausted) {
-      _idempotencyKeys.remove(actionKey);
-    }
-  }
 }

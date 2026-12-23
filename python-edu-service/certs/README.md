@@ -1,6 +1,8 @@
 # 本科学校证书链
 
-学校 HTTPS 端点只发送网站叶证书。`sylu-academic-chain.pem` 提供公开中间链；Dart 客户端在 `JiaowuTrustChain` 中内置同一组 PEM。学校证书轮换后，两端同步更新。
+学校 HTTPS 端点只发送网站叶证书。`sylu-academic-chain.pem` 提供公开中间链，Dart 客户端在 `JiaowuTrustChain` 中内置同一组 PEM。
+
+Android 教学评价 WebView 使用系统网络安全配置。正式和调试配置仅为 `jxw.sylu.edu.cn` 保留系统 CA 并额外信任[签发中间 CA](../../client/android/app/src/main/res/raw/jiaowu_issuer.pem)，即上面 PEM 的第一张证书。签发链变更时同步更新三处，并在无登录状态的 Android WebView 中从评价入口验证能打开教务登录页。
 
 | 证书 | 签发者 | AIA 来源 | DER SHA-256 | 有效期（UTC） |
 | --- | --- | --- | --- | --- |

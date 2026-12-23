@@ -11,6 +11,7 @@ import 'package:shenliyuan/services/account_session_cleanup_coordinator.dart';
 import 'package:shenliyuan/services/exam_schedule_repository.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/storage/academic_connection_store.dart';
+import 'package:shenliyuan/features/academic/storage/academic_persistence_gate.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
 
@@ -482,6 +483,8 @@ void main() {
 
   group('桌面小组件考试数据账号隔离与退出清理', () {
     setUp(() {
+      AcademicPersistenceRegistry.set('1', enabled: true);
+      addTearDown(() => AcademicPersistenceRegistry.clear('1'));
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(

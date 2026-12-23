@@ -24,6 +24,7 @@ def test_package_is_reproducible_and_excludes_local_secrets(tmp_path):
         "community_view.py", "approved_media.py",
         "accounts.py", "administration.py", "permissions.py", "binding_delivery.py",
         "binding_notifications.py", "group_confirmations.py", "personal.py",
+        "legal_consent.py",
         "chat_media.py", "chat_context.py", "permission_console.py", "pages/permissions/index.html",
         "pages/permissions/app.css", "pages/permissions/app.js",
     }
@@ -46,7 +47,7 @@ def test_package_is_reproducible_and_excludes_local_secrets(tmp_path):
     with ZipFile(tmp_path / "dist" / "astrbot_plugin_sylulive.zip") as archive:
         assert set(archive.namelist()) == allowed | {"build.json"}
         manifest = json.loads(archive.read("build.json"))
-        assert manifest["version"] == "0.5.10" and manifest["source_dirty"] is True
+        assert manifest["version"] == "0.5.11" and manifest["source_dirty"] is True
         assert manifest["files"] == {name: hashlib.sha256(archive.read(name)).hexdigest() for name in allowed}
         assert archive.testzip() is None
         for name in allowed:

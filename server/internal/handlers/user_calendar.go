@@ -182,7 +182,7 @@ func (h *UserCalendarHandler) UpdateEvent(c *gin.Context) {
 		return
 	}
 	var event models.UserCalendarEvent
-	if err := h.db.Where("id = ? AND user_id = ?", id, userID).First(&event).Error; err != nil {
+	if err := h.ownedEvents(userID).Where("id = ?", id).First(&event).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"code": "calendar_event_not_found"})
 		return
 	}
@@ -962,9 +962,13 @@ func (h *UserCalendarHandler) ensureDefaultCalendarTx(tx *gorm.DB, userID uint) 
 	return calendar, nil
 }
 
+func (h *UserCalendarHandler) ownedEvents(userID uint) *gorm.DB {
+	return h.db.Model(&models.UserCalendarEvent{}).Where("user_id = ?", userID)
+}
+
 func (h *UserCalendarHandler) ownsEvent(userID, eventID uint) bool {
 	var count int64
-	h.db.Model(&models.UserCalendarEvent{}).Where("id = ? AND user_id = ?", eventID, userID).Count(&count)
+	h.ownedEvents(userID).Where("id = ?", eventID).Count(&count)
 	return count == 1
 }
 

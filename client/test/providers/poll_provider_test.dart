@@ -505,20 +505,24 @@ void main() {
           reason: '旧会话响应只能结束旧请求，不能删除新会话为同一草稿保存的重试键');
     });
 
-    test('幂等键已不可用时丢弃旧键，下一次点击算新的一次操作', () async {
-      final service = CreateRecordingPollService()
-        ..error = const PollApiException(
-            'idempotency_key_reused', 'Idempotency-Key 已用于不同请求');
-      final provider = PollProvider(service);
-      final draft = pollDraft();
-
-      await provider.createPoll(draft);
-      await provider.createPoll(draft);
-
-      expect(service.keys[0], isNot(service.keys[1]),
-          reason: '键已被占用时继续沿用只会让用户卡在同一个冲突里');
-      expect(provider.lastActionError, contains('再点一次提交'));
-    });
+    for (final code in [
+      'idempotency_key_reused',
+      'idempotency_request_failed',
+      'idempotency_request_expired',
+      'idempotency_result_unavailable',
+      'idempotency_legacy_conflict',
+    ]) {
+      test('$code 不允许普通重试变成另一笔提交', () async {
+        final service = CreateRecordingPollService()
+          ..error = PollApiException(code, '服务端原文');
+        final provider = PollProvider(service);
+        final draft = pollDraft();
+        await provider.createPoll(draft);
+        await provider.createPoll(draft);
+        expect(service.keys.toSet(), hasLength(1));
+        expect(provider.lastActionError, contains('核对'));
+      });
+    }
 
     test('同一请求仍在处理时保留原键，不能另起一次造成重复', () async {
       final service = CreateRecordingPollService()

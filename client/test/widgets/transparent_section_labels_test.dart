@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
-import 'package:shenliyuan/widgets/ai/ai_empty_state.dart';
-import 'package:shenliyuan/widgets/ai/ai_personal_empty_state.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/campus/campus_news_section_header.dart';
 import 'package:shenliyuan/widgets/campus/campus_service_grid.dart';
@@ -20,8 +18,6 @@ void main() {
     'settings',
     'services',
     'news',
-    'public-ai',
-    'personal-ai'
   ]) {
     for (final dark in [false, true]) {
       for (final scale in [1.0, 1.3]) {
@@ -53,20 +49,9 @@ void main() {
                     onMapTap: action,
                     onCalendarTap: action)
               ),
-            'news' => (
+            _ => (
                 ['校园资讯', '校园通知与赛事信息'],
                 CampusNewsSectionHeader(isDark: dark, onCompetitionTap: action)
-              ),
-            'public-ai' => (
-                ['今天想让 Agent 帮你做什么？', '常用能力'],
-                const AiPublicEmptyState(chatEnabled: true, quickPrompts: [])
-              ),
-            _ => (
-                ['个人助手', '本机能力'],
-                AiPersonalEmptyState(
-                    needsModelConfiguration: true,
-                    onConfigureModel: action,
-                    onActionSelected: (_) => action())
               ),
           };
           await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -96,17 +81,6 @@ void main() {
                   find.ancestor(
                       of: text, matching: find.byType(AppCardSurface)),
                   findsNothing);
-            }
-            if (scene == 'public-ai' || scene == 'personal-ai') {
-              final description = find.text(scene == 'public-ai'
-                  ? '它会先查学校资料和已授权快照；\n只有数据确实缺失或过期时，才会请求你的手机继续完成。'
-                  : '使用你配置的模型和本机 ToolLoop。\n它和校园 Agent 的服务端 Run、MCP 设备任务是两条不同链路。');
-              expect(
-                  find.ancestor(
-                      of: description,
-                      matching: find.byType(AppContentSurface)),
-                  findsOneWidget,
-                  reason: '说明正文应有底面，不能与页面标题一并移除');
             }
             if (scene != 'news') {
               expect(find.byType(AppCardSurface), findsWidgets,

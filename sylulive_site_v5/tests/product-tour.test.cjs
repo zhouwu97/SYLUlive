@@ -24,7 +24,7 @@ function fixture(reducedMotion = false) {
   }
   const ids = Object.fromEntries(['product', 'storyViewport', 'storyPrev', 'storyNext', 'storyStatus', 'storyProgress'].map(k => [k, new Element()]));
   ids.product.bounds={top:0,bottom:800};
-  const slides = Array.from({length: 4}, (_, i) => {const e = new Element(); e.setAttribute('aria-label', `Product ${i + 1}`); return e;});
+  const slides = Array.from({length: 5}, (_, i) => {const e = new Element(); e.setAttribute('aria-label', `Product ${i + 1}`); return e;});
   const pages = slides.map((_, i) => {const e = new Element(); e.dataset = {story: String(i)}; return e;});
   let time = 0, next = 0, resize;
   const timers = new Map();
@@ -57,7 +57,7 @@ test('vertical wheel selects a horizontal page and updates accessible state', ()
   assert.equal(f.selected(), 1);
   assert.equal(f.ids.storyViewport.scrollLeft, 1200);
   assert.equal(f.ids.storyViewport.behavior, 'smooth');
-  assert.equal(f.ids.storyProgress.style.width, '50%');
+  assert.equal(f.ids.storyProgress.style.width, '40%');
   assert.equal(f.slides[0].inert, true);
   assert.equal(f.slides[1].inert, false);
 });
@@ -77,13 +77,14 @@ test('first and last pages leave the full-screen tour without snapping back', ()
   const f = fixture();
   assert.equal(f.wheel({deltaY: -120}).defaultPrevented, true);
   assert.equal(f.pageScrolls[0].top,-800);
-  f.event(f.ids.storyNext, 'click'); f.event(f.ids.storyNext, 'click'); f.event(f.ids.storyNext, 'click');
-  assert.equal(f.selected(), 3);
+  for (let i = 1; i < f.slides.length; i++) f.event(f.ids.storyNext, 'click');
+  assert.equal(f.selected(), 4);
+  assert.equal(f.ids.storyProgress.style.width, '100%');
   assert.equal(f.ids.storyNext.disabled, true);
   assert.equal(f.wheel().defaultPrevented, true);
   assert.equal(f.pageScrolls[1].top,800);
   assert.equal(f.wheel({deltaY: -120}).defaultPrevented, true);
-  assert.equal(f.selected(), 2);
+  assert.equal(f.selected(), 3);
 });
 
 test('zoom, shift-scroll and horizontal trackpad input keep native behavior', () => {
@@ -107,7 +108,7 @@ test('native swipe, keyboard, direct pagination and resize remain consistent', (
   const f = fixture();
   f.ids.storyViewport.scrollLeft = 2400; f.event(f.ids.storyViewport, 'scrollend');
   assert.equal(f.selected(), 2);
-  f.event(f.ids.storyViewport, 'keydown', {key: 'End'}); assert.equal(f.selected(), 3);
+  f.event(f.ids.storyViewport, 'keydown', {key: 'End'}); assert.equal(f.selected(), 4);
   f.event(f.ids.storyViewport, 'keydown', {key: 'Home'}); assert.equal(f.selected(), 0);
   f.event(f.pages[1], 'click'); assert.equal(f.selected(), 1);
   f.ids.storyViewport.clientWidth = 390; f.resize();

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // 课程评价提交状态。
@@ -143,6 +144,11 @@ func IsCourseEvaluationStatus(status string) bool {
 	default:
 		return false
 	}
+}
+
+// SupersededEvaluationKey 按原主键为历史行保留独立空间，活动键始终以数字用户 ID 开头。
+func SupersededEvaluationKey() clause.Expr {
+	return gorm.Expr("'superseded:' || CAST(id AS TEXT)")
 }
 
 // CourseEvaluationDedupKey 生成用户维度的去重键。

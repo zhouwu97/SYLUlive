@@ -195,27 +195,8 @@ func (input LegalConsentInput) validate(requireEduConsent bool) error {
 
 func recordLegalConsents(tx *gorm.DB, userID uint, input LegalConsentInput, includeEduConsent bool) error {
 	now := time.Now()
-	for _, document := range models.RequiredLegalDocuments(includeEduConsent) {
-		acknowledgementType := "agreement"
-		scope := "account"
-		if document == models.LegalDocumentPrivacyPolicy {
-			acknowledgementType = "acknowledged"
-		}
-		if document == models.LegalDocumentEduDataConsent {
-			acknowledgementType = "separate_consent"
-			scope = "education"
-		}
-		consent := models.UserLegalConsent{
-			UserID: userID, Document: document, Version: models.LegalDocumentVersion,
-			AcknowledgementType: acknowledgementType,
-			Scope:               scope,
-			Scene:               "registration",
-		}
-		if err := tx.Where("user_id = ? AND document = ? AND version = ?", userID, document, models.LegalDocumentVersion).
-			Assign(map[string]interface{}{"accepted_at": now, "revoked_at": nil}).
-			FirstOrCreate(&consent).Error; err != nil {
-			return err
-		}
+	if err := models.RecordLegalDocuments(tx, userID, models.RequiredLegalDocuments(includeEduConsent), "registration", now); err != nil {
+		return err
 	}
 	// 兼容旧客户端一次性提交的六项确认：保留历史证据，但明确标记为捆绑告知，不能作为新的独立授权。
 	legacyDocuments := map[string]bool{
@@ -306,7 +287,6 @@ func (h *AuthHandler) AcceptLegalConsents(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "读取授权状态失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
 	c.JSON(http.StatusOK, gin.H{"message": "已确认协议与隐私政策", "user": response})
 }
 
@@ -1343,7 +1323,6 @@ func (h *AuthHandler) RegisterWithEdu(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "同步教务绑定状态失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
 	if err := h.db.First(&user, user.ID).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "刷新注册后的会话失败"})
 		return
@@ -1479,22 +1458,13 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 
 	}
 
-	updates := map[string]interface{}{
-
-		"password_hash": string(hashedPassword),
-
-		"token_version": gorm.Expr("token_version + 1"),
-	}
-
-	if err := h.db.Model(&user).Updates(updates).Error; err != nil {
+	if err := services.UpdateUserAndRevokeSessions(h.db, user.ID, map[string]any{"password_hash": string(hashedPassword)}); err != nil {
 
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "密码重置失败"})
 
 		return
 
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	revokeRefreshTokensForUser(h.db, user.ID)
 
 	h.clearUserLoginFailures(user)
 	h.writeSecurityAudit(user.ID, "password_reset_edu", "")
@@ -1897,7 +1867,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 
 	}
 
-	if err := h.db.Model(&user).Updates(map[string]interface{}{"password_hash": string(hashedPassword), "token_version": gorm.Expr("token_version + 1")}).Error; err != nil {
+	if err := services.UpdateUserAndRevokeSessions(h.db, user.ID, map[string]any{"password_hash": string(hashedPassword)}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "密码修改失败"})
 		return
 	}
@@ -1905,8 +1875,6 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "刷新密码修改后的会话失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(user.ID)
-	revokeRefreshTokensForUser(h.db, user.ID)
 	h.issueAuthSession(c, user, http.StatusOK)
 
 }
@@ -1922,7 +1890,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 	if id, ok := userID.(uint); ok {
-		middleware.InvalidateTokenVersionCache(id)
 		if sessionID, exists := c.Get("session_id"); exists && strings.TrimSpace(fmt.Sprint(sessionID)) != "" {
 			if err := revokeRefreshTokenFamily(h.db, id, strings.TrimSpace(fmt.Sprint(sessionID))); err != nil {
 				c.JSON(http.StatusServiceUnavailable, gin.H{"error": "退出登录暂时不可用", "code": "auth_service_unavailable"})

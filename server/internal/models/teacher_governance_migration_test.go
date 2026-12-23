@@ -82,8 +82,8 @@ func TestTeacherGovernanceMigration(t *testing.T) {
 	}
 
 	// 用户 201 投票 r2_1，用户 201 也投票 r2_2（投票冲突，去重后重挂）
-	v1 := TeacherRatingVote{RatingID: r2_1.ID, UserID: 201, VoteType: "up", UpdatedAt: time.Now().Add(-time.Minute)}
-	v2 := TeacherRatingVote{RatingID: r2_2.ID, UserID: 201, VoteType: "up", UpdatedAt: time.Now()}
+	v1 := TeacherRatingVote{RatingID: r2_1.ID, UserID: 201, VoteType: "down", UpdatedAt: time.Now().Add(-time.Minute)}
+	v2 := TeacherRatingVote{RatingID: r2_2.ID, UserID: 201, VoteType: "up", UpdatedAt: time.Now().Add(-time.Hour)}
 	if err := db.Create(&v1).Error; err != nil || db.Create(&v2).Error != nil {
 		t.Fatalf("创建投票失败")
 	}
@@ -162,6 +162,14 @@ func TestTeacherGovernanceMigration(t *testing.T) {
 		t.Fatalf("superseded 提交的 teacher_rating_id 应置空")
 	}
 
+	if checkSub2.DedupKey != fmt.Sprintf("superseded:%d", sub2.ID) {
+		t.Fatal("被替代的提交仍占用活动键")
+	}
+	var latest TeacherRatingVote
+	if err := db.First(&latest, v1.ID).Error; err != nil || latest.RatingID != r2_2.ID || !latest.UpdatedAt.Equal(v1.UpdatedAt) || checkR2_2.UnhelpfulCount != 1 || checkR2_2.HelpfulCount != 0 {
+		t.Fatalf("迁移应保留同一用户最近一次投票及原时间: %+v, %v", latest, err)
+	}
+
 	// 5. 检查审计记录存在
 	var mergeRecords []TeacherMergeRecord
 	db.Where("loser_id = ?", t2.ID).Find(&mergeRecords)
@@ -199,6 +207,18 @@ func TestTeacherGovernanceMigration(t *testing.T) {
 		t.Fatalf("已合并的教师不应受活动教师唯一索引约束: %v", err)
 	}
 
+	// 模拟旧版本仍占用活动键的历史提交。
+	if err := db.Model(&CourseEvaluationSubmission{}).Where("id = ?", sub2.ID).UpdateColumn("dedup_key", sub2.DedupKey).Error; err != nil {
+		t.Fatal(err)
+	}
+	// 老库尚未创建全量唯一索引，同一个键同时被历史和有效提交占用。
+	if err := db.Exec("DROP INDEX uq_course_evaluation_submission_dedup").Error; err != nil {
+		t.Fatal(err)
+	}
+	pending := CourseEvaluationSubmission{UserID: 102, DedupKey: sub2.DedupKey, CourseName: "高等数学A1", TeacherName: "张三", Status: CourseEvaluationStatusPending}
+	if err := db.Create(&pending).Error; err != nil {
+		t.Fatal(err)
+	}
 	// --- 7. 第二次执行迁移（测试幂等性与不物理删除 loser） ---
 	if err := EnsureCourseEvaluationSchema(db); err != nil {
 		t.Fatalf("第二次运行 EnsureCourseEvaluationSchema 失败: %v", err)
@@ -207,6 +227,10 @@ func TestTeacherGovernanceMigration(t *testing.T) {
 		t.Fatalf("第二次运行 EnsureTeacherGovernanceSchema 失败: %v", err)
 	}
 
+	var history CourseEvaluationSubmission
+	if err := db.First(&history, sub2.ID).Error; err != nil || history.DedupKey != checkSub2.DedupKey || !history.UpdatedAt.Equal(checkSub2.UpdatedAt) {
+		t.Fatalf("旧提交去重键未回填或修改了历史时间: %+v, %v", history, err)
+	}
 	// 8. 验证第二次运行后，loser t2 仍然存在（未被物理删除）
 	var checkT2Again Teacher
 	if err := db.First(&checkT2Again, t2.ID).Error; err != nil {

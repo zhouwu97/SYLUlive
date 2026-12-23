@@ -41,18 +41,3 @@ func TestClassifyAcademicIdentityFailurePreservesUndergraduateProfileErrors(t *t
 		t.Fatalf("本科学校学号不一致分类=%v，期望 identity mismatch", err)
 	}
 }
-
-func TestUndergraduateDiagnosticCodePreservesPythonCrawlerCodes(t *testing.T) {
-	for _, code := range []string{
-		"UNKNOWN_LOGIN_STATE", "SESSION_COOKIE_MISSING", "CAS_FLOW_CHANGED",
-		"CSRF_MISSING", "PUBLIC_KEY_PARSE_ERROR", "INVALID_CREDENTIALS",
-		"REMOTE_SYSTEM_UNAVAILABLE",
-	} {
-		if got := undergraduateDiagnosticCode(code); got != code {
-			t.Fatalf("Python 教务错误码 %q 被诊断白名单折叠为 %q", code, got)
-		}
-	}
-	if got := undergraduateDiagnosticCode("学校响应中的未知文本"); got != "OTHER" {
-		t.Fatalf("未知错误码被原样写入诊断=%q，期望 OTHER", got)
-	}
-}

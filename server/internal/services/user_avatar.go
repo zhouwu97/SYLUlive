@@ -96,7 +96,7 @@ func SaveUserAvatar(tx *gorm.DB, uploadDir string, userID uint, avatar string) (
 	if err != nil {
 		return empty, err
 	}
-	urls, err = bindAvatar(tx, user.ID, file.ID, urls, "")
+	urls, err = bindAvatar(tx, &user, file.ID, urls, "")
 	if err != nil {
 		return empty, err
 	}
@@ -254,15 +254,18 @@ func storeAvatarThumbnail(tx *gorm.DB, uploadDir string, file models.File, confi
 	return coverPath, nil
 }
 
-func bindAvatar(tx *gorm.DB, userID, fileID uint, urls AvatarURLs, legacyURL string) (AvatarURLs, error) {
-	version := "?v=" + strconv.FormatInt(time.Now().UnixNano(), 10)
+func bindAvatar(tx *gorm.DB, user *models.User, fileID uint, urls AvatarURLs, legacyURL string) (AvatarURLs, error) {
+	// 同一时钟刻度内重复保存也要让缓存失效。调用方持有用户行锁。
+	_, rawVersion, _ := strings.Cut(user.Avatar, "?v=")
+	previous, _ := strconv.ParseInt(rawVersion, 10, 64)
+	version := "?v=" + strconv.FormatInt(max(time.Now().UnixNano(), previous+1), 10)
 	if urls.Avatar != "" {
 		urls.Avatar += version
 	}
 	if urls.Animation != "" {
 		urls.Animation += version
 	}
-	if err := tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]interface{}{
+	if err := tx.Model(&models.User{}).Where("id = ?", user.ID).Updates(map[string]interface{}{
 		"avatar": urls.Avatar, "avatar_animation_url": urls.Animation, "avatar_legacy_url": legacyURL,
 	}).Error; err != nil {
 		return AvatarURLs{}, err
@@ -351,7 +354,7 @@ func migrateLegacyGIFAvatar(db *gorm.DB, uploadDir string, snapshot models.User,
 			}
 		}
 		var err error
-		urls, err = bindAvatar(tx, user.ID, fileID, urls, user.Avatar)
+		urls, err = bindAvatar(tx, &user, fileID, urls, user.Avatar)
 		migrated = err == nil
 		return err
 	})

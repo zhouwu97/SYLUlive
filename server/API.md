@@ -15,6 +15,12 @@
 
 更新响应新增 `channel`，表示目标版本所属通道。`stable` 只返回正式版并执行既有构建号与最低支持策略；`beta` 只返回测试版下载信息，不比较当前构建号、不回退正式版。已发布 Beta 的 `update_available=true`、`update_type=optional` 仅表示下载入口可用，客户端独立保存，不进入应用内更新或安装流程。创建 Beta 时最低支持构建号规范化为 1，不能提高。对应通道没有已发布版本时返回 `update_available=false`。客户端始终另查 `stable`，其强制更新优先。其余版本字段、交付方式和错误码沿用既有协议。完整功能边界见[应用更新通道契约](../docs/design/app-update-channels.md)，发布入口见[发布手册](../docs/ops/app-release.md)。
 
+## 应用静态资源
+
+`GET/HEAD /api/app/assets/v1/{filename}` 公开提供校园平面图 `map.png`、`wallpaper_custom_01.png`、`tablet_default_landscape.png`、`bg-mobile.webp` 和 `NotoSansCJKsc-Regular.otf`，支持 Range 请求。目录及其他文件名返回 404。响应允许缓存一年，同一版本的文件内容固定。
+
+资源从 `server/static/app-assets/v1/` 嵌入 Go 二进制，随服务部署。先验证上述五个地址可用，再分发依赖它们的客户端。更新资源时保留旧版路径，供已发布的客户端继续下载。
+
 ## 安全中心预警来源
 
 `GET /api/admin/security/events` 与 `GET /api/admin/security/events/:id` 延续管理员鉴权；普通用户不可访问。`source_key` 仍只提供给超级管理员，用于既有 HMAC 来源封禁。
@@ -32,6 +38,22 @@
 - **基础路由 (Base URL)**: `/api`
 - **内容类型 (Content-Type)**: `application/json` (除文件上传外)
 - **鉴权方式 (Authentication)**: 大部分接口依赖 JWT 进行鉴权，通过 `Authorization: Bearer <token>` 传递。
+
+### 身份与写入重试
+
+- 必需登录的接口在当前请求核验签名、账号、角色、令牌版本和适用的协议状态。令牌带 `session_id` 时还要求该用户的同一设备会话族仍有效。撤销先于本次鉴权查询提交时，旧设备请求返回 401。账号风险封禁或强制协议限制返回 403。身份数据读取失败返回 503。公开接口的可选登录校验未通过时按访客处理。
+- 接入通用 `Idempotency-Key` 的写请求先通过路由的登录、角色和社区规则检查。登录账号、键、方法与完整路径定位同一操作，正文指纹区分内容。角色变化不产生新操作。取得写入名额或准备重放时再次查库，等待期间退出、权限或协议失效会阻止执行和重放。
+- 每个登录账号限 1,000 条未到期记录。旧版反馈的匿名请求按来源 IP 区分重试，单个匿名来源限 240 条未到期记录，所有匿名来源合计限 1,000 条，变更 UA 或未通过验证的凭据不会增加总额。新键超额返回 429 `idempotency_scope_limit`，已有键仍能查询。匿名超额日志 `IDEMPOTENCY_QUOTA` 的 `bucket` 按 `anonymous_source` 和 `anonymous_global` 区分单来源及全局容量告警，不记录来源标识。记录自占位起 24 小时到期，按批清理。超过该时限须先核对实际业务结果。
+- 登录、验证码、刷新、密码、绑定及授权等凭据接口不缓存通用回执。教务配置、集成草稿、表情和主题投稿等自行保存结果的接口沿用各自契约。教师及课程合并的只读预览每次重新计算。
+
+| 重试结果 | 调用方处理 |
+| --- | --- |
+| `Idempotency-Replay: true` | 接收原状态码和原正文。课程评价、工单、评论、私信和日历等先复核资源归属、可见性或成员资格。通知已读等返回路由授权范围内的原确认消息。原接口返回 204 时仍无正文。 |
+| 409 `idempotency_request_in_progress` | 尚未取得结果。等待预算为 30 秒，覆盖数据库查询和锁竞争。稍后使用同一请求和原键重试。 |
+| 409 `idempotency_result_unavailable` | 写入已完成。敏感或未开放正文重放、旧记录缺少正文、无法定位资源或正文超过 256 KiB 时先查业务详情。没有可用 JSON 时不返回空的成功回执。 |
+| 403 `idempotency_replay_forbidden` | 当前不可读取原结果，不返回原文。 |
+| 409 `idempotency_request_failed`、`idempotency_request_expired` | 上次结果未知。先查业务记录，不自动换键重发。 |
+| 409 `idempotency_legacy_conflict`、`idempotency_key_reused` | 旧版指纹无法匹配，或新版同键对应不同内容。核对原记录与当前请求，禁止把冲突自动改为新操作。 |
 
 ### 社区页面上下文（只读增量）
 
@@ -213,6 +235,13 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 - `POST /api/ai/schedule-import` 需要有效 App 登录，使用 `multipart/form-data`。提交 `text`（至多 4000 字）、`image`（一张 JPEG/PNG，至多 4 MiB），两者至少一项。`reference_date` 是本次识别的北京时间参考日期，可省略。
 - 返回 `courses` 和 `classes`。课程包括 `name`、`date` 或 `weekday` 与 `weeks`、`start_section`、`end_section`、`location`、`teacher`、`note`。单次相对周安排在服务端按周一为起点换算成 `date`。只识别到钟点时，另返回可选的 `start_time`、`end_time`（`HH:mm`），未确定的节次填 0。新版 App 仅按当前标准作息的精确端点换算，无法匹配时提示补充节次。不同班级有不同安排时返回班级候选，App 携带选定的 `class_label` 重新提交。App 校验后展示预览，用户确认后才写入当前学期的本机加密课表。
 - 无素材或格式错误返回 400，过大返回 413，无课程返回 422，超过每账号一分钟八次返回 429。关闭时返回 503，上游失败或超时返回 502 或 504。素材和模型结果仅作本次识别处理。
+
+### 考试 AI 导入
+
+- `POST /api/ai/exam-import` 需要有效 App 登录，表单、图片限制、参考日期和班级筛选参数与课表导入相同，复用课表识别配置。该接口单独限制每账号一分钟八次。
+- 返回 `exams` 和 `classes`。每场考试包含 `name`、`date`（`YYYY-MM-DD`）、`start_time`、`end_time`（`HH:mm`）及 `location`。缺失日期、钟点或地点保留空字符串，不推测考试时长；不返回考生姓名、学号、座位号或监考教师。班级安排不同时先返回候选标签，携带 `class_label` 再识别。
+- App 要求科目、日期和起止钟点齐全才显示确认预览；地点可留空。用户确认后添加到选定学期的本机考试日程，不写课程表。本站不持久化请求、识别结果或幂等响应，响应使用 `Cache-Control: no-store`。
+- 输入格式、图片格式、体积、鉴权与限流状态分别为 400、400、413、401/403 和 429；无考试为 422 / `exam_import_no_exams`，未配置为 503 / `exam_import_unavailable`，上游错误为 502 / `exam_import_provider_failed`，超时为 504 / `exam_import_timeout`。
 
 ## 4. 帖子与社区 (Posts & Replies)
 
@@ -503,7 +532,24 @@ FEED-H1 加固：
 | `POST`| `/api/super/users/:id/reset_password`| 强制重置密码 |
 | `GET` | `/api/super/stats` | 获取系统整体统计大盘数据 |
 
-管理用户摘要中的 `student_id` 依次取可信身份学号、最近更新的有效云端配置学号、旧登录账号字段。`academic_configured` 仅表示存在有效配置，`student_verified` 在管理摘要中保留为历史身份投影，不能作为业务准入依据；食堂评价、集市发布和试卷库统一按 `edu_authorized`（兼容旧 `edu_bound`）判断教务认证准入，登记配置或仅本机连接不授予权限。搜索包含所有有效云端配置学号，已删除配置不用于搜索或展示。本机连接尚未同步时服务端无法据此登记；管理接口不返回学校密码、Cookie 或会话，公开用户接口也不增加学号。
+管理用户摘要中的 `student_id` 依次取可信身份学号、最近更新的有效云端配置学号、旧登录账号字段。`academic_configured` 仅表示存在有效配置；食堂评价、集市发布和试卷库统一按 `edu_authorized`（兼容旧 `edu_bound`）判断教务认证准入，登记配置或仅本机连接不授予权限。搜索包含所有有效云端配置学号，已删除配置不用于搜索或展示。本机连接尚未同步时服务端无法据此登记；管理接口不返回学校密码、Cookie 或会话，公开用户接口也不增加学号。
+
+### 教师与课程合并
+
+管理员使用 `/api/admin/teacher-governance`。保留旧客户端的 `/api/api/admin/teacher-governance` 前缀，两者执行相同的登录和管理员权限检查。
+
+| 操作 | 预览 | 执行 |
+| --- | --- | --- |
+| 教师合并 | `POST /merge-preview` | `POST /merge` |
+| 课程合并 | `POST /course-merge-preview` | `POST /course-merge` |
+
+确认预览后提交同一份输入和服务端签发的 `snapshot_token`。课程合并中的 `teacher_pairs` 固定每对来源教师、保留教师及最终姓名。修改名称或配对需重新预览。教师、课程归属及相关数据变化时，执行事务拒绝旧快照并返回 409 `GOVERNANCE_SNAPSHOT_STALE`。升级前生成的旧版预览也需重新获取。写入失败时合并与审计一起回滚。
+
+同一管理员携带相同方案、原因与原凭证重试时，服务端从合并审计返回原执行结果。教师合并回执保留迁移、去重和投票统计，剔除学生冲突明细与评价原文。重新预览相同已执行方案会标记已合并。旧记录缺少完整凭据或回执、批次仅部分重合、管理员或方案改变时返回冲突。预览查询失败返回错误。并发修改关联评价、投票或提交时遇到行锁冲突返回 409，刷新预览后由管理员重新确认。
+
+快照包含相关课程和教师别名。预览按最终教师规范名与别名的归属检查冲突，包含不同来源课程、独立迁入与配对改名。`total_submissions_relinked` 统计本次实际迁入目标课程的来源投稿，排除历史淘汰项及在教师配对阶段被归档且未迁入的来源记录。归属、去重键或状态被治理操作修改的评价推进 `revision`，客户端需刷新后再编辑。
+
+课程合并预览的 `course_aliases_to_create` 和 `total_teacher_aliases_to_create` 分别给出待新增的课程别名列表与教师别名总数，已有别名重挂不计入新增。同名教师合并且保留原名时，新增教师别名数为 0。目标课程改名时，旧名只在该批次的一条课程记录中计数。处理记录的 `loser_course` 和 `subject_name` 分别表示原课程和保留课程。
 
 ### 安全中心
 
@@ -530,6 +576,15 @@ FEED-H1 加固：
 
 ## 8. 公共服务 (Public & AI)
 
+### 端侧 Agent
+
+两个接口均要求本站登录，依次检查 `AI_AGENT_DEVICE_ENABLED`（默认关闭）、`AI_AGENT_DEVICE_USER_IDS`（逗号分隔，空名单放行所有登录账号）和有效教务配置（`models.HasAcademicConfig`）。端侧开关独立于 `AI_ENABLED`、`AI_AGENT_ENABLED`。拒绝时返回 403，错误码依次为 `agent_disabled`、`agent_not_allowed`、`agent_edu_required`。收到最后一种错误时引导绑定教务。
+
+- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、tools、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。预算含 timeout_seconds、max_rounds、max_tools_per_round 和 max_calls。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+- `POST /api/ai/agent/completions` 使用 OpenAI Chat Completions JSON，最大 8 MiB。model 必须匹配 AI_CHAT_MODEL。同一任务的每次请求使用相同的 `X-Agent-Task-Id` UUID。模型或任务 ID 错误返回 400，超长返回 413。服务端通过 AI_BASE_URL 和 AI_API_KEY 请求中转站。流式请求强制开启 stream_options.include_usage，并逐块转发 SSE。普通响应保留中转站状态码和正文。
+- 北京时间零点重置。AI_AGENT_DAILY_TASK_LIMIT 默认 5，AI_AGENT_TASK_MAX_CALLS 默认 12。超限返回 429 和 `agent_daily_limit` 或 `agent_task_limit`。AI_QUOTA_EXEMPT_USER_IDS 仅免每日限制，返回 unlimited=true、remaining=-1。一次调用在输出前失败时释放该调用的占位，仍计入该任务的调用次数。当天同任务存在其他在途或成功调用时仍占一次日额度。
+- Go 仅转发消息、工具数据和模型响应，正文不入库、不写日志。额度表关联账号、任务和调用 ID，用量表记录用户哈希、调用 ID、模型、Token、延迟和错误分类。升级前在既有 AI 表上执行 [增量迁移](sql/20261218_ai_device_agent.sql)。关闭端侧开关并重启可停用入口。回退旧版本时保留新增列和账本，旧滚动窗口忽略端侧状态。
+
 ### 本人 AI 权限总览
 
 | 方法 | 路径 | 结果 |
@@ -549,6 +604,7 @@ FEED-H1 加固：
 | `GET` | `/api/announcements/active` | 获取活跃系统公告 |
 | `POST` | `/api/feedback` | 提交产品功能建议或Bug |
 | `POST` | `/api/ai/schedule-import` | 已登录用户提交课表通知，返回待核对的预览，详见上文「课表 AI 导入」。 |
+| `POST` | `/api/ai/exam-import` | 已登录用户提交考试通知，返回班级选项或待确认的考试安排，详见上文「考试 AI 导入」。 |
 
 > **注**: 以上仅为摘要级接口列表。请求载荷 (Body) 和返回体结构请参考对应处理器 (Handlers) 的 Go 源码定义。
 
@@ -685,6 +741,8 @@ FEED-H1 加固：
 | `POST /api/connected-apps/bot` | 本人当前有效 App 登录；新建仅限管理员／超级管理员 | `{name,avatar,enabled,policy}`；一人一个。普通用户新建返回 `403 admin_required`，已存在的本人机器人仍可编辑、启用或暂停。纯暂停只发 `{enabled:false}`，无需近期认证。旧请求省略头像和policy时保留已有值 |
 | `GET /api/integrations/v1/bot/policy` | `community:read` | 仅返回本连接对应bot的ID、启停和policy，不含创建者私有资料；无bot返回null |
 | `GET /api/integrations/v1/binding` | scoped Bearer | `profile:read_minimal`，账号 ID 与昵称、授权范围 |
+| `POST /api/oauth/legal-consent/challenge` | `client_id` 与当前有效未使用的 `refresh_token` 表单 | 返回当前 `version`、10分钟 `nonce`、`expires_in`、`base_required`、`edu_required`；只展示不记录同意，不轮换凭据 |
+| `POST /api/oauth/legal-consent/decision` | 同上及本人明确确认 | 表单另含 `nonce`、`version`、`agreement_type=base/education`、`accepted=true`；只接受已展示的同类当前版本，消费 nonce 并原子保存 `scene=astrbot` 同意及审计，基础协议不捆绑教务专项授权 |
 | `GET /api/integrations/v1/community/posts` | `community:read` | `query`、`after_id`、`limit`（1至20），最近/搜索公开普通水帖 |
 | `GET /api/integrations/v1/community/posts/:id` | 同上 | 文字详情、`post_id`、`source_version`；`data` 就是帖子 DTO |
 | `GET /api/integrations/v1/community/posts/:id/replies` | 同上 | 评论分页，`after_id` 与 `limit` |

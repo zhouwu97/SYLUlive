@@ -34,7 +34,7 @@ func (h *AcademicIdentityHandler) Unbind(c *gin.Context) {
 		return
 	}
 	// 解绑是异步客户端流程的最终写入点，必须确认请求仍属于发起时的 App 用户。
-	// 不匹配时在事务外直接返回，确保绑定、投影、challenge 和清理任务均不变化。
+	// 不匹配时在事务外直接返回，确保绑定、投影、核验尝试 和清理任务均不变化。
 	if !configUserMatches(c) {
 		return
 	}
@@ -79,8 +79,7 @@ func (h *AcademicIdentityHandler) Unbind(c *gin.Context) {
 		if err := services.InvalidateUserAcademicIntegrationData(tx, userID); err != nil {
 			return err
 		}
-		// 使尚未提交的挑战失效，解绑前的验证码不能再次绑定回来。
-		// 同时撤销云端配置，旧设备的会话补交不能在解绑后重新授予身份。
+		// 撤销云端配置和在途核验尝试，防止旧设备补交会话后恢复身份。
 		if tx.Migrator().HasTable(&models.AcademicAccountConfig{}) {
 			now := time.Now()
 			if err := tx.Model(&models.AcademicAccountConfig{}).

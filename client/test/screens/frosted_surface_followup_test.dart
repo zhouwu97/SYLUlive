@@ -269,11 +269,19 @@ void main() {
         expect(find.byType(CustomBackgroundLayer), findsWidgets);
         expect(
             activeBackdropFilters(),
-            page == 'drawer' ? findsNothing : findsWidgets);
+            const {'drawer', 'market-detail', 'poll'}.contains(page)
+                ? findsNothing
+                : findsWidgets);
         expect(tester.takeException(), isNull);
         await _capture(tester, capture, '$page-$profile-glass');
 
         if (page == 'market') {
+          final guidance = find.ancestor(
+              of: find.text('还没找到想要的？'),
+              matching: find.byType(AppCardSurface));
+          expect(guidance, findsOneWidget);
+          expect(find.descendant(of: guidance, matching: activeBackdropFilters()),
+              findsNothing);
           final search = find.byType(TextField);
           final surface =
               find.ancestor(of: search, matching: find.byType(AppCardSurface));

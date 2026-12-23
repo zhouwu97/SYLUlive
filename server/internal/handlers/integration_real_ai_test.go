@@ -37,8 +37,6 @@ func TestIntegrationRealAIManagedBotRuntime(t *testing.T) {
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() {
 		_ = pool.Close()
-		middleware.InvalidateTokenVersionCache(129001)
-		middleware.InvalidateTokenVersionCache(129002)
 	})
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.RefreshToken{},
 		&models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{},

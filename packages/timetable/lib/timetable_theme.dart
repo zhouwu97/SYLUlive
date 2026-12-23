@@ -121,12 +121,7 @@ class TimetableColors {
     final todayFill = palette.timetableToday.a == 0
         ? palette.primaryContainer
         : Color.alphaBlend(palette.timetableToday, palette.background);
-    final todayText =
-        _contrastRatio(palette.onPrimaryContainer, todayFill) >= 4.5
-            ? palette.onPrimaryContainer
-            : _contrastRatio(Colors.white, todayFill) >= 4.5
-                ? Colors.white
-                : Colors.black;
+    final todayText = readableOn(palette.onPrimaryContainer, todayFill);
     return TimetableColors(
       primary: palette.primary,
       onPrimary: palette.onPrimary,
@@ -159,6 +154,14 @@ class TimetableColors {
       coursePalette: palette.coursePalette,
       isDark: isDark,
     );
+  }
+
+  static Color readableOn(Color preferred, Color surface,
+      {double minContrast = 4.5}) {
+    if (_contrastRatio(preferred, surface) >= minContrast) return preferred;
+    return _contrastRatio(Colors.white, surface) >= 4.5
+        ? Colors.white
+        : Colors.black;
   }
 
   static double _contrastRatio(Color foreground, Color background) {

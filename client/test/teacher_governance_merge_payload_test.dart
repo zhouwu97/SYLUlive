@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/services/teacher_merge.dart';
 import 'package:shenliyuan/models/teacher_governance.dart';
 
 void main() {
@@ -64,39 +66,100 @@ void main() {
       expect(preview.courseMerges.first.mergeSubjectEntity, isFalse);
     });
 
-    test('Execute Merge payload builder strictly matches backend MergeInput contract', () {
-      const preview = GovernanceMergePreviewResult(
-        keeperId: 100,
-        keeperName: '李四',
-        loserIds: [101, 102],
-        snapshotToken: 'snapshot_token_abc_xyz',
-        courseMerges: [
-          GovernanceCourseMergePlan(
-            loserSubjectId: 50,
-            loserSubjectName: '大学物理B',
-            keeperSubjectId: 40,
-            keeperSubjectName: '大学物理A',
-            mergeSubjectEntity: false,
-          ),
+    test('教师合并复用已确认的决策，错误对象、空回执和旧快照都不能报告成功', () async {
+      final dio = Dio();
+      final sent = <RequestOptions>[];
+      final teachers = [
+        const TeacherGovernanceTeacherItem(id: 100, name: '李四', subjectId: 40),
+        const TeacherGovernanceTeacherItem(id: 101, name: '李四', subjectId: 50),
+        const TeacherGovernanceTeacherItem(id: 102, name: '李四', subjectId: 50),
+      ];
+      final result = <String, dynamic>{
+        'keeper': {'id': 100},
+        'loser_ids': [101, 102],
+        'snapshot_token': 'snapshot_token_abc_xyz',
+        'merge_allowed': true,
+        'course_merges': [
+          {
+            'loser_subject_id': 50,
+            'keeper_subject_id': 40,
+            'merge_subject_entity': true
+          }
         ],
-      );
-
-      const registerTeacherAliases = true;
-      const mergeSubjectEntityDecision = true;
-
-      // Construct payload the same way as admin_teacher_governance_screen.dart
-      final payload = {
-        'keeper_id': preview.keeperId,
-        'loser_ids': preview.loserIds,
-        'snapshot_token': preview.snapshotToken,
-        'register_teacher_aliases': registerTeacherAliases,
-        'course_merges': preview.courseMerges.map((cm) => {
-              'loser_subject_id': cm.loserSubjectId,
-              'keeper_subject_id': cm.keeperSubjectId,
-              'merge_subject_entity': mergeSubjectEntityDecision,
-            }).toList(),
       };
-
+      Object? response = result;
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+        sent.add(request);
+        handler.resolve(
+            Response(requestOptions: request, statusCode: 200, data: response));
+      }));
+      Future<TeacherMergeReview> preview() => TeacherMergeReview.preview(
+            dio,
+            teachers: teachers,
+            keeperId: 100,
+            registerAliases: true,
+            finalName: ' 李四 ',
+            decision: CrossSubjectDecision.mergeSubject,
+          );
+      for (final invalid in [
+        {...result, 'merge_allowed': null},
+        {...result, 'snapshot_token': ' '},
+        {
+          ...result,
+          'keeper': {'id': 101}
+        },
+        {
+          ...result,
+          'loser_ids': [101, 103]
+        },
+        {...result, 'course_merges': <dynamic>[]},
+      ]) {
+        response = invalid;
+        await expectLater(preview(), throwsFormatException);
+      }
+      response = {...result, 'merge_allowed': false};
+      final blocked = await preview();
+      final before = sent.length;
+      await expectLater(blocked.execute('重名'), throwsStateError);
+      expect(sent, hasLength(before));
+      response = result;
+      final keeper = teachers.first;
+      teachers[0] = const TeacherGovernanceTeacherItem(id: 100, name: '李四');
+      await expectLater(preview(), throwsFormatException);
+      teachers[0] = keeper;
+      final confirmed = await preview();
+      final original = sent.last.data as Map;
+      teachers.removeLast();
+      for (final invalid in [
+        '',
+        {...result, 'snapshot_token': 'another'},
+        {...result, 'merge_allowed': false},
+        {
+          ...result,
+          'keeper': {'id': 102}
+        },
+        {
+          ...result,
+          'loser_ids': [101, 103]
+        },
+        {
+          ...result,
+          'loser_ids': [101, 101, 102]
+        },
+      ]) {
+        response = invalid;
+        await expectLater(confirmed.execute('重名'), throwsFormatException);
+      }
+      response = result;
+      await confirmed.execute(' 重名 ');
+      final payload = sent.last.data as Map;
+      expect(sent.last.path, '/admin/teacher-governance/merge');
+      expect(payload, {
+        ...original,
+        'reason': '重名',
+        'snapshot_token': 'snapshot_token_abc_xyz'
+      });
+      expect(payload['final_teacher_name'], '李四');
       // Assert formal keys
       expect(payload.containsKey('register_teacher_aliases'), isTrue);
       expect(payload['register_teacher_aliases'], isTrue);

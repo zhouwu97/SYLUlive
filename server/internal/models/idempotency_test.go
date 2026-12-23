@@ -1,6 +1,7 @@
 package models
 
 import (
+	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
 
@@ -16,9 +17,22 @@ func TestEnsureIdempotencySchemaIsRepeatable(t *testing.T) {
 	if err := EnsureIdempotencySchema(db); err != nil {
 		t.Fatalf("first migration: %v", err)
 	}
-	if err := EnsureIdempotencySchema(db); err != nil {
-		t.Fatalf("second migration: %v", err)
+	for _, path := range []string{"/api/login", "/api/auth/refresh?v=2", "/api/user/invitations/8/accept", "/api/posts/5/replies"} {
+		row := IdempotencyRecord{Scope: "user:1", Key: "old", Method: "POST", Path: path, RequestHash: "same", State: IdempotencyStateCompleted, ResponseBody: []byte("old-body"), ContentType: "application/json"}
+		require.NoError(t, db.Create(&row).Error)
 	}
+	require.NoError(t, EnsureIdempotencySchema(db))
+	require.NoError(t, EnsureIdempotencySchema(db))
+	var rows []IdempotencyRecord
+	require.NoError(t, db.Order("id").Find(&rows).Error)
+	require.Len(t, rows, 4)
+	for _, row := range rows[:3] {
+		require.Empty(t, row.ResponseBody)
+		require.Empty(t, row.ContentType)
+		require.True(t, row.ResponseBodyOmitted)
+		require.Equal(t, IdempotencyStateCompleted, row.State)
+	}
+	require.Equal(t, "old-body", string(rows[3].ResponseBody))
 	if err := db.Create(&IdempotencyRecord{
 		Scope: "user:1", Key: "test-key", Method: "POST", Path: "/api/test",
 		RequestHash: "hash", State: IdempotencyStateCompleted,

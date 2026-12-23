@@ -43,8 +43,6 @@ void main() {
       'likes',
       'history',
       'social',
-      'flags',
-      'permissions',
       'poll',
       'post'
     ]) {
@@ -89,8 +87,6 @@ void main() {
           'likes' => find.text('同学1 赞了你的评论'),
           'history' => find.text('校园里的新鲜事'),
           'social' => find.text('测试同学'),
-          'flags' => find.text('校园 AI 问答'),
-          'permissions' => find.text('AI 主动刷新教务'),
           'poll' => find.text('评论内容应清晰可读，下方回复使用同一块底面。'),
           'post' => find.text('还没有评论，来说点什么吧'),
           _ => throw StateError(scene),

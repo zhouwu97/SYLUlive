@@ -1,8 +1,6 @@
 -- 只读盘点：上线前在生产 PostgreSQL 上通过 psql -f 执行，不修改身份状态。
 --
--- 与 server/internal/models/academic_identity_inventory.go 覆盖同一批事实；
--- 那边供超级管理员 GET /api/super/academic-identity/verification-inventory 直接读取。
--- 两处都只输出规模与异常形态，不导出学号原文。
+-- 只输出规模与异常形态，不导出学号原文。
 --
 -- 盘点要回答的问题只有一个：legacy_migration 到底有多少、其中哪些必须人工核对。
 -- 在这个问题有数字之前，不能宣称「所有学生身份已经经过可靠学校认证」。

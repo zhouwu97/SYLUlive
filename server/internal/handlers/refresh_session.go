@@ -57,14 +57,6 @@ var errRefreshRotationNotRecoverable = errors.New("refresh rotation cannot be re
 
 const refreshRotationRecoveryWindow = 30 * time.Second
 
-func revokeRefreshTokensForUser(db *gorm.DB, userID uint) error {
-	if !db.Migrator().HasTable(&models.RefreshToken{}) {
-		return nil
-	}
-	now := time.Now()
-	return db.Model(&models.RefreshToken{}).Where("user_id = ? AND revoked_at IS NULL", userID).Update("revoked_at", now).Error
-}
-
 // 退出登录只撤销当前设备的刷新凭据，避免影响同一账号的其他设备。
 func revokeRefreshToken(db *gorm.DB, raw string) error {
 	raw = strings.TrimSpace(raw)

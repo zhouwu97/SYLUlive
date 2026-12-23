@@ -48,7 +48,6 @@ type SelfUserResponse struct {
 	ID                    uint                             `json:"id"`
 	StudentID             string                           `json:"student_id,omitempty"`
 	AcademicConfigured    bool                             `json:"academic_configured"`
-	StudentVerified       bool                             `json:"student_verified"`
 	AcademicIdentities    []models.AcademicIdentityBinding `json:"academic_identities"`
 	EmailMasked           string                           `json:"email_masked"`
 	EmailBound            bool                             `json:"email_bound"`
@@ -113,7 +112,6 @@ func selfUserResponse(user models.User, consentState models.LegalConsentState) S
 	}
 	if !schoolPersonalDataVisible.Load() {
 		response.StudentID = ""
-		response.StudentVerified = false
 		response.CanResetViaEdu = false
 		response.EduStudentID = ""
 		response.EduBound = false
@@ -150,7 +148,6 @@ func selfUserResponseForDB(db *gorm.DB, user models.User) (SelfUserResponse, err
 			return SelfUserResponse{}, err
 		}
 		response.AcademicConfigured = configured
-		response.StudentVerified = configured
 	}
 	if previewPath, ready, err := services.ReadyPublicImageVariantPath(db, user.Background, services.ImageVariantMedium); err != nil {
 		return SelfUserResponse{}, err

@@ -178,12 +178,6 @@ func (u User) MarshalJSON() ([]byte, error) {
 	return json.Marshal(PublicUser(u))
 }
 
-// IsStudentVerified 统一判断学生身份。短暂兼容尚未执行数据迁移的旧绑定记录，
-// 生产迁移完成后该回退分支不应再命中。
-func (u User) IsStudentVerified() bool {
-	return u.StudentVerifiedAt != nil
-}
-
 // IsEduAuthorized 统一判断是否允许教务服务持有并使用凭据。
 func (u User) IsEduAuthorized() bool {
 	return u.EduAuthorized

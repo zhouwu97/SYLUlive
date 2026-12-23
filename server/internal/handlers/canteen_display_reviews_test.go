@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"shenliyuan/internal/canteen"
 	"shenliyuan/internal/models"
 )
 
@@ -19,7 +20,19 @@ func TestBuildCanteenDisplayReviewsKeepsSourceWhenIDsCollide(t *testing.T) {
 		Comment: "旧版评价", Status: models.ReviewEventStatusActive,
 		CreatedAt: now.Add(-time.Hour),
 	}
-	items := buildCanteenDisplayReviews("一食堂", []models.CanteenReviewEvent{v2}, []models.CanteenRating{legacy}, "latest", "all")
+	h, shop, _ := prepareReviewV2DB(t)
+	v2.CanteenID, legacy.CanteenID = shop.ID, shop.ID
+	if err := h.db.Create(&v2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	page, err := canteen.DisplayReviews(h.db, shop, 0, "latest", "all", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := page.Items
 	if len(items) != 2 {
 		t.Fatalf("items=%v", items)
 	}
@@ -34,19 +47,36 @@ func TestBuildCanteenDisplayReviewsKeepsSourceWhenIDsCollide(t *testing.T) {
 func TestBuildCanteenDisplayReviewsPrefersV2ForSameUser(t *testing.T) {
 	v2 := models.CanteenReviewEvent{ID: 3, CanteenID: 1, UserID: 11, OverallScore: 4, Status: models.ReviewEventStatusActive, ScoreVersion: 2, CreatedAt: time.Now()}
 	legacy := models.CanteenRating{ID: 9, CanteenID: 1, UserID: 11, Star: 5, Status: models.ReviewEventStatusActive, CreatedAt: time.Now()}
-	items := buildCanteenDisplayReviews("一食堂", []models.CanteenReviewEvent{v2}, []models.CanteenRating{legacy}, "latest", "all")
+	h, shop, _ := prepareReviewV2DB(t)
+	v2.CanteenID, legacy.CanteenID = shop.ID, shop.ID
+	if err := h.db.Create(&v2).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	page, err := canteen.DisplayReviews(h.db, shop, 0, "latest", "all", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := page.Items
 	if len(items) != 1 || items[0]["source"] != "v2" {
 		t.Fatalf("same user was not deduplicated: %v", items)
 	}
 }
 
 func TestBuildCanteenDisplayReviewsWithImageIncludesApprovedDishPhoto(t *testing.T) {
-	items := buildCanteenDisplayReviews("一食堂", []models.CanteenReviewEvent{
-		{
-			ID: 1, UserID: 1, CanteenID: 1, OverallScore: 4,
-			Images: `[]`, DishPhotos: []map[string]interface{}{{"status": "approved", "image": "/uploads/dish.jpg"}},
-		},
-	}, nil, "latest", "with_image")
+	h, shop, user := prepareReviewV2DB(t)
+	event := models.CanteenReviewEvent{CanteenID: shop.ID, UserID: user.ID, OverallScore: 4, Images: "[]"}
+	if err := h.db.Create(&event).Error; err != nil {
+		t.Fatal(err)
+	}
+	seedReviewPhoto(t, h, event, models.DishPhotoStatusApproved)
+	page, err := canteen.DisplayReviews(h.db, shop, 0, "latest", "with_image", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := page.Items
 	if len(items) != 1 {
 		t.Fatalf("dish photo review filtered out: %#v", items)
 	}

@@ -119,7 +119,7 @@ func TestGetCandidatesSearchesConfiguredStudentIDAndKeepsEligibilityFilter(t *te
 		t.Fatalf("配置学号搜索不得绕过候选人筛选: %s", recorder.Body.String())
 	}
 	candidate := items[0].(map[string]interface{})
-	if candidate["id"] != float64(901) || candidate["student_id"] != "configured-shared" || candidate["student_verified"] != true {
+	if candidate["id"] != float64(901) || candidate["student_id"] != "configured-shared" || candidate["academic_configured"] != true {
 		t.Fatalf("有效配置应开放校内功能: %s", recorder.Body.String())
 	}
 }
@@ -141,7 +141,7 @@ func TestAdminAcademicConfigWorksWithoutLegacyIdentityTable(t *testing.T) {
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/super/users?search=configured-901", nil)
 	NewSuperAdminHandler(db).GetUsers(context)
 	users := decodeInvitationResponse(t, recorder)
-	if len(users) != 1 || users[0]["student_id"] != "configured-901" || users[0]["student_verified"] != true {
+	if len(users) != 1 || users[0]["student_id"] != "configured-901" || users[0]["academic_configured"] != true {
 		t.Fatalf("无旧身份表时有效配置仍应支持学号展示及搜索: %s", recorder.Body.String())
 	}
 	var count int64

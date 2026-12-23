@@ -18,11 +18,14 @@ import (
 )
 
 type sessionFixtureProvider struct {
-	academicIdentityFixtureProvider
 	before  func()
 	result  AcademicVerifiedProfile
 	calls   int
 	failure error
+}
+
+func (p *sessionFixtureProvider) ProviderID() models.AcademicProviderID {
+	return models.AcademicProviderGraduate
 }
 
 func (p *sessionFixtureProvider) VerifySchoolSession(_ context.Context, _ string, _ academicSessionProof) (AcademicVerifiedProfile, error) {
@@ -34,7 +37,7 @@ func (p *sessionFixtureProvider) VerifySchoolSession(_ context.Context, _ string
 }
 
 func sessionFixture(t *testing.T) (*AcademicIdentityHandler, *gorm.DB, *sessionFixtureProvider, models.User, func(string, string) *httptest.ResponseRecorder) {
-	h, db, _, user := newAcademicIdentityTestHandler(t)
+	h, db, user := newAcademicIdentityTestHandler(t)
 	require.NoError(t, db.AutoMigrate(&models.AcademicAccountConfig{}, &models.UserLegalConsent{}))
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy} {
 		require.NoError(t, db.Create(&models.UserLegalConsent{UserID: user.ID, Document: doc, Version: models.LegalDocumentVersion, AcceptedAt: time.Now()}).Error)
@@ -58,6 +61,32 @@ func sessionFixture(t *testing.T) (*AcademicIdentityHandler, *gorm.DB, *sessionF
 }
 
 const sessionBody = `{"provider_id":"sylu_graduate","student_id":"G20260001","school_session":{"cookies":["SID=transient-secret; Path=/"],"session_path_prefix":"/(S(abc))"}}`
+
+func TestUndergraduateSessionProofRequiresSchoolStudentID(t *testing.T) {
+	previous := EduServiceConfig
+	t.Cleanup(func() { EduServiceConfig = previous })
+	EduServiceConfig.Token = "synthetic-internal-token"
+	for _, tc := range []struct {
+		response string
+		wantErr  error
+	}{
+		{`{"success":true,"student_id":"20260001"}`, ErrAcademicIdentityUnverified},
+		{`{"success":true,"school_verified_student_id":"20260002"}`, ErrAcademicIdentityMismatch},
+		{`{"success":true,"school_verified_student_id":"20260001"}`, nil},
+	} {
+		remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(tc.response))
+		}))
+		defer remote.Close()
+		EduServiceConfig.BaseURL = remote.URL
+		profile, err := (undergraduateAcademicIdentityProvider{}).VerifySchoolSession(context.Background(), "20260001", academicSessionProof{Cookies: []string{"SID=fixture"}})
+		require.ErrorIs(t, err, tc.wantErr)
+		if err == nil {
+			require.Equal(t, "20260001", profile.StudentID)
+		}
+	}
+}
 
 func TestUndergraduateSessionProofDoesNotSendCancelledCredentials(t *testing.T) {
 	var calls atomic.Int32
@@ -234,10 +263,10 @@ func TestSessionBindingRequiresActiveLegalConsentBeforeSchoolRequest(t *testing.
 }
 
 func TestSessionBindingDoesNotStealAnotherUsersTrustedIdentity(t *testing.T) {
-	h, db, _, _, request := sessionFixture(t)
+	_, db, _, _, request := sessionFixture(t)
 	other := models.User{PasswordHash: "fixture"}
 	require.NoError(t, db.Create(&other).Error)
-	require.NoError(t, h.persistBinding(other.ID, models.AcademicProviderGraduate, "G20260001", time.Now(), models.AcademicVerificationMethodSchoolProfile, "v1"))
+	require.NoError(t, persistAcademicIdentityBinding(db, other.ID, models.AcademicProviderGraduate, "G20260001", time.Now(), models.AcademicVerificationMethodSchoolProfile, "v1"))
 	w := request(sessionBody, "")
 	require.Equal(t, http.StatusConflict, w.Code)
 	var payload map[string]any

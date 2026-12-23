@@ -15,7 +15,6 @@ type AdminUserBriefResponse struct {
 	EduBound           bool        `json:"edu_bound"`
 	ID                 uint        `json:"id"`
 	StudentID          string      `json:"student_id"`
-	StudentVerified    bool        `json:"student_verified"`
 	AcademicConfigured bool        `json:"academic_configured"`
 	Nickname           string      `json:"nickname"`
 	Avatar             string      `json:"avatar"`
@@ -33,7 +32,6 @@ type AdminUserResponse struct {
 	CreditScore        int         `json:"credit_score"`
 	ReportCount        int         `json:"report_count"`
 	EduBound           bool        `json:"edu_bound"`
-	StudentVerified    bool        `json:"student_verified"`
 	AcademicConfigured bool        `json:"academic_configured"`
 	CreatedAt          time.Time   `json:"created_at"`
 }
@@ -168,7 +166,6 @@ func adminUserBriefResponse(user models.User, studentID string, academicConfigur
 		EduBound:           user.EduAuthorized || user.EduBound,
 		ID:                 user.ID,
 		StudentID:          studentID,
-		StudentVerified:    academicConfigured,
 		AcademicConfigured: academicConfigured,
 		Nickname:           user.Nickname,
 		Avatar:             user.Avatar,
@@ -186,7 +183,6 @@ func adminUserResponse(user models.User, studentID string, academicConfigured bo
 		CreditScore:        user.CreditScore,
 		ReportCount:        user.ReportCount,
 		EduBound:           user.EduAuthorized || user.EduBound,
-		StudentVerified:    academicConfigured,
 		AcademicConfigured: academicConfigured,
 		CreatedAt:          user.CreatedAt,
 	}

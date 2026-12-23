@@ -237,9 +237,11 @@ void main() {
         final gesture = await tester.startGesture(rect.centerLeft);
         await gesture.moveTo(rect.centerRight);
         await tester.pumpAndSettle();
-        expect(theme.componentOpacity, 1);
+        expect(tester.widget<Slider>(slider).value, 1);
+        expect(theme.componentOpacity, 0, reason: '按住滑块期间不重建全局卡片');
         await gesture.moveTo(rect.centerLeft);
         await tester.pumpAndSettle();
+        expect(tester.widget<Slider>(slider).value, 0);
         await gesture.up();
         await tester.pumpAndSettle();
         expect(theme.componentOpacity, 0);

@@ -81,7 +81,7 @@ class _FrostedGlassSettingsScreenState
               value: theme.componentOpacityLevel,
               min: 0,
               max: 1,
-              divisions: 100,
+              applyOnRelease: true,
               valueLabel: '${(theme.componentOpacityLevel * 100).round()}%',
               semanticFormatterCallback: (value) => '${(value * 100).round()}%',
               enabled: customBackground,
@@ -97,7 +97,7 @@ class _FrostedGlassSettingsScreenState
                     ? '模糊卡片背后的背景，强度越高越柔和，0% 关闭模糊'
                     : '仅在自定义背景模式下生效',
                 value: theme.frostedGlass ? theme.frostedGlassStrength : 0,
-                divisions: 100,
+                applyOnRelease: true,
                 valueLabel:
                     '${(theme.frostedGlass ? theme.frostedGlassStrength * 100 : 0).round()}%',
                 semanticFormatterCallback: (value) =>

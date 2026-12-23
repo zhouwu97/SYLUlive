@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../theme/app_theme_tokens.dart';
 
 import '../../config/api_constants.dart';
 import '../../models/reply.dart';
@@ -133,7 +134,8 @@ class PostReplyItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
+    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onReply,
@@ -166,22 +168,20 @@ class PostReplyItem extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.82)
-                              : Colors.black87,
+                          color: colors.textPrimary,
                         ),
                       ),
                     ),
                     if (reply.author != null && !reply.author!.isAiBot) ...[
                       const SizedBox(width: 4),
-                      _ReplyLevelBadge(user: reply.author!),
+                      PostLevelBadge(user: reply.author!, compact: true),
                     ],
                     const SizedBox(width: 8),
                     Text(
                       _formatTime(reply.createdAt),
                       style: TextStyle(
                         fontSize: 11,
-                        color: isDark ? Colors.white24 : Colors.grey[400],
+                        color: secondary,
                       ),
                     ),
                   ],
@@ -202,14 +202,14 @@ class PostReplyItem extends StatelessWidget {
                     Icon(
                       Icons.reply,
                       size: 13,
-                      color: isDark ? Colors.white24 : Colors.grey[400],
+                      color: secondary,
                     ),
                     const SizedBox(width: 3),
                     Text(
                       '回复',
                       style: TextStyle(
                         fontSize: 11,
-                        color: isDark ? Colors.white24 : Colors.grey[400],
+                        color: secondary,
                       ),
                     ),
                     const Spacer(),
@@ -229,7 +229,7 @@ class PostReplyItem extends StatelessWidget {
                           child: Icon(
                             Icons.more_horiz,
                             size: 16,
-                            color: isDark ? Colors.white24 : Colors.grey[300],
+                            color: secondary,
                           ),
                         ),
                       ),
@@ -273,7 +273,6 @@ class _ReplyContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final content = <Widget>[];
     if (reply.hasTextContent || reply.replyTargetPrefix.isNotEmpty) {
       content.add(
@@ -289,7 +288,7 @@ class _ReplyContent extends StatelessWidget {
           style: TextStyle(
             fontSize: 14,
             height: 1.55,
-            color: isDark ? Colors.white70 : Colors.grey[800],
+            color: AppThemeTokens.of(context).textPrimary,
           ),
         ),
       );
@@ -355,7 +354,7 @@ class _ReplyContent extends StatelessWidget {
         style: TextStyle(
           fontSize: 14,
           height: 1.55,
-          color: isDark ? Colors.white70 : Colors.grey[800],
+          color: AppThemeTokens.of(context).textPrimary,
         ),
       );
     }
@@ -372,25 +371,28 @@ class _ReplyContent extends StatelessWidget {
   }
 }
 
-class _ReplyLevelBadge extends StatelessWidget {
-  const _ReplyLevelBadge({required this.user});
+class PostLevelBadge extends StatelessWidget {
+  const PostLevelBadge({super.key, required this.user, this.compact = false});
 
   final User user;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final accent = Color(user.levelColorValue);
+    final text = AppThemeTokens.of(context).textPrimary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 5, vertical: 1),
       decoration: BoxDecoration(
-        color: Color(user.levelColorValue).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(3),
+        color: accent.withValues(alpha: compact ? .12 : .15),
+        borderRadius: BorderRadius.circular(compact ? 3 : 4),
       ),
       child: Text(
         user.levelLabel,
         style: TextStyle(
-          fontSize: 8,
+          fontSize: compact ? 9 : 10,
           fontWeight: FontWeight.w700,
-          color: Color(user.levelColorValue),
+          color: Color.lerp(accent, text, .55),
         ),
       ),
     );
@@ -412,10 +414,8 @@ class _ReplyLikeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final activeColor = reply.isLiked
-        ? Theme.of(context).primaryColor
-        : (isDark ? Colors.white38 : Colors.grey[400]!);
+    final scheme = Theme.of(context).colorScheme;
+    final color = reply.isLiked ? scheme.primary : scheme.onSurfaceVariant;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: pending ? null : onTap,
@@ -435,9 +435,7 @@ class _ReplyLikeButton extends StatelessWidget {
                 reply.isLiked ? Icons.favorite : Icons.favorite_border,
                 key: ValueKey('reply-like-icon-${reply.id}-${reply.isLiked}'),
                 size: 16,
-                color: reply.isLiked
-                    ? activeColor
-                    : (isDark ? Colors.white38 : Colors.grey[400]),
+                color: color,
               ),
             ),
             const SizedBox(width: 4),
@@ -447,9 +445,7 @@ class _ReplyLikeButton extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: reply.isLiked
-                      ? activeColor
-                      : (isDark ? Colors.white38 : Colors.grey[400]),
+                  color: color,
                 ),
               ),
           ],

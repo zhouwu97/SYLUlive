@@ -29,12 +29,14 @@ class OpacitySafeBackdropFilter extends StatelessWidget {
   Widget build(BuildContext context) {
     final filtersEnabled = AppSurfaceTransition.filtersEnabledOf(context);
     final fades = <Animation<double>>[];
-    context.visitAncestorElements((element) {
-      final widget = element.widget;
-      if (widget is FadeTransition) fades.add(widget.opacity);
-      if (widget is SliverFadeTransition) fades.add(widget.opacity);
-      return true;
-    });
+    if (enabled && filtersEnabled) {
+      context.visitAncestorElements((element) {
+        final widget = element.widget;
+        if (widget is FadeTransition) fades.add(widget.opacity);
+        if (widget is SliverFadeTransition) fades.add(widget.opacity);
+        return true;
+      });
+    }
     return AnimatedBuilder(
       animation: Listenable.merge(fades),
       child: child,

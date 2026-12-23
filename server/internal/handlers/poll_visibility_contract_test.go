@@ -58,8 +58,6 @@ func newPollContractDB(t *testing.T) (*gorm.DB, models.User, models.User) {
 		if err := db.Create(user).Error; err != nil {
 			t.Fatal(err)
 		}
-		middleware.InvalidateTokenVersionCache(user.ID)
-		t.Cleanup(func() { middleware.InvalidateTokenVersionCache(user.ID) })
 	}
 	return db, author, voter
 }

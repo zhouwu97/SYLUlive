@@ -37,6 +37,10 @@ func ScheduleImportRateLimit() gin.HandlerFunc {
 	return routeRateLimit(8, 8, time.Minute, http.MethodPost, "schedule_import_rate_limited", "课表识别过于频繁，请稍后再试", "/api/ai/schedule-import")
 }
 
+func ExamImportRateLimit() gin.HandlerFunc {
+	return routeRateLimit(8, 8, time.Minute, http.MethodPost, "exam_import_rate_limited", "考试识别过于频繁，请稍后再试", "/api/ai/exam-import")
+}
+
 func routeRateLimit(limit, accountLimit int, window time.Duration, method, code, message string, prefixes ...string) gin.HandlerFunc {
 	if limit <= 0 {
 		limit = 120

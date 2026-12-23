@@ -88,7 +88,7 @@ void main() {
             data = {
               ...user.toJson(),
               'student_id': identity.studentId,
-              'student_verified': true,
+              'academic_configured': true,
             };
           } else if (request.path == '/student-identity') {
             identityRequests++;
@@ -157,7 +157,7 @@ void main() {
         await tester.pump();
         final schedule = context.read<CourseScheduleProvider>();
         await schedule.retryLocalRestore();
-        await schedule.applyFetchedCourses([
+        final fetched = <Map<String, dynamic>>[
           {
             'name': '回归课表',
             'course_code': 'TEST',
@@ -166,12 +166,15 @@ void main() {
             'end_section': 2,
             'weeks': [1, 2],
           }
-        ]);
+        ];
+        expect(await schedule.applyFetchedCourses(fetched), 0);
+        expect(schedule.courses, isEmpty);
+        await connection.setConnected(true);
+        expect(await schedule.applyFetchedCourses(fetched), 1);
         await tester.pump();
         expect(schedule.courses.map((course) => course.name), ['回归课表']);
         final generation = schedule.contextGeneration;
         final epoch = auth.accountSessionEpoch;
-        await connection.setConnected(true);
         await connection.setBindingSyncState(AcademicBindingSyncState.declared);
         final coordinator = AcademicLoginCoordinator(
           controller: session,
@@ -194,7 +197,7 @@ void main() {
         if (!scenario.failVerification) {
           expect(profileRequests, greaterThan(0));
           expect(auth.user?.studentId, identity.studentId);
-          expect(auth.user?.studentVerified, true);
+          expect(auth.user?.academicConfigured, true);
           expect(
               connection.bindingSyncState, AcademicBindingSyncState.verified);
         } else {

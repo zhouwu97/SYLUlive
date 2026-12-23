@@ -361,14 +361,27 @@ func TestSSHCommandBracketsIPv6AndDoesNotPassRemoteCommand(t *testing.T) {
 	}, command.Args)
 }
 
+func requireProductionStdioHandshake(t *testing.T, ctx context.Context, client *Client) {
+	t.Helper()
+	previousContracts := expectedRemoteToolContracts
+	expectedRemoteToolContracts = cloneContractDigests(productionExpectedRemoteToolContracts)
+	t.Cleanup(func() { expectedRemoteToolContracts = previousContracts })
+
+	require.NoError(t, client.Connect(ctx))
+	require.True(t, client.Healthy())
+	definitions, err := client.ListTools(ctx)
+	require.NoError(t, err)
+	require.Equal(t, []string{
+		"analyze_academic_snapshot", "compare_competitions", "compare_selected_competitions",
+		"explain_competition_candidates", "plan_student_week",
+	}, remoteToolNames(definitions))
+}
+
 func TestRealStdioContractIntegration(t *testing.T) {
 	command := os.Getenv("HY3_MCP_COMMAND")
 	if command == "" {
 		t.Skip("设置 HY3_MCP_COMMAND 后运行真实 Python MCP stdio 契约测试")
 	}
-	previousContracts := expectedRemoteToolContracts
-	expectedRemoteToolContracts = cloneContractDigests(productionExpectedRemoteToolContracts)
-	t.Cleanup(func() { expectedRemoteToolContracts = previousContracts })
 	repositoryRoot := filepath.Clean(filepath.Join("..", "..", "..", "..", "..", "xynewui_mcp"))
 	t.Setenv("HY3_MODE", "fixture")
 	t.Setenv("HY3_CAMPUS_ROOT", filepath.Join(repositoryRoot, "examples"))
@@ -384,13 +397,7 @@ func TestRealStdioContractIntegration(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, client.Close()) })
 
-	require.NoError(t, client.Connect(context.Background()))
-	definitions, err := client.ListTools(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, []string{
-		"analyze_academic_snapshot", "compare_competitions", "compare_selected_competitions",
-		"explain_competition_candidates", "plan_student_week",
-	}, remoteToolNames(definitions))
+	requireProductionStdioHandshake(t, context.Background(), client)
 	result, err := client.CallTool(context.Background(), "analyze_academic_snapshot", map[string]interface{}{
 		"snapshot_path": "academic/safe_snapshot.json",
 	})

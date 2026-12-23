@@ -116,6 +116,26 @@ void main() {
         artifact.opaqueProviderState);
   });
 
+  Future<AcademicIdentityBinding> verifySession(_IdentityHttpAdapter adapter) {
+    const identity = AcademicIdentityKey(
+        appUserId: '493',
+        providerId: AcademicProviderId.syluGraduate,
+        studentId: 'G-001');
+    return createClient(adapter).verifyLocalSession(
+      identity,
+      ProviderSessionArtifact(
+        providerId: identity.providerId,
+        studentId: identity.studentId,
+        artifactVersion: 1,
+        createdAt: DateTime.now(),
+        validatedAt: null,
+        opaqueProviderState: {
+          'cookies': ['SID=fixture'],
+        },
+      ),
+    );
+  }
+
   test('认证冻结明确说明连接不等于认证且不自动重试', () async {
     final adapter = _IdentityHttpAdapter()
       ..responses.add((
@@ -126,10 +146,7 @@ void main() {
         }
       ));
     await expectLater(
-      createClient(adapter).requestChallenge(
-        providerId: AcademicProviderId.syluUndergraduate,
-        studentId: 'U-001',
-      ),
+      verifySession(adapter),
       throwsA(isA<AcademicIdentityApiException>()
           .having((e) => e.code, 'code', 'ACADEMIC_IDENTITY_FROZEN')
           .having((e) => e.isRetryable, 'retryable', false)
@@ -148,46 +165,13 @@ void main() {
         }
       ));
     await expectLater(
-      createClient(adapter).requestChallenge(
-        providerId: AcademicProviderId.syluUndergraduate,
-        studentId: 'U-001',
-      ),
+      verifySession(adapter),
       throwsA(isA<AcademicIdentityApiException>()
           .having((e) => e.message, 'message', '教务密码需要更新')),
     );
   });
 
-  Map<String, dynamic> challengeResponse({
-    String providerId = 'sylu_graduate',
-    String studentId = 'G-001',
-    String? challengeType = 'school_login',
-  }) {
-    return <String, dynamic>{
-      'challenge_required': true,
-      'challenge_type': challengeType,
-      'provider_id': providerId,
-      'student_id': studentId,
-      'challenge_token': 'opaque-challenge',
-      'captcha': base64Encode(const <int>[1, 2, 3, 4]),
-      'school_public_key':
-          '-----BEGIN PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----',
-      'school_public_key_fingerprint': 'sha256:fixture',
-      'expires_at': '2099-01-01T00:00:00Z',
-    };
-  }
-
-  Map<String, dynamic> undergraduatePreverifyResponse() {
-    return <String, dynamic>{
-      'challenge_required': false,
-      'provider_id': 'sylu_undergraduate',
-      'student_id': 'U-001',
-      'verification_mode': 'undergraduate_preverify',
-      'verify_endpoint': '/api/student-identity/verify',
-      'legacy_endpoint': '/api/edu/bind',
-    };
-  }
-
-  test('GET 身份保留学校核验和历史继承项，challenge 正确解析验证码', () async {
+  test('GET 身份保留学校核验和历史继承项', () async {
     final adapter = _IdentityHttpAdapter()
       ..responses.add((
         status: 200,
@@ -215,15 +199,10 @@ void main() {
             },
           ],
         },
-      ))
-      ..responses.add((status: 200, body: challengeResponse()));
+      ));
     final client = createClient(adapter);
 
     final identities = await client.listIdentities();
-    final challenge = await client.requestChallenge(
-      providerId: AcademicProviderId.syluGraduate,
-      studentId: 'G-001',
-    );
 
     expect(identities, hasLength(2));
     expect(identities.first.providerId, AcademicProviderId.syluGraduate);
@@ -236,19 +215,7 @@ void main() {
       academicIdentityStandingLabel(identities.last),
       '历史学号绑定',
     );
-    expect(challenge, isNotNull);
-    expect(challenge!.challengeType, 'school_login');
-    expect(challenge.captchaBytes, orderedEquals(<int>[1, 2, 3, 4]));
-    expect(adapter.requests[0].path, '/student-identity');
-    expect(adapter.requests[1].path, '/student-identity/challenge');
-    expect(
-      Map<String, dynamic>.from(adapter.requests[1].data as Map),
-      containsPair('provider_id', 'sylu_graduate'),
-    );
-    expect(
-      Map<String, dynamic>.from(adapter.requests[1].data as Map),
-      containsPair('student_id', 'G-001'),
-    );
+    expect(adapter.requests.single.path, '/student-identity');
   });
 
   test('解绑携带预期 App 用户并设置请求超时', () async {
@@ -270,161 +237,11 @@ void main() {
     expect(adapter.requests.single.receiveTimeout, const Duration(seconds: 12));
   });
 
-  test('challenge 响应身份不匹配时拒绝，不能由客户端声明身份', () async {
-    final adapter = _IdentityHttpAdapter()
-      ..responses.add((
-        status: 200,
-        body: challengeResponse(studentId: 'G-002'),
-      ));
-    final client = createClient(adapter);
-
-    await expectLater(
-      client.requestChallenge(
-        providerId: AcademicProviderId.syluGraduate,
-        studentId: 'G-001',
-      ),
-      throwsA(
-        isA<AcademicIdentityApiException>().having(
-          (error) => error.code,
-          'code',
-          'INVALID_RESPONSE',
-        ),
-      ),
-    );
-  });
-
-  test('verify 请求携带加密密码，挑战重放保持独立错误码', () async {
-    final adapter = _IdentityHttpAdapter()
-      ..responses.add((status: 200, body: challengeResponse()))
-      ..responses.add((
-        status: 401,
-        body: <String, dynamic>{'code': 'ACADEMIC_CHALLENGE_REPLAYED'},
-      ));
-    final client = createClient(adapter);
-    final challenge = await client.requestChallenge(
-      providerId: AcademicProviderId.syluGraduate,
-      studentId: 'G-001',
-    );
-
-    await expectLater(
-      client.verify(
-        challenge: challenge!,
-        captcha: 'ABCD',
-        encryptedPassword: 'encrypted-fixture',
-      ),
-      throwsA(
-        isA<AcademicIdentityApiException>().having(
-          (error) => error.code,
-          'code',
-          'ACADEMIC_CHALLENGE_REPLAYED',
-        ),
-      ),
-    );
-    final body = Map<String, dynamic>.from(adapter.requests.last.data as Map);
-    expect(body['provider_id'], 'sylu_graduate');
-    expect(body['student_id'], 'G-001');
-    expect(body['challenge_token'], 'opaque-challenge');
-    expect(body['encrypted_password'], 'encrypted-fixture');
-    expect(body.containsKey('password'), isFalse);
-  });
-
-  test('本科 preverify 按实际契约提交 password，且只接受服务端 verified', () async {
-    final adapter = _IdentityHttpAdapter()
-      ..responses.add((
-        status: 200,
-        body: undergraduatePreverifyResponse(),
-      ))
-      ..responses.add((
-        status: 200,
-        body: <String, dynamic>{
-          'verified': true,
-          'provider_id': 'sylu_undergraduate',
-          'student_id': 'U-001',
-          'verification_method': 'school_profile',
-          'verification_version': 'undergraduate-preverify-v1',
-        },
-      ));
-    final client = createClient(adapter);
-    final challenge = await client.requestChallenge(
-      providerId: AcademicProviderId.syluUndergraduate,
-      studentId: 'U-001',
-    );
-
-    final binding = await client.verifyUndergraduatePreverify(
-      challenge: challenge!,
-      password: 'password-fixture',
-    );
-
-    expect(challenge.isUndergraduatePreverify, isTrue);
-    expect(binding.providerId, AcademicProviderId.syluUndergraduate);
-    expect(binding.studentId, 'U-001');
-    expect(adapter.requests[1].path, '/student-identity/verify');
-    final body = Map<String, dynamic>.from(adapter.requests[1].data as Map);
-    expect(body, containsPair('provider_id', 'sylu_undergraduate'));
-    expect(body, containsPair('student_id', 'U-001'));
-    expect(body, containsPair('password', 'password-fixture'));
-    expect(
-        body.keys,
-        unorderedEquals(<String>[
-          'provider_id',
-          'student_id',
-          'password',
-        ]));
-  });
-
-  test('本科 preverify 未核验时保持 ACADEMIC_IDENTITY_UNVERIFIED，不映射密码错误', () async {
-    final adapter = _IdentityHttpAdapter()
-      ..responses.add((status: 200, body: undergraduatePreverifyResponse()))
-      ..responses.add((
-        status: 422,
-        body: <String, dynamic>{'code': 'ACADEMIC_IDENTITY_UNVERIFIED'},
-      ));
-    final client = createClient(adapter);
-    final challenge = await client.requestChallenge(
-      providerId: AcademicProviderId.syluUndergraduate,
-      studentId: 'U-001',
-    );
-
-    await expectLater(
-      client.verifyUndergraduatePreverify(
-        challenge: challenge!,
-        password: 'password-fixture',
-      ),
-      throwsA(
-        isA<AcademicIdentityApiException>()
-            .having(
-                (error) => error.code, 'code', 'ACADEMIC_IDENTITY_UNVERIFIED')
-            .having((error) => error.message, 'message', contains('身份')),
-      ),
-    );
-  });
-
-  test('旧部署只有明确 404 才保留兼容回退信号', () async {
-    final adapter = _IdentityHttpAdapter()
-      ..responses.add((status: 404, body: <String, dynamic>{}));
-    final client = createClient(adapter);
-
-    await expectLater(
-      client.requestChallenge(
-        providerId: AcademicProviderId.syluUndergraduate,
-        studentId: 'U-001',
-      ),
-      throwsA(
-        isA<AcademicIdentityApiException>()
-            .having((error) => error.statusCode, 'statusCode', 404),
-      ),
-    );
-  });
-
-  test('研究生挑战纯文本 404 明确提示服务未开放而非密码错误', () async {
+  test('学校会话核验纯文本 404 明确提示服务未开放而非密码错误', () async {
     final adapter = _IdentityHttpAdapter()
       ..responses.add((status: 404, body: '404 page not found'));
-    final client = createClient(adapter);
     await expectLater(
-      client.requestChallenge(
-        providerId: AcademicProviderId.syluGraduate,
-        studentId: 'G-FIXTURE-001',
-      ),
+      verifySession(adapter),
       throwsA(isA<AcademicIdentityApiException>()
           .having((e) => e.code, 'code', 'ACADEMIC_IDENTITY_ROUTE_UNAVAILABLE')
           .having((e) => e.message, 'message', contains('无需修改教务密码'))
@@ -432,54 +249,6 @@ void main() {
     );
     expect(adapter.requests, hasLength(1));
   });
-  for (final graduate in [false, true]) {
-    test('换绑挑战和提交使用独立端点：$graduate', () async {
-      final data =
-          graduate ? challengeResponse() : undergraduatePreverifyResponse();
-      data.addAll({
-        'operation': 'change',
-        'challenge_token': 'sealed-change',
-        'expires_at': '2099-01-01T00:00:00Z'
-      });
-      final provider = graduate
-          ? AcademicProviderId.syluGraduate
-          : AcademicProviderId.syluUndergraduate;
-      final student = graduate ? 'G-001' : 'U-001';
-      final adapter = _IdentityHttpAdapter()
-        ..responses.add((status: 200, body: data))
-        ..responses.add((
-          status: 200,
-          body: {
-            'verified': true,
-            'provider_id': provider.value,
-            'student_id': student,
-            'verification_method': 'school_profile',
-            'binding_version': 4,
-            'changed_at': '2026-09-08T00:00:00Z',
-          }
-        ));
-      final client = createClient(adapter);
-      final challenge = await client.requestChallenge(
-          providerId: provider,
-          studentId: student,
-          currentIdentity: const AcademicIdentityKey(
-              appUserId: 'u',
-              providerId: AcademicProviderId.syluUndergraduate,
-              studentId: 'OLD'));
-      final binding = graduate
-          ? await client.verify(
-              challenge: challenge!,
-              captcha: '1234',
-              encryptedPassword: 'ciphertext')
-          : await client.verifyUndergraduatePreverify(
-              challenge: challenge!, password: 'fixture');
-      expect(adapter.requests.first.path, '/student-identity/change/challenge');
-      expect(adapter.requests.last.path, '/student-identity/change');
-      expect(adapter.requests.last.data['challenge_token'], 'sealed-change');
-      expect(binding.bindingVersion, 4);
-      expect(binding.changedAt, isNotNull);
-    });
-  }
 
   group('本机声明回执契约', () {
     const identity = AcademicIdentityKey(

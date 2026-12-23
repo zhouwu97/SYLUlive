@@ -609,7 +609,6 @@ func (h *EduHandler) BindEdu(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "同步教务绑定状态失败"})
 		return
 	}
-	middleware.InvalidateTokenVersionCache(userID)
 	h.issueBoundEduSession(c, userID)
 }
 

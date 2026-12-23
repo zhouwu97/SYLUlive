@@ -181,12 +181,13 @@ func (AIActionAuditLog) TableName() string { return "ai_action_audit_logs" }
 
 // AIQuotaEntry 同时承担并发占位和滚动窗口计数；失败且尚未生成的请求会被释放。
 type AIQuotaEntry struct {
-	ID         uint64     `gorm:"primaryKey" json:"-"`
-	UserID     uint       `gorm:"not null;index:idx_ai_quota_user_created,priority:1" json:"user_id"`
-	RunID      string     `gorm:"type:varchar(36);not null;uniqueIndex" json:"run_id"`
-	Status     string     `gorm:"size:16;not null;index" json:"status"`
-	CreatedAt  time.Time  `gorm:"index:idx_ai_quota_user_created,priority:2" json:"created_at"`
-	ReleasedAt *time.Time `json:"released_at,omitempty"`
+	DeviceTaskID *string    `gorm:"type:varchar(36)" json:"-"`
+	ID           uint64     `gorm:"primaryKey" json:"-"`
+	UserID       uint       `gorm:"not null;index:idx_ai_quota_user_created,priority:1" json:"user_id"`
+	RunID        string     `gorm:"type:varchar(36);not null;uniqueIndex" json:"run_id"`
+	Status       string     `gorm:"size:16;not null;index" json:"status"`
+	CreatedAt    time.Time  `gorm:"index:idx_ai_quota_user_created,priority:2" json:"created_at"`
+	ReleasedAt   *time.Time `json:"released_at,omitempty"`
 }
 
 func (AIQuotaEntry) TableName() string { return "ai_quota_entries" }

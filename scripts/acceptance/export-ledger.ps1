@@ -88,7 +88,7 @@ try {
             if (!$handler) { $handler = $route.handler }
             New-Row $batch $kind $status '' $api $handler $role $note
         }
-        foreach ($line in rg -n '\b(?:SwitchListTile|Switch|CupertinoSwitch|SettingsSwitch|LiquidGlassSwitch|AiModeSwitch|ToggleButtons|SegmentedButton<bool>|_buildPermSwitch|_rowSwitch)(?:\.adaptive)?\s*\(' client/lib -g '*.dart') {
+        foreach ($line in rg -n '\b(?:SwitchListTile|Switch|CupertinoSwitch|SettingsSwitch|LiquidGlassSwitch|ToggleButtons|SegmentedButton<bool>|_buildPermSwitch|_rowSwitch)(?:\.adaptive)?\s*\(' client/lib -g '*.dart') {
             if ($line -notmatch '^(?<file>[^:]+):(?<line>\d+):(?<code>.*)$') { continue }
             $file, $number, $code = $Matches.file.Replace('\','/'), $Matches.line, $Matches.code
             if ($code.TrimStart() -match '^(const\s+\w+\(\{|//|Widget\s+_\w+Switch\()' -or
@@ -96,20 +96,9 @@ try {
                 $code -match 'Switch\(value: value, onChanged: onChanged\)|child: SwitchListTile\($') { continue }
             $entry = "${file}:$number"
             $status = if ($file -match 'theme_workshop_samples|liquid_glass_qa_screen') { 'preview' } else { 'unmapped' }
-            if ($file -match 'ai_feature_settings_screen\.dart$') {
-                foreach ($label in rg -o -r '$1' 'AIFeatureFlag\.(\w+) => ' $file | Select-Object -Unique) {
-                    New-Row 14 'switch' $status $entry 'local' '' '' $label
-                }
-            } else {
-                New-Row (Get-SwitchBatch $entry) 'switch' $status $entry
-            }
+            New-Row (Get-SwitchBatch $entry) 'switch' $status $entry
         }
         $placeholders = @(
-            @('client/lib/providers/ai_assistant_provider.dart:533','基础设施测试中，暂未开放真实问答'),
-            @('client/lib/screens/ai/ai_assistant_screen.dart:1233','毕业助手内测版本暂未开放'),
-            @('client/lib/screens/ai/campus_personal_data_permission_screen.dart:177','部分个人数据授权未开放'),
-            @('client/lib/screens/ai/campus_personal_data_permission_screen.dart:225','AI 主动刷新教务未开放'),
-            @('client/lib/features/ai_runtime/ai_feature_flags.dart:62','AI 受内测开关限制'),
             @('client/lib/features/emoji/presentation/emoji_download_screen.dart:614','官方表情下载暂未开放'),
             @('client/lib/features/theme_pack/theme_store_repository.dart:20','主题商城支持关闭态'),
             @('client/lib/screens/scam_report_placeholder.dart:1','骗子曝光开发中占位页，盘点时无入口引用'),

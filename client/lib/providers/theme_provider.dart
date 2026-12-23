@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:path/path.dart' as path;
@@ -12,6 +13,8 @@ import 'package:shenliyuan/services/home_widget_service.dart';
 import 'package:shenliyuan/services/root_page_state_service.dart';
 import 'package:shenliyuan/theme/app_text_scaler.dart';
 import '../features/theme_pack/launcher_icon_service.dart';
+import '../config/wallpaper_catalog.dart';
+import '../services/full_app_font.dart';
 import '../features/theme_pack/theme_appearance.dart';
 import '../features/theme_pack/theme_appearance_exporter.dart';
 import '../features/theme_pack/theme_font_registry.dart';
@@ -21,6 +24,15 @@ import '../features/theme_pack/theme_pack_store.dart';
 import '../features/theme_pack/theme_trial_banner.dart';
 import '../utils/app_navigator.dart';
 import '../models/schedule_color_option.dart';
+
+enum AppAppearanceMode {
+  clean('简洁模式'),
+  custom('自定义模式'),
+  theme('主题模式');
+
+  const AppAppearanceMode(this.label);
+  final String label;
+}
 
 enum AppBackgroundMode {
   clean,
@@ -236,6 +248,37 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   final ThemePackStore themePacks;
   ThemeAppearance _appearance = const ThemeAppearance.empty();
   ThemeAppearance? _previousAppearance;
+  AppAppearanceMode? _previousMode;
+  AppAppearanceMode? _mode;
+  final _savedModes = <AppAppearanceMode, ThemeAppearance>{};
+
+  AppAppearanceMode get appearanceMode => _trial != null
+      ? AppAppearanceMode.theme
+      : _mode ?? _inferMode(_appearance);
+
+  AppAppearanceMode _inferMode(ThemeAppearance value) {
+    final groups = builtInDefaultGroups.where((g) => value.group(g) != null);
+    if (groups.any((g) => value.group(g)!['source'] != null)) {
+      return AppAppearanceMode.theme;
+    }
+    return groups.any((g) => value.group(g)!['legacy'] == null) ||
+            _backgroundMode == AppBackgroundMode.custom
+        ? AppAppearanceMode.custom
+        : AppAppearanceMode.clean;
+  }
+
+  AppAppearanceMode _modeForSelection(Set<ThemeGroup> selected) {
+    if (selected.containsAll(builtInDefaultGroups)) {
+      return AppAppearanceMode.theme;
+    }
+    if (selected.any(builtInDefaultGroups.contains)) {
+      return AppAppearanceMode.custom;
+    }
+    return _mode ?? _inferMode(_appearance);
+  }
+
+  bool get _simple => _mode == AppAppearanceMode.clean && _trial == null;
+  bool _switchingToClean = false;
   ThemeTrialSession? _trial;
   int _trialGeneration = 0;
   bool _appearanceLoaded = false;
@@ -310,6 +353,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   double _customComponentOpacityLevel = .65;
   Future<void>? _cardAppearanceWrites;
   int _pendingAppearanceOperations = 0;
+  int _appearanceRevision = 0;
   bool _liquidGlass = true;
   bool _floatingNavBar = true;
   BottomNavStyle _bottomNavStyle = BottomNavStyle.liquidGlass;
@@ -338,14 +382,23 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       ? ThemeMode.system
       : (_isDarkMode ? ThemeMode.dark : ThemeMode.light);
   AppFontSizePreset get fontSizePreset => _fontSizePreset;
-  AppBackgroundMode get backgroundMode => usesThemeWallpapers
-      ? (themeWallpaper == null
+  AppBackgroundMode get backgroundMode {
+    if (_simple) return AppBackgroundMode.clean;
+    if (usesThemeWallpapers) {
+      return themeWallpaper == null
           ? AppBackgroundMode.clean
-          : AppBackgroundMode.custom)
-      : _legacyWallpaper == null
-          ? _backgroundMode
-          : AppBackgroundMode.values
-              .byName(_legacyWallpaper!['mode'] as String);
+          : AppBackgroundMode.custom;
+    }
+    if (_legacyWallpaper != null) {
+      return AppBackgroundMode.values
+          .byName(_legacyWallpaper!['mode'] as String);
+    }
+    if (_mode == AppAppearanceMode.custom && hasAnyBackground) {
+      return AppBackgroundMode.custom;
+    }
+    return _backgroundMode;
+  }
+
   bool get isCleanBackgroundMode => backgroundMode == AppBackgroundMode.clean;
   bool get isCustomBackgroundMode => backgroundMode == AppBackgroundMode.custom;
   String? get backgroundImage => usesThemeWallpapers
@@ -388,11 +441,13 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   double get effectiveComponentOpacity =>
       canCustomizeCardMaterial ? componentOpacityLevel : 1.0;
 
-  // 简洁模式只暂停材质，保留自定义背景下已保存的开关和强度。
-  bool get frostedGlass => _activeMaterial == null
-      ? _frostedGlass && shouldShowCustomBackground
-      : _activeMaterial!['frostedGlass']['enabled'] as bool &&
-          (_materialGroup!['legacy'] != true || shouldShowCustomBackground);
+  // 排队保存滑块时立即暂停滤镜，保留上一个模式的强度。
+  bool get frostedGlass => _simple || _switchingToClean
+      ? false
+      : _activeMaterial == null
+          ? _frostedGlass && shouldShowCustomBackground
+          : _activeMaterial!['frostedGlass']['enabled'] as bool &&
+              (_materialGroup!['legacy'] != true || shouldShowCustomBackground);
   double get frostedGlassStrength =>
       (_activeMaterial?['frostedGlass']['strength'] as num?)?.toDouble() ??
       _frostedGlassStrength;
@@ -469,6 +524,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   static String resolveBundledAssetPath(String assetName) {
+    final name = assetName.startsWith('assets/images/')
+        ? path.basename(assetName)
+        : assetName;
+    if (downloadableWallpapers.contains(name)) return wallpaperThumbnail(name);
     if (assetName.startsWith('assets/')) return assetName;
     return 'assets/images/$assetName';
   }
@@ -525,6 +584,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   BottomNavStyle get bottomNavStyle {
+    if (_simple) return BottomNavStyle.normal;
     final style = _navigationGroup?['style'] == null
         ? _bottomNavStyle
         : BottomNavStyleStorage.fromStorage(_navigationGroup!['style'] as String)!;
@@ -752,6 +812,33 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // 切换时保留当前桌面图标与小部件，旧快照不参与系统设置。
+  ThemeAppearance _appearanceFor(AppAppearanceMode mode) => ThemeAppearance({
+        ...?_savedModes[mode]?.data,
+        for (final group in [ThemeGroup.launcherIcon, ThemeGroup.widgets])
+          if (_appearance.group(group) != null)
+            group.name: _appearance.group(group),
+      });
+
+  // 操作队列已加载外观分组，不能在这里重读偏好覆盖尚未保存的滑块预览。
+  Future<bool> switchAppearanceMode(AppAppearanceMode mode) =>
+      _queueAppearanceOperation((prefs) async {
+        if (_trial != null) return false;
+        if (appearanceMode == mode &&
+            (_mode != null || mode != AppAppearanceMode.clean)) {
+          return true;
+        }
+        if (mode == AppAppearanceMode.theme && !_savedModes.containsKey(mode)) {
+          return false;
+        }
+        final next = _appearanceFor(mode);
+        await ThemeFontRegistry.ensureLoaded(next.group(ThemeGroup.font));
+        if (!await _writeCurrentAppearance(prefs, next, mode: mode)) {
+          throw const FileSystemException('外观模式未能保存');
+        }
+        return true;
+      });
+
   Future<void> _setBackgroundMode(AppBackgroundMode mode) {
     if (_trial != null) {
       _updateTrialAppearance(ThemeAppearance({
@@ -770,25 +857,24 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       }));
       return Future<void>.value();
     }
-    _backgroundMode = mode;
-    _appearance = _appearance.without(ThemeGroup.wallpapers);
-    notifyListeners();
-    return _queueAppearanceOperation((prefs) async {
-        if (!await prefs.setString(
-            _backgroundModeKey, _backgroundModeToString(mode))) {
-          throw const FileSystemException('背景模式未能保存');
-        }
-        _backgroundMode = mode;
-        await _clearWallpaperOverride(prefs);
-      });
+    return switchAppearanceMode(mode == AppBackgroundMode.clean
+        ? AppAppearanceMode.clean
+        : AppAppearanceMode.custom);
   }
 
   Future<void> setCleanBackgroundMode() async {
-    await _setBackgroundMode(AppBackgroundMode.clean);
+    _switchingToClean = true;
+    try {
+      await _setBackgroundMode(AppBackgroundMode.clean);
+    } finally {
+      _switchingToClean = false;
+    }
   }
 
   Future<bool> trySetCustomBackgroundMode() async {
-    if (!hasAnyBackground) return false;
+    if (!hasAnyBackground && !_savedModes.containsKey(AppAppearanceMode.custom)) {
+      return false;
+    }
     await _setBackgroundMode(AppBackgroundMode.custom);
     return true;
   }
@@ -915,35 +1001,36 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _clearWallpaperOverride(AppPreferencesStore prefs) async {
-    if (_appearance.group(ThemeGroup.wallpapers) != null &&
+    final fromSimple = _simple && _backgroundMode == AppBackgroundMode.custom;
+    final base =
+        fromSimple ? _appearanceFor(AppAppearanceMode.custom) : _appearance;
+    if ((fromSimple || base.group(ThemeGroup.wallpapers) != null) &&
         !await _writeCurrentAppearance(
-            prefs, _appearance.without(ThemeGroup.wallpapers))) {
+            prefs, base.without(ThemeGroup.wallpapers),
+            mode: AppAppearanceMode.custom)) {
       throw const FileSystemException('主题壁纸偏好未能保存');
     }
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> setBackgroundBlur(double blur) {
+  Future<bool> setBackgroundBlur(double blur) {
     final value = blur.clamp(0.0, 30.0);
     final brightness = effectiveBrightness;
     final tab = currentHomeTabIndex.value;
     if (_trial != null) {
-      _updateTrialAppearance(appearance.patchWallpaperBlur(brightness, tab, value));
-      return Future<void>.value();
+      _updateTrialAppearance(
+          appearance.patchWallpaperBlur(brightness, tab, value));
+      return Future<bool>.value(true);
     }
     _backgroundBlur = value;
-    _appearance = _appearance.patchWallpaperBlur(brightness, tab, value);
+    ThemeAppearance edit() =>
+        _appearance.patchWallpaperBlur(brightness, tab, value);
+    _appearance = edit();
+    final revision = _appearanceRevision;
     notifyListeners();
-    return _queueAppearanceOperation((prefs) async {
-      if (!await prefs.setDouble(_backgroundBlurKey, value)) {
-        throw const FileSystemException('背景模糊未能保存');
-      }
-      if (_appearance.group(ThemeGroup.wallpapers) != null &&
-          !await _writeCurrentAppearance(
-              prefs, _appearance.patchWallpaperBlur(brightness, tab, value))) {
-        throw const FileSystemException('主题背景模糊未能保存');
-      }
-    });
+    return _queueCardAppearanceWrite((prefs) async =>
+        await prefs.setDouble(_backgroundBlurKey, value) &&
+        await _savePreview(prefs, ThemeGroup.wallpapers, revision, edit));
   }
 
   Future<bool> setComponentOpacityLevel(double value) {
@@ -964,8 +1051,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     final oldMode = _frostedGlassPerformanceMode;
     final changed = _componentOpacity != opacity;
     _componentOpacity = opacity;
-    _appearance =
+    ThemeAppearance edit() =>
         _appearance.patchMaterial(brightness, {'componentOpacity': opacity});
+    _appearance = edit();
+    final revision = _appearanceRevision;
     _frostedGlassPerformanceMode = _modeForFrostedGlass(
       _frostedGlass ? _frostedGlassStrength : 0.0,
       componentOpacityLevel,
@@ -986,8 +1075,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         await prefs.setDouble(_frostedGlassCustomStrengthKey, customStrength),
       ];
       return results.every((saved) => saved) &&
-          await _saveManualMaterial(
-              prefs, brightness, {'componentOpacity': opacity});
+          await _savePreview(prefs, ThemeGroup.material, revision, edit);
     });
   }
 
@@ -1209,7 +1297,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       _trial != null ? Future<bool>.value(true) :
           _persistFrostedGlass(includeOpacity: includeOpacity);
 
-  /// 拖动时立即预览，按顺序保存，避免较早的异步写入覆盖最终强度。
+  /// 确认调节后立即应用，按顺序保存。
   /// 同值也允许保存，供存储失败后重试；设置页可从关闭状态向上拖动启用模糊。
   Future<bool> setFrostedGlassStrength(double value) {
     if (!value.isFinite) return Future<bool>.value(false);
@@ -1239,6 +1327,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<bool> _persistFrostedGlass(
       {bool includeEnabled = true, bool includeOpacity = false}) {
+    final revision = _appearanceRevision;
     final brightness = effectiveBrightness;
     final mode = _frostedGlassPerformanceMode.storageValue;
     final enabled = _frostedGlass;
@@ -1256,10 +1345,14 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (includeOpacity) await prefs.setDouble(_componentOpacityKey, opacity),
       ];
       return results.every((saved) => saved) &&
-          await _saveManualMaterial(prefs, brightness, {
-            'frostedGlass': {'enabled': enabled, 'strength': strength},
-            if (includeOpacity) 'componentOpacity': opacity,
-          });
+          await _savePreview(
+              prefs,
+              ThemeGroup.material,
+              revision,
+              () => _appearance.patchMaterial(brightness, {
+                    'frostedGlass': {'enabled': enabled, 'strength': strength},
+                    if (includeOpacity) 'componentOpacity': opacity,
+                  }));
     });
   }
 
@@ -1286,11 +1379,15 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     return operation;
   }
 
-  Future<void> _queueAppearanceEdit(ThemeAppearance Function() edit,
-      {required String error, bool cleanup = false}) {
+  Future<void> _queueAppearanceEdit(
+      ThemeAppearance Function(ThemeAppearance) edit,
+      {required String error,
+      bool cleanup = false}) {
     final trialGeneration = _trial == null ? null : _trialGeneration;
     return _queueAppearanceOperation((prefs) async {
-      if (trialGeneration != null && trialGeneration != _trialGeneration) return;
+      if (trialGeneration != null && trialGeneration != _trialGeneration) {
+        return;
+      }
       if (!_isLoaded) {
         _applyStoredPreferences(prefs);
         _isLoaded = true;
@@ -1298,9 +1395,18 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (cleanup) await _initializeThemeFiles(prefs);
       if (trialGeneration != null) {
         if (trialGeneration != _trialGeneration) return;
-        _updateTrialAppearance(edit());
-      } else if (!await _writeCurrentAppearance(prefs, edit())) {
-        throw FileSystemException(error);
+        _updateTrialAppearance(edit(appearance));
+      } else {
+        final base =
+            _simple ? _appearanceFor(AppAppearanceMode.custom) : _appearance;
+        final next = edit(base);
+        if (_simple) {
+          await ThemeFontRegistry.ensureLoaded(next.group(ThemeGroup.font));
+        }
+        if (!await _writeCurrentAppearance(prefs, next,
+            mode: _simple ? AppAppearanceMode.custom : null)) {
+          throw FileSystemException(error);
+        }
       }
       if (cleanup) await _cleanupThemeFiles();
     });
@@ -1325,11 +1431,15 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<bool> _saveManualMaterial(AppPreferencesStore prefs, Brightness mode,
-      Map<String, dynamic> patch) async {
-    if (_appearance.group(ThemeGroup.material) == null) return true;
-    return _writeCurrentAppearance(
-        prefs, _appearance.patchMaterial(mode, patch));
+  // 连续拖动时只保存已显示的快照。若排在前面的换肤刚刚提交，
+  // 那个提交会替换预览，需把用户后做的调节重新应用到新主题。
+  Future<bool> _savePreview(AppPreferencesStore prefs, ThemeGroup group,
+      int revision, ThemeAppearance Function() edit) async {
+    if (_appearance.group(group) == null) return true;
+    if (_appearanceRevision != revision) {
+      return _writeCurrentAppearance(prefs, edit());
+    }
+    return _saveAppearance(prefs, _appearance);
   }
 
   void _updateTrialAppearance(ThemeAppearance next, {double? customNavIntensity,
@@ -1418,6 +1528,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       _scheduleColorPreference('courseColor');
 
   ScheduleColorOption _scheduleColorPreference(String key) {
+    if (_simple) return ScheduleColorOption.theme;
     final settings = appearance.data['courseSettings'] as Map?;
     final stored = settings == null && !hasThemeColors
         ? AppPreferencesStore.maybeInstance?.getString(
@@ -1431,19 +1542,29 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     required ScheduleColorOption value,
   }) {
     if (_trial != null) {
-      _updateTrialAppearance(_appearanceWithScheduleColor(appearance, text: text, value: value));
+      _updateTrialAppearance(
+          _appearanceWithScheduleColor(appearance, text: text, value: value));
       return Future<bool>.value(true);
     }
     return _queueCardAppearanceWrite((prefs) async {
-    final settings = _appearance.data['courseSettings'] as Map?;
-    if (settings == null && _appearance.group(ThemeGroup.colors) == null) {
-      final saved = await prefs.setString(
-          text ? 'schedule_text_color' : 'schedule_course_color', value.name);
-      if (saved && !_disposed) notifyListeners();
-      return saved;
-    }
-    return _writeCurrentAppearance(prefs,
-        _appearanceWithScheduleColor(_appearance, text: text, value: value));
+      if (_simple) {
+        final next = _appearanceWithScheduleColor(
+            _appearanceFor(AppAppearanceMode.custom),
+            text: text,
+            value: value);
+        await ThemeFontRegistry.ensureLoaded(next.group(ThemeGroup.font));
+        return _writeCurrentAppearance(prefs, next,
+            mode: AppAppearanceMode.custom);
+      }
+      final settings = _appearance.data['courseSettings'] as Map?;
+      if (settings == null && _appearance.group(ThemeGroup.colors) == null) {
+        final saved = await prefs.setString(
+            text ? 'schedule_text_color' : 'schedule_course_color', value.name);
+        if (saved && !_disposed) notifyListeners();
+        return saved;
+      }
+      return _writeCurrentAppearance(prefs,
+          _appearanceWithScheduleColor(_appearance, text: text, value: value));
     });
   }
 
@@ -1464,6 +1585,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
   String? get themeStorageWarning => _themeStorageWarning;
   String get currentAppearanceSummary {
+    if (_simple) return '默认配色 · 实色卡片 · 标准导航';
     if (_trial != null) {
       return '试用中：${_trial!.manifest.name} · v${_trial!.manifest.version}';
     }
@@ -1503,7 +1625,9 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool get usesThemeWallpapers =>
       _wallpaperGroup != null && _legacyWallpaper == null;
   bool get canCustomizeCardMaterial =>
-      shouldShowCustomBackground || (_materialGroup != null && _materialGroup!['legacy'] != true);
+      !_simple &&
+      (shouldShowCustomBackground ||
+          (_materialGroup != null && _materialGroup!['legacy'] != true));
 
   Map<String, dynamic>? get themeWallpaper {
     return themeWallpaperFor();
@@ -1539,20 +1663,63 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     ];
   }
 
+  String? _fullFont;
+  bool _downloadingFont = false;
+  bool get fullFontInstalled => _fullFont != null;
+  bool get downloadingFont => _downloadingFont;
+
+  Future<void> _restoreFullFont() async {
+    try {
+      final family = await FullAppFont.restore();
+      if (family == null || _disposed || fullFontInstalled) return;
+      _fullFont = family;
+      notifyListeners();
+    } catch (_) {
+      // 本机字库不可读时保留内置常用字，允许用户重新下载。
+    }
+  }
+
+  Future<void> installFullFont() async {
+    if (_downloadingFont || fullFontInstalled) return;
+    _downloadingFont = true;
+    notifyListeners();
+    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
+    try {
+      _fullFont = await FullAppFont.download(dio);
+    } finally {
+      dio.close();
+      _downloadingFont = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   ThemeData buildAppTheme(Brightness brightness) =>
-      appearance.buildTheme(brightness);
+      appearance.buildTheme(brightness, defaultFont: _fullFont);
 
   void _readThemePreferences(AppPreferencesStore prefs) {
     if (_appearanceLoaded) return;
+    unawaited(_restoreFullFont());
     final current = prefs.getString(appearanceKey);
     final previous = prefs.getString(previousAppearanceKey);
-    _appearance = current == null
-        ? const ThemeAppearance.empty()
-        : ThemeAppearance(jsonDecode(current) as Map<String, dynamic>);
-    _previousAppearance = previous == null
-        ? null
-        : ThemeAppearance(jsonDecode(previous) as Map<String, dynamic>);
+    if (current != null) {
+      final data = jsonDecode(current) as Map<String, dynamic>;
+      _mode = _readMode(data);
+      final slots = data.remove('_savedModes') as Map<String, dynamic>?;
+      if (slots != null) {
+        for (final entry in slots.entries) {
+          _savedModes[AppAppearanceMode.values.byName(entry.key)] =
+              ThemeAppearance(entry.value as Map<String, dynamic>);
+        }
+      }
+      _appearance = ThemeAppearance(data);
+    }
+    if (previous != null) {
+      final data = jsonDecode(previous) as Map<String, dynamic>;
+      _previousMode = _readMode(data);
+      _previousAppearance = ThemeAppearance(data);
+    }
     _appearanceLoaded = true;
+    _appearanceRevision++;
     final fontGroup = _appearance.group(ThemeGroup.font);
     if (fontGroup != null &&
         ThemeFontRegistry.resolvedFamilyFor(fontGroup) == null) {
@@ -1842,7 +2009,8 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (targetTrial.groups.contains(ThemeGroup.widgets)) {
         await _recordManualWidgetThemesBeforeThemeApply(prefs);
       }
-      await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
+      await _commitAppearance(prefs, next, snapshot,
+          mode: _modeForSelection(targetTrial.groups), notifyImmediately: false);
       if (generation == _trialGeneration) _trial = null;
       if (!_disposed) notifyListeners();
       await _applySystemCapabilities(
@@ -1967,6 +2135,12 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> applyEditedAppearance(
     ThemeAppearance edited,
     Set<ThemeGroup> groups,
+  ) => _applyEditedAppearance(edited, groups, AppAppearanceMode.custom);
+
+  Future<void> _applyEditedAppearance(
+    ThemeAppearance edited,
+    Set<ThemeGroup> groups,
+    AppAppearanceMode mode,
   ) {
     final generation = ++_trialGeneration;
     final oldTrialStaging = _trial?.stagingDirectory;
@@ -2021,7 +2195,9 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
         final next = ThemeAppearance(data);
         await ThemeFontRegistry.ensureLoaded(next.group(ThemeGroup.font));
-        await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
+        await _commitAppearance(prefs, next, snapshot,
+            mode: mode,
+            notifyImmediately: false);
         if (generation == _trialGeneration) _trial = null;
         if (!_disposed) notifyListeners();
         await HomeWidgetService.syncThemeAppearance(next, prefs: prefs);
@@ -2032,9 +2208,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       });
   }
 
-  Future<void> applyOriginalDefaultAppearance() => applyEditedAppearance(
+  Future<void> applyOriginalDefaultAppearance() => _applyEditedAppearance(
         const ThemeAppearance.originalDefault(),
         builtInDefaultGroups,
+        AppAppearanceMode.theme,
       );
 
   Future<bool> applyInstalledTheme(
@@ -2062,7 +2239,8 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (selected.contains(ThemeGroup.widgets)) {
         await _recordManualWidgetThemesBeforeThemeApply(prefs);
       }
-      await _commitAppearance(prefs, next, snapshot, notifyImmediately: false);
+      await _commitAppearance(prefs, next, snapshot,
+          mode: _modeForSelection(selected), notifyImmediately: false);
       if (generation == _trialGeneration) _trial = null;
       if (!_disposed) notifyListeners();
       await _applySystemCapabilities(
@@ -2087,7 +2265,8 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         if (previous == null) return;
         final snapshot = _snapshotAppearance(prefs);
         await ThemeFontRegistry.ensureLoaded(previous.group(ThemeGroup.font));
-        await _commitAppearance(prefs, previous, snapshot, notifyImmediately: false);
+        await _commitAppearance(prefs, previous, snapshot,
+            mode: _previousMode ?? _inferMode(previous), notifyImmediately: false);
         if (generation == _trialGeneration) _trial = null;
         if (!_disposed) notifyListeners();
         final previousWidgets = previous.group(ThemeGroup.widgets);
@@ -2142,6 +2321,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
               );
         await ThemeFontRegistry.ensureLoaded(cleared.group(ThemeGroup.font));
         await _commitAppearance(prefs, cleared, _snapshotAppearance(prefs),
+            mode: defaultTheme == null ? AppAppearanceMode.custom : AppAppearanceMode.theme,
             notifyImmediately: false);
         if (generation == _trialGeneration) _trial = null;
         if (!_disposed) notifyListeners();
@@ -2186,7 +2366,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     Brightness brightness,
     Map<String, dynamic>? cardStyle,
   ) =>
-      _queueAppearanceEdit(() => appearance.patchCardStyle(
+      _queueAppearanceEdit((current) => current.patchCardStyle(
           brightness,
           cardStyle,
           fallbackOpacity: _componentOpacity,
@@ -2198,7 +2378,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     String slot,
     Map<String, dynamic>? headerLayout,
   ) =>
-      _queueAppearanceEdit(() => appearance.patchHeaderLayout(slot, headerLayout),
+      _queueAppearanceEdit((current) => current.patchHeaderLayout(slot, headerLayout),
           error: '页头布局未能保存');
 
   Future<String> adoptDecorationImage(
@@ -2219,28 +2399,76 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     String slot,
     Map<String, dynamic>? slotDecoration,
   ) =>
-      _queueAppearanceEdit(() =>
-          appearance.patchHeaderDecoration(brightness, slot, slotDecoration),
+      _queueAppearanceEdit((current) =>
+          current.patchHeaderDecoration(brightness, slot, slotDecoration),
           error: '页头装饰未能保存', cleanup: true);
 
   Future<void> resetAppearanceGroup(ThemeGroup group) =>
-      _queueAppearanceEdit(() => appearance.without(group),
+      _queueAppearanceEdit((current) => current.without(group),
           error: '外观分组未能重置', cleanup: true);
+
+  static AppAppearanceMode? _readMode(Map<String, dynamic> data) {
+    final name = data.remove('_mode') as String?;
+    return name == null ? null : AppAppearanceMode.values.byName(name);
+  }
+
+  // 保持顶层分组兼容首帧字体和桌面小部件，将非当前外观与模式一次写入。
+  Future<bool> _saveAppearance(AppPreferencesStore prefs, ThemeAppearance next,
+      {AppAppearanceMode? mode,
+      ThemeAppearance? leaving,
+      bool clearCustomWallpaper = false}) async {
+    final old = _mode ?? _inferMode(_appearance);
+    final target = mode ?? _mode;
+    final saved = {..._savedModes};
+    if (target != null && old != target) {
+      if (old != AppAppearanceMode.clean) {
+        saved[old] = (leaving ?? _snapshotAppearance(prefs))
+            .without(ThemeGroup.widgets)
+            .without(ThemeGroup.launcherIcon);
+      }
+      saved.remove(target);
+    }
+    if (clearCustomWallpaper && saved.containsKey(AppAppearanceMode.custom)) {
+      saved[AppAppearanceMode.custom] =
+          saved[AppAppearanceMode.custom]!.without(ThemeGroup.wallpapers);
+    }
+    if (!await prefs.setString(
+        appearanceKey,
+        jsonEncode({
+          ...next.data,
+          if (target != null) '_mode': target.name,
+          if (saved.isNotEmpty)
+            '_savedModes': {
+              for (final entry in saved.entries)
+                entry.key.name: entry.value.data,
+            },
+        }))) {
+      return false;
+    }
+    _mode = target;
+    _savedModes
+      ..clear()
+      ..addAll(saved);
+    return true;
+  }
 
   Future<void> _commitAppearance(
     AppPreferencesStore prefs,
     ThemeAppearance next,
     ThemeAppearance previous, {
+    required AppAppearanceMode mode,
     bool notifyImmediately = true,
   }) async {
     final oldPrevious = prefs.getString(previousAppearanceKey);
-    if (!await prefs.setString(
-        previousAppearanceKey, jsonEncode(previous.data))) {
+    final oldMode = _mode ?? _inferMode(_appearance);
+    if (!await prefs.setString(previousAppearanceKey,
+        jsonEncode({...previous.data, '_mode': oldMode.name}))) {
       throw const FileSystemException('上一个外观未能保存');
     }
     var committed = false;
     try {
-      committed = await prefs.setString(appearanceKey, jsonEncode(next.data));
+      committed =
+          await _saveAppearance(prefs, next, mode: mode, leaving: previous);
     } finally {
       if (!committed) {
         if (oldPrevious == null) {
@@ -2252,22 +2480,28 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!committed) throw const FileSystemException('当前外观未能保存');
     _appearance = next;
+    _appearanceRevision++;
     _previousAppearance = previous;
+    _previousMode = oldMode;
     if (notifyImmediately && !_disposed) notifyListeners();
   }
 
   Future<bool> _writeCurrentAppearance(
-      AppPreferencesStore prefs, ThemeAppearance next) async {
-    if (!await prefs.setString(appearanceKey, jsonEncode(next.data))) {
+      AppPreferencesStore prefs, ThemeAppearance next,
+      {AppAppearanceMode? mode, bool clearCustomWallpaper = false}) async {
+    if (!await _saveAppearance(prefs, next,
+        mode: mode, clearCustomWallpaper: clearCustomWallpaper)) {
       return false;
     }
     _appearance = next;
+    _appearanceRevision++;
     if (!_disposed) notifyListeners();
     return true;
   }
 
   Iterable<String> get _protectedThemePaths => [
         ..._appearance.paths,
+        for (final saved in _savedModes.values) ...saved.paths,
         ...?_previousAppearance?.paths,
         ...?_trial?.appearance.paths,
         if (_backgroundImage != null) _backgroundImage!,
@@ -2282,6 +2516,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
           retainedPaths: _protectedThemePaths,
           retainedVersions: [
             ..._appearance.versions,
+            for (final saved in _savedModes.values) ...saved.versions,
             ...?_previousAppearance?.versions,
             ...?_trial?.appearance.versions,
           ]);
@@ -2300,13 +2535,13 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _startThemeFileMaintenance() {
-    if (_appearance.data.isEmpty &&
+    if (_appearance.data.isEmpty && _savedModes.isEmpty &&
         ![_backgroundImage, _landscapeBackgroundImage].any((image) => image != null && isLocalFileBackground(image))) {
       return;
     }
     unawaited(_queueAppearanceOperation((prefs) => _initializeThemeFiles(prefs))
         .catchError((Object error) {
-      if (_appearance.data.isNotEmpty) {
+      if (_appearance.data.isNotEmpty || _savedModes.isNotEmpty) {
         _themeStorageWarning = '本机主题文件整理未完成，请在主题设置中重试';
         if (!_disposed) notifyListeners();
       }
@@ -2337,14 +2572,18 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         _landscapeBackgroundImage = adopted;
       }
       _appearance = _appearance.replacePath(old, adopted);
+      _savedModes.updateAll((_, value) => value.replacePath(old, adopted));
       _previousAppearance = _previousAppearance?.replacePath(old, adopted);
-      if (_appearance.data.isNotEmpty &&
-          !await prefs.setString(appearanceKey, jsonEncode(_appearance.data))) {
+      if ((_appearance.data.isNotEmpty || _savedModes.isNotEmpty) &&
+          !await _saveAppearance(prefs, _appearance)) {
         throw const FileSystemException('迁移后的当前外观未能保存');
       }
       if (_previousAppearance != null &&
           !await prefs.setString(
-              previousAppearanceKey, jsonEncode(_previousAppearance!.data))) {
+              previousAppearanceKey, jsonEncode({
+                ..._previousAppearance!.data,
+                if (_previousMode != null) '_mode': _previousMode!.name,
+              }))) {
         throw const FileSystemException('迁移后的上一个外观未能保存');
       }
       await themePacks.removeLegacyWallpaper(source);
@@ -2380,7 +2619,11 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
         _backgroundFillScreen = false;
         _landscapeBackgroundFillScreen = false;
         _backgroundMode = AppBackgroundMode.clean;
-        await _clearWallpaperOverride(prefs);
+        if (!await _writeCurrentAppearance(
+            prefs, _appearanceFor(AppAppearanceMode.clean),
+            mode: AppAppearanceMode.clean, clearCustomWallpaper: true)) {
+          throw const FileSystemException('背景偏好未能保存');
+        }
         await _cleanupThemeFiles(legacyCandidates: old);
       });
   }
@@ -2423,7 +2666,4 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     return AppBackgroundMode.clean;
   }
 
-  static String _backgroundModeToString(AppBackgroundMode mode) {
-    return mode == AppBackgroundMode.custom ? 'custom' : 'clean';
-  }
 }

@@ -22,8 +22,8 @@ void main() {
       await expectLater(dio.post(path), throwsA(isA<DioException>()));
     }
     expect(requestedPaths, isEmpty);
-    await dio.post('/student-identity/verify');
-    expect(requestedPaths, ['/student-identity/verify']);
+    await dio.post('/student-identity/verify-session');
+    expect(requestedPaths, ['/student-identity/verify-session']);
   });
 
   test('普通 App 接口不受教务服务器闸门影响', () async {

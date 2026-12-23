@@ -23,6 +23,32 @@ import 'exam_papers/exam_paper_library_screen.dart';
 import '../widgets/app_card.dart';
 
 class ToolboxScreen extends StatefulWidget {
+  static void openPhysicalTest(BuildContext context) {
+    final auth = context.read<AuthProvider>();
+    final academicStudentId =
+        context.read<EduProvider?>()?.studentId.trim() ?? '';
+    final username = academicStudentId.isNotEmpty
+        ? academicStudentId
+        : (auth.user?.studentId ?? '');
+    final appUserId = auth.user?.id.toString() ?? '';
+    if (username.isEmpty || appUserId.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先登录')));
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PhysicalTestGate(
+          appUserId: appUserId,
+          username: username,
+        ),
+      ),
+    );
+  }
+
   const ToolboxScreen({super.key});
 
   @override
@@ -242,7 +268,8 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
                                 title: '体测成绩',
                                 themeKey: 'fitness',
                                 subtitle: '扫码核验 / 查询',
-                                onTap: () => _openPhysicalTest(context),
+                                onTap: () =>
+                                    ToolboxScreen.openPhysicalTest(context),
                               ),
                               _buildToolCard(
                                 context,
@@ -483,32 +510,6 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const LotteryScreen()),
-    );
-  }
-
-  void _openPhysicalTest(BuildContext context) {
-    final auth = context.read<AuthProvider>();
-    final academicStudentId =
-        context.read<EduProvider?>()?.studentId.trim() ?? '';
-    final username = academicStudentId.isNotEmpty
-        ? academicStudentId
-        : (auth.user?.studentId ?? '');
-    final appUserId = auth.user?.id.toString() ?? '';
-    if (username.isEmpty || appUserId.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('请先登录')));
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _PhysicalTestGate(
-          appUserId: appUserId,
-          username: username,
-        ),
-      ),
     );
   }
 

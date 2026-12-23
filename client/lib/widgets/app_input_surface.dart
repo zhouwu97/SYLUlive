@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme_tokens.dart';
 import 'app_card.dart';
 
 /// 独立输入框的底面；输入框本身保留焦点、校验与禁用边框。
@@ -14,10 +15,9 @@ class AppInputSurface extends StatelessWidget {
         children: [
           Positioned.fill(
             child: AppCardSurface(
+              applyCardStyle: false,
               decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xFF1E2226)
-                    : Colors.white,
+                color: AppThemeTokens.of(context).inputFill,
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: const SizedBox.expand(),

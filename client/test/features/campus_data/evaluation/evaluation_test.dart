@@ -1,8 +1,34 @@
+import 'dart:async';
 
+import 'package:flutter/material.dart' hide RadioGroup;
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/features/campus_data/evaluation/evaluation_automation_bar.dart';
+import 'package:shenliyuan/features/campus_data/evaluation/evaluation_automation_controller.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_models.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_page_detector.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_constants.dart';
+import 'package:shenliyuan/features/campus_data/evaluation/evaluation_webview_controller.dart';
+
+class _WebView implements InAppWebViewController {
+  final probes = <Completer<dynamic>>[];
+
+  @override
+  Future<dynamic> evaluateJavascript({
+    required String source,
+    ContentWorld? contentWorld,
+  }) {
+    final result = Completer<dynamic>();
+    probes.add(result);
+    return result.future;
+  }
+
+  @override
+  Future<void> reload() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Build a minimal probe map.
 Map<String, dynamic> _makeProbe({
@@ -305,6 +331,29 @@ void main() {
   group('EvaluationPageDetector', () {
     const detector = EvaluationPageDetector();
 
+    test('评价首页只返回空白文档时不开放课程操作', () {
+      final blank = EvaluationProbeResult.fromJson(
+        _makeProbe(url: EvaluationUrls.evaluationIndex, pageTextSample: '  '),
+      );
+      expect(detector.classify(blank), EvaluationPageType.loadFailed);
+    });
+
+    test('登录、无权限和不属于教务评价的页面不能被表单控件误判', () {
+      final radios = List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}'));
+      for (final (url, login, denied, expected) in [
+        (EvaluationUrls.evaluationIndex, true, false, EvaluationPageType.login),
+        (EvaluationUrls.evaluationIndex, false, true, EvaluationPageType.accessDenied),
+        ('https://jxw.sylu.edu.cn/other?next=/xspjgl/', false, false, EvaluationPageType.unknown),
+        ('https://other.sylu.edu.cn/xspjgl/', false, false, EvaluationPageType.unknown),
+      ]) {
+        final page = EvaluationProbeResult.fromJson(
+          _makeProbe(url: url, hasLoginForm: login, hasAccessDeniedText: denied,
+              radioCount: 6, radioOptions: radios),
+        );
+        expect(detector.classify(page), expected);
+      }
+    });
+
     // ── Login ──
     test('detects login by form', () {
       final p = EvaluationProbeResult.fromJson(_makeProbe(hasLoginForm: true));
@@ -501,6 +550,147 @@ void main() {
     test('error probe → unknown', () {
       final p = EvaluationProbeResult.fromJson(_makeProbe(error: 'fail'));
       expect(detector.classify(p), EvaluationPageType.unknown);
+    });
+  });
+
+  group('WebView 加载恢复', () {
+    late _WebView web;
+    late EvaluationWebViewController controller;
+
+    setUp(() {
+      web = _WebView();
+      controller = EvaluationWebViewController()..attach(web);
+    });
+    tearDown(() => controller.dispose());
+
+    testWidgets('仅在可信评价页显示操作栏，失效后不能继续批量处理', (tester) async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      Future<void> render() => tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+              bottomNavigationBar: EvaluationAutomationBar(controller: automation),
+            ),
+          ));
+      final action = find.text('填写并保存当前');
+      await render();
+      expect(action, findsNothing);
+      final login = controller.probePage();
+      web.probes.single.complete(_makeProbe(hasLoginForm: true));
+      await login;
+      await render();
+      expect(action, findsNothing);
+      controller.onLoadStart();
+      final list = controller.probePage();
+      web.probes.last.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await list;
+      await render();
+      expect(action, findsOneWidget);
+      controller.onHttpError(401);
+      await render();
+      expect(action, findsNothing);
+      await automation.startBatch();
+      expect(web.probes, hasLength(2));
+    });
+
+    test('主文档的 HTTP 错误不被后续加载完成覆盖，刷新后能登录', () async {
+      controller.onHttpError(403);
+      final failed = controller.probePage();
+      expect(web.probes, isEmpty);
+      expect(await failed, EvaluationPageType.accessDenied);
+      await controller.reload();
+      expect(controller.currentPageType, EvaluationPageType.loading);
+      final login = controller.probePage();
+      web.probes.single.complete(_makeProbe(hasLoginForm: true));
+      expect(await login, EvaluationPageType.login);
+      expect(controller.lastHttpError, isNull);
+    });
+
+    test('停止后返回的旧课程快照不会触发填写', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      expect(await page, EvaluationPageType.evaluationForm);
+
+      final operation = automation.fillAndSaveCurrent();
+      web.probes.last.complete(form);
+      await Future<void>.delayed(Duration.zero);
+      expect(web.probes, hasLength(3));
+      automation.stopBatch();
+      web.probes.last.complete('{"fingerprint":"course"}');
+      await Future<void>.delayed(Duration.zero);
+      expect(web.probes, hasLength(3));
+      await operation;
+      expect(automation.isRunning, isFalse);
+    });
+
+    test('保存跳转到结果页时停止自动处理，不误报手动停止或重复提交', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      controller.onPageTypeChanged = automation.onPageTypeChanged;
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      await page;
+      final operation = automation.fillAndSaveCurrent();
+      for (final response in [
+        form,
+        '{"fingerprint":"course"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      final save = web.probes.last;
+      controller.onLoadStart();
+      final result = controller.probePage();
+      web.probes.last.complete(_makeProbe(
+        hasSubmittedText: true,
+        pageTextSample: '保存成功',
+      ));
+      expect(await result, EvaluationPageType.submitted);
+      save.complete('{"success":true}');
+      await operation;
+      expect(automation.isRunning, isFalse);
+      expect(automation.progress.message, contains('请核对'));
+      expect(automation.progress.completedCount, 0);
+      await automation.startBatch(submitMode: true);
+      expect(web.probes, hasLength(6));
+    });
+
+    test('连续导航时旧表单的识别结果不阻塞、不覆盖新登录页', () async {
+      final previous = controller.probePage();
+      await controller.reload();
+      final login = controller.probePage();
+      expect(web.probes, hasLength(2));
+      web.probes.last.complete(_makeProbe(
+        url: 'https://jxw.sylu.edu.cn/xtgl/login_slogin.html?ticket=private',
+        title: 'private',
+        hasLoginForm: true,
+      ));
+      expect(await login, EvaluationPageType.login);
+      web.probes.first.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex, pageTextSample: '课程列表',
+      ));
+      await previous;
+      expect(controller.currentPageType, EvaluationPageType.login);
+      expect(controller.buildDiagnosticMessage(), isNot(contains('private')));
     });
   });
 

@@ -53,6 +53,28 @@ func RequiredLegalDocuments(includeEduConsent bool) []string {
 	return documents
 }
 
+// RecordLegalDocuments 复用各入口的同意证据格式，场景单独保存。
+func RecordLegalDocuments(tx *gorm.DB, userID uint, documents []string, scene string, acceptedAt time.Time) error {
+	for _, document := range documents {
+		acknowledgementType, scope := "agreement", "account"
+		if document == LegalDocumentPrivacyPolicy {
+			acknowledgementType = "acknowledged"
+		}
+		if document == LegalDocumentEduDataConsent {
+			acknowledgementType, scope = "separate_consent", "education"
+		}
+		consent := UserLegalConsent{
+			UserID: userID, Document: document, Version: LegalDocumentVersion,
+			AcknowledgementType: acknowledgementType, Scope: scope, Scene: scene,
+		}
+		if err := tx.Where("user_id = ? AND document = ? AND version = ? AND scene = ?", userID, document, LegalDocumentVersion, scene).
+			Assign(map[string]interface{}{"accepted_at": acceptedAt, "revoked_at": nil}).FirstOrCreate(&consent).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // FunctionalLegalDocuments 描述需要在具体写操作前单独确认的文件，不参与基础登录门禁。
 func FunctionalLegalDocuments() []string {
 	return []string{LegalDocumentCommunityRules, LegalDocumentContentComplaint, LegalDocumentSDKDisclosure}
@@ -63,19 +85,27 @@ func LegalConsentStateForUser(db *gorm.DB, user User) (LegalConsentState, error)
 	if user.LegalConsentRevokedAt != nil {
 		return LegalConsentStateRevoked, nil
 	}
-
-	documents := RequiredLegalDocuments(user.IsEduAuthorized())
 	var acceptedCount int64
-	if err := db.Model(&UserLegalConsent{}).
-		Where("user_id = ? AND version = ? AND revoked_at IS NULL AND document IN ?", user.ID, LegalDocumentVersion, documents).
-		Distinct("document").
-		Count(&acceptedCount).Error; err != nil {
+	if err := RequiredConsentCount(db, user.ID, user.IsEduAuthorized()).Scan(&acceptedCount).Error; err != nil {
 		return "", err
 	}
-	if acceptedCount != int64(len(documents)) {
-		return LegalConsentStateRequired, nil
+	return user.ConsentState(acceptedCount), nil
+}
+
+// RequiredConsentCount 只统计本账户当前版本的必需文档，多个签署场景只算一次。
+func RequiredConsentCount(db *gorm.DB, userID uint, includeEdu bool) *gorm.DB {
+	return db.Model(&UserLegalConsent{}).Select("COUNT(DISTINCT document)").
+		Where("user_id = ? AND version = ? AND revoked_at IS NULL AND document IN ?", userID, LegalDocumentVersion, RequiredLegalDocuments(includeEdu))
+}
+
+func (user User) ConsentState(acceptedCount int64) LegalConsentState {
+	if user.LegalConsentRevokedAt != nil {
+		return LegalConsentStateRevoked
 	}
-	return LegalConsentStateActive, nil
+	if acceptedCount != int64(len(RequiredLegalDocuments(user.IsEduAuthorized()))) {
+		return LegalConsentStateRequired
+	}
+	return LegalConsentStateActive
 }
 
 type PersonalDataRequestType string

@@ -513,3 +513,8 @@ func (h *LotteryHandler) Draw(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "开奖成功"})
 }
+
+func (h *LotteryHandler) participation(eventID, userID uint) *gorm.DB {
+	return h.db.Model(&models.LotteryParticipant{}).
+		Where("lottery_id = ? AND user_id = ?", eventID, userID)
+}

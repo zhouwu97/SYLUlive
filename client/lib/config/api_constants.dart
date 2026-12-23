@@ -10,6 +10,7 @@ class ApiConstants {
   static const String _legacyBaseUrl = String.fromEnvironment('API_URL');
   static const String _defaultAppBaseUrl = 'https://sylulive.online/api';
   static const String stickerAssetVersion = '20260729-1';
+  static String get appAssets => '$baseUrl/app/assets/v1';
 
   static String get baseUrl {
     if (kIsWeb) return _webBaseUrl.isNotEmpty ? _webBaseUrl : '/api';

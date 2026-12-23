@@ -1,10 +1,6 @@
-import 'dart:convert';
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-
-import '../../../services/publish_session_scope.dart';
 
 import '../domain/academic_provider.dart';
 
@@ -175,47 +171,6 @@ final class AcademicIdentityBinding {
       );
 }
 
-/// Provider 身份验证契约。
-///
-/// 研究生实例包含一次性 challenge 和学校公钥；本科实例只包含
-/// `undergraduate_preverify` 模式及服务端 verify endpoint。密码只由调用方
-/// 在一次请求期间短暂持有，challenge 材料不落地到持久化存储。
-final class AcademicIdentityChallenge {
-  const AcademicIdentityChallenge({
-    required this.providerId,
-    required this.studentId,
-    required this.challengeType,
-    this.verificationMode = 'school_login',
-    this.challengeToken,
-    this.captchaBytes,
-    this.schoolPublicKey,
-    this.schoolPublicKeyFingerprint,
-    this.expiresAt,
-    this.verifyEndpoint,
-    this.legacyEndpoint,
-    this.isChange = false,
-  });
-
-  final AcademicProviderId providerId;
-  final String studentId;
-  final String challengeType;
-  final String verificationMode;
-  final String? challengeToken;
-  final Uint8List? captchaBytes;
-  final String? schoolPublicKey;
-  final String? schoolPublicKeyFingerprint;
-  final DateTime? expiresAt;
-  final String? verifyEndpoint;
-  final String? legacyEndpoint;
-  final bool isChange;
-
-  bool get isUndergraduatePreverify =>
-      verificationMode.trim().toLowerCase() == 'undergraduate_preverify';
-
-  bool get isExpired =>
-      expiresAt == null || !expiresAt!.isAfter(DateTime.now().toUtc());
-}
-
 /// 访问服务端 provider-aware 身份路由。Dio 必须是已由 AuthProvider 注入
 /// JWT 的共享实例；本类不自己读取或保存 App Token。
 final class AcademicIdentityClient {
@@ -381,268 +336,6 @@ final class AcademicIdentityClient {
     }
   }
 
-  /// 200 响应必须声明本科 `undergraduate_preverify` 模式；旧部署仅在
-  /// challenge 路由明确返回 404 或 ROUTE_UNSUPPORTED 时由协调器回退。
-  Future<AcademicIdentityChallenge?> requestChallenge({
-    required AcademicProviderId providerId,
-    required String studentId,
-    String? redirectUri,
-    AcademicIdentityKey? currentIdentity,
-    PublishSessionScope? session,
-  }) async {
-    final normalizedStudentId = studentId.trim();
-    if (normalizedStudentId.isEmpty) {
-      throw const AcademicIdentityApiException(
-        'INVALID_REQUEST',
-        '请输入教务学号',
-      );
-    }
-    try {
-      final response = await _dio.post(
-        currentIdentity == null
-            ? '/student-identity/challenge'
-            : '/student-identity/change/challenge',
-        options: _verificationOptions(session),
-        data: <String, Object?>{
-          if (currentIdentity != null) ...{
-            'current_provider_id': currentIdentity.providerId.value,
-            'current_student_id': currentIdentity.studentId,
-          },
-          'provider_id': providerId.value,
-          'student_id': normalizedStudentId,
-          if (redirectUri != null && redirectUri.trim().isNotEmpty)
-            'redirect_uri': redirectUri.trim(),
-        },
-      );
-      final data = _requireMap(response, '获取教务挑战');
-      if (currentIdentity != null &&
-          (data['operation'] != 'change' ||
-              (data['challenge_token']?.toString().isEmpty ?? true) ||
-              DateTime.tryParse(data['expires_at']?.toString() ?? '') ==
-                  null)) {
-        throw const AcademicIdentityApiException(
-            'INVALID_RESPONSE', '服务端未返回有效换绑挑战');
-      }
-      final required = data['challenge_required'] == true;
-      final challengeProvider = AcademicProviderId.tryParse(
-        data['provider_id']?.toString() ?? '',
-      );
-      final challengeStudent = data['student_id']?.toString().trim() ?? '';
-      final verificationMode =
-          data['verification_mode']?.toString().trim().toLowerCase() ?? '';
-      if (!required &&
-          verificationMode == 'undergraduate_preverify' &&
-          providerId == AcademicProviderId.syluUndergraduate &&
-          challengeProvider == providerId &&
-          challengeStudent == normalizedStudentId) {
-        return AcademicIdentityChallenge(
-          providerId: challengeProvider!,
-          studentId: challengeStudent,
-          challengeType: verificationMode,
-          isChange: currentIdentity != null,
-          challengeToken: data['challenge_token']?.toString(),
-          schoolPublicKeyFingerprint:
-              data['school_public_key_fingerprint']?.toString(),
-          expiresAt: DateTime.tryParse(data['expires_at']?.toString() ?? ''),
-          verificationMode: verificationMode,
-          verifyEndpoint: _normalizeApiPath(
-            data['verify_endpoint'],
-            fallback: '/student-identity/verify',
-          ),
-          legacyEndpoint: data['legacy_endpoint']?.toString(),
-        );
-      }
-      if (!required) {
-        // 新服务端必须明确声明验证模式；只有路由不存在时调用方才允许
-        // 回退旧 /edu/bind，避免把任意响应误当成已验证身份。
-        throw const AcademicIdentityApiException(
-          'INVALID_RESPONSE',
-          '本科教务身份验证模式无效',
-        );
-      }
-      final challengeToken = data['challenge_token']?.toString().trim() ?? '';
-      final captcha = _decodeBase64(data['captcha']);
-      final publicKey = data['school_public_key']?.toString().trim() ?? '';
-      final fingerprint =
-          data['school_public_key_fingerprint']?.toString().trim() ?? '';
-      final rawChallengeType = data['challenge_type']?.toString().trim() ?? '';
-      final expiresAt = DateTime.tryParse(
-        data['expires_at']?.toString() ?? '',
-      )?.toUtc();
-      final resolvedProvider = challengeProvider;
-      if (resolvedProvider == null ||
-          resolvedProvider != providerId ||
-          challengeStudent != normalizedStudentId ||
-          challengeToken.isEmpty ||
-          captcha == null ||
-          captcha.isEmpty ||
-          publicKey.isEmpty ||
-          fingerprint.isEmpty ||
-          expiresAt == null) {
-        throw const AcademicIdentityApiException(
-          'INVALID_RESPONSE',
-          '教务挑战响应格式无效',
-        );
-      }
-      return AcademicIdentityChallenge(
-        providerId: resolvedProvider,
-        isChange: currentIdentity != null,
-        studentId: challengeStudent,
-        // 研究生服务端当前以 school_login 表示“学校登录前置验证”，
-        // 即使旧服务端漏传类型也按该协议处理。
-        challengeType:
-            rawChallengeType.isEmpty ? 'school_login' : rawChallengeType,
-        verificationMode:
-            verificationMode.isEmpty ? 'school_login' : verificationMode,
-        challengeToken: challengeToken,
-        captchaBytes: Uint8List.fromList(captcha),
-        schoolPublicKey: publicKey,
-        schoolPublicKeyFingerprint: fingerprint,
-        expiresAt: expiresAt,
-      );
-    } on AcademicIdentityApiException {
-      rethrow;
-    } on DioException catch (error) {
-      throw _networkError(error, '获取教务挑战失败');
-    }
-  }
-
-  Future<AcademicIdentityBinding> verify({
-    required AcademicIdentityChallenge challenge,
-    required String captcha,
-    required String encryptedPassword,
-    PublishSessionScope? session,
-  }) async {
-    if (challenge.isUndergraduatePreverify) {
-      throw const AcademicIdentityApiException(
-        'INVALID_REQUEST',
-        '本科身份请使用 verify-only 请求',
-      );
-    }
-    final challengeToken = challenge.challengeToken;
-    final fingerprint = challenge.schoolPublicKeyFingerprint;
-    if (challenge.isExpired || challengeToken == null || fingerprint == null) {
-      throw const AcademicIdentityApiException(
-        'CHALLENGE_EXPIRED',
-        '教务挑战已过期，请重新获取',
-      );
-    }
-    final normalizedCaptcha = captcha.trim();
-    final normalizedEncryptedPassword = encryptedPassword.trim();
-    if (normalizedCaptcha.isEmpty || normalizedEncryptedPassword.isEmpty) {
-      throw const AcademicIdentityApiException(
-        'INVALID_REQUEST',
-        '请输入验证码并完成密码加密',
-      );
-    }
-    try {
-      final response = await _dio.post(
-        challenge.isChange
-            ? '/student-identity/change'
-            : '/student-identity/verify',
-        options: _verificationOptions(session),
-        data: <String, Object?>{
-          'provider_id': challenge.providerId.value,
-          'student_id': challenge.studentId,
-          'challenge_token': challengeToken,
-          'captcha': normalizedCaptcha,
-          'encrypted_password': normalizedEncryptedPassword,
-          'school_public_key_fingerprint': fingerprint,
-        },
-      );
-      final data = _requireMap(response, '验证教务身份');
-      final providerId = AcademicProviderId.tryParse(
-        data['provider_id']?.toString() ?? '',
-      );
-      final studentId = data['student_id']?.toString().trim() ?? '';
-      if (data['verified'] != true ||
-          providerId != challenge.providerId ||
-          studentId != challenge.studentId) {
-        throw const AcademicIdentityApiException(
-          'IDENTITY_MISMATCH',
-          '学校返回的学生身份与当前绑定不一致',
-        );
-      }
-      if (data['verification_method'] !=
-          academicVerificationMethodSchoolProfile) {
-        throw const AcademicIdentityApiException(
-          'ACADEMIC_BINDING_CONTRACT_ERROR',
-          '教务认证回执缺少学校核验依据，请更新服务器后重试',
-        );
-      }
-      return AcademicIdentityBinding(
-        providerId: providerId!,
-        studentId: studentId,
-        verified: true,
-        verifiedAt: DateTime.tryParse(
-          data['verified_at']?.toString() ?? '',
-        )?.toUtc(),
-        verificationMethod: academicVerificationMethodSchoolProfile,
-        verificationVersion: data['verification_version']?.toString(),
-        bindingVersion: (data['binding_version'] as num?)?.toInt() ?? 1,
-        changedAt: DateTime.tryParse(data['changed_at']?.toString() ?? ''),
-      );
-    } on AcademicIdentityApiException {
-      rethrow;
-    } on DioException catch (error) {
-      throw _networkError(error, '验证教务身份失败');
-    }
-  }
-
-  /// 本科 verify-only：密码只在当前 HTTP 请求中传给服务端 pre_verify Provider。
-  /// 响应必须携带服务端学校核验后的身份，客户端不接受请求字段回声作为证明。
-  Future<AcademicIdentityBinding> verifyUndergraduatePreverify({
-    required AcademicIdentityChallenge challenge,
-    required String password,
-    PublishSessionScope? session,
-  }) async {
-    if (!challenge.isUndergraduatePreverify ||
-        challenge.providerId != AcademicProviderId.syluUndergraduate) {
-      throw const AcademicIdentityApiException(
-        'INVALID_REQUEST',
-        '当前身份不是本科 verify-only 契约',
-      );
-    }
-    final normalizedPassword = password;
-    if (normalizedPassword.isEmpty) {
-      throw const AcademicIdentityApiException(
-        'INVALID_REQUEST',
-        '请输入教务密码',
-      );
-    }
-    try {
-      final response = await _dio.post(
-        challenge.isChange
-            ? '/student-identity/change'
-            : _normalizeApiPath(
-                challenge.verifyEndpoint,
-                fallback: '/student-identity/verify',
-              ),
-        options: _verificationOptions(session),
-        data: <String, Object?>{
-          'provider_id': challenge.providerId.value,
-          'student_id': challenge.studentId,
-          'password': normalizedPassword,
-          if (challenge.isChange) ...{
-            'challenge_token': challenge.challengeToken,
-            'school_public_key_fingerprint':
-                challenge.schoolPublicKeyFingerprint ?? '',
-          },
-        },
-      );
-      final data = _requireMap(response, '验证本科教务身份');
-      return _parseVerifiedBinding(
-        data,
-        expectedProvider: challenge.providerId,
-        expectedStudentId: challenge.studentId,
-      );
-    } on AcademicIdentityApiException {
-      rethrow;
-    } on DioException catch (error) {
-      throw _networkError(error, '验证本科教务身份失败');
-    }
-  }
-
   Map<String, dynamic> _requireMap(
       Response<dynamic> response, String operation) {
     final data = response.data;
@@ -661,15 +354,6 @@ final class AcademicIdentityClient {
     }
     return Map<String, dynamic>.from(data);
   }
-
-  // 认证拦截器在真正发送与刷新重放前校验发起会话，不能只检查响应归属。
-  Options? _verificationOptions(PublishSessionScope? session) => session == null
-      ? null
-      : Options(
-          extra: session.requestExtra,
-          sendTimeout: const Duration(seconds: 12),
-          receiveTimeout: const Duration(seconds: 45),
-        );
 
   /// 本机声明回执的专用解析器：接受「声明已接收」，拒绝「自称已核验」。
   ///
@@ -816,36 +500,10 @@ final class AcademicIdentityClient {
           '请先在「设置 → 隐私与数据」确认用户协议和隐私政策，再重试教务认证',
       'ACADEMIC_SESSION_INVALID' => '学校会话格式无效，请在原教务入口重新连接',
       'ACADEMIC_IDENTITY_UNVERIFIED' => '学校尚未确认该教务身份，请重新绑定',
-      'ACADEMIC_CHALLENGE_REPLAYED' => '教务挑战已使用，请刷新后重试',
       'ACADEMIC_RATE_LIMITED' || 'ACADEMIC_RATE_LIMIT' => '教务请求过于频繁，请稍后再试',
       'ACADEMIC_PROVIDER_UNAVAILABLE' => '教务身份验证暂不可用，请稍后重试',
       'ACADEMIC_IDENTITY_FROZEN' => '服务器暂未开放教务认证；本机连接教务尚未完成服务器认证，请留意公告，无需反复重新绑定',
       _ => '$operation失败，请稍后重试',
     };
-  }
-
-  List<int>? _decodeBase64(Object? raw) {
-    if (raw is! String) return null;
-    final value = raw.trim();
-    if (value.isEmpty) return null;
-    final comma = value.indexOf(',');
-    final encoded = comma >= 0 ? value.substring(comma + 1) : value;
-    try {
-      return base64Decode(encoded);
-    } on FormatException {
-      return null;
-    }
-  }
-
-  String _normalizeApiPath(Object? raw, {required String fallback}) {
-    final value = raw?.toString().trim() ?? '';
-    if (value.isEmpty) return fallback;
-    final uri = Uri.tryParse(value);
-    if (uri == null || uri.hasScheme || uri.hasAuthority) return fallback;
-    var path = uri.path;
-    if (path == '/api') return '/';
-    if (path.startsWith('/api/')) path = path.substring('/api'.length);
-    if (!path.startsWith('/')) path = '/$path';
-    return path;
   }
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	canteenbiz "shenliyuan/internal/canteen"
 	"shenliyuan/internal/middleware"
 	"shenliyuan/internal/models"
 )
@@ -656,7 +657,7 @@ func TestEnsureLegacyReviewEventDoesNotResurrectHiddenRating(t *testing.T) {
 	if err := h.db.Create(&rating).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := ensureLegacyReviewEvent(h.db, canteen.ID, user.ID); err != nil {
+	if err := canteenbiz.EnsureLegacyReviewEvent(h.db, canteen.ID, user.ID); err != nil {
 		t.Fatal(err)
 	}
 	var count int64

@@ -480,8 +480,11 @@ void main() {
     await tester.tap(find.text('前往主题设置'));
     await tester.pumpAndSettle();
     expect(find.text('界面设置'), findsOneWidget);
-    await tester.ensureVisible(find.text('恢复外观'));
-    await tester.tap(find.text('恢复外观'));
+    final restoreAppearance = find.text('恢复外观');
+    await tester.scrollUntilVisible(restoreAppearance, 240,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(restoreAppearance);
     await tester.pumpAndSettle();
     await tester.tap(find.text('恢复上一个外观'));
     await _settleIo(tester);

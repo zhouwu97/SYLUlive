@@ -1,3 +1,4 @@
+import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -71,7 +72,7 @@ Widget _app(
   return MaterialApp(
     home: MediaQuery(
       data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-      child: CompetitionAwardEditorScreen(dio: dio, initial: initial),
+      child: CompetitionAwardEditorScreen(repository: CompetitionRepository(dio), initial: initial),
     ),
   );
 }

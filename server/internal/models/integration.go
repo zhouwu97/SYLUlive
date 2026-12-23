@@ -25,18 +25,22 @@ type IntegrationDeviceRequest struct {
 
 // IntegrationBinding 的学校快照字段保留兼容，不再作为 QQ 基础授权的准入条件。
 type IntegrationBinding struct {
-	ID                string     `gorm:"size:36;primaryKey" json:"binding_id"`
-	OwnerID           uint       `gorm:"not null;uniqueIndex:ux_integration_owner_active,where:state = 'active'" json:"-"`
-	InstallationID    string     `gorm:"size:36;not null;uniqueIndex:ux_integration_install_active,where:state = 'active'" json:"installation_id"`
-	InstallationName  string     `gorm:"size:80;not null" json:"installation_name"`
-	State             string     `gorm:"size:20;not null;index" json:"state"`
-	Scopes            string     `gorm:"size:512;not null" json:"scopes"`
-	Epoch             uint       `gorm:"not null;default:1" json:"epoch"`
-	AcademicBindingID uint       `gorm:"not null" json:"-"`
-	AcademicVersion   uint       `gorm:"not null" json:"-"`
-	TokenVersion      int        `gorm:"not null" json:"-"`
-	CreatedAt         time.Time  `json:"created_at"`
-	RevokedAt         *time.Time `json:"revoked_at,omitempty"`
+	ID                    string     `gorm:"size:36;primaryKey" json:"binding_id"`
+	OwnerID               uint       `gorm:"not null;uniqueIndex:ux_integration_owner_active,where:state = 'active'" json:"-"`
+	InstallationID        string     `gorm:"size:36;not null;uniqueIndex:ux_integration_install_active,where:state = 'active'" json:"installation_id"`
+	InstallationName      string     `gorm:"size:80;not null" json:"installation_name"`
+	State                 string     `gorm:"size:20;not null;index" json:"state"`
+	Scopes                string     `gorm:"size:512;not null" json:"scopes"`
+	Epoch                 uint       `gorm:"not null;default:1" json:"epoch"`
+	AcademicBindingID     uint       `gorm:"not null" json:"-"`
+	AcademicVersion       uint       `gorm:"not null" json:"-"`
+	TokenVersion          int        `gorm:"not null" json:"-"`
+	CreatedAt             time.Time  `json:"created_at"`
+	RevokedAt             *time.Time `json:"revoked_at,omitempty"`
+	LegalConsentNonceHash string     `gorm:"size:64;not null;default:''" json:"-"`
+	LegalConsentVersion   string     `gorm:"size:32;not null;default:''" json:"-"`
+	LegalConsentType      string     `gorm:"size:16;not null;default:''" json:"-"`
+	LegalConsentExpiresAt *time.Time `json:"-"`
 }
 
 type IntegrationCredential struct {

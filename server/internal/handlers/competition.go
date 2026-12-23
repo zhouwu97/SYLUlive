@@ -1797,9 +1797,13 @@ func (h *CompetitionHandler) InitCalendar(c *gin.Context) {
 	c.JSON(http.StatusOK, calendar)
 }
 
+func (h *CompetitionHandler) ownedCalendars(userID uint) *gorm.DB {
+	return h.db.Model(&models.UserCompetitionCalendar{}).Where("user_id = ?", userID)
+}
+
 func (h *CompetitionHandler) ensureCalendar(userID uint) (models.UserCompetitionCalendar, error) {
 	var calendar models.UserCompetitionCalendar
-	err := h.db.Where("user_id = ?", userID).First(&calendar).Error
+	err := h.ownedCalendars(userID).First(&calendar).Error
 	if err == nil {
 		return calendar, nil
 	}
@@ -1811,7 +1815,7 @@ func (h *CompetitionHandler) ensureCalendar(userID uint) (models.UserCompetition
 		return calendar, nil
 	}
 	// 并发初始化时唯一索引可能由另一请求先占用，重新读取即可。
-	if err := h.db.Where("user_id = ?", userID).First(&calendar).Error; err != nil {
+	if err := h.ownedCalendars(userID).First(&calendar).Error; err != nil {
 		return calendar, err
 	}
 	return calendar, nil

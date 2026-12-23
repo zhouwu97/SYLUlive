@@ -261,6 +261,7 @@ class HomeWidgetService {
   }
 
   static Future<void> syncCourseData(CourseScheduleProvider provider) async {
+    if (provider.isMemoryOnly) return;
     final generation = provider.contextGeneration;
     await AcademicAuxiliaryOwnership.write(
         'widget', provider.academicIdentity, () => _syncCourseData(provider),
@@ -387,9 +388,9 @@ class HomeWidgetService {
   }) async {
     final cached = entries.toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
-    _lastExamEntries = cached;
-    _lastExamIdentity = identity;
     Future<void> action() async {
+      _lastExamEntries = cached;
+      _lastExamIdentity = identity;
       final now = DateTime.now();
       final exams =
           cached.where((exam) => exam.endTime.isAfter(now)).map((exam) {
@@ -434,7 +435,7 @@ class HomeWidgetService {
   static Future<void> _clearExamData() async {
     try {
       final prefs = await AppPreferencesStore.getInstance();
-      await prefs.remove(_examDataKey);
+      if (!await prefs.remove(_examDataKey)) throw StateError('清理考试小组件失败');
       _lastExamEntries = null;
       _lastExamIdentity = null;
       await _refreshNative();
@@ -468,9 +469,9 @@ class HomeWidgetService {
   static Future<void> syncAll() async {
     final course = _lastCourseProvider;
     final exams = _lastExamEntries;
+    final identity = _lastExamIdentity;
     if (course != null) await syncCourseData(course);
     if (exams != null) {
-      final identity = _lastExamIdentity;
       if (identity != null) {
         await _syncExamData(exams, identity: identity);
       } else {

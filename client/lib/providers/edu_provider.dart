@@ -8,6 +8,7 @@ import '../features/campus_data/storage/academic_cache_store.dart';
 import '../features/campus_data/storage/account_scoped_snapshot_store.dart';
 import '../features/academic/application/academic_session_controller.dart';
 import '../features/academic/storage/academic_persistence_gate.dart';
+import '../features/academic/storage/academic_persistence_policy.dart';
 import '../features/academic/storage/academic_storage_preferences.dart';
 import '../features/academic/data/mapper/raw_grade_mapper.dart';
 import '../features/academic/domain/academic_failure.dart';
@@ -18,7 +19,6 @@ import '../features/academic/storage/academic_connection_store.dart';
 import '../models/edu_academic_situation.dart';
 import '../models/edu_credit_requirement.dart';
 import '../models/edu_grade.dart';
-import '../utils/edu_semester_utils.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 
 /// 操作结果，包含成功状态和错误信息
@@ -359,6 +359,10 @@ class EduProvider extends ChangeNotifier {
   ) async {
     final contextKey = _persistenceContextKey;
     final identity = _academicSessionController?.identity;
+    bool isCurrent() =>
+        _userId == userId &&
+        contextKey == _persistenceContextKey &&
+        identity == _academicSessionController?.identity;
     AcademicPersistenceRegistry.set(userId, enabled: false);
     final storage = await AppPreferencesStore.getInstance();
     final prefs = AcademicStoragePreferences(
@@ -367,22 +371,35 @@ class EduProvider extends ChangeNotifier {
       store: storage,
     );
     await prefs.migrateLegacyPreferences();
-    var enabled = prefs.saveAcademicData;
+    if (!isCurrent()) return;
+    if (prefs.cleanupPending) {
+      final recovery = AcademicPersistencePolicy.forAccount(
+        appUserId: userId,
+        identity: identity,
+        sourceAccountId: sourceAccountId,
+        preferences: storage,
+        snapshotStore: _snapshotStoreBuilder?.call(userId),
+      );
+      try {
+        await recovery.load();
+      } catch (error) {
+        debugPrint('教务资料清理未完成，保持读写关闭: ${error.runtimeType}');
+        return;
+      } finally {
+        await recovery.close();
+      }
+    }
     if (!prefs.hasMigrated && sourceAccountId.isNotEmpty) {
       // 是否存在旧快照不能覆盖用户选择，也不能关闭新账号的课表保存能力。
       await prefs.markMigrated();
     }
-    if (prefs.cleanupPending) enabled = false;
-    if (_userId != userId ||
-        contextKey != _persistenceContextKey ||
-        identity != _academicSessionController?.identity) {
-      return;
-    }
-    if (identity != null &&
-        AcademicConnectionStore(identity, storage).cleanupPending) {
-      enabled = false;
-    }
-    AcademicPersistenceRegistry.set(userId, enabled: enabled);
+    if (!isCurrent()) return;
+    final blocked = prefs.cleanupPending ||
+        (identity != null &&
+            AcademicConnectionStore(identity, storage).cleanupPending);
+    AcademicPersistenceRegistry.set(userId,
+        enabled: !blocked && prefs.saveAcademicData,
+        memoryOnly: !blocked && !prefs.saveAcademicData);
   }
 
   /// 将教务会话状态投影到旧 Provider 的兼容字段。
@@ -617,7 +634,7 @@ class EduProvider extends ChangeNotifier {
     _applyAcademicSessionState();
   }
 
-  /// 重新读取当前账号的教务状态，供 Agent 恢复原请求前确认会话确实可用。
+  /// 重新读取当前账号的教务状态。
   Future<void> refreshStatus() async {
     final userId = _userId;
     if (userId == null || userId.isEmpty) return;
@@ -1152,67 +1169,6 @@ class EduProvider extends ChangeNotifier {
     );
   }
 
-  /// 为个人助手同步从入学至今的全部有效学期，并在加密仓库中记录完整性。
-  Future<OperationResult<int>> syncAllGrades() async {
-    final requestUserId = _userId;
-    final requestSourceAccountId = _studentId.trim();
-    final requestSourceKind = _activeAcademicSourceKind;
-    if (requestUserId == null || requestSourceAccountId.isEmpty) {
-      return OperationResult.fail('请先完成教务绑定');
-    }
-    await _persistenceReady;
-    final terms = EduSemester.buildSemesterList(enrollmentYear);
-    var syncedTerms = 0;
-    String? lastError;
-    String? lastErrorCode;
-    for (final term in terms) {
-      final result = await fetchGrades(term.year, term.semester);
-      if (!_isSameAcademicContext(
-        requestUserId,
-        requestSourceAccountId,
-        requestSourceKind,
-      )) {
-        return OperationResult.fail('用户已切换');
-      }
-      if (result.success) {
-        syncedTerms++;
-      } else {
-        lastError = result.errorMessage;
-        lastErrorCode = result.errorCode;
-        break;
-      }
-    }
-    if (syncedTerms == terms.length) {
-      final store = _academicCacheStoreFor(
-        appUserId: requestUserId,
-        sourceAccountId: requestSourceAccountId,
-      );
-      try {
-        await store?.markGradeSyncComplete();
-      } catch (error) {
-        debugPrint('保存成绩完整同步标记失败: ${error.runtimeType}');
-        return OperationResult.fail(
-          '成绩已获取，但保存加密成绩失败',
-          errorCode: 'local_storage_failed',
-        );
-      }
-      return OperationResult.ok(syncedTerms);
-    }
-    if (syncedTerms > 0) {
-      // 部分学期可用时仍返回已同步数量，Gateway 会标记为需要刷新并明确提示范围不完整。
-      return OperationResult(
-        success: true,
-        data: syncedTerms,
-        errorMessage: '仅同步了部分学期，已保留已有缓存',
-        errorCode: 'refresh_incomplete',
-      );
-    }
-    return OperationResult.fail(
-      lastError ?? '自动同步成绩失败',
-      errorCode: lastErrorCode,
-    );
-  }
-
   Future<OperationResult<EduGradeDetail>> fetchGradeDetail(
     EduGrade grade,
     String year,
@@ -1402,18 +1358,22 @@ class EduProvider extends ChangeNotifier {
     if (user == null || account.isEmpty) return null;
     await _persistenceReady;
     try {
-      final raw = await _academicCacheStoreFor(
+      final snapshot = await _academicCacheStoreFor(
         appUserId: user,
         sourceAccountId: account,
-      )?.readCreditRequirements();
+      )?.readSnapshot();
+      final raw = snapshot?.creditRequirements;
       if (raw == null ||
           generation != _academicSessionController?.contextGeneration ||
           !_isSameAcademicContext(user, account, source)) {
         return null;
       }
+      final value = EduCreditRequirementOverview.fromJson(raw);
       final entry = CreditRequirementCacheEntry(
-          data: EduCreditRequirementOverview.fromJson(raw),
-          updatedAt: DateTime.now());
+          data: value,
+          updatedAt: snapshot!.creditRequirementsFetchedAt ??
+              value.capturedAt ??
+              snapshot.fetchedAt);
       _creditRequirementCache[
           _creditRequirementCacheKey(user, account, source)] = entry;
       return entry;
@@ -1537,22 +1497,12 @@ class EduProvider extends ChangeNotifier {
       sourceAccountId,
       sourceKind,
     );
-    final cached = _creditRequirementCache[key];
-    if (!forceRefresh && cached != null) return OperationResult.ok(cached.data);
-    final cachedRaw = forceRefresh
-        ? null
-        : await _academicCacheStoreFor(
-            appUserId: requestUserId,
-            sourceAccountId: sourceAccountId,
-          )?.readCreditRequirements();
-    if (cachedRaw != null &&
-        _isSameAcademicContext(requestUserId, sourceAccountId, sourceKind)) {
-      final value = EduCreditRequirementOverview.fromJson(cachedRaw);
-      _creditRequirementCache[key] = CreditRequirementCacheEntry(
-        data: value,
-        updatedAt: DateTime.now(),
-      );
-      return OperationResult.ok(value);
+    if (!forceRefresh) {
+      final cached = await restoreCachedCreditRequirements();
+      if (!_isSameAcademicContext(requestUserId, sourceAccountId, sourceKind)) {
+        return OperationResult.fail('用户已切换');
+      }
+      if (cached != null) return OperationResult.ok(cached.data);
     }
     final controller = _academicSessionController;
     if (controller == null) {

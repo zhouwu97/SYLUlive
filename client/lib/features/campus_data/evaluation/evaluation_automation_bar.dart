@@ -18,13 +18,12 @@ class EvaluationAutomationBar extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final progress = controller.progress;
-        final state = progress.state;
         final isDark = Theme.of(context).brightness == Brightness.dark;
 
-        if (state == EvaluationAutomationState.idle ||
-            state == EvaluationAutomationState.completed ||
-            state == EvaluationAutomationState.failed ||
-            state == EvaluationAutomationState.stopped) {
+        if (!controller.isRunning) {
+          if (!controller.webViewController.canEvaluate) {
+            return const SizedBox.shrink();
+          }
           return _buildIdleBar(context, progress, isDark);
         }
 
@@ -105,12 +104,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () async {
-                      final confirm = await _showConfirmDialog(context, isDark);
-                      if (confirm == true) {
-                        controller.startBatch(submitMode: false);
-                      }
-                    },
+                    onPressed: () => _confirmBatch(context, submit: false),
                     child: const Text('自动完成待评(仅保存)'),
                   ),
                 ),
@@ -121,13 +115,7 @@ class EvaluationAutomationBar extends StatelessWidget {
               children: [
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () async {
-                      final confirm =
-                          await _showSubmitConfirmDialog(context, isDark);
-                      if (confirm == true) {
-                        controller.startBatch(submitMode: true);
-                      }
-                    },
+                    onPressed: () => _confirmBatch(context, submit: true),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.red[700],
                       foregroundColor: Colors.white,
@@ -241,7 +229,20 @@ class EvaluationAutomationBar extends StatelessWidget {
     );
   }
 
-  Future<bool?> _showConfirmDialog(BuildContext context, bool isDark) {
+  Future<void> _confirmBatch(BuildContext context, {required bool submit}) async {
+    final page = controller.webViewController.lastProbe;
+    final confirmed = await (submit
+        ? _showSubmitConfirmDialog(context)
+        : _showConfirmDialog(context));
+    if (!context.mounted ||
+        confirmed != true ||
+        controller.webViewController.lastProbe != page) {
+      return;
+    }
+    await controller.startBatch(submitMode: submit);
+  }
+
+  Future<bool?> _showConfirmDialog(BuildContext context) {
     return showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
@@ -265,7 +266,7 @@ class EvaluationAutomationBar extends StatelessWidget {
     );
   }
 
-  Future<bool?> _showSubmitConfirmDialog(BuildContext context, bool isDark) {
+  Future<bool?> _showSubmitConfirmDialog(BuildContext context) {
     return showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(

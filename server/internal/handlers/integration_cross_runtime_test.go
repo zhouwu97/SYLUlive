@@ -18,6 +18,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+	"shenliyuan/internal/academiccalendar"
 	"shenliyuan/internal/middleware"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
@@ -34,19 +35,23 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "http", web.Scheme)
 	require.Equal(t, "127.0.0.1", web.Hostname())
+	// 发布后的每日经验按上海自然日记账，独立运行也要走与服务启动相同的时区初始化。
+	local, shanghai := time.Local, academiccalendar.ShanghaiLocation
+	t.Cleanup(func() { time.Local, academiccalendar.ShanghaiLocation = local, shanghai })
+	require.NoError(t, academiccalendar.InitializeTimezone())
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file:"+uuid.NewString()+"?mode=memory&cache=shared"), &gorm.Config{Logger: logger.Discard})
 	require.NoError(t, err)
 	pool, err := db.DB()
 	require.NoError(t, err)
 	pool.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = pool.Close(); middleware.InvalidateTokenVersionCache(91234) })
+	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AcademicIdentityBinding{}, &models.RefreshToken{}, &models.IntegrationBinding{}, &models.IntegrationCredential{}, &models.IntegrationDeviceRequest{}, &models.IntegrationAction{}, &models.IntegrationAudit{}, &models.IntegrationRateBucket{}, &models.Post{}, &models.Reply{}, &models.WaterSection{}, &models.WaterSectionMute{}, &models.ManagedBot{}, &models.PersonalUploadedSnapshot{}, &models.AcademicSnapshot{}, &models.AIUserPermission{}, &models.CheckIn{}, &models.File{}, &models.PostImage{}, &models.ReplyImage{}))
 	const owner = 91234
 	const otherOwner = owner + 1
 	const secret = "synthetic-cross-runtime-only-secret"
 	require.NoError(t, db.AutoMigrate(&models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}))
-	require.NoError(t, db.AutoMigrate(&models.Notification{}, &models.FileUploadGrant{}, &models.ImageVariant{}, &models.UserCheckInStat{}, &models.UserExperienceLedger{}))
+	require.NoError(t, db.AutoMigrate(&models.Notification{}, &models.FileUploadGrant{}, &models.ImageVariant{}, &models.UserCheckInStat{}, &models.UserExperienceLedger{}, &models.ExpLog{}))
 	require.NoError(t, models.EnsureCheckInSchema(db))
 	require.NoError(t, db.Create(&models.User{ID: owner, Nickname: "跨端合成用户", Role: models.RoleAdmin, AccountStatus: "active"}).Error)
 	for _, doc := range []string{models.LegalDocumentUserAgreement, models.LegalDocumentPrivacyPolicy, models.LegalDocumentCommunityRules} {
@@ -64,7 +69,6 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 		}
 		require.NoError(t, db.Create(&models.UserLegalConsent{UserID: otherOwner, Document: doc, Version: models.LegalDocumentVersion, AcceptedAt: time.Now(), AcknowledgementType: ack}).Error)
 	}
-	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(otherOwner) })
 	for _, slug := range []string{"campus_life", "course_study"} {
 		require.NoError(t, db.Create(&models.WaterSection{Slug: slug, Title: slug, Status: "active"}).Error)
 	}
@@ -140,6 +144,11 @@ func TestIntegrationWebAstrBotCrossRuntime(t *testing.T) {
 	require.NoError(t, db.Where("author_id = ?", secondBot.UserID).Find(&secondPosts).Error)
 	require.Len(t, secondPosts, 1)
 	require.NotEqual(t, secondBot.UserID, bot.UserID)
+	for _, id := range []uint{bot.UserID, secondBot.UserID} {
+		var actions []string
+		require.NoError(t, db.Model(&models.ExpLog{}).Where("user_id = ?", id).Pluck("action", &actions).Error)
+		require.ElementsMatch(t, []string{services.GlobalActionPostDaily, services.GlobalActionReplyDaily}, actions)
+	}
 	require.False(t, bot.Enabled, "pausing the first account does not stop the second")
 	t.Log(string(lines[len(lines)-1]))
 }

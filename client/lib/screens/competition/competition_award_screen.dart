@@ -1,3 +1,4 @@
+import '../../features/competition/competition_repository.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:async';
@@ -13,12 +14,12 @@ import 'competition_award_editor_screen.dart';
 import '../../widgets/app_card.dart';
 
 class CompetitionAwardScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final Object accountKey;
 
   const CompetitionAwardScreen({
     super.key,
-    required this.dio,
+    required this.repository,
     required this.accountKey,
   });
 
@@ -59,7 +60,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     final serial = ++_loadSerial;
     if (mounted) setState(() => _loading = true);
     try {
-      final response = await widget.dio.get('/user/competition-awards');
+      final response = await widget.repository.awards();
       final data = Map<String, dynamic>.from(response.data as Map);
       final items = ((data['items'] as List?) ?? const [])
           .map((item) =>
@@ -86,7 +87,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CompetitionAwardEditorScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           initial: initial,
         ),
       ),
@@ -113,7 +114,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     if (confirmed != true || _deleting.contains(award.id)) return;
     setState(() => _deleting.add(award.id));
     try {
-      await widget.dio.delete('/user/competition-awards/${award.id}');
+      await widget.repository.deleteAward(award.id);
       if (!mounted) return;
       setState(
           () => _items = _items.where((item) => item.id != award.id).toList());
@@ -165,7 +166,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     setState(() => _changingVerification.add(award.id));
     try {
       final action = submit ? 'submit-verification' : 'cancel-verification';
-      await widget.dio.post('/user/competition-awards/${award.id}/$action');
+      await widget.repository.awardAction(award.id, action);
       if (!mounted) return;
       await _load();
       if (mounted) {

@@ -97,7 +97,6 @@ class AcademicVaultSnapshot {
     this.situation,
     this.creditRequirements,
     this.creditRequirementsFetchedAt,
-    this.isGradeSyncComplete = false,
     this.profile,
     this.gradeDetails = const <String, Map<String, dynamic>>{},
   }) : terms = Map<String, AcademicTermSnapshot>.unmodifiable(terms);
@@ -109,7 +108,6 @@ class AcademicVaultSnapshot {
   final AcademicSituationSnapshot? situation;
   final Map<String, dynamic>? creditRequirements;
   final DateTime? creditRequirementsFetchedAt;
-  final bool isGradeSyncComplete;
   final Map<String, dynamic>? profile;
   final Map<String, Map<String, dynamic>> gradeDetails;
 }
@@ -211,7 +209,6 @@ class AcademicCacheStore {
                     payload['credit_requirements_fetched_at'] as String,
                   )?.toUtc()
                 : null,
-        isGradeSyncComplete: payload['grade_sync_complete'] == true,
         profile: payload['profile'] is Map
             ? Map<String, dynamic>.from(payload['profile'] as Map)
             : null,
@@ -270,21 +267,6 @@ class AcademicCacheStore {
     await _serializeMutation(() async {
       final payload = await _readPayload() ?? _emptyPayload();
       payload['academic_situation'] = record.toPayload();
-      await _writePayload(payload);
-    });
-  }
-
-  /// 只有所有有效学期均成功请求后才写入完成标记，防止局部成绩被当成完整 GPA 数据。
-  Future<void> markGradeSyncComplete() async {
-    await AcademicPersistenceRegistry.waitUntilReady(appUserId);
-    final canWrite = persistenceGate.allowPersonalDataPersistence;
-    if (!canWrite) {
-      return;
-    }
-    _validateNamespace();
-    await _serializeMutation(() async {
-      final payload = await _readPayload() ?? _emptyPayload();
-      payload['grade_sync_complete'] = true;
       await _writePayload(payload);
     });
   }
@@ -403,7 +385,6 @@ class AcademicCacheStore {
         'academic_situation': null,
         'credit_requirements': null,
         'credit_requirements_fetched_at': null,
-        'grade_sync_complete': false,
         'profile': null,
         'grade_details': <String, dynamic>{},
       };

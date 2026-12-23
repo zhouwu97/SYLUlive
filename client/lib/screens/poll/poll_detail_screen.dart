@@ -13,15 +13,16 @@ import '../../providers/auth_provider.dart';
 import '../../providers/poll_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
+import '../../widgets/app_page_background.dart';
 import '../../widgets/global_background_wrapper.dart';
 import '../../services/poll_service.dart';
 import '../../services/post_reply_service.dart';
 import '../../services/post_reply_reads.dart';
 import '../../services/reply_notification_session.dart';
-import '../../services/idempotency_key.dart';
+import '../../services/publish_session_scope.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/app_action_popup_menu.dart';
 import '../../widgets/post_reply/post_reply_list.dart';
@@ -76,8 +77,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   bool _loadingMoreReplies = false;
   int _replyRequestVersion = 0;
   bool _sending = false;
-  String? _replyIdempotencyKey;
-  String? _replyIdempotencyFingerprint;
   late final PollService _service;
   late final PostReplyService _replyService;
   final _replyAnchorKeys = <int, GlobalKey>{};
@@ -101,7 +100,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
     _notificationSession = ReplyNotificationSession.capture(auth);
     final dio = auth.dio;
     _service = PollService(dio);
-    _replyService = PostReplyService(dio);
+    _replyService = context.read<PostReplyService?>() ?? PostReplyService(dio);
     _reload();
   }
 
@@ -234,7 +233,9 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         if (_postReads?.session.isCurrent(auth) != true) {
           _postReads?.dispose();
           _postReads = PostReplyReads(auth, postId,
-              targetReplyId: _notificationSession.isCurrent(auth) ? widget.targetReplyId : null);
+              targetReplyId: _notificationSession.isCurrent(auth)
+                  ? widget.targetReplyId
+                  : null);
         }
         unawaited(_postReads!.refresh());
       }
@@ -366,17 +367,18 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         mounted &&
         auth.user?.id == accountId &&
         auth.accountSessionEpoch == epoch;
-    final fingerprint = _replyFingerprint(_post!.id, draft);
-    if (_replyIdempotencyFingerprint != fingerprint) {
-      _replyIdempotencyFingerprint = fingerprint;
-      _replyIdempotencyKey = newIdempotencyKey('reply');
-    }
     setState(() => _sending = true);
     try {
       final reply = await _replyService.submit(
         _post!.id,
         draft,
-        idempotencyKey: _replyIdempotencyKey,
+        confirmResend: () async =>
+            mounted &&
+            current() &&
+            await PostReplyComposer.confirmResend(context) &&
+            current(),
+        session: PublishSessionScope(
+            accountId: accountId!, accountSessionEpoch: epoch),
       );
       if (!mounted || !current()) return null;
       setState(() {
@@ -392,9 +394,9 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       });
       context.read<PostProvider>().applyExternalPostUpdate(_post!);
       context.read<PollProvider>().applyExternalPostUpdate(_post!);
-      _replyIdempotencyKey = null;
-      _replyIdempotencyFingerprint = null;
       return reply;
+    } on ReplyReviewRequired {
+      return null;
     } on DioException catch (error) {
       if (mounted && current()) {
         AppFeedback.showSnackBar(
@@ -404,20 +406,17 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         );
       }
       return null;
-    } catch (_) {
+    } catch (error) {
       if (mounted && current()) {
-        AppFeedback.showSnackBar(context, '评论失败', isError: true);
+        AppFeedback.showSnackBar(
+            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论失败',
+            isError: true);
       }
       return null;
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
-
-  String _replyFingerprint(int postId, PostReplyDraft draft) =>
-      '$postId|${draft.text}|${draft.parentReplyId}|${draft.replyToUserId}|'
-      '${draft.replyToReplyId}|${draft.sticker?.id}|${draft.favoriteImage?.key}|'
-      '${draft.localImage?.path}';
 
   void _openLogin() {
     Navigator.of(context).pushNamed('/login');
@@ -710,13 +709,14 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final transparentBackground = widget.isDesktopSplitMode ||
-        context.watch<ThemeProvider?>()?.hasSeeThroughBackground == true;
+    final transparentBackground =
+        widget.isDesktopSplitMode || AppPageBackground.showsWallpaper(context);
     final post = _post;
     if (post == null) {
       return Scaffold(
         backgroundColor: transparentBackground ? Colors.transparent : null,
         appBar: AppBar(
+          flexibleSpace: const PhotoHeaderBackdrop(),
           automaticallyImplyLeading: !widget.hideBackButton,
           leading: widget.hideBackButton
               ? null
@@ -742,6 +742,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       backgroundColor: transparentBackground ? Colors.transparent : null,
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
+        flexibleSpace: const PhotoHeaderBackdrop(),
         automaticallyImplyLeading: !widget.hideBackButton,
         leading:
             widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
@@ -765,8 +766,17 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                   children: [
                     Padding(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg),
-                        child: AppContentSurface.reading(
+                            horizontal: AppSpacing.sm),
+                        child: AppCardSurface(
+                          followCardOpacity: false,
+                          applyCardStyle: false,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs),
+                          decoration: BoxDecoration(
+                            color: AppThemeTokens.of(context).card,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -786,32 +796,33 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
                           ),
                         )),
                     const SizedBox(height: 8),
-                    PollPostCard(
-                      post: post,
-                      variant: PollCardVariant.centerFull,
-                      margin: EdgeInsets.zero,
-                      onPostUpdated: (updated) {
-                        setState(() {
-                          _post = updated;
-                        });
-                      },
-                      onAuthorTap: widget.onAuthorTap ??
-                          (id) => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => UserHomeScreen(userId: id),
+                    AppSolidSurfaceScope(
+                      child: PollPostCard(
+                        post: post,
+                        variant: PollCardVariant.centerFull,
+                        margin: EdgeInsets.zero,
+                        onPostUpdated: (updated) {
+                          setState(() {
+                            _post = updated;
+                          });
+                        },
+                        onAuthorTap: widget.onAuthorTap ??
+                            (id) => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => UserHomeScreen(userId: id),
+                                  ),
                                 ),
-                              ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     AppCardSurface(
                       key: const ValueKey('poll-comments-surface'),
                       followCardOpacity: false,
+                      applyCardStyle: true,
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? AppColors.surfaceSecondaryDark
-                            : AppColors.surfaceSecondaryLight,
+                        color: AppThemeTokens.of(context).card,
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                       ),
                       child: Column(

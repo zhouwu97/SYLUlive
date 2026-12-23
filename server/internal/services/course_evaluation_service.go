@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -488,7 +489,7 @@ func (s *CourseEvaluationService) Update(userID, submissionID uint, raw UpdateCo
 			}
 			return courseEvalErr(CodeCourseEvaluationSubjectUnavailable, "读取评价记录失败", err)
 		}
-		if raw.Revision != submission.Revision {
+		if submission.Status == models.CourseEvaluationStatusSuperseded || raw.Revision != submission.Revision {
 			return courseEvalErr(CodeCourseEvaluationRevisionConflict, "评价已被更新，请刷新后重试", nil)
 		}
 		input = canonicalizeTargetNames(tx, input)
@@ -624,6 +625,13 @@ func (s *CourseEvaluationService) applySubmission(tx *gorm.DB, submission *model
 		submission.TeacherRatingID = nil
 		submission.TeacherID = nil
 	} else {
+		// 待审核投稿不会走评分写入。它也必须和课程或教师归并串行，避免归并后出现指向旧实体的新记录。
+		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("merged_into_id IS NULL").First(subject, subject.ID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, courseEvalErr(CodeCourseEvaluationConflict, "课程已被合并，请刷新后重试", err)
+			}
+			return nil, err
+		}
 		submission.CourseSubjectID = &subject.ID
 		submission.CourseSubjectName = subject.Name
 		submission.ProposedCourseName = ""
@@ -641,6 +649,14 @@ func (s *CourseEvaluationService) applySubmission(tx *gorm.DB, submission *model
 		input.CourseName = subject.Name
 	}
 	if teacher != nil {
+		if !subject.Verified || !teacher.Verified {
+			if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("merged_into_id IS NULL AND course_subject_id = ?", subject.ID).First(teacher, teacher.ID).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil, courseEvalErr(CodeCourseEvaluationConflict, "教师归属已改变，请刷新后重试", err)
+				}
+				return nil, err
+			}
+		}
 		input.TeacherName = teacher.Name
 	}
 	submission.DedupKey = models.CourseEvaluationDedupKey(
@@ -936,6 +952,17 @@ func upsertTeacherRating(tx *gorm.DB, userID, teacherID uint, submission *models
 	}
 }
 
+func (s *CourseEvaluationService) ownSubmissions(userID uint) *gorm.DB {
+	return s.db.Model(&models.CourseEvaluationSubmission{}).Where("user_id = ?", userID)
+}
+
+// CanReadSubmission 用户可查个人记录。已被替代的旧提交不再提供写入回执。
+func (s *CourseEvaluationService) CanReadSubmission(ctx context.Context, userID, id uint) (bool, error) {
+	var count int64
+	err := s.ownSubmissions(userID).WithContext(ctx).Where("id = ? AND status <> ?", id, models.CourseEvaluationStatusSuperseded).Count(&count).Error
+	return count == 1, err
+}
+
 // ListMine 分页读取当前用户的提交记录。
 func (s *CourseEvaluationService) ListMine(userID uint, limit int, cursor string) (*SubmissionPage, error) {
 	if s == nil || s.db == nil {
@@ -944,7 +971,7 @@ func (s *CourseEvaluationService) ListMine(userID uint, limit int, cursor string
 	if userID == 0 {
 		return nil, courseEvalErr(CodeCourseEvaluationForbidden, "请先登录", nil)
 	}
-	query := s.db.Model(&models.CourseEvaluationSubmission{}).Where("user_id = ?", userID)
+	query := s.ownSubmissions(userID)
 	return s.paginate(query, limit, cursor)
 }
 

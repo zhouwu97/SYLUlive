@@ -12,5 +12,6 @@ beautifulsoup4==4.15.0
 ddddocr==1.6.1
 # Verify existing model outputs before upgrading the inference runtime.
 onnxruntime==1.30.0
-Pillow==13.0.0
+# 上游 PyPI 发行版尚未包含 CVE-2026-137940 修复，使用已审查的修复提交。
+Pillow @ https://codeload.github.com/python-pillow/Pillow/tar.gz/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08
 pycryptodome==3.23.0

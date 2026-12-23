@@ -23,6 +23,18 @@ const scheduleImportImageLimit = 4 << 20
 const ScheduleImportBodyLimit = scheduleImportImageLimit + (64 << 10)
 
 func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
+	return newNoticeImportHandler(importer, false)
+}
+
+func NewExamImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
+	return newNoticeImportHandler(importer, true)
+}
+
+func newNoticeImportHandler(importer *ai.ScheduleImporter, exam bool) gin.HandlerFunc {
+	prefix := "schedule_import_"
+	if exam {
+		prefix = "exam_import_"
+	}
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		if c.GetUint("user_id") == 0 {
@@ -30,14 +42,14 @@ func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
 			return
 		}
 		if importer == nil {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"code": "schedule_import_unavailable"})
+			c.JSON(http.StatusServiceUnavailable, gin.H{"code": prefix + "unavailable"})
 			return
 		}
 		if err := c.Request.ParseMultipartForm(ScheduleImportBodyLimit); err != nil {
 			if middleware.IsRequestBodyTooLarge(err) {
 				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"code": "request_body_too_large"})
 			} else {
-				c.JSON(http.StatusBadRequest, gin.H{"code": "schedule_import_invalid_input"})
+				c.JSON(http.StatusBadRequest, gin.H{"code": prefix + "invalid_input"})
 			}
 			return
 		}
@@ -57,7 +69,7 @@ func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
 		if dateErr != nil || utf8.RuneCountInString(input.Text) > 4000 ||
 			(input.ClassLabel != "" && !ai.ValidScheduleImportClassLabel(input.ClassLabel)) ||
 			len(files) > 1 || (input.Text == "" && len(files) == 0) {
-			c.JSON(http.StatusBadRequest, gin.H{"code": "schedule_import_invalid_input"})
+			c.JSON(http.StatusBadRequest, gin.H{"code": prefix + "invalid_input"})
 			return
 		}
 		if len(files) == 1 {
@@ -67,7 +79,7 @@ func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
 			}
 			file, err := files[0].Open()
 			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"code": "schedule_import_invalid_image"})
+				c.JSON(http.StatusBadRequest, gin.H{"code": prefix + "invalid_image"})
 				return
 			}
 			data, err := io.ReadAll(file)
@@ -75,7 +87,7 @@ func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
 			cfg, format, decodeErr := image.DecodeConfig(bytes.NewReader(data))
 			if err != nil || decodeErr != nil || (format != "png" && format != "jpeg") ||
 				cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 {
-				c.JSON(http.StatusBadRequest, gin.H{"code": "schedule_import_invalid_image"})
+				c.JSON(http.StatusBadRequest, gin.H{"code": prefix + "invalid_image"})
 				return
 			}
 			input.ImageDataURL = "data:image/" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
@@ -83,16 +95,26 @@ func NewScheduleImportHandler(importer *ai.ScheduleImporter) gin.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 45*time.Second)
 		defer cancel()
-		result, err := importer.Parse(ctx, input)
+		var result any
+		var err error
+		if exam {
+			result, err = importer.ParseExams(ctx, input)
+		} else {
+			result, err = importer.Parse(ctx, input)
+		}
 		switch {
 		case err == nil:
 			c.JSON(http.StatusOK, result)
 		case errors.Is(err, ai.ErrScheduleImportEmpty):
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"code": "schedule_import_no_courses"})
+			code := "schedule_import_no_courses"
+			if exam {
+				code = "exam_import_no_exams"
+			}
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"code": code})
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			c.JSON(http.StatusGatewayTimeout, gin.H{"code": "schedule_import_timeout"})
+			c.JSON(http.StatusGatewayTimeout, gin.H{"code": prefix + "timeout"})
 		default:
-			c.JSON(http.StatusBadGateway, gin.H{"code": "schedule_import_provider_failed"})
+			c.JSON(http.StatusBadGateway, gin.H{"code": prefix + "provider_failed"})
 		}
 	}
 }

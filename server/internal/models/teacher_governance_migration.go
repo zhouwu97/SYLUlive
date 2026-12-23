@@ -38,10 +38,14 @@ func EnsureTeacherGovernanceSchema(db *gorm.DB) error {
 	if err := ensureActiveTeacherUniqueIndex(db); err != nil {
 		return err
 	}
-	_ = db.Exec(`DROP INDEX IF EXISTS uq_course_subjects_normalized_name`).Error
-	_ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_course_subjects_active_normalized_name
+	if err := db.Exec(`DROP INDEX IF EXISTS uq_course_subjects_normalized_name`).Error; err != nil {
+		return err
+	}
+	if err := db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS uq_course_subjects_active_normalized_name
 		ON course_subjects(normalized_name)
-		WHERE merged_into_id IS NULL`).Error
+		WHERE merged_into_id IS NULL`).Error; err != nil {
+		return err
+	}
 	if err := cleanDirtyTeacherAliases(db); err != nil {
 		return err
 	}
@@ -177,44 +181,11 @@ func migrateExactDuplicateTeacher(tx *gorm.DB, batchID string, keeper, loser Tea
 				migratedRatings++
 			}
 
-			// 投票去重与重挂
-			var votes []TeacherRatingVote
-			if err := tx.Where("rating_id IN ?", []uint{winner.ID, loserR.ID}).
-				Order("updated_at DESC, id DESC").Find(&votes).Error; err != nil {
+			moved, err := MergeTeacherRatingVotes(tx, loserR.ID, winner.ID)
+			if err != nil {
 				return err
 			}
-			seenVoters := map[uint]bool{}
-			for _, v := range votes {
-				if seenVoters[v.UserID] {
-					if err := tx.Delete(&TeacherRatingVote{}, v.ID).Error; err != nil {
-						return err
-					}
-				} else {
-					seenVoters[v.UserID] = true
-					if v.RatingID != winner.ID {
-						if err := tx.Model(&TeacherRatingVote{}).Where("id = ?", v.ID).
-							Update("rating_id", winner.ID).Error; err != nil {
-							return err
-						}
-						migratedVotes++
-					}
-				}
-			}
-
-			// 重算 winner 评价的有用/无用统计
-			var upCount, downCount int64
-			if err := tx.Model(&TeacherRatingVote{}).Where("rating_id = ? AND vote_type = ?", winner.ID, "up").Count(&upCount).Error; err != nil {
-				return err
-			}
-			if err := tx.Model(&TeacherRatingVote{}).Where("rating_id = ? AND vote_type = ?", winner.ID, "down").Count(&downCount).Error; err != nil {
-				return err
-			}
-			if err := tx.Model(&TeacherRating{}).Where("id = ?", winner.ID).Updates(map[string]interface{}{
-				"helpful_count":   int(upCount),
-				"unhelpful_count": int(downCount),
-			}).Error; err != nil {
-				return err
-			}
+			migratedVotes += moved
 
 			// 关联提交标记为 superseded
 			var loserSubs []CourseEvaluationSubmission
@@ -231,6 +202,7 @@ func migrateExactDuplicateTeacher(tx *gorm.DB, batchID string, keeper, loser Tea
 			for _, sub := range loserSubs {
 				if err := tx.Model(&CourseEvaluationSubmission{}).Where("id = ?", sub.ID).Updates(map[string]interface{}{
 					"status":                      CourseEvaluationStatusSuperseded,
+					"dedup_key":                   SupersededEvaluationKey(),
 					"teacher_id":                  keeper.ID,
 					"teacher_rating_id":           nil,
 					"superseded_by_submission_id": winnerSubID,

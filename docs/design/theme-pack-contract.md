@@ -230,7 +230,7 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | `backdrop` | 见下表，至少一项 | 氛围背景。没有壁纸图片的页面显示它；页面因此保持透明，但顶栏文字仍按"无壁纸"取色 |
 | `cardStyle.fill` | `solid`、`tint`、`glass` | `tint`／`glass` 把默认卡片底色向 `primaryContainer` 混合 32%；显式指定底色的卡片不变 |
 | `sectionMark` | `{style: none／dot／bar／icon, image}`；icon 必须带 `decorations/` 下的透明图 | 区块标题前的主题记号，按 `primary` 着色 |
-| `illustrations` | `{empty, error}`，`decorations/` 下透明 PNG／WebP，长边 ≤ 1024，≤ 1MB | 共享空状态、错误状态在图标位置显示插画；加载态不替换 |
+| `illustrations` | `{empty, error, loading}`，引用 `decorations/` 下的透明 PNG／WebP。空态和错误插画长边 ≤ 1024，加载分镜图为 1024×744。单张上限 1 MiB | `empty` 和 `error` 用于共享空态和错误态。`loading` 提供 4 列 × 6 行分镜，每格 256×124，按从左到右、从上到下的顺序播放。播放需要客户端支持该字段。 |
 | `ornaments` | 键为 `postCard`、`campusHeader`、`campusNotice`、`campusServices`、`fab`，值见下表 | 角饰：首页信息流帖子卡片、校园页头信息卡、校园通知卡、校园服务宫格、首页发帖按钮。`fab` 的坐标以 52×52 的圆形按钮为基准，通常用负 `dy` 让角色趴在按钮上沿；只在手机底栏布局的首页出现，旧版 App 会忽略这个键 |
 | `cardArt` | `{image, alignment, width, opacity}`：image 为 `decorations/` 下透明插画（插画限制）；alignment 取 `bottomRight`（默认）、`bottomLeft`、`topRight`、`topLeft`；width 0.2–0.7，占卡片宽度的比例，默认 0.42，最宽 200 逻辑像素；opacity 0.04–0.4，默认 0.14 | 内容卡片（帖子、评论区、说明卡、表单卡等）里的淡底图，画在内容后面并按卡片圆角裁切；胶囊、圆形、弹窗面板和过小的卡片不画 |
 | `serviceIcons` | 键为 `edu`、`canteen`、`ranking`、`team`、`map`、`calendar`（校园服务）和 `erke`、`fitness`、`exam`、`papers`、`sites`、`cloudGame`、`lottery`（工具箱），以及 `menu`、`messages`、`search`（首页顶栏的菜单、消息按钮和搜索框图标），值为 `icons/` 下透明方图（图标限制） | 替换入口图标：服务与工具按 40×40 显示，不再叠加识别色底板；顶栏菜单 26、消息 25、搜索 22 逻辑像素，按原图颜色显示，未读红点仍由 App 绘制。没给的键保持原图标，旧版 App 忽略新增的键 |
@@ -416,6 +416,7 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | 自定义桌面图标 | WebP、PNG | 正方形，边长 432–1024，不能有透明像素 | 1MB |
 | 页头背景 | WebP、JPEG、PNG | 投稿长边 1200–2048，本机导入保留 2048 上限 | 2MB |
 | 装饰贴纸 | WebP、PNG | 长边不超过 1024 | 512KB |
+| 加载分镜图 | 静态 WebP、PNG | 1024×744 | 1 MiB |
 
 **字体文件**：
 
@@ -431,6 +432,7 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 
 - 重新编码全部图片，同时去掉元数据：壁纸、页头背景和预览图编码为 JPEG，质量从 88 按 8 递减至 40，取首个不超过用途上限的结果，仍超限则拒绝；图标、贴纸和插画编码为 PNG，保留透明度和已有调色板；PNG 输出超限时等比缩小后重新编码，图标和桌面图标分别保留 48、432 的最小边长；
 - 同步改写 manifest 中的路径；
+- 加载分镜图转为 PNG 时保留原尺寸和透明度。PNG 超过 1 MiB 时返回 `theme_image_invalid`，防止分镜坐标因缩放而偏移。
 - 规范包内不含 WebP。最终编码结果必须满足上表的用途体积和尺寸限制，不能只检查转码前输入。
 - 商城下载与私有待审包先由下载器核对规范包的 SHA-256，再执行客户端包体 48MiB、解压总量 96MiB、单图 8MiB、ZIP CRC32 与字体安全检查，不重复执行制作阶段的图标／贴纸单图体积限制，兼容历史规范化转码膨胀的已上架图片。本机导入和直接选择主题素材仍执行上表用途规格；普通本机背景裁剪流程独立。
 

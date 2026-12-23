@@ -1,11 +1,11 @@
-import 'package:shenliyuan/widgets/app_surface_transition.dart';
-import '../../providers/theme_provider.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import '../../utils/edu_semester_utils.dart';
 import '../../models/edu_academic_situation.dart';
 import '../../models/edu_grade.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
+import '../app_page_background.dart';
+import '../global_background_wrapper.dart';
 
 enum _DrawerPage { menu, semesterList }
 
@@ -55,10 +55,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     final data = await widget.onRefreshGrades!();
     if (!mounted) return;
     setState(() => _isRefreshingGrades = false);
-    if (data != null) {
-      await Future.delayed(const Duration(milliseconds: 300));
-      if (mounted) Navigator.of(context).pop();
-    }
+    if (data != null) Scaffold.of(context).closeEndDrawer();
   }
 
   Future<void> _handleRefreshAcademic() async {
@@ -76,7 +73,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     final success = await widget.onSemesterChanged(year, semester);
     if (!mounted) return;
     if (success) {
-      Navigator.of(context).pop();
+      Scaffold.of(context).closeEndDrawer();
     } else {
       setState(() => _loadingSemesterKey = null);
     }
@@ -84,32 +81,36 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
     return Drawer(
       width: (MediaQuery.sizeOf(context).width * 0.80).clamp(300.0, 340.0),
       elevation: 0,
-      backgroundColor: Colors.transparent,
+      backgroundColor: colors.background,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(
           left: Radius.circular(24),
         ),
       ),
-      child: AppCardSurface(
-        followCardOpacity: false,
-        decoration: BoxDecoration(color: isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4),
-          borderRadius: const BorderRadius.horizontal(left: Radius.circular(24))),
-        child: SafeArea(
-        child: AnimatedSwitcher(
-          transitionBuilder: (child, animation) =>
-              AppSurfaceFadeTransition(opacity: animation, child: child),
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: _page == _DrawerPage.menu
-              ? _buildMenu(context)
-              : _buildSemesterList(context),
-        ),
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (AppPageBackground.showsWallpaper(context))
+            const CustomBackgroundLayer(),
+          AppSolidSurfaceScope(
+            child: SafeArea(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: _page == _DrawerPage.menu
+                    ? _buildMenu(context)
+                    : _buildSemesterList(context),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -145,7 +146,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         ),
         IconButton(
           tooltip: '关闭',
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Scaffold.of(context).closeEndDrawer(),
           icon: const Icon(Icons.close_rounded),
         ),
       ],
@@ -153,25 +154,17 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
   }
 
   Widget _buildCompactAcademicCard(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final subColor = isDark ? Colors.grey.shade400 : const Color(0xFF7A8087);
-    final borderColor =
-        isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2EFEA);
+    final colors = AppThemeTokens.of(context);
+    final accent = colors.primary;
+    final subColor = colors.textSecondary;
 
     return AppCardSurface(
+      applyCardStyle: true,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: isDark
-            ? null
-            : const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Colors.white, Color(0xFFF1FBF7)],
-              ),
-        color: isDark ? const Color(0xFF1E2226) : null,
+        color: colors.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
+        border: Border.all(color: colors.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,12 +282,11 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
   }
 
   Widget _semesterEntry() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final titleColor = isDark ? Colors.white : const Color(0xFF1F2328);
+    final colors = AppThemeTokens.of(context);
+    final titleColor = colors.textPrimary;
 
     return AppCardMaterial(
-      color: isDark ? const Color(0xFF1E2226) : Colors.white,
+      color: colors.card,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () => setState(() => _page = _DrawerPage.semesterList),
@@ -304,9 +296,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: context.watch<ThemeProvider?>()?.frostedGlass == true ? Colors.transparent : isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : const Color(0xFFE6E8EB),
+              color: colors.cardBorder,
             ),
           ),
           child: Row(
@@ -315,13 +305,11 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? accent.withValues(alpha: 0.12)
-                      : const Color(0xFFEAF6F3),
+                  color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(Icons.calendar_month_outlined,
-                    size: 18, color: accent),
+                    size: 18, color: colors.onPrimaryContainer),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -335,8 +323,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                 ),
               ),
               Icon(Icons.chevron_right_rounded,
-                  size: 20,
-                  color: isDark ? Colors.grey.shade500 : Colors.grey.shade400),
+                  size: 20, color: colors.textTertiary),
             ],
           ),
         ),
@@ -351,7 +338,6 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         label: '刷新当前成绩',
         onTap: _handleRefreshGrades,
         loading: _isRefreshingGrades,
-        fullWidth: true,
       );
     }
 
@@ -383,27 +369,24 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
     required String label,
     required VoidCallback? onTap,
     bool loading = false,
-    bool fullWidth = false,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final textColor = isDark ? Colors.white : const Color(0xFF1F2328);
+    final colors = AppThemeTokens.of(context);
+    final accent = colors.primary;
+    final textColor = colors.textPrimary;
 
     return AppCardMaterial(
-      color: isDark ? const Color(0xFF1E2226) : Colors.white,
+      color: colors.card,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: loading ? null : onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: context.watch<ThemeProvider?>()?.frostedGlass == true ? Colors.transparent : isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : const Color(0xFFE6E8EB),
+              color: colors.cardBorder,
             ),
           ),
           alignment: Alignment.center,
@@ -419,14 +402,17 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                       CircularProgressIndicator(strokeWidth: 2, color: accent),
                 )
               else
-                Icon(icon, size: 18, color: accent),
+                Icon(icon, size: 18, color: colors.onPrimaryContainer),
               const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: textColor,
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
+                  ),
                 ),
               ),
             ],
@@ -450,10 +436,9 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
   Widget _buildSemesterList(BuildContext context) {
     final semesters = EduSemester.buildSemesterList(widget.enrollmentYear);
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final selectedBg =
-        isDark ? const Color(0xFF1D3A36) : const Color(0xFFEAF6F3);
+    final colors = AppThemeTokens.of(context);
+    final accent = colors.primary;
+    final selectedBg = colors.primaryContainer;
 
     return Column(
       key: const ValueKey('semesterList'),
@@ -477,8 +462,6 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         Expanded(
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            addRepaintBoundaries:
-                context.watch<ThemeProvider?>()?.frostedGlass != true,
             children: () {
               String? lastYear;
               final widgets = <Widget>[];

@@ -219,6 +219,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
 
   Future<void> _saveCache(String year, _YearData data) async {
     await _cacheStore.writeYear(year, {
+      'fetched_at': DateTime.now().toUtc().toIso8601String(),
       'total_grade': data.totalGrade,
       'total_score': data.totalScore,
       'scores': data.scores.map((s) {

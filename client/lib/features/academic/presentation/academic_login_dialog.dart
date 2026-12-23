@@ -261,6 +261,10 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
         AcademicLoginCoordinator(controller: widget.controller);
     _studentIdController.addListener(_handleStudentIdChanged);
     _loadSavedState();
+    // 从别处（如校园助手）带着上次失败打开时，直接把错误滚进视野。
+    if (_controller.failure != null || _controller.hasProfileError) {
+      _revealFeedback();
+    }
   }
 
   @override
@@ -404,12 +408,6 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
 
   Future<void> _cancel() async {
     if (_submitting) return;
-    if (widget.changeIdentity &&
-        _coordinator.pendingIdentityChallenge != null) {
-      _coordinator.cancelIdentityVerification();
-      if (mounted) Navigator.of(context).pop(false);
-      return;
-    }
     setState(() => _submitting = true);
     final result = await _coordinator.cancelLogin();
     if (!mounted) return;

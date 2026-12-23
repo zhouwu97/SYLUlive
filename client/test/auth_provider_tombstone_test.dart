@@ -50,10 +50,6 @@ AuthProvider _platformProvider(HttpClientAdapter adapter,
   );
 }
 
-Future<void> _ignoreError(Future<dynamic> future) {
-  return future.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const secureStorageChannel =
@@ -188,8 +184,25 @@ void main() {
     expect(first.success, isTrue, reason: first.errorMessage);
 
     adapter.enqueue(401, {'code': 'invalid_token', 'error': '凭据失效'});
-    await _ignoreError(provider.dio.get('/protected'));
-    await pumpEventQueue(times: 30);
+    // 401 先返回，凭据与未确认评论在后台清理，完成时间取决于文件 I/O。
+    final signedOut = Completer<void>();
+    void onAuthChanged() {
+      if (provider.authState == AuthState.guest && !signedOut.isCompleted) {
+        signedOut.complete();
+      }
+    }
+
+    provider.addListener(onAuthChanged);
+    try {
+      await expectLater(
+        provider.dio.get('/protected'),
+        throwsA(isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 401)),
+      );
+      await signedOut.future.timeout(const Duration(seconds: 5));
+    } finally {
+      provider.removeListener(onAuthChanged);
+    }
     expect(provider.authState, AuthState.guest);
     final afterExpiry = await AppPreferencesStore.getInstance();
     expect(afterExpiry.getBool('auth_force_logged_out'), isTrue);

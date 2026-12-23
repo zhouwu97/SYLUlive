@@ -39,6 +39,13 @@ class EvaluationWebViewController {
 
   String? _lastHttpError;
   String? get lastHttpError => _lastHttpError;
+  String? _loadError;
+  String? get loadError => _loadError;
+  int _navigation = 0;
+
+  bool get canEvaluate =>
+      _currentPageType == EvaluationPageType.courseList ||
+      _currentPageType == EvaluationPageType.evaluationForm;
 
   bool _disposed = false;
 
@@ -52,20 +59,61 @@ class EvaluationWebViewController {
     _webViewController = null;
   }
 
+  void onLoadStart() {
+    _navigation++;
+    _loadError = null;
+    _lastHttpError = null;
+    _lastProbe = null;
+    _lastFillResult = null;
+    _isProbing = false;
+    _isFilling = false;
+    _currentPageType = EvaluationPageType.loading;
+    onPageTypeChanged?.call(_currentPageType);
+  }
+
+  void onLoadError(String message,
+      {EvaluationPageType type = EvaluationPageType.loadFailed}) {
+    _navigation++;
+    _loadError = message;
+    _lastProbe = null;
+    _lastFillResult = null;
+    _isProbing = false;
+    _isFilling = false;
+    _currentPageType = type;
+    onPageTypeChanged?.call(type);
+  }
+
+  void onHttpError(int? statusCode) {
+    _lastHttpError = statusCode == null ? null : 'HTTP $statusCode';
+    final type = switch (statusCode) {
+      401 || 901 => EvaluationPageType.sessionExpired,
+      403 => EvaluationPageType.accessDenied,
+      _ => EvaluationPageType.loadFailed,
+    };
+    final hint = EvaluationPageDetector.hint(type)!;
+    onLoadError(_lastHttpError == null ? hint : '$hint（$_lastHttpError）',
+        type: type);
+  }
+
   /// Run the probe script and classify the page.
   Future<EvaluationPageType> probePage() async {
     final ctrl = _webViewController;
-    if (ctrl == null) return EvaluationPageType.loading;
-    if (_isProbing || _disposed) return _currentPageType;
+    if (ctrl == null || _isProbing) return EvaluationPageType.loading;
+    // Android 在主文档失败后仍会发出 onLoadStop，不能再探测错误页。
+    if (_loadError != null) return _currentPageType;
 
+    final navigation = _navigation;
     _isProbing = true;
     try {
       final raw = await ctrl.evaluateJavascript(source: buildProbeScript());
+      if (_disposed || navigation != _navigation) return EvaluationPageType.loading;
       _lastProbe = _parseProbeResult(raw);
-      _currentPageType = _detector.classify(_lastProbe!, _lastHttpError);
+      _currentPageType = raw == null
+          ? EvaluationPageType.loadFailed
+          : _detector.classify(_lastProbe!);
 
-      if (_currentPageType == EvaluationPageType.evaluationForm) {
-        _lastHttpError = null; // Clear old HTTP error if form is valid
+      if (_currentPageType == EvaluationPageType.loadFailed) {
+        _loadError = EvaluationPageDetector.hint(_currentPageType);
       }
 
       if (kDebugMode) {
@@ -76,16 +124,14 @@ class EvaluationWebViewController {
 
       onPageTypeChanged?.call(_currentPageType);
       return _currentPageType;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[Evaluation] probe error: $e');
-      }
+    } catch (_) {
+      if (_disposed || navigation != _navigation) return EvaluationPageType.loading;
       _currentPageType = EvaluationPageType.unknown;
-      _lastProbe = _emptyProbe('Dart probe exception: $e');
+      _lastProbe = _emptyProbe('页面识别失败');
       onPageTypeChanged?.call(_currentPageType);
       return _currentPageType;
     } finally {
-      _isProbing = false;
+      if (navigation == _navigation) _isProbing = false;
     }
   }
 
@@ -93,16 +139,18 @@ class EvaluationWebViewController {
   Future<EvaluationFillResult?> fill() async {
     final ctrl = _webViewController;
     if (ctrl == null) return null;
-    if (_isFilling || _disposed) return _lastFillResult;
+    if (_isFilling || _disposed) return null;
 
     if (_currentPageType != EvaluationPageType.evaluationForm) {
       onError?.call('请先在网页中选择一门待评价课程。');
       return null;
     }
 
+    final navigation = _navigation;
     _isFilling = true;
     try {
       final raw = await ctrl.evaluateJavascript(source: buildFillScript());
+      if (_disposed || navigation != _navigation) return null;
       _lastFillResult = _parseFillResult(raw);
 
       if (kDebugMode) {
@@ -116,45 +164,34 @@ class EvaluationWebViewController {
 
       onFillCompleted?.call(_lastFillResult!);
       return _lastFillResult;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[Evaluation] fill error: $e');
-      }
-      _lastFillResult = EvaluationFillResult.error('填写脚本执行失败: $e');
+    } catch (_) {
+      if (_disposed || navigation != _navigation) return null;
+      _lastFillResult = EvaluationFillResult.error('填写脚本执行失败');
       onFillCompleted?.call(_lastFillResult!);
       return _lastFillResult;
     } finally {
-      _isFilling = false;
+      if (navigation == _navigation) _isFilling = false;
     }
   }
 
-  Future<void> reload() async {
-    _lastHttpError = null;
+  Future<void> reload() => _navigate((ctrl) => ctrl.reload());
+
+  Future<void> goToIndex() => _navigate((ctrl) => ctrl.loadUrl(
+        urlRequest: URLRequest(url: WebUri(EvaluationUrls.evaluationIndex)),
+      ));
+
+  Future<void> _navigate(Future<void> Function(InAppWebViewController) load) async {
     final ctrl = _webViewController;
     if (ctrl == null) return;
-    _currentPageType = EvaluationPageType.loading;
-    _lastProbe = null;
-    _lastFillResult = null;
-    onPageTypeChanged?.call(_currentPageType);
-    await ctrl.reload();
-  }
-
-  Future<void> goToIndex() async {
-    _lastHttpError = null;
-    final ctrl = _webViewController;
-    if (ctrl == null) return;
-    _currentPageType = EvaluationPageType.loading;
-    _lastProbe = null;
-    _lastFillResult = null;
-    onPageTypeChanged?.call(_currentPageType);
-    await ctrl.loadUrl(
-      urlRequest: URLRequest(url: WebUri(EvaluationUrls.evaluationIndex)),
-    );
-  }
-
-  /// Notify controller of an HTTP error from the WebView layer.
-  void onHttpError(int? statusCode) {
-    _lastHttpError = statusCode != null ? 'HTTP $statusCode' : null;
+    onLoadStart();
+    final navigation = _navigation;
+    try {
+      await load(ctrl);
+    } catch (_) {
+      if (navigation == _navigation && !_disposed) {
+        onLoadError('无法打开教务页面，请重试。');
+      }
+    }
   }
 
   /// Clear cookies for教务-related domains using per-cookie domain/path.
@@ -181,8 +218,7 @@ class EvaluationWebViewController {
     }
     if (_lastProbe != null) {
       final probe = _lastProbe!;
-      buf.writeln('URL: ${probe.url}');
-      buf.writeln('标题: ${probe.title}');
+      buf.writeln('站点: ${Uri.tryParse(probe.url)?.host ?? ''}');
       buf.writeln(
         '单选项: ${probe.radioCount} (${probe.radioGroups.length} 组)',
       );
@@ -198,10 +234,7 @@ class EvaluationWebViewController {
           final rangeMsg = inp.minScore != null
               ? ', range=${inp.minScore}..${inp.maxScore}'
               : '';
-          final phMsg = (inp.placeholder?.isNotEmpty == true)
-              ? ', ph="${inp.placeholder}"'
-              : '';
-          buf.writeln('    #${i + 1}: type=${inp.type}$phMsg$rangeMsg$skipMsg');
+          buf.writeln('    #${i + 1}: type=${inp.type}$rangeMsg$skipMsg');
         }
       }
       buf.writeln('建议文本框: ${probe.optionalCommentCount}');

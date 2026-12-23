@@ -1,3 +1,4 @@
+import '../../features/competition/competition_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -15,12 +16,12 @@ import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
 
 class CompetitionMyHubScreen extends StatefulWidget {
-  final Dio dio;
+  final CompetitionRepository repository;
   final Object accountKey;
 
   const CompetitionMyHubScreen({
     super.key,
-    required this.dio,
+    required this.repository,
     required this.accountKey,
   });
 
@@ -56,7 +57,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   void didUpdateWidget(covariant CompetitionMyHubScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.accountKey != widget.accountKey ||
-        oldWidget.dio != widget.dio) {
+        !oldWidget.repository.sharesClient(widget.repository)) {
       _loadSerial++;
       _dashboard = null;
       _profile = null;
@@ -87,23 +88,34 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
       _candidateServiceStatus = null;
     });
     try {
-      final response = await widget.dio.get(
-        '/user/competitions/candidates',
-        queryParameters: const {'page': 1, 'page_size': 1},
-      );
-      if (!mounted || account != widget.accountKey || request != _candidateRequestSerial) return;
+      final response = await widget.repository
+          .events(isFit: true, filters: const {}, page: 1, pageSize: 1);
+      if (!mounted ||
+          account != widget.accountKey ||
+          request != _candidateRequestSerial) {
+        return;
+      }
       final data = Map<String, dynamic>.from(response.data as Map);
       setState(() {
         _candidateCount = (data['total'] as num?)?.toInt() ?? 0;
         _candidateLoading = false;
       });
     } catch (error) {
-      if (!mounted || account != widget.accountKey || request != _candidateRequestSerial) return;
+      if (!mounted ||
+          account != widget.accountKey ||
+          request != _candidateRequestSerial) {
+        return;
+      }
       setState(() {
         _candidateLoading = false;
-        final status = error is DioException ? error.response?.statusCode : null;
+        final status =
+            error is DioException ? error.response?.statusCode : null;
         final unavailable = status == 404 || (status != null && status >= 500);
-        _candidateServiceStatus = status == 404 ? '未开放' : unavailable ? '暂不可用' : null;
+        _candidateServiceStatus = status == 404
+            ? '未开放'
+            : unavailable
+                ? '暂不可用'
+                : null;
         _candidateError = status == 404
             ? '当前服务尚未开放候选匹配，请稍后重试'
             : unavailable
@@ -122,7 +134,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
       _dashboardError = null;
     });
     try {
-      final response = await widget.dio.get('/user/competitions/dashboard');
+      final response = await widget.repository.dashboard();
       if (!mounted || serial != _loadSerial) return;
       setState(() {
         _dashboard = CompetitionDashboardSummary.fromJson(
@@ -148,9 +160,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
       _profileError = null;
     });
     try {
-      final response = await widget.dio.get(
-        '/user/competition-capability-profile',
-      );
+      final response = await widget.repository.profile();
       if (!mounted || account != widget.accountKey) return;
       setState(() {
         _profile = CompetitionCapabilityProfile.fromJson(
@@ -176,9 +186,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
       _accessError = null;
     });
     try {
-      final response = await widget.dio.get(
-        '/user/competition-capability-profile/ai-access',
-      );
+      final response = await widget.repository.aiAccess();
       if (!mounted || account != widget.accountKey) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
@@ -201,10 +209,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     if (_savingAccess) return;
     setState(() => _savingAccess = true);
     try {
-      final response = await widget.dio.put(
-        '/user/competition-capability-profile/ai-access',
-        data: {'enabled': enabled},
-      );
+      final response = await widget.repository.setAiAccess(enabled);
       if (!mounted) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
@@ -234,7 +239,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CompetitionPreferenceScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           accountKey: widget.accountKey,
         ),
       ),
@@ -248,7 +253,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CompetitionAwardScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           accountKey: widget.accountKey,
         ),
       ),
@@ -262,7 +267,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => CompetitionCapabilityProfileScreen(
-          dio: widget.dio,
+          repository: widget.repository,
           accountKey: widget.accountKey,
         ),
       ),

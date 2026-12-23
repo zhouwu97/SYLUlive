@@ -1,4 +1,5 @@
 import '../providers/theme_provider.dart';
+import '../utils/app_feedback.dart';
 import '../widgets/app_page_background.dart';
 import 'academic_data_settings_screen.dart';
 import '../features/academic/presentation/academic_unbind_dialog.dart';
@@ -532,16 +533,22 @@ class _EduScreenState extends State<EduScreen> {
     if (confirm != true || !context.mounted) return;
 
     final sc = context.read<CourseScheduleProvider>();
-    await sc.switchTerm(result.term, loadCache: true);
-    await sc.applyFetchedCourses(result.courses);
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已导入，可到课表页查看'),
-          backgroundColor: CampusTheme.primary,
-        ),
-      );
+    final session = sc.sessionKey;
+    final imported = await sc.applyFetchedCoursesForTerm(
+      term: result.term,
+      rawCourses: result.courses,
+    );
+    if (!context.mounted || session != sc.sessionKey) return;
+    if (imported == 0) {
+      AppFeedback.showErrorDialog(context,
+          title: '导入未完成', message: sc.errorMessage ?? '没有可导入的课程');
+      return;
     }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(sc.isMemoryOnly ? '本机保存已关闭，课表仅供本次查看' : '已导入，可到课表页查看'),
+        backgroundColor: CampusTheme.primary,
+      ),
+    );
   }
 }

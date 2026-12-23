@@ -68,14 +68,19 @@ android {
         }
     }
 
+    // 独立 APK 直接分发，压缩原生库以减少下载体积，由安装器解压。
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
             ndk {
                 abiFilters.add("arm64-v8a")
             }
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
@@ -90,6 +95,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+            // 校园猫只显示公开目击点，不调用高德定位或地理围栏。
+            variant.packaging.jniLibs.excludes.add("lib/arm64-v8a/libapssdk.so")
     }
 }
 

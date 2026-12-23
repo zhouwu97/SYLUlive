@@ -9,7 +9,7 @@ import '../config/api_constants.dart';
 import '../controllers/post_reply_composer_controller.dart';
 import '../models/reply.dart';
 import '../providers/auth_provider.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_feedback.dart';
@@ -26,6 +26,14 @@ typedef PostReplySubmitCallback = Future<bool> Function(PostReplyDraft draft);
 typedef PostReplyImagePicker = Future<XFile?> Function();
 
 class PostReplyComposer extends StatefulWidget {
+  static Future<bool> confirmResend(BuildContext context) =>
+      AppFeedback.confirmDanger(
+        context,
+        title: '请先核对上次评论',
+        message: '上次发送没有可用回执。请取消并刷新评论列表核对。继续会另发一条评论。',
+        confirmText: '已核对，另发一条',
+      );
+
   const PostReplyComposer({
     super.key,
     required this.controller,
@@ -50,6 +58,7 @@ class PostReplyComposer extends StatefulWidget {
   final bool preserveReplyTargetOnSuccess;
   final double? emojiPanelFallbackHeight;
   final double? emojiPanelMaxHeight;
+
   /// 弹层已有统一材质时，输入栏沿用父表面，避免叠加两次不透明度。
   final bool embedded;
 
@@ -136,11 +145,10 @@ class _PostReplyComposerState extends State<PostReplyComposer>
     bool isEmoji,
     double keyboardInset,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppThemeTokens.of(context);
 
     return _shell(
       context,
-      isDark: isDark,
       bottomSafeArea: !isEmoji && keyboardInset == 0,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -223,23 +231,12 @@ class _PostReplyComposerState extends State<PostReplyComposer>
             fieldEnabled: !widget.sending,
             readOnly: widget.sending || !widget.enabled,
             sending: widget.sending,
-            inputFillColor: !widget.enabled
-                ? (isDark
-                    ? AppColors.disabledControlDark
-                    : AppColors.disabledControlLight)
-                : (isDark
-                    ? AppColors.composerInputDark
-                    : AppColors.composerInputLight),
-            inputTextColor: widget.enabled
-                ? (isDark
-                    ? AppColors.textPrimaryDark
-                    : AppColors.textPrimaryLight)
-                : (isDark
-                    ? AppColors.textSecondaryDark
-                    : AppColors.textSecondaryLight),
-            hintColor:
-                isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight,
-            enabledSendColor: AppColors.brandPrimary,
+            inputFillColor:
+                widget.enabled ? colors.inputFill : colors.surfaceMuted,
+            inputTextColor:
+                widget.enabled ? colors.textPrimary : colors.textSecondary,
+            hintColor: colors.textTertiary,
+            enabledSendColor: colors.primary,
             decorate: false,
           ),
           Builder(builder: (context) {
@@ -408,7 +405,6 @@ class _PostReplyComposerState extends State<PostReplyComposer>
 
   Widget _shell(
     BuildContext context, {
-    required bool isDark,
     required bool bottomSafeArea,
     required Widget child,
   }) {
@@ -419,14 +415,10 @@ class _PostReplyComposerState extends State<PostReplyComposer>
         borderRadius: BorderRadius.zero,
         color: widget.embedded
             ? Colors.transparent
-            : isDark
-                ? AppColors.composerSurfaceDark
-                : AppColors.composerSurfaceLight,
+            : AppThemeTokens.of(context).surface,
         border: Border(
           top: BorderSide(
-            color: isDark
-                ? AppColors.composerDividerDark
-                : AppColors.composerDividerLight,
+            color: AppThemeTokens.of(context).divider,
             width: 1.0,
           ),
         ),

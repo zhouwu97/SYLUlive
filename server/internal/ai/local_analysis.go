@@ -66,10 +66,8 @@ func (r *Runtime) LocalAnalysis(ctx context.Context, userID uint, input LocalAna
 	runID := input.Consent.RequestID
 	// 与公共对话使用相同的用户级数据库锁和配额账本，避免两个入口相互绕过限流。
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if tx.Dialector.Name() == "postgres" {
-			if e := tx.Exec("SELECT pg_advisory_xact_lock(?)", int64(userID)).Error; e != nil {
-				return e
-			}
+		if e := lockQuotaUser(tx, userID); e != nil {
+			return e
 		}
 		var duplicate int64
 		if e := tx.Model(&models.AIQuotaEntry{}).Where("run_id = ?", runID).Count(&duplicate).Error; e != nil {

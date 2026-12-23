@@ -724,15 +724,22 @@ class TimetableWeekView extends StatelessWidget {
         ).withValues(alpha: 1);
     final cardColor =
         uniformInactive && !isActive ? const Color(0xFF8E8E93) : base;
-    // 非本周课程默认使用半透明灰底，文字跟随页面前景色。
-    final textColor = this.textColor ??
-        (!isActive && !uniformInactive
-            ? tokens.textPrimary
-            : readableText != null && isActive
-                ? readableText!(cardColor, cardOpacity)
-                : tintedText
-                    ? tintedTextColor(cardColor)
-                    : tokens.courseCardText);
+    // 自选字色保留在设置中，渲染时按每个课程块与页面叠加后的底色检查可读性。
+    final Color textColor;
+    if (this.textColor != null) {
+      final surface = Color.alphaBlend(
+          cardColor.withValues(alpha: cardOpacity), tokens.background);
+      // 保留用户明确选择的配色，仅在前景和底色难以分辨时改用黑白字。
+      textColor =
+          TimetableColors.readableOn(this.textColor!, surface, minContrast: 3);
+    } else if (!isActive && !uniformInactive) {
+      textColor = tokens.textPrimary;
+    } else if (readableText != null && isActive) {
+      textColor = readableText!(cardColor, cardOpacity);
+    } else {
+      textColor =
+          tintedText ? tintedTextColor(cardColor) : tokens.courseCardText;
+    }
 
     // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
 

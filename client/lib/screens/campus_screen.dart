@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../features/agent/agent_entry.dart';
 import '../widgets/app_page_background.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
 import '../features/campus_cats/campus_cats_screen.dart';
@@ -19,7 +21,6 @@ import '../providers/course_schedule_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme_style.dart';
 import '../widgets/home_tab_reveal.dart';
-import '../utils/campus_asset_preloader.dart';
 import '../utils/app_feedback.dart';
 import '../utils/campus_today.dart';
 import '../utils/app_navigation.dart';
@@ -84,7 +85,6 @@ class _CampusScreenState extends State<CampusScreen>
   List<CampusArticleSummary> _recentArticles = [];
   String? _recentError;
   bool _recentLoaded = false;
-  bool _assetsPreloaded = false;
 
   Future<void>? _loadFuture;
   int _loadGeneration = 0;
@@ -132,17 +132,6 @@ class _CampusScreenState extends State<CampusScreen>
       const Duration(minutes: 1),
       (_) => _recomputeTodayItems(),
     );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_assetsPreloaded) return;
-    _assetsPreloaded = true;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) CampusAssetPreloader.warmMap(context);
-    });
   }
 
   Future<void> _loadAll({bool force = false}) async {
@@ -405,6 +394,7 @@ class _CampusScreenState extends State<CampusScreen>
                         date: widget.nowProvider?.call(),
                       ),
                     ),
+                    if (!kIsWeb) AgentEntry(refresh: _loadGeneration),
                     if (todayShown) ...[
                       const SizedBox(height: 10),
                       HomeTabRevealItem(

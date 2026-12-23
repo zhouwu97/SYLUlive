@@ -32,15 +32,13 @@ final class _CardTokens {
   static Color accent(BuildContext context, bool isDark) =>
       AppThemeStyle.of(context).identity(isDark
           ? const Color(0xFFFFA06D) // theme: fixed 集市模块识别色
-          : const Color(0xFFFF7A45)); // theme: fixed 集市模块识别色
+          : const Color(0xFF9D360A)); // theme: fixed 集市模块识别色
 
   static Color accentSoft(BuildContext context, bool isDark) =>
       AppThemeStyle.of(context).identity(isDark
-          ? const Color(0xFFFFA06D).withValues(alpha: 0.14) // theme: fixed 集市模块识别色
+          ? const Color(0xFFFFA06D)
+              .withValues(alpha: 0.14) // theme: fixed 集市模块识别色
           : const Color(0xFFFFF0E8)); // theme: fixed 集市模块识别色
-
-  static Color priceColor(bool _) =>
-      const Color(0xFFE76F51); // theme: fixed 金额语义色
 
   static Color skeletonBg(BuildContext context) =>
       AppThemeTokens.of(context).surfaceMuted;
@@ -52,6 +50,10 @@ final class _CardTokens {
 }
 
 class MarketPostCard extends StatelessWidget {
+  static Color priceColor(bool isDark) => isDark
+      ? const Color(0xFFFFAB85) // theme: fixed 金额语义色
+      : const Color(0xFFAE3C16); // theme: fixed 金额语义色
+
   final Post post;
   final VoidCallback? onTap;
   final bool compact;
@@ -103,11 +105,7 @@ class MarketPostCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final validImages =
         post.images.where((img) => img.url.trim().isNotEmpty).toList();
-    final isSold = post.status == 'sold' || post.status == 'closed';
-    final accent = _CardTokens.accent(context, isDark);
     final title = post.title.isNotEmpty ? post.title : post.content;
-    final typeLabel = _marketTypeLabel(post);
-    final statusLabel = _marketStatusLabel(post);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -117,6 +115,8 @@ class MarketPostCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(_CardTokens.cardRadius),
           onTap: onTap,
           child: AppCardSurface(
+            followCardOpacity: false,
+            applyCardStyle: true,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: _CardTokens.cardBg(context),
@@ -175,88 +175,7 @@ class MarketPostCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      // Row 2: price + status badge
-                      Row(
-                        children: [
-                          if (post.postType != 'lost' &&
-                              post.postType != 'found') ...[
-                            if (post.price > 0) ...[
-                              Text(
-                                '¥',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  color: isSold
-                                      ? _CardTokens.subColor(context)
-                                      : _CardTokens.priceColor(isDark),
-                                ),
-                              ),
-                              Text(
-                                post.price.toStringAsFixed(
-                                    post.price.truncateToDouble() == post.price
-                                        ? 0
-                                        : 2),
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.0,
-                                  color: isSold
-                                      ? _CardTokens.subColor(context)
-                                      : _CardTokens.priceColor(isDark),
-                                ),
-                              ),
-                            ] else ...[
-                              Text(
-                                post.postType == 'buy' ? '求购' : '面议',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: accent,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(width: 6),
-                          ],
-                          if (statusLabel != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isSold
-                                    ? Colors.grey.withValues(alpha: 0.08)
-                                    : _CardTokens.accentSoft(context, isDark),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                statusLabel,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: isSold ? Colors.grey : accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          if (typeLabel.isNotEmpty && statusLabel == null) ...[
-                            const SizedBox(width: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _CardTokens.accentSoft(context, isDark),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                typeLabel,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                      _buildPriceRow(context, isDark),
                       const SizedBox(height: 6),
                       // Row 3: tags + user
                       Row(
@@ -342,6 +261,8 @@ class MarketPostCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(_CardTokens.cardRadius),
         onTap: onTap,
         child: AppCardSurface(
+          followCardOpacity: false,
+          applyCardStyle: true,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: _CardTokens.cardBg(context),
@@ -431,8 +352,7 @@ class MarketPostCard extends StatelessWidget {
             cacheManager: access.isAuthorized
                 ? GovernedPostImageCache.instance.manager
                 : PostImageCache.manager,
-            cacheKey:
-                access.isAuthorized ? access.cacheKeyFor(coverUrl) : null,
+            cacheKey: access.isAuthorized ? access.cacheKeyFor(coverUrl) : null,
             httpHeaders: access.isAuthorized ? access.httpHeaders : null,
             imageUrl: coverUrl,
             fit: BoxFit.cover,
@@ -618,42 +538,44 @@ class MarketPostCard extends StatelessWidget {
     }
   }
 
-  Widget _buildPriceRow(BuildContext context, bool isDark,
-      {bool showViews = false}) {
+  Widget _buildPriceRow(BuildContext context, bool isDark) {
     final isLostOrFound = post.postType == 'lost' || post.postType == 'found';
     final isSold = post.status == 'sold' || post.status == 'closed';
     final accent = _CardTokens.accent(context, isDark);
-    final statusLabel = _marketStatusLabel(post);
-    final typeLabel = _marketTypeLabel(post);
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final status = _marketStatusLabel(post);
+    final type = _marketTypeLabel(post);
+    final price = post.price;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: compact ? 8 : 6,
+      runSpacing: 4,
       children: [
-        if (!isLostOrFound) ...[
-          if (post.price > 0) ...[
-            Text(
-              '¥',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                color: isSold
-                    ? _CardTokens.subColor(context)
-                    : _CardTokens.priceColor(isDark),
+        if (!isLostOrFound)
+          if (price > 0)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: '¥',
+                    style: TextStyle(fontSize: compact ? 12 : 11),
+                  ),
+                  TextSpan(
+                    text: price.toStringAsFixed(
+                        price.truncateToDouble() == price ? 0 : 2),
+                  ),
+                ]),
+                style: TextStyle(
+                  fontSize: compact ? 20 : 17,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                  color: isSold
+                      ? _CardTokens.subColor(context)
+                      : priceColor(isDark),
+                ),
               ),
-            ),
-            Text(
-              post.price.toStringAsFixed(
-                  post.price.truncateToDouble() == post.price ? 0 : 2),
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                height: 1.0,
-                color: isSold
-                    ? _CardTokens.subColor(context)
-                    : _CardTokens.priceColor(isDark),
-              ),
-            ),
-          ] else ...[
+            )
+          else
             Text(
               post.postType == 'buy' ? '求购' : '面议',
               style: TextStyle(
@@ -662,54 +584,29 @@ class MarketPostCard extends StatelessWidget {
                 color: accent,
               ),
             ),
-          ],
-          const SizedBox(width: 8),
-        ],
-        if (statusLabel != null)
+        for (final label in [
+          if (status != null) status,
+          if (type.isNotEmpty && (compact ? isLostOrFound : status == null))
+            type,
+        ])
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding:
+                EdgeInsets.symmetric(horizontal: compact ? 6 : 5, vertical: 2),
             decoration: BoxDecoration(
               color: isSold
-                  ? Colors.grey.withValues(alpha: 0.1)
+                  ? _CardTokens.skeletonBg(context)
                   : _CardTokens.accentSoft(context, isDark),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              statusLabel,
+              label,
               style: TextStyle(
                 fontSize: 10,
-                color: isSold ? Colors.grey : accent,
+                color: isSold ? _CardTokens.subColor(context) : accent,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        if (isLostOrFound && typeLabel.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: _CardTokens.accentSoft(context, isDark),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              typeLabel,
-              style: TextStyle(
-                fontSize: 10,
-                color: accent,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        if (showViews && post.viewCount > 0) ...[
-          const Spacer(),
-          Text(
-            '${post.viewCount}浏览',
-            style: TextStyle(
-              fontSize: 11,
-              color: _CardTokens.subColor(context),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ],
     );
   }

@@ -90,15 +90,8 @@ func TestSecurityBlockEmptyPrefixIsExplicitGlobal(t *testing.T) {
 	}
 }
 
-// SEC-TZ：封禁过期判断必须在任意部署时区下正确。存档写入的是 UTC 时间，
-// 查询比较值曾经直接使用本地时区的 now（如 Asia/Shanghai +8），字符串化的
-// 本地时间与 UTC 存档比较会让未过期封禁被误判为已过期、已过期封禁继续命中。
-// 这里显式把进程时区钉在非 UTC 区域，钉住「比较值必须与存档同为 UTC」。
+// 存档按 UTC 写入，调用方的时钟使用东八区。只注入服务时钟，避免与后台日志争用 time.Local。
 func TestSecurityBlockExpiryIndependentOfLocalTimezone(t *testing.T) {
-	originalLocal := time.Local
-	time.Local = time.FixedZone("Asia/Shanghai", 8*60*60)
-	t.Cleanup(func() { time.Local = originalLocal })
-
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("打开数据库失败: %v", err)
@@ -106,12 +99,12 @@ func TestSecurityBlockExpiryIndependentOfLocalTimezone(t *testing.T) {
 	if err := db.AutoMigrate(&models.SecurityEvent{}, &models.SecurityBlock{}); err != nil {
 		t.Fatalf("迁移安全表失败: %v", err)
 	}
-	// now 返回本地时区时间，模拟未收敛到 UTC 的调用方；currentTime() 必须兜底。
-	localNow := func() time.Time { return time.Now() }
+	now := time.Now().UTC()
+	zone := time.FixedZone("Asia/Shanghai", 8*60*60)
+	localNow := func() time.Time { return now.In(zone) }
 	service := NewSecurityEventService(db, "security-test-secret", localNow)
 	scopeValue := service.Hash("203.0.113.60")
 
-	now := time.Now().UTC()
 	blocks := []models.SecurityBlock{
 		{ScopeType: "ip_hash", ScopeValue: scopeValue, RoutePrefix: "/api/change_password",
 			Reason: "未过期", ExpiresAt: now.Add(time.Hour), CreatedAt: now},

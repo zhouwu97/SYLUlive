@@ -14,9 +14,11 @@ import '../../helpers/load_test_fonts.dart';
 
 class _FailingStore extends MemoryPreferencesStore {
   final failedKeys = <String>{};
+  final writes = <String>[];
 
   @override
   Future<bool> setDouble(String key, double value) async {
+    writes.add(key);
     if (failedKeys.contains(key)) throw StateError('storage unavailable');
     return super.setDouble(key, value);
   }
@@ -243,6 +245,44 @@ void main() {
     expect(restored.frostedGlassStrength, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final key in ['card-opacity', 'card-blur-strength']) {
+    testWidgets('$key 连续拖动不广播中间值，只应用最后的百分比', (tester) async {
+      final store = _FailingStore();
+      AppPreferencesStore.setCustomInstance(store);
+      final preference = key == 'card-opacity'
+          ? 'background_transparency'
+          : 'frosted_glass_strength';
+      final theme = ThemeProvider(loadOnStart: false);
+      addTearDown(theme.dispose);
+      await theme.setBackgroundImage('morenbeijing.jpeg');
+      await tester.pumpWidget(_app(theme));
+      await tester.pumpAndSettle();
+      final slider = _slider(key);
+      final rect = tester.getRect(slider);
+      store.writes.clear();
+      var changes = 0;
+      theme.addListener(() => changes++);
+      final drag = await tester.startGesture(rect.center);
+      for (var i = 0; i < 12; i++) {
+        await drag.moveBy(const Offset(8, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final value = tester.widget<Slider>(slider).value;
+      expect(find.text('${(value * 100).round()}%'), findsOneWidget);
+      expect(changes, 0);
+      expect(store.writes, isEmpty);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(changes, 1);
+      expect(store.writes.where((name) => name == preference), hasLength(1));
+      expect(
+          key == 'card-opacity'
+              ? theme.componentOpacity
+              : theme.frostedGlassStrength,
+          (value * 100).round() / 100);
+    });
+  }
 
   testWidgets('保存失败分别提示和重试，另一项成功不会掩盖错误', (tester) async {
     final store = _FailingStore();

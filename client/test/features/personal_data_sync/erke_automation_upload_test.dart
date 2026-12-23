@@ -58,33 +58,19 @@ void main() {
     expect((await gateway.syncErke()).status, PersonalSyncItemStatus.skipped);
     expect(uploader.uploads, 0);
   });
-  test('设备任务触发的二课刷新在“每次询问”策略下按单次授权上传，不改写策略', () async {
-    final policyStore =
-        _FakePolicyStore(ErkeSnapshotUploadPolicy.askEveryUpdate);
-    final uploader = _RecordingUploader();
-    final gateway = _gateway(policyStore, uploader);
-
-    final result = await gateway.syncErke(automationUpload: true);
-
-    expect(result.status, PersonalSyncItemStatus.success);
-    expect(uploader.uploads, 1);
-    expect(policyStore.writes, 0, reason: '自动化上传不得改写用户保存的策略');
-    expect(result.message, contains('已按授权上传'));
-  });
-
-  test('“从不上传”策略在设备任务自动化刷新时仍然生效', () async {
+  test('“从不上传”策略阻止二课上传', () async {
     final policyStore = _FakePolicyStore(ErkeSnapshotUploadPolicy.neverUpload);
     final uploader = _RecordingUploader();
     final gateway = _gateway(policyStore, uploader);
 
-    final result = await gateway.syncErke(automationUpload: true);
+    final result = await gateway.syncErke();
 
     expect(result.status, PersonalSyncItemStatus.success);
     expect(uploader.uploads, 0);
     expect(result.message, contains('保留二课摘要在本机'));
   });
 
-  test('普通同步路径不受自动化放行影响，每次询问仍跳过上传', () async {
+  test('每次询问未获授权时跳过上传', () async {
     final policyStore =
         _FakePolicyStore(ErkeSnapshotUploadPolicy.askEveryUpdate);
     final uploader = _RecordingUploader();
@@ -111,9 +97,7 @@ ErkeRepositoryPersonalSyncGateway _gateway(
     ),
     snapshotUploader: uploader,
     uploadPolicyStore: policyStore,
-    automationUploadAllowed: true,
     isCurrent: () => true,
-    now: () => DateTime.utc(2026, 8, 28, 12),
   );
 }
 

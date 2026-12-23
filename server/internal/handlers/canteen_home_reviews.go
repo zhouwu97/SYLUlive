@@ -4,36 +4,13 @@ import (
 	"sort"
 	"time"
 
+	canteenbiz "shenliyuan/internal/canteen"
 	"shenliyuan/internal/models"
 )
 
-// canteenHomeReview 是首页“同学最近在吃”卡片的稳定响应契约。
-// source=legacy 时只提供旧评价确实拥有的综合分和文本，不补造五维数据。
-type canteenHomeReview struct {
-	Source            string             `json:"source"`
-	ReviewID          uint               `json:"review_id"`
-	CanteenID         uint               `json:"canteen_id"`
-	CanteenName       string             `json:"canteen_name"`
-	UserID            uint               `json:"user_id"`
-	UserName          string             `json:"user_name"`
-	UserAvatar        string             `json:"user_avatar,omitempty"`
-	CreditScore       int                `json:"credit_score,omitempty"`
-	OverallScore      float64            `json:"overall_score"`
-	DimensionScores   map[string]float64 `json:"dimension_scores,omitempty"`
-	Comment           string             `json:"comment,omitempty"`
-	RecommendedDishes []string           `json:"recommended_dishes,omitempty"`
-	HistoryCount      int                `json:"history_count,omitempty"`
-	CreatedAt         time.Time          `json:"created_at"`
-}
-
-type canteenHomeReviewPair struct {
-	UserID    uint
-	CanteenID uint
-}
-
 // loadRecentHomeReviews 读取最新候选评价，并用可信度优先、时间新鲜度次之的顺序展示。
 // 一次只给客户端少量候选，最终首页只展示其中一张，避免首页重新变成评价流。
-func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenHomeReview {
+func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenbiz.HomeReview {
 	if limit <= 0 {
 		limit = 5
 	}
@@ -41,7 +18,7 @@ func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenHomeReview {
 		limit = 5
 	}
 
-	candidates := make([]canteenHomeReview, 0, limit*2)
+	candidates := make([]canteenbiz.HomeReview, 0, limit*2)
 	hasReviewEvents := h.db.Migrator().HasTable(&models.CanteenReviewEvent{})
 	if hasReviewEvents {
 		var events []models.CanteenReviewEvent
@@ -52,27 +29,21 @@ func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenHomeReview {
 			Where("c.verified = ? AND (c.operating_status = ? OR c.operating_status IS NULL OR c.operating_status = '')", true, models.CanteenOperatingActive).
 			Order("canteen_review_events.created_at DESC, canteen_review_events.id DESC").
 			Limit(limit * 3).
-			Preload("User").
 			Find(&events).Error
 		if err == nil {
-			h.populateReviewPublicFields(events)
-			populateReviewDishNames(h.db, events)
+			canteenbiz.PopulateReviewDishNamesForViewer(h.db, events, 0)
 			canteenNames := h.homeCanteenNames(reviewEventCanteenIDs(events))
 			for _, event := range events {
-				candidates = append(candidates, canteenHomeReview{
+				candidates = append(candidates, canteenbiz.HomeReview{
 					Source:            "v2",
 					ReviewID:          event.ID,
 					CanteenID:         event.CanteenID,
 					CanteenName:       canteenNames[event.CanteenID],
 					UserID:            event.UserID,
-					UserName:          event.UserName,
-					UserAvatar:        event.UserAvatar,
-					CreditScore:       event.CreditScore,
 					OverallScore:      event.OverallScore,
 					DimensionScores:   homeReviewDimensionScores(event),
 					Comment:           event.Comment,
 					RecommendedDishes: append([]string(nil), event.RecommendedDishNames...),
-					HistoryCount:      event.HistoryCount,
 					CreatedAt:         event.CreatedAt,
 				})
 			}
@@ -87,24 +58,19 @@ func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenHomeReview {
 		Where("(canteen_ratings.score_version IS NULL OR canteen_ratings.score_version < ?)", 2).
 		Where("c.verified = ? AND (c.operating_status = ? OR c.operating_status IS NULL OR c.operating_status = '')", true, models.CanteenOperatingActive).
 		Order("canteen_ratings.created_at DESC, canteen_ratings.id DESC").
-		Limit(limit * 3).
-		Preload("User")
+		Limit(limit * 3)
 	if hasReviewEvents {
 		ratingQuery = ratingQuery.Where("NOT EXISTS (SELECT 1 FROM canteen_review_events e WHERE e.canteen_id = canteen_ratings.canteen_id AND e.user_id = canteen_ratings.user_id AND e.status = ? AND (e.score_version >= ? OR e.score_version = ?))", models.ReviewEventStatusActive, 2, 0)
 	}
 	if err := ratingQuery.Find(&ratings).Error; err == nil {
 		canteenNames := h.homeCanteenNames(reviewRatingCanteenIDs(ratings))
 		for _, rating := range ratings {
-			userName, userAvatar, creditScore := homeRatingUserFields(rating)
-			candidates = append(candidates, canteenHomeReview{
+			candidates = append(candidates, canteenbiz.HomeReview{
 				Source:       "legacy",
 				ReviewID:     rating.ID,
 				CanteenID:    rating.CanteenID,
 				CanteenName:  canteenNames[rating.CanteenID],
 				UserID:       rating.UserID,
-				UserName:     userName,
-				UserAvatar:   userAvatar,
-				CreditScore:  creditScore,
 				OverallScore: legacyRatingScore(rating),
 				Comment:      rating.Comment,
 				HistoryCount: rating.ReviewEventCount,
@@ -119,13 +85,11 @@ func (h *CanteenHandler) loadRecentHomeReviews(limit int) []canteenHomeReview {
 		}
 		return candidates[i].CreatedAt.After(candidates[j].CreatedAt)
 	})
-	return selectNonConsecutiveHomeReviews(candidates, limit)
-}
-
-func (h *CanteenHandler) populateReviewPublicFields(events []models.CanteenReviewEvent) {
-	for i := range events {
-		populateReviewPublicFields(h.db, &events[i])
+	page := selectNonConsecutiveHomeReviews(candidates, limit)
+	if err := canteenbiz.PopulateHomeReviews(h.db, page); err != nil {
+		return []canteenbiz.HomeReview{}
 	}
+	return page
 }
 
 func homeReviewDimensionScores(event models.CanteenReviewEvent) map[string]float64 {
@@ -153,13 +117,6 @@ func legacyRatingScore(rating models.CanteenRating) float64 {
 		return rating.EffectiveScore
 	}
 	return float64(rating.Star)
-}
-
-func homeRatingUserFields(rating models.CanteenRating) (string, string, int) {
-	if rating.User == nil {
-		return rating.UserName, rating.UserAvatar, rating.CreditScore
-	}
-	return rating.User.Nickname, rating.User.Avatar, rating.User.CreditScore
 }
 
 func reviewEventCanteenIDs(events []models.CanteenReviewEvent) []uint {
@@ -193,9 +150,9 @@ func (h *CanteenHandler) homeCanteenNames(ids []uint) map[uint]string {
 	return names
 }
 
-func selectNonConsecutiveHomeReviews(candidates []canteenHomeReview, limit int) []canteenHomeReview {
-	selected := make([]canteenHomeReview, 0, limit)
-	deferred := make([]canteenHomeReview, 0)
+func selectNonConsecutiveHomeReviews(candidates []canteenbiz.HomeReview, limit int) []canteenbiz.HomeReview {
+	selected := make([]canteenbiz.HomeReview, 0, limit)
+	deferred := make([]canteenbiz.HomeReview, 0)
 	for _, candidate := range candidates {
 		if len(selected) >= limit {
 			break
@@ -227,7 +184,8 @@ func (h *CanteenHandler) todayEffectiveReviewerCount() int {
 	now := time.Now().In(location)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
 	end := start.AddDate(0, 0, 1)
-	pairs := make(map[canteenHomeReviewPair]struct{})
+	type reviewPair struct{ UserID, CanteenID uint }
+	pairs := make(map[reviewPair]struct{})
 	hasReviewEvents := h.db.Migrator().HasTable(&models.CanteenReviewEvent{})
 
 	if hasReviewEvents {
@@ -244,7 +202,7 @@ func (h *CanteenHandler) todayEffectiveReviewerCount() int {
 			Where("c.verified = ? AND (c.operating_status = ? OR c.operating_status IS NULL OR c.operating_status = '')", true, models.CanteenOperatingActive).
 			Scan(&rows)
 		for _, row := range rows {
-			pairs[canteenHomeReviewPair{UserID: row.UserID, CanteenID: row.CanteenID}] = struct{}{}
+			pairs[reviewPair{UserID: row.UserID, CanteenID: row.CanteenID}] = struct{}{}
 		}
 	}
 
@@ -264,7 +222,7 @@ func (h *CanteenHandler) todayEffectiveReviewerCount() int {
 	}
 	legacyQuery.Scan(&legacyRows)
 	for _, row := range legacyRows {
-		pairs[canteenHomeReviewPair{UserID: row.UserID, CanteenID: row.CanteenID}] = struct{}{}
+		pairs[reviewPair{UserID: row.UserID, CanteenID: row.CanteenID}] = struct{}{}
 	}
 	return len(pairs)
 }

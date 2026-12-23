@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"shenliyuan/internal/handlers"
 	"shenliyuan/internal/middleware"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
@@ -49,16 +50,14 @@ func newEmojiPackRoutesFixture(t *testing.T) *emojiPackRouteFixture {
 	for i := 0; i < 2; i++ {
 		require.NoError(t, db.AutoMigrate(&models.User{}, &models.UserLegalConsent{}, &models.AdminLog{}, &models.CommunityEmojiPack{}, &models.CommunityEmojiPackAsset{}, &models.EmojiCreator{}))
 	}
-	middleware.InvalidateTokenVersionCache(0)
 	middleware.SetLegalConsentEnforcement(middleware.LegalConsentEnforcementOff)
 	t.Cleanup(func() {
-		middleware.InvalidateTokenVersionCache(0)
 		middleware.SetLegalConsentEnforcement(middleware.LegalConsentEnforcementSoft)
 	})
 	f := &emojiPackRouteFixture{db: db, router: gin.New(), dir: t.TempDir(), tokens: map[uint]string{}}
 	f.router.Use(middleware.RequestBodyLimitMiddleware(1<<20,
 		middleware.BodyLimitRule{Prefix: "/api/emoji/submissions", Limit: services.EmojiPackMaxUploadBytes}))
-	f.router.Use(middleware.IdempotencyMiddlewareWithJWT(db, "emoji-test-secret"))
+
 	for id, role := range map[uint]models.Role{1: models.RoleUser, 2: models.RoleUser, 3: models.RoleAdmin} {
 		require.NoError(t, db.Create(&models.User{ID: id, PasswordHash: "fixture", Role: role, Nickname: fmt.Sprintf("user-%d", id)}).Error)
 		require.NoError(t, db.Create(&models.EmojiCreator{UserID: id, Description: "隔离测试创作者", Status: models.EmojiCreatorActive, Version: 1}).Error)
@@ -179,6 +178,30 @@ func TestEmojiPackRoutesSubmissionReviewDownloadAndWithdrawal(t *testing.T) {
 	require.Equal(t, int64(2), logs)
 }
 
+func (f *emojiPackRouteFixture) demoteAdmin(t *testing.T, path string) {
+	t.Helper()
+	require.NoError(t, f.db.Model(&models.User{}).Where("id = ?", 3).Update("role", models.RoleUser).Error)
+	stale := f.request("GET", path, 3, nil, nil)
+	require.Equal(t, 401, stale.Code)
+	require.Contains(t, stale.Body.String(), "role_changed")
+	token, err := middleware.GenerateToken(3, string(models.RoleUser), 0, "emoji-test-secret")
+	require.NoError(t, err)
+	f.tokens[3] = token
+	require.Equal(t, 403, f.request("GET", path, 3, nil, nil).Code)
+
+	// 模拟降权前已通过中间件的在途请求，复核处理器是否仍按数据库权限拒绝。
+	f.router = gin.New()
+	f.router.Use(func(c *gin.Context) {
+		c.Set("user_id", uint(3))
+		c.Set("role", string(models.RoleAdmin))
+	})
+	h := handlers.NewEmojiPackSubmissionHandler(services.NewEmojiPackService(f.db, f.dir))
+	f.router.GET("/api/admin/emoji-creators", h.ListCreators)
+	f.router.GET("/api/admin/emoji-packs", h.ListAdmin)
+	f.router.POST("/api/admin/emoji-packs/:id/review", h.Review)
+	f.router.GET("/api/admin/emoji-packs/:id/assets/:assetId", h.ServePrivateAsset)
+}
+
 func TestEmojiPackRoutesQuotaSelfReviewAndRevocation(t *testing.T) {
 	f := newEmojiPackRoutesFixture(t)
 	self := emojiPackResponse(t, f.upload(t, 3, strings.Repeat("b", 16), "管理员投稿", "true", f.png))
@@ -190,9 +213,9 @@ func TestEmojiPackRoutesQuotaSelfReviewAndRevocation(t *testing.T) {
 	require.Equal(t, 429, f.upload(t, 1, "request-key-00005", "配额测试", "true", f.png).Code)
 	require.Equal(t, 200, f.upload(t, 1, "request-key-00004", "配额测试", "true", f.png).Code)
 	require.Equal(t, 400, f.request("GET", "/api/admin/emoji-packs?limit=999", 3, nil, nil).Code)
-	// 保留旧 JWT 与认证缓存，handler 也必须阻断已降权管理员。
+	// 在已登录状态下撤销权限。
 	require.Equal(t, 200, f.request("GET", "/api/admin/emoji-packs", 3, nil, nil).Code)
-	require.NoError(t, f.db.Model(&models.User{}).Where("id = ?", 3).Update("role", models.RoleUser).Error)
+	f.demoteAdmin(t, "/api/admin/emoji-packs")
 	require.Equal(t, 403, f.request("GET", "/api/admin/emoji-packs", 3, nil, nil).Code)
 	require.Equal(t, 403, f.review(pack.ID, "approve", "", 3).Code)
 	require.Equal(t, 403, f.request("GET", "/api/admin/emoji-packs/"+pack.ID+"/assets/image-1", 3, nil, nil).Code)
@@ -228,7 +251,6 @@ func TestEmojiPackRoutesCanonicalNamesAndCommunityRules(t *testing.T) {
 		require.NoError(t, f.db.Create(&models.UserLegalConsent{UserID: 1, Document: doc, Version: models.LegalDocumentVersion,
 			Scene: "register", AcknowledgementType: "explicit_acceptance", AcceptedAt: time.Now()}).Error)
 	}
-	middleware.InvalidateTokenVersionCache(1)
 	middleware.SetLegalConsentEnforcement(middleware.LegalConsentEnforcementHard)
 	response := f.upload(t, 1, strings.Repeat("e", 16), "新投稿", "true", f.png)
 	require.Equal(t, 403, response.Code)

@@ -15,7 +15,6 @@ import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/services/emoji_favorite_service.dart';
 import 'package:shenliyuan/widgets/about_app_sheet.dart';
-import 'package:shenliyuan/widgets/ai/ai_mode_switch.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/course/course_import_sheet.dart';
 import 'package:shenliyuan/widgets/course/course_semester_start_sheet.dart';
@@ -46,8 +45,7 @@ Finder _target(String scene) => _boxAround(switch (scene) {
       'term' || 'import' => find.byType(ListTile).at(1),
       'semester' || 'picker' => find.text('尚未选择'),
       'emoji' => find.byTooltip('表情管理'),
-      'exam' => find.byType(DropdownButton<String>).at(1),
-      _ => find.text('校园 Agent'),
+      _ => find.byType(DropdownButton<String>).at(1),
     });
 
 Future<List<Color>> _pixels(WidgetTester tester, GlobalKey capture,
@@ -111,7 +109,6 @@ void main() {
       'picker',
       'emoji',
       'exam',
-      'ai',
     ]) {
       testWidgets('内层沿用卡片不透明度 $scene dark=$dark', (tester) async {
         await setGoldenViewport(tester, GoldenViewports.phone390x844);
@@ -145,7 +142,7 @@ void main() {
                   recentManager: recent,
                   onEmojiSelected: (_) {},
                   onBackspace: () {})),
-          'exam' => Column(mainAxisSize: MainAxisSize.min, children: [
+          _ => Column(mainAxisSize: MainAxisSize.min, children: [
               ExamPaperToolbar(
                   searchController: search,
                   onSearchChanged: (_) {},
@@ -163,7 +160,6 @@ void main() {
                   onClearSearch: () {},
                   onClearFilters: () {})
             ]),
-          _ => AiModeSwitch(isPersonalMode: false, onModeChanged: (_) {}),
         };
         final capture = GlobalKey();
         await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -205,18 +201,15 @@ void main() {
               tester.getRect(find.byType(GlassContainer)).left + 4, point.dy),
           _ => Offset(rect.left - 4, point.dy),
         };
-        final isSolidOverlay = scene != 'exam' && scene != 'ai';
+        final isSolidOverlay = scene != 'exam';
         Color? previous;
         for (final alpha in [0.0, 1.0]) {
           await appearance.setComponentOpacityLevel(alpha);
           await tester.pumpAndSettle();
           final pixels = await _pixels(tester, capture, [point, reference],
               '$scene-${dark ? 'dark' : 'light'}-$alpha');
-          if (scene != 'ai') {
-            expect(
-                _difference(pixels[0], pixels[1]), lessThanOrEqualTo(4 / 255),
-                reason: '内层空白区域应与周围同属一块底面');
-          }
+          expect(_difference(pixels[0], pixels[1]), lessThanOrEqualTo(4 / 255),
+              reason: '内层空白区域应与周围同属一块底面');
           if (previous != null) {
             if (isSolidOverlay) {
               expect(_difference(pixels[0], previous),

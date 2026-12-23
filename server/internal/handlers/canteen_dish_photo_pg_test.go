@@ -34,6 +34,7 @@ func TestCanteenRateConcurrentOptimisticLock(t *testing.T) {
 	}
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(20)
+	t.Cleanup(func() { sqlDB.Close() })
 
 	requireIntegrationTestDatabase(t, db)
 
@@ -44,6 +45,7 @@ func TestCanteenRateConcurrentOptimisticLock(t *testing.T) {
 		db.Exec("DELETE FROM canteen_ratings")
 		db.Exec("DELETE FROM canteens")
 		db.Exec("DELETE FROM academic_identity_bindings WHERE user_id > 1000")
+		db.Exec("DELETE FROM academic_account_configs WHERE user_id = 3001")
 		db.Exec("DELETE FROM users WHERE id > 1000")
 		db.Exec("DELETE FROM files")
 	}
@@ -58,7 +60,7 @@ func TestCanteenRateConcurrentOptimisticLock(t *testing.T) {
 	}
 	// /rate 的写入依赖 canteen_ratings (canteen_id,user_id) 上的唯一索引做
 	// ON CONFLICT DO UPDATE，而这条索引不在 GORM tag 里，是启动时
-	// EnsureRatingInteractionSchema 建的（cmd/main.go）。夹具只 AutoMigrate 不跑它，
+	// EnsureRatingInteractionSchema 建的（cmd/migrations.go）。夹具只 AutoMigrate 不跑它，
 	// PG 会直接报「there is no unique or exclusion constraint matching the
 	// ON CONFLICT specification」，测到的就不是并发语义。这里调用同一个函数，
 	// 让用例走真实生产建索引路径；它也顺带保证 teacher/major/reports 的约束存在。

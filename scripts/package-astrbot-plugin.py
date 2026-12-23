@@ -24,6 +24,7 @@ files = [
     "binding_delivery.py",
     "binding_notifications.py",
     "group_confirmations.py",
+    "legal_consent.py",
     "personal.py",
     "private_review.py",
     "public_canteen.py",

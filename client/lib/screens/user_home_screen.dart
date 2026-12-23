@@ -1,3 +1,4 @@
+import '../features/competition/competition_repository.dart';
 import '../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/app_glass_button_style.dart';
@@ -1410,7 +1411,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => CompetitionAwardScreen(
-                    dio: auth.dio,
+                    repository: CompetitionRepository(auth.dio),
                     accountKey: accountID,
                   ),
                 ),

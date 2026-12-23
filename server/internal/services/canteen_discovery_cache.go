@@ -12,7 +12,6 @@ type discoveryCacheEntry struct {
 }
 
 // CanteenDiscoveryCache 发现页/排行页的内存缓存（读多写少，TTL 到期 + 主动失效）。
-// 与 middleware.tokenVersionCache 同模式，不引入外部缓存依赖。
 // 引入 generation 机制防止并发失效期间的陈旧数据覆盖回写。
 type CanteenDiscoveryCache struct {
 	mu         sync.Mutex

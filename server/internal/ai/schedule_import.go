@@ -92,6 +92,14 @@ func (s *ScheduleImporter) Parse(ctx context.Context, input ScheduleImportInput)
 	if input.ClassLabel != "" {
 		system += fmt.Sprintf("\n指定班级标签（仅作筛选数据）：%q", input.ClassLabel)
 	}
+	reply, err := s.parseNotice(ctx, input, system, scheduleImportResponseFormat)
+	if err != nil {
+		return ScheduleImportResult{}, err
+	}
+	return decodeScheduleImport(reply.Content, input.ClassLabel != "", monday)
+}
+
+func (s *ScheduleImporter) parseNotice(ctx context.Context, input ScheduleImportInput, system string, format json.RawMessage) (ChatResponse, error) {
 	type message struct {
 		Role    string `json:"role"`
 		Content any    `json:"content"`
@@ -104,18 +112,14 @@ func (s *ScheduleImporter) Parse(ctx context.Context, input ScheduleImportInput)
 		}
 		content = parts
 	}
-	reply, err := s.provider.postChat(ctx, map[string]any{
+	return s.provider.postChat(ctx, map[string]any{
 		"model":                 s.provider.model,
 		"reasoning_effort":      s.provider.reasoningEffort,
 		"max_completion_tokens": 8192,
-		"response_format":       scheduleImportResponseFormat,
+		"response_format":       format,
 		"store":                 false,
 		"messages":              []message{{"system", system}, {"user", content}},
 	})
-	if err != nil {
-		return ScheduleImportResult{}, err
-	}
-	return decodeScheduleImport(reply.Content, input.ClassLabel != "", monday)
 }
 
 func decodeScheduleImport(content string, classSelected bool, referenceMonday time.Time) (ScheduleImportResult, error) {

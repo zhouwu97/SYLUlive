@@ -13,6 +13,7 @@ import 'package:shenliyuan/theme/app_colors.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/glass_container.dart';
 
+import '../helpers/glass_tone.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
@@ -117,7 +118,7 @@ void main() {
           });
           theme.setSurfacesHidden(false);
         }
-        for (final level in [0.0, .1, .25, .4, .5, .55, .7, .75, .95, 1.0]) {
+        for (final level in [.88, .91, .94, .97, 1.0]) {
           final opacity = level;
           await theme.setComponentOpacityLevel(level);
           await tester.pumpAndSettle();
@@ -139,8 +140,12 @@ void main() {
                   (dark
                           ? AppColors.surfaceSecondaryDark
                           : AppColors.surfaceSecondaryLight)
-                      .withValues(alpha: opacity),
-                  kind == 'glass' && !glass ? glassShadowBackdrop! : backdrop);
+                      .withValues(alpha: theme.effectiveComponentOpacity),
+                  glass
+                      ? glassTone(backdrop, dark: dark)
+                      : kind == 'glass'
+                          ? glassShadowBackdrop!
+                          : backdrop);
               for (final channel in [
                 (background.r, expected.r),
                 (background.g, expected.g),
@@ -155,7 +160,7 @@ void main() {
                   .add((background.r * 255).round());
             }
             final directory = Platform.environment['CARD_READABILITY_QA_DIR'];
-            if (directory != null && [0.0, .5, 1.0].contains(level)) {
+            if (directory != null && [.88, 1.0].contains(level)) {
               await tester.runAsync(() async {
                 await Directory(directory).create(recursive: true);
                 final png =
@@ -209,12 +214,12 @@ void main() {
         await tester
             .runAsync(() => precacheImage(wallpaper, capture.currentContext!));
         await tester.pumpAndSettle();
-        expect(find.text('调节卡片底色的通透程度'), findsOneWidget);
+        expect(find.text('数值越低，越能看到背景'), findsOneWidget);
         expect(find.textContaining('底色按 75%'), findsNothing);
         final slider = find.descendant(
             of: find.byKey(const ValueKey('card-opacity')),
             matching: find.byType(Slider));
-        expect(tester.widget<Slider>(slider).value, 0);
+        expect(tester.widget<Slider>(slider).value, kMinCardOpacity);
         final state = tester.state(slider);
         final directory = Platform.environment['CARD_READABILITY_QA_DIR'];
         if (directory != null) {
@@ -238,14 +243,14 @@ void main() {
         await gesture.moveTo(rect.centerRight);
         await tester.pumpAndSettle();
         expect(tester.widget<Slider>(slider).value, 1);
-        expect(theme.componentOpacity, 0, reason: '按住滑块期间不重建全局卡片');
+        expect(theme.componentOpacity, kMinCardOpacity, reason: '按住滑块期间不重建全局卡片');
         await gesture.moveTo(rect.centerLeft);
         await tester.pumpAndSettle();
-        expect(tester.widget<Slider>(slider).value, 0);
+        expect(tester.widget<Slider>(slider).value, kMinCardOpacity);
         await gesture.up();
         await tester.pumpAndSettle();
-        expect(theme.componentOpacity, 0);
-        expect(theme.componentOpacityLevel, 0);
+        expect(theme.componentOpacity, kMinCardOpacity);
+        expect(theme.componentOpacityLevel, kMinCardOpacity);
         expect(tester.state(slider), same(state));
         expect(tester.takeException(), isNull);
       });

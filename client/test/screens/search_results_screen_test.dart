@@ -150,7 +150,7 @@ Future<void> submit(WidgetTester tester, String text) async {
 Map<String, dynamic> post(int id, String title) => {
       'id': id,
       'title': title,
-      'content': '搜索回归测试正文',
+      'content': '',
       'board_id': 1,
       'author_id': 101,
       'created_at': '2026-10-23T00:00:00Z',
@@ -166,7 +166,7 @@ Map<String, dynamic> user(int id, String nickname) => {
 void main() {
   setUpAll(loadTestFonts);
 
-  for (final query in ['', '%%', '_?*\\', '测' * 65]) {
+  for (final query in ['%%', '_?*\\', '测' * 65]) {
     testWidgets('invalid query is explained without a request: "$query"',
         (tester) async {
       final h = _Harness();
@@ -221,7 +221,7 @@ void main() {
 
   testWidgets('invalid input can focus the field and recover', (tester) async {
     final h = _Harness();
-    await h.pump(tester, query: '');
+    await h.pump(tester, query: '%%');
     await tester.tap(find.text('修改关键词'));
     await flush(tester);
     expect(tester.testTextInput.isVisible, isTrue);
@@ -390,7 +390,7 @@ void main() {
         (tester) async {
       final h = _Harness();
       await h.pump(tester,
-          query: '',
+          query: '%%',
           themeMode: mode,
           textScaler: TextScaler.linear(scale),
           viewport: size);

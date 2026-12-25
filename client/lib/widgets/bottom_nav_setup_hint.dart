@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/theme_provider.dart';
 import '../screens/settings/bottom_navigation_settings_screen.dart';
 import '../utils/responsive_util.dart';
+import 'setup_hint_card.dart';
 
 /// Dismissible first-use guidance, with a direct route to the real settings.
 class BottomNavSetupHint extends StatefulWidget {
@@ -44,44 +45,18 @@ class _BottomNavSetupHintState extends State<BottomNavSetupHint> with WidgetsBin
       });
     }
     if (!_visible) return const SizedBox.shrink();
-    return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Align(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Material(
-                borderRadius: BorderRadius.circular(16),
-                elevation: 2,
-                color: Theme.of(context).colorScheme.surface,
-                child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('首次使用建议',
-                              style: TextStyle(fontWeight: FontWeight.w600)),
-                          Text(
-                            '请进入${ResponsiveUtil.useSideNavigation(context) ? '侧边导航栏' : '底部导航栏'}设置调低动画强度；无需液态效果时可选择「关」。',
-                          ),
-                          Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                    onPressed: () => _dismiss(theme),
-                                    child: const Text('知道了')),
-                                TextButton(
-                                    onPressed: () {
-                                      _dismiss(theme);
-                                      Navigator.of(context).push(MaterialPageRoute<
-                                              void>(
-                                          builder: (_) =>
-                                              const BottomNavigationSettingsScreen()));
-                                    },
-                                    child: const Text('去设置')),
-                              ]),
-                        ])),
-              ),
-            )));
+    return SetupHintCard(
+      title: '首次使用建议',
+      message: ResponsiveUtil.useSideNavigation(context)
+          ? '觉得侧边导航栏动画太多，可以在设置里调低或关闭。'
+          : '觉得底部导航栏动画太多，可以在设置里调低或关闭。',
+      actionLabel: '去设置',
+      onDismiss: () => _dismiss(theme),
+      onAction: () {
+        _dismiss(theme);
+        Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const BottomNavigationSettingsScreen()));
+      },
+    );
   }
 }

@@ -64,9 +64,6 @@ void main() {
       expect(find.text('24'), findsOneWidget);
       final tabs = tester.widget<TabBar>(find.byType(TabBar));
       expect(tabs.isScrollable, true);
-      if (dark) {
-        expect(tabs.labelColor, AppTheme.darkTheme.primaryColor);
-      }
       await tester.ensureVisible(find.text('疑似推荐'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

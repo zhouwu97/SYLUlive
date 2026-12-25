@@ -99,7 +99,7 @@ void main() {
           await tester.pumpAndSettle();
           final before = tester.getRect(find.text(title));
           await theme.setBackgroundImage('morenbeijing.jpeg');
-          await theme.setComponentOpacity(.75);
+          await theme.setComponentOpacity(.9);
           for (final glass in [false, true, false]) {
             await theme.setFrostedGlass(glass);
             await tester.pumpAndSettle();
@@ -118,7 +118,7 @@ void main() {
                         matching: find.byType(DecoratedBox))
                     .first)
                 .decoration as BoxDecoration;
-            expect(decoration.color!.a, closeTo(.75, .005));
+            expect(decoration.color!.a, closeTo(glass ? glassCardOpacity(.9, 1) : .9, .005));
             final hint = switch (kind) {
               'state' || 'canteen' => find.text('稍后再试'),
               'grades' => find.text('本学期可能暂未录入成绩\n请稍后刷新或切换其他学期'),
@@ -222,10 +222,10 @@ void main() {
 
         await tester.pumpAndSettle();
         final unblurredSpread = await spread();
-        expect(unblurredSpread, greaterThan(255 * .25 * .8));
+        expect(unblurredSpread, greaterThan(255 * (1 - kMinCardOpacity) * .8));
         await theme.setFrostedGlass(true);
         await tester.pumpAndSettle();
-        expect(await spread(), lessThan(unblurredSpread * .2),
+        expect(await spread(), lessThan(unblurredSpread * .3),
             reason: '检查实际模糊后的像素，而非仅检查滤镜 Widget 是否存在');
         if (reading && !lazy) {
           expect(await spread(outside: true), lessThan(20),

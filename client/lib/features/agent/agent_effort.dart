@@ -147,7 +147,8 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
                                 style: TextStyle(
                                     fontSize: 13, color: t.textSecondary))),
                         Icon(Icons.chevron_right_rounded,
-                            size: 18, color: t.textTertiary)
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron)
                       ]),
                       const SizedBox(height: 4),
                       Text(_effortNotes[effort]!,

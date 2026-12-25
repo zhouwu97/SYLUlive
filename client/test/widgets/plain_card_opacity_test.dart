@@ -1,3 +1,4 @@
+import '../helpers/glass_tone.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'dart:ui' as ui;
 
@@ -19,7 +20,7 @@ void main() {
         final theme = ThemeProvider(loadOnStart: false);
         addTearDown(theme.dispose);
         await theme.setBackgroundImage('morenbeijing.jpeg');
-        await theme.setComponentOpacityLevel(.6);
+        await theme.setComponentOpacityLevel(.94);
         const content = SizedBox(
             key: ValueKey('default-fill-content'), width: 180, height: 90);
         final card = switch (kind) {
@@ -48,12 +49,14 @@ void main() {
         final base = dark
             ? AppColors.surfaceSecondaryDark
             : AppColors.surfaceSecondaryLight;
-        final expected =
-            Color.alphaBlend(base.withValues(alpha: .6), Colors.red);
         Rect? before;
         for (final glass in [false, true, false]) {
           await theme.setFrostedGlass(glass);
           await tester.pumpAndSettle();
+          // 开玻璃后同一底色变透，透出的是滤镜处理过的背景。
+          final expected = Color.alphaBlend(
+              base.withValues(alpha: theme.effectiveComponentOpacity),
+              glass ? glassTone(Colors.red, dark: dark) : Colors.red);
           final rect = tester
               .getRect(find.byKey(const ValueKey('default-fill-content')));
           before ??= rect;
@@ -123,7 +126,7 @@ void main() {
         ));
         Rect? previous;
         final levels = <int>[];
-        for (final level in [.4, .75, 1.0]) {
+        for (final level in [.88, .94, 1.0]) {
           await theme.setComponentOpacityLevel(level);
           await tester.pumpAndSettle();
           final rect = tester.getRect(find.byKey(const ValueKey('content')));

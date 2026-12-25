@@ -82,7 +82,9 @@ void main() {
         for (final glass in [false, true, false]) {
           await appearance.setFrostedGlass(glass);
           await tester.pumpAndSettle();
-          final alpha = kind == 'course' ? .45 : .9;
+          final alpha = kind == 'course'
+              ? .45
+              : (glass ? glassCardOpacity(.9, 1) : .9);
           final base = dark
               ? AppColors.surfaceSecondaryDark
               : AppColors.surfaceSecondaryLight;

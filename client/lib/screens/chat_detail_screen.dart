@@ -1,5 +1,4 @@
 import '../widgets/app_card.dart';
-import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -24,6 +23,7 @@ import '../services/root_page_state_service.dart';
 import '../utils/app_feedback.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_theme_tokens.dart';
 import '../utils/app_navigation.dart';
 import '../utils/app_navigator.dart';
 import '../utils/app_time.dart';
@@ -39,6 +39,10 @@ import '../widgets/state_placeholder.dart';
 import '../widgets/swipe_to_exit.dart';
 import '../utils/private_message_media_cache.dart';
 import 'image_viewer_screen.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import '../widgets/motion/long_press_menu.dart';
+import '../widgets/motion/message_rise.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 聊天底部只有一个可见区域，避免键盘和表情面板分别驱动布局。
 enum ChatBottomPanel { none, keyboard, emoji }
@@ -1204,6 +1208,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     }
   }
 
+  /// 每条消息第一次出现的时间；打开页面时就有的、往上翻出来的为 null，不做动画。
+  final _appearedAt = <String, DateTime?>{};
+
+  DateTime? _messageAppearedAt(Message message, {required bool newest}) {
+    // 发送成功后 id 会变，用客户端编号认同一条。
+    final key = message.clientMessageId ?? message.stableKey;
+    if (newest &&
+        _appearedAt.isNotEmpty &&
+        !_appearedAt.containsKey(key)) {
+      return _appearedAt[key] = DateTime.now();
+    }
+    return _appearedAt.putIfAbsent(key, () => null);
+  }
+
   GlobalKey _messageKeyFor(int messageId) {
     return _messageKeys.putIfAbsent(messageId, GlobalKey.new);
   }
@@ -1377,7 +1395,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
           child: Scaffold(
             resizeToAvoidBottomInset: false,
             backgroundColor: Colors.transparent,
-            appBar: AppBar(
+            appBar: FadingAppBar(child: AppBar(
               automaticallyImplyLeading: false,
               toolbarHeight: _chatHeaderHeight,
               backgroundColor: _chatSurfaceColor(isDark),
@@ -1385,7 +1403,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               elevation: 0,
               systemOverlayStyle: _chatSystemOverlayStyle(isDark),
               flexibleSpace: _buildChatHeader(showBackButton: true),
-            ),
+            )),
             body: body,
           ),
         ),
@@ -1506,10 +1524,10 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                             radius: 20,
                             fallbackText: nickname,
                             fallbackBackgroundColor: isDark
-                                ? const Color(0xFF262A2C)
+                                ? const Color(0xFF2B2F36)
                                 : const Color(0xFFF0F2EF),
                             fallbackIconColor: isDark
-                                ? const Color(0xFFA7AFAB)
+                                ? const Color(0xFFADAEB6)
                                 : const Color(0xFF69716D),
                           ),
                           const SizedBox(width: 10),
@@ -1687,7 +1705,13 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                 next.senderId == message.senderId &&
                 next.createdAt.difference(message.createdAt).inMinutes.abs() <
                     5;
-            return Column(
+            final appearedAt = _messageAppearedAt(
+              message,
+              newest: messageIndex == messageCount - 1,
+            );
+            return MessageRise(
+              appearedAt: appearedAt,
+              child: Column(
               key: _messageKeyFor(message.id),
               children: [
                 if (showTime) _buildTimeLabel(message.createdAt),
@@ -1703,6 +1727,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                       message.stableKey == lastOwnMessageKey,
                 ),
               ],
+              ),
             );
           }),
       ),
@@ -1759,9 +1784,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                           Icon(
                             Icons.arrow_downward_rounded,
                             size: 16,
-                            color: isDark
-                                ? AppColors.messageOutgoingDark
-                                : AppColors.messageOutgoingLight,
+                            color: AppThemeTokens.of(context).primary,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -1886,8 +1909,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               crossAxisAlignment:
                   isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  onLongPress: () => _showMessageActions(message, isMine),
+                LongPressMenu(
+                  items: () => _messageMenu(message, isMine),
+                  alignEnd: isMine,
                   child: Container(
                     constraints: BoxConstraints(
                       maxWidth: (MediaQuery.sizeOf(context).width * 0.72)
@@ -1958,10 +1982,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                                     ? null
                                     : () {
                                         _collapseBottomPanelOnly();
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => ImageViewerScreen(
+                                        openImageViewer(context, ImageViewerScreen(
                                               imageUrls: imageUrl == null
                                                   ? []
                                                   : [imageUrl],
@@ -1977,9 +1998,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                                               cacheKeyBuilder: (url) =>
                                                   PrivateMessageMediaCache
                                                       .cacheKeyFor(url),
-                                            ),
-                                          ),
-                                        );
+                                            ));
                                       },
                           ),
                         if (message.hasTextContent)
@@ -1987,7 +2006,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                             padding: hasImage || stickerUrl != null
                                 ? const EdgeInsets.fromLTRB(8, 7, 8, 6)
                                 : EdgeInsets.zero,
-                            child: SelectableText(
+                            child: Text(
                               message.content,
                               style: TextStyle(
                                 color: textColor,
@@ -2137,7 +2156,8 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
     );
   }
 
-  Future<void> _showMessageActions(Message message, bool isMine) async {
+  Future<List<LongPressMenuItem>> _messageMenu(
+      Message message, bool isMine) async {
     final canCopy = message.content.trim().isNotEmpty;
     final canDelete =
         isMine && message.isFailed && message.clientMessageId != null;
@@ -2146,75 +2166,58 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         message.imageUrl.isEmpty ? null : message.imageUrl.trim();
     final canFavorite =
         sticker != null || (favoriteImageUrl != null && message.fileId != null);
-    if (!canCopy && !canDelete && !canFavorite) return;
-
     final favoriteService = EmojiFavoriteService.instance;
     final isFavorite = sticker != null
         ? await favoriteService.containsSticker(sticker.id)
         : message.fileId != null
             ? await favoriteService.containsFile(message.fileId!)
             : false;
-    if (!mounted) return;
-
-    final action = await showAppModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canCopy)
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('复制'),
-                onTap: () => Navigator.pop(context, 'copy'),
-              ),
-            if (canFavorite)
-              ListTile(
-                leading: Icon(
-                  isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                ),
-                title: Text(isFavorite ? '取消收藏' : '收藏'),
-                onTap: () => Navigator.pop(context, 'favorite'),
-              ),
-            if (canDelete)
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('删除本地失败消息'),
-                textColor: Colors.red.shade700,
-                iconColor: Colors.red.shade700,
-                onTap: () => Navigator.pop(context, 'delete'),
-              ),
-          ],
+    return [
+      if (canCopy) ...[
+        LongPressMenuItem(
+          label: '复制',
+          icon: Icons.copy_outlined,
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(text: message.content));
+            if (mounted) AppFeedback.showSnackBar(context, '已复制');
+          },
         ),
-      ),
-    );
-    if (!mounted) return;
-    if (action == 'copy') {
-      await Clipboard.setData(ClipboardData(text: message.content));
-      if (mounted) AppFeedback.showSnackBar(context, '已复制');
-    } else if (action == 'delete') {
-      context.read<MessageProvider>().deleteFailedMessage(
-            message.clientMessageId!,
-          );
-    } else if (action == 'favorite') {
-      final added = sticker != null
-          ? await favoriteService.toggleSticker(sticker.id)
-          : await _toggleMessageFavorite(
-              favoriteService,
-              message,
-              favoriteImageUrl,
-              isFavorite,
-            );
-      if (mounted) {
-        AppFeedback.showSnackBar(
-          context,
-          added ? '已添加到收藏' : '已取消收藏',
-        );
-      }
-    }
+        LongPressMenuItem(
+          label: '选择文字',
+          icon: Icons.text_fields_rounded,
+          onTap: () => showSelectTextDialog(context, message.content),
+        ),
+      ],
+      if (canFavorite)
+        LongPressMenuItem(
+          label: isFavorite ? '取消收藏' : '收藏',
+          icon: isFavorite
+              ? Icons.favorite_rounded
+              : Icons.favorite_border_rounded,
+          onTap: () async {
+            final added = sticker != null
+                ? await favoriteService.toggleSticker(sticker.id)
+                : await _toggleMessageFavorite(
+                    favoriteService,
+                    message,
+                    favoriteImageUrl,
+                    isFavorite,
+                  );
+            if (mounted) {
+              AppFeedback.showSnackBar(context, added ? '已添加到收藏' : '已取消收藏');
+            }
+          },
+        ),
+      if (canDelete)
+        LongPressMenuItem(
+          label: '删除本地失败消息',
+          icon: Icons.delete_outline,
+          danger: true,
+          onTap: () => context.read<MessageProvider>().deleteFailedMessage(
+                message.clientMessageId!,
+              ),
+        ),
+    ];
   }
 
   KeyEventResult _handleComposerKeyEvent(FocusNode node, KeyEvent event) {

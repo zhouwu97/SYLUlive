@@ -9,6 +9,10 @@ import '../models/post.dart';
 import '../models/user.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/app_choice_chip.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/settings/campus_segmented_control.dart';
 import '../widgets/cached_avatar.dart';
 import '../widgets/glass_container.dart';
 import '../widgets/global_background_wrapper.dart';
@@ -16,12 +20,13 @@ import '../widgets/community_post_card.dart';
 import '../utils/app_feedback.dart';
 import '../utils/post_route.dart';
 import 'user_home_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class SearchResultsScreen extends StatefulWidget {
   final String query;
   final int boardId;
 
-  const SearchResultsScreen({super.key, required this.query, this.boardId = 1});
+  const SearchResultsScreen({super.key, this.query = '', this.boardId = 1});
 
   @override
   State<SearchResultsScreen> createState() => _SearchResultsScreenState();
@@ -50,6 +55,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   bool _hasMore = true;
   String? _error;
   bool _hasInputError = false;
+
+  /// 从搜索图标进来、还没输入过关键词。
+  late bool _idle = widget.query.trim().isEmpty;
 
   @override
   void initState() {
@@ -97,7 +105,10 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   Future<void> _submitSearch(String raw) async {
     final next = raw.trim();
     FocusScope.of(context).unfocus();
-    setState(() => _query = next);
+    setState(() {
+      _query = next;
+      _idle = false;
+    });
     await _search();
   }
 
@@ -223,7 +234,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final themeProvider = context.watch<ThemeProvider>();
     final useCustomBackground = themeProvider.shouldShowCustomBackground;
-    final cleanLightMode = !useCustomBackground && !isDark;
+    // 帖子结果铺在实色底上，和首页列表一致。
+    final showsPosts = !_idle && _type == 'posts';
+    final cleanLightMode = (!useCustomBackground || showsPosts) && !isDark;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (cleanLightMode
@@ -237,13 +250,16 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
         backgroundColor: Colors.transparent,
         body: Stack(
           children: [
-            const Positioned.fill(child: CustomBackgroundLayer()),
+            Positioned.fill(
+              child: showsPosts
+                  ? ColoredBox(color: AppThemeTokens.of(context).card)
+                  : const CustomBackgroundLayer(),
+            ),
             SafeArea(
               child: Column(
                 children: [
                   _buildTopBar(isDark),
-                  _buildTypeTabs(isDark),
-                  _buildSortBar(isDark),
+                  if (!_idle) _buildFilters(),
                   Expanded(child: _buildResults(isDark)),
                 ],
               ),
@@ -256,29 +272,36 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   Widget _buildTopBar(bool isDark) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 14, 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 16, 8),
       child: Row(
         children: [
           IconButton(
             tooltip: '返回',
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
           ),
+          const SizedBox(width: 6),
           Expanded(
             child: GlassContainer(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              borderRadius: 24,
+              borderRadius: 22,
               blur: 14,
               opacity: 0.88,
               child: TextField(
                 key: const ValueKey('search-query-field'),
                 controller: _searchController,
                 focusNode: _searchFocusNode,
+                autofocus: widget.query.trim().isEmpty,
                 textInputAction: TextInputAction.search,
                 onSubmitted: _submitSearch,
+                textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
-                  border: InputBorder.none,
+                  filled: false, border: InputBorder.none,
                   isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  suffixIconConstraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
                   hintText: '搜索用户 ID、昵称或帖子关键词',
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: IconButton(
@@ -295,69 +318,60 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     );
   }
 
-  Widget _buildTypeTabs(bool isDark) {
+  Widget _buildFilters() {
+    final options = _type == 'posts'
+        ? const [('relevance', '综合'), ('latest', '最新'), ('hot', '热门')]
+        : const [('relevance', '综合'), ('newest', '最新注册')];
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              '搜索 “$_query”',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                color: isDark ? Colors.white60 : Colors.black54,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (final (value, label) in options)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: AppChoiceChip(
+                        label: Text(label),
+                        selected: _sort == value,
+                        onSelected: (_) => _changeSort(value),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(
-                value: 'posts',
-                label: Text('帖子'),
-                icon: Icon(Icons.article_outlined, size: 17),
-              ),
-              ButtonSegment(
-                value: 'users',
-                label: Text('用户'),
-                icon: Icon(Icons.person_search_outlined, size: 17),
-              ),
-            ],
-            selected: {_type},
-            showSelectedIcon: false,
-            onSelectionChanged: (selected) => _changeType(selected.first),
+          SizedBox(
+            width: 132,
+            child: CampusSegmentedControl<String>(
+              items: const [
+                CampusSegmentItem(value: 'posts', label: '帖子'),
+                CampusSegmentItem(value: 'users', label: '用户'),
+              ],
+              selectedValue: _type,
+              onSelectionChanged: _changeType,
+            ),
           ),
+          const SizedBox(width: 16),
         ],
       ),
     );
   }
 
-  Widget _buildSortBar(bool isDark) {
-    final options = _type == 'posts'
-        ? const [('relevance', '综合'), ('latest', '最新'), ('hot', '热门')]
-        : const [('relevance', '综合'), ('newest', '最新注册')];
-
-    return SizedBox(
-      height: 45,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        scrollDirection: Axis.horizontal,
-        itemCount: options.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, index) {
-          final option = options[index];
-          return ChoiceChip(
-            label: Text(option.$2),
-            selected: _sort == option.$1,
-            onSelected: (_) => _changeSort(option.$1),
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildResults(bool isDark) {
+    if (_idle) {
+      return Center(
+        child: Text(
+          '输入帖子内容、昵称或用户 ID',
+          style: TextStyle(color: AppThemeTokens.of(context).textSecondary),
+        ),
+      );
+    }
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -376,6 +390,7 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: 14),
                 FilledButton.tonal(
+                  style: AppThemeTokens.of(context).tonalButton,
                   onPressed: _hasInputError
                       ? () => _searchFocusNode.requestFocus()
                       : _search,
@@ -391,26 +406,29 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     final itemCount = _type == 'posts' ? _posts.length : _users.length;
     if (itemCount == 0) {
       return Center(
-        child: AppContentSurface.reading(child: Text(
+        child: AppContentSurface.reading(
+            child: Text(
           _type == 'posts' ? '没有找到相关帖子' : '没有找到相关用户',
           style: TextStyle(color: isDark ? Colors.white60 : Colors.black54),
         )),
       );
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _search,
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
+        padding: EdgeInsets.fromLTRB(
+            _type == 'posts' ? 0 : 16, 6, _type == 'posts' ? 0 : 16, 100),
         itemCount: itemCount + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
-              padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+              padding:
+                  EdgeInsets.fromLTRB(_type == 'posts' ? 20 : 4, 4, 16, 10),
               child: Text(
                 '找到 $_total 条结果',
                 style: TextStyle(
@@ -452,7 +470,11 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
           }
           return _type == 'posts'
               ? _buildPostItem(_posts[index - 1])
-              : _buildUserItem(_users[index - 1], isDark);
+              : GroupedListRow(
+                  first: index == 1,
+                  last: index == itemCount,
+                  child: _buildUserItem(_users[index - 1], isDark),
+                );
         },
       ),
     );
@@ -467,60 +489,61 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
   }
 
   Widget _buildUserItem(User user, bool isDark) {
-    return GlassContainer(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      borderRadius: 18,
-      blur: 10,
-      opacity: isDark ? 0.14 : 0.62,
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => UserHomeScreen(userId: user.id)),
-      ),
-      child: Row(
-        children: [
-          CachedAvatar(
-            imageUrl:
-                user.avatar.isEmpty ? null : ApiConstants.fullUrl(user.avatar),
-            radius: 25,
-            fallbackText: user.nickname,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  user.nickname.isEmpty ? '用户${user.id}' : user.nickname,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  user.publicIdLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.white60 : Colors.black54,
-                  ),
-                ),
-                if (user.eduCollege.isNotEmpty)
-                  Text(
-                    '${user.eduCollege} ${user.eduMajor}'.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? Colors.white54 : Colors.black45,
-                    ),
-                  ),
-              ],
+    return InkWell(
+        onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => UserHomeScreen(userId: user.id)),
             ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+          child: Row(
+            children: [
+              CachedAvatar(
+                imageUrl: user.avatar.isEmpty
+                    ? null
+                    : ApiConstants.fullUrl(user.avatar),
+                radius: 25,
+                fallbackText: user.nickname,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user.nickname.isEmpty ? '用户${user.id}' : user.nickname,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      user.publicIdLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? Colors.white60 : Colors.black54,
+                      ),
+                    ),
+                    if (user.eduCollege.isNotEmpty)
+                      Text(
+                        '${user.eduCollege} ${user.eduMajor}'.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? Colors.white54 : Colors.black45,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
+            ],
           ),
-          const Icon(Icons.chevron_right),
-        ],
-      ),
-    );
+        ));
   }
 }

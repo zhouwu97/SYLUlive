@@ -160,7 +160,7 @@ void main() {
       await theme.setCleanBackgroundMode();
       await tester.pump();
       expect(await _capture(tester, capture, '$page-loading-clean'),
-          kCleanWarmBackgroundLight);
+          kCleanBackgroundLight);
       await theme.trySetCustomBackgroundMode();
       await tester.pump();
       api.fail = true;
@@ -170,14 +170,14 @@ void main() {
       final retry = find.text(market ? '重试' : '点击重试');
       expect(retry, findsOneWidget);
       expect(await _capture(tester, capture, '$page-error'),
-          isNot(kCleanWarmBackgroundLight));
+          isNot(kCleanBackgroundLight));
       api.fail = false;
       api.empty = true;
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(find.text(market ? '还没有商品' : '暂无校园资讯'), findsWidgets);
       expect(await _capture(tester, capture, '$page-empty'),
-          isNot(kCleanWarmBackgroundLight));
+          isNot(kCleanBackgroundLight));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -216,8 +216,8 @@ void main() {
         });
         await tester.pumpAndSettle();
         final cleanColor = profile == 'dark'
-            ? kCleanWarmBackgroundDark
-            : kCleanWarmBackgroundLight;
+            ? kCleanBackgroundDark
+            : kCleanBackgroundLight;
         final customColor =
             await _capture(tester, capture, '$page-$profile-custom');
         expect(customColor, isNot(cleanColor));
@@ -230,8 +230,8 @@ void main() {
         }
 
         final captions = market
-            ? ['集市', '校园二手、求购和办事信息', '共 1 条']
-            : ['校园服务', '常用校园功能', '校园资讯', '校园通知与赛事信息'];
+            ? ['集市']
+            : ['资讯'];
         final captionRects = <String, Rect>{};
         for (final caption in captions) {
           final text = find.text(caption);

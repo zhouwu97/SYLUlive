@@ -75,7 +75,7 @@ void main() {
             final appearance = ThemeProvider(loadOnStart: false);
             addTearDown(appearance.dispose);
             await appearance.setBackgroundImage('morenbeijing.jpeg');
-            await appearance.setComponentOpacity(.75);
+            await appearance.setComponentOpacity(.9);
             if (!custom) await appearance.setCleanBackgroundMode();
             const text = Text('只有一行的步骤说明也属于阅读内容');
             final content = card
@@ -124,7 +124,9 @@ void main() {
                   .descendant(of: surface, matching: find.byType(DecoratedBox))
                   .first);
               expect((paint.decoration as BoxDecoration).color!.a,
-                  closeTo(custom ? .75 : 0, .005));
+                  closeTo(
+                      custom ? (glass ? glassCardOpacity(.9, 1) : .9) : 0,
+                      .005));
               expect(activeBackdropFilters(),
                   custom && glass ? findsOneWidget : findsNothing);
               expect(tester.takeException(), isNull);

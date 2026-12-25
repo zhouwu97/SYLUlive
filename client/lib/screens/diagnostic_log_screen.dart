@@ -1,8 +1,13 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/campus/campus_theme.dart';
+import '../theme/app_theme_tokens.dart';
+import '../theme/app_palette.dart';
+import '../widgets/settings/campus_segmented_control.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import '../widgets/app_choice_chip.dart';
 import '../widgets/app_dialog.dart';
-import '../providers/theme_provider.dart';
-import 'package:provider/provider.dart';
 import '../widgets/app_card.dart';
 import 'dart:convert';
 
@@ -13,7 +18,8 @@ import 'package:intl/intl.dart';
 import '../widgets/app_page_background.dart';
 import '../models/diagnostic_log_entry.dart';
 import '../services/diagnostic_log_service.dart';
-import '../theme/app_radius.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class DiagnosticLogScreen extends StatefulWidget {
   const DiagnosticLogScreen({super.key});
@@ -50,9 +56,7 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('日志读取失败：$error')),
-      );
+      AppFeedback.error('日志读取失败：$error', context: context);
     }
   }
 
@@ -95,55 +99,68 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
       AppPageBackground(builder: _buildPageWithBackground);
 
   Widget _buildPageWithBackground(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final groups = _DiagnosticGroup.fromEntries(_filteredLogs);
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('诊断中心'),
         actions: [
-          IconButton(
-            tooltip: '复制全部',
-            onPressed: _logs.isEmpty ? null : () => _copyEntries(_logs),
-            icon: const Icon(Icons.copy_all_outlined),
-          ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: _loadLogs,
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            tooltip: '清空',
-            onPressed: _logs.isEmpty ? null : _clearLogs,
-            icon: const Icon(Icons.delete_sweep_outlined),
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              tooltip: '复制全部',
+              onPressed: _logs.isEmpty ? null : () => _copyEntries(_logs),
+              icon: const Icon(Icons.copy_all_outlined),
+            ),
+            IconButton(
+              tooltip: '刷新',
+              onPressed: _loadLogs,
+              icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: '清空',
+              onPressed: _logs.isEmpty ? null : _clearLogs,
+              icon: const Icon(Icons.delete_sweep_outlined),
+            ),
+          ])
         ],
-      ),
+      )),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+          : AppRefreshIndicator(
               onRefresh: _loadLogs,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: 4),
                 children: [
                   _OverviewBand(logs: _logs, runtimeStatus: _runtimeStatus),
                   const SizedBox(height: 12),
-                  _buildFilters(colors),
+                  _buildFilters(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(32, 16, 32, 7),
                     child: Text(
                       '事件时间线 · ${groups.length}',
-                      style: Theme.of(context).textTheme.titleSmall,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppThemeTokens.of(context).textSecondary,
+                      ),
                     ),
                   ),
                   if (groups.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 64),
                       child: Center(
-                          child: AppContentSurface.reading(child: Text('当前筛选下没有诊断事件'))),
+                          child: AppContentSurface.reading(
+                              child: Text('当前筛选下没有诊断事件'))),
                     )
                   else
-                    ...groups
-                        .map((group) => _DiagnosticTimelineItem(group: group)),
+                    for (var i = 0; i < groups.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: GroupedListRow(
+                          first: i == 0,
+                          last: i == groups.length - 1,
+                          child: _DiagnosticTimelineItem(group: groups[i]),
+                        ),
+                      ),
                   const SizedBox(height: 24),
                 ],
               ),
@@ -151,7 +168,7 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
     );
   }
 
-  Widget _buildFilters(ColorScheme colors) {
+  Widget _buildFilters() {
     const categories = <(String, String)>[
       ('all', '全部模块'),
       ('app', '应用'),
@@ -167,20 +184,17 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'all', label: Text('全部')),
-              ButtonSegment(value: 'error', label: Text('错误')),
-              ButtonSegment(value: 'warning', label: Text('警告')),
-              ButtonSegment(value: 'info', label: Text('信息')),
+          child: CampusSegmentedControl<String>(
+            items: const [
+              CampusSegmentItem(value: 'all', label: '全部'),
+              CampusSegmentItem(value: 'error', label: '错误'),
+              CampusSegmentItem(value: 'warning', label: '警告'),
+              CampusSegmentItem(value: 'info', label: '信息'),
             ],
-            selected: {_level},
-            showSelectedIcon: false,
-            onSelectionChanged: (values) =>
-                setState(() => _level = values.first),
+            selectedValue: _level,
+            onSelectionChanged: (value) => setState(() => _level = value),
           ),
         ),
         const SizedBox(height: 8),
@@ -194,12 +208,8 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: AppChoiceChip(
                   selected: selected,
-                  showCheckmark: true,
                   label: Text(item.$2),
                   onSelected: (_) => setState(() => _category = item.$1),
-                  side: BorderSide(
-                    color: selected ? colors.primary : colors.outlineVariant,
-                  ),
                 ),
               );
             }).toList(),
@@ -213,9 +223,7 @@ class _DiagnosticLogScreenState extends State<DiagnosticLogScreen> {
     final text =
         entries.map(_formatEntry).toList().reversed.join('\n${'-' * 48}\n');
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('诊断内容已复制')),
-    );
+    AppFeedback.success('诊断内容已复制', context: context);
   }
 }
 
@@ -249,11 +257,12 @@ class _OverviewBand extends StatelessWidget {
     final attentionCount = issues.length;
 
     return AppCardSurface(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppRadius.lg)),
+          color: AppThemeTokens.of(context).card,
+          borderRadius: BorderRadius.circular(AppShape.of(context).lg)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -282,7 +291,8 @@ class _OverviewBand extends StatelessWidget {
             Row(
               children: [
                 _Metric(label: '错误', value: errors, color: colors.error),
-                _Metric(label: '警告', value: warnings, color: colors.tertiary),
+                _Metric(
+                    label: '警告', value: warnings, color: CampusTheme.orange),
                 _Metric(label: '异常模块', value: modules, color: colors.primary),
               ],
             ),
@@ -304,8 +314,9 @@ class _OverviewBand extends StatelessWidget {
                                 ? Icons.cancel_outlined
                                 : Icons.warning_amber_outlined,
                             size: 18,
-                            color:
-                                issue.isError ? colors.error : colors.tertiary,
+                            color: issue.isError
+                                ? colors.error
+                                : CampusTheme.orange,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -459,106 +470,90 @@ class _DiagnosticTimelineItemState extends State<_DiagnosticTimelineItem> {
   Widget build(BuildContext context) {
     final group = widget.group;
     final colors = Theme.of(context).colorScheme;
-    final emphasized = group.isError || group.isWarning;
     final accent = group.isError
         ? colors.error
         : group.isWarning
-            ? colors.tertiary
+            ? CampusTheme.orange
             : colors.primary;
-    return AppCardSurface(
-      foregroundDecoration: BoxDecoration(
-          border: Border(left: BorderSide(color: accent, width: 2))),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        color: emphasized ? accent.withValues(alpha: 0.06) : Colors.transparent,
-        border: Border(
-          left: BorderSide(color: accent, width: 2),
-          bottom: BorderSide(
-              color: context.watch<ThemeProvider?>()?.frostedGlass == true
-                  ? Colors.transparent
-                  : colors.outlineVariant),
-        ),
-      ),
-      child: InkWell(
-        onTap: () => setState(() => _expanded = !_expanded),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return InkWell(
+      onTap: () => setState(() => _expanded = !_expanded),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  DateFormat('HH:mm:ss').format(
+                    DateTime.fromMillisecondsSinceEpoch(group.lastSeenAt),
+                  ),
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    group.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Text(
+                  _categoryLabel(group.category),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: accent,
+                      ),
+                ),
+                Icon(
+                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Text(
+              group.summary,
+              maxLines: _expanded ? null : 2,
+              overflow: _expanded ? null : TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (group.phaseCount > 1 || group.repeatCount > 1) ...[
+              const SizedBox(height: 5),
+              Text(
+                [
+                  if (group.phaseCount > 1) '包含 ${group.phaseCount} 个阶段',
+                  if (group.repeatCount > 1) '累计 ${group.repeatCount} 次',
+                  if (group.durationMs != null) '用时 ${group.durationMs}ms',
+                ].join(' · '),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (_expanded) ...[
+              const SizedBox(height: 12),
+              if (group.phaseCount > 1)
+                ...group.entries.map(
+                  (entry) => _PhaseRow(entry: entry, accent: accent),
+                ),
+              _StructuredDetails(entry: group.primary),
+              const SizedBox(height: 6),
               Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(
-                    DateFormat('HH:mm:ss').format(
-                      DateTime.fromMillisecondsSinceEpoch(group.lastSeenAt),
-                    ),
-                    style: Theme.of(context).textTheme.labelMedium,
+                  TextButton.icon(
+                    onPressed: () => _showDetails(context, group.entries),
+                    icon: const Icon(Icons.article_outlined, size: 18),
+                    label: const Text('查看详情'),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      group.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Text(
-                    _categoryLabel(group.category),
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: accent,
-                        ),
-                  ),
-                  Icon(
-                    _expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 20,
+                  TextButton.icon(
+                    onPressed: () => _copyIssue(context, group.entries),
+                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    label: const Text('复制此问题'),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                group.summary,
-                maxLines: _expanded ? null : 2,
-                overflow: _expanded ? null : TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              if (group.phaseCount > 1 || group.repeatCount > 1) ...[
-                const SizedBox(height: 5),
-                Text(
-                  [
-                    if (group.phaseCount > 1) '包含 ${group.phaseCount} 个阶段',
-                    if (group.repeatCount > 1) '累计 ${group.repeatCount} 次',
-                    if (group.durationMs != null) '用时 ${group.durationMs}ms',
-                  ].join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-              if (_expanded) ...[
-                const SizedBox(height: 12),
-                if (group.phaseCount > 1)
-                  ...group.entries.map(
-                    (entry) => _PhaseRow(entry: entry, accent: accent),
-                  ),
-                _StructuredDetails(entry: group.primary),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => _showDetails(context, group.entries),
-                      icon: const Icon(Icons.article_outlined, size: 18),
-                      label: const Text('查看详情'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _copyIssue(context, group.entries),
-                      icon: const Icon(Icons.copy_outlined, size: 18),
-                      label: const Text('复制此问题'),
-                    ),
-                  ],
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -747,9 +742,7 @@ void _copyIssue(BuildContext context, List<DiagnosticLogEntry> entries) {
   Clipboard.setData(
     ClipboardData(text: entries.map(_formatEntry).join('\n${'-' * 32}\n')),
   );
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('问题详情已复制')),
-  );
+  AppFeedback.success('问题详情已复制', context: context);
 }
 
 Future<void> _showDetails(

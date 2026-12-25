@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +11,12 @@ import '../models/announcement.dart' as model;
 import '../providers/auth_provider.dart';
 import '../services/announcement_reader.dart';
 import '../providers/theme_provider.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
 import '../theme/app_motion.dart';
-import '../widgets/glass_container.dart';
+import '../widgets/campus/campus_theme.dart';
 import '../widgets/global_background_wrapper.dart';
+import '../widgets/grouped_list_row.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class AnnouncementScreen extends StatefulWidget {
   const AnnouncementScreen({super.key, this.onAnnouncementRead});
@@ -86,9 +89,7 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
       widget.onAnnouncementRead?.call(announcement.id);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('标记公告已读失败，请稍后重试')),
-      );
+      AppFeedback.error('标记公告已读失败，请稍后重试', context: context);
     }
   }
 
@@ -127,7 +128,7 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
           title: Text(
             '公告中心',
             style: TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w600,
               color: foregroundColor,
             ),
           ),
@@ -139,62 +140,19 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
             _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _announcements.isEmpty
-                    ? _buildEmptyState(isDark)
-                    : RefreshIndicator(
+                    ? _buildEmptyState()
+                    : AppRefreshIndicator(
                         onRefresh: _loadAnnouncements,
                         child: ListView(
                           // 卡片尺寸变化时仍从页面壁纸采样，避免子项缓存隔断模糊背景。
                           addRepaintBoundaries: !themeProvider.frostedGlass,
                           physics: const BouncingScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(12, topInset, 12, 100),
+                          padding: EdgeInsets.fromLTRB(16, topInset, 16, 100),
                           children: [
-                            if (unread.isNotEmpty) ...[
-                              _buildSectionHeader(
-                                isDark,
-                                icon: Icons.mark_email_unread_outlined,
-                                title: '未读公告',
-                                subtitle: '${unread.length} 条等待查看',
-                                accent: Colors.red,
-                              ),
-                              const SizedBox(height: 10),
-                              ...List.generate(
-                                unread.length,
-                                (index) => _AnnouncementCard(
-                                  key: ValueKey(unread[index].id),
-                                  announcement: unread[index],
-                                  isDark: isDark,
-                                  index: index,
-                                  emphasized: unread[index].isPinned,
-                                  timeText:
-                                      _formatTime(unread[index].createdAt),
-                                  onMarkRead: () =>
-                                      _markAnnouncementRead(unread[index]),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                            ],
-                            if (history.isNotEmpty) ...[
-                              _buildSectionHeader(
-                                isDark,
-                                icon: Icons.history_rounded,
-                                title: '历史公告',
-                                subtitle: '${history.length} 条，可随时查看',
-                                accent: Theme.of(context).primaryColor,
-                              ),
-                              const SizedBox(height: 10),
-                              ...List.generate(
-                                history.length,
-                                (index) => _AnnouncementCard(
-                                  key: ValueKey(history[index].id),
-                                  announcement: history[index],
-                                  isDark: isDark,
-                                  index: index + unread.length,
-                                  emphasized: history[index].isPinned,
-                                  timeText:
-                                      _formatTime(history[index].createdAt),
-                                ),
-                              ),
-                            ],
+                            if (unread.isNotEmpty)
+                              ..._buildGroup('未读公告', unread, unread: true),
+                            if (history.isNotEmpty)
+                              ..._buildGroup('历史公告', history),
                           ],
                         ),
                       ),
@@ -204,79 +162,53 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
     );
   }
 
-  Widget _buildSectionHeader(
-    bool isDark, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required Color accent,
+  List<Widget> _buildGroup(
+    String title,
+    List<model.Announcement> items, {
+    bool unread = false,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: accent, size: 18),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: isDark ? Colors.white54 : Colors.black54,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(bool isDark) {
-    return Center(
-      child: GlassContainer(
-        padding: const EdgeInsets.all(32),
-        borderRadius: 20,
-        blur: 15,
-        opacity: 0.1,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    final secondary = AppThemeTokens.of(context).textSecondary;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 7),
+        child: Row(
           children: [
-            Icon(
-              Icons.campaign_outlined,
-              size: 64,
-              color: isDark ? Colors.white60 : Colors.grey[400],
+            Expanded(
+              child: Text(title,
+                  style: TextStyle(fontSize: 13, color: secondary)),
             ),
-            const SizedBox(height: 16),
-            Text(
-              '暂无公告',
-              style: TextStyle(
-                fontSize: 18,
-                color: isDark ? Colors.white70 : Colors.grey[600],
-              ),
-            ),
+            Text('${items.length} 条',
+                style: TextStyle(fontSize: 13, color: secondary)),
           ],
         ),
+      ),
+      for (var i = 0; i < items.length; i++)
+        GroupedListRow(
+          key: ValueKey(items[i].id),
+          first: i == 0,
+          last: i == items.length - 1,
+          child: _AnnouncementRow(
+            announcement: items[i],
+            unread: unread,
+            timeText: _formatTime(items[i].createdAt),
+            onMarkRead: unread ? () => _markAnnouncementRead(items[i]) : null,
+          ),
+        ),
+      const SizedBox(height: 14),
+    ];
+  }
+
+  Widget _buildEmptyState() {
+    final tokens = AppThemeTokens.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.campaign_outlined, size: 44, color: tokens.textTertiary),
+          const SizedBox(height: 10),
+          Text('暂无公告',
+              style: TextStyle(fontSize: 15, color: tokens.textSecondary)),
+        ],
       ),
     );
   }
@@ -290,197 +222,143 @@ class _AnnouncementScreenState extends State<AnnouncementScreen> {
     if (diff.inHours < 24) return '${diff.inHours}小时前';
     if (diff.inDays < 7) return '${diff.inDays}天前';
 
-    return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}';
+    final day = '${dateTime.month} 月 ${dateTime.day} 日';
+    return dateTime.year == now.year ? day : '${dateTime.year} 年 $day';
   }
 }
 
-class _AnnouncementCard extends StatefulWidget {
+class _AnnouncementRow extends StatefulWidget {
   final model.Announcement announcement;
-  final bool isDark;
-  final int index;
-  final bool emphasized;
+  final bool unread;
   final String timeText;
   final VoidCallback? onMarkRead;
 
-  const _AnnouncementCard({
-    super.key,
+  const _AnnouncementRow({
     required this.announcement,
-    required this.isDark,
-    required this.index,
-    this.emphasized = false,
+    required this.unread,
     required this.timeText,
     this.onMarkRead,
   });
 
   @override
-  State<_AnnouncementCard> createState() => _AnnouncementCardState();
+  State<_AnnouncementRow> createState() => _AnnouncementRowState();
 }
 
-class _AnnouncementCardState extends State<_AnnouncementCard> {
-  late bool _expanded;
-
-  @override
-  void initState() {
-    super.initState();
-    _expanded = !widget.emphasized; // 置顶公告默认收起，普通公告展开
-  }
+class _AnnouncementRowState extends State<_AnnouncementRow> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
     final duration = AppMotion.duration(context, AppMotion.fast);
+    final announcement = widget.announcement;
+    final creator = announcement.creator?['nickname']?.toString() ?? '';
+    final meta = [
+      if (_isExpired()) '已过期',
+      if (_isScheduled()) '即将发布',
+      widget.timeText,
+      if (creator.isNotEmpty) creator,
+    ].join(' · ');
 
     // 不对毛玻璃整体做 Opacity：离屏透明层会隔断背景采样。
-    return GlassContainer(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      borderRadius: 16,
-      blur: 10,
-      opacity: widget.emphasized ? (widget.isDark ? 0.15 : 0.3) : 0.96,
-      backgroundColor: widget.emphasized
-          ? (widget.isDark ? const Color(0x99A32020) : const Color(0xFFFDF0F0))
-          : (widget.isDark
-              ? AppColors.surfaceSecondaryDark
-              : AppColors.surfaceSecondaryLight),
-      borderColor: widget.emphasized
-          ? Colors.red.withValues(alpha: widget.isDark ? 0.35 : 0.22)
-          : (widget.isDark
-              ? AppColors.borderNormalDark
-              : AppColors.borderNormalLight),
-      onTap: widget.emphasized
-          ? () {
-              if (mounted) {
-                setState(() {
-                  _expanded = !_expanded;
-                });
-              }
-            }
-          : null,
+    return InkWell(
+      onTap: () => setState(() => _expanded = !_expanded),
       child: AnimatedSize(
         duration: duration,
         reverseDuration: duration,
         curve: AppMotion.standard,
         alignment: Alignment.topCenter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                // Priority badge
-                _buildPriorityBadge(),
-                if (widget.announcement.isPinned) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.push_pin, color: Colors.red, size: 12),
-                        SizedBox(width: 4),
-                        Text(
-                          '置顶',
-                          style: TextStyle(color: Colors.red, fontSize: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.unread)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, right: 8),
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: CampusTheme.red,
+                          shape: BoxShape.circle,
                         ),
-                      ],
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      announcement.title,
+                      maxLines: _expanded ? null : 1,
+                      overflow: _expanded ? null : TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                      ),
                     ),
                   ),
-                ],
-                // Status indicators
-                if (_isExpired()) ...[
                   const SizedBox(width: 6),
-                  _buildStatusBadge('已过期', Colors.grey),
-                ],
-                if (_isScheduled()) ...[
-                  const SizedBox(width: 6),
-                  _buildStatusBadge('即将发布', Colors.blue),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    widget.announcement.title,
-                    maxLines: _expanded ? null : 1,
-                    overflow: _expanded ? null : TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: widget.isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                ),
-                if (widget.emphasized)
                   AnimatedRotation(
                     turns: _expanded ? 0.5 : 0,
                     duration: duration,
                     curve: AppMotion.standard,
-                    child: Icon(
-                      Icons.expand_more,
-                      color: widget.isDark ? Colors.white54 : Colors.black54,
-                    ),
+                    child: Icon(Icons.expand_more_rounded,
+                        size: 22, color: tokens.textTertiary),
                   ),
-              ],
-            ),
-            if (_expanded) ...[
-              const SizedBox(height: 12),
-              _buildRichContent(widget.announcement.content, widget.isDark),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    Icons.access_time,
-                    size: 14,
-                    color: widget.isDark ? Colors.white54 : Colors.grey[600],
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    widget.timeText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: widget.isDark ? Colors.white54 : Colors.grey[600],
-                    ),
-                  ),
-                  if (widget.announcement.creator != null) ...[
-                    const SizedBox(width: 12),
-                    Icon(
-                      Icons.person_outline,
-                      size: 14,
-                      color: widget.isDark ? Colors.white54 : Colors.grey[600],
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      widget.announcement.creator!['nickname']?.toString() ??
-                          '',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color:
-                            widget.isDark ? Colors.white54 : Colors.grey[600],
-                      ),
-                    ),
-                  ],
                 ],
               ),
-              if (widget.onMarkRead != null) ...[
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    onPressed: widget.onMarkRead,
-                    icon: const Icon(Icons.done_rounded, size: 16),
-                    label: const Text('标为已读'),
+              const SizedBox(height: 4),
+              if (_expanded)
+                _buildRichContent(announcement.content)
+              else
+                Text(
+                  announcement.content,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.4,
+                    color: tokens.textSecondary,
                   ),
+                ),
+              const SizedBox(height: 6),
+              Text.rich(
+                TextSpan(children: [
+                  for (final (label, color) in _labels(tokens))
+                    TextSpan(
+                      text: '$label  ',
+                      style:
+                          TextStyle(color: color, fontWeight: FontWeight.w600),
+                    ),
+                  TextSpan(text: meta),
+                ]),
+                style: TextStyle(fontSize: 13, color: tokens.textSecondary),
+              ),
+              if (_expanded && widget.onMarkRead != null) ...[
+                const SizedBox(height: 10),
+                FilledButton.tonal(
+                  style: AppThemeTokens.of(context).tonalButton,
+                  onPressed: widget.onMarkRead,
+                  child: const Text('标为已读'),
                 ),
               ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+
+  List<(String, Color)> _labels(AppThemeTokens tokens) => [
+        if (widget.announcement.isPinned) ('置顶', tokens.primary),
+        if (widget.announcement.priority == 'urgent') ('紧急', CampusTheme.red),
+        if (widget.announcement.priority == 'important')
+          ('重要', CampusTheme.orange),
+      ];
 
   bool _isExpired() {
     final e = widget.announcement.expiresAt;
@@ -492,59 +370,13 @@ class _AnnouncementCardState extends State<_AnnouncementCard> {
     return p != null && p.isAfter(DateTime.now());
   }
 
-  Widget _buildPriorityBadge() {
-    final p = widget.announcement.priority;
-    if (p == 'normal') return const SizedBox.shrink();
-    final isUrgent = p == 'urgent';
-    final color = isUrgent ? Colors.red : Colors.orange;
-    final label = isUrgent ? '紧急' : '重要';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(isUrgent ? Icons.warning_rounded : Icons.info_rounded,
-              color: color, size: 12),
-          const SizedBox(width: 4),
-          Text(label,
-              style: TextStyle(
-                  color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusBadge(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-    );
-  }
-
   /// 将文字中的 URL 渲染为可点击链接
-  Widget _buildRichContent(String text, bool isDark) {
-    final urlRegex = RegExp(r'(https?://[^\s]+)');
-    final matches = urlRegex.allMatches(text);
-    if (matches.isEmpty) {
-      return Text(
-        text,
-        style: TextStyle(
-          fontSize: 14,
-          color: isDark ? Colors.white70 : Colors.black87,
-          height: 1.5,
-        ),
-      );
-    }
+  Widget _buildRichContent(String text) {
+    final tokens = AppThemeTokens.of(context);
+    final style =
+        TextStyle(fontSize: 15, height: 1.6, color: tokens.textPrimary);
+    final matches = RegExp(r'(https?://[^\s]+)').allMatches(text);
+    if (matches.isEmpty) return Text(text, style: style);
 
     final spans = <TextSpan>[];
     var lastEnd = 0;
@@ -556,10 +388,7 @@ class _AnnouncementCardState extends State<_AnnouncementCard> {
       spans.add(
         TextSpan(
           text: url,
-          style: TextStyle(
-            color: Colors.blue[400],
-            decoration: TextDecoration.underline,
-          ),
+          style: TextStyle(color: tokens.primary),
           recognizer: TapGestureRecognizer()..onTap = () => _openUrl(url),
         ),
       );
@@ -569,16 +398,7 @@ class _AnnouncementCardState extends State<_AnnouncementCard> {
       spans.add(TextSpan(text: text.substring(lastEnd)));
     }
 
-    return RichText(
-      text: TextSpan(
-        style: TextStyle(
-          fontSize: 14,
-          color: isDark ? Colors.white70 : Colors.black87,
-          height: 1.5,
-        ),
-        children: spans,
-      ),
-    );
+    return Text.rich(TextSpan(children: spans), style: style);
   }
 
   Future<void> _openUrl(String url) async {

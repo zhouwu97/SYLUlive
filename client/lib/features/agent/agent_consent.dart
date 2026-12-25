@@ -123,7 +123,9 @@ class ConsentCard extends StatelessWidget {
                                   style: TextStyle(
                                       fontSize: 11, color: t.textSecondary))
                           ])),
-                      Icon(Icons.chevron_right, size: 19, color: t.textTertiary)
+                      Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron)
                     ])))
           ],
           if (!wall) Divider(height: .6, thickness: .6, color: t.divider)

@@ -176,13 +176,11 @@ class _BetaDownloadDialogState extends State<BetaDownloadDialog> {
   Widget _primary(AppThemeTokens colors) => FilledButton.icon(
         onPressed: _opening ? null : _openDownload,
         style: FilledButton.styleFrom(
-            foregroundColor: colors.onPrimary,
-            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimaryFill,
+            backgroundColor: colors.primaryFill,
             minimumSize: const Size.fromHeight(48),
             visualDensity: VisualDensity.standard,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13))),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),),
         icon: const Icon(Icons.download_outlined, size: 18),
         label: Text(_opening ? '正在打开…' : '下载 Beta 版',
             textAlign: TextAlign.center,

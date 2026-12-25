@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:provider/provider.dart';
@@ -5,20 +6,12 @@ import '../providers/theme_provider.dart';
 import '../widgets/app_page_background.dart';
 import '../platform/contracts/external_navigator.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 // ---- 瑞士极客风博客页面 ----
 
 void _showDevSnackBar(BuildContext context) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: const Text('还在开发中喵~', style: TextStyle(fontFamily: 'monospace')),
-      duration: const Duration(seconds: 1),
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      backgroundColor: const Color(0xFF334155),
-      margin: const EdgeInsets.symmetric(horizontal: 100, vertical: 400),
-    ),
-  );
+  AppFeedback.info('还在开发中喵~', context: context);
 }
 
 // 历史博客视觉原型：无产品导航入口，示例文章仅供此页的布局回归使用。
@@ -162,7 +155,7 @@ class _BlogScreenState extends State<BlogScreen> {
                   '</>',
                   style: TextStyle(
                     fontSize: 120,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: Colors.green[300],
                     fontFamily: 'monospace',
                   ),
@@ -430,7 +423,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, const Color(0xFF0B1121)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor:
             AppPageBackground.color(context, const Color(0xCC0B1121)),
         elevation: 0,
@@ -469,7 +462,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
             onPressed: () => _showDevSnackBar(context),
           ),
         ],
-      ),
+      )),
       body: AppCardSurface(
           decoration: BoxDecoration(
             color: const Color(0xFF0B1121),
@@ -615,7 +608,7 @@ class _ArticleReaderState extends State<_ArticleReader> {
                       fontSize: 12,
                       fontFamily: 'monospace',
                     ),
-                    border: InputBorder.none,
+                    filled: false, border: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 10),
                   ),

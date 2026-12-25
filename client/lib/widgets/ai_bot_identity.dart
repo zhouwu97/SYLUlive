@@ -167,7 +167,7 @@ class _AiBotTag extends StatelessWidget {
                     height: 1.2,
                     letterSpacing: 0.2,
                     color: chipForeground,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],

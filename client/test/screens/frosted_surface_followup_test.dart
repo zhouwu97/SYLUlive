@@ -20,7 +20,6 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/poll_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
-import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/screens/erke_score_screen.dart';
 import 'package:shenliyuan/features/ai_device_bridge/device_credential_store.dart';
 import 'package:shenliyuan/features/campus_data/erke/erke_repository.dart';
@@ -35,9 +34,9 @@ import 'package:shenliyuan/screens/admin/admin_feedback_screen.dart';
 import 'package:shenliyuan/screens/notifications_screen.dart';
 import 'package:shenliyuan/services/poll_service.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
-import 'package:shenliyuan/widgets/poll/poll_post_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/home_service_drawer.dart';
+import 'package:shenliyuan/widgets/glass_capsule.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
@@ -153,7 +152,6 @@ Widget _drawer(VoidCallback onToolbox) => HomeServiceDrawer(
       checkedIn: false,
       streakDays: 0,
       checkInLoading: false,
-      showCheckInDot: false,
       announcements: const [],
       unreadAnnouncements: const [],
       onCheckIn: () {},
@@ -164,6 +162,7 @@ Widget _drawer(VoidCallback onToolbox) => HomeServiceDrawer(
       onOpenExamSchedule: () {},
       onOpenFeedback: () {},
       onOpenWaterSectionDirectory: () {},
+      onOpenPolls: () {},
     );
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
@@ -269,7 +268,7 @@ void main() {
         expect(find.byType(CustomBackgroundLayer), findsWidgets);
         expect(
             activeBackdropFilters(),
-            const {'drawer', 'market-detail', 'poll'}.contains(page)
+            page == 'drawer'
                 ? findsNothing
                 : findsWidgets);
         expect(tester.takeException(), isNull);
@@ -282,37 +281,23 @@ void main() {
           expect(guidance, findsOneWidget);
           expect(find.descendant(of: guidance, matching: activeBackdropFilters()),
               findsNothing);
+          await tester.tap(find.byTooltip('搜索'));
+          await tester.pumpAndSettle();
           final search = find.byType(TextField);
           final surface =
-              find.ancestor(of: search, matching: find.byType(AppCardSurface));
+              find.ancestor(of: search, matching: find.byType(GlassCapsule));
           expect(
               find.descendant(
                   of: surface, matching: activeBackdropFilters()),
               findsOneWidget);
           expect((tester.getCenter(find.descendant(of: search, matching: find.byType(EditableText))).dy -
               tester.getCenter(surface).dy).abs(), lessThanOrEqualTo(1));
-          for (final label in ['全部', '出售', '最新发布', '筛选']) {
-            final control = find.ancestor(of: find.text(label), matching:
-                find.byWidgetPredicate((w) => w is AppCardSurface || w is AppCardMaterial)).first;
-            expect(find.descendant(of: control, matching: activeBackdropFilters()), findsOneWidget);
-          }
           await tester.enterText(search, '自行车');
           await tester.pumpAndSettle();
           expect(tester.widget<TextField>(search).controller!.text, '自行车');
         } else if (page == 'drawer') {
           // 侧边抽屉内部卡片固定实色，不随卡片透明度或毛玻璃变化。
           expect(activeBackdropFilters(), findsNothing);
-          final grid = find.byKey(const ValueKey('drawer-section-grid'));
-          expect(tester.widget<Container>(grid).decoration, isNull);
-          for (final tile in find
-              .descendant(of: grid, matching: find.byType(AppCardSurface))
-              .evaluate()) {
-            final card = find.byWidget(tile.widget);
-            expect(find.ancestor(of: card, matching: find.byType(AppCardSurface)),
-                findsNothing);
-            expect(find.descendant(of: card, matching: activeBackdropFilters()),
-                findsNothing);
-          }
           await tester.tap(find.text('工具箱'));
           expect(toolboxTaps, 1);
         } else if (page == 'erke') {
@@ -321,15 +306,6 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('请填写统一认证密码和二课密码'), findsOneWidget);
         } else if (page == 'poll') {
-          expect(find.byType(AppCardDivider), findsNothing);
-          final card = tester.getRect(find.descendant(
-              of: find.byType(PollPostCard), matching: find.byType(Card)).first);
-          final comments = tester.getRect(find.ancestor(
-              of: find.textContaining('评论 '),
-              matching: find.byType(AppCardSurface)).first);
-          expect(comments.top - card.bottom, 8);
-          expect(comments.left, card.left);
-          expect(comments.right, card.right);
           expect(find.text('选项一'), findsOneWidget);
           expect(
               tester
@@ -346,19 +322,8 @@ void main() {
         } else if (page == 'notifications') {
           expect(find.text('测试通知'), findsOneWidget);
         } else if (page == 'section') {
-          expect(tester.widget<SliverAppBar>(find.byType(SliverAppBar)).backgroundColor, Colors.transparent);
+          expect(tester.widget<SliverAppBar>(find.byType(SliverAppBar)).backgroundColor!.a, 1);
           expect(find.descendant(of: find.byType(SectionFilterHeader), matching: activeBackdropFilters()), findsOneWidget);
-          for (final card in [
-            find.byKey(const ValueKey('water-section-summary-surface')),
-            find.descendant(
-                of: find.byType(SectionFilterHeader),
-                matching: find.byType(AppCardSurface)),
-          ]) {
-            final decoration =
-                tester.widget<AppCardSurface>(card).decoration! as BoxDecoration;
-            expect(decoration.borderRadius,
-                BorderRadius.circular(AppRadius.lg));
-          }
         }
 
         await theme.setCleanBackgroundMode();

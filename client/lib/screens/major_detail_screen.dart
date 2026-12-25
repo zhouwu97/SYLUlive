@@ -1,12 +1,15 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/glass_capsule.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/auth_provider.dart';
 import '../providers/major_provider.dart';
+import '../widgets/grouped_list_row.dart';
 import '../widgets/rating_detail/ranking_tokens.dart';
 import '../widgets/rating_detail/rating_subject_header.dart';
 import '../widgets/rating_detail/rating_report_sheet.dart';
@@ -14,9 +17,12 @@ import '../widgets/rating_detail/rating_score_panel.dart';
 import '../widgets/rating_detail/my_rating_card.dart';
 import '../widgets/rating_detail/rating_item_card.dart';
 import '../widgets/rating_detail/rating_policy_tip.dart';
-import '../widgets/rating_detail/rating_bottom_input_bar.dart';
+import '../widgets/rating_detail/rating_write_bar.dart';
 import '../widgets/rating_detail/rating_input_sheet.dart';
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../widgets/fading_app_bar.dart';
 
 class MajorDetailScreen extends StatefulWidget {
   final int majorId;
@@ -66,7 +72,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: AppThemeTokens.of(context).error)),
           ),
         ],
       ),
@@ -82,10 +88,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
     });
 
     messenger.showSnackBar(
-      SnackBar(
-        content: Text(ok ? '评价已删除' : '删除失败，请稍后再试'),
-        backgroundColor: ok ? Colors.green : Colors.redAccent,
-      ),
+      SnackBar(content: Text(ok ? '评价已删除' : '删除失败，请稍后再试')),
     );
   }
 
@@ -106,7 +109,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
+            child: Text('删除', style: TextStyle(color: AppThemeTokens.of(context).error)),
           ),
         ],
       ),
@@ -136,7 +139,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
       backgroundColor:
           AppPageBackground.color(context, RankingTokens.pageBg(isDark)),
       extendBodyBehindAppBar: false,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -145,7 +148,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
         titleTextStyle: TextStyle(
           color: RankingTokens.titleColor(isDark),
           fontSize: 18,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
         iconTheme: IconThemeData(color: RankingTokens.titleColor(isDark)),
         title: const Text('专业评价'),
@@ -156,7 +159,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
         scrolledUnderElevation: 0,
         actions: [
           if (context.watch<AuthProvider>().user?.isAdmin == true)
-            AppPopupMenuButton<String>(
+            GlassCapsuleActions(children: [AppPopupMenuButton<String>(
               icon: Icon(
                 Icons.more_horiz,
                 color: RankingTokens.titleColor(isDark),
@@ -167,9 +170,9 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'delete', child: Text('删除专业')),
               ],
-            ),
+            )]),
         ],
-      ),
+      )),
       body: Consumer<MajorProvider>(
         builder: (_, m, __) {
           if (m.isLoading) {
@@ -191,16 +194,15 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
               )),
             );
           }
-          return Stack(
+          return Column(
             children: [
-              ListView(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 80),
+              Expanded(
+                  child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                 children: [
                   RatingSubjectHeader(
                     title: m.selected!.name,
                     subtitle: m.selected!.level,
-                    initial: m.selected!.name,
-                    accentOverride: accent,
                   ),
                   const SizedBox(height: 8),
                   RatingScorePanel(
@@ -233,10 +235,7 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
                             );
                             if (ok && mounted) {
                               messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text('评价修改成功'),
-                                  backgroundColor: Colors.green,
-                                ),
+                                const SnackBar(content: Text('评价修改成功')),
                               );
                             } else if (!ok && mounted) {
                               messenger.showSnackBar(
@@ -253,51 +252,41 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
                   ],
                   _buildRatingSection(m, isDark, accent),
                 ],
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: RatingBottomInputBar(
-                  hintText: '写下你对这个专业的看法...',
-                  onTap: () {
-                    if (!context.read<AuthProvider>().isLoggedIn) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('请先登录后评价')),
+              )),
+              RatingWriteBar(
+                onPressed: () {
+                  if (!context.read<AuthProvider>().isLoggedIn) {
+                    AppFeedback.info('请先登录后评价', context: context);
+                    return;
+                  }
+                  showRatingInputSheet(
+                    context: context,
+                    initialStar: m.myRating?.star ?? 0,
+                    initialComment: m.myRating?.comment ?? '',
+                    title: m.myRating == null ? '写评价' : '修改评价',
+                    maxCommentLength: 500,
+                    accentOverride: accent,
+                    onSubmit: (star, comment) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final ok = await m.rate(
+                        widget.majorId,
+                        star,
+                        comment,
                       );
-                      return;
-                    }
-                    showRatingInputSheet(
-                      context: context,
-                      initialStar: m.myRating?.star ?? 0,
-                      initialComment: m.myRating?.comment ?? '',
-                      title: m.myRating == null ? '写评价' : '修改评价',
-                      maxCommentLength: 500,
-                      accentOverride: accent,
-                      onSubmit: (star, comment) async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        final ok = await m.rate(
-                          widget.majorId,
-                          star,
-                          comment,
+                      if (ok && mounted) {
+                        AppHaptics.success();
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('评价成功')),
                         );
-                        if (ok && mounted) {
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('评价成功'),
-                              backgroundColor: Colors.green,
-                            ),
-                          );
-                        } else if (!ok && mounted) {
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('评价失败，请稍后重试')),
-                          );
-                        }
-                        return ok;
-                      },
-                    );
-                  },
-                ),
+                      } else if (!ok && mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('评价失败，请稍后重试')),
+                        );
+                      }
+                      return ok;
+                    },
+                  );
+                },
               ),
             ],
           );
@@ -312,21 +301,30 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                '全部评价 / ${m.ratingCount}',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: RankingTokens.titleColor(isDark),
-                ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Text.rich(
+              TextSpan(
+                text: '评价',
+                children: [
+                  TextSpan(
+                    text: '  ${m.ratingCount} 条',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: RankingTokens.subColor(isDark),
+                    ),
+                  ),
+                ],
               ),
-            ],
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: RankingTokens.titleColor(isDark),
+              ),
+            ),
           ),
-          const SizedBox(height: 6),
           const RatingPolicyTip(
-            type: RatingPolicyType.info,
             text: '评价请基于课程设置、培养方案、学习体验和就业方向，避免攻击个人或群体。',
           ),
           if (m.ratings.isEmpty)
@@ -346,80 +344,66 @@ class _MajorDetailScreenState extends State<MajorDetailScreen> {
           else
             Column(
               children: [
-                ...m.ratings.map((r) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: RatingItemCard(
-                        userName: r.userName,
-                        userAvatar: r.userAvatar,
-                        comment: r.comment,
-                        star: r.star,
-                        isOwn: _isOwnRating(r),
-                        createdAt: r.createdAt,
-                        updatedAt: r.updatedAt,
-                        helpfulCount: r.helpfulCount,
-                        unhelpfulCount: r.unhelpfulCount,
-                        myVote: r.myVote,
-                        onHelpful: () => m.voteRating(r.id, 'up'),
-                        onUnhelpful: () => m.voteRating(r.id, 'down'),
-                        onReport: () {
-                          showRatingReportSheet(
-                            context: context,
-                            targetType: 'major_rating',
-                            targetId: r.id,
-                            onSubmit: (code, desc) async {
-                              final success = await m.reportRating(
-                                r.id,
-                                code,
-                                desc,
+                for (final (index, r) in m.ratings.indexed)
+                  GroupedListRow(
+                    first: index == 0,
+                    last: index == m.ratings.length - 1,
+                    child: RatingItemCard(
+                      userName: r.userName,
+                      userAvatar: r.userAvatar,
+                      comment: r.comment,
+                      star: r.star,
+                      isOwn: _isOwnRating(r),
+                      createdAt: r.createdAt,
+                      updatedAt: r.updatedAt,
+                      helpfulCount: r.helpfulCount,
+                      unhelpfulCount: r.unhelpfulCount,
+                      myVote: r.myVote,
+                      onHelpful: () => m.voteRating(r.id, 'up'),
+                      onUnhelpful: () => m.voteRating(r.id, 'down'),
+                      onReport: () {
+                        showRatingReportSheet(
+                          context: context,
+                          targetType: 'major_rating',
+                          targetId: r.id,
+                          onSubmit: (code, desc) async {
+                            final success = await m.reportRating(
+                              r.id,
+                              code,
+                              desc,
+                            );
+                            if (success && mounted) {
+                              AppHaptics.success();
+                              AppFeedback.success('举报已提交，我们会尽快处理', context: context);
+                            } else if (!success && mounted) {
+                              AppFeedback.error('举报失败或已提交过', context: context);
+                            }
+                            return success;
+                          },
+                        );
+                      },
+                      onEdit: _isOwnRating(r)
+                          ? () {
+                              showRatingInputSheet(
+                                context: context,
+                                initialStar: r.star,
+                                initialComment: r.comment,
+                                title: '修改评价',
+                                maxCommentLength: 500,
+                                accentOverride: accent,
+                                onSubmit: (star, comment) async {
+                                  final ok = await m.rate(
+                                      widget.majorId, star, comment);
+                                  return ok;
+                                },
                               );
-                              if (success && mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content: Text('举报已提交，我们会尽快处理')),
-                                );
-                              } else if (!success && mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('举报失败或已提交过')),
-                                );
-                              }
-                              return success;
-                            },
-                          );
-                        },
-                        onEdit: _isOwnRating(r)
-                            ? () {
-                                showRatingInputSheet(
-                                  context: context,
-                                  initialStar: r.star,
-                                  initialComment: r.comment,
-                                  title: '修改评价',
-                                  maxCommentLength: 500,
-                                  accentOverride: accent,
-                                  onSubmit: (star, comment) async {
-                                    final ok = await m.rate(
-                                        widget.majorId, star, comment);
-                                    return ok;
-                                  },
-                                );
-                              }
-                            : null,
-                        onDelete: _isOwnRating(r)
-                            ? () => _confirmDeleteRating(r)
-                            : null,
-                      ),
-                    )),
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 10),
-                  child: Center(
-                    child: Text(
-                      '更多评价等待同学补充',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: RankingTokens.subColor(isDark),
-                      ),
+                            }
+                          : null,
+                      onDelete: _isOwnRating(r)
+                          ? () => _confirmDeleteRating(r)
+                          : null,
                     ),
                   ),
-                ),
               ],
             ),
         ],

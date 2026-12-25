@@ -12,6 +12,8 @@ import '../services/publish_session_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/glass_capsule.dart';
 import '../widgets/ai_bot_identity.dart';
 import '../widgets/app_card.dart';
 import '../widgets/cached_avatar.dart';
@@ -21,6 +23,7 @@ import '../widgets/settings/settings_page_scaffold.dart';
 import '../models/integration_permissions.g.dart';
 import '../widgets/ai/ai_permissions_overview.dart';
 import 'managed_bot_connections_screen.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// 账号、公开参与策略由服务端管理；私聊记忆仍只在本机 AstrBot 保存。
 class ManagedBotScreen extends StatefulWidget {
@@ -404,21 +407,22 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
           appBarBackground: AppCardSurface(
             key: const ValueKey('bot-appbar-surface'),
             decoration: BoxDecoration(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.surfaceSecondaryDark
-                    : AppColors.surfaceSecondaryLight,
+                color: AppThemeTokens.of(context).background,
                 borderRadius: BorderRadius.zero),
             child: const SizedBox.expand(),
           ),
           onRefresh: _reload,
           actions: [
-            IconButton(
-                tooltip: '重新读取机器人状态',
-                visualDensity: VisualDensity.standard,
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-                onPressed:
-                    _loading || _busy || _session == null ? null : _reload,
-                icon: const Icon(Icons.refresh))
+            GlassCapsuleActions(children: [
+              IconButton(
+                  tooltip: '重新读取机器人状态',
+                  visualDensity: VisualDensity.standard,
+                  constraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  onPressed:
+                      _loading || _busy || _session == null ? null : _reload,
+                  icon: const Icon(Icons.refresh))
+            ])
           ],
           children: [
             if (_session != null)
@@ -797,9 +801,9 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 subtitle: const Text('关闭后保留选择，暂停所有浏览和发言。'),
                 secondary: Icon(Icons.public, color: scheme.onSurfaceVariant),
                 value: reading,
-                onChanged: disabled
+                onChanged: AppHaptics.ticked(disabled
                     ? null
-                    : (value) => _changePolicy('public_read_enabled', value)),
+                    : (value) => _changePolicy('public_read_enabled', value))),
             const SizedBox(height: AppSpacing.lg),
             Row(children: [
               Expanded(child: Text('允许的发言方式', style: text.titleSmall)),
@@ -1014,9 +1018,9 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                 title: const Text('禁止发布链接'),
                 subtitle: const Text('含网址的帖子和评论会被拦截'),
                 value: _policy['block_links'] == true,
-                onChanged: disabled
+                onChanged: AppHaptics.ticked(disabled
                     ? null
-                    : (value) => _changePolicy('block_links', value)),
+                    : (value) => _changePolicy('block_links', value))),
             const SizedBox(height: AppSpacing.md),
             TextField(
                 key: const ValueKey('bot-blocked-terms'),
@@ -1445,7 +1449,7 @@ class _BotCondition extends StatelessWidget {
         Icon(icon,
             size: 20,
             color: success
-                ? AppColors.success
+                ? AppThemeTokens.of(context).success
                 : Theme.of(context).colorScheme.onSurfaceVariant),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
@@ -1490,7 +1494,7 @@ class _BotFeedback extends StatelessWidget {
               Icon(error ? Icons.error_outline : Icons.check_circle_outline,
                   color: error
                       ? Theme.of(context).colorScheme.error
-                      : AppColors.success,
+                      : AppThemeTokens.of(context).success,
                   size: 22),
               const SizedBox(width: AppSpacing.md),
               Expanded(

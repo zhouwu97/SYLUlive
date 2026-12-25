@@ -1,3 +1,4 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
@@ -107,13 +108,8 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
               24, 8, 24, MediaQuery.viewInsetsOf(context).bottom + 8),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(
-                child: Container(
-                    width: 36,
-                    height: 5,
-                    decoration: BoxDecoration(
-                        color: t.divider,
-                        borderRadius: BorderRadius.circular(3)))),
+            const Center(
+                child: AppSheetHandle()),
             const SizedBox(height: 22),
             Text('登录${widget.system}',
                 style: TextStyle(
@@ -199,8 +195,8 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
                     dimension: 32,
                     child: Checkbox(
                         value: save,
-                        activeColor: t.primary,
-                        checkColor: t.onPrimary,
+                        activeColor: t.primaryFill,
+                        checkColor: t.onPrimaryFill,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(6)),
                         onChanged: busy
@@ -221,10 +217,11 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                   shape: const StadiumBorder(),
-                  backgroundColor: t.primary,
-                  foregroundColor: t.onPrimary,
-                  disabledBackgroundColor: t.primary.withValues(alpha: .4),
-                  disabledForegroundColor: t.onPrimary.withValues(alpha: .9)),
+                  backgroundColor: t.primaryFill,
+                  foregroundColor: t.onPrimaryFill,
+                  disabledBackgroundColor: t.primaryFill.withValues(alpha: .4),
+                  disabledForegroundColor:
+                      t.onPrimaryFill.withValues(alpha: .9)),
               onPressed: ready ? submit : null,
               child: Text(busy ? '正在登录…' : '登录并同步',
                   style: const TextStyle(

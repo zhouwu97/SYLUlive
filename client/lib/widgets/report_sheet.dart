@@ -1,3 +1,6 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
@@ -5,7 +8,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/async_action_guard.dart';
 import '../services/idempotency_key.dart';
-import 'glass_container.dart';
+import '../theme/app_theme_tokens.dart';
 
 /// 举报原因选项
 class ReportReason {
@@ -16,12 +19,12 @@ class ReportReason {
 }
 
 const _reportReasons = [
-  ReportReason('垃圾广告', 'spam', Icons.campaign),
-  ReportReason('色情低俗', 'porn', Icons.no_adult_content),
-  ReportReason('暴力血腥', 'violence', Icons.dangerous),
-  ReportReason('虚假信息', 'fake', Icons.fact_check),
-  ReportReason('侵犯隐私', 'privacy', Icons.privacy_tip),
-  ReportReason('人身攻击', 'harassment', Icons.sentiment_very_dissatisfied),
+  ReportReason('垃圾广告', 'spam', Icons.campaign_rounded),
+  ReportReason('色情低俗', 'porn', Icons.no_adult_content_rounded),
+  ReportReason('暴力血腥', 'violence', Icons.dangerous_rounded),
+  ReportReason('虚假信息', 'fake', Icons.fact_check_rounded),
+  ReportReason('侵犯隐私', 'privacy', Icons.privacy_tip_rounded),
+  ReportReason('人身攻击', 'harassment', Icons.sentiment_very_dissatisfied_rounded),
   ReportReason('其他', 'other', Icons.more_horiz),
 ];
 
@@ -33,7 +36,7 @@ void showReportSheet(
   String? targetKey,
   String targetType = 'post',
 }) {
-  showModalBottomSheet(
+  showAppModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -68,16 +71,6 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
   final AsyncActionGuard _actionGuard = AsyncActionGuard();
 
   Future<void> _submit() async {
-    if (_selectedReason == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请选择举报原因'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
     final targetIdentity = widget.targetKey ?? '${widget.targetId}';
     await _actionGuard.run<void>(
       'report:${widget.targetType}:$targetIdentity',
@@ -129,12 +122,7 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
       _idempotencyKey = null;
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('举报已提交，管理员会尽快处理'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppFeedback.success('举报已提交，管理员会尽快处理', context: context);
       }
     } on DioException catch (e) {
       String msg = '举报失败';
@@ -143,18 +131,11 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
         msg = (data['message'] ?? data['error'])?.toString() ?? msg;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(msg, context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('举报失败，请稍后重试'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error('举报失败，请稍后重试', context: context);
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -169,179 +150,142 @@ class _ReportSheetContentState extends State<_ReportSheetContent> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppThemeTokens.of(context);
     final targetLabel = switch (widget.targetType) {
       'reply' => '举报评论',
       'theme' => '举报主题',
       _ => '举报帖子',
     };
 
-    return AppCardSurface(
-      followCardOpacity: false,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.75,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E2E) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 拖拽条
-          Container(
-            margin: const EdgeInsets.only(top: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white24 : Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: AppCardSurface(
+        followCardOpacity: false,
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .82,
+        ),
+        decoration: BoxDecoration(
+          color: tokens.background,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppSheetHandle(margin: EdgeInsets.only(top: 10, bottom: 14)),
+            Text(
+              targetLabel,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
             ),
-          ),
-          // 标题
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-            child: Row(
-              children: [
-                Icon(Icons.report_outlined, color: Colors.red[400], size: 24),
-                const SizedBox(width: 10),
-                Text(
-                  targetLabel,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                children: [
+                  Material(
+                    color: tokens.card,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (final (index, reason)
+                            in _reportReasons.indexed) ...[
+                          if (index > 0)
+                            Divider(
+                              height: 1,
+                              thickness: .5,
+                              indent: 54,
+                              color: tokens.divider,
+                            ),
+                          _buildReasonTile(reason, tokens),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const AppCardDivider(),
-          // 举报原因
-          Flexible(
-            child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              children: [
-                ..._reportReasons.map((r) => _buildReasonTile(r, isDark)),
-                const SizedBox(height: 12),
-                // 详细说明
-                GlassContainer(
-                  padding: const EdgeInsets.all(12),
-                  borderRadius: 14,
-                  blur: 10,
-                  opacity: 0.06,
-                  child: TextField(
+                  const SizedBox(height: 12),
+                  TextField(
                     controller: _reasonController,
                     maxLines: 3,
+                    minLines: 2,
                     decoration: InputDecoration(
                       hintText: '补充说明（选填）',
-                      hintStyle: TextStyle(
-                        color: isDark ? Colors.white38 : Colors.grey[400],
+                      hintStyle: TextStyle(color: tokens.textTertiary),
+                      filled: true,
+                      fillColor: tokens.card,
+                      contentPadding: const EdgeInsets.all(16),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
                       ),
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
                     ),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
+                    style: TextStyle(fontSize: 15, color: tokens.textPrimary),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          // 提交按钮
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: _submitting ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red[400],
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: _submitting || _selectedReason == null
+                        ? null
+                        : _submit,
+                    style: FilledButton.styleFrom(
+                      textStyle: Theme.of(context)
+                          .textTheme
+                          .labelLarge!
+                          .copyWith(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
-                    elevation: 0,
+                    child: _submitting
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('提交举报'),
                   ),
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          '提交举报',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildReasonTile(ReportReason reason, bool isDark) {
+  Widget _buildReasonTile(ReportReason reason, AppThemeTokens tokens) {
     final selected = _selectedReason == reason.value;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _selectedReason = reason.value),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              color: selected
-                  ? (Colors.red[400]!.withValues(alpha: isDark ? 0.2 : 0.1))
-                  : (isDark
-                      ? Colors.white.withValues(alpha: 0.04)
-                      : Colors.grey.withValues(alpha: 0.06)),
-              border: selected
-                  ? Border.all(
-                      color: Colors.red[400]!.withValues(alpha: 0.5),
-                      width: 1.2,
-                    )
-                  : null,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  reason.icon,
-                  size: 20,
-                  color: selected
-                      ? Colors.red[400]
-                      : (isDark ? Colors.white54 : Colors.grey[600]),
-                ),
-                const SizedBox(width: 12),
-                Text(
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: () => setState(() => _selectedReason = reason.value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          child: Row(
+            children: [
+              Icon(reason.icon, size: 21, color: tokens.textSecondary),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Text(
                   reason.label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                    color: selected
-                        ? Colors.red[400]
-                        : (isDark ? Colors.white : Colors.black87),
-                  ),
+                  style: TextStyle(fontSize: 16, color: tokens.textPrimary),
                 ),
-                const Spacer(),
-                if (selected)
-                  Icon(Icons.check_circle, size: 20, color: Colors.red[400]),
-              ],
-            ),
+              ),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: selected ? tokens.primary : tokens.chevron,
+              ),
+            ],
           ),
         ),
       ),

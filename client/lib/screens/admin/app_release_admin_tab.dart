@@ -1,9 +1,11 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 /// 超级管理员的 APK 发布管理页。APK 先创建不可下载的 draft，再由管理员显式
 /// 发布；这样上传中断或元数据填写错误都不会让客户端拿到半成品安装包。
@@ -48,7 +50,7 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        RefreshIndicator(
+        AppRefreshIndicator(
           onRefresh: _load,
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -277,11 +279,7 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
                             if (file == null) return;
                             if (file.path == null || file.size <= 0) {
                               if (dialogContext.mounted) {
-                                ScaffoldMessenger.of(dialogContext)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                      content: Text('无法读取 APK 文件，请重新选择')),
-                                );
+                                AppFeedback.info('无法读取 APK 文件，请重新选择', context: dialogContext);
                               }
                               return;
                             }
@@ -323,16 +321,12 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
                 onPressed: () {
                   if (!formKey.currentState!.validate()) return;
                   if (selectedDeliveryMode == 'direct_package' && apk == null) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('直接安装包模式下必须选择 APK')),
-                    );
+                    AppFeedback.info('直接安装包模式下必须选择 APK', context: dialogContext);
                     return;
                   }
                   if (selectedDeliveryMode == 'external_market' &&
                       actionUrl.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('外部市场模式下必须填写跳转链接')),
-                    );
+                    AppFeedback.info('外部市场模式下必须填写跳转链接', context: dialogContext);
                     return;
                   }
                   final code = int.tryParse(versionCode.text.trim());
@@ -340,9 +334,7 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
                       ? 1
                       : int.tryParse(minimum.text.trim());
                   if (code == null || min == null || min > code) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('最低支持构建号必须不大于当前构建号')),
-                    );
+                    AppFeedback.info('最低支持构建号必须不大于当前构建号', context: dialogContext);
                     return;
                   }
                   Navigator.pop(
@@ -539,12 +531,8 @@ class _AppReleaseAdminTabState extends State<AppReleaseAdminTab> {
 
   void _showMessage(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
-    );
+    (isError ? AppFeedback.error : AppFeedback.info)(
+        message, context: context);
   }
 
   int _asInt(dynamic value) =>

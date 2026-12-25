@@ -110,11 +110,11 @@ void main() {
       await tester.scrollUntilVisible(find.text('07:30'), 100,
           scrollable: find.byType(Scrollable).first);
       expect(find.text('07:30'), findsOneWidget);
-      expect(find.text('2026-09-26'), findsOneWidget);
+      expect(find.text('9 月 26 日'), findsOneWidget);
       await tester.scrollUntilVisible(
-          find.textContaining('最后更新 2026-09-25 15:45'), -100,
+          find.textContaining('最后更新 9 月 25 日 15:45'), -100,
           scrollable: find.byType(Scrollable).first);
-      expect(find.textContaining('最后更新 2026-09-25 15:45'), findsOneWidget);
+      expect(find.textContaining('最后更新 9 月 25 日 15:45'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -140,11 +140,11 @@ void main() {
     expect(find.text('收到的赞加载失败，请重试'), findsOneWidget);
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    expect(find.text('同学1 赞了你的帖子'), findsOneWidget);
+    expect(find.text('同学1'), findsOneWidget);
     await tester.tap(find.text('加载更多'));
     await tester.pumpAndSettle();
-    expect(find.text('同学1 赞了你的帖子'), findsOneWidget);
-    expect(find.text('同学2 赞了你的评论'), findsOneWidget);
+    expect(find.text('同学1'), findsOneWidget);
+    expect(find.text('同学2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -174,8 +174,8 @@ void main() {
       'has_more': false
     }));
     await tester.pumpAndSettle();
-    expect(find.text('同学1 赞了你的帖子'), findsNothing);
-    expect(find.text('暂时没有收到其他人的赞'), findsOneWidget);
+    expect(find.text('同学1'), findsNothing);
+    expect(find.text('还没有收到赞'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

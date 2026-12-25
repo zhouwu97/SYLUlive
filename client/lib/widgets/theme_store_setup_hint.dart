@@ -5,12 +5,20 @@ import 'package:provider/provider.dart';
 
 import '../features/theme_pack/theme_store_screen.dart';
 import '../providers/theme_provider.dart';
+import 'setup_hint_card.dart';
 
 /// 首次使用时的主题商城试用引导，复用底栏首次提示的延迟展示与防重复逻辑。
 class ThemeStoreSetupHint extends StatefulWidget {
-  const ThemeStoreSetupHint({super.key, this.eligible = true});
+  const ThemeStoreSetupHint({
+    super.key,
+    this.eligible = true,
+    this.next = const SizedBox.shrink(),
+  });
 
   final bool eligible;
+
+  /// 这张提示看过之后再轮到的下一张，避免两张叠在一起。
+  final Widget next;
 
   @override
   State<ThemeStoreSetupHint> createState() => _ThemeStoreSetupHintState();
@@ -75,53 +83,21 @@ class _ThemeStoreSetupHintState extends State<ThemeStoreSetupHint>
         unawaited(theme.markThemeStoreSetupHintSeen());
       });
     }
-    if (!_visible) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Align(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Material(
-            borderRadius: BorderRadius.circular(16),
-            elevation: 2,
-            color: Theme.of(context).colorScheme.surface,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '发现主题商城',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  const Text('去主题商城免费试用各种主题，随时一键切换或恢复默认外观。'),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => _dismiss(theme),
-                        child: const Text('知道了'),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          _dismiss(theme);
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ThemeStoreScreen(),
-                            ),
-                          );
-                        },
-                        child: const Text('去试用'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    if (!_visible) {
+      return theme.showThemeStoreSetupHint
+          ? const SizedBox.shrink()
+          : widget.next;
+    }
+    return SetupHintCard(
+      title: '发现主题商城',
+      message: '各种主题都能免费试用，随时可以换回默认外观。',
+      actionLabel: '去试用',
+      onDismiss: () => _dismiss(theme),
+      onAction: () {
+        _dismiss(theme);
+        Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => const ThemeStoreScreen()));
+      },
     );
   }
 }

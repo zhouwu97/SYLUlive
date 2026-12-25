@@ -15,6 +15,7 @@ import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/campus_article_detail_screen.dart';
 import 'package:shenliyuan/screens/legal_documents_screen.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/widgets/campus/campus_theme.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 
@@ -141,7 +142,8 @@ void main() {
         await theme.trySetCustomBackgroundMode();
         await tester.pumpAndSettle();
         expect(position.pixels, offset);
-        expect(find.byType(CustomBackgroundLayer), findsOneWidget);
+        // 页面一份，顶栏渐隐一份。
+        expect(find.byType(CustomBackgroundLayer), findsWidgets);
         expect(activeBackdropFilters(), findsNothing);
         expect(find.byType(scene == 'article' ? SelectableText : SelectionArea),
             findsWidgets);
@@ -161,7 +163,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final document = LegalDocuments.all.first;
-    final entry = find.widgetWithText(ListTile, document.title);
+    final entry = find.widgetWithText(SettingsTile, document.title);
     expect(find.ancestor(of: entry, matching: find.byType(AppCardSurface)),
         findsOneWidget);
     await tester.tap(entry);
@@ -170,7 +172,7 @@ void main() {
     expect(find.byType(SelectionArea), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byType(ListTile), findsNWidgets(LegalDocuments.all.length));
+    expect(find.byType(SettingsTile), findsNWidgets(LegalDocuments.all.length));
     expect(tester.takeException(), isNull);
   });
 }

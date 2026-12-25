@@ -58,7 +58,7 @@ class LevelProgressPill extends StatelessWidget {
             levelLabel,
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: textColor,
             ),
           ),

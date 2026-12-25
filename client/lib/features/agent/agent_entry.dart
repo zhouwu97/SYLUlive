@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/settings/settings_switch.dart';
+import '../../widgets/settings/settings_tile.dart';
 import '../../platform/contracts/preferences_store.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/edu_provider.dart';
 import '../../theme/app_theme_tokens.dart';
-import '../../widgets/app_card.dart';
+import '../../utils/app_feedback.dart';
+import '../../widgets/glass_capsule.dart';
 import '../academic/application/academic_login_coordinator.dart';
 import '../academic/application/academic_session_controller.dart';
 import '../academic/presentation/academic_login_dialog.dart';
@@ -27,20 +30,23 @@ class _AgentPrivacySettingState extends State<AgentPrivacySetting> {
       builder: (context, s) {
         final key = AgentConfigRepository.consentKey(widget.user);
         final value = s.data?.getBool(key) ?? false;
-        return SwitchListTile(
-            title: const Text('校园助手始终允许读取个人资料'),
-            subtitle:
-                const Text('成绩、学分要求、二课和体测会先从学校拉取，失败或超时时使用本机缓存。关闭后，助手每次读取前会询问'),
-            value: value,
-            onChanged: s.data == null
-                ? null
-                : (v) async {
-                    await s.data!.setBool(key, v);
-                    if (mounted) setState(() {});
-                  });
+        Future<void> save(bool v) async {
+          await s.data!.setBool(key, v);
+          if (mounted) setState(() {});
+        }
+
+        return SettingsTile(
+          title: '校园助手始终允许读取个人资料',
+          subtitle: '成绩、学分要求、二课和体测会先从学校拉取，失败或超时时使用本机缓存。关闭后，助手每次读取前会询问',
+          maxSubtitleLines: 4,
+          onTap: s.data == null ? null : () => save(!value),
+          trailing: SettingsSwitch(
+              value: value, onChanged: s.data == null ? null : save),
+        );
       });
 }
 
+/// 校园页右上角胶囊里的助手图标，只对服务端放行的账号显示。
 class AgentEntry extends StatelessWidget {
   const AgentEntry({super.key, required this.refresh});
   final int refresh;
@@ -106,41 +112,28 @@ class _EntryState extends State<_Entry> {
         }
         final bind =
             error is AgentProblem && error.code == 'agent_edu_required';
-        final tokens = AppThemeTokens.of(context);
-        return AppCard(
-            margin: const EdgeInsets.only(top: 10),
-            child: ListTile(
-              leading: Icon(
-                  data != null
-                      ? Icons.auto_awesome_rounded
-                      : Icons.info_outline,
-                  color: tokens.primary),
-              title: Text(data != null
-                  ? '校园助手'
-                  : error is AgentProblem
-                      ? error.message
-                      : '校园助手暂不可用'),
-              subtitle: data != null ? Text('课表、竞赛、日程 · ${data.quota}') : null,
-              trailing: Icon(data != null
-                  ? Icons.chevron_right
-                  : bind
-                      ? Icons.link
-                      : Icons.refresh),
-              onTap: data != null
-                  ? () => open(data)
-                  : () async {
-                      if (bind) {
-                        final ok = await AcademicLoginDialog.show(context,
-                            controller:
-                                context.read<AcademicSessionController>(),
-                            coordinator:
-                                context.read<AcademicLoginCoordinator?>());
-                        if (ok == true && context.mounted) {
-                          await context.read<EduProvider>().refreshStatus();
-                        }
-                      }
-                      reload();
-                    },
-            ));
+        final message = error is AgentProblem ? error.message : '校园助手暂不可用';
+        return GlassCapsuleButton(
+          tooltip: data != null ? '校园助手' : message,
+          icon: Icon(
+            Icons.auto_awesome_rounded,
+            size: 22,
+            color: AppThemeTokens.of(context).primary,
+          ),
+          onPressed: data != null
+              ? () => open(data)
+              : () async {
+                  AppFeedback.info(message, context: context);
+                  if (bind) {
+                    final ok = await AcademicLoginDialog.show(context,
+                        controller: context.read<AcademicSessionController>(),
+                        coordinator: context.read<AcademicLoginCoordinator?>());
+                    if (ok == true && context.mounted) {
+                      await context.read<EduProvider>().refreshStatus();
+                    }
+                  }
+                  reload();
+                },
+        );
       });
 }

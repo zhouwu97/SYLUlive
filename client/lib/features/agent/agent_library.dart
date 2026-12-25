@@ -1,3 +1,6 @@
+import '../../widgets/app_dialog.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:agent_core/agent_core.dart' show Data;
 import 'package:flutter/material.dart';
 
@@ -9,6 +12,8 @@ import 'agent_motion.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'agent_turn.dart' show clock;
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 /// 助手的次级页面与弹层沿用对话页外观：有壁纸用主题色，没有时用素色。
 class _Themed extends StatelessWidget {
@@ -41,7 +46,7 @@ class _Page extends StatelessWidget {
                     : t.isDark
                         ? t.background
                         : t.surfaceMuted,
-                appBar: AppBar(
+                appBar: FadingAppBar(child: AppBar(
                     backgroundColor: Colors.transparent,
                     surfaceTintColor: Colors.transparent,
                     elevation: 0,
@@ -50,13 +55,13 @@ class _Page extends StatelessWidget {
                     leading: IconButton(
                         tooltip: '返回',
                         onPressed: () => Navigator.maybePop(context),
-                        icon: Icon(Icons.arrow_back_rounded,
+                        icon: Icon(Icons.arrow_back_ios_new_rounded,
                             size: 22, color: t.textPrimary)),
                     title: Text(title,
                         style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w600,
-                            color: t.textPrimary))),
+                            color: t.textPrimary)))),
                 body: ListView(
                     padding: EdgeInsets.fromLTRB(
                         16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
@@ -131,9 +136,9 @@ class _ClearButton extends StatelessWidget {
         child: _Card([
           AiPressable(
               onTap: () async {
-                final ok = await showDialog<bool>(
+                final ok = await showAppDialog<bool>(
                     context: context,
-                    builder: (context) => AlertDialog(
+                    builder: (context) => AppAlertDialog(
                             title: Text(question),
                             content: const Text('清除后无法恢复。'),
                             actions: [
@@ -164,8 +169,7 @@ Future<void> _attempt(
     await action();
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('没有保存成功，请重试')));
+      AppFeedback.info('没有保存成功，请重试', context: context);
     }
   }
 }
@@ -191,7 +195,7 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
   }
 
   Future<void> write(BuildContext context, [AgentMemory? old]) async {
-    final text = await showDialog<String>(
+    final text = await showAppDialog<String>(
         context: context, builder: (_) => _MemoryDialog(old?.text ?? ''));
     if (text == null || text == old?.text || !context.mounted) return;
     await put(context, AgentMemory(text), replace: old);
@@ -250,10 +254,10 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
                                 value: on,
                                 activeTrackColor: t.primary,
                                 activeThumbColor: Colors.white,
-                                onChanged: (value) async {
+                                onChanged: AppHaptics.ticked((value) async {
                                   await widget.prefs.setBool(key, value);
                                   if (mounted) setState(() {});
-                                })
+                                }))
                           ])))
                 ]),
                 _Note(store.broken
@@ -343,7 +347,7 @@ class _MemoryDialogState extends State<_MemoryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppAlertDialog(
           title: Text(widget.text.isEmpty ? '自己写一条' : '修改记忆'),
           content: TextField(
               controller: input,
@@ -472,6 +476,7 @@ class _AgentHistoryPageState extends State<AgentHistoryPage> {
 Future<Data?> showAgentLibrary(
         BuildContext context, AgentStore store, AppPreferencesStore prefs) =>
     showAppModalBottomSheet<Data>(
+        glass: false,
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -508,7 +513,7 @@ class _LibraryState extends State<_Library> {
         decoration: BoxDecoration(
             color: t.card,
             borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(22))),
+                const BorderRadius.vertical(top: Radius.circular(28))),
         padding: EdgeInsets.fromLTRB(
             24, 9, 24, 20 + MediaQuery.paddingOf(context).bottom),
         child: SingleChildScrollView(
@@ -516,14 +521,8 @@ class _LibraryState extends State<_Library> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-              Center(
-                  child: Container(
-                      width: 36,
-                      height: 4.5,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                          color: t.divider,
-                          borderRadius: BorderRadius.circular(2)))),
+              const Center(
+                  child: AppSheetHandle(margin: EdgeInsets.only(bottom: 14))),
               for (final (icon, title, hint, page) in [
                 (
                   Icons.bookmark_border_rounded,
@@ -562,7 +561,8 @@ class _LibraryState extends State<_Library> {
                                         fontSize: 12.5, color: t.textSecondary))
                               ])),
                           Icon(Icons.chevron_right_rounded,
-                              size: 20, color: t.textTertiary)
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron)
                         ]))),
               if (store.chats.isNotEmpty) ...[
                 Divider(height: 17, thickness: .7, color: t.divider),

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,8 +29,7 @@ class UpdateChecker {
         if (showNoUpdateToast &&
             context.mounted &&
             coordinator.info?.updateType == AppUpdateType.none) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('当前已经是最新版本')));
+          AppFeedback.info('当前已经是最新版本', context: context);
         }
         return;
       }

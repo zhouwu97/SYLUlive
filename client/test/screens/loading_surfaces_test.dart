@@ -15,6 +15,8 @@ import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/exam_papers/exam_paper_detail_screen.dart';
 import 'package:shenliyuan/services/exam_paper_service.dart';
 import 'package:shenliyuan/services/publish_session_scope.dart';
+import 'package:shenliyuan/widgets/post_reply_composer.dart';
+import 'package:shenliyuan/widgets/post_status_surface.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/erke_query_progress.dart';
@@ -140,7 +142,7 @@ void main() {
   });
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
 
-  testWidgets('投票已删除状态保留底面且不提供无效重试', (tester) async {
+  testWidgets('投票已删除时说明原因且不提供无效重试', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.phone360x800);
     final appearance = await _appearance();
     final dio = surfaceFixtureDio();
@@ -160,12 +162,9 @@ void main() {
     await tester.pumpWidget(_app(appearance, surfaceFixtureScene('poll', dio),
         ('primary', ThemeMode.light, 1.0)));
     await tester.pumpAndSettle();
-    final surface = find.byKey(const ValueKey('post-status-surface'));
-    expect(tester.getRect(surface).width, 328);
-    expect(tester.getRect(surface).height, greaterThan(600));
     expect(find.text('投票不存在或已删除'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
-    expect(find.byKey(const ValueKey('poll-comments-surface')), findsNothing);
+    expect(find.byType(PostReplyComposer), findsNothing);
     await _capture(tester, 'poll-deleted-primary');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -241,7 +240,7 @@ void main() {
                     ? SingleChildScrollView(
                         padding: const EdgeInsets.all(16),
                         child: ErkeQueryProgress(
-                          message: '正在穿透学校内网，请稍候…',
+                          message: '正在连接学校内网，请稍候…',
                           decoration: BoxDecoration(
                               color: profile.$2 == ThemeMode.dark
                                   ? const Color(0xFF1E2226)
@@ -367,7 +366,7 @@ void main() {
     });
 
     for (final scene in ['post', 'poll']) {
-      testWidgets('$scene 加载和失败使用同一块底面且可重试 ${profile.$1}', (tester) async {
+      testWidgets('$scene 加载和失败铺在页面底上且可重试 ${profile.$1}', (tester) async {
         await setGoldenViewport(tester, viewport);
         final appearance = await _appearance();
         final dio = surfaceFixtureDio();
@@ -394,24 +393,22 @@ void main() {
         await tester.pumpWidget(
             _app(appearance, surfaceFixtureScene(scene, dio), profile));
         await tester.pump(const Duration(milliseconds: 1));
-        final surface = find.byKey(const ValueKey('post-status-surface'));
         await _capture(tester, '$scene-loading-${profile.$1}');
-        expect(surface, findsOneWidget);
-        final original = tester.getRect(surface);
-        expect(original.left, 16);
-        expect(original.right, viewport.width - 16);
-        expect(original.height, greaterThan(600));
-        expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-            findsNothing);
-        expect(tester.widget<AppCardSurface>(surface).followCardOpacity, isFalse);
+        final status = find.byType(PostStatusSurface);
+        expect(status, findsOneWidget);
+        expect(
+            find.ancestor(of: status, matching: find.byType(AppCardSurface)),
+            findsOneWidget);
+        expect(
+            find.descendant(of: status, matching: find.byType(AppCardSurface)),
+            findsNothing,
+            reason: '页面自己有底，不再套一张卡片');
         await appearance.setFrostedGlass(false);
         await tester.pump();
-        expect(tester.getRect(surface), original);
         expect(requests, 1);
         gate.complete();
         await tester.pumpAndSettle();
         expect(find.text('重试'), findsOneWidget);
-        expect(tester.getRect(surface), original);
         await appearance.setFrostedGlass(true);
         await tester.pumpAndSettle();
         await _capture(tester, '$scene-error-${profile.$1}');
@@ -419,11 +416,11 @@ void main() {
         await tester.tap(find.text('重试'));
         await tester.pumpAndSettle();
         expect(requests, 2);
-        expect(surface, findsNothing);
+        expect(status, findsNothing);
         expect(
             scene == 'post'
-                ? find.text('还没有评论，来说点什么吧')
-                : find.byKey(const ValueKey('poll-comments-surface')),
+                ? find.text('还没有回复，来说点什么吧')
+                : find.text('非官方投票，结果只代表参与同学的选择。'),
             findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());

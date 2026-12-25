@@ -9,9 +9,8 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/theme/app_colors.dart';
-import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
-import 'package:shenliyuan/widgets/poll/poll_post_card.dart';
+import 'package:shenliyuan/widgets/post_reply_composer.dart';
 
 import '../helpers/active_backdrop_filters.dart';
 import '../helpers/content_surface_fixtures.dart';
@@ -68,7 +67,7 @@ void main() {
 
   for (final profile in ['light', 'dark-large', 'clean']) {
     for (final scene in ['poll', 'post']) {
-      testWidgets('$scene $profile 评论底色一致且真实绘制不越过圆角', (tester) async {
+      testWidgets('$scene $profile 整页同一层实色底，不随卡片不透明度变化', (tester) async {
         await setGoldenViewport(tester, GoldenViewports.phone390x844);
         final theme = SurfaceTestTheme();
         addTearDown(theme.dispose);
@@ -101,77 +100,49 @@ void main() {
             tester.state<ScrollableState>(find.byType(Scrollable).first);
         scroll.position.jumpTo(scroll.position.maxScrollExtent);
         await tester.pumpAndSettle();
-        final surface = scene == 'poll'
-            ? find.byKey(const ValueKey('poll-comments-surface'))
-            : find
-                .ancestor(
-                    of: find.text('还没有评论，来说点什么吧'),
-                    matching: find.byType(AppCardSurface))
-                .first;
+        final surface = find
+            .ancestor(
+                of: find.byType(PostReplyComposer),
+                matching: find.byType(AppCardSurface))
+            .last;
         final rect = tester.getRect(surface);
-        final corners = [
-          rect.topLeft + const Offset(1, 1),
-          rect.topRight + const Offset(-1, 1),
-          rect.bottomLeft + const Offset(1, -1),
-          rect.bottomRight + const Offset(-1, -1),
+        expect(rect, Offset.zero & tester.getSize(find.byType(GoldenTestApp)));
+        // 顶栏下沿、评论区左右和输入栏旁的空白处。
+        final composer = tester.getRect(find.byType(PostReplyComposer));
+        final points = [
+          const Offset(4, 60),
+          Offset(rect.right - 4, 60),
+          Offset(4, composer.top - 8),
+          Offset(rect.right - 4, composer.top - 8),
+          Offset(4, composer.center.dy),
         ];
-        final fill = Offset(rect.center.dx, rect.bottom - 4);
-        final background = await _frame(tester, capture, null);
         theme.setSurfacesHidden(false);
-        await tester.pumpAndSettle();
         final base = profile == 'dark-large'
             ? AppColors.surfaceSecondaryDark
             : AppColors.surfaceSecondaryLight;
 
-        if (scene == 'poll') {
-          final poll = tester.widget<AppCard>(find.descendant(
-              of: find.byType(PollPostCard), matching: find.byType(AppCard)));
-          expect((poll.shape! as RoundedRectangleBorder).borderRadius,
-              BorderRadius.circular(AppRadius.lg));
-          expect(poll.color, base);
-          final paintedCard = tester.getRect(find
-              .descendant(
-                  of: find.byType(PollPostCard), matching: find.byType(Card))
-              .first);
-          expect(rect.top - paintedCard.bottom, 8,
-              reason: '正文与评论之间只有和帖子相同的 8px 间隔，不能叠加卡片外边距');
-          expect(rect.left, 0);
-          expect(rect.right, tester.getSize(find.byType(Scaffold).first).width);
-          expect(paintedCard.left, rect.left);
-          expect(paintedCard.right, rect.right);
-          expect(find.byType(AppCardDivider), findsNothing,
-              reason: '正文与评论之间沿用帖子的纯留白，不绘制分割线');
-        }
         await theme.setComponentOpacityLevel(1);
         await tester.pumpAndSettle();
         final opaque = await _frame(tester, capture, '$scene-$profile-solid');
-        _expectColor(_pixel(opaque, fill), base);
-        for (final corner in corners) {
-          _expectColor(_pixel(opaque, corner), _pixel(background, corner));
+        for (final point in points) {
+          _expectColor(_pixel(opaque, point), base);
         }
-        expect(tester.getRect(surface), rect, reason: '底色变化不能移动评论、改变内容宽度或滚动位置');
 
-        await theme.setComponentOpacity(.9);
+        await theme.setComponentOpacity(.75);
         await tester.pumpAndSettle();
-        final translucent = await _frame(tester, capture, null);
-        // 评论区底板独立于卡片不透明度，调节卡片透明度后仍保持实色。
-        _expectColor(_pixel(translucent, fill), base);
+        final translucent =
+            await _frame(tester, capture, '$scene-$profile-translucent');
+        for (final point in points) {
+          _expectColor(_pixel(translucent, point), base);
+        }
         await theme.setFrostedGlass(true);
         await tester.pumpAndSettle();
-        if (scene == 'poll') {
-          final card = tester.widget<Card>(find
-              .descendant(
-                  of: find.byType(PollPostCard), matching: find.byType(Card))
-              .first);
-          _expectColor(card.color!, base);
-        }
-        expect(find.descendant(of: surface, matching: activeBackdropFilters()),
+        expect(
+            find.descendant(
+                of: find.byType(Scrollable).first,
+                matching: activeBackdropFilters()),
             findsNothing);
         expect(tester.getRect(surface), rect);
-        final glass = await _frame(tester, capture, '$scene-$profile-glass');
-        for (final corner in corners) {
-          _expectColor(_pixel(glass, corner), _pixel(background, corner));
-        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       });

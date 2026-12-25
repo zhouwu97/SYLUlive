@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../../widgets/glass_capsule.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -18,6 +20,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/app_page_background.dart';
 import '../../widgets/campus/campus_theme.dart';
+import '../../widgets/fading_app_bar.dart';
 
 enum _Phase { scanning, claiming, confirm, uploading, done, failed }
 
@@ -368,11 +371,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
   }
 
   void _showInvalidCode() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(
-        content: Text('这不是网页课表的同步二维码，请扫描网页「手机 App 扫码同步」里的码。'),
-      ));
+    AppFeedback.info('这不是网页课表的同步二维码，请扫描网页「手机 App 扫码同步」里的码。', context: context);
   }
 
   Future<void> _pickImage() async {
@@ -394,9 +393,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
       final capture = await scanner.analyzeImage(image.path);
       if (!mounted || _phase != _Phase.scanning) return;
       if (capture == null || capture.barcodes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('图片里没有识别到二维码')),
-        );
+        AppFeedback.info('图片里没有识别到二维码', context: context);
         return;
       }
       final link = _transferLink(capture);
@@ -407,9 +404,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
       }
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('这台设备暂不支持从图片识别二维码')),
-      );
+      AppFeedback.info('这台设备暂不支持从图片识别二维码', context: context);
     } finally {
       _pickingImage = false;
       if (wasRunning && mounted && _phase == _Phase.scanning) {
@@ -443,7 +438,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
             }
           }
 
-          return AlertDialog(
+          return AppAlertDialog(
             title: const Text('粘贴同步链接'),
             content: TextField(
               autofocus: true,
@@ -487,7 +482,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
         backgroundColor: scanning
             ? Colors.black
             : AppPageBackground.color(context, pageBackground),
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: Text('扫码同步到网页',
               style: baseTheme.textTheme.titleMedium?.copyWith(
                   color:
@@ -506,7 +501,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          actions: [
+          actions: [GlassCapsuleActions(children: [
             if (scanning)
               IconButton(
                   tooltip: '粘贴同步链接',
@@ -532,8 +527,8 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
                       : Icons.flashlight_off_outlined),
                 ),
               ),
-          ],
-        ),
+          ])],
+        )),
         body: AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           child: KeyedSubtree(
@@ -690,7 +685,7 @@ class _AcademicTransferScreenState extends State<AcademicTransferScreen>
                         style: TextStyle(
                             color: accent,
                             fontSize: 17,
-                            fontWeight: FontWeight.w800)),
+                            fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     const Text('选择要发送到这台电脑网页的资料。只同步一次，关闭网页后资料不会保留在电脑上。',
                         style: TextStyle(height: 1.55)),
@@ -860,7 +855,7 @@ class _ResultView extends StatelessWidget {
               const SizedBox(height: 16),
               Text(title,
                   style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w800)),
+                      fontSize: 20, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
               Text(message,
                   textAlign: TextAlign.center,

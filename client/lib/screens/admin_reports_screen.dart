@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:convert';
 
@@ -10,7 +11,10 @@ import '../widgets/glass_container.dart';
 import '../utils/app_feedback.dart';
 import '../utils/report_reason_label.dart';
 import 'post_detail_screen.dart';
+import '../theme/app_colors.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminReportsScreen extends StatefulWidget {
   const AdminReportsScreen({super.key});
@@ -78,16 +82,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) => AppAlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: const Row(
-              children: [
-                Icon(Icons.gavel, color: Colors.orange, size: 24),
-                SizedBox(width: 8),
-                Text('处理举报'),
-              ],
-            ),
+            title: const Text('处理举报'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -193,9 +188,6 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   backgroundColor: Colors.orange,
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: Colors.grey.shade300,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
                 child: const Text('违规成立并治理'),
               ),
@@ -221,12 +213,8 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
       if (mounted) {
         final message = action == 'handled' ? '已确认违规并完成治理' : '已忽略';
         setState(() => _reports.removeWhere((r) => r['id'] == report['id']));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            backgroundColor: action == 'handled' ? Colors.green : Colors.grey,
-          ),
-        );
+        (action == 'handled' ? AppFeedback.success : AppFeedback.info)(
+        message, context: context);
       }
     } on DioException catch (e) {
       String msg = '操作失败';
@@ -235,9 +223,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
         msg = (data['message'] ?? data['error'])?.toString() ?? msg;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(msg, context: context);
       }
     }
   }
@@ -249,7 +235,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('举报处理')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('举报处理'))),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
@@ -268,7 +254,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
     final pending = _reports.where((r) => r['status'] == 'pending').toList();
     final handled = _reports.where((r) => r['status'] != 'pending').toList();
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(
@@ -352,11 +338,9 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                       ),
                       if (canOpenTarget) ...[
                         const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right,
-                          size: 16,
-                          color: isDark ? Colors.white38 : Colors.grey[400],
-                        ),
+                        Icon(Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppThemeTokens.of(context).chevron),
                       ],
                     ],
                   ),
@@ -389,11 +373,7 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                         data: {'status': 'ignored'},
                       );
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                              content: Text('已忽略'),
-                              backgroundColor: Colors.grey),
-                        );
+                        AppFeedback.success('已忽略', context: context);
                         setState(() => _reports
                             .removeWhere((r) => r['id'] == report['id']));
                       }
@@ -411,11 +391,9 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   label: const Text('处理',
                       style: TextStyle(color: Colors.white, fontSize: 13)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red[400],
+                    backgroundColor: AppColors.dangerFill,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
               ],
@@ -488,11 +466,9 @@ class _AdminReportsScreenState extends State<AdminReportsScreen> {
                   _buildTargetBadge(targetType, report['target_id'], isDark),
                   if (canOpenTarget) ...[
                     const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 14,
-                      color: isDark ? Colors.white30 : Colors.grey[400],
-                    ),
+                    Icon(Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppThemeTokens.of(context).chevron),
                   ],
                 ],
               ),

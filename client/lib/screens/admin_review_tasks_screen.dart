@@ -18,6 +18,9 @@ import 'admin_teacher_governance_screen.dart';
 import 'image_viewer_screen.dart';
 import 'post_detail_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminReviewTasksScreen extends StatefulWidget {
   const AdminReviewTasksScreen({super.key});
@@ -419,7 +422,6 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               decoration: InputDecoration(
                 labelText: '审核说明（必填）',
                 hintText: approve ? '例如：经复审已符合社区规范，恢复展示' : '例如：仍包含不当内容，请继续修改',
-                border: const OutlineInputBorder(),
               ),
               maxLines: 3,
             ),
@@ -440,7 +442,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
             },
             style: approve
                 ? FilledButton.styleFrom(backgroundColor: const Color(0xFF2E7D32))
-                : FilledButton.styleFrom(backgroundColor: Colors.red),
+                : FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
             child: Text(approve ? '确认通过' : '确认驳回'),
           ),
         ],
@@ -523,10 +525,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       );
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('课程评价已通过并发布'),
-          backgroundColor: Colors.green,
-        ),
+        const SnackBar(content: Text('课程评价已通过并发布')),
       );
       // 成功只移除对应任务，其余待办保持不动。
       setState(() => _pendingCourseEvaluations =
@@ -542,12 +541,12 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
         return; // 409 时保留任务，等待刷新。
       }
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     } catch (_) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -567,10 +566,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       );
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('已驳回，用户可修改后重新提交'),
-          backgroundColor: Colors.green,
-        ),
+        const SnackBar(content: Text('已驳回，用户可修改后重新提交')),
       );
       setState(() => _pendingCourseEvaluations =
           _pendingCourseEvaluations.where((e) => e.id != evaluation.id).toList());
@@ -589,12 +585,12 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
           ? data['error'].toString()
           : '操作失败';
       messenger.showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
+        SnackBar(content: Text(message)),
       );
     } catch (_) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -624,7 +620,6 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                   labelText: '驳回原因（必填）',
                   hintText: '例如：课程名与学科不符、评价内容与教学无关',
                   errorText: errorText,
-                  border: const OutlineInputBorder(),
                 ),
                 onChanged: (_) {
                   if (errorText != null) {
@@ -640,7 +635,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               child: const Text('取消'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
               onPressed: () {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
@@ -680,14 +675,14 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
           ? res.data['message'].toString()
           : '已同意';
       messenger.showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.green),
+        SnackBar(content: Text(message)),
       );
       setState(
           () => _pendingInvitations.removeWhere((i) => i['id'] == inv['id']));
     } catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -715,14 +710,14 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
           ? res.data['message'].toString()
           : '已投票';
       messenger.showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.green),
+        SnackBar(content: Text(message)),
       );
       setState(
           () => _pendingRemovals.removeWhere((r) => r['id'] == removal['id']));
     } catch (e) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -737,18 +732,11 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       }
       if (mounted) {
         setState(() => _pendingTeachers.removeWhere((t) => t['id'] == id));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(approve ? '已审核通过' : '已拒绝'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppFeedback.success(approve ? '已审核通过' : '已拒绝', context: context);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -799,25 +787,17 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
         final msg = res.data is Map && res.data['message'] != null
             ? res.data['message'].toString()
             : '已并入已有教师 $keeperName';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.green),
-        );
+        AppFeedback.success(msg, context: context);
       }
     } on DioException catch (e) {
       if (mounted) {
         final err =
             e.response?.data is Map ? e.response?.data['error'] : null;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(err?.toString() ?? '合并失败'),
-              backgroundColor: Colors.red),
-        );
+        AppFeedback.error(err?.toString() ?? '合并失败', context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -983,18 +963,11 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       }
       if (mounted) {
         setState(() => _pendingMajors.removeWhere((m) => m['id'] == id));
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(approve ? '已审核通过' : '已拒绝'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppFeedback.success(approve ? '已审核通过' : '已拒绝', context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -1011,13 +984,13 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
           ? res.data['message'].toString()
           : '审核已通过';
       messenger.showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.green),
+        SnackBar(content: Text(message)),
       );
       setState(() => _pendingCanteens.removeWhere((c) => c['id'] == id));
     } catch (_) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -1046,7 +1019,6 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                 decoration: const InputDecoration(
                   labelText: '驳回原因（选填）',
                   hintText: '例如：名称重复、信息不完整',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
@@ -1057,7 +1029,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
               child: const Text('取消'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
               onPressed: () =>
                   Navigator.pop(ctx, controller.text.trim()),
               child: const Text('确认驳回'),
@@ -1076,13 +1048,13 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       );
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('已驳回'), backgroundColor: Colors.green),
+        const SnackBar(content: Text('已驳回')),
       );
       setState(() => _pendingCanteens.removeWhere((c) => c['id'] == id));
     } catch (_) {
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('操作失败')),
       );
     }
   }
@@ -1108,7 +1080,6 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
             hintText: hint,
             helperText: helperText,
             helperMaxLines: 3,
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -1175,7 +1146,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
     }
 
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('审核待办')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('审核待办'))),
       body: SafeArea(
         top: false,
         child: body,
@@ -1615,16 +1586,11 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
         final url = urls[idx];
         return GestureDetector(
           onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ImageViewerScreen(
+            openImageViewer(context, ImageViewerScreen(
                   items: urls.map((u) => ImageViewerItem(url: u)).toList(),
                   initialIndex: idx,
                   httpHeaders: authHeaders,
-                ),
-              ),
-            );
+                ));
           },
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -1681,19 +1647,10 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
     await showAppDialog<void>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.compare_arrows_rounded,
-                color: Color(0xFF0D9488), size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
+        title: Text(
                 dialogTitleText,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-            ),
-          ],
-        ),
         content: SizedBox(
           width: double.maxFinite,
           child: SingleChildScrollView(
@@ -1948,7 +1905,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
           end: Alignment.bottomRight,
           colors: isDark
               ? const [Color(0xFF173B36), AppColors.surfaceSecondaryDark]
-              : const [Color(0xFFEAF6F3), Colors.white],
+              : const [Color(0xFFE4EEFE), Colors.white],
         ),
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
@@ -1995,9 +1952,9 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: isDark
                   ? AppColors.brandPrimary.withValues(alpha: 0.24)
-                  : const Color(0xFFE5F4F1),
+                  : const Color(0xFFE4EEFE),
               foregroundColor:
-                  isDark ? const Color(0xFF8DE0D3) : AppColors.brandPrimary,
+                  isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
             ),
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('刷新任务'),
@@ -2112,7 +2069,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
                   : FilledButton(
                       onPressed: canVote ? () => _voteRemoval(removal) : null,
                       style:
-                          FilledButton.styleFrom(backgroundColor: Colors.red),
+                          FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
                       child: const Text('同意罢免'),
                     ),
             ),
@@ -2250,7 +2207,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
       );
     }
     if (items.isEmpty) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: _loadData,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(
@@ -2266,7 +2223,7 @@ class _AdminReviewTasksScreenState extends State<AdminReviewTasksScreen> {
         ),
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: Scrollbar(
         thumbVisibility: true,

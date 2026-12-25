@@ -123,17 +123,20 @@ void main() {
       ));
       await tester.pumpAndSettle();
       void checkButton(String text) {
-        final button = tester.widget<FilledButton>(find.ancestor(
-            of: find.text(text), matching: find.byType(FilledButton)));
-        final foreground = button.style!.foregroundColor!.resolve({})!;
-        final background = button.style!.backgroundColor!.resolve({})!;
+        final foreground =
+            DefaultTextStyle.of(tester.element(find.text(text))).style.color!;
+        final background = tester
+            .widget<Material>(find
+                .ancestor(of: find.text(text), matching: find.byType(Material))
+                .first)
+            .color!;
         expect(_contrast(foreground, background), greaterThanOrEqualTo(4.5));
       }
 
       checkButton('登录');
       await tester.tap(find.text('忘记密码？'));
       await tester.pumpAndSettle();
-      checkButton('确认重置');
+      checkButton('发送验证码');
       expect(tester.takeException(), isNull);
     });
   }

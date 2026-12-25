@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'dart:async';
@@ -790,8 +791,9 @@ class _AdminActionPillState extends State<_AdminActionPill> {
                       color: widget.isDark ? Colors.white54 : Colors.grey[600],
                       height: 1.1))
             ])),
-        Icon(Icons.chevron_right,
-            size: 20, color: widget.isDark ? Colors.white30 : Colors.grey[400])
+        Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron)
       ]),
     );
   }

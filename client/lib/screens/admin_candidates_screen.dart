@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../providers/theme_provider.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../config/api_constants.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminCandidatesScreen extends StatefulWidget {
   const AdminCandidatesScreen({super.key});
@@ -185,12 +188,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
         }
       });
       if (append || _candidates.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(append ? '加载更多失败' : '刷新失败'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error(append ? '加载更多失败' : '刷新失败', context: context);
       }
     }
   }
@@ -239,10 +237,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
       );
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('邀请已发送，用户同意后进入管理员待办'),
-          backgroundColor: Colors.green,
-        ),
+        const SnackBar(content: Text('邀请已发送，用户同意后进入管理员待办')),
       );
       setState(() {
         _candidates.removeWhere((item) => item.id == candidate.id);
@@ -258,7 +253,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
         msg = (data['message'] ?? data['error'])?.toString() ?? msg;
       }
       messenger.showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: Colors.red),
+        SnackBar(content: Text(msg)),
       );
     }
   }
@@ -284,7 +279,6 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
             hintText: hint,
             helperText: helperText,
             helperMaxLines: 3,
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -345,7 +339,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
             end: Alignment.bottomRight,
             colors: isDark
                 ? const [Color(0xFF173B36), AppColors.surfaceSecondaryDark]
-                : const [Color(0xFFEAF6F3), Colors.white],
+                : const [Color(0xFFE4EEFE), Colors.white],
           ),
           borderRadius: BorderRadius.circular(AppRadius.lg),
           border: Border.all(
@@ -552,9 +546,9 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: isDark
                       ? AppColors.brandPrimary.withValues(alpha: 0.24)
-                      : const Color(0xFFE5F4F1),
+                      : const Color(0xFFE4EEFE),
                   foregroundColor:
-                      isDark ? const Color(0xFF8DE0D3) : AppColors.brandPrimary,
+                      isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
                 ),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('重新加载'),
@@ -667,12 +661,9 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   backgroundColor: isDark
                       ? AppColors.brandPrimary.withValues(alpha: 0.24)
-                      : const Color(0xFFE5F4F1),
+                      : const Color(0xFFE4EEFE),
                   foregroundColor:
-                      isDark ? const Color(0xFF8DE0D3) : AppColors.brandPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
+                      isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
                 ),
                 child: const Text('邀请'),
               ),
@@ -698,7 +689,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
       child: Text(
         '候选人',
         style: AppTextStyles.labelMedium.copyWith(
-          color: isDark ? const Color(0xFF8DE0D3) : AppColors.brandPrimary,
+          color: isDark ? const Color(0xFF9CC3FF) : AppColors.brandPrimary,
         ),
       ),
     );
@@ -740,7 +731,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
       );
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _refreshCandidates,
       child: Scrollbar(
         controller: _scrollController,
@@ -849,7 +840,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
     required double bottomPadding,
     required Widget child,
   }) {
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _refreshCandidates,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(
@@ -873,7 +864,7 @@ class _AdminCandidatesScreenState extends State<AdminCandidatesScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('管理员候选人')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('管理员候选人'))),
       body: SafeArea(
         top: false,
         child: Column(

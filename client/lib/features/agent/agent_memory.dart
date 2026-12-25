@@ -109,13 +109,13 @@ class MemoryConsentCard extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 44),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-                color: value ? t.primary : t.surfaceMuted,
+                color: value ? t.primaryFill : t.surfaceMuted,
                 borderRadius: BorderRadius.circular(22)),
             child: Text(label,
                 style: TextStyle(
                     fontSize: 15,
                     fontWeight: value ? FontWeight.w600 : FontWeight.normal,
-                    color: value ? t.onPrimary : t.textPrimary))));
+                    color: value ? t.onPrimaryFill : t.textPrimary))));
     return AiRise(
         child: Container(
             padding: wall ? EdgeInsets.zero : const EdgeInsets.all(16),

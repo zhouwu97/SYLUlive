@@ -84,11 +84,11 @@ void main() {
         }
         await tester.pumpAndSettle();
         final text = switch (scene) {
-          'likes' => find.text('同学1 赞了你的评论'),
+          'likes' => find.text('同学1'),
           'history' => find.text('校园里的新鲜事'),
           'social' => find.text('测试同学'),
           'poll' => find.text('评论内容应清晰可读，下方回复使用同一块底面。'),
-          'post' => find.text('还没有评论，来说点什么吧'),
+          'post' => find.text('还没有回复，来说点什么吧'),
           _ => throw StateError(scene),
         };
         await tester.ensureVisible(text.first);
@@ -105,7 +105,7 @@ void main() {
         if (scene == 'history') {
           await tester.tap(find.text('校园资讯'));
           await tester.pumpAndSettle();
-          expect(find.text('暂无浏览记录'), findsOneWidget);
+          expect(find.text('还没看过什么'), findsOneWidget);
           await tester.tap(find.text('全部'));
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('清空记录'));
@@ -119,7 +119,7 @@ void main() {
             await tester.tap(find.byTooltip('删除此条记录'));
           }
           await tester.pumpAndSettle();
-          final empty = find.text('暂无浏览记录');
+          final empty = find.text('还没看过什么');
           expect(empty, findsOneWidget);
           expect(
               find.ancestor(of: empty, matching: find.byType(AppCardSurface)),

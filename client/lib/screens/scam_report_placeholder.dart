@@ -1,6 +1,7 @@
 import '../widgets/app_page_background.dart';
 import 'package:flutter/material.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class ScamReportPlaceholder extends StatelessWidget {
   const ScamReportPlaceholder({super.key});
@@ -11,7 +12,7 @@ class ScamReportPlaceholder extends StatelessWidget {
 
   Widget _buildPageWithBackground(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('骗子曝光')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('骗子曝光'))),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

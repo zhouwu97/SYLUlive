@@ -1,3 +1,5 @@
+import '../widgets/app_wheel_picker.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +15,8 @@ import '../widgets/app_page_app_bar.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_dialog.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminAnnouncementsScreen extends StatefulWidget {
   const AdminAnnouncementsScreen({super.key});
@@ -195,7 +199,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                   labelText: '公告标题',
                                   hintText: '例如：校园社区使用规范更新',
                                   helperText: '显示在首页公告卡片的标题位置。',
-                                  border: OutlineInputBorder(),
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -207,7 +210,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                   hintText: '填写通知详情、执行时间和注意事项',
                                   helperText: '支持完整说明公告事项，发布后所有用户可见。',
                                   helperMaxLines: 2,
-                                  border: OutlineInputBorder(),
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -226,7 +228,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                 initialValue: status,
                                 decoration: const InputDecoration(
                                   labelText: '发布状态',
-                                  border: OutlineInputBorder(),
                                   contentPadding: EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 14),
                                 ),
@@ -251,7 +252,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                 decoration: const InputDecoration(
                                   labelText: '展示方式',
                                   helperText: '弹窗仅对紧急公告生效',
-                                  border: OutlineInputBorder(),
                                   contentPadding: EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 14),
                                 ),
@@ -283,7 +283,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                 decoration: const InputDecoration(
                                   labelText: '优先级',
                                   helperText: '紧急 → 弹窗；重要 → 横幅/角标；普通 → 公告中心',
-                                  border: OutlineInputBorder(),
                                   contentPadding: EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 14),
                                 ),
@@ -326,24 +325,17 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                       )
                                     : null,
                                 onTap: () async {
-                                  final date = await showDatePicker(
+                                  final time = await showAppDateTimePicker(
                                     context: ctx,
+                                    title: '发布时间',
                                     initialDate: publishAt ?? DateTime.now(),
                                     firstDate: DateTime.now(),
                                     lastDate: DateTime.now()
                                         .add(const Duration(days: 365)),
                                   );
-                                  if (date == null || !ctx.mounted) return;
-                                  final time = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: publishAt != null
-                                        ? TimeOfDay.fromDateTime(publishAt!)
-                                        : TimeOfDay.now(),
-                                  );
                                   if (time == null) return;
                                   setDialogState(() {
-                                    publishAt = DateTime(date.year, date.month,
-                                        date.day, time.hour, time.minute);
+                                    publishAt = time;
                                   });
                                   saveDraft();
                                 },
@@ -363,24 +355,19 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                       )
                                     : null,
                                 onTap: () async {
-                                  final date = await showDatePicker(
+                                  final time = await showAppDateTimePicker(
                                     context: ctx,
-                                    initialDate: expiresAt ?? DateTime.now(),
+                                    title: '过期时间',
+                                    initialDate: expiresAt ??
+                                        DateUtils.dateOnly(DateTime.now()).add(
+                                            const Duration(hours: 23, minutes: 59)),
                                     firstDate: DateTime.now(),
                                     lastDate: DateTime.now()
                                         .add(const Duration(days: 365 * 5)),
                                   );
-                                  if (date == null || !ctx.mounted) return;
-                                  final time = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: expiresAt != null
-                                        ? TimeOfDay.fromDateTime(expiresAt!)
-                                        : const TimeOfDay(hour: 23, minute: 59),
-                                  );
                                   if (time == null) return;
                                   setDialogState(() {
-                                    expiresAt = DateTime(date.year, date.month,
-                                        date.day, time.hour, time.minute);
+                                    expiresAt = time;
                                   });
                                   saveDraft();
                                 },
@@ -419,10 +406,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                     backgroundColor: AppColors.brandPrimary,
                                     foregroundColor: Colors.white,
                                     minimumSize: const Size(84, 44),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.md),
-                                    ),
                                   ),
                                   fallbackBackground:
                                       Theme.of(context).colorScheme.primary),
@@ -475,18 +458,11 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
         await prefs.remove('${draftKey}_priority');
         await prefs.remove('${draftKey}_include_new');
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isEditing ? '公告已更新' : '公告已发布'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppFeedback.success(isEditing ? '公告已更新' : '公告已发布', context: context);
         _refresh();
       } catch (_) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -616,9 +592,9 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                         FilledButton.styleFrom(
                           backgroundColor: isDark
                               ? AppColors.brandPrimary.withValues(alpha: 0.24)
-                              : const Color(0xFFE5F4F1),
+                              : const Color(0xFFE4EEFE),
                           foregroundColor: isDark
-                              ? const Color(0xFF8DE0D3)
+                              ? const Color(0xFF9CC3FF)
                               : AppColors.brandPrimary,
                         ),
                         fallbackBackground:
@@ -642,7 +618,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('公告管理')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('公告管理'))),
       body: SafeArea(
         top: false,
         child: Column(
@@ -664,9 +640,6 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                       minimumSize: const Size(double.infinity, 48),
                       backgroundColor: AppColors.brandPrimary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
                     ),
                     fallbackBackground: Theme.of(context).colorScheme.primary),
               ),
@@ -700,7 +673,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                       message: '发布一条公告后，它会显示在这里统一管理。',
                     );
                   }
-                  return RefreshIndicator(
+                  return AppRefreshIndicator(
                     onRefresh: () async => _refresh(),
                     child: Scrollbar(
                       thumbVisibility: true,
@@ -849,16 +822,9 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                               data: {'is_pinned': !isPinned},
                                             );
                                             if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(isPinned
+                                            AppFeedback.success(isPinned
                                                     ? '已取消置顶'
-                                                    : '已置顶公告'),
-                                                backgroundColor:
-                                                    AppColors.brandPrimary,
-                                              ),
-                                            );
+                                                    : '已置顶公告', context: context);
                                             _refresh();
                                           } catch (_) {}
                                         } else if (v == 'delete') {
@@ -866,14 +832,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                             await dio.delete(
                                                 '${ApiConstants.noticesPath}/${a['id']}');
                                             if (!context.mounted) return;
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              const SnackBar(
-                                                content: Text('公告已删除'),
-                                                backgroundColor:
-                                                    AppColors.brandPrimary,
-                                              ),
-                                            );
+                                            AppFeedback.success('公告已删除', context: context);
                                             _refresh();
                                           } catch (_) {}
                                         }

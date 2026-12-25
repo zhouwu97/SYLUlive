@@ -326,7 +326,7 @@ class _AgentChatState extends State<AgentChat> {
         useSafeArea: true,
         backgroundColor: AppThemeTokens.of(context).card,
         shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (ctx) {
           syncRoute = ModalRoute.of<bool>(ctx);
           return AgentSyncSheet(

@@ -100,13 +100,14 @@ class _ProposalCardState extends State<AgentProposalCard> {
                                   horizontal: 18, vertical: 10),
                               decoration: BoxDecoration(
                                   color: label == '确认'
-                                      ? AppThemeTokens.of(context).primary
+                                      ? AppThemeTokens.of(context).primaryFill
                                       : AppThemeTokens.of(context).card,
                                   borderRadius: BorderRadius.circular(20)),
                               child: Text(label,
                                   style: TextStyle(
                                       color: label == '确认'
-                                          ? AppThemeTokens.of(context).onPrimary
+                                          ? AppThemeTokens.of(context)
+                                              .onPrimaryFill
                                           : AppThemeTokens.of(context)
                                               .textPrimary))))
                   ])

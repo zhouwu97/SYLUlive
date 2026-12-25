@@ -14,6 +14,7 @@ import '../widgets/app_dialog.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/security_session_guard.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
+import '../theme/app_theme_tokens.dart';
 
 /// 教程只使用当前 API 配置的 origin，不接受授权响应中的任意跳转地址。
 Uri? astrBotConnectionGuideUri(String apiBase, {Uri? pageUri}) {
@@ -755,7 +756,7 @@ class _ManagedBotConnectionsScreenState
                       maxLength: 16,
                       autocorrect: false,
                       decoration: const InputDecoration(
-                          labelText: '连接码（一次性）', border: OutlineInputBorder()),
+                          labelText: '连接码（一次性）'),
                       onChanged: (_) => setState(() {
                             _consent = null;
                             _checked = _replace = false;
@@ -875,7 +876,7 @@ class _ManagedBotConnectionsScreenState
                               style: text.bodyMedium?.copyWith(
                                   color: _error != null
                                       ? Theme.of(context).colorScheme.error
-                                      : AppColors.success)),
+                                      : AppThemeTokens.of(context).success)),
                           if (_error != null)
                             TextButton(
                                 onPressed: _busy ? null : _load,

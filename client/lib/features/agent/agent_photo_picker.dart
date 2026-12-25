@@ -1,3 +1,4 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -115,6 +116,7 @@ class PickWithSystem extends PhotoPick {
 Future<PhotoPick?> showAgentPhotoPicker(
         BuildContext context, PhotoLibrary library, int limit) =>
     showAppModalBottomSheet<PhotoPick>(
+        glass: false,
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
@@ -240,7 +242,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
             color: t.card,
             clipBehavior: Clip.antiAlias,
             shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
             child: Stack(children: [
               NotificationListener<ScrollUpdateNotification>(
                   onNotification: (n) {
@@ -271,11 +273,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
       color: t.card,
       child: Column(children: [
         const SizedBox(height: 8),
-        Container(
-            width: 36,
-            height: 5,
-            decoration: BoxDecoration(
-                color: t.divider, borderRadius: BorderRadius.circular(3))),
+        const AppSheetHandle(),
         Expanded(
             child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -331,8 +329,9 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                                color:
-                                    picked.isEmpty ? t.surfaceMuted : t.primary,
+                                color: picked.isEmpty
+                                    ? t.surfaceMuted
+                                    : t.primaryFill,
                                 borderRadius: BorderRadius.circular(17)),
                             child: Text('添加',
                                 style: TextStyle(
@@ -340,7 +339,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                                     fontWeight: FontWeight.w600,
                                     color: picked.isEmpty
                                         ? t.textTertiary
-                                        : t.onPrimary))))
+                                        : t.onPrimaryFill))))
                   ]
                 ])))
       ]));
@@ -478,8 +477,8 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
             style: FilledButton.styleFrom(
                 minimumSize: const Size(160, 44),
                 shape: const StadiumBorder(),
-                backgroundColor: t.primary,
-                foregroundColor: t.onPrimary),
+                backgroundColor: t.primaryFill,
+                foregroundColor: t.onPrimaryFill),
             onPressed: () async {
               await widget.library.openSettings();
               if (mounted) Navigator.pop(context);
@@ -584,7 +583,7 @@ class _Order extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: on ? t.primary : Colors.black.withValues(alpha: .22),
+            color: on ? t.primaryFill : Colors.black.withValues(alpha: .22),
             border: Border.all(color: Colors.white, width: 1.6)),
         child: on
             ? Text('${order + 1}',
@@ -592,7 +591,7 @@ class _Order extends StatelessWidget {
                     fontSize: size * .52,
                     height: 1,
                     fontWeight: FontWeight.w700,
-                    color: t.onPrimary))
+                    color: t.onPrimaryFill))
             : null);
   }
 }
@@ -657,7 +656,7 @@ class _PhotoPreviewState extends State<_PhotoPreview> {
                         tooltip: '返回',
                         color: Colors.white,
                         onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.arrow_back_rounded)),
+                        icon: const BackButtonIcon()),
                     Expanded(
                         child: Text('${index + 1} / ${widget.items.length}',
                             textAlign: TextAlign.center,
@@ -704,8 +703,8 @@ class _PhotoPreviewState extends State<_PhotoPreview> {
                         style: FilledButton.styleFrom(
                             minimumSize: const Size(96, 42),
                             shape: const StadiumBorder(),
-                            backgroundColor: t.primary,
-                            foregroundColor: t.onPrimary,
+                            backgroundColor: t.primaryFill,
+                            foregroundColor: t.onPrimaryFill,
                             disabledBackgroundColor: Colors.white24,
                             disabledForegroundColor: Colors.white60),
                         onPressed: count == 0

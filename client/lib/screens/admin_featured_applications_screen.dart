@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,8 @@ import '../widgets/app_page_background.dart';
 import '../providers/auth_provider.dart';
 import 'post_detail_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminFeaturedApplicationsScreen extends StatefulWidget {
   const AdminFeaturedApplicationsScreen({super.key});
@@ -60,9 +63,7 @@ class _AdminFeaturedApplicationsScreenState
       await _loadData();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -142,9 +143,7 @@ class _AdminFeaturedApplicationsScreenState
       await _loadData();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -180,7 +179,7 @@ class _AdminFeaturedApplicationsScreenState
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('精华申请')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('精华申请'))),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
@@ -193,7 +192,7 @@ class _AdminFeaturedApplicationsScreenState
     if (_featuredApplications.isEmpty) {
       return const Center(child: AppContentSurface.reading(child: Text('暂无精华申请')));
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(
@@ -217,7 +216,7 @@ class _AdminFeaturedApplicationsScreenState
                         : '帖子 #${item['post_id']}',
                     style: const TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   if (post?['content']?.toString().isNotEmpty == true) ...[

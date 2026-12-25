@@ -1,7 +1,8 @@
-import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/state_placeholder.dart';
 import '../widgets/app_tab_bar_surface.dart';
 import 'package:flutter/material.dart';
-import '../widgets/app_card.dart';
 import 'package:provider/provider.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/social_provider.dart';
@@ -11,6 +12,9 @@ import '../models/user.dart';
 import 'user_home_screen.dart';
 import '../config/api_constants.dart';
 import '../widgets/cached_avatar.dart';
+import '../theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class SocialListScreen extends StatefulWidget {
   final int userId;
@@ -46,9 +50,9 @@ class _SocialListScreenState extends State<SocialListScreen>
 
   Widget _buildPageWithBackground(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('关注与粉丝'),
-        bottom: AppTabBarSurface.rounded(
+        bottom: AppTabBarSurface(
             child: TabBar(
           controller: _tabController,
           tabs: const [
@@ -56,20 +60,13 @@ class _SocialListScreenState extends State<SocialListScreen>
             Tab(text: '粉丝'),
           ],
         )),
-      ),
-      body: AppCardMaterial(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.surfaceSecondaryDark
-            : AppColors.surfaceSecondaryLight,
-        borderRadius: BorderRadius.zero,
-        clipBehavior: Clip.antiAlias,
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _UserList(userId: widget.userId, type: 'following'),
-            _UserList(userId: widget.userId, type: 'followers'),
-          ],
-        ),
+      )),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _UserList(userId: widget.userId, type: 'following'),
+          _UserList(userId: widget.userId, type: 'followers'),
+        ],
       ),
     );
   }
@@ -230,17 +227,15 @@ class _UserListState extends State<_UserList> {
     }
 
     if (_users.isEmpty) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: () => _loadData(refresh: true),
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverFillRemaining(
-              child: Center(
-                child: AppContentSurface.reading(child: Text(
-                  widget.type == 'following' ? '暂无关注' : '暂无粉丝',
-                  style: const TextStyle(color: Colors.grey),
-                )),
+              child: StatePlaceholder(
+                icon: Icons.group_rounded,
+                title: widget.type == 'following' ? '还没有关注的人' : '还没有粉丝',
               ),
             ),
           ],
@@ -250,9 +245,10 @@ class _UserListState extends State<_UserList> {
 
     final currentUserId = auth.user?.id;
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _loadData(refresh: true),
       child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         itemCount: _users.length + (_hasMore && !_isLoading ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == _users.length) {
@@ -268,28 +264,35 @@ class _UserListState extends State<_UserList> {
           final user = _users[index];
           final isMe = currentUserId == user.id;
 
-          return ListTile(
-            leading: CachedAvatar(
-              imageUrl: user.avatar.isNotEmpty
-                  ? ApiConstants.fullUrl(user.avatar)
-                  : null,
-              radius: 20,
-              fallbackText:
-                  user.nickname.isNotEmpty ? user.nickname : '用户${user.id}',
+          return GroupedListRow(
+            first: index == 0,
+            last: index == _users.length - 1,
+            indent: 72,
+            child: ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(16, 4, 14, 4),
+              horizontalTitleGap: 12,
+              leading: CachedAvatar(
+                imageUrl: user.avatar.isNotEmpty
+                    ? ApiConstants.fullUrl(user.avatar)
+                    : null,
+                radius: 20,
+                fallbackText:
+                    user.nickname.isNotEmpty ? user.nickname : '用户${user.id}',
+              ),
+              title: Text(
+                user.nickname.isNotEmpty ? user.nickname : '用户${user.id}',
+              ),
+              subtitle: Text('Lv.${user.level}'),
+              trailing: isMe ? null : _buildFollowButton(user),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => UserHomeScreen(userId: user.id),
+                  ),
+                );
+              },
             ),
-            title: Text(
-              user.nickname.isNotEmpty ? user.nickname : '用户${user.id}',
-            ),
-            subtitle: Text('Lv.${user.level}'),
-            trailing: isMe ? null : _buildFollowButton(user),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => UserHomeScreen(userId: user.id),
-                ),
-              );
-            },
           );
         },
       ),
@@ -297,28 +300,18 @@ class _UserListState extends State<_UserList> {
   }
 
   Widget _buildErrorState() {
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _loadData(refresh: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          SizedBox(
-            height: 260,
-            child: Center(
-              child: AppContentSurface.card(child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.cloud_off, color: Colors.grey, size: 42),
-                  const SizedBox(height: 12),
-                  Text(_errorMessage!,
-                      style: const TextStyle(color: Colors.grey)),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _loadData,
-                    child: const Text('重试'),
-                  ),
-                ],
-              )),
+          Padding(
+            padding: const EdgeInsets.only(top: 80),
+            child: StatePlaceholder(
+              icon: Icons.cloud_off_rounded,
+              title: _errorMessage!,
+              actionLabel: '重试',
+              onAction: _loadData,
             ),
           ),
         ],
@@ -327,7 +320,18 @@ class _UserListState extends State<_UserList> {
   }
 
   Widget _buildFollowButton(User user) {
-    return OutlinedButton(
+    final tokens = AppThemeTokens.of(context);
+    return FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor:
+            user.isFollowing ? tokens.surfaceMuted : tokens.primaryContainer,
+        foregroundColor: user.isFollowing
+            ? tokens.textPrimary
+            : tokens.onPrimaryContainer,
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: const StadiumBorder(),
+      ),
       onPressed: () async {
         final provider = context.read<SocialProvider>();
         bool success = false;
@@ -337,6 +341,7 @@ class _UserListState extends State<_UserList> {
           success = await provider.follow(user.id);
         }
         if (success && mounted) {
+          if (!user.isFollowing) AppHaptics.light();
           setState(() {
             user.isFollowing = !user.isFollowing;
           });

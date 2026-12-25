@@ -20,7 +20,10 @@ import '../theme/app_theme_tokens.dart';
 import '../widgets/cached_avatar.dart';
 import '../widgets/lottery/lottery_widgets.dart';
 import 'lottery_publish_screen.dart';
+import '../theme/app_colors.dart';
 import 'lottery_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class SuperAdminScreen extends StatefulWidget {
   const SuperAdminScreen({super.key});
@@ -160,7 +163,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           maxLines: 3,
           decoration: InputDecoration(
             hintText: approve ? '填写同意该用户成为管理员的理由' : '填写驳回原因',
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -194,12 +196,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
             () => _pendingInvitations.removeWhere((i) => i['id'] == inv['id']),
           );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(approve ? '已提交同意审批' : '已驳回'),
-            backgroundColor: approve ? Colors.green : Colors.red,
-          ),
-        );
+        (approve ? AppFeedback.success : AppFeedback.error)(
+        approve ? '已提交同意审批' : '已驳回', context: context);
       }
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -207,15 +205,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           ? ((data['message'] ?? data['error'])?.toString() ?? '操作失败')
           : '操作失败';
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(message), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(message, context: context);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('操作失败', context: context);
       }
     }
   }
@@ -225,7 +219,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('超级管理员面板'),
         leading: const BackButton(),
         actions: const [],
@@ -242,7 +236,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
             Tab(text: '所属 AI'),
           ],
         )),
-      ),
+      )),
       body: TabBarView(
         controller: _tabController,
         children: [
@@ -269,7 +263,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
             decoration: const InputDecoration(
               hintText: '搜索用户 ID、学号/账号或昵称',
               prefixIcon: Icon(Icons.search),
-              border: OutlineInputBorder(),
             ),
             onChanged: (v) {
               _searchQuery = v;
@@ -338,7 +331,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
     if (_pendingInvitations.isEmpty) {
       return const Center(child: AppContentSurface.reading(child: Text('暂无待审批的申请')));
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadAll,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
@@ -421,7 +414,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         icon: const Icon(Icons.check, size: 16),
                         label: const Text('同意'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
+                          backgroundColor: AppColors.successFill,
                           foregroundColor: Colors.white,
                         ),
                       ),
@@ -500,7 +493,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerFill),
             child: const Text('删除'),
           ),
         ],
@@ -520,7 +513,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
     if (_adminLogs.isEmpty) {
       return const Center(child: AppContentSurface.reading(child: Text('暂无明显管理员操作日志')));
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadAll,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
@@ -622,7 +615,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: '追回数量',
-                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -630,7 +622,6 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
               controller: reasonCtrl,
               decoration: const InputDecoration(
                 labelText: '追回原因（可选）',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -676,7 +667,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                 }
               }
             },
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
             child: const Text('确认追回'),
           ),
         ],
@@ -785,8 +776,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
               bottom: 16 + bottomInset,
               child: FloatingActionButton.extended(
                 heroTag: 'lottery-publish',
-                backgroundColor: AppThemeTokens.of(context).primary,
-                foregroundColor: AppThemeTokens.of(context).onPrimary,
+                backgroundColor: AppThemeTokens.of(context).primaryFill,
+                foregroundColor: AppThemeTokens.of(context).onPrimaryFill,
                 onPressed: _lotteryActionBusy
                     ? null
                     : () => _openLotteryPublish(
@@ -827,14 +818,14 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                 : (_) {
                     if (!selected) _refreshLotteryTab(eventId: id);
                   },
-            selectedColor: tokens.primary,
+            selectedColor: tokens.primaryFill,
             backgroundColor: tokens.card,
             side: BorderSide(
-                color: selected ? tokens.primary : tokens.cardBorder),
+                color: selected ? tokens.primaryFill : tokens.cardBorder),
             labelStyle: TextStyle(
               fontSize: 12.5,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? tokens.onPrimary : tokens.textSecondary,
+              color: selected ? tokens.onPrimaryFill : tokens.textSecondary,
             ),
             shape: const StadiumBorder(),
           );
@@ -942,7 +933,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: tokens.textPrimary)),
                     const SizedBox(height: 2),
                     Text(event.prizeName,
@@ -1053,7 +1044,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
                             : () => _manualDrawLotteryEvent(event.id),
                         icon: const Icon(Icons.flash_on, size: 16),
                         label: const Text('兜底手动补开'),
-                        style: _lotteryPillButtonStyle(),
+                        style: _lotteryPillButtonStyle()
+                            .merge(tokens.tonalButton),
                       ),
                   ],
                 ),
@@ -1280,9 +1272,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
     if (saved != true || !mounted) return;
     final isEdit = editingEvent != null;
     if (!isEdit) _selectedLotteryEventId = null;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(isEdit ? '抽奖活动已更新' : '抽奖已发布')),
-    );
+    AppFeedback.success(isEdit ? '抽奖活动已更新' : '抽奖已发布', context: context);
     _refreshLotteryTab();
   }
 
@@ -1310,17 +1300,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
     try {
       await _dio.post('/admin/lottery/$eventId/draw');
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('开奖成功')));
+      AppFeedback.success('开奖成功', context: context);
       _refreshLotteryTab(eventId: eventId);
     } on DioException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppFeedback.dioErrorMessage(e, fallback: '补开失败')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error(AppFeedback.dioErrorMessage(e, fallback: '补开失败'), context: context);
       }
     } finally {
       if (mounted) setState(() => _lotteryActionBusy = false);
@@ -1340,7 +1324,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
             child: const Text('取消'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('删除'),
           ),
@@ -1364,9 +1348,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen>
           ? ((data['message'] ?? data['error'])?.toString() ?? '删除失败')
           : '删除失败';
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(msg, context: context);
       }
     } finally {
       if (mounted) setState(() => _lotteryActionBusy = false);

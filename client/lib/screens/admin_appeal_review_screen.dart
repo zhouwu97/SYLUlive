@@ -6,6 +6,8 @@ import '../app_bootstrap.dart';
 import '../widgets/app_page_app_bar.dart';
 import 'archived_appeal_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 管理员处理退役前未结案的申诉。
 class AdminAppealReviewScreen extends StatefulWidget {
@@ -110,8 +112,8 @@ class _AdminAppealReviewScreenState extends State<AdminAppealReviewScreen> {
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('历史申诉复核')),
-      body: RefreshIndicator(
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('历史申诉复核'))),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: _loading
             ? const Center(child: CircularProgressIndicator())

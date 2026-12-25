@@ -830,8 +830,8 @@ void main() {
       expect(find.byType(AppCardSurface), findsWidgets);
       expect(activeBackdropFilters(), findsWidgets);
       expect(
-          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(.93, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(.93, .001));
+          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       expect(tester.takeException(), isNull);
@@ -850,16 +850,16 @@ void main() {
               .dy,
           lessThan(before - 100));
       expect(
-          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(.93, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(.93, .001));
+          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       await _capture(tester, boundary, 'app-bot-$label-glass-scroll');
       await appearance.setComponentOpacity(.8875);
       await tester.pumpAndSettle();
       expect(_surfaceAlpha(tester, 'bot-management-surface'),
-          closeTo(.8875, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(.8875, .001));
+          closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       await _capture(tester, boundary, 'app-bot-$label-glass-low-opacity');
@@ -867,8 +867,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(activeBackdropFilters(), findsNothing);
       expect(_surfaceAlpha(tester, 'bot-management-surface'),
-          closeTo(.8875, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(.8875, .001));
+          closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
       await _capture(tester, boundary, 'app-bot-$label-blur-off');
       await appearance.setFrostedGlass(true);
       await appearance.setCleanBackgroundMode();
@@ -1438,7 +1438,7 @@ void main() {
     expect(find.text('AstrBot 连接与授权'), findsOneWidget);
     expect(find.byType(BackButton), findsOneWidget);
     final title = tester.element(find.text('AstrBot 连接与授权'));
-    expect(DefaultTextStyle.of(title).style.fontFamily, 'NotoSansCJKsc');
+    expect(DefaultTextStyle.of(title).style.fontFamily, 'Roboto');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await _show(tester, find.byKey(const ValueKey('bot-name')), -250);

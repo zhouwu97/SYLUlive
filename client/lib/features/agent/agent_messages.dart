@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:agent_core/agent_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -172,8 +173,7 @@ class AgentMessages extends StatelessWidget {
                                   await Clipboard.setData(
                                       ClipboardData(text: turn.answer));
                                   if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text('已复制回答')));
+                                    AppFeedback.success('已复制回答', context: context);
                                   }
                                 }),
                             AiPressable(
@@ -282,13 +282,13 @@ class _Failure extends StatelessWidget {
                                     horizontal: 18, vertical: 9),
                                 decoration: BoxDecoration(
                                     color: label == '重试'
-                                        ? t.primary
+                                        ? t.primaryFill
                                         : t.surfaceMuted,
                                     borderRadius: BorderRadius.circular(20)),
                                 child: Text(label,
                                     style: TextStyle(
                                         color: label == '重试'
-                                            ? t.onPrimary
+                                            ? t.onPrimaryFill
                                             : t.primary,
                                         fontSize: 13.5))))
                     ])

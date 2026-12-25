@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -11,6 +12,7 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class ArchivedAppealScreen extends StatefulWidget {
   final int appealId;
@@ -84,16 +86,14 @@ class _ArchivedAppealScreenState extends State<ArchivedAppealScreen> {
         'reason': reason.trim(),
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('人工复核已完成')));
+      AppFeedback.success('人工复核已完成', context: context);
       Navigator.pop(context, true);
     } on DioException catch (error) {
       if (!mounted) return;
       final message = error.response?.data is Map
           ? error.response?.data['error']?.toString()
           : null;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message ?? '人工复核失败')));
+      AppFeedback.error(message ?? '人工复核失败', context: context);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -122,8 +122,6 @@ class _ArchivedAppealScreenState extends State<ArchivedAppealScreen> {
                 AppSpacing.xxl, AppSpacing.xl, AppSpacing.xxl, AppSpacing.sm),
             contentPadding: const EdgeInsets.fromLTRB(
                 AppSpacing.xxl, 0, AppSpacing.xxl, AppSpacing.sm),
-            actionsPadding: const EdgeInsets.fromLTRB(
-                AppSpacing.md, 0, AppSpacing.md, AppSpacing.md),
             title: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
                 width: 40,
@@ -206,7 +204,7 @@ class _ArchivedAppealScreenState extends State<ArchivedAppealScreen> {
   Widget _buildPage(BuildContext context) {
     final appeal = _appeal;
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('历史申诉复核')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('历史申诉复核'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

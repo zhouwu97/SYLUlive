@@ -63,7 +63,7 @@ class _ResultState extends State<AgentResultCard> {
       final tail = first == last
           ? ''
           : '–${first.month == last.month ? '' : '${last.month}月'}${last.day}日';
-      return '${first.month}月${first.day}日$tail · ${rows.length} ${free ? '段' : exam ? '场' : '节'}';
+      return '${first.month} 月 ${first.day} 日$tail · ${rows.length} ${free ? '段' : exam ? '场' : '节'}';
     }
 
     return Container(
@@ -108,7 +108,7 @@ class _ResultState extends State<AgentResultCard> {
                       Padding(
                           padding: const EdgeInsets.only(top: 10, bottom: 4),
                           child: Text(
-                              '周${'一二三四五六日'[day.key.weekday - 1]} ${day.key.month}月${day.key.day}日',
+                              '周${'一二三四五六日'[day.key.weekday - 1]} ${day.key.month} 月 ${day.key.day} 日',
                               style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,

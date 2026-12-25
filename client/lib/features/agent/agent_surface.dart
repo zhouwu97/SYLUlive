@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:timetable/campus_theme.dart' show AppPalette, AppThemeTokens;
 import '../../widgets/app_card.dart';
+import '../../widgets/opacity_safe_backdrop_filter.dart';
 import 'agent_motion.dart';
 
 class AgentStyle extends InheritedWidget {
@@ -18,12 +19,14 @@ class AgentStyle extends InheritedWidget {
   static ThemeData plain(ThemeData theme) {
     final dark = theme.brightness == Brightness.dark;
     final p = AppPalette.defaults(theme.brightness).copyWith(
-        primary: Color(dark ? 0xff5b9bff : 0xff2f7cf6),
-        primaryContainer: Color(dark ? 0xff1b2a44 : 0xffe8f0fe),
-        onPrimary: dark ? const Color(0xff0b1630) : Colors.white,
+        primary: Color(dark ? 0xff7ab0ff : 0xff2a6feb),
+        primaryContainer: Color(dark ? 0xff22314a : 0xffe4eefe),
+        onPrimary: dark ? const Color(0xff0b1f3f) : Colors.white,
+        fill: dark ? const Color(0xff2f6fe8) : null,
+        onFill: dark ? Colors.white : null,
         textPrimary: Color(dark ? 0xfff2f4f3 : 0xff1c1c1e),
-        textSecondary: Color(dark ? 0xffadaeb6 : 0xff686870),
-        textTertiary: Color(dark ? 0xff7c7f86 : 0xff8e8e93),
+        textSecondary: Color(dark ? 0xffadaeb6 : 0xff5c5d66),
+        textTertiary: Color(dark ? 0xff8f9099 : 0xff6c6d77),
         divider: Color(dark ? 0xff2c3036 : 0xffe5e5ea),
         surfaceMuted: Color(dark ? 0xff2a2e35 : 0xfff2f2f7),
         cardBorder: Color(dark ? 0xff33373d : 0xffe5e5ea),
@@ -121,7 +124,7 @@ class AgentGlass extends StatelessWidget {
         child: wall
             ? ClipRRect(
                 borderRadius: r,
-                child: BackdropFilter(
+                child: OpacitySafeBackdropFilter(
                     filter: filter(menu ? 40 : 18, 1.6), child: panel))
             : panel);
   }
@@ -213,7 +216,7 @@ class AgentLayout extends StatelessWidget {
                         child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              action('返回', Icons.arrow_back_rounded,
+                              action('返回', Icons.arrow_back_ios_new_rounded,
                                   () => Navigator.maybePop(context)),
                               Flexible(
                                   child: AiPressable(

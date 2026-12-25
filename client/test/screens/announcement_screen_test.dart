@@ -9,7 +9,7 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/announcement_screen.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
-import 'package:shenliyuan/widgets/glass_container.dart';
+import 'package:shenliyuan/widgets/grouped_list_row.dart';
 import '../helpers/golden_viewport.dart';
 
 class _AnnouncementAdapter implements HttpClientAdapter {
@@ -201,7 +201,7 @@ void main() {
       ));
       await tester.pumpAndSettle();
       final card = find.ancestor(
-          of: find.text('未读紧急公告'), matching: find.byType(GlassContainer));
+          of: find.text('未读紧急公告'), matching: find.byType(GroupedListRow));
       final collapsed = tester.getSize(card).height;
       await tester.tap(find.text('未读紧急公告'));
       await tester.pump();
@@ -229,7 +229,7 @@ void main() {
       adapter.failRead = false;
       await tester.tap(find.text('标为已读'));
       await tester.pumpAndSettle();
-      expect(find.text('2 条，可随时查看'), findsOneWidget);
+      expect(find.text('2 条'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -271,7 +271,7 @@ void main() {
     expect(readIds, [1]);
     expect(find.text('未读紧急公告'), findsOneWidget);
     expect(find.text('已读历史公告'), findsOneWidget);
-    expect(find.text('2 条，可随时查看'), findsOneWidget);
+    expect(find.text('2 条'), findsOneWidget);
     expect(adapter.requests, contains('POST:/notices/1/read'));
   });
 

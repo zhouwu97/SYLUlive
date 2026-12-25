@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../widgets/grouped_list_row.dart';
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../models/startup_destination.dart';
 import '../services/root_page_state_service.dart';
 import '../utils/app_navigator.dart';
-import '../widgets/glass_container.dart';
 import '../widgets/cached_avatar.dart';
 import '../config/api_constants.dart';
 import '../utils/app_feedback.dart';
@@ -26,6 +27,8 @@ import 'feedback/feedback_detail_screen.dart';
 import '../features/theme_pack/admin_theme_review_screen.dart';
 import '../features/theme_pack/theme_submission_screen.dart';
 import '../features/campus_cats/campus_cats_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 @visibleForTesting
 bool canLoadMoreNotifications({
@@ -426,10 +429,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     final now = DateTime.now();
     final diff = now.difference(dateTime);
     if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
-    if (diff.inHours < 24) return '${diff.inHours}小时前';
-    if (diff.inDays < 7) return '${diff.inDays}天前';
-    return '${dateTime.year}-${dateTime.month.toString().padLeft(2, '0')}-${dateTime.day.toString().padLeft(2, '0')}';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前';
+    if (diff.inHours < 24) return '${diff.inHours} 小时前';
+    if (diff.inDays < 7) return '${diff.inDays} 天前';
+    final date = '${dateTime.month} 月 ${dateTime.day} 日';
+    return dateTime.year == now.year ? date : '${dateTime.year} 年 $date';
   }
 
   Future<void> _markAllRead(PublishSessionScope writeSession) async {
@@ -496,7 +500,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
 
     if (!auth.isLoggedIn) {
       return Scaffold(
-        appBar: AppBar(title: const Text('通知'), elevation: 0),
+        appBar: FadingAppBar(child: AppBar(title: const Text('通知'), elevation: 0)),
         body: _buildLoginRequiredView(isDark),
       );
     }
@@ -507,31 +511,34 @@ class _NotificationsScreenState extends State<NotificationsScreen>
             ? _buildErrorView(isDark)
             : _notifications.isEmpty
                 ? _buildEmptyView(isDark)
-                : RefreshIndicator(
+                : AppRefreshIndicator(
                     onRefresh: () => _loadReplies(),
-                    child: ListView.separated(
+                    child: ListView.builder(
                       controller: _scrollController,
                       physics: const AlwaysScrollableScrollPhysics(
                         parent: BouncingScrollPhysics(),
                       ),
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                       itemCount: _notifications.length +
                           (_hasMore || _isLoadingMore || _loadMoreError != null
                               ? 1
                               : 0),
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
                         if (index >= _notifications.length) {
                           return _buildLoadMoreFooter(isDark);
                         }
                         final notification = _notifications[index];
-                        return _buildNotificationCard(notification, isDark);
+                        return GroupedListRow(
+                          first: index == 0,
+                          last: index == _notifications.length - 1,
+                          child: _buildNotificationCard(notification, isDark),
+                        );
                       },
                     ),
                   );
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('通知'),
         elevation: 0,
         actions: [
@@ -547,7 +554,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               child: Text(_isMarkingAllRead ? '处理中…' : '全部已读'),
             ),
         ],
-      ),
+      )),
       body: Column(
         children: [
           if (_isRefreshing) const LinearProgressIndicator(minHeight: 2),
@@ -785,9 +792,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 await readNotification(id);
               }
               if (!mounted || !_isCurrentSession(auth, session)) return;
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(
-                      AppFeedback.dioErrorMessage(error, fallback: '打开帖子失败'))));
+              AppFeedback.error(AppFeedback.dioErrorMessage(error, fallback: '打开帖子失败'), context: context);
             }
           } else if (type == 'course_evaluation_result' && relatedId != null) {
             // 课程评价审核结果：按 related_id 深链到
@@ -836,17 +841,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           if (id != null) _openingNotificationIds.remove(id);
         }
       },
-      borderRadius: BorderRadius.circular(12),
-      child: GlassContainer(
-        padding: const EdgeInsets.all(12),
-        borderRadius: 12,
-        showHighlight: false,
-        backgroundColor: isDark
-            ? const Color(0xFF1E2226).withValues(alpha: 0.96)
-            : Colors.white.withValues(alpha: 0.94),
-        borderColor: isDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : const Color(0xFFECEEF1),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -909,29 +905,28 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                           Text(
                             _formatTime(createdAt),
                             style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? Colors.white30 : Colors.black54,
+                              fontSize: 13,
+                              color: AppThemeTokens.of(context).textSecondary,
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 2),
                   Text(
                     actionText,
                     style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).primaryColor,
-                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
+                      color: AppThemeTokens.of(context).textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Text(
                     content,
                     style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.white70 : Colors.black87,
+                      fontSize: 15,
+                      color: AppThemeTokens.of(context).textPrimary,
                       height: 1.4,
                     ),
                     maxLines: type == 'theme_pending' || type == 'theme_review'

@@ -10,6 +10,7 @@ import '../models/edu_credit_requirement.dart';
 import '../theme/app_colors.dart';
 import '../widgets/edu_grade/academic_requirement_state.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AcademicRequirementDetailScreen extends StatelessWidget {
   final EduCreditRequirementModule module;
@@ -25,26 +26,29 @@ class AcademicRequirementDetailScreen extends StatelessWidget {
 
   Widget _buildPageWithBackground(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const accent = AppColors.brandPrimary;
+    final accent = Theme.of(context).colorScheme.primary;
     final titleColor =
         isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
     final subColor =
         isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, isDark ? AppColors.surfacePrimaryDark : AppColors.surfacePrimaryLight),
-      appBar: AppBar(
+      backgroundColor: AppPageBackground.color(
+          context,
+          isDark
+              ? AppColors.surfacePrimaryDark
+              : AppColors.surfacePrimaryLight),
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: Text(
           module.name,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         centerTitle: true,
         backgroundColor: AppPageBackground.color(context, Colors.transparent),
         elevation: 0,
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
@@ -76,7 +80,8 @@ class AcademicRequirementDetailScreen extends StatelessWidget {
                       Expanded(
                         child: _StatColumn(
                           label: '最低要求',
-                          value: '${_formatCredits(module.requiredCredits!)} 学分',
+                          value:
+                              '${_formatCredits(module.requiredCredits!)} 学分',
                           isDark: isDark,
                           accent: accent,
                         ),
@@ -127,7 +132,7 @@ class AcademicRequirementDetailScreen extends StatelessWidget {
                         backgroundColor: isDark
                             ? Colors.white.withValues(alpha: 0.08)
                             : AppColors.brandSurfaceLight,
-                        color: _progressColor(module.status),
+                        color: _progressColor(context, module.status),
                       ),
                     ),
                   const SizedBox(height: 6),
@@ -147,7 +152,7 @@ class AcademicRequirementDetailScreen extends StatelessWidget {
               '课程明细 · ${module.courses.length}门',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: titleColor,
               ),
             ),
@@ -176,12 +181,12 @@ class AcademicRequirementDetailScreen extends StatelessWidget {
     );
   }
 
-  Color _progressColor(String status) {
+  Color _progressColor(BuildContext context, String status) {
     switch (status) {
       case 'completed':
         return AppColors.success;
       case 'in_progress':
-        return AppColors.brandPrimary;
+        return Theme.of(context).colorScheme.primary;
       case 'shortfall':
         return AppColors.warning;
       default:
@@ -214,7 +219,7 @@ class _StatColumn extends StatelessWidget {
           value,
           style: TextStyle(
             fontSize: 24,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: accent,
           ),
         ),
@@ -251,10 +256,8 @@ class _RequirementCourseCard extends StatelessWidget {
 
     final isFinished = course.completed == true;
     final statusColor = isFinished
-        ? AppColors.success
-        : course.completed == false
-            ? (isDark ? AppColors.textMutedLight : AppColors.textSecondaryLight)
-            : AppColors.brandPrimary;
+        ? AppColors.successText(isDark)
+        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight);
 
     return AppCardSurface(
       width: double.infinity,
@@ -289,7 +292,8 @@ class _RequirementCourseCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.grey.shade300 : const Color(0xFF4A5058),
+                  color:
+                      isDark ? Colors.grey.shade300 : const Color(0xFF4A5058),
                 ),
               ),
             ],

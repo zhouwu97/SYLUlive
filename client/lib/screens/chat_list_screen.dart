@@ -18,7 +18,10 @@ import '../widgets/cached_avatar.dart';
 import '../widgets/global_background_wrapper.dart';
 import '../widgets/state_placeholder.dart';
 import '../widgets/swipe_to_exit.dart';
+import '../theme/app_theme_tokens.dart';
 import 'chat_detail_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -192,19 +195,18 @@ class _ChatListScreenState extends State<ChatListScreen>
             const Positioned.fill(child: CustomBackgroundLayer()),
             Scaffold(
               backgroundColor: Colors.transparent,
-              appBar: AppBar(
+              appBar: FadingAppBar(child: AppBar(
                 toolbarHeight: 64,
                 title: const Text(
                   '私信',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
                 backgroundColor: isDark
                     ? AppColors.surfacePrimaryDark.withValues(alpha: 0.92)
                     : AppColors.surfacePrimaryLight.withValues(alpha: 0.92),
                 surfaceTintColor: Colors.transparent,
                 systemOverlayStyle: _privateMessageSystemUiStyle(isDark),
-              ),
-              body: RefreshIndicator(
+              )),
+              body: AppRefreshIndicator(
                 onRefresh: () => provider.loadConversations(),
                 child: _buildConversationList(provider, currentUserId),
               ),
@@ -233,12 +235,12 @@ class _ChatListScreenState extends State<ChatListScreen>
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: surfaceColor,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('私信'),
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         systemOverlayStyle: _privateMessageSystemUiStyle(isDark),
-      ),
+      )),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -299,14 +301,14 @@ class _ChatListScreenState extends State<ChatListScreen>
           Scaffold(
             resizeToAvoidBottomInset: false,
             backgroundColor: Colors.transparent,
-            appBar: AppBar(
+            appBar: FadingAppBar(child: AppBar(
               title: const Text('私信'),
               backgroundColor: surfaceColor,
               foregroundColor: titleColor,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               systemOverlayStyle: _privateMessageSystemUiStyle(isDark),
-            ),
+            )),
             body: Row(
               children: [
                 SizedBox(
@@ -320,7 +322,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                         ),
                       ),
                     ),
-                    child: RefreshIndicator(
+                    child: AppRefreshIndicator(
                       onRefresh: () => provider.loadConversations(),
                       child: _buildConversationList(
                         provider,
@@ -589,7 +591,8 @@ class _ChatListScreenState extends State<ChatListScreen>
               horizontal: 16,
               vertical: 7,
             ),
-            leading: Icon(Icons.error_outline, color: Colors.red.shade400),
+            leading: Icon(Icons.error_outline,
+                color: AppThemeTokens.of(context).error),
             title: const Text('会话数据异常'),
             subtitle: Text('会话 ${conversation.id} 无法匹配当前用户'),
           );
@@ -692,10 +695,10 @@ class _ChatListScreenState extends State<ChatListScreen>
                       radius: 28,
                       fallbackText: nickname,
                       fallbackBackgroundColor: isDark
-                          ? const Color(0xFF262A2C)
+                          ? const Color(0xFF2B2F36)
                           : const Color(0xFFF0F2EF),
                       fallbackIconColor: isDark
-                          ? const Color(0xFFA7AFAB)
+                          ? const Color(0xFFADAEB6)
                           : const Color(0xFF69716D),
                     ),
                     const SizedBox(width: 12),
@@ -731,7 +734,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                                   TextSpan(
                                     text: '草稿：',
                                     style: TextStyle(
-                                      color: Colors.red.shade600,
+                                      color: AppThemeTokens.of(context).error,
                                     ),
                                   ),
                                   TextSpan(
@@ -749,7 +752,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: previewIsAlert
-                                    ? Colors.red.shade600
+                                    ? AppThemeTokens.of(context).error
                                     : textMuted,
                                 fontSize: 14,
                                 height: 1.25,
@@ -777,9 +780,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                             style: TextStyle(
                               fontSize: 12,
                               color: emphasized
-                                  ? (isDark
-                                      ? AppColors.messageOutgoingDark
-                                      : AppColors.messageOutgoingLight)
+                                  ? AppThemeTokens.of(context).primary
                                   : textMuted,
                               fontWeight: emphasized
                                   ? FontWeight.w600
@@ -797,9 +798,7 @@ class _ChatListScreenState extends State<ChatListScreen>
                                 horizontal: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.messageOutgoingDark
-                                    : AppColors.messageOutgoingLight,
+                                color: AppColors.unread,
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(

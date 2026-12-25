@@ -1,6 +1,7 @@
-import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/state_placeholder.dart';
 import 'package:flutter/material.dart';
-import '../widgets/app_card.dart';
 import 'package:provider/provider.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/theme_provider.dart';
@@ -9,6 +10,8 @@ import '../widgets/cached_avatar.dart';
 import '../utils/app_time.dart';
 import 'post_detail_screen.dart';
 import 'user_home_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class LikesReceivedScreen extends StatefulWidget {
   const LikesReceivedScreen({super.key});
@@ -110,18 +113,13 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('收到的赞')),
-      body: AppCardMaterial(
-        color: Theme.of(context).brightness == Brightness.dark
-            ? AppColors.surfaceSecondaryDark
-            : AppColors.surfaceSecondaryLight,
-        borderRadius: BorderRadius.zero,
-        clipBehavior: Clip.antiAlias,
-        child: !(_auth?.isLoggedIn ?? false)
-            ? const Center(child: Text('请先登录后查看收到的赞'))
+      appBar: FadingAppBar(child: AppBar(title: const Text('收到的赞'))),
+      body: !(_auth?.isLoggedIn ?? false)
+            ? const StatePlaceholder(
+                icon: Icons.favorite_border_rounded, title: '请先登录后查看收到的赞')
             : _loading && _items.isEmpty
                 ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
+                : AppRefreshIndicator(
                     onRefresh: _load,
                     child: ListView(
                       addRepaintBoundaries:
@@ -139,9 +137,19 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
                         if (_items.isEmpty && _error == null)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 80),
-                            child: Center(child: Text('暂时没有收到其他人的赞')),
+                            child: StatePlaceholder(
+                              icon: Icons.favorite_border_rounded,
+                              title: '还没有收到赞',
+                              subtitle: '发一条帖子，先让大家看到你。',
+                            ),
                           ),
-                        for (final item in _items) _buildItem(item),
+                        for (final (index, item) in _items.indexed)
+                          GroupedListRow(
+                            first: index == 0,
+                            last: index == _items.length - 1,
+                            indent: 72,
+                            child: _buildItem(item),
+                          ),
                         if (_loading)
                           const Center(child: CircularProgressIndicator()),
                         if (_hasMore && !_loading && _error == null)
@@ -151,7 +159,6 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
                       ],
                     ),
                   ),
-      ),
     );
   }
 
@@ -159,19 +166,44 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
     final name = item['nickname'] as String? ?? '用户';
     final date = DateTime.tryParse(item['created_at']?.toString() ?? '');
     final time = date == null ? null : AppTime.toShanghai(date);
+    final tokens = AppThemeTokens.of(context);
+    final title = '${item['post_title'] ?? ''}'.trim();
     return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: IconButton(
-        tooltip: '查看$name的主页',
-        icon: CachedAvatar(
-            imageUrl: item['avatar'] as String?, fallbackText: name),
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+      contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      horizontalTitleGap: 12,
+      leading: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => UserHomeScreen(userId: item['user_id'] as int))),
+        child: Tooltip(
+          message: '查看$name的主页',
+          child: CachedAvatar(
+              imageUrl: item['avatar'] as String?, fallbackText: name),
+        ),
       ),
-      title: Text('$name 赞了你的${item['target_type'] == 'reply' ? '评论' : '帖子'}'),
+      title: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: tokens.textPrimary,
+        ),
+      ),
       subtitle: Text(
-          '${item['post_title'] ?? ''}${time == null ? '' : '\n${time.year}-${time.month.toString().padLeft(2, '0')}-${time.day.toString().padLeft(2, '0')} ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}'}'),
-      isThreeLine: time != null,
+        '赞了你的${item['target_type'] == 'reply' ? '评论' : '帖子'}'
+        '${title.isEmpty ? '' : '「$title」'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 13.5, color: tokens.textSecondary),
+      ),
+      trailing: time == null
+          ? null
+          : Text(
+              _shortTime(time),
+              style: TextStyle(fontSize: 12.5, color: tokens.textTertiary),
+            ),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => PostDetailScreen(
                 postId: item['post_id'] as int,
@@ -180,5 +212,16 @@ class _LikesReceivedScreenState extends State<LikesReceivedScreen> {
                     : null,
               ))),
     );
+  }
+
+  /// 当天只显示时刻，今年显示月日，更早的带年份。
+  String _shortTime(DateTime time) {
+    final now = AppTime.toShanghai(DateTime.now());
+    String two(int value) => value.toString().padLeft(2, '0');
+    if (DateUtils.isSameDay(now, time)) {
+      return '${two(time.hour)}:${two(time.minute)}';
+    }
+    final day = '${time.month}/${time.day}';
+    return time.year == now.year ? day : '${time.year}/$day';
   }
 }

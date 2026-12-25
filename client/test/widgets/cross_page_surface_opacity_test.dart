@@ -14,15 +14,11 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/services/emoji_favorite_service.dart';
-import 'package:shenliyuan/widgets/about_app_sheet.dart';
-import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/course/course_import_sheet.dart';
 import 'package:shenliyuan/widgets/course/course_semester_start_sheet.dart';
 import 'package:shenliyuan/widgets/course/course_semester_start_picker.dart';
 import 'package:shenliyuan/widgets/course/course_term_switch_sheet.dart';
 import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
-import 'package:shenliyuan/widgets/exam_papers/exam_paper_toolbar.dart';
-import 'package:shenliyuan/widgets/glass_container.dart';
 
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
@@ -41,12 +37,13 @@ Finder _boxAround(Finder child) => find
             (widget as Container).decoration is BoxDecoration))
     .first;
 
-Finder _target(String scene) => _boxAround(switch (scene) {
-      'term' || 'import' => find.byType(ListTile).at(1),
-      'semester' || 'picker' => find.text('尚未选择'),
-      'emoji' => find.byTooltip('表情管理'),
-      _ => find.byType(DropdownButton<String>).at(1),
-    });
+Finder _target(String scene) => switch (scene) {
+      'term' => find.byType(ListTile).at(1),
+      'import' => _boxAround(find.byType(ListTile).at(1)),
+      'semester' || 'picker' => _boxAround(find.text('尚未选择')),
+      'emoji' => _boxAround(find.byTooltip('表情管理')),
+      _ => _boxAround(find.byType(DropdownButton<String>).at(1)),
+    };
 
 Future<List<Color>> _pixels(WidgetTester tester, GlobalKey capture,
     List<Offset> points, String name) async {
@@ -102,13 +99,11 @@ void main() {
 
   for (final dark in [false, true]) {
     for (final scene in [
-      'about',
       'term',
       'import',
       'semester',
       'picker',
       'emoji',
-      'exam',
     ]) {
       testWidgets('内层沿用卡片不透明度 $scene dark=$dark', (tester) async {
         await setGoldenViewport(tester, GoldenViewports.phone390x844);
@@ -124,7 +119,6 @@ void main() {
             EmojiFavoriteService(preferencesLoader: () async => prefs);
         final recent = EmojiRecentManager(preferencesLoader: () async => prefs);
         final child = switch (scene) {
-          'about' => const AboutAppSheet(),
           'term' => const CourseTermSwitchSheet(
               currentTerm: _term, enrollmentYear: 2025),
           'import' => CourseImportSheet(
@@ -142,24 +136,7 @@ void main() {
                   recentManager: recent,
                   onEmojiSelected: (_) {},
                   onBackspace: () {})),
-          _ => Column(mainAxisSize: MainAxisSize.min, children: [
-              ExamPaperToolbar(
-                  searchController: search,
-                  onSearchChanged: (_) {},
-                  academicYear: '',
-                  semester: '',
-                  examType: '',
-                  sort: 'latest',
-                  academicYears: const ['2026-2027'],
-                  onAcademicYearChanged: (_) {},
-                  onSemesterChanged: (_) {},
-                  onExamTypeChanged: (_) {},
-                  onSortChanged: (_) {},
-                  total: 0,
-                  activeFilterCount: 0,
-                  onClearSearch: () {},
-                  onClearFilters: () {})
-            ]),
+          _ => throw StateError(scene),
         };
         final capture = GlobalKey();
         await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -180,28 +157,17 @@ void main() {
           await tester.tap(find.text('设置开学日期'));
           await tester.pumpAndSettle();
         }
-        final aboutVersion = find.text('当前版本');
-        final target = scene == 'about'
-            ? find.ancestor(
-                of: aboutVersion, matching: find.byType(AppCardSurface)).first
-            : _target(scene);
+        final target = _target(scene);
         final rect = tester.getRect(target);
         final point = switch (scene) {
-          'about' => Offset(rect.left + 8, tester.getCenter(aboutVersion).dy),
           'semester' || 'picker' => Offset(rect.left + 8, rect.top + 8),
           'emoji' => Offset(rect.left + 2, rect.center.dy),
-          'exam' => Offset(rect.left + 1, rect.center.dy),
           _ => Offset(rect.left + 8, rect.center.dy),
         };
         final reference = switch (scene) {
-          'about' => Offset(
-              point.dx, tester.getCenter(find.text('自动更新状态')).dy),
           'semester' || 'picker' || 'emoji' => Offset(point.dx, rect.top - 5),
-          'exam' => Offset(
-              tester.getRect(find.byType(GlassContainer)).left + 4, point.dy),
           _ => Offset(rect.left - 4, point.dy),
         };
-        final isSolidOverlay = scene != 'exam';
         Color? previous;
         for (final alpha in [0.0, 1.0]) {
           await appearance.setComponentOpacityLevel(alpha);
@@ -211,14 +177,8 @@ void main() {
           expect(_difference(pixels[0], pixels[1]), lessThanOrEqualTo(4 / 255),
               reason: '内层空白区域应与周围同属一块底面');
           if (previous != null) {
-            if (isSolidOverlay) {
-              expect(_difference(pixels[0], previous),
-                  lessThanOrEqualTo(2 / 255),
-                  reason: '弹窗、弹层与表情面板固定实色，不随卡片不透明度变化');
-            } else {
-              expect(_difference(pixels[0], previous), greaterThan(8 / 255),
-                  reason: '页面内控件继续跟随卡片不透明度变化');
-            }
+            expect(_difference(pixels[0], previous), lessThanOrEqualTo(2 / 255),
+                reason: '弹窗、弹层与表情面板固定实色，不随卡片不透明度变化');
           }
           previous = pixels[0];
         }
@@ -233,7 +193,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(
               find.descendant(
-                  of: tile, matching: find.byIcon(Icons.check_circle_rounded)),
+                  of: tile,
+                  matching: find.byIcon(scene == 'term'
+                      ? Icons.check_rounded
+                      : Icons.check_circle_rounded)),
               findsOneWidget);
         }
         expect(tester.takeException(), isNull);

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminLogsScreen extends StatefulWidget {
   const AdminLogsScreen({super.key});
@@ -52,7 +54,7 @@ class _AdminLogsScreenState extends State<AdminLogsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('操作日志')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('操作日志'))),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _errorMessage != null
@@ -70,7 +72,7 @@ class _AdminLogsScreenState extends State<AdminLogsScreen> {
         )),
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(

@@ -84,8 +84,8 @@ void main() {
       child: const GoldenTestApp(home: ToolboxScreen()),
     ));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('二课分查询'));
-    await tester.tap(find.text('二课分查询'));
+    await tester.ensureVisible(find.text('二课分'));
+    await tester.tap(find.text('二课分'));
     await tester.pump();
     expect(find.text('请先登录'), findsOneWidget);
     expect(find.byType(ErkeScoreScreen), findsNothing);

@@ -153,8 +153,8 @@ class AgentComposer extends StatelessWidget {
                       !picking &&
                       (input.text.trim().isNotEmpty || attached) &&
                       (file == null || file!.text != null);
-              final ink = wall ? t.primary : t.textPrimary;
-              final fg = wall ? t.onPrimary : t.background;
+              final ink = wall ? t.primaryFill : t.textPrimary;
+              final fg = wall ? t.onPrimaryFill : t.background;
               return TweenAnimationBuilder<double>(
                   duration:
                       still ? Duration.zero : const Duration(milliseconds: 240),
@@ -204,10 +204,9 @@ class AgentComposer extends StatelessWidget {
                                                         alignment:
                                                             Alignment.center,
                                                         decoration: BoxDecoration(
-                                                            color:
-                                                                f.type == 'PDF'
-                                                                    ? t.error
-                                                                    : t.primary,
+                                                            color: f.type == 'PDF'
+                                                                ? t.error
+                                                                : t.primaryFill,
                                                             borderRadius:
                                                                 BorderRadius.circular(
                                                                     6)),
@@ -220,7 +219,7 @@ class AgentComposer extends StatelessWidget {
                                                                             .colorScheme
                                                                             .onError
                                                                         : t
-                                                                            .onPrimary,
+                                                                            .onPrimaryFill,
                                                                     fontSize:
                                                                         10,
                                                                     fontWeight:

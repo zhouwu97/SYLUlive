@@ -135,7 +135,8 @@ class AgentWelcome extends StatelessWidget {
                                   color: t.textPrimary, fontSize: 15.5))),
                       if (wall)
                         Icon(Icons.chevron_right_rounded,
-                            size: 19, color: t.textTertiary)
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron)
                     ])))
           ],
           if (openDraft != null)

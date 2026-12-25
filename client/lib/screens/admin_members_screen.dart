@@ -7,6 +7,9 @@ import '../models/admin_user_summary.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/app_card.dart';
+import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminMembersScreen extends StatefulWidget {
   const AdminMembersScreen({super.key});
@@ -63,12 +66,12 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
     final auth = context.watch<AuthProvider>();
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, isDark ? const Color(0xFF10131A) : kCleanWarmBackgroundLight),
-      appBar: AppBar(
+      backgroundColor: AppPageBackground.color(context, isDark ? const Color(0xFF10131A) : kCleanBackgroundLight),
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('管理人员'),
         backgroundColor: AppPageBackground.color(context, Colors.transparent),
         elevation: 0,
-      ),
+      )),
       body: SafeArea(
         top: false,
         child: FutureBuilder<List<AdminUserSummary>>(
@@ -92,6 +95,7 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
                     ),
                     const SizedBox(height: 12),
                     FilledButton.tonal(
+                      style: AppThemeTokens.of(context).tonalButton,
                       onPressed: _refresh,
                       child: const Text('重试'),
                     ),
@@ -114,7 +118,7 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
               return const Center(child: AppContentSurface.reading(child: Text('暂无管理人员')));
             }
 
-            return RefreshIndicator(
+            return AppRefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
@@ -194,7 +198,7 @@ class _AdminMembersScreenState extends State<AdminMembersScreen> {
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF171B24) : Colors.white,
+                        color: isDark ? const Color(0xFF1E2126) : Colors.white,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isDark

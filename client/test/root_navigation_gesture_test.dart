@@ -115,6 +115,8 @@ void main() {
   testWidgets('Pad 首页切换 rail 与底栏时保留当前页面和搜索草稿', (tester) async {
     final page = await _pumpHome(tester, initialTab: 1);
     final screenState = tester.state(find.byType(MarketScreen));
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
     final input = find.byType(TextField).first;
     await tester.enterText(input, '自行车草稿');
     await tester.pump(const Duration(milliseconds: 400));
@@ -172,6 +174,8 @@ void main() {
   testWidgets('平板拖动中收窄为手机，旧指针松手不切页且页面草稿保留', (tester) async {
     final page = await _pumpHome(tester, initialTab: 1);
     final marketState = tester.state(find.byType(MarketScreen));
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
     final input = find.byType(TextField).first;
     await tester.enterText(input, '平板导航草稿');
     await setGoldenViewport(tester, GoldenViewports.tabletPortrait834x1194);
@@ -238,7 +242,10 @@ void main() {
       final label = labels[index];
       final expectedIndex = (index + 1) % 5;
       await tester.tap(_navLabel(label));
-      await tester.pumpAndSettle();
+      // 占位灰块会一直呼吸，只等切换走完。
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
       expect(_rootTabIndex(tester), expectedIndex,
           reason: '点击「$label」后应切到 Tab $expectedIndex');
       expectTransparentNavigation(label);

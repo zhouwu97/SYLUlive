@@ -6,11 +6,14 @@ import { Icon } from "./ui";
 // 只写 :root 上的 data-* 与 --user-accent，真正生效的样式限定在 601px 以上，手机网页仍对照 App。
 export type Wash = "section" | "accent" | "plain";
 type Appearance = { accent: string; wash: Wash };
+// 旧版会把当时的默认值（旧蓝色、分区淡色）一并存下来；没有版本号的记录只保留用户自己选的主题色。
+const VERSION = 2;
+const OLD_DEFAULT_ACCENT = "#3d63f0";
 
 const STORAGE_KEY = "sylulive-appearance";
-export const DEFAULT_ACCENT = "#3d63f0";
+export const DEFAULT_ACCENT = "#2a6feb";
 export const ACCENTS: [string, string][] = [
-  ["#3d63f0", "沈理蓝"],
+  ["#2a6feb", "沈理蓝"],
   ["#0d7f74", "松石青"],
   ["#2b7d48", "校园绿"],
   ["#c2491a", "枫叶橙"],
@@ -23,13 +26,14 @@ const HEX = /^#[0-9a-f]{6}$/i;
 
 export function readAppearance(): Appearance {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as Partial<Appearance>;
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") as Partial<Appearance & { version: number }>;
+    const current = saved.version === VERSION;
     return {
-      accent: typeof saved.accent === "string" && HEX.test(saved.accent) ? saved.accent.toLowerCase() : DEFAULT_ACCENT,
-      wash: WASHES.some(([value]) => value === saved.wash) ? saved.wash as Wash : "section",
+      accent: typeof saved.accent === "string" && HEX.test(saved.accent) && (current || saved.accent.toLowerCase() !== OLD_DEFAULT_ACCENT) ? saved.accent.toLowerCase() : DEFAULT_ACCENT,
+      wash: current && WASHES.some(([value]) => value === saved.wash) ? saved.wash as Wash : "plain",
     };
   } catch {
-    return { accent: DEFAULT_ACCENT, wash: "section" };
+    return { accent: DEFAULT_ACCENT, wash: "plain" };
   }
 }
 
@@ -54,7 +58,7 @@ export function AppearanceButton() {
 
   useEffect(() => {
     applyAppearance(value);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); } catch { /* 隐私模式下只在本次会话生效 */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...value, version: VERSION })); } catch { /* 隐私模式下只在本次会话生效 */ }
   }, [value]);
 
   useEffect(() => {
@@ -117,7 +121,7 @@ export function AppearanceButton() {
               <button key={wash} aria-pressed={value.wash === wash} onClick={() => setValue({ ...value, wash })}>{name}</button>
             ))}
           </div>
-          <p className="appearance-hint">仅保存在当前浏览器，默认跟随顶部分区淡色过渡。</p>
+          <p className="appearance-hint">仅保存在当前浏览器，默认使用沈理蓝和纯色背景。</p>
           <Link className="appearance-theme-link" to="/themes" onClick={() => setOpen(false)}>
             <Icon name="palette" size={18} />
             <span>主题商城</span>

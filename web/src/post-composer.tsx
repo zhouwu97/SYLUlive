@@ -7,6 +7,7 @@ import {Empty, Icon, useDialogCloseGuard, useUI} from './ui';
 import {LegalConfirmation} from './legal-consent';
 import {mediaURL, MediaUploadPicker, uploadIDs, type MediaItem} from './media';
 import {readPostDraft, removePostDraft, savePostDraft, type PostDraft} from './post-drafts';
+import {postText} from './post-text';
 import {ServerAvatar} from './server-avatar';
 import './post-composer.css';
 
@@ -22,7 +23,8 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const key = `${auth.user?.id}:${market ? 'market' : 'community'}:${post?.id || 'new'}`;
   const initialType = post?.post_type || params.get('type') || '';
   const resolvedType = ({sell: 'marketplace_sell', buy: 'marketplace_buy'} as Record<string, string>)[initialType] || initialType;
-  const base = useRef<PostDraft>({title: post?.title || '', content: post?.content || '', postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType, price: post?.price == null ? '' : String(post.price), contactType: post?.contact_type || 'wechat', contact: post?.contact || '', files: [], existing: post?.images || [], imagesChanged: false, uncertain: false});
+  // 社区帖子没有标题栏，编辑旧帖时把标题并进正文，保存后不再单独存标题。
+  const base = useRef<PostDraft>({title: market ? post?.title || '' : '', content: market ? post?.content || '' : postText(post?.title, post?.content), postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType, price: post?.price == null ? '' : String(post.price), contactType: post?.contact_type || 'wechat', contact: post?.contact || '', files: [], existing: post?.images || [], imagesChanged: false, uncertain: false});
   const [draft, setDraft] = useState<PostDraft>(() => readPostDraft(key) || base.current);
   const [preview, setPreview] = useState(false), [phase, setPhase] = useState<Phase>('editing');
   const [keyboardFocus, setKeyboardFocus] = useState(false);
@@ -101,7 +103,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
     event.preventDefault();
     if (locked.current || !current() || !ready || draft.uncertain || rulesRequired || legalRequired) return;
     if (!draft.content.trim()) {setError('请先写一点内容，不能只填写空格。'); return;}
-    if (length(draft.title.trim()) > 120 || length(draft.content.trim()) > 10000) {setError('标题最多 120 字，正文最多 10000 字，请精简后再发布。'); return;}
+    if (length(draft.title.trim()) > 120 || length(draft.content.trim()) > 10000) {setError(market ? '物品名称最多 120 字，介绍最多 10000 字，请精简后再发布。' : '正文最多 10000 字，请精简后再发布。'); return;}
     if (market && (!draft.title.trim() || !draft.contact.trim())) {setError('请填写物品名称和联系方式。'); return;}
     if (market && !['lost', 'found', 'exposure'].includes(draft.postType) && (draft.price === '' || !Number.isFinite(Number(draft.price)) || Number(draft.price) < 0)) {setError('请填写有效的价格或预算，免费可填写 0。'); return;}
     if (market && draft.postType !== 'exposure' && !draft.existing.length && !draft.files.length) {setError('请至少添加一张图片，方便同学了解物品或需求。'); return;}
@@ -164,9 +166,9 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       {!market && selected?.description && <p className="post-section-description">{selected.description}</p>}
       <div className="post-composer-layout" hidden={preview}>
         <fieldset className="post-composer-editor" disabled={busy}>
-          <label className="post-composer-title"><span className="sr-only">{market ? '物品名称' : '标题'}</span><input name="title" data-autofocus={market ? true : undefined} aria-label={market ? '物品名称' : '标题'} value={draft.title} maxLength={240} placeholder={market ? '给物品起个清楚的名字' : '添加一个标题（选填）'} required={market} onChange={event => update('title', event.target.value)}/></label>
+          {market && <label className="post-composer-title"><span className="sr-only">物品名称</span><input name="title" data-autofocus aria-label="物品名称" value={draft.title} maxLength={240} placeholder="给物品起个清楚的名字" required onChange={event => update('title', event.target.value)}/></label>}
           <label className="post-composer-content"><span className="sr-only">内容</span><textarea name="content" aria-label="内容" data-autofocus={market ? undefined : true} value={draft.content} maxLength={20000} required placeholder={market ? '介绍成色、使用情况、交易地点，或写清你的需求…' : '最近有什么新鲜事？\n分享一个想法、一段经历，或向同学们提个问题…'} onChange={event => update('content', event.target.value)}/></label>
-          <div className="post-composer-count"><span>{length(draft.title) > 120 ? '标题超出 120 字' : '支持换行与粘贴图片'}</span><span className={length(draft.content) > 10000 ? 'field-error' : ''}>{length(draft.content)} / 10000</span></div>
+          <div className="post-composer-count"><span>{length(draft.title) > 120 ? '物品名称超出 120 字' : '支持换行与粘贴图片'}</span><span className={length(draft.content) > 10000 ? 'field-error' : ''}>{length(draft.content)} / 10000</span></div>
           <section className="post-composer-media" aria-label="帖子图片">{draft.existing.length + draft.files.length > 0 && <div className="section-head"><b>图片 <span>{draft.existing.length + draft.files.length} / 9</span></b><small>按显示顺序发布</small></div>}
             {draft.existing.length > 0 && <div className="post-existing-grid">{draft.existing.map((item, index) => <div className="post-existing-image" key={item.id || index}><ExistingImage image={item} index={index}/><button className="icon-btn" disabled={busy} type="button" aria-label={`移除已发布图片${index + 1}`} onClick={() => setDraft(value => ({...value, imagesChanged: true, existing: value.existing.filter((_, i) => i !== index)}))}><Icon name="close" size={16}/></button><small>已发布 · {index + 1}</small></div>)}</div>}
             <MediaUploadPicker compact key={pickerKey} initialFiles={draft.files} disabled={busy} maxCount={9 - draft.existing.length} onFilesChange={files => update('files', files)}/>

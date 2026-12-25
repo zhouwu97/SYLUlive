@@ -250,7 +250,7 @@ test('点击帖子头像与昵称进入他人主页，空白昵称不塌空，�
   await page.locator('.post-full .post-avatar-link').click();
   await expect(page).toHaveURL(/\/user\/77$/);
   await expect(page.getByRole('heading', { name: '校园同学', exact: true })).toBeVisible();
-  await expect(page.getByText('TA 的校园动态', { exact: true })).toBeVisible();
+  await expect(page.getByText('TA 的校园动态')).toBeVisible();
   await page.getByRole('tab', { name: 'TA 的闲置', exact: true }).click();
   await expect(page.getByText('TA 的闲置台灯', { exact: true })).toBeVisible();
   const followBtn = page.getByRole('button', { name: '关注 TA', exact: true });

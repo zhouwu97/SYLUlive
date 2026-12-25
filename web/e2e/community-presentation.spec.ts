@@ -12,7 +12,7 @@ for (const dark of [false, true]) {
     await page.goto('post/675');
     await expect(page.locator('.post-author .author-name-line .ai-bot-system-badge')).toHaveText(/^✦ AI Lv.[1-8]$/);
     await expect(page.locator('.post-author .ai-bot-creator')).toHaveText('校园创建者创建的');
-    await expect(page.locator('.post-full .post-body')).toHaveText(state.post.content.slice('[AI机器人] '.length));
+    await expect(page.locator('.post-full .post-body')).toHaveText(`${state.post.title}\n${state.post.content.slice('[AI机器人] '.length)}`);
     await expect(page.locator('.post-context-author .ai-bot-system-badge')).toHaveText(/^✦ AI Lv.[1-8]$/);
     await expect(page.locator('.post-comment').first()).toContainText('[AI] 模仿昵称');
     await expect(page.locator('.post-comment').first().locator('.details-text')).toHaveText('[AI机器人] 回复正文');
@@ -606,9 +606,9 @@ test("宽屏详情补齐作者与最新讨论，顶部紧凑，相关帖子可�
   await expect(page.getByRole("region", { name: "评论区" })).toBeFocused();
   await page.getByRole("button", { name: "返回列表", exact: true }).press("Control+Home");
   await context.getByRole("link", { name: /校园讨论 676/ }).click();
-  await expect(page.locator(".post-full h1")).toHaveText(state.relatedPosts[0].title);
+  await expect(page.locator(".post-full .post-body")).toContainText(state.relatedPosts[0].title);
   await page.getByRole("button", { name: "返回列表", exact: true }).click();
-  await expect(page.locator(".post-full h1")).toHaveText("社区展示测试");
+  await expect(page.locator(".post-full .post-body")).toContainText("社区展示测试");
   expect(state.writes).toEqual([]); expect(state.errors).toEqual([]);
 });
 
@@ -618,7 +618,7 @@ test("右侧更多帖子加载、失败、重试和空态不影响正文与作�
   await page.goto("post/675");
   const context = page.getByRole("complementary", { name: "帖子相关信息" });
   await expect(context.getByRole("status")).toHaveText("正在加载更多帖子…");
-  await expect(page.locator(".post-full h1")).toHaveText("社区展示测试");
+  await expect(page.locator(".post-full .post-body")).toContainText("社区展示测试");
   await expect(context.locator(".post-context-item")).toHaveCount(3);
   state.relatedMode = "error"; await page.reload();
   await expect(context.getByRole("alert")).toContainText("暂时无法加载更多帖子");
@@ -642,7 +642,7 @@ test("详情失败仍可返回，闲置详情使用集市上下文，窄屏侧�
   await expect(page.locator(".post-detail-rail")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "重试", exact: true })).toBeVisible();
   state.postFail = false; await page.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(page.locator(".post-full h1")).toHaveText("社区展示测试");
+  await expect(page.locator(".post-full .post-body")).toContainText("社区展示测试");
   Object.assign(state.post, { board_id: 2, price: 88, contact: "", contact_type: "微信" });
   await page.reload();
   await expect(page.locator(".post-detail-head").getByRole("link", { name: "二手集市", exact: true })).toHaveAttribute("href", "/web/market");

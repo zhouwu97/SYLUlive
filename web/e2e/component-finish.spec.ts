@@ -102,6 +102,7 @@ test("窄桌面与大字号下长作者、计数和全部动态入口不挤出�
 test("正文 Emoji 实际使用同源彩色字体，组合与复制内容保持原字符", async ({ page, context }) => {
   const { posts, errors } = await fixture(page);
   const text = "正文 😡😭🙏 👩🏽‍💻 🇨🇳 1️⃣ 课程2026 © ™";
+  posts[0].title = "";
   posts[0].content = text;
   const fontRequests: string[] = [];
   const fontWarnings: string[] = [];
@@ -116,9 +117,9 @@ test("正文 Emoji 实际使用同源彩色字体，组合与复制内容保持�
   await cdp.send("DOM.enable");
   await cdp.send("CSS.enable");
   const { root } = await cdp.send("DOM.getDocument");
-  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: ".post-title .inline-emoji" });
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: ".post-body .inline-emoji" });
   const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId });
-  const fontState = await page.locator(".post-title .inline-emoji").first().evaluate(node => ({ style: getComputedStyle(node).fontFamily, faces: [...document.fonts].map(face => ({ family: face.family, status: face.status })) }));
+  const fontState = await page.locator(".post-body .inline-emoji").first().evaluate(node => ({ style: getComputedStyle(node).fontFamily, faces: [...document.fonts].map(face => ({ family: face.family, status: face.status })) }));
   expect(fonts, JSON.stringify({ fontWarnings, fontState })).toEqual(expect.arrayContaining([expect.objectContaining({ isCustomFont: true, familyName: expect.stringMatching(/Noto.*Emoji/i) })]));
   expect(fontRequests.length).toBeGreaterThan(0);
   expect(fontRequests.every(url => new URL(url).origin === new URL(page.url()).origin)).toBe(true);
@@ -136,8 +137,8 @@ test("Emoji 字体加载失败时原文继续可读，不出现图片错误占�
   const { posts, errors } = await fixture(page);
   await page.route(/noto-color-emoji.*\.woff2?(?:\?.*)?$/, route => route.abort("failed"));
   await page.goto("./");
-  await expect(page.locator(".dashboard-feed .post-title").first()).toHaveText(posts[0].title);
-  await expect(page.locator(".dashboard-feed .post-body").nth(1)).toHaveText(posts[1].content);
+  await expect(page.locator(".dashboard-feed .post-body").first()).toHaveText(`${posts[0].title}\n${posts[0].content}`);
+  await expect(page.locator(".dashboard-feed .post-body").nth(1)).toContainText(posts[1].content);
   await expect(page.locator(".dashboard-feed .inline-emoji")).toHaveText(["😡", "😭", "🙏"]);
   await page.evaluate(async () => { await document.fonts.ready; });
   expect(errors).toEqual([]);

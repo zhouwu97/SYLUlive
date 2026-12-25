@@ -32,9 +32,11 @@ for (const width of [1440, 390]) {
         const bounds = item.getBoundingClientRect();
         return {x: bounds.x, width: bounds.width};
       }));
+      // 手机端信息流通栏，骨架和正文一样左右各留 16px。
+      const inset = width <= 600 ? 16 : 0;
       for (const card of cards) {
-        expect(Math.abs(card.x - feedBox!.x)).toBeLessThan(2);
-        expect(Math.abs(card.width - feedBox!.width)).toBeLessThan(2);
+        expect(Math.abs(card.x - feedBox!.x - inset)).toBeLessThan(2);
+        expect(Math.abs(card.width - feedBox!.width + inset * 2)).toBeLessThan(2);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await skeleton.screenshot({path: info.outputPath('skeleton-only.png')});

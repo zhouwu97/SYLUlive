@@ -46,7 +46,8 @@ for (const theme of ["light", "dark"]) {
           const containers = Array.from(document.querySelectorAll<HTMLElement>(".right-rail .rail-card, .market-card")).filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
           const unbounded = containers.filter((el) => {
             const style = getComputedStyle(el);
-            return style.backgroundColor === "rgba(0, 0, 0, 0)" || style.borderTopStyle === "none" || parseFloat(style.borderTopWidth) < 1;
+            // 手机端是浅灰底配白卡，靠底色区分，不描边。
+            return style.backgroundColor === "rgba(0, 0, 0, 0)" || innerWidth > 600 && (style.borderTopStyle === "none" || parseFloat(style.borderTopWidth) < 1);
           }).map((el) => el.className);
           const nav = document.querySelector<HTMLElement>(".sidebar")!;
           const frame = nav.getBoundingClientRect();
@@ -83,7 +84,7 @@ for (const theme of ["light", "dark"]) {
         expect(result.navOutside, `${theme} ${width} ${route} navigation hit areas`).toBe(false);
         expect(contrast.filter((item) => item.ratio < 4.5), `${theme} ${width} ${route} contrast`).toEqual([]);
         if (route === "./" && width <= 600) {
-          await expect(page.getByRole("searchbox", { name: "搜索帖子" }).or(page.getByRole("textbox", { name: "搜索帖子" }))).toBeVisible();
+          await expect(page.getByRole("link", { name: "搜索帖子" })).toBeVisible();
           const publish = page.getByRole("button", { name: "发布校园内容", exact: true });
           const dock = page.getByRole("navigation", { name: "底部导航" });
           const publishBounds = await publish.boundingBox(), dockBounds = await dock.boundingBox();

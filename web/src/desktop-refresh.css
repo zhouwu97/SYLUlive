@@ -9,11 +9,16 @@
     --color-accent: color-mix(in oklab, var(--user-accent) 84%, #000);
     --color-accent-hover: color-mix(in oklab, var(--user-accent) 88%, #000);
     --color-focus: var(--color-accent);
+    --color-accent-border: color-mix(in oklab, var(--color-accent-fill) 24%, var(--color-surface));
+    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 9%, var(--color-surface));
+    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 17%, var(--color-surface));
   }
 
   :root[data-accent="custom"][data-theme="dark"] {
     --color-accent: color-mix(in oklab, var(--user-accent) 55%, #fff);
     --color-accent-border: color-mix(in oklab, var(--user-accent) 45%, var(--color-surface));
+    --color-accent-soft: color-mix(in oklab, var(--color-accent-fill) 16%, var(--color-surface));
+    --color-accent-soft-2: color-mix(in oklab, var(--color-accent-fill) 26%, var(--color-surface));
   }
 
   /* 分区淡色从页顶向内容区渐隐，滚动后露出页面底色。 */

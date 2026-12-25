@@ -183,7 +183,7 @@
 }
 
 .social-shell .nav-unread {
-  background: var(--color-accent-fill);
+  background: var(--color-unread);
 }
 
 .social-shell .sidebar-account {

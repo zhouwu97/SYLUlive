@@ -203,20 +203,22 @@ test("浏览器禁用存储时仍可手动登录", async ({ page }) => {
   expect(state.loginCalls).toBe(1); expect(state.errors).toEqual([]);
 });
 
-test("找回密码沿用验证码接口，清除旧保存密码并回到登录", async ({ page }) => {
+for (const width of [1440, 411]) test(`找回密码沿用验证码接口，清除旧保存密码并回到登录 ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 914 });
   const state = await fixture(page); await page.goto("./"); await seed(page, [{ account, password }]);
   const dialog = await openLogin(page); await expect(dialog.getByLabel("密码", { exact: true })).toHaveValue(password);
   await dialog.getByRole("button", { name: "忘记密码", exact: true }).click();
   const reset = page.getByRole("dialog", { name: "找回密码", exact: true });
-  const form = reset.locator("form").nth(1);
+  const mobile = page.viewportSize()!.width <= 600, form = mobile ? reset : reset.locator("form").nth(1);
   await expect(form.getByLabel("邮箱", { exact: true })).toHaveValue(account);
-  await form.getByLabel("验证码", { exact: true }).fill("123456");
-  await form.getByLabel("新密码", { exact: true }).fill("new-synthetic-password");
-  await form.getByRole("button", { name: "重置密码", exact: true }).click();
+  if (mobile) await form.getByRole("button", { name: "发送验证码", exact: true }).click();
+  await form.getByLabel(mobile ? "6 位验证码" : "验证码", { exact: true }).fill("123456");
+  await form.getByLabel("新密码", { exact: true }).fill("new-synthetic-password1");
+  await form.getByRole("button", { name: mobile ? "确认重设" : "重置密码", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "登录沈理校园", exact: true }).getByLabel("密码", { exact: true })).toBeEmpty();
   await expect(page.getByRole("dialog", { name: "登录沈理校园", exact: true }).getByLabel("邮箱或账号")).toBeFocused();
   expect((await records(page))[0].hasPassword).toBe(false);
-  expect(state.writes.find(write => write.path === "/api/password/email/reset")?.data).toMatchObject({ email: account, code: "123456", new_password: "new-synthetic-password" });
+  expect(state.writes.find(write => write.path === "/api/password/email/reset")?.data).toMatchObject({ email: account, code: "123456", new_password: "new-synthetic-password1" });
 });
 
 test("浏览器重启后保存的密码仍可读取，历史账号去重并限制最近五个", async ({baseURL}, info) => {
@@ -275,11 +277,29 @@ test("损坏的保存密码不会回填，手动登录后可以替换", async ({
   expect(state.errors).toEqual([]);
 });
 
+test("手机注册先同意协议收验证码，再设置密码", async ({ page }) => {
+  await page.setViewportSize({ width: 411, height: 914 });
+  const state = await fixture(page); await page.goto("./");
+  const dialog = await openLogin(page); await dialog.getByLabel("邮箱或账号").fill(account);
+  await dialog.getByRole("button", { name: "注册账号", exact: true }).click();
+  const registration = page.getByRole("dialog", { name: "邮箱注册", exact: true });
+  await registration.getByRole("button", { name: "发送验证码", exact: true }).click();
+  await expect(registration.getByRole("alert")).toHaveText("请先阅读并同意用户协议和隐私政策");
+  expect(state.writes.some(write => write.path.startsWith("/api/register/"))).toBe(false);
+  await registration.getByRole("checkbox").check(); await registration.getByRole("button", { name: "发送验证码", exact: true }).click();
+  await registration.getByLabel("6 位验证码", { exact: true }).fill("123456");
+  await registration.getByLabel("密码", { exact: true }).fill(password);
+  await registration.getByRole("button", { name: "完成注册", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "登录沈理校园", exact: true }).getByLabel("邮箱或账号")).toHaveValue(account);
+  expect(state.writes.find(write => write.path === "/api/register/email")?.data).toEqual({ email: account, code: "123456", password, user_agreement_accepted: true, privacy_policy_accepted: true });
+});
+
 test("注册保留协议勾选，修改密码可按本人身份清除保存密码", async ({ page }) => {
   const state = await fixture(page); await page.goto("./");
   const dialog = await openLogin(page); await dialog.getByLabel("邮箱或账号").fill(account);
   await dialog.getByRole("button", { name: "注册账号", exact: true }).click();
-  const registration = page.getByRole("dialog", { name: "邮箱注册", exact: true }), form = registration.locator("form").nth(1);
+  const registration = page.getByRole("dialog", { name: "邮箱注册", exact: true });
+  const form = registration.locator("form").nth(1);
   await form.getByLabel("验证码", { exact: true }).fill("123456");
   await form.getByLabel("新密码", { exact: true }).fill(password); await form.getByLabel("昵称", { exact: true }).fill("测试同学");
   await form.getByRole("button", { name: "注册", exact: true }).click();

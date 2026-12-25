@@ -41,43 +41,43 @@ function MobileProfile() {
   const view = params.get('view') || '';
   const posts = useApi(auth.user ? `/api/user/${auth.user.id}/posts/count` : null);
   if (auth.loading) return <div className="loading-state" role="status">正在加载个人资料…</div>;
-  if (!auth.user) return <div className="mobile-profile"><h1>我</h1><section className="mobile-profile-guest"><span className="mobile-profile-avatar"><ServerAvatar name="同学" /></span><h2>欢迎来到沈理校园</h2><p>登录后记录校园日常，管理发布与收藏。</p><button className="btn primary" onClick={auth.login}>登录</button></section><Link className="mobile-service-row" to="/themes"><Icon name="palette" /><b>外观与主题</b><span aria-hidden="true">›</span></Link><Link className="mobile-service-row" to="/feedback"><Icon name="feedback" /><b>我的工单</b><span aria-hidden="true">›</span></Link></div>;
+  if (!auth.user) return <div className="mobile-profile"><h1>我</h1><section className="mobile-profile-guest"><span className="mobile-profile-avatar"><ServerAvatar name="同学" /></span><h2>欢迎来到沈理校园</h2><p>登录后记录校园日常，管理发布与收藏。</p><button className="btn primary" onClick={auth.login}>登录</button></section><div className="mobile-group"><Link className="mobile-service-row" to="/themes"><i data-tint="purple"><Icon name="palette" size={19} /></i><b>外观与主题</b><Icon name="chevron" size={17} /></Link><Link className="mobile-service-row" to="/feedback"><i data-tint="orange"><Icon name="feedback" size={19} /></i><b>我的工单</b><Icon name="chevron" size={17} /></Link></div></div>;
   const user = auth.user;
   if (profileTabs.some(([value]) => value === view)) return <div className="mobile-profile-content"><header className="mobile-page-heading"><button className="mobile-icon-button" aria-label="返回我的主页" onClick={() => setParams({})}><Icon name="arrow" /></button><h1>{profileTabs.find(([value]) => value === view)?.[1]}</h1></header><MyContent key={`${user.id}:${view}`} tab={view} userId={user.id}/></div>;
-  type Item = { icon: string; label: string; description: string; to?: string; action?: () => void };
+  type Item = { icon: string; label: string; tint: string; to?: string; action?: () => void };
   const groups: { title: string; items: Item[] }[] = [
-    ...(['admin', 'super_admin'].includes(user.role) ? [{ title: '管理员', items: [{ icon: 'admin', label: '管理中心', description: '处理反馈、举报与社区治理', to: '/admin' }] }] : []),
+    ...(['admin', 'super_admin'].includes(user.role) ? [{ title: '管理员', items: [{ icon: 'admin', label: '管理中心', tint: 'red', to: '/admin' }] }] : []),
     { title: '社区参与', items: [
-      { icon: 'file', label: '我的内容', description: '查看发布的帖子与闲置', to: '/profile?view=posts' },
-      { icon: 'market', label: '我的闲置', description: '查看个人集市记录', to: '/profile?view=market' },
-      { icon: 'bookmark', label: '我的收藏', description: '整理收藏的校园内容', to: '/profile?view=bookmarks' },
-      { icon: 'eye-off', label: '屏蔽管理', description: '查看并恢复首页「不看 TA」的同学', action: () => ui.open('屏蔽管理（不看 TA）', <HiddenAuthorsManager />) },
-      { icon: 'messages', label: '私信', description: '与同学联系', to: '/messages' },
+      { icon: 'file', label: '我的内容', tint: 'blue', to: '/profile?view=posts' },
+      { icon: 'market', label: '我的闲置', tint: 'orange', to: '/profile?view=market' },
+      { icon: 'bookmark', label: '我的收藏', tint: 'pink', to: '/profile?view=bookmarks' },
+      { icon: 'eye-off', label: '屏蔽管理', tint: 'indigo', action: () => ui.open('屏蔽管理（不看 TA）', <HiddenAuthorsManager />) },
+      { icon: 'messages', label: '私信', tint: 'green', to: '/messages' },
     ] },
     { title: '教务', items: [
-      { icon: 'grades', label: '教务', description: '成绩、学分与本机校园资料', to: '/grades' },
-      { icon: 'ratings', label: '课程评价', description: '查看我的评价记录', to: '/profile?view=evaluations' },
-      { icon: 'schedule', label: '课表', description: '查看课程与学期安排', to: '/schedule' },
-      { icon: 'file', label: '校园资料', description: '导入或导出课表与成绩', action: () => ui.open('本地资料', <AcademicSettings />) },
-      { icon: 'toolbox', label: '工具箱', description: '常用校园工具', to: '/toolbox' },
+      { icon: 'grades', label: '教务', tint: 'teal', to: '/grades' },
+      { icon: 'ratings', label: '课程评价', tint: 'orange', to: '/profile?view=evaluations' },
+      { icon: 'schedule', label: '课表', tint: 'teal', to: '/schedule' },
+      { icon: 'file', label: '校园资料', tint: 'indigo', action: () => ui.open('本地资料', <AcademicSettings />) },
+      { icon: 'toolbox', label: '工具箱', tint: 'purple', to: '/toolbox' },
     ] },
     { title: '设置与帮助', items: [
-      { icon: 'palette', label: '外观与主题', description: '浏览并应用主题配色、壁纸与字体', to: '/themes' },
-      { icon: 'bell', label: '通知', description: '互动回复与系统消息', to: '/notifications' },
-      { icon: 'ai', label: 'QQ 助手与社区机器人', description: '绑定我的 QQ，或管理自己部署的机器人', to: '/connected-apps' },
-      { icon: 'admin', label: '账号安全', description: '查看绑定信息与修改密码', action: () => ui.open('账号安全', <Security />) },
-      { icon: 'file', label: '协议与隐私', description: '阅读并确认当前版本协议', to: '/agreements' },
-      { icon: 'admin', label: '隐私与数据', description: '导出数据、管理本地资料', action: () => ui.open('隐私与数据', <><a className="btn" href="/api/user/privacy/export" target="_blank" rel="noreferrer">导出服务器个人数据</a><button className="btn" onClick={() => { store.clearPersonal(); ui.notify('当前页面的校园资料已清除'); ui.close(); }}>清除当前页面校园资料</button><p><Link to="/feedback" onClick={ui.close}>提交数据更正或删除请求</Link></p></>) },
-      { icon: 'feedback', label: '我的工单', description: '创建工单、查看处理进度与管理员回复', to: '/feedback' },
-      { icon: 'profile', label: '编辑资料', description: '昵称、头像与背景', action: () => ui.open('编辑资料', <EditProfile user={user} />) },
+      { icon: 'palette', label: '外观与主题', tint: 'purple', to: '/themes' },
+      { icon: 'bell', label: '通知', tint: 'blue', to: '/notifications' },
+      { icon: 'ai', label: 'QQ 助手与社区机器人', tint: 'indigo', to: '/connected-apps' },
+      { icon: 'admin', label: '账号安全', tint: 'green', action: () => ui.open('账号安全', <Security />) },
+      { icon: 'file', label: '协议与隐私', tint: 'blue', to: '/agreements' },
+      { icon: 'admin', label: '隐私与数据', tint: 'teal', action: () => ui.open('隐私与数据', <><a className="btn" href="/api/user/privacy/export" target="_blank" rel="noreferrer">导出服务器个人数据</a><button className="btn" onClick={() => { store.clearPersonal(); ui.notify('当前页面的校园资料已清除'); ui.close(); }}>清除当前页面校园资料</button><p><Link to="/feedback" onClick={ui.close}>提交数据更正或删除请求</Link></p></>) },
+      { icon: 'feedback', label: '我的工单', tint: 'orange', to: '/feedback' },
+      { icon: 'profile', label: '编辑资料', tint: 'pink', action: () => ui.open('编辑资料', <EditProfile user={user} />) },
     ] },
   ];
   return <div className="mobile-profile">
-    <button className="mobile-profile-identity" aria-label="编辑资料与图片" onClick={() => ui.open('编辑资料', <EditProfile user={user} />)}><span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} animationSrc={user.avatar_animation_url} name={displayName(user.nickname)} /></span><span><b>{displayName(user.nickname)}</b><span className="mobile-profile-badges"><LevelBadge level={userLevel(user)} />{user.credit_score != null && <small>诚信 {user.credit_score}%</small>}</span></span><span aria-hidden="true">›</span></button>
+    <button className="mobile-profile-identity" aria-label="编辑资料与图片" onClick={() => ui.open('编辑资料', <EditProfile user={user} />)}><span className="mobile-profile-avatar"><ServerAvatar src={user.avatar} animationSrc={user.avatar_animation_url} name={displayName(user.nickname)} /></span><span><b>{displayName(user.nickname)}</b><span className="mobile-profile-badges"><LevelBadge level={userLevel(user)} />{user.credit_score != null && <small>诚信 {user.credit_score}%</small>}</span></span><Icon name="chevron" size={18} /></button>
     <section className="mobile-profile-stats" aria-label="我的统计"><Link to="/profile?view=posts"><b>{posts.data?.count ?? posts.data?.total ?? (posts.isPending ? '…' : '—')}</b><span>我的内容</span></Link><Link to="/profile?view=following"><b>{user.following_count ?? '—'}</b><span>关注的人</span></Link><Link to="/profile?view=followers"><b>{user.followers_count ?? '—'}</b><span>关注我的</span></Link></section>
     {posts.error && <button className="link-btn" onClick={() => posts.refetch()}>内容数量加载失败，点击重试</button>}
     {groups.map(group => <section className="mobile-profile-group" key={group.title}><h2>{group.title}</h2><div>{group.items.map(item => {
-      const content = <><i><Icon name={item.icon} size={24}/></i><span><b>{item.label}</b><small>{item.description}</small></span><span aria-hidden="true">›</span></>;
+      const content = <><i data-tint={item.tint}><Icon name={item.icon} size={19}/></i><b>{item.label}</b><Icon name="chevron" size={17}/></>;
       return item.to ? <Link className="mobile-service-row" key={item.label} to={item.to}>{content}</Link> : <button className="mobile-service-row" key={item.label} onClick={item.action}>{content}</button>;
     })}</div></section>)}
     <button className="btn mobile-logout" onClick={auth.logout}>退出登录</button>

@@ -1,6 +1,6 @@
 import { useHomeFeed } from "./home-feed";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ApiError, query, rows, useApi } from "./api";
+import { Link, useSearchParams } from "react-router-dom";
+import { ApiError, rows, useApi } from "./api";
 import { useAuth } from "./auth";
 import { isPublicPost } from "./campus-chrome";
 import { PostCard } from "./community";
@@ -8,7 +8,7 @@ import { feedSourceOf } from "./feed-feedback";
 import { Empty, Icon, QueryState } from "./ui";
 
 export function MobileHome() {
-  const auth = useAuth(), navigate = useNavigate();
+  const auth = useAuth();
   const [params] = useSearchParams();
   const sort = params.get("sort") || "all";
   const replies = useApi(auth.user ? "/api/notifications/replies/unread?limit=3" : null);
@@ -21,11 +21,6 @@ export function MobileHome() {
   const refreshFailed = Boolean(feed.isRefetchError) && !nextPageFailed;
   const expired = feed.error instanceof ApiError && feed.error.code === 'feed_session_expired';
   return <div className="mobile-home">
-    <form className="mobile-feed-search" role="search" onSubmit={event => {
-      event.preventDefault();
-      const value = String(new FormData(event.currentTarget).get("q") || "").trim();
-      navigate(query("/community", { q: value }));
-    }}><Icon name="search" size={19} /><input type="search" enterKeyHint="search" name="q" aria-label="搜索帖子" placeholder="搜索帖子标题、关键词、校园话题" /><button className="sr-only" type="submit">搜索</button></form>
     {rows(replies.data).length > 0 && <Link className="mobile-reply-reminder" to="/notifications"><Icon name="community" size={17} /><b>互动回复</b><span>{replies.data?.count ?? rows(replies.data).length} 条新回复</span><span aria-hidden="true">›</span></Link>}
     {pinned.length > 0 && <section className="mobile-pinned-posts" aria-label="公共帖子">{pinned.map(post => <Link key={post.id} to={`/post/${post.id}`} state={{ from: `/${params.size ? `?${params}` : ""}` }}><span>置顶</span><b>{post.title || post.content}</b><span aria-hidden="true">›</span></Link>)}</section>}
     <div className="dashboard-feed mobile-app-feed">

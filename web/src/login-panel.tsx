@@ -148,7 +148,7 @@ export function LoginPanel({ initialAccount = "", onAuthenticated, onRegister, o
   }
 
   return <section className="auth-panel">
-    <header className="auth-intro"><span className="auth-brand"><ServerAvatar src="/web/assets/app-icon.png" name="沈理校园" /></span><div><h2>欢迎回来</h2><p>登录后，继续你的校园日常。</p></div></header>
+    <header className="auth-intro"><span className="auth-brand"><ServerAvatar src="/web/assets/app-icon.png" name="沈理校园" /></span><div className="auth-wide"><h2>欢迎回来</h2><p>登录后，继续你的校园日常。</p></div><div className="auth-narrow"><h2>登录沈理校园</h2><p>课表、成绩和校园动态都在这里</p></div></header>
     <form className="auth-form" name="sylulive-login" autoComplete="on" onSubmit={submit} onKeyDown={event => {
       if (event.key === "Escape" && historyOpen) { event.stopPropagation(); event.preventDefault(); setHistoryOpen(false); accountInput.current?.focus(); }
     }}>

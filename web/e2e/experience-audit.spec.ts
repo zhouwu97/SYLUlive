@@ -104,7 +104,7 @@ test('手机校园资讯搜索、失败重试和清空仍留在资讯列表', as
 test('校历为空时说明未提供，不能只有一个空壳标题', async ({page}) => {
   await page.route('**/api/campus-calendars/current', route => route.fulfill({json: {calendar: null}}));
   await page.goto('campus');
-  await page.getByRole('button', {name: '校历', exact: true}).click();
+  await page.getByRole('navigation', {name: /校园服务/}).getByRole('button', {name: '校历', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: '学校校历', exact: true});
   await expect(dialog.getByRole('heading', {name: '暂无可用校历'})).toBeVisible();
   await expect(dialog.getByText('学校尚未提供可展示的校历，请稍后重试或查看学校官网。', {exact: true})).toBeVisible();
@@ -117,7 +117,7 @@ test('校历支持未发布 404、旧版图片以及服务端调课规则', asyn
     ? route.fulfill({status: 404, json: {error: '暂无已发布校历'}})
     : route.fulfill({json: {calendar: mode === 'legacy' ? {academic_year: '2025-2026', image_url: '/calendar-test.png'} : {...calendar, day_overrides: [{date: '2026-11-21', day_mode: 'makeup_teaching', schedule_as_weekday: 1}, {date: '2026-11-22', day_mode: 'no_teaching'}]}}}));
   await page.goto('campus');
-  await page.getByRole('button', {name: '校历', exact: true}).click();
+  await page.getByRole('navigation', {name: /校园服务/}).getByRole('button', {name: '校历', exact: true}).click();
   const dialog = page.getByRole('dialog', {name: '学校校历', exact: true});
   await expect(dialog.getByRole('heading', {name: '暂无可用校历'})).toBeVisible();
   mode = 'legacy';
@@ -126,7 +126,7 @@ test('校历支持未发布 404、旧版图片以及服务端调课规则', asyn
   await dialog.getByRole('button', {name: '关闭', exact: true}).click();
   mode = 'structured';
   await page.reload();
-  await page.getByRole('button', {name: '校历', exact: true}).click();
+  await page.getByRole('navigation', {name: /校园服务/}).getByRole('button', {name: '校历', exact: true}).click();
   await expect(dialog.getByText('2026-11-21 · 补课，按周一课表', {exact: true})).toBeVisible();
   await expect(dialog.getByText('2026-11-22 · 不上课', {exact: true})).toBeVisible();
 });
@@ -139,7 +139,7 @@ for (const width of [390, 1440]) {
       ? route.fulfill({status: 503, json: {error: '校历读取失败'}})
       : route.fulfill({json: {calendar, updated_at: '2026-11-14T12:00:00Z', version: 1}}));
     await page.goto('campus');
-    await page.getByRole('button', {name: '校历', exact: true}).click();
+    await page.getByRole('navigation', {name: /校园服务/}).getByRole('button', {name: '校历', exact: true}).click();
     const dialog = page.getByRole('dialog', {name: '学校校历', exact: true});
     await expect(dialog.getByText('校历读取失败', {exact: true})).toBeVisible();
     failed = false;

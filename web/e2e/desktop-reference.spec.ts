@@ -529,7 +529,8 @@ test("帖子独立边界、内容对齐、图片比例和全文入口在深浅�
         await page.goto(route);
         const cards = page.locator(".dashboard-feed .feed-card, .community-feed .feed-card");
         await expect(cards).toHaveCount(3);
-        await expect(cards.first()).toHaveCSS("border-top-width", "1px");
+        // 手机端不套卡片，条目之间只留一条细线。
+        await expect(cards.first()).toHaveCSS("border-top-width", width > 600 ? "1px" : "0px");
         const geometry = await cards.evaluateAll(elements => elements.map((card, index) => {
           const bounds = card.getBoundingClientRect();
           const summary = card.querySelector(".post-summary")!.getBoundingClientRect();
@@ -560,8 +561,8 @@ test("帖子独立边界、内容对齐、图片比例和全文入口在深浅�
             expect(card.gap).toBe(index ? 0 : 16);
             expect(card.radius).toBe(index === 0 ? "16px 16px 0px 0px" : index === geometry.length - 1 ? "0px 0px 16px 16px" : "0px");
           } else {
-            expect(card.radius).toBe(route === "./" ? "12px" : "16px");
-            expect(card.gap).toBeGreaterThanOrEqual(route === "./" ? 6 : 16);
+            expect(card.radius).toBe("0px");
+            expect(card.gap).toBe(index ? 0 : 16);
           }
         }
         await expect(cards.first().getByText("查看全文", { exact: false })).toBeVisible();

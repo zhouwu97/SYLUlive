@@ -258,7 +258,7 @@ test('直达编辑页覆盖加载、失败重试和权限拒绝，不能仅靠�
   await expect(page.getByRole('heading', {name: '当前账号不能编辑此帖'})).toBeVisible();
   await expect(page.locator('.post-composer')).toHaveCount(0);
   phase = 'ready'; await page.reload();
-  await expect(page.getByLabel('内容', {exact: true})).toHaveValue('可编辑原文');
+  await expect(page.getByLabel('内容', {exact: true})).toHaveValue('权限验收帖子\n可编辑原文');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
@@ -342,10 +342,9 @@ for (const width of [320, 1440]) test(`写作页顶部可确认分区，键盘�
   await expect(editor.getByRole('button', {name: '发布', exact: true})).toBeInViewport();
   await expect(editor.getByRole('button', {name: '返回上一页', exact: true})).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const title = editor.getByLabel('标题', {exact: true}), content = editor.getByLabel('内容', {exact: true});
-  await title.focus();
-  await title.press('Tab');
-  await expect(content).toBeFocused();
+  const content = editor.getByLabel('内容', {exact: true});
+  await editor.getByLabel('分区', {exact: true}).focus();
+  while (!(await content.evaluate(el => el === document.activeElement))) await page.keyboard.press('Tab');
   expect(await content.evaluate(el => getComputedStyle(el).outlineWidth)).toBe('2px');
   await content.click();
   expect(await content.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
@@ -358,7 +357,7 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) test(`�
   await page.addInitScript(value => localStorage.setItem('sylulive-theme', value), theme);
   const editor = await open(page);
   await expect(editor.getByLabel('分区', {exact: true})).toBeInViewport();
-  await editor.getByLabel('标题', {exact: true}).fill('一起记录校园里的小事');
+  await expect(editor.getByLabel('标题', {exact: true})).toHaveCount(0);
   await editor.getByLabel('内容', {exact: true}).fill('今天图书馆门口的银杏很好看。\n想把这份日常分享给同学，也欢迎推荐你常去的校园角落。');
   // 等字体布局和浏览器绘制完成，截图不能只捕获到提交前的空白绘制层。
   await page.evaluate(async () => {await document.fonts.ready; await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));});

@@ -69,7 +69,7 @@ for (const theme of ["light", "dark"]) {
         if (route === "") await expect(page.locator(".mobile-feed-poll")).toHaveCount(1);
         if (route === "market") await expect(page.getByRole("group", { name: "闲置分类" }).getByRole("button")).toHaveCount(6);
         if (route === "schedule") await expect(page.getByRole("heading", { name: "还没有课表" })).toBeVisible();
-        if (route === "campus") await expect(page.getByRole("navigation", { name: "校园服务" }).locator("a, button")).toHaveCount(6);
+        if (route === "campus") await expect(page.getByRole("navigation", { name: "校园服务" }).locator("a, button")).toHaveCount(8);
         if (route === "profile") await expect(page.locator(".mobile-profile-stats")).toContainText("24");
         if (width === 412) await page.screenshot({ path: `.codex-captures/mobile-restore/${theme}-${route || "home"}.png` });
       }

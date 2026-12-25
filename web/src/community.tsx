@@ -6,6 +6,7 @@ import { LevelBadge } from "./level-badge";
 import { IdentityBadge } from "./identity-badge";
 import { displayName, isAiBotUser, splitMentionText, userHref, userLevel } from "./user-level";
 import { mobilePostTime, useMobile } from "./mobile";
+import { postText } from "./post-text";
 import { useSlidingIndicator } from "./desktop-motion";
 import { PollCard } from "./polls";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -121,6 +122,10 @@ function PostAuthor({
   const auth = useAuth();
   const mobile = useMobile();
   const location = useLocation();
+  // 手机信息流的作者行和 App 一样显示分区，列表内共用同一份缓存。
+  const sections = useApi(mobile && !meta && post.board_id !== 2 ? "/api/water/sections" : null);
+  const section = rows(sections.data, "sections").find(item => item.slug === post.post_type);
+  const sectionName = String(section?.title || section?.name || "");
   const author = authorOverride || post.author;
   const authorId = Number(post.author_id || author?.id) || 0;
   const name = aiBotDisplayName(author);
@@ -136,7 +141,7 @@ function PostAuthor({
       <PostAvatar author={author} href={authorHref} state={backState} name={name} />
       <div className="author-meta">
         <div className="author-name-line">{authorHref ? <Link className="author-name-link" to={authorHref} state={backState}><b>{name}</b></Link> : <b>{name}</b>}{!isAiBotUser(author) && <LevelBadge className="author-level" level={userLevel(author, post.author_level)} />}<AiBotIdentity user={author} />{badges}</div>
-        <span>{meta ?? <><PostTime value={post.created_at} />{author?.followers_count != null ? ` · ${author.followers_count} 位关注者` : ""}</>}</span>
+        <span>{meta ?? <><PostTime value={post.created_at} />{mobile ? sectionName && ` · ${sectionName}` : author?.followers_count != null ? ` · ${author.followers_count} 位关注者` : ""}</>}</span>
       </div>
       {auth.user && authorId > 0 && authorId !== auth.user.id && (
         <button className={`author-follow ${followed ? "active" : ""}`} type="button" disabled={pending} aria-pressed={followed} aria-busy={pending} onClick={toggleFollow}><span className="follow-control">{!mobile && <Icon name={pending ? "clock" : followed ? "check" : "plus"} size={13} />}<span>{followed ? "已关注" : "关注"}</span></span></button>
@@ -235,7 +240,7 @@ export function PostCard({
   if (dismissal.mode === "hidden") return null;
   if (dismissal.mode === "placeholder") return <DismissedPost dismissal={dismissal.dismissal} />;
   if (post.poll_meta) return <PollCard key={`${post.id}:${auth.user?.id}`} post={post} compact />;
-  const content = aiBotDisplayContent(post.content, post.author);
+  const content = postText(post.title, aiBotDisplayContent(post.content, post.author));
   const preview = content ? truncateGraphemes(content, 220) : null;
   const menu = <PostCardMenu post={post} feedSource={feedSource} onEdit={() => openPostEditor({ postId: Number(post.id) })} />;
   const openPostFromCard = (event: ReactMouseEvent<HTMLElement>) => {
@@ -249,11 +254,10 @@ export function PostCard({
     navigate(`/post/${post.id}`, { state: back });
   };
   return (
-    <article className="feed-card feed-card-clickable" tabIndex={0} aria-label={`打开帖子：${post.title || truncateGraphemes(content || "", 40).text || "无标题"}`} onClick={openPostFromCard} onKeyDown={openPostFromKeyboard}>
+    <article className="feed-card feed-card-clickable" tabIndex={0} aria-label={`打开帖子：${truncateGraphemes(content, 40).text || "图片帖子"}`} onClick={openPostFromCard} onKeyDown={openPostFromKeyboard}>
       <PostAuthor key={`author:${post.id}:${auth.user?.id}`} post={post} menu={menu} />
       <Link className="post-summary" to={`/post/${post.id}`} state={back}>
-        {post.title && <h3 className="post-title"><EmojiText text={post.title} /></h3>}
-        {preview && <p className={`post-body ${post.title ? "" : "post-text-only"}`}><EmojiText text={preview.text} />{preview.truncated && "…"}</p>}
+        {preview && <p className="post-body post-text-only"><EmojiText text={preview.text} />{preview.truncated && "…"}</p>}
         {preview?.truncated && <span className="post-read-more">查看全文</span>}
       </Link>
       <MediaGallery items={post.images} title={post.title || "帖子图片"} />
@@ -459,6 +463,7 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
     ? { ...p.author, ...authorProfile.data, level: p.author?.level ?? authorProfile.data?.level }
     : p.author;
   const content = aiBotDisplayContent(p.content, authorInfo);
+  const feedContent = p.board_id === 2 ? content : postText(p.title, content);
   const followState = useAuthorFollow(
     authorId,
     Boolean(authorInfo?.is_following || p.is_following),
@@ -788,9 +793,8 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
                       followPending={followState.pending}
                       onToggleFollow={followState.toggle}
                     />
-                    {p.title && <h1><EmojiText text={p.title} /></h1>}
                     {marketSummaryNode}
-                    {content && <div className="post-body details-text"><EmojiText text={content} /></div>}
+                    {feedContent && <div className="post-body details-text"><EmojiText text={feedContent} /></div>}
                     {Array.isArray(p.topics) && p.topics.length > 0 && (
                       <div className="post-detail-topics" aria-label="帖子话题">
                         {p.topics.map((topic: Entity | string, index: number) => {

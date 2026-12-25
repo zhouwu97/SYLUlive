@@ -5,6 +5,8 @@ import { Form, useUI } from "./ui";
 import { bridge } from './bridge';
 import { providers } from '@sylulive/academic-contracts';
 import { LoginPanel } from './login-panel';
+import { MobileEmailFlow } from './mobile-auth';
+import { useMobile } from './mobile';
 import { forgetSavedPasswords } from './login-history';
 function announceAuthChange(){const channel=new BroadcastChannel('sylulive-auth');channel.postMessage('changed');channel.close()}
 const AuthContext = createContext<{
@@ -106,6 +108,19 @@ function EmailFlow({ reset = false, initialEmail = "" }: { reset?: boolean; init
   const ui = useUI();
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const mobile = useMobile();
+  const openLogin = (account: string) => ui.open("登录沈理校园", <Login initialAccount={account} />);
+  async function finish(email: string) {
+    let clearingFailed = false;
+    if (reset) {
+      try { await forgetSavedPasswords({ account: email }); }
+      catch { clearingFailed = true; }
+    }
+    if (!active.current) return;
+    ui.notify(clearingFailed ? "密码已重置，本机旧密码未能清理，请移除对应记录" : reset ? "密码已重置，请重新登录" : "注册已完成，请登录");
+    openLogin(email);
+  }
+  if (mobile) return <MobileEmailFlow reset={reset} initialEmail={initialEmail} onDone={finish} onLogin={openLogin} />;
   return (
     <section className="auth-email-panel">
       <p className="auth-email-intro">{reset ? "先获取邮箱验证码，再设置新密码。" : "使用邮箱注册，连接校园里的每一天。"}</p>
@@ -144,18 +159,10 @@ function EmailFlow({ reset = false, initialEmail = "" }: { reset?: boolean; init
             reset ? "/api/password/email/reset" : "/api/register/email",
             reset?data:{...data,user_agreement_accepted:form.get('agreements')==='on',privacy_policy_accepted:form.get('agreements')==='on'},
           );
-          let clearingFailed = false;
-          if (reset) {
-            try { await forgetSavedPasswords({ account: String(data.email) }); }
-            catch { clearingFailed = true; }
-          }
-          if (active.current) {
-            ui.notify(clearingFailed ? "密码已重置，本机旧密码未能清理，请移除对应记录" : reset ? "密码已重置，请重新登录" : "注册已完成，请登录");
-            ui.open("登录沈理校园", <Login initialAccount={String(data.email)} />);
-          }
+          await finish(String(data.email));
         }}
       >{!reset&&<label className="check-label"><input name="agreements" type="checkbox" required/>我已阅读并同意<a href="/terms" target="_blank" rel="noreferrer">用户协议</a>与<a href="/privacy" target="_blank" rel="noreferrer">隐私政策</a></label>}</Form>
-      <button className="link-btn auth-back" type="button" onClick={() => ui.open("登录沈理校园", <Login initialAccount={initialEmail} />)}>返回登录</button>
+      <button className="link-btn auth-back" type="button" onClick={() => openLogin(initialEmail)}>返回登录</button>
     </section>
   );
 }

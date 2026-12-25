@@ -238,7 +238,7 @@ for (const theme of ["light", "dark"]) {
         };
       });
       expect(layers.border).toBe("1px");
-      expect(layers.radius).toBe("16px");
+      expect(layers.radius).toBe(width <= 600 ? "20px" : "16px");
       expect(layers.fullWidthSubmit).toBe(true);
       expect(layers.grouped).toBe(true);
       expect(layers.resultHeight).toBe("5px");

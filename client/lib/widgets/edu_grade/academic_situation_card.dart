@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/edu_academic_situation.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 
 /// 官方学业概览卡片（置于“学业总览”顶部）
@@ -24,30 +26,17 @@ class AcademicSituationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = isDark ? Colors.white : const Color(0xFF1F2328);
-    final subColor = isDark ? Colors.grey.shade400 : const Color(0xFF7A8087);
-    final accentColor =
-        isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : const Color(0xFFE2EFEA);
+    final titleColor = AppThemeTokens.of(context).textPrimary;
+    final subColor = AppThemeTokens.of(context).textSecondary;
+    final borderColor =
+        isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE4E4EA);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: AppCardSurface(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
         decoration: BoxDecoration(
-          gradient: isDark
-              ? null
-              : const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white,
-                    Color(0xFFF1FBF7),
-                  ],
-                ),
-          color: isDark ? const Color(0xFF1E2226) : null,
+          color: AppThemeTokens.of(context).card,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: borderColor),
           boxShadow: isDark
@@ -63,7 +52,7 @@ class AcademicSituationCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 顶栏：标题 + 官方数据徽章 + 刷新状态
+            // 顶栏：标题 + 同步时间 + 刷新状态
             Row(
               children: [
                 Text(
@@ -74,34 +63,30 @@ class AcademicSituationCard extends StatelessWidget {
                     color: titleColor,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? accentColor.withValues(alpha: 0.14)
-                        : const Color(0xFFEAF6F3),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    '官方数据',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
-                    ),
-                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: situation == null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          _syncText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(fontSize: 12, color: subColor),
+                        ),
                 ),
-                const Spacer(),
-                if (isRefreshing || isLoading)
+                if (isRefreshing || isLoading) ...[
+                  const SizedBox(width: 8),
                   SizedBox(
                     width: 14,
                     height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(accentColor),
+                      valueColor: AlwaysStoppedAnimation(
+                          AppThemeTokens.of(context).primary),
                     ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 16),
@@ -114,52 +99,63 @@ class AcademicSituationCard extends StatelessWidget {
                     child: _buildGpaMetric(
                       title: '全部课程 GPA',
                       value: situation!.allGpa?.toStringAsFixed(2) ?? '--',
-                      accentColor: accentColor,
+                      valueColor: titleColor,
                       subColor: subColor,
                     ),
                   ),
                   Container(
                     width: 1,
                     height: 36,
-                    color: isDark ? Colors.white12 : const Color(0xFFE2EFEA),
+                    color: isDark ? Colors.white12 : const Color(0xFFE4E4EA),
                   ),
                   Expanded(
                     child: _buildGpaMetric(
                       title: '学位课程 GPA',
                       value: situation!.degreeGpa?.toStringAsFixed(2) ?? '--',
-                      accentColor: accentColor,
+                      valueColor: titleColor,
                       subColor: subColor,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              // 课程进度 Pills
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              const SizedBox(height: 16),
+              Row(
                 children: [
-                  _buildStatPill('计划 ${situation!.totalCourses} 门', accentColor, isDark),
-                  _buildStatPill('已通过 ${situation!.passedCourses} 门', accentColor, isDark),
-                  if (situation!.inProgressCourses > 0)
-                    _buildStatPill('在读 ${situation!.inProgressCourses} 门', accentColor, isDark),
-                  if (situation!.failedCourses > 0)
-                    _buildStatPill('未通过 ${situation!.failedCourses} 门', const Color(0xFFE54848), isDark),
-                  if (situation!.notStartedCourses > 0)
-                    _buildStatPill('未修 ${situation!.notStartedCourses} 门', subColor, isDark),
+                  Expanded(
+                    child: Text(
+                      [
+                        '已通过 ${situation!.passedCourses}',
+                        if (situation!.inProgressCourses > 0)
+                          '在读 ${situation!.inProgressCourses}',
+                        if (situation!.notStartedCourses > 0)
+                          '未修 ${situation!.notStartedCourses}',
+                        '共 ${situation!.totalCourses}',
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 13, color: subColor),
+                    ),
+                  ),
+                  if (situation!.failedCourses > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.dangerSurfaceDark
+                            : AppColors.dangerSurfaceLight,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '未通过 ${situation!.failedCourses} 门',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.dangerText(isDark),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ),
-              const SizedBox(height: 12),
-              // 底部更新时间
-              Text(
-                updatedAt == null
-                    ? '教务官方数据 · 暂未记录同步时间'
-                    : '教务官方数据 · ${updatedAt!.toLocal().month}月${updatedAt!.toLocal().day}日 ${updatedAt!.toLocal().hour.toString().padLeft(2, '0')}:${updatedAt!.toLocal().minute.toString().padLeft(2, '0')} 同步',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: subColor,
-                  fontWeight: FontWeight.w400,
-                ),
               ),
             ] else if (isLoading) ...[
               const Center(
@@ -198,7 +194,7 @@ class AcademicSituationCard extends StatelessWidget {
   Widget _buildGpaMetric({
     required String title,
     required String value,
-    required Color accentColor,
+    required Color valueColor,
     required Color subColor,
   }) {
     return Column(
@@ -208,8 +204,8 @@ class AcademicSituationCard extends StatelessWidget {
           style: TextStyle(
             fontSize: 26,
             height: 1,
-            fontWeight: FontWeight.w800,
-            color: accentColor,
+            fontWeight: FontWeight.w700,
+            color: valueColor,
           ),
         ),
         const SizedBox(height: 6),
@@ -225,23 +221,10 @@ class AcademicSituationCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatPill(String label, Color color, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: isDark
-            ? color.withValues(alpha: 0.12)
-            : color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
+  String get _syncText {
+    final time = updatedAt?.toLocal();
+    if (time == null) return '暂未记录同步时间';
+    String pad(int value) => value.toString().padLeft(2, '0');
+    return '${time.month} 月 ${time.day} 日 ${pad(time.hour)}:${pad(time.minute)} 同步';
   }
 }

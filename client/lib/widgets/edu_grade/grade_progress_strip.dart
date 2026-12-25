@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_colors.dart';
+
 class GradeProgressStrip extends StatelessWidget {
   final int passed;
   final int failed;
@@ -33,8 +35,8 @@ class GradeProgressStrip extends StatelessWidget {
         height: 8,
         child: Row(
           children: [
-            _segment(context, passed / total, Colors.green),
-            _segment(context, failed / total, Colors.red),
+            _segment(context, passed / total, AppColors.success),
+            _segment(context, failed / total, AppColors.danger),
             _segment(context, inProgress / total, Colors.blueGrey),
             _segment(
               context,

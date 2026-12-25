@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/theme_provider.dart';
 import '../../models/edu_credit_requirement.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_motion.dart';
 import 'academic_requirement_state.dart';
 import '../app_card.dart';
@@ -31,66 +30,41 @@ class _AcademicRequirementCardState extends State<AcademicRequirementCard> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBackground = isDark
-        ? AppColors.surfaceSecondaryDark
-        : AppColors.surfaceSecondaryLight;
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
-    final headerTint =
-        isDark ? AppColors.brandSurfaceDark : AppColors.brandSurfaceLight;
-    final headerBackground =
-        customBackground ? headerTint.withValues(alpha: 0.12) : headerTint;
-    final borderColor =
-        isDark ? AppColors.borderSubtleDark : AppColors.borderNormalLight;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: AppCardMaterial(
-        color: cardBackground,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: borderColor),
+    return Column(
+      children: [
+        _buildHeader(isDark),
+        AnimatedOpacity(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : AppMotion.fast,
+          curve: AppMotion.standard,
+          opacity: _isExpanded ? 1 : 0,
+          // 内容在状态切换时直接采用最终布局，避免长课程列表逐帧
+          // 从 height=0 重新 layout 到完整高度。
+          child: _isExpanded
+              ? _buildCourseList(isDark)
+              : const SizedBox(width: double.infinity),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(1),
-          child: Column(
-            children: [
-              _buildHeader(isDark, headerBackground),
-              AnimatedOpacity(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppMotion.fast,
-                curve: AppMotion.standard,
-                opacity: _isExpanded ? 1 : 0,
-                // 内容在状态切换时直接采用最终布局，避免长课程列表逐帧
-                // 从 height=0 重新 layout 到完整高度。
-                child: _isExpanded
-                    ? _buildCourseList(isDark)
-                    : const SizedBox(width: double.infinity),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 
-  Widget _buildHeader(bool isDark, Color background) {
+  Widget _buildHeader(bool isDark) {
     final titleColor =
         isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
     final summaryColor =
         isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
+
+    final required = module.requiredCredits;
+    final earned = _formatCredits(module.earnedCredits);
 
     return Semantics(
       button: true,
       expanded: _isExpanded,
       child: InkWell(
         onTap: () => setState(() => _isExpanded = !_isExpanded),
-        child: Ink(
-          width: double.infinity,
-          color: background,
-          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 10, 13),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -105,41 +79,46 @@ class _AcademicRequirementCardState extends State<AcademicRequirementCard> {
                           child: Text(
                             module.name,
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
                               color: titleColor,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        AcademicRequirementState(status: module.status),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        if (module.requiredCredits != null)
-                          Text(
-                            '最低 ${_formatCredits(module.requiredCredits!)} 学分',
-                            style: TextStyle(fontSize: 12, color: summaryColor),
-                          ),
-                        if (module.requiredCourseCount != null)
-                          Text(
-                            '最低 ${module.requiredCourseCount} 门',
-                            style: TextStyle(fontSize: 12, color: summaryColor),
-                          ),
-                        Text(
-                          '已获 ${_formatCredits(module.earnedCredits)} 学分',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.brandPrimary,
-                          ),
+                        AcademicRequirementState(
+                          status: module.status,
+                          progress: required != null && required > 0
+                              ? module.earnedCredits / required
+                              : null,
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      [
+                        required == null
+                            ? '已获 $earned 学分'
+                            : '已获 $earned / ${_formatCredits(required)} 学分',
+                        if ((module.requiredCourseCount ?? 0) > 1)
+                          '最低 ${module.requiredCourseCount} 门',
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 13, color: summaryColor),
+                    ),
+                    if (required != null && required > 0) ...[
+                      const SizedBox(height: 9),
+                      LinearProgressIndicator(
+                        value:
+                            (module.earnedCredits / required).clamp(0.0, 1.0),
+                        minHeight: 5,
+                        borderRadius: BorderRadius.circular(99),
+                        backgroundColor:
+                            AppThemeTokens.of(context).surfaceMuted,
+                        color: module.status == 'completed'
+                            ? AppColors.success
+                            : AppThemeTokens.of(context).primary,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -170,7 +149,7 @@ class _AcademicRequirementCardState extends State<AcademicRequirementCard> {
 
     if (courses.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(
@@ -187,8 +166,7 @@ class _AcademicRequirementCardState extends State<AcademicRequirementCard> {
           if (index > 0)
             const AppCardDivider(
               height: 1,
-              indent: 14,
-              endIndent: 14,
+              indent: 16,
             ),
           _RequirementCourseRow(course: courses[index]),
         ],
@@ -215,11 +193,8 @@ class _RequirementCourseRow extends StatelessWidget {
         isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
     final subColor =
         isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
-    final statusColor = course.completed == true
-        ? AppColors.success
-        : course.completed == false
-            ? (isDark ? AppColors.textMutedLight : AppColors.textSecondaryLight)
-            : AppColors.brandPrimary;
+    final statusColor =
+        course.completed == true ? AppColors.successText(isDark) : subColor;
 
     final metadata = <String>[
       if (course.courseCode.isNotEmpty) course.courseCode,
@@ -229,7 +204,7 @@ class _RequirementCourseRow extends StatelessWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

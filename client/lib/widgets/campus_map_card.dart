@@ -130,9 +130,6 @@ class CampusMapCard extends StatelessWidget {
                         backgroundColor: Theme.of(context).primaryColor,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                       icon: const Icon(Icons.zoom_in_map_rounded, size: 20),
                       label: const Text(
@@ -241,7 +238,7 @@ class _MapControlFullscreenOverlayState
                   blur: 10,
                   opacity: 0.2,
                   child: Icon(
-                    Icons.arrow_back_ios_new,
+                    Icons.arrow_back_ios_new_rounded,
                     color: Colors.white,
                     size: 20,
                   ),

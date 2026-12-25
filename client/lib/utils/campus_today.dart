@@ -12,6 +12,13 @@ class CampusTodayEntry {
     required this.kind,
     required this.title,
     required this.subtitle,
+    required this.name,
+    required this.start,
+    required this.end,
+    this.location = '',
+    this.teacher = '',
+    this.sections = '',
+    this.count = 1,
     this.courseState,
   });
 
@@ -19,6 +26,17 @@ class CampusTodayEntry {
   final CampusTodayEntryKind kind;
   final String title;
   final String subtitle;
+  final String name;
+  final DateTime start;
+  final DateTime end;
+  final String location;
+  final String teacher;
+
+  /// 课程节次，例如「第 5–6 节」。
+  final String sections;
+
+  /// 还没结束的考试场数。
+  final int count;
   final CampusTodayCourseState? courseState;
 }
 
@@ -63,13 +81,21 @@ List<CampusTodayEntry> buildCampusTodayEntries({
         ? '正在上课 · ${course.name}'
         : '下一节课 · ${course.name}';
     final time = courseState == CampusTodayCourseState.active
-        ? '现在 ${_formatClock(selectedCourse.start)}–${_formatClock(selectedCourse.end)}'
-        : '今天 ${_formatClock(selectedCourse.start)}';
+        ? '现在 ${formatClock(selectedCourse.start)}–${formatClock(selectedCourse.end)}'
+        : '今天 ${formatClock(selectedCourse.start)}';
     entries.add(CampusTodayEntry(
       id: 'next-class',
       kind: CampusTodayEntryKind.course,
       title: title,
       subtitle: '$time$suffix',
+      name: course.name,
+      start: selectedCourse.start,
+      end: selectedCourse.end,
+      location: course.location?.trim() ?? '',
+      teacher: course.teacher?.trim() ?? '',
+      sections: course.startSection == course.endSection
+          ? '第 ${course.startSection} 节'
+          : '第 ${course.startSection}–${course.endSection} 节',
       courseState: courseState,
     ));
   }
@@ -84,12 +110,17 @@ List<CampusTodayEntry> buildCampusTodayEntries({
     final location = _optionalPart(exam.location);
     final timing = exam.startTime.isAfter(now)
         ? _formatExamStart(exam.startTime, now)
-        : '进行中 · ${_formatClock(exam.startTime)}';
+        : '进行中 · ${formatClock(exam.startTime)}';
     entries.add(CampusTodayEntry(
       id: 'next-exam',
       kind: CampusTodayEntryKind.exam,
       title: '考试 · ${exam.name}',
       subtitle: '$timing$location',
+      name: exam.name,
+      start: exam.startTime,
+      end: exam.endTime,
+      location: exam.location.trim(),
+      count: nextExam.length,
     ));
   }
   return entries;
@@ -151,15 +182,15 @@ DateTime? _sectionTime(int section, DateTime day) {
   );
 }
 
-String _formatClock(DateTime time) =>
+String formatClock(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
 String _formatExamStart(DateTime start, DateTime now) {
   final sameDay = _sameDate(start, now);
-  if (sameDay) return '今天 ${_formatClock(start)}';
+  if (sameDay) return '今天 ${formatClock(start)}';
   final tomorrow = now.add(const Duration(days: 1));
-  if (_sameDate(start, tomorrow)) return '明天 ${_formatClock(start)}';
-  return '${start.month}月${start.day}日 ${_formatClock(start)}';
+  if (_sameDate(start, tomorrow)) return '明天 ${formatClock(start)}';
+  return '${start.month} 月 ${start.day} 日 ${formatClock(start)}';
 }
 
 String _optionalPart(String? value) {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
 import 'app_card.dart';
 
 /// 查询进行中沿用二课页面的卡片尺寸和材质，不另画一块实色底面。
@@ -28,11 +27,12 @@ class ErkeQueryProgress extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                const SizedBox(
+                SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: AppColors.brandPrimary),
+                      strokeWidth: 2,
+                      color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

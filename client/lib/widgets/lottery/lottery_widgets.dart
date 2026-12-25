@@ -80,15 +80,15 @@ enum LotteryTone { success, warning, danger, neutral }
   final dark = tokens.isDark;
   return switch (tone) {
     LotteryTone.success => (
-        dark ? const Color(0xFF4CC98A) : AppColors.success,
+        tokens.success,
         dark ? AppColors.successSurfaceDark : AppColors.successSurfaceLight,
       ),
     LotteryTone.warning => (
-        dark ? const Color(0xFFF5B544) : const Color(0xFFB76E00),
+        tokens.warning,
         dark ? AppColors.warningSurfaceDark : AppColors.warningSurfaceLight,
       ),
     LotteryTone.danger => (
-        dark ? const Color(0xFFFF7070) : AppColors.danger,
+        tokens.error,
         dark ? AppColors.dangerSurfaceDark : AppColors.dangerSurfaceLight,
       ),
     LotteryTone.neutral => (tokens.textSecondary, tokens.surfaceMuted),
@@ -308,7 +308,7 @@ class LotteryHeroCard extends StatelessWidget {
                   style: AppThemeStyle.of(context).title(TextStyle(
                     fontSize: 22,
                     height: 1.25,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: tokens.textPrimary,
                   )),
                 ),
@@ -475,7 +475,7 @@ class _LotteryCountdown extends StatelessWidget {
                             text: parts[i].$1.toString().padLeft(2, '0'),
                             style: const TextStyle(
                               fontSize: 24,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),

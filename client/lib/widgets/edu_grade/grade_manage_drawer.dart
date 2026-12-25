@@ -141,7 +141,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
         const Expanded(
           child: Text(
             '成绩管理',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           ),
         ),
         IconButton(
@@ -155,7 +155,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
 
   Widget _buildCompactAcademicCard(BuildContext context) {
     final colors = AppThemeTokens.of(context);
-    final accent = colors.primary;
+    final valueColor = colors.textPrimary;
     final subColor = colors.textSecondary;
 
     return AppCardSurface(
@@ -193,7 +193,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                     '全部课程',
                     widget.academicSituation!.allGpa?.toStringAsFixed(2) ??
                         '--',
-                    accent,
+                    valueColor,
                     subColor,
                   ),
                 ),
@@ -203,34 +203,40 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                     '学位课',
                     widget.academicSituation!.degreeGpa?.toStringAsFixed(2) ??
                         '--',
-                    accent,
+                    valueColor,
                     subColor,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _statPill('计划', widget.academicSituation!.totalCourses, accent),
-                _statPill(
-                    '通过', widget.academicSituation!.passedCourses, accent),
-                _statPill(
-                    '未过', widget.academicSituation!.failedCourses, accent),
-                _statPill(
-                    '在读', widget.academicSituation!.inProgressCourses, accent),
-                _statPill(
-                    '未修', widget.academicSituation!.notStartedCourses, accent),
-              ],
+            Text(
+              [
+                '通过 ${widget.academicSituation!.passedCourses}',
+                '在读 ${widget.academicSituation!.inProgressCourses}',
+                '未修 ${widget.academicSituation!.notStartedCourses}',
+                '共 ${widget.academicSituation!.totalCourses} 门',
+              ].join(' · '),
+              style: TextStyle(fontSize: 12, color: subColor),
             ),
+            if (widget.academicSituation!.failedCourses > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                '未过 ${widget.academicSituation!.failedCourses} 门',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colors.error),
+              ),
+            ],
           ] else ...[
             Row(
               children: [
-                Expanded(child: _gpaMiniMetric('全部课程', '--', accent, subColor)),
+                Expanded(
+                    child: _gpaMiniMetric('全部课程', '--', valueColor, subColor)),
                 const SizedBox(width: 12),
-                Expanded(child: _gpaMiniMetric('学位课', '--', accent, subColor)),
+                Expanded(
+                    child: _gpaMiniMetric('学位课', '--', valueColor, subColor)),
               ],
             ),
             const SizedBox(height: 14),
@@ -245,7 +251,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
   }
 
   Widget _gpaMiniMetric(
-      String label, String value, Color accent, Color subColor) {
+      String label, String value, Color valueColor, Color subColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -253,31 +259,13 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
           value,
           style: TextStyle(
               fontSize: 32,
-              fontWeight: FontWeight.w800,
-              color: accent,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
               height: 1.1),
         ),
         const SizedBox(height: 4),
         Text(label, style: TextStyle(fontSize: 12, color: subColor)),
       ],
-    );
-  }
-
-  Widget _statPill(String label, int value, Color accent) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        '$label $value',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          color: accent,
-        ),
-      ),
     );
   }
 
@@ -323,7 +311,8 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
                 ),
               ),
               Icon(Icons.chevron_right_rounded,
-                  size: 20, color: colors.textTertiary),
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
             ],
           ),
         ),
@@ -449,7 +438,7 @@ class _GradeManageDrawerState extends State<GradeManageDrawer> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const BackButtonIcon(),
                 onPressed: () => setState(() => _page = _DrawerPage.menu),
               ),
               const Text(

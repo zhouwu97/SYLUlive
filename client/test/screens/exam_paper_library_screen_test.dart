@@ -440,7 +440,7 @@ void main() {
     expect(find.text('试卷库'), findsOneWidget);
     expect(find.text('搜索课程名或关键词'), findsOneWidget);
     expect(find.byTooltip('我的投稿'), findsOneWidget);
-    expect(find.text('投稿'), findsOneWidget);
+    expect(find.byTooltip('投稿'), findsOneWidget);
     expect(find.text('共 128 份试卷'), findsOneWidget);
     expect(find.text('高等数学'), findsOneWidget);
   });

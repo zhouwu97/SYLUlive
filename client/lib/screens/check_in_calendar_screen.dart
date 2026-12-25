@@ -1,18 +1,26 @@
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
-import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../widgets/app_page_background.dart';
 import '../providers/auth_provider.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_card.dart';
-import '../theme/app_radius.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/stat_band.dart';
+import '../theme/app_haptics.dart';
+import '../theme/app_motion.dart';
+import '../widgets/motion/rolling_count.dart';
+import '../widgets/motion/spring_pop.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/motion/busy_label.dart';
+import '../widgets/motion/pressable_scale.dart';
+import '../widgets/fading_app_bar.dart';
 
 class CheckInCalendarScreen extends StatefulWidget {
   final DateTime Function()? now;
@@ -66,6 +74,9 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
   _CalendarDaySelection? _selectedDaySelection;
   bool _autoCheckInAttempted = false;
   int _monthTransitionDirection = 0;
+
+  /// 本次打开页面刚签到领到的经验，用来播一次飘字。
+  int? _earnedExp;
 
   DateTime get _deviceToday {
     final now = widget.now?.call() ?? DateTime.now();
@@ -354,7 +365,6 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) {
-        final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
         return AppAlertDialog(
           title: const Text('使用补签卡'),
           content: Text(
@@ -368,11 +378,6 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
               child: const Text('取消'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor:
-                    isDark ? const Color(0xFF707070) : const Color(0xFF363636),
-                foregroundColor: Colors.white,
-              ),
               onPressed: () => Navigator.pop(dialogContext, true),
               child: const Text('确认补签'),
             ),
@@ -406,10 +411,9 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       if (already) {
         AppFeedback.showSnackBar(context, '该日期已经签到');
       } else {
-        HapticFeedback.lightImpact();
-        final streakMessage = streakExpAdjustment > 0
-            ? '，连续签到补差 +$streakExpAdjustment'
-            : '';
+        AppHaptics.success();
+        final streakMessage =
+            streakExpAdjustment > 0 ? '，连续签到补差 +$streakExpAdjustment' : '';
         final cardMessage = cardsAwarded > 0 ? '，获得补签卡 +$cardsAwarded' : '';
         AppFeedback.showSnackBar(
           context,
@@ -447,18 +451,21 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       setState(() {
         _serverToday = serverToday;
         _visibleMonth = DateTime(serverToday.year, serverToday.month);
-        _checkedInToday = true;
-        _streakDays = streak;
       });
+      // 日历、天数和按钮等新数据到齐后一起变化。
       await _loadData(showLoading: false, forceRefresh: true);
       unawaited(auth.refreshUser());
       if (!mounted) return;
+      setState(() {
+        _checkedInToday = true;
+        _streakDays = streak;
+      });
 
       if (already) {
         AppFeedback.showSnackBar(context, '今天已经签过到了');
       } else {
-        HapticFeedback.lightImpact();
-        await _showSuccessSheet(streak, earnedExp);
+        AppHaptics.success();
+        setState(() => _earnedExp = earnedExp);
       }
     } on DioException catch (error) {
       if (!mounted) return;
@@ -473,60 +480,6 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     } finally {
       if (mounted) setState(() => _checkingIn = false);
     }
-  }
-
-  Future<void> _showSuccessSheet(int streakDays, int earnedExp) {
-    return showAppModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) {
-        final scheme = Theme.of(context).colorScheme;
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.task_alt_rounded,
-                    color: Color(0xFF15803D),
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  '签到成功',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '连续 $streakDays 天 · 经验 +$earnedExp',
-                  style: TextStyle(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('知道了'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   Widget _buildMonthContent() {
@@ -591,7 +544,6 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       AppPageBackground(builder: _buildPageWithBackground);
 
   Widget _buildPageWithBackground(BuildContext context) {
-    final theme = Theme.of(context);
     final selection = _selectedDaySelection;
     final selectedDateText = _selectedDate == null
         ? ''
@@ -608,22 +560,7 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
     } else {
       actionOnPressed = _checkedInToday || _checkingIn ? null : _doCheckIn;
     }
-    final actionIcon = switch (selection) {
-      _CalendarDaySelection.makeup => Icons.event_repeat_rounded,
-      _CalendarDaySelection.signed => Icons.check_circle_rounded,
-      _CalendarDaySelection.noMakeupCard => Icons.confirmation_number_outlined,
-      _CalendarDaySelection.outsideMonth ||
-      _CalendarDaySelection.future =>
-        Icons.event_busy_rounded,
-      _CalendarDaySelection.today ||
-      null =>
-        _checkedInToday ? Icons.check_circle_rounded : Icons.task_alt_rounded,
-    };
-    final actionLabel = _makingUp
-        ? '补签中'
-        : _checkingIn
-            ? '签到中'
-            : switch (selection) {
+    final actionLabel = switch (selection) {
                 _CalendarDaySelection.makeup => '使用补签卡补签 $selectedDateText',
                 _CalendarDaySelection.signed =>
                   _records[_selectedDate]?.isCompensation == true
@@ -634,16 +571,13 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                 _CalendarDaySelection.future => '未来日期不可补签',
                 _CalendarDaySelection.today ||
                 null =>
-                  _checkedInToday ? '今日已签到' : '签到领取 $_nextExp 经验',
+                  _checkedInToday ? '今天已签到' : '签到领取 $_nextExp 经验',
               };
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          '签到日历',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: RefreshIndicator(
+      appBar: FadingAppBar(child: AppBar(
+        title: const Text('签到日历'),
+      )),
+      body: AppRefreshIndicator(
         onRefresh: () => _loadData(
           showLoading: false,
           forceRefresh: true,
@@ -656,7 +590,7 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 680),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -667,27 +601,36 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
                           monthCount: _records.length,
                           nextExp: _nextExp,
                           makeupCards: _makeupCards,
+                          earnedExp: _earnedExp,
                         ),
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 14),
                         GestureDetector(
                           key: const ValueKey('check-in-month-swipe-area'),
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragEnd: _handleMonthSwipe,
-                          child: AppContentSurface.card(
-                              child: Column(
-                            children: [
-                              _MonthHeader(
-                                month: _visibleMonth,
-                                canGoNext: !_isCurrentMonth,
-                                onPrevious: () => _changeMonth(-1),
-                                onNext: () => _changeMonth(1),
+                          child: AppCardSurface(
+                              padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+                              decoration: BoxDecoration(
+                                color: AppThemeTokens.of(context).card,
+                                borderRadius: BorderRadius.circular(
+                                    AppShape.of(context).lg),
                               ),
-                              const SizedBox(height: 10),
-                              _buildMonthContent(),
-                              const SizedBox(height: 16),
-                              _CalendarLegend(theme: theme),
-                            ],
-                          )),
+                              child: Column(
+                                children: [
+                                  _MonthHeader(
+                                    month: _visibleMonth,
+                                    canGoNext: !_isCurrentMonth,
+                                    onPrevious: () => _changeMonth(-1),
+                                    onNext: () => _changeMonth(1),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  _buildMonthContent(),
+                                  const SizedBox(height: 16),
+                                  _CalendarLegend(
+                                      todaySigned:
+                                          _records.containsKey(_today)),
+                                ],
+                              )),
                         ),
                       ],
                     ),
@@ -700,99 +643,31 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       ),
       bottomNavigationBar: SafeArea(
         top: false,
-        child: AppCardSurface(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(AppRadius.lg),
-            ),
-            border: Border(
-              top: BorderSide(color: theme.colorScheme.outlineVariant),
-            ),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 648),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: _CheckInActionButton(
-                  onPressed: actionOnPressed,
-                  icon: _checkingIn || _makingUp
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(actionIcon),
-                  label: actionLabel,
+              child: PressableScale(
+                enabled: actionOnPressed != null,
+                child: FilledButton(
+                key: const ValueKey('check-in-primary-action'),
+                onPressed: actionOnPressed,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600),
                 ),
+                child: BusyLabel(
+                  label: actionLabel,
+                  busy: _checkingIn || _makingUp,
+                ),
+              ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CheckInActionButton extends StatelessWidget {
-  final VoidCallback? onPressed;
-  final Widget icon;
-  final String label;
-
-  const _CheckInActionButton({
-    required this.onPressed,
-    required this.icon,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colors = enabled
-        ? (isDark
-            ? const [Color(0xFF747474), Color(0xFF383838)]
-            : const [Color(0xFF666666), Color(0xFF292929)])
-        : (isDark
-            ? const [Color(0xFF333333), Color(0xFF292929)]
-            : const [Color(0xFFE2E2E2), Color(0xFFD5D5D5)]);
-    final disabledForeground =
-        isDark ? const Color(0xFF898989) : const Color(0xFF8E8E8E);
-
-    return DecoratedBox(
-      key: const ValueKey('check-in-primary-action-gradient'),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: colors,
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          disabledBackgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          disabledForegroundColor: disabledForeground,
-          elevation: 0,
-          shadowColor: Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          shape: const StadiumBorder(),
-        ),
-        onPressed: onPressed,
-        icon: icon,
-        label: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -806,6 +681,7 @@ class _CheckInSummary extends StatelessWidget {
   final int monthCount;
   final int nextExp;
   final int makeupCards;
+  final int? earnedExp;
 
   const _CheckInSummary({
     required this.checkedInToday,
@@ -814,174 +690,124 @@ class _CheckInSummary extends StatelessWidget {
     required this.monthCount,
     required this.nextExp,
     required this.makeupCards,
+    required this.earnedExp,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final foreground = isDark ? Colors.white : const Color(0xFF29312C);
-    return AppCardSurface(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1C211E) : const Color(0xFFF5F7F5),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: isDark ? const Color(0xFF303630) : const Color(0xFFE3E7E3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final tokens = AppThemeTokens.of(context);
+    return Column(
+      children: [
+        AppCardSurface(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          decoration: BoxDecoration(
+            color: tokens.card,
+            borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+          ),
+          child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF252B27) : Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.calendar_month_rounded,
-                  color: isDark
-                      ? const Color(0xFF94A89A)
-                      : const Color(0xFF607568),
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      RollingCount(
+                        streakDays,
+                        animate: earnedExp != null,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 52,
+                          height: 1.1,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (earnedExp != null)
+                        Positioned(
+                          left: 4,
+                          bottom: 50,
+                          child: _FloatingExp(earnedExp!),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    '天连续签到',
+                    style: TextStyle(color: tokens.textSecondary, fontSize: 13),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
                       checkedInToday ? '今天已完成签到' : '今天还未签到',
                       style: TextStyle(
-                        color: foreground,
+                        color: tokens.textPrimary,
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       checkedInToday
                           ? '明天继续可领取 $nextExp 经验'
                           : '签到后可领取 $nextExp 经验',
-                      style: TextStyle(
-                        color: foreground.withValues(alpha: 0.68),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Semantics(
-                label: '补签卡 $makeupCards 张',
-                excludeSemantics: true,
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.confirmation_number_outlined,
-                          size: 18,
-                          color: foreground.withValues(alpha: 0.72),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '$makeupCards',
-                          style: TextStyle(
-                            color: foreground,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      '补签卡',
-                      style: TextStyle(
-                        color: foreground.withValues(alpha: 0.58),
-                        fontSize: 10.5,
-                      ),
+                      textAlign: TextAlign.end,
+                      style:
+                          TextStyle(color: tokens.textSecondary, fontSize: 13),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const AppCardDivider(
-            height: 1,
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _SummaryMetric(
-                  value: '$streakDays',
-                  label: '当前连续',
-                  foreground: foreground,
-                ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  value: '$longestStreak',
-                  label: '最长连续',
-                  foreground: foreground,
-                ),
-              ),
-              Expanded(
-                child: _SummaryMetric(
-                  value: '$monthCount',
-                  label: '本月签到',
-                  foreground: foreground,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 14),
+        StatBand(items: [
+          ('本月签到', '$monthCount', null),
+          ('最长连续', '$longestStreak', null),
+          ('补签卡', '$makeupCards', null),
+        ]),
+      ],
     );
   }
 }
 
-class _SummaryMetric extends StatelessWidget {
-  final String value;
-  final String label;
-  final Color foreground;
+/// 签到成功后从天数上方飘起的「经验 +N」。
+class _FloatingExp extends StatelessWidget {
+  const _FloatingExp(this.exp);
 
-  const _SummaryMetric({
-    required this.value,
-    required this.label,
-    required this.foreground,
-  });
+  final int exp;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: foreground,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
+    final still = AppMotion.reducedMotion(context);
+    return Semantics(
+      liveRegion: true,
+      label: '签到成功，经验 +$exp',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1500),
+        builder: (context, t, child) => Opacity(
+          opacity: (t < .15 ? t / .15 : (1 - t) / .4).clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, still ? 0 : -22 * Curves.easeOutCubic.transform(t)),
+            child: child,
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
+        child: Text(
+          '经验 +$exp',
+          softWrap: false,
           style: TextStyle(
-            color: foreground.withValues(alpha: 0.62),
-            fontSize: 11,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: AppThemeTokens.of(context).primary,
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -1017,7 +843,7 @@ class _MonthHeader extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -1132,24 +958,24 @@ class _CalendarDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
     final scheme = Theme.of(context).colorScheme;
     final isSigned = record != null;
     final isToday = date == today;
     final isFuture = date.isAfter(today);
     final isMissed = date.isBefore(today) && !isSigned;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fillColor = isSigned
-        ? (isDark ? const Color(0xFF28332C) : const Color(0xFFEAF0EC))
-        : isMissed
-            ? (isDark ? const Color(0xFF342725) : const Color(0xFFF7F1F0))
-            : Colors.transparent;
+    final fillColor = !isSigned
+        ? Colors.transparent
+        : isToday
+            ? tokens.primaryFill
+            : scheme.primaryContainer;
     final textColor = isSigned
-        ? (isDark ? const Color(0xFFB7C8BC) : const Color(0xFF4E6858))
-        : isMissed
-            ? (isDark ? const Color(0xFFD0AAA4) : const Color(0xFF9A6B65))
-            : isFuture
-                ? scheme.onSurface.withValues(alpha: 0.25)
-                : scheme.onSurface;
+        ? (isToday ? tokens.onPrimaryFill : scheme.onPrimaryContainer)
+        : isFuture
+            ? tokens.textDisabled
+            : isMissed
+                ? tokens.textSecondary
+                : tokens.textPrimary;
     final isCompensation = record?.isCompensation == true;
     final dateState = isCompensation
         ? '${isToday ? '，今天' : ''}，已补偿'
@@ -1176,50 +1002,52 @@ class _CalendarDay extends StatelessWidget {
             height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: fillColor,
               shape: BoxShape.circle,
-              border: selected
-                  ? Border.all(color: const Color(0xFF8F665F), width: 1.5)
-                  : isToday
-                      ? Border.all(color: const Color(0xFF607568), width: 1.5)
-                      : null,
+              border: selected || isToday
+                  ? Border.all(
+                      color: selected ? tokens.textPrimary : scheme.primary,
+                      width: 1.5,
+                    )
+                  : null,
             ),
-            child: isSigned || isMissed
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '${date.day}',
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: 13,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      if (isCompensation)
-                        Text('补偿',
-                            style: TextStyle(
-                                color: textColor, fontSize: 10, height: 1))
-                      else
-                        Icon(
-                          isSigned ? Icons.check_rounded : Icons.close_rounded,
-                          size: 10,
-                          color: isSigned
-                              ? const Color(0xFF758D7D)
-                              : const Color(0xFFB8867F),
-                        ),
-                    ],
-                  )
-                : Text(
-                    '${date.day}',
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: 14,
-                      fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // 刚签上的这天，底色从中间填满。
+                Positioned.fill(
+                  child: SpringPop(
+                    active: isSigned,
+                    from: 0,
+                    milliseconds: 420,
+                    bounce: .4,
+                    child: DecoratedBox(
+                      key: ValueKey('check-in-fill-${_formatDate(date)}'),
+                      decoration: BoxDecoration(
+                          color: fillColor, shape: BoxShape.circle),
                     ),
                   ),
+                ),
+                Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${date.day}',
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: isCompensation ? 13 : 15,
+                    height: isCompensation ? 1 : null,
+                    fontWeight:
+                        isSigned || isToday ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                if (isCompensation)
+                  Text('补偿',
+                      style:
+                          TextStyle(color: textColor, fontSize: 10, height: 1)),
+              ],
+            ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1228,89 +1056,40 @@ class _CalendarDay extends StatelessWidget {
 }
 
 class _CalendarLegend extends StatelessWidget {
-  final ThemeData theme;
+  const _CalendarLegend({required this.todaySigned});
 
-  const _CalendarLegend({required this.theme});
+  final bool todaySigned;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final style = TextStyle(
+      color: AppThemeTokens.of(context).textSecondary,
+      fontSize: 13,
+    );
+    Widget dot(Color fill, Color border) => Container(
+          width: 12,
+          height: 12,
+          margin: const EdgeInsets.only(right: 6),
+          decoration: BoxDecoration(
+            color: fill,
+            shape: BoxShape.circle,
+            border: Border.all(color: border),
+          ),
+        );
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const _LegendDot(
-          color: Color(0xFFEAF0EC),
-          borderColor: Color(0xFF758D7D),
-          icon: Icons.check_rounded,
-          iconColor: Color(0xFF758D7D),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '已签到',
-          style: TextStyle(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-        ),
-        const SizedBox(width: 16),
-        const _LegendDot(
-          color: Color(0xFFF7F1F0),
-          borderColor: Color(0xFFB8867F),
-          icon: Icons.close_rounded,
-          iconColor: Color(0xFFB8867F),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '未签到',
-          style: TextStyle(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-        ),
-        const SizedBox(width: 16),
-        const _LegendDot(
-          color: Colors.transparent,
-          borderColor: Color(0xFF607568),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          '今天',
-          style: TextStyle(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-        ),
+        dot(scheme.primaryContainer, scheme.primaryContainer),
+        Text('已签到', style: style),
+        const SizedBox(width: 18),
+        dot(
+            todaySigned
+                ? AppThemeTokens.of(context).primaryFill
+                : Colors.transparent,
+            AppThemeTokens.of(context).primaryFill),
+        Text('今天', style: style),
       ],
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final Color? borderColor;
-  final IconData? icon;
-  final Color? iconColor;
-
-  const _LegendDot({
-    required this.color,
-    this.borderColor,
-    this.icon,
-    this.iconColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 12,
-      height: 12,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        border: borderColor == null ? null : Border.all(color: borderColor!),
-      ),
-      child: icon == null
-          ? null
-          : Icon(icon, size: 9, color: iconColor ?? borderColor),
     );
   }
 }
@@ -1326,7 +1105,8 @@ class _CalendarError extends StatelessWidget {
     return SizedBox(
       height: 360,
       child: Center(
-        child: AppContentSurface.reading(child: Column(
+        child: AppContentSurface.reading(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(

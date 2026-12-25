@@ -7,6 +7,8 @@ import '../features/academic/application/academic_login_coordinator.dart';
 import '../features/academic/presentation/academic_login_dialog.dart';
 import '../providers/edu_provider.dart';
 import '../widgets/app_card.dart';
+import '../theme/app_colors.dart';
+import '../widgets/fading_app_bar.dart';
 
 enum _TagTone { neutral, danger }
 
@@ -39,35 +41,23 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
 
   // --- Helper Colors ---
   Color _pageBg(bool isDark) =>
-      isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4);
+      isDark ? const Color(0xFF14161A) : const Color(0xFFF2F2F7);
   Color _cardColor(bool isDark) =>
-      isDark ? const Color(0xFF1E2226) : Colors.white;
+      isDark ? const Color(0xFF1E2126) : Colors.white;
   Color _accentColor(bool isDark) =>
-      isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+      isDark ? const Color(0xFF7AB0FF) : const Color(0xFF2A6FEB);
   Color _dangerColor(bool isDark) =>
-      isDark ? const Color(0xFFFF8A80) : const Color(0xFFE54848);
+      isDark ? const Color(0xFFFF8A80) : const Color(0xFFC93434);
   Color _borderColor(bool isDark) =>
-      isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE2EFEA);
+      isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE4E4EA);
   Color _titleColor(bool isDark) =>
-      isDark ? Colors.white : const Color(0xFF1F2328);
+      isDark ? Colors.white : const Color(0xFF16181D);
   Color _subColor(bool isDark) => appContentSecondaryColor(
-      context, isDark ? Colors.grey.shade400 : const Color(0xFF747B82));
+      context, isDark ? Colors.grey.shade400 : const Color(0xFF5C5D66));
 
   BoxDecoration _cardDecoration(bool isDark, {bool softGreen = false}) {
     return BoxDecoration(
-      color: isDark ? _cardColor(isDark) : null,
-      gradient: !isDark && softGreen
-          ? const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white,
-                Color(0xFFF1FBF7),
-              ],
-            )
-          : (!isDark
-              ? const LinearGradient(colors: [Colors.white, Colors.white])
-              : null),
+      color: _cardColor(isDark),
       borderRadius: BorderRadius.circular(20),
       border: Border.all(color: _borderColor(isDark)),
       boxShadow: isDark
@@ -96,14 +86,13 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
 
     switch (tone) {
       case _TagTone.danger:
-        bg = isDark ? const Color(0xFF4A2525) : const Color(0xFFFFECEC);
-        fg = isDark ? const Color(0xFFFFB4B4) : const Color(0xFFD63C3C);
+        bg =
+            isDark ? AppColors.dangerSurfaceDark : AppColors.dangerSurfaceLight;
+        fg = isDark ? const Color(0xFFFF8A80) : const Color(0xFFC93434);
         break;
       case _TagTone.neutral:
-        bg = isDark
-            ? _accentColor(isDark).withValues(alpha: 0.12)
-            : const Color(0xFFEAF6F3);
-        fg = _accentColor(isDark);
+        bg = isDark ? AppColors.surfaceMutedDark : AppColors.surfaceMutedLight;
+        fg = _subColor(isDark);
         break;
     }
 
@@ -244,11 +233,10 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: Text(
           grade.name,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -256,7 +244,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
         children: [
@@ -302,7 +290,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
         decoration: BoxDecoration(
           color: isDark
               ? Colors.white.withValues(alpha: 0.05)
-              : const Color(0xFFF1FBF7),
+              : const Color(0xFFFFFFFF),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -376,7 +364,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
           ? BoxDecoration(
               color: isDark
                   ? _accentColor(isDark).withValues(alpha: 0.12)
-                  : const Color(0xFFEAF6F3),
+                  : const Color(0xFFE4EEFE),
               borderRadius: BorderRadius.circular(12),
             )
           : null,
@@ -425,7 +413,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                             fontWeight: FontWeight.w600,
                             color: isFailing
                                 ? _dangerColor(isDark)
-                                : _accentColor(isDark),
+                                : _titleColor(isDark),
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -433,10 +421,10 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                           '估算 ${_formatDouble(estimatedScore)}',
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: isFailing
                                 ? _dangerColor(isDark)
-                                : _accentColor(isDark),
+                                : _titleColor(isDark),
                           ),
                         ),
                       ],
@@ -447,11 +435,11 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: isTotal ? 16 : 14,
-                        fontWeight: isTotal ? FontWeight.w800 : FontWeight.w600,
+                        fontWeight: isTotal ? FontWeight.w700 : FontWeight.w600,
                         color: isTotal
                             ? (isFailing
                                 ? _dangerColor(isDark)
-                                : _accentColor(isDark))
+                                : _titleColor(isDark))
                             : _titleColor(isDark),
                       ),
                     );
@@ -535,7 +523,7 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                   style: TextStyle(
                     fontSize: isDisplayGradeNumeric ? 52 : 50,
                     height: 1,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: _gradeColor(context, grade),
                   ),
                 ),
@@ -553,8 +541,8 @@ class _EduGradeDetailScreenState extends State<EduGradeDetailScreen> {
                             style: TextStyle(
                               fontSize: 20,
                               height: 1.1,
-                              fontWeight: FontWeight.w800,
-                              color: _accentColor(isDark),
+                              fontWeight: FontWeight.w700,
+                              color: _titleColor(isDark),
                             ),
                           ),
                           const SizedBox(height: 3),

@@ -57,7 +57,7 @@ void main() {
         home: CampusScreen()));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(CustomScrollView)).width, 1000);
-    expect(find.text('校园服务'), findsOneWidget);
+    expect(find.text('教务中心'), findsOneWidget);
     expect(tester.takeException(), isNull);
     failArticle = true;
     await tester.pumpWidget(const GoldenTestApp(

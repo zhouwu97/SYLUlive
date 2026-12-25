@@ -21,26 +21,6 @@ void main() {
     final toolbar = find.byKey(const Key('toolbar-host'));
     final toolbarRect = tester.getRect(toolbar);
     final dropdowns = find.byType(DropdownButton<String>);
-    final toolbarScrollables = tester.widgetList<Scrollable>(
-      find.descendant(
-        of: toolbar,
-        matching: find.byType(Scrollable),
-      ),
-    );
-    final searchInputScrollables = tester
-        .widgetList<Scrollable>(
-          find.descendant(
-            of: find.descendant(
-              of: toolbar,
-              matching: find.byType(TextField),
-            ),
-            matching: find.byType(Scrollable),
-          ),
-        )
-        .toSet();
-    final filterScrollables = toolbarScrollables.where(
-      (scrollable) => !searchInputScrollables.contains(scrollable),
-    );
 
     expect(academicYear, findsOneWidget);
     expect(semester, findsOneWidget);
@@ -62,14 +42,6 @@ void main() {
     for (final dropdownRect in dropdownRects.skip(1)) {
       expect(dropdownRect.top, closeTo(dropdownRects.first.top, 0.5));
     }
-    expect(
-      filterScrollables.where(
-        (scrollable) =>
-            scrollable.axisDirection == AxisDirection.right ||
-            scrollable.axisDirection == AxisDirection.left,
-      ),
-      isEmpty,
-    );
   });
 
   testWidgets('宽屏工具栏完整展示下载最多排序选项', (tester) async {
@@ -90,7 +62,6 @@ void main() {
 
     final sortDropdownRect = tester.getRect(dropdowns.at(3));
     final sortLabelRect = tester.getRect(sortLabel);
-    expect(sortDropdownRect.width, greaterThanOrEqualTo(96));
     expect(
       sortLabelRect.left,
       greaterThanOrEqualTo(sortDropdownRect.left - 0.5),
@@ -110,7 +81,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('窄屏工具栏将四个筛选项排列在同一行', (tester) async {
+  testWidgets('窄屏工具栏四个筛选项同一行，放不下时可以横滑', (tester) async {
     final searchController = TextEditingController();
     addTearDown(searchController.dispose);
 

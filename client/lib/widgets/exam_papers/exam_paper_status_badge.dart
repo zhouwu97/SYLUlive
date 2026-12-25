@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_theme_tokens.dart';
 
 class ExamPaperStatusBadge extends StatelessWidget {
   final String status;
@@ -8,8 +9,8 @@ class ExamPaperStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      'pending' => ('待审核', Colors.orange.shade700),
-      'published' => ('已通过', Colors.green.shade700),
+      'pending' => ('待审核', AppThemeTokens.of(context).warning),
+      'published' => ('已通过', AppThemeTokens.of(context).success),
       'unpublished' => ('已下架', Theme.of(context).colorScheme.outline),
       _ => (status, Theme.of(context).colorScheme.primary),
     };

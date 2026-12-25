@@ -1,89 +1,72 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
 
-/// 学分要求模块的状态标签 chip。
-///
-/// 四个固定状态：
-/// - completed   → 已满足
-/// - in_progress → 进行中
-/// - shortfall   → 待补足
-/// - unknown     → 状态未知
-class AcademicRequirementState extends StatefulWidget {
+/// 学分要求模块的状态。只有需要处理的「待补足」带底色：
+/// - completed   → 绿勾加「已满足」
+/// - in_progress → 灰色百分比，没有学分目标时写「进行中」
+/// - shortfall   → 橙色标签「待补足」
+/// - unknown     → 灰字「状态未知」
+class AcademicRequirementState extends StatelessWidget {
   final String status;
 
   const AcademicRequirementState({
     super.key,
     required this.status,
+    this.progress,
   });
 
-  @override
-  State<AcademicRequirementState> createState() =>
-      _AcademicRequirementStateState();
-}
+  /// 已获学分占比，只在进行中时显示。
+  final double? progress;
 
-class _AcademicRequirementStateState extends State<AcademicRequirementState> {
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final Color bg;
-    final Color fg;
-
-    switch (widget.status) {
-      case 'completed':
-        bg = isDark
-            ? AppColors.successSurfaceDark
-            : AppColors.successSurfaceLight;
-        fg = AppColors.success;
-        break;
-      case 'in_progress':
-        bg = isDark
-            ? AppColors.brandSurfaceDark
-            : AppColors.brandSurfaceLight;
-        fg = AppColors.brandPrimary;
-        break;
-      case 'shortfall':
-        bg = isDark
-            ? AppColors.warningSurfaceDark
-            : AppColors.warningSurfaceLight;
-        fg = AppColors.warning;
-        break;
-      default:
-        bg = isDark
-            ? AppColors.surfaceMutedDark
-            : AppColors.surfaceMutedLight;
-        fg = isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        _label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: fg,
+    final tokens = AppThemeTokens.of(context);
+    if (status == 'shortfall') {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: tokens.isDark
+              ? AppColors.warningSurfaceDark
+              : AppColors.warningSurfaceLight,
+          borderRadius: BorderRadius.circular(999),
         ),
-      ),
-    );
+        child: _text(tokens.warning),
+      );
+    }
+    if (status == 'completed') {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, size: 15, color: tokens.success),
+          const SizedBox(width: 3),
+          _text(tokens.success),
+        ],
+      );
+    }
+    return _text(tokens.textSecondary);
   }
 
+  Widget _text(Color color) => Text(
+        _label,
+        style:
+            TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+      );
+
   String get _label {
-    switch (widget.status) {
+    switch (status) {
       case 'completed':
         return '已满足';
       case 'in_progress':
-        return '进行中';
+        return progress == null
+            ? '进行中'
+            : '${(progress! * 100).clamp(0, 99).floor()}%';
       case 'shortfall':
         return '待补足';
       case 'unknown':
         return '状态未知';
       default:
-        return widget.status;
+        return status;
     }
   }
 }

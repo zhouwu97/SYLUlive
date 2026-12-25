@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,7 @@ import '../../models/exam_paper.dart';
 import '../../services/exam_paper_service.dart';
 import '../../widgets/glass_container.dart';
 import 'exam_paper_preview_screen.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class ExamPaperAdminEditorScreen extends StatefulWidget {
   final ExamPaper paper;
@@ -157,9 +160,7 @@ class _ExamPaperAdminEditorScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -173,17 +174,19 @@ class _ExamPaperAdminEditorScreenState
     return GlobalBackgroundWrapper(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: Text(_isPending ? '审核试卷' : '管理已发布试卷'),
           backgroundColor: Colors.transparent,
           actions: [
-            IconButton(
-              tooltip: '预览 PDF',
-              onPressed: _preview,
-              icon: const Icon(Icons.visibility_outlined),
-            ),
+            GlassCapsuleActions(children: [
+              IconButton(
+                tooltip: '预览 PDF',
+                onPressed: _preview,
+                icon: const Icon(Icons.visibility_outlined),
+              ),
+            ])
           ],
-        ),
+        )),
         body: ResponsiveContent.form(
             child: Form(
           key: _formKey,

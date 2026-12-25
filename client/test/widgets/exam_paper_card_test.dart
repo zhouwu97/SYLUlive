@@ -43,9 +43,7 @@ void main() {
     expect(find.textContaining('Lv.4'), findsOneWidget);
     expect(find.textContaining('18'), findsOneWidget);
     expect(find.text('已通过'), findsNothing);
-    expect(find.text('2025-2026'), findsOneWidget);
-    expect(find.text('第一学期'), findsOneWidget);
-    expect(find.text('期末'), findsOneWidget);
+    expect(find.text('2025-2026 第一学期 · 期末'), findsOneWidget);
   });
 
   testWidgets('管理试卷卡片展示状态与自定义脚注', (tester) async {

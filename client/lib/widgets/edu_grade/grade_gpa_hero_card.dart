@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import '../../models/edu_academic_situation.dart';
 import 'grade_progress_strip.dart';
@@ -30,7 +31,7 @@ class GradeGpaHeroCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: colorScheme.surface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: Theme.of(context).dividerColor.withValues(alpha: 0.22),
           ),
@@ -57,7 +58,7 @@ class GradeGpaHeroCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           '正在获取教务学业情况',
-          style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+          style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary),
         ),
       ],
     );
@@ -77,7 +78,7 @@ class GradeGpaHeroCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 errorMessage ?? '请稍后重试',
-                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -111,7 +112,7 @@ class GradeGpaHeroCard extends StatelessWidget {
                 children: [
                   Text(
                     '全部课程 GPA',
-                    style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    style: TextStyle(fontSize: 13, color: AppThemeTokens.of(context).textSecondary),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -119,7 +120,7 @@ class GradeGpaHeroCard extends StatelessWidget {
                     style: const TextStyle(
                       fontSize: 40,
                       height: 1,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -130,7 +131,7 @@ class GradeGpaHeroCard extends StatelessWidget {
               children: [
                 Text(
                   '学位课 GPA',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -167,7 +168,7 @@ class GradeGpaHeroCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             '官方学业情况查询$updatedText',
-            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+            style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary),
           ),
         ]
       ],
@@ -185,7 +186,7 @@ class GradeGpaHeroCard extends StatelessWidget {
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+          Text(label, style: TextStyle(fontSize: 11, color: AppThemeTokens.of(context).textSecondary)),
         ],
       ),
     );

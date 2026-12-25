@@ -330,7 +330,7 @@ void main() {
                 nickname: '测试',
                 createdAt: DateTime(2026)))),
       ], child: const MaterialApp(home: ToolboxScreen())));
-      await tester.tap(find.text('体测成绩'));
+      await tester.tap(find.text('体测'));
       await tester.pumpAndSettle();
       if (saved) {
         expect(

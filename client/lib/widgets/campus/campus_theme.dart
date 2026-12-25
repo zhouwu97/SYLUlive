@@ -19,17 +19,17 @@ class CampusTheme {
   static const Color subText = AppColors.textSecondaryLight;
 
   static const Color primary = AppColors.brandPrimary;
-  static const Color primaryLight = Color(0xFFEAF6F3);
+  static const Color primaryLight = Color(0xFFE4EEFE);
 
   static const Color border = AppColors.borderNormalLight;
   static const Color softBorder = AppColors.borderSubtleLight;
 
-  static const Color blue = Color(0xFF2F80ED);
-  static const Color orange = Color(0xFFF2994A);
-  static const Color green = Color(0xFF10B981);
-  static const Color cyan = Color(0xFF0EA5A4);
-  static const Color red = Color(0xFFE54848);
-  static const Color dining = Color(0xFFE76F51);
+  static const Color blue = Color(0xFF3A7AED);
+  static const Color orange = Color(0xFFE3770E);
+  static const Color green = Color(0xFF259F56);
+  static const Color cyan = Color(0xFF0E9A94);
+  static const Color red = Color(0xFFC93434);
+  static const Color dining = Color(0xFFE3770E);
 
   /// 将页面级品牌 accent 注入现有主题，保留原主题的明暗、字体和组件形状。
   ///
@@ -63,13 +63,6 @@ class CampusTheme {
     final tokens = AppThemeTokens.of(context);
     return BoxDecoration(
       color: tokens.card,
-      gradient: !tokens.isDark && softGreen
-          ? LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [tokens.card, tokens.primaryContainer],
-            )
-          : null,
       borderRadius: BorderRadius.circular(AppShape.of(context).lg),
       border: Border.all(color: tokens.cardBorder),
       boxShadow: tokens.isDark
@@ -87,13 +80,6 @@ class CampusTheme {
   static BoxDecoration cardDecoration(bool isDark, {bool softGreen = false}) {
     return BoxDecoration(
       color: isDark ? darkCard : card,
-      gradient: !isDark && softGreen
-          ? const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.white, Color(0xFFF1FBF7)],
-            )
-          : null,
       borderRadius: BorderRadius.circular(AppRadius.lg),
       border: Border.all(
         color: isDark ? Colors.white.withValues(alpha: 0.08) : border,

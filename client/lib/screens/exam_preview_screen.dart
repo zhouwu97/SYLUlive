@@ -1,7 +1,9 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
+import '../widgets/fading_app_bar.dart';
 
 class ExamQuestion {
   final String questionType = '';
@@ -74,9 +76,7 @@ class _ExamPreviewScreenState extends State<ExamPreviewScreen> {
       ).showSnackBar(SnackBar(content: Text('已保存到: ${file.path}')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存失败: $e'), backgroundColor: Colors.red),
-      );
+      AppFeedback.error('保存失败: $e', context: context);
     }
   }
 
@@ -96,7 +96,7 @@ class _ExamPreviewScreenState extends State<ExamPreviewScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('题库预览'),
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -117,7 +117,7 @@ class _ExamPreviewScreenState extends State<ExamPreviewScreen> {
             tooltip: '复制全文',
           ),
         ],
-      ),
+      )),
       body: _loaded
           ? Column(
               children: [

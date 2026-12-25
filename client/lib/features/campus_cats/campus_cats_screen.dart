@@ -4,18 +4,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/glass_capsule.dart';
+import '../../widgets/settings/campus_segmented_control.dart';
 import '../../platform/app_platform.dart';
 import '../../platform/contracts/external_navigator.dart';
 import '../../platform/contracts/preferences_store.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/app_popup_menu.dart';
 import 'cat_api.dart';
 import 'cat_community.dart';
 import 'cat_layout.dart';
 import 'cat_diary_feed.dart';
 import 'cat_recognition.dart';
 import 'cat_sighting_map_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 class CampusCatsScreen extends StatefulWidget {
   const CampusCatsScreen({super.key, required this.dio});
@@ -309,40 +314,43 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     return CatScaffold(
       title: '校园猫',
       actions: [
-        if (_tabIndex == 0 && !_unavailable)
+        GlassCapsuleActions(children: [
+          if (_tabIndex == 0 && !_unavailable)
+            IconButton(
+                tooltip: '目击地图',
+                icon: const Icon(Icons.map_outlined),
+                onPressed: () async {
+                  final url = Uri.parse(_api.publicUrl('/cats/map'));
+                  if (AppPlatforms.current.isAndroid ||
+                      AppPlatforms.current.isIOS) {
+                    await showCatPage<void>(context,
+                        CatSightingMapScreen(api: _api, openCat: _openCat));
+                    return;
+                  }
+                  try {
+                    final opened = await ExternalNavigator.current().open(url);
+                    if (opened) return;
+                  } on Exception {
+                    // 系统未提供可用浏览器时，保留当前图鉴与重试入口。
+                  }
+                  if (context.mounted) {
+                    catMessage(context, '未能打开目击地图，请检查浏览器后重试');
+                  }
+                }),
           IconButton(
-              tooltip: '目击地图',
-              icon: const Icon(Icons.map_outlined),
-              onPressed: () async {
-                final url = Uri.parse(_api.publicUrl('/cats/map'));
-                if (AppPlatforms.current.isAndroid ||
-                    AppPlatforms.current.isIOS) {
-                  await showCatPage<void>(context,
-                      CatSightingMapScreen(api: _api, openCat: _openCat));
-                  return;
-                }
-                try {
-                  final opened = await ExternalNavigator.current().open(url);
-                  if (opened) return;
-                } on Exception {
-                  // 系统未提供可用浏览器时，保留当前图鉴与重试入口。
-                }
-                if (context.mounted) catMessage(context, '未能打开目击地图，请检查浏览器后重试');
+              tooltip: '搜索图鉴',
+              icon: const Icon(Icons.search),
+              onPressed: () {
+                setState(() => _tabIndex = 1);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _searchFocus.requestFocus();
+                });
               }),
-        IconButton(
-            tooltip: '搜索图鉴',
-            icon: const Icon(Icons.search),
-            onPressed: () {
-              setState(() => _tabIndex = 1);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _searchFocus.requestFocus();
-              });
-            }),
-        TextButton.icon(
-            onPressed: _unavailable ? null : _own,
-            icon: const Icon(Icons.article_outlined, size: 19),
-            label: const Text('我的投稿')),
-        const SizedBox(width: 8),
+          IconButton(
+              tooltip: '我的投稿',
+              onPressed: _unavailable ? null : _own,
+              icon: const Icon(Icons.article_outlined)),
+        ])
       ],
       footer: _tabIndex == 2
           ? null
@@ -354,14 +362,16 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
       body: Column(
         children: [
           Padding(
-            padding: catPadding.copyWith(bottom: 6),
-            child: Row(
-              children: [
-                _tab(0, '逛逛'),
-                _tab(1, '图鉴'),
-                const SizedBox(width: 6),
-                _tab(2, '待辨认'),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: CampusSegmentedControl<int>(
+              items: [
+                const CampusSegmentItem(value: 0, label: '逛逛'),
+                const CampusSegmentItem(value: 1, label: '图鉴'),
+                CampusSegmentItem(
+                    value: 2, label: _pending > 0 ? '待辨认 $_pending' : '待辨认'),
               ],
+              selectedValue: _tabIndex,
+              onSelectionChanged: (index) => setState(() => _tabIndex = index),
             ),
           ),
           Expanded(
@@ -401,57 +411,6 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
     );
   }
 
-  Widget _tab(int index, String title) {
-    final tokens = AppThemeTokens.of(context);
-    final selected = _tabIndex == index;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(13),
-          onTap: () => setState(() => _tabIndex = index),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 7,
-                  children: [
-                    Text(title,
-                        style: TextStyle(
-                          fontSize: 15,
-                          decoration:
-                              selected ? TextDecoration.underline : null,
-                          color:
-                              selected ? tokens.primary : tokens.textSecondary,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                        )),
-                    if (index == 2 && _pending > 0)
-                      Badge.count(
-                        count: _pending,
-                        backgroundColor:
-                            selected ? tokens.card : tokens.feedFeaturedSurface,
-                        textColor: selected
-                            ? tokens.onPrimaryContainer
-                            : tokens.feedFeaturedText,
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _atlas() {
     final tokens = AppThemeTokens.of(context);
     final filtered =
@@ -485,7 +444,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                   filled: true,
                   fillColor: tokens.searchFill,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(24),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -502,7 +461,7 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      PopupMenuButton<bool>(
+                      AppPopupMenuButton<bool>(
                         tooltip: '排序',
                         initialValue: _recent,
                         onSelected: (value) {
@@ -518,10 +477,9 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
                           label: Text(_recent ? '最近目击' : '档案编号'),
                           avatar:
                               const Icon(Icons.expand_more_rounded, size: 18),
-                          backgroundColor: tokens.primaryContainer,
                         ),
                       ),
-                      PopupMenuButton<String>(
+                      AppPopupMenuButton<String>(
                         tooltip: '按花色筛选',
                         initialValue: _coat,
                         onSelected: (value) {
@@ -621,15 +579,15 @@ class _CampusCatsScreenState extends State<CampusCatsScreen> {
               ? 3
               : 2;
       final cardWidth =
-          (constraints.maxWidth - 44 - (columns - 1) * 12) / columns;
-      return RefreshIndicator(
+          (constraints.maxWidth - 32 - (columns - 1) * 12) / columns;
+      return AppRefreshIndicator(
         onRefresh: _load,
         child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               sliver: SliverGrid.builder(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -822,6 +780,7 @@ class _CatDetailState extends State<_CatDetail> {
       builder: (context) => _CatSuggestionDialog(account: account, cat: cat),
     );
     if (submitted == true && mounted) {
+      AppHaptics.success();
       catMessage(context, '命名/资料建议已提交，等待管理员审核');
     }
   }
@@ -913,7 +872,7 @@ class _CatDetailState extends State<_CatDetail> {
                   icon: Icons.cloud_off_outlined,
                   action: '重试',
                   onAction: _load)
-          : RefreshIndicator(
+          : AppRefreshIndicator(
               onRefresh: _load,
               child: ListView(
                 padding: catPadding,

@@ -291,7 +291,7 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
                   _previewDrafts == null ? widget.title : '导入预览',
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: tokens.textPrimary,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -547,7 +547,6 @@ class _NoticeImportSheetState<T, R> extends State<NoticeImportSheet<T, R>> {
     final action = FilledButton(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       onPressed: _busy
           ? null

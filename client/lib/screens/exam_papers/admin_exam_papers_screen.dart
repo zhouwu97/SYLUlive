@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:async';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shenliyuan/widgets/app_tab_bar_surface.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/grouped_list_row.dart';
 import '../../widgets/responsive_content.dart';
 import '../../app_bootstrap.dart';
 import '../../models/exam_paper.dart';
@@ -15,6 +17,8 @@ import '../../widgets/exam_papers/exam_paper_empty_state.dart';
 import '../../widgets/exam_papers/exam_paper_list_skeleton.dart';
 import 'exam_paper_admin_editor_screen.dart';
 import 'exam_paper_preview_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class AdminExamPapersScreen extends StatefulWidget {
   final ExamPaperService? service;
@@ -200,9 +204,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -210,7 +212,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
     return GlobalBackgroundWrapper(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: const Text('试卷审核与管理'),
           backgroundColor: Colors.transparent,
           bottom: AppTabBarSurface(
@@ -221,7 +223,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
               Tab(text: '已发布 (${_published.length})'),
             ],
           )),
-        ),
+        )),
         body: ResponsiveContent.page(
             child: Column(
           children: [
@@ -325,7 +327,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
       );
     }
     if (items.isEmpty) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -354,7 +356,7 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
             ],
           ),
         Expanded(
-          child: RefreshIndicator(
+          child: AppRefreshIndicator(
             onRefresh: onRefresh,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -362,10 +364,14 @@ class _AdminExamPapersScreenState extends State<AdminExamPapersScreen>
               itemCount: items.length,
               itemBuilder: (context, index) {
                 final paper = items[index];
-                return ExamPaperCard(
-                  paper: paper,
-                  onTap: () => _openEditor(paper),
-                  footer: _buildPaperActions(paper),
+                return GroupedListRow(
+                  first: index == 0,
+                  last: index == items.length - 1,
+                  child: ExamPaperCard(
+                    paper: paper,
+                    onTap: () => _openEditor(paper),
+                    footer: _buildPaperActions(paper),
+                  ),
                 );
               },
             ),

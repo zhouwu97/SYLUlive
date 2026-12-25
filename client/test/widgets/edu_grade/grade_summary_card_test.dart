@@ -22,7 +22,7 @@ void main() {
         )),
       ));
       expect(find.textContaining('0 门课程'), findsOneWidget);
-      expect(find.textContaining('上次更新 9月8日 22:30'), findsOneWidget);
+      expect(find.textContaining('上次更新 9 月 8 日 22:30'), findsOneWidget);
       expect(find.textContaining('正在连接教务'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

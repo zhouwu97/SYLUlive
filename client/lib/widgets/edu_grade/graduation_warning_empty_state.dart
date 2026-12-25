@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import '../app_card.dart';
 
@@ -9,7 +10,7 @@ class GraduationWarningEmptyState extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final accent = isDark ? const Color(0xFFFFC46B) : const Color(0xFFB86B00);
     final secondary = appContentSecondaryColor(
-        context, isDark ? Colors.grey.shade400 : const Color(0xFF737A80));
+        context, AppThemeTokens.of(context).textSecondary);
 
     return AppContentSurface.card(
         child: Padding(
@@ -30,7 +31,7 @@ class GraduationWarningEmptyState extends StatelessWidget {
           const SizedBox(height: 20),
           const Text(
             '功能验证中',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 10),
           Text(

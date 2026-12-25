@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/settings/campus_segmented_control.dart';
 import '../widgets/app_page_background.dart';
 import '../features/physical/physical_percentile_models.dart';
 import '../features/physical/physical_percentile_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_card.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/fading_app_bar.dart';
 
 class PhysicalPercentileReportScreen extends StatefulWidget {
   final List<PhysicalRawScore> scores;
@@ -43,22 +46,27 @@ class _PhysicalPercentileReportScreenState
   Widget _buildPageWithBackground(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, isDark
-          ? AppColors.surfacePrimaryDark
-          : AppColors.surfacePrimaryLight),
-      appBar: AppBar(
+      backgroundColor: AppPageBackground.color(
+          context,
+          isDark
+              ? AppColors.surfacePrimaryDark
+              : AppColors.surfacePrimaryLight),
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('超越了多少大学生'),
-        backgroundColor: AppPageBackground.color(context, isDark
-            ? AppColors.surfacePrimaryDark
-            : AppColors.surfacePrimaryLight),
+        backgroundColor: AppPageBackground.color(
+            context,
+            isDark
+                ? AppColors.surfacePrimaryDark
+                : AppColors.surfacePrimaryLight),
         elevation: 0,
-      ),
+      )),
       body: FutureBuilder<PhysicalPercentileService>(
         future: _serviceFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.brandPrimary),
+            return Center(
+              child: CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.primary),
             );
           }
           if (snapshot.hasError || !snapshot.hasData) {
@@ -91,7 +99,7 @@ class _PhysicalPercentileReportScreenState
                 children: [
                   _buildSummaryCard(report, isDark),
                   const SizedBox(height: 14),
-                  _buildGroupSelector(isDark),
+                  _buildGroupSelector(),
                   const SizedBox(height: 18),
                   _buildHighlights(report, isDark),
                   const SizedBox(height: 18),
@@ -126,9 +134,9 @@ class _PhysicalPercentileReportScreenState
                       : AppColors.brandSurfaceLight,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.insights_rounded,
-                  color: AppColors.brandPrimary,
+                  color: Theme.of(context).colorScheme.primary,
                   size: 23,
                 ),
               ),
@@ -139,7 +147,7 @@ class _PhysicalPercentileReportScreenState
                   style: TextStyle(
                     fontSize: 18,
                     height: 1.35,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: isDark
                         ? AppColors.textPrimaryDark
                         : AppColors.textPrimaryLight,
@@ -156,7 +164,7 @@ class _PhysicalPercentileReportScreenState
               minHeight: 8,
               backgroundColor:
                   isDark ? Colors.white12 : AppColors.brandSurfaceLight,
-              color: AppColors.brandPrimary,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
           const SizedBox(height: 10),
@@ -174,65 +182,22 @@ class _PhysicalPercentileReportScreenState
     );
   }
 
-  Widget _buildGroupSelector(bool isDark) {
+  Widget _buildGroupSelector() {
     const groups = [
       PhysicalCompareGroup.all,
       PhysicalCompareGroup.male,
       PhysicalCompareGroup.female,
     ];
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.surfaceMutedDark
-            : AppColors.surfaceMutedLight,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: groups.map((group) {
-          final selected = group == _group;
-          return Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(9),
-              onTap: () => setState(() => _group = group),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? (isDark
-                          ? AppColors.surfaceSecondaryDark
-                          : Colors.white)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  boxShadow: selected && !isDark
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Text(
-                  PhysicalPercentileService.groupLabel(group),
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? AppColors.brandPrimary
-                        : (isDark
-                            ? AppColors.textSecondaryDark
-                            : AppColors.textSecondaryLight),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+    return CampusSegmentedControl<PhysicalCompareGroup>(
+      items: [
+        for (final group in groups)
+          CampusSegmentItem(
+            value: group,
+            label: PhysicalPercentileService.groupLabel(group),
+          ),
+      ],
+      selectedValue: _group,
+      onSelectionChanged: (group) => setState(() => _group = group),
     );
   }
 
@@ -274,10 +239,8 @@ class _PhysicalPercentileReportScreenState
       text,
       style: TextStyle(
         fontSize: 15,
-        fontWeight: FontWeight.w800,
-        color: isDark
-            ? AppColors.textPrimaryDark
-            : AppColors.textPrimaryLight,
+        fontWeight: FontWeight.w700,
+        color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
       ),
     );
   }
@@ -320,7 +283,8 @@ class _PhysicalPercentileReportScreenState
 
   Widget _buildErrorState(bool isDark) {
     return Center(
-      child: AppContentSurface.card(child: Padding(
+      child: AppContentSurface.card(
+          child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -328,9 +292,8 @@ class _PhysicalPercentileReportScreenState
             Icon(
               Icons.cloud_off_outlined,
               size: 46,
-              color: isDark
-                  ? AppColors.iconMutedDark
-                  : AppColors.textMutedLight,
+              color:
+                  isDark ? AppColors.iconMutedDark : AppColors.textMutedLight,
             ),
             const SizedBox(height: 14),
             Text(
@@ -362,7 +325,8 @@ class _PhysicalPercentileReportScreenState
 
   Widget _buildEmptyState(bool isDark) {
     return Center(
-      child: AppContentSurface.card(child: Padding(
+      child: AppContentSurface.card(
+          child: Padding(
         padding: const EdgeInsets.all(32),
         child: Text(
           '当前成绩里没有可用于对比的体测项目',
@@ -401,10 +365,10 @@ class _HighlightRow extends StatelessWidget {
               color: AppColors.warning.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.star_rounded,
               size: 20,
-              color: AppColors.warning,
+              color: AppThemeTokens.of(context).warning,
             ),
           ),
           const SizedBox(width: 10),
@@ -422,10 +386,10 @@ class _HighlightRow extends StatelessWidget {
           ),
           Text(
             '超过 ${metric.comparison.percentile}%',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: AppColors.brandPrimary,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ],
@@ -490,9 +454,9 @@ class _MetricRow extends StatelessWidget {
                     comparable ? '超过 ${comparison.percentile}%' : '暂无可比样本',
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: comparable
-                          ? AppColors.brandPrimary
+                          ? Theme.of(context).colorScheme.primary
                           : (isDark
                               ? AppColors.iconMutedDark
                               : AppColors.textMutedLight),
@@ -521,7 +485,7 @@ class _MetricRow extends StatelessWidget {
               backgroundColor:
                   isDark ? Colors.white10 : AppColors.brandSurfaceLight,
               color: comparable
-                  ? AppColors.brandPrimary
+                  ? Theme.of(context).colorScheme.primary
                   : (isDark ? Colors.white24 : AppColors.borderSubtleLight),
             ),
           ),
@@ -551,20 +515,7 @@ class _SurfaceCard extends StatelessWidget {
         color: isDark
             ? AppColors.surfaceSecondaryDark
             : AppColors.surfaceSecondaryLight,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? AppColors.borderSubtleDark
-              : AppColors.borderSubtleLight,
-        ),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-        ],
+        borderRadius: BorderRadius.circular(20),
       ),
       child: child,
     );

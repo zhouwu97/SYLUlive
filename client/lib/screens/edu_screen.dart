@@ -1,3 +1,7 @@
+import '../theme/app_theme_tokens.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
+import 'exam_schedule_screen.dart';
 import '../providers/theme_provider.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_page_background.dart';
@@ -18,6 +22,8 @@ import '../widgets/course/course_import_sheet.dart';
 import '../widgets/course/course_preview_sheet.dart';
 import '../features/academic/domain/academic_provider.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_art_icon.dart';
+import '../widgets/fading_app_bar.dart';
 
 class EduScreen extends StatefulWidget {
   const EduScreen({super.key});
@@ -96,13 +102,13 @@ class _EduScreenState extends State<EduScreen> {
     return Scaffold(
       backgroundColor: AppPageBackground.color(
           context, isDark ? CampusTheme.darkBg : CampusTheme.bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text(
-          '教务系统',
+          '教务中心',
           style: TextStyle(
             color: isDark ? Colors.white : CampusTheme.text,
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            fontSize: 17,
           ),
         ),
         centerTitle: true,
@@ -111,40 +117,57 @@ class _EduScreenState extends State<EduScreen> {
         iconTheme: IconThemeData(
           color: isDark ? Colors.white : CampusTheme.text,
         ),
-      ),
+      )),
       body: Consumer<EduProvider>(
         builder: (context, eduProvider, child) {
           if (eduProvider.isLoading) {
             return const Center(child: CircularProgressIndicator());
           }
 
+          final session = context.watch<AcademicSessionController>();
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             children: [
               _buildEduStatusCard(context, eduProvider, isDark),
-              TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const AcademicDataSettingsScreen())),
-                icon: const Icon(Icons.manage_accounts_outlined),
-                label: const Text('教务身份与本机连接'),
-              ),
-              if (context.watch<AcademicSessionController>().identity != null)
-                TextButton.icon(
-                  onPressed: _unbinding ? null : _unbindAcademic,
-                  icon: const Icon(Icons.link_off_outlined),
-                  label: Text(_unbinding ? '正在处理…' : '解绑教务'),
-                  style: TextButton.styleFrom(foregroundColor: CampusTheme.red),
+              const SizedBox(height: 14),
+              if (session.hasBoundIdentity)
+                SettingsSection(
+                  title: '功能',
+                  children: _buildFeatureRows(eduProvider),
                 ),
-              if (context
-                  .watch<AcademicSessionController>()
-                  .hasBoundIdentity) ...[
-                const SizedBox(height: 24),
-                _buildEduActionGrid(context, eduProvider, isDark),
-              ],
-              const SizedBox(height: 24),
-              _buildEduHint(isDark,
-                  context.watch<AcademicSessionController>().hasBoundIdentity),
+              SettingsSection(
+                title: '账号',
+                children: [
+                  SettingsTile(
+                    art: AppArt.idcard,
+                    title: '教务身份与本机连接',
+                    onTap: () => _push(const AcademicDataSettingsScreen()),
+                  ),
+                  if (session.identity != null)
+                    SettingsTile(
+                      title: _unbinding ? '正在处理…' : '解绑教务',
+                      danger: true,
+                      showChevron: false,
+                      onTap: _unbinding ? null : _unbindAcademic,
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  !session.hasBoundIdentity
+                      ? '绑定后按教务类型开放已接入的功能'
+                      : session.providerId == AcademicProviderId.syluGraduate
+                          ? '研究生教务当前开放课表；成绩、考试和 GPA 暂未接入'
+                          : '课表和成绩从教务系统读取，选课和退课仍要去教务系统操作',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.5,
+                    color: appContentSecondaryColor(
+                        context, AppThemeTokens.of(context).textSecondary),
+                  ),
+                ),
+              ),
             ],
           );
         },
@@ -207,7 +230,7 @@ class _EduScreenState extends State<EduScreen> {
                           : '未配置教务账号',
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: isDark ? Colors.white : CampusTheme.text,
                       ),
                     ),
@@ -217,18 +240,18 @@ class _EduScreenState extends State<EduScreen> {
                         .hasBoundIdentity)
                       Text(
                         '${context.watch<AcademicSessionController>().providerId?.displayName ?? ''} · 学号: ${eduProvider.studentId}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: CampusTheme.subText,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       )
                     else
-                      const Text(
+                      Text(
                         '绑定后按教务类型开放已接入功能',
                         style: TextStyle(
                           fontSize: 13,
-                          color: CampusTheme.subText,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -242,7 +265,10 @@ class _EduScreenState extends State<EduScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true
+                color: context
+                            .watch<ThemeProvider?>()
+                            ?.shouldShowCustomBackground ==
+                        true
                     ? Colors.transparent
                     : isDark
                         ? Colors.white.withValues(alpha: 0.04)
@@ -291,8 +317,8 @@ class _EduScreenState extends State<EduScreen> {
                               eduProvider.major.isNotEmpty
                                   ? eduProvider.major
                                   : '当前教务接口未提供专业',
-                              style: const TextStyle(
-                                  fontSize: 12, color: CampusTheme.subText)),
+                              style: TextStyle(
+                                  fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         ],
                       ],
                     ),
@@ -312,9 +338,6 @@ class _EduScreenState extends State<EduScreen> {
                 foregroundColor: Colors.white,
                 elevation: 0,
                 minimumSize: const Size(double.infinity, 46),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
               ),
             ),
           ],
@@ -323,158 +346,40 @@ class _EduScreenState extends State<EduScreen> {
     );
   }
 
-  Widget _buildEduActionGrid(
-      BuildContext context, EduProvider eduProvider, bool isDark) {
-    final providerId = context.read<AcademicSessionController>().providerId;
-    final isGraduate = providerId == AcademicProviderId.syluGraduate;
+  List<Widget> _buildFeatureRows(EduProvider eduProvider) {
     final capabilities = eduProvider.academicCapabilities;
-    final cards = <Widget>[
+    final graduate = context.read<AcademicSessionController>().providerId ==
+        AcademicProviderId.syluGraduate;
+    return [
       if (capabilities.supportsCourses)
-        _buildActionCard(
-          context: context,
-          icon: Icons.schedule_rounded,
-          iconColor: CampusTheme.blue,
+        SettingsTile(
+          art: AppArt.timetable,
           title: '课表',
           onTap: () => _showCourseDialog(context, eduProvider),
         ),
       if (capabilities.supportsGrades)
-        _buildActionCard(
-          context: context,
-          icon: Icons.star_rounded,
-          iconColor: CampusTheme.orange,
-          title: '成绩',
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const EduGradeScreen()),
-            );
-          },
+        SettingsTile(
+          art: AppArt.grade,
+          title: '成绩与学业总览',
+          onTap: () => _push(const EduGradeScreen()),
         ),
+      SettingsTile(
+        art: AppArt.exam,
+        title: '考试安排',
+        onTap: () => _push(const ExamScheduleScreen()),
+      ),
       // 研究生 Provider 当前只承诺课表；未探测的评价接口不能展示成可用。
-      if (!isGraduate)
-        _buildActionCard(
-          context: context,
-          icon: Icons.rate_review_rounded,
-          iconColor: CampusTheme.cyan,
+      if (!graduate)
+        SettingsTile(
+          art: AppArt.review,
           title: '教学评价',
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const EvaluationScreen()),
-            );
-          },
+          onTap: () => _push(const EvaluationScreen()),
         ),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            '教务功能',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : CampusTheme.text,
-            ),
-          ),
-        ),
-        Row(
-          children: [
-            for (var index = 0; index < cards.length; index++) ...[
-              if (index > 0) const SizedBox(width: 12),
-              Expanded(child: cards[index]),
-            ],
-          ],
-        ),
-      ],
-    );
   }
 
-  Widget _buildEduHint(bool isDark, bool isBound) {
-    final providerId = context.read<AcademicSessionController>().providerId;
-    final hint = !isBound
-        ? '绑定后按教务类型开放已接入的功能'
-        : providerId == AcademicProviderId.syluGraduate
-            ? '研究生教务当前开放课表；成绩、考试和 GPA 暂未接入'
-            : '绑定教务账号后，可以查看课表、成绩和教学评价';
-    return AppCardSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: CampusTheme.cardDecoration(isDark),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.info_outline_rounded,
-            size: 18,
-            color: CampusTheme.subText,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              hint,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: CampusTheme.subText,
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionCard({
-    required BuildContext context,
-    required IconData icon,
-    required Color iconColor,
-    required String title,
-    required VoidCallback onTap,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AppCardMaterial(
-      color: isDark ? CampusTheme.darkCard : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : CampusTheme.softBorder,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 86,
-          padding: const EdgeInsets.all(1),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, size: 20, color: iconColor),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: isDark ? Colors.white : CampusTheme.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  void _push(Widget page) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
 
   Future<void> _showBindDialog(
     BuildContext context,
@@ -491,9 +396,7 @@ class _EduScreenState extends State<EduScreen> {
     if (!context.mounted || success != true) return;
     await eduProvider.refreshStatus();
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('教务账号已绑定')),
-      );
+      AppFeedback.success('教务账号已绑定', context: context);
     }
   }
 
@@ -544,11 +447,6 @@ class _EduScreenState extends State<EduScreen> {
           title: '导入未完成', message: sc.errorMessage ?? '没有可导入的课程');
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(sc.isMemoryOnly ? '本机保存已关闭，课表仅供本次查看' : '已导入，可到课表页查看'),
-        backgroundColor: CampusTheme.primary,
-      ),
-    );
+    AppFeedback.success(sc.isMemoryOnly ? '本机保存已关闭，课表仅供本次查看' : '已导入，可到课表页查看', context: context);
   }
 }

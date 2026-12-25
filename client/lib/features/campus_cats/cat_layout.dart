@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,8 +11,9 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_page_background.dart';
 import 'cat_api.dart';
+import '../../widgets/fading_app_bar.dart';
 
-const catPadding = EdgeInsets.fromLTRB(22, 12, 22, 22);
+const catPadding = EdgeInsets.fromLTRB(16, 12, 16, 22);
 
 String catTime(DateTime time, {bool clock = false}) {
   final local = time.toLocal();
@@ -33,8 +35,7 @@ Future<T?> showCatPage<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
 
 void catMessage(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
 
 class CatScaffold extends StatelessWidget {
   const CatScaffold({
@@ -57,14 +58,13 @@ class CatScaffold extends StatelessWidget {
           return Scaffold(
             backgroundColor:
                 AppPageBackground.color(context, tokens.background),
-            appBar: AppBar(
-              title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-              centerTitle: false,
+            appBar: FadingAppBar(child: AppBar(
+              title: Text(title,),
               backgroundColor:
                   AppPageBackground.color(context, tokens.background),
               surfaceTintColor: Colors.transparent,
               actions: actions,
-            ),
+            )),
             body: SafeArea(
               bottom: footer == null,
               child: Center(
@@ -76,14 +76,11 @@ class CatScaffold extends StatelessWidget {
             ),
             bottomNavigationBar: footer == null
                 ? null
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tokens.background,
-                      border: Border(top: BorderSide(color: tokens.divider)),
-                    ),
+                : ColoredBox(
+                    color: tokens.background,
                     child: SafeArea(
                       top: false,
-                      minimum: const EdgeInsets.fromLTRB(22, 11, 22, 10),
+                      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: Center(
                         heightFactor: 1,
                         child: ConstrainedBox(

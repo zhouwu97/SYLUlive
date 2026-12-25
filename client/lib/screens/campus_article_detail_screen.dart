@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/responsive_content.dart';
 import '../app_bootstrap.dart';
@@ -26,6 +27,10 @@ import '../widgets/campus/campus_article_html.dart';
 import '../widgets/campus/campus_theme.dart';
 import 'image_viewer_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 文章详情页。
 ///
@@ -225,16 +230,12 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
       allowOriginalPreviewFallback: isManagedUpload,
     );
 
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(
+    await openImageViewer(context, ImageViewerScreen(
           items: [item],
           decodeMaxLongEdge: clampCampusArticleDecodeLongEdge(
             screenTarget.longEdge,
           ),
-        ),
-      ),
-    );
+        ));
   }
 
   @override
@@ -250,12 +251,15 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CampusTheme.pageBackground(context)),
-      appBar: const AppPageAppBar(title: Text('文章详情')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('文章详情'))),
       body: ResponsiveContent(
           child: SafeArea(
-        child: RefreshIndicator(
+        child: AppRefreshIndicator(
           onRefresh: _loadDetail,
-          child: _buildBody(context, isDark, summary, detail),
+          child: RevealAfterLoading(
+            loading: _isLoading && detail == null,
+            child: _buildBody(context, isDark, summary, detail),
+          ),
         ),
       )),
     );
@@ -333,7 +337,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
         MediaQuery.viewPaddingOf(context).bottom + AppSpacing.section,
       ),
       children: [
-        _buildHeaderSkeleton(isDark),
+        SkeletonPulse(child: _buildHeaderSkeleton(isDark)),
         const SizedBox(height: 20),
         _buildContentSkeleton(isDark),
       ],
@@ -376,13 +380,13 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
 
   Widget _buildContentSkeleton(bool isDark) {
     final shimmerColor = isDark ? Colors.white12 : const Color(0xFFEDEBF3);
-    return Container(
+    return SkeletonPulse(child: Container(
       height: 120,
       decoration: BoxDecoration(
         color: shimmerColor,
         borderRadius: BorderRadius.circular(16),
       ),
-    );
+    ));
   }
 
   // ── 错误状态 ───────────────────────────────────────────────────
@@ -420,6 +424,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton.tonal(
+            style: AppThemeTokens.of(context).tonalButton,
             onPressed: _loadDetail,
             child: const Text('点击重试'),
           ),
@@ -441,7 +446,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
   // ── 文章头部 ───────────────────────────────────────────────────
 
   Widget _buildHeader(bool isDark, CampusArticleDetail detail) {
-    const primary = AppColors.brandPrimary;
+    final primary = Theme.of(context).colorScheme.primary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -602,7 +607,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
             vertical: AppSpacing.sm,
           ),
           decoration: BoxDecoration(
-            color: (isDark ? Colors.amber : Colors.orange).withValues(
+            color: (isDark ? Colors.amber : AppThemeTokens.of(context).warning).withValues(
               alpha: 0.1,
             ),
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -612,7 +617,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
               Icon(
                 Icons.verified_user_outlined,
                 size: 16,
-                color: isDark ? Colors.amber.shade300 : Colors.orange.shade700,
+                color: isDark ? Colors.amber.shade300 : AppThemeTokens.of(context).warning,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -621,7 +626,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     color:
-                        isDark ? Colors.amber.shade300 : Colors.orange.shade700,
+                        isDark ? Colors.amber.shade300 : AppThemeTokens.of(context).warning,
                   ),
                 ),
               ),
@@ -630,135 +635,74 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
         ),
         const SizedBox(height: 12),
         for (final attachment in attachments) ...[
-          _buildAttachmentCard(isDark, attachment),
+          _buildAttachmentCard(attachment),
           const SizedBox(height: 10),
         ],
       ],
     );
   }
 
-  Widget _buildAttachmentCard(bool isDark, CampusAttachment attachment) {
-    const primary = AppColors.brandPrimary;
+  Widget _buildAttachmentCard(CampusAttachment attachment) {
+    final tokens = AppThemeTokens.of(context);
     final isUrlSafe = attachment.isUrlSafe;
 
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(12.5) / 12.5;
-        final stackDownload = constraints.maxWidth < 320 * textScale;
-        final download = _buildAttachmentDownloadButton(isDark, attachment);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                // 扩展名图标
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Icon(attachment.icon, color: primary, size: 22),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: isUrlSafe
+            ? () => _openExternalUrl(attachment.url)
+            : () => AppFeedback.showSnackBar(
+                  context,
+                  '附件地址无效',
+                  isError: true,
                 ),
-                const SizedBox(width: 12),
-                // 文件名 + 提示
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            attachment.extensionLabel,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: primary,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              attachment.name.isNotEmpty
-                                  ? attachment.name
-                                  : '未知文件',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF292A35),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isUrlSafe ? '需前往学校网站验证后下载' : '附件地址无效',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: isDark ? Colors.white38 : Colors.black45,
-                        ),
-                      ),
-                    ],
-                  ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tokens.surfaceMuted,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                if (!stackDownload) ...[
-                  const SizedBox(width: 8),
-                  download,
-                ],
-              ],
-            ),
-            if (stackDownload)
-              Align(alignment: Alignment.centerRight, child: download),
-          ],
-        );
-      }),
-    );
-  }
-
-  Widget _buildAttachmentDownloadButton(
-      bool isDark, CampusAttachment attachment) {
-    const primary = AppColors.brandPrimary;
-    final isUrlSafe = attachment.isUrlSafe;
-    return TextButton(
-      onPressed: isUrlSafe
-          ? () => _openExternalUrl(attachment.url)
-          : () => AppFeedback.showSnackBar(
-                context,
-                '附件地址无效',
-                isError: true,
+                child: Icon(attachment.icon,
+                    color: tokens.textPrimary, size: 21),
               ),
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        minimumSize: const Size(0, 44),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.open_in_new_rounded,
-            size: 16,
-            color: isUrlSafe
-                ? primary
-                : (isDark ? Colors.white24 : Colors.black26),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      attachment.name.isNotEmpty ? attachment.name : '未知文件',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.35,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isUrlSafe
+                          ? '${attachment.extensionLabel} · 前往浏览器下载'
+                          : '附件地址无效',
+                      style:
+                          TextStyle(fontSize: 13, color: tokens.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.open_in_new_rounded,
+                  size: 18, color: tokens.textTertiary),
+            ],
           ),
-          const SizedBox(width: 4),
-          Text(
-            '前往浏览器下载',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: isUrlSafe
-                  ? primary
-                  : (isDark ? Colors.white24 : Colors.black26),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -766,7 +710,7 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
   // ── 查看学校原文 ───────────────────────────────────────────────
 
   Widget _buildSourceLink(bool isDark, String sourceUrl) {
-    const primary = AppColors.brandPrimary;
+    final primary = Theme.of(context).colorScheme.primary;
     final isUrlSafe = isSafeCampusUrl(sourceUrl);
 
     return SizedBox(
@@ -785,9 +729,6 @@ class _CampusArticleDetailScreenState extends State<CampusArticleDetailScreen> {
             color: isUrlSafe
                 ? primary.withValues(alpha: 0.4)
                 : (isDark ? Colors.white10 : const Color(0xFFEDEBF3)),
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
         ),
         icon: Icon(

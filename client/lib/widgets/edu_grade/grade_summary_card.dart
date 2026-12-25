@@ -1,3 +1,6 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:flutter/material.dart';
 import '../../models/edu_grade.dart';
 import '../../utils/edu_semester_utils.dart';
@@ -28,33 +31,23 @@ class GradeSummaryCard extends StatelessWidget {
     final termGpa = EduGrade.computeWeightedGpa(grades);
     final gpaText = termGpa?.toStringAsFixed(2) ?? '--';
 
-    final titleColor = isDark ? Colors.white : const Color(0xFF1F2328);
+    final titleColor = AppThemeTokens.of(context).textPrimary;
     final subColor = appContentSecondaryColor(
-        context, isDark ? Colors.grey.shade400 : const Color(0xFF7A8087));
+        context, AppThemeTokens.of(context).textSecondary);
     final accentColor =
-        isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+        AppThemeTokens.of(context).primary;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
       child: AppCardSurface(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         decoration: BoxDecoration(
-          gradient: isDark
-              ? null
-              : const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white,
-                    Color(0xFFF1FBF7),
-                  ],
-                ),
-          color: isDark ? const Color(0xFF1E2226) : null,
+          color: AppThemeTokens.of(context).card,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.08)
-                : const Color(0xFFE2EFEA),
+                : const Color(0xFFE4E4EA),
           ),
           boxShadow: isDark
               ? null
@@ -68,22 +61,6 @@ class GradeSummaryCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: isDark
-                    ? accentColor.withValues(alpha: 0.12)
-                    : const Color(0xFFEAF6F3),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(
-                Icons.calendar_month_outlined,
-                size: 20,
-                color: accentColor,
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,7 +70,7 @@ class GradeSummaryCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       color: titleColor,
                     ),
@@ -125,7 +102,7 @@ class GradeSummaryCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     updatedAt != null
-                        ? '上次更新 ${updatedAt!.toLocal().month}月${updatedAt!.toLocal().day}日 ${updatedAt!.toLocal().hour.toString().padLeft(2, '0')}:${updatedAt!.toLocal().minute.toString().padLeft(2, '0')}${isRefreshing ? ' · 正在连接教务…' : ''}'
+                        ? '上次更新 ${updatedAt!.toLocal().month} 月 ${updatedAt!.toLocal().day} 日 ${updatedAt!.toLocal().hour.toString().padLeft(2, '0')}:${updatedAt!.toLocal().minute.toString().padLeft(2, '0')}${isRefreshing ? ' · 正在连接教务…' : ''}'
                         : (isRefreshing ? '正在连接教务…' : '暂无同步记录'),
                     style: TextStyle(
                       fontSize: 12,
@@ -143,72 +120,64 @@ class GradeSummaryCard extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _showGpaExplanation(context),
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '学期 GPA',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: subColor,
-                          fontWeight: FontWeight.w500,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '学期 GPA',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: subColor,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 13,
-                        color: subColor,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    gpaText,
-                    style: TextStyle(
-                      fontSize: 28,
-                      height: 1,
-                      fontWeight: FontWeight.w800,
-                      color: accentColor,
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 13,
+                          color: subColor,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      gpaText,
+                      style: TextStyle(
+                        fontSize: 34,
+                        height: 1,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );
   }
 
   void _showGpaExplanation(BuildContext context) {
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
         return AppCardSurface(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E2226) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            color: AppThemeTokens.of(context).card,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              const Center(
+                child: AppSheetHandle(),
               ),
               const SizedBox(height: 16),
               Row(
@@ -216,9 +185,7 @@ class GradeSummaryCard extends StatelessWidget {
                   Icon(
                     Icons.info_outline_rounded,
                     size: 20,
-                    color: isDark
-                        ? const Color(0xFF7ED6C5)
-                        : const Color(0xFF147C72),
+                    color: AppThemeTokens.of(context).primary,
                   ),
                   const SizedBox(width: 8),
                   Text(
@@ -226,7 +193,7 @@ class GradeSummaryCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: isDark ? Colors.white : const Color(0xFF1F2328),
+                      color: AppThemeTokens.of(context).textPrimary,
                     ),
                   ),
                 ],
@@ -239,7 +206,8 @@ class GradeSummaryCard extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
-                  color: isDark ? Colors.grey.shade300 : const Color(0xFF4A5056),
+                  color:
+                      AppThemeTokens.of(context).textSecondary,
                 ),
               ),
             ],

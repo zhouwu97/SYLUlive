@@ -1,9 +1,11 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/edu_grade.dart';
 import '../../providers/edu_provider.dart';
+import '../../theme/app_colors.dart';
 
 /// Bottom sheet showing course grade details.
 /// Shows local summary data immediately, then lazily loads grade components.
@@ -31,7 +33,7 @@ class GradeDetailSheet extends StatefulWidget {
       useSafeArea: true,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => GradeDetailSheet(
         grade: grade,
@@ -187,7 +189,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
             const SizedBox(width: 10),
             Text(
               '正在获取成绩构成',
-              style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+              style: TextStyle(fontSize: 13, color: AppThemeTokens.of(context).textSecondary),
             ),
           ],
         ),
@@ -205,12 +207,12 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
         ),
         child: Row(
           children: [
-            Icon(Icons.info_outline, size: 16, color: Colors.grey[500]),
+            Icon(Icons.info_outline, size: 16, color: AppThemeTokens.of(context).textSecondary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _detailError ?? '暂未获取到成绩构成',
-                style: TextStyle(fontSize: 13, color: Colors.grey[500]),
+                style: TextStyle(fontSize: 13, color: AppThemeTokens.of(context).textSecondary),
               ),
             ),
           ],
@@ -230,9 +232,9 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
   Color _gradeColor(BuildContext context, EduGrade g) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final t = g.displayGrade.trim();
-    if (g.isPassed == false) return Colors.red;
-    if (t == '优秀') return Colors.green;
-    return isDark ? Colors.white : Colors.black87;
+    if (g.isPassed == false) return AppColors.dangerText(isDark);
+    if (t == '优秀') return AppColors.successText(isDark);
+    return AppThemeTokens.of(context).textPrimary;
   }
 
   Widget _tag(BuildContext context, String label, bool isDark) {
@@ -260,19 +262,19 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
           Expanded(
             flex: 3,
             child: Text('成绩分项',
-                style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+                style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary)),
           ),
           Expanded(
             flex: 2,
             child: Text('比例',
-                style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+                style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary)),
           ),
           Expanded(
             flex: 2,
             child: Text(
               '成绩',
               textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+              style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).textSecondary),
             ),
           ),
         ],
@@ -300,7 +302,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
             flex: 2,
             child: Text(
               component.weight ?? '',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              style: TextStyle(fontSize: 14, color: AppThemeTokens.of(context).textSecondary),
             ),
           ),
           Expanded(
@@ -332,7 +334,7 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+          Text(label, style: TextStyle(fontSize: 14, color: AppThemeTokens.of(context).textSecondary)),
           Text(value, style: const TextStyle(fontSize: 14)),
         ],
       ),

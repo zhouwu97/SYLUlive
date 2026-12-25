@@ -8,9 +8,8 @@ void main() {
     await _pumpDialog(tester);
 
     expect(find.text('是否上传二课摘要？'), findsOneWidget);
-    expect(find.text('仅上传摘要'), findsOneWidget);
-    expect(find.text('敏感信息留在本机'), findsOneWidget);
-    expect(find.textContaining('每次更新二课都会同步摘要'), findsOneWidget);
+    expect(find.textContaining('密码、登录状态和页面原文都留在本机'), findsOneWidget);
+    expect(find.textContaining('每次更新二课都会同步'), findsOneWidget);
     expect(find.text('仅本次上传'), findsOneWidget);
     expect(find.text('之后自动上传'), findsOneWidget);
     expect(find.text('下次再问'), findsOneWidget);

@@ -1,8 +1,11 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import '../../models/edu_credit_requirement.dart';
 import '../../theme/app_colors.dart';
 import 'academic_requirement_card.dart';
 import '../app_card.dart';
+import '../grouped_list_row.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 
 /// 学分要求总览组件。
 ///
@@ -61,19 +64,19 @@ class _AcademicRequirementOverviewState
                 Text(
                   '学分要求',
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                     color: titleColor,
                   ),
                 ),
                 const SizedBox(width: 8),
                 if (widget.isBackgroundRefresh)
-                  const SizedBox(
+                  SizedBox(
                     width: 14,
                     height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.brandPrimary,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
               ],
@@ -85,9 +88,11 @@ class _AcademicRequirementOverviewState
             ...List.generate(3, (_) => _buildSkeletonCard(isDark)),
           ] else if (modules.isNotEmpty) ...[
             for (final entry in modules.asMap().entries)
-              AcademicRequirementCard(
+              GroupedListRow(
                 key: _moduleKey(entry.value, entry.key, moduleIdCounts),
-                module: entry.value,
+                first: entry.key == 0,
+                last: entry.key == modules.length - 1,
+                child: AcademicRequirementCard(module: entry.value),
               ),
           ] else if (widget.errorMessage != null && !widget.hasCache) ...[
             _buildErrorCard(
@@ -141,7 +146,7 @@ class _AcademicRequirementOverviewState
   }
 
   Widget _buildSkeletonCard(bool isDark) {
-    final cardBg = isDark ? const Color(0xFF1A1D21) : Colors.white;
+    final cardBg = AppThemeTokens.of(context).card;
     final shimmer =
         isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFE6E9EC);
 
@@ -154,7 +159,7 @@ class _AcademicRequirementOverviewState
           color: cardBg,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Column(
+        child: SkeletonPulse(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
@@ -193,7 +198,7 @@ class _AcademicRequirementOverviewState
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -203,8 +208,8 @@ class _AcademicRequirementOverviewState
     Color subColor,
     String errorMessage,
   ) {
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-    final cardBg = isDark ? const Color(0xFF1A1D21) : Colors.white;
+    final accent = AppThemeTokens.of(context).primary;
+    final cardBg = AppThemeTokens.of(context).card;
     final borderColor =
         isDark ? Colors.white.withValues(alpha: 0.06) : const Color(0xFFE2E6EB);
 
@@ -215,7 +220,7 @@ class _AcademicRequirementOverviewState
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: cardBg,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(color: borderColor),
         ),
         child: Column(
@@ -226,7 +231,7 @@ class _AcademicRequirementOverviewState
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : const Color(0xFF1F2328),
+                color: AppThemeTokens.of(context).textPrimary,
               ),
             ),
             const SizedBox(height: 6),

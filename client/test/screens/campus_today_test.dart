@@ -14,6 +14,7 @@ import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/campus_screen.dart';
+import 'package:shenliyuan/widgets/campus/campus_today_card.dart';
 import 'package:shenliyuan/screens/course_schedule_screen.dart';
 import 'package:shenliyuan/screens/exam_schedule_screen.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
@@ -228,7 +229,7 @@ void main() {
 
   testWidgets('无可用数据时不显示今日卡片', (tester) async {
     await _pumpCampus(tester, now: now);
-    expect(find.text('今日'), findsNothing);
+    expect(find.byType(CampusTodayCard), findsNothing);
   });
 
   testWidgets('只有考试数据时只显示考试项', (tester) async {
@@ -237,9 +238,9 @@ void main() {
       now: now,
       initialPrefs: {'local_exams': jsonEncode([_examJson(now)])},
     );
-    expect(find.text('今日'), findsOneWidget);
+    expect(find.byType(CampusTodayCard), findsOneWidget);
     expect(find.textContaining('考试 · 数据结构'), findsOneWidget);
-    expect(find.textContaining('下一节课'), findsNothing);
+    expect(find.textContaining('下一节'), findsNothing);
   });
 
   testWidgets('课程 + 考试两项都显示且顺序稳定（课程在上）', (tester) async {
@@ -253,12 +254,12 @@ void main() {
       scheduleProvider: schedule,
       initialPrefs: {'local_exams': jsonEncode([_examJson(now)])},
     );
-    expect(find.text('今日'), findsOneWidget);
-    expect(find.textContaining('下一节课 · 高等数学'), findsOneWidget);
+    expect(find.byType(CampusTodayCard), findsOneWidget);
+    expect(find.text('高等数学'), findsOneWidget);
     expect(find.textContaining('考试 · 数据结构'), findsOneWidget);
 
     final courseY = tester
-        .getTopLeft(find.textContaining('下一节课 · 高等数学'))
+        .getTopLeft(find.text('高等数学'))
         .dy;
     final examY = tester.getTopLeft(find.textContaining('考试 · 数据结构')).dy;
     expect(courseY, lessThan(examY), reason: '课程项应排在考试项之前');
@@ -276,7 +277,7 @@ void main() {
       scheduleProvider: schedule,
       initialPrefs: {'local_exams': jsonEncode([_examJson(now)])},
     );
-    expect(find.textContaining('下一节课'), findsNothing);
+    expect(find.textContaining('下一节'), findsNothing);
     expect(find.textContaining('考试 · 数据结构'), findsOneWidget);
   });
 
@@ -291,7 +292,7 @@ void main() {
       scheduleProvider: schedule,
       navHarness: true,
     );
-    await tester.tap(find.textContaining('下一节课 · 高等数学'));
+    await tester.tap(find.text('高等数学'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(CourseScheduleScreen), findsOneWidget);
@@ -312,14 +313,17 @@ void main() {
     );
 
     for (var i = 0; i < 10; i++) {
-      await tester.tap(find.textContaining('下一节课 · 高等数学'));
+      await tester.tap(find.text('高等数学'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(CourseScheduleScreen), findsOneWidget);
       expect(find.byType(GlobalBackgroundWrapper), findsOneWidget);
 
       Navigator.of(tester.element(find.byType(CourseScheduleScreen))).pop();
-      await tester.pumpAndSettle();
+      // 资讯占位会一直呼吸，只等转场走完。
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
       expect(find.byType(CampusScreen), findsOneWidget);
     }
   });
@@ -343,7 +347,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.textContaining('下一节课 · 高等数学'));
+    await tester.tap(find.text('高等数学'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -380,7 +384,7 @@ void main() {
       textScale: 1.3,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('今日'), findsOneWidget);
+    expect(find.byType(CampusTodayCard), findsOneWidget);
   });
 
   testWidgets('暗色主题下今日卡片正常展示', (tester) async {
@@ -398,8 +402,8 @@ void main() {
       dark: true,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('今日'), findsOneWidget);
-    expect(find.textContaining('下一节课 · 高等数学'), findsOneWidget);
+    expect(find.byType(CampusTodayCard), findsOneWidget);
+    expect(find.text('高等数学'), findsOneWidget);
     expect(find.textContaining('考试 · 数据结构'), findsOneWidget);
   });
 }

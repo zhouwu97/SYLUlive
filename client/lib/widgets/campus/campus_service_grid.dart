@@ -3,12 +3,12 @@ import '../../config/team_recruitment_availability.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme_style.dart';
 import '../../theme/app_palette.dart';
-import 'campus_theme.dart';
 import 'campus_service_item.dart';
 import '../app_card.dart';
+import '../app_page_background.dart';
+import '../app_art_icon.dart';
 
 class CampusServiceGrid extends StatelessWidget {
-  final bool isDark;
   final VoidCallback onEduTap;
   final VoidCallback onCanteenTap;
   final VoidCallback onRateTap;
@@ -16,10 +16,11 @@ class CampusServiceGrid extends StatelessWidget {
   final VoidCallback onCatsTap;
   final VoidCallback onMapTap;
   final VoidCallback onCalendarTap;
+  final VoidCallback onCompetitionTap;
+  final VoidCallback onToolboxTap;
 
   const CampusServiceGrid({
     super.key,
-    required this.isDark,
     required this.onEduTap,
     required this.onCanteenTap,
     required this.onRateTap,
@@ -27,6 +28,8 @@ class CampusServiceGrid extends StatelessWidget {
     required this.onCatsTap,
     required this.onMapTap,
     required this.onCalendarTap,
+    required this.onCompetitionTap,
+    required this.onToolboxTap,
   });
 
   @override
@@ -35,121 +38,96 @@ class CampusServiceGrid extends StatelessWidget {
       CampusServiceItem(
         title: '教务中心',
         themeKey: 'edu',
-        icon: Icons.school_rounded,
-        color: CampusTheme.blue,
+        art: AppArt.edu,
         onTap: onEduTap,
       ),
       CampusServiceItem(
         title: '食堂',
         themeKey: 'canteen',
-        icon: Icons.restaurant_rounded,
-        color: CampusTheme.dining,
+        art: AppArt.canteen,
         onTap: onCanteenTap,
       ),
       CampusServiceItem(
         title: '校园榜单',
         themeKey: 'ranking',
-        icon: Icons.leaderboard_rounded,
-        color: CampusTheme.orange,
+        art: AppArt.ranking,
         onTap: onRateTap,
       ),
       if (teamRecruitmentAvailable)
         CampusServiceItem(
           title: '组队',
           themeKey: 'team',
-          icon: Icons.groups_2_rounded,
-          color: AppThemeTokens.of(context).primary,
+          art: AppArt.team,
           onTap: onTeamTap,
         ),
       CampusServiceItem(
         title: '校园猫',
         themeKey: 'cats',
-        icon: Icons.pets_rounded,
-        color: AppThemeTokens.of(context).primary,
+        art: AppArt.cats,
         onTap: onCatsTap,
       ),
       CampusServiceItem(
         title: '校园地图',
         themeKey: 'map',
-        icon: Icons.map_rounded,
-        color: CampusTheme.cyan,
+        art: AppArt.map,
         onTap: onMapTap,
       ),
       CampusServiceItem(
         title: '校历',
         themeKey: 'calendar',
-        icon: Icons.calendar_month_rounded,
-        color: CampusTheme.green,
+        art: AppArt.calendar,
         onTap: onCalendarTap,
+      ),
+      CampusServiceItem(
+        title: '竞赛',
+        art: AppArt.contest,
+        onTap: onCompetitionTap,
+      ),
+      CampusServiceItem(
+        title: '工具箱',
+        art: AppArt.toolbox,
+        onTap: onToolboxTap,
       ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ThemeSectionTitle(
-            '校园服务',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AppThemeTokens.of(context).textPrimary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '常用校园功能',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppThemeTokens.of(context).textSecondary,
-            ),
-          ),
-        ]),
-        const SizedBox(height: 12),
+        const CampusSectionTitle('服务'),
         ThemeOrnamented(
           slot: 'campusServices',
-          child: AppCardSurface(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  AppThemeTokens.of(context).card,
-                  AppThemeTokens.of(context).primaryContainer
-                ]),
-            borderRadius: BorderRadius.circular(AppShape.of(context).lg),
-            border: Border.all(
-              color: AppThemeTokens.of(context).cardBorder,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color:
-                    (isDark ? Colors.black : AppThemeTokens.of(context).primary)
-                        .withValues(alpha: isDark ? 0.18 : 0.06),
-                blurRadius: 22,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Material(
-            color: Colors.transparent,
+          child: CampusServiceGroup(services),
+        ),
+      ],
+    );
+  }
+}
+
+/// 一组服务入口：一张卡里排四列单色图标，宽屏八列。
+class CampusServiceGroup extends StatelessWidget {
+  const CampusServiceGroup(this.services, {super.key});
+
+  final List<CampusServiceItem> services;
+
+  @override
+  Widget build(BuildContext context) => AppCardSurface(
+        decoration: BoxDecoration(
+          color: AppThemeTokens.of(context).card,
+          borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final columns = width >= 1200 ? 6 : (width >= 700 ? 4 : 3);
-                const gap = 8.0;
-                final itemWidth = (width - gap * (columns - 1)) / columns;
+                final columns = constraints.maxWidth >= 700 ? 8 : 4;
                 return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
                   children: [
                     for (final service in services)
                       SizedBox(
-                        width: itemWidth,
-                        child: CampusServiceCard(
-                          service: service,
-                          isDark: isDark,
-                        ),
+                        width: constraints.maxWidth / columns,
+                        child: CampusServiceCard(service: service),
                       ),
                   ],
                 );
@@ -157,8 +135,40 @@ class CampusServiceGrid extends StatelessWidget {
             ),
           ),
         ),
+      );
+}
+
+/// 校园首页的分组标题，右侧可放「全部」一类的入口。
+class CampusSectionTitle extends StatelessWidget {
+  const CampusSectionTitle(this.title, {super.key, this.action});
+
+  final String title;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  heightFactor: 1,
+                  child: PhotoTextGlow(child: ThemeSectionTitle(
+                  title,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppThemeTokens.of(context).textPrimary,
+                  ),
+                )),
+                ),
+              ),
+              if (action != null) action!,
+            ],
+          ),
         ),
-      ],
-    );
-  }
+      );
 }

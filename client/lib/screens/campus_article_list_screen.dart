@@ -1,8 +1,10 @@
+import '../widgets/app_choice_chip.dart';
+import '../widgets/campus/campus_news_list.dart';
+import '../widgets/grouped_list_row.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/app_card.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_bootstrap.dart';
 import '../models/campus_article.dart';
@@ -10,6 +12,11 @@ import '../services/campus_article_service.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/campus/campus_theme.dart';
 import 'campus_article_detail_screen.dart';
+import '../theme/app_theme_tokens.dart';
+import '../theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 全部校园资讯列表页。
 ///
@@ -197,7 +204,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
   /// 切换分类筛选。
   void _switchFilter(int index) {
     if (index == _selectedFilterIndex) return;
-    HapticFeedback.selectionClick();
+    AppHaptics.tick();
     setState(() {
       _selectedFilterIndex = index;
     });
@@ -206,7 +213,6 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
 
   /// 打开文章详情。
   void _openDetail(CampusArticleSummary summary) {
-    HapticFeedback.selectionClick();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CampusArticleDetailScreen(summary: summary),
@@ -227,38 +233,25 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
       data: CampusTheme.withBrandAccent(theme),
       child: Scaffold(
         backgroundColor: AppPageBackground.color(context, pageBackground),
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: const Text('校园资讯'),
           backgroundColor: AppPageBackground.color(context, pageBackground),
           foregroundColor: isDark ? Colors.white : CampusTheme.text,
           elevation: 0,
           scrolledUnderElevation: 0,
           surfaceTintColor: Colors.transparent,
-        ),
+        )),
         body: SafeArea(
           child: Column(
             children: [
-              // 副标题
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '校内通知与竞赛信息',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: isDark ? Colors.white60 : CampusTheme.subText,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               // 分类筛选
-              _buildFilterTabs(isDark),
+              _buildFilterTabs(),
               const SizedBox(height: 8),
               // 列表
               Expanded(
-                child: _buildListContent(isDark),
+                child: RevealAfterLoading(
+                    loading: _isLoading, child: _buildListContent(isDark)),
               ),
             ],
           ),
@@ -269,11 +262,9 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
 
   // ── 分类筛选标签 ───────────────────────────────────────────────
 
-  Widget _buildFilterTabs(bool isDark) {
-    const primary = CampusTheme.primary;
-
+  Widget _buildFilterTabs() {
     return SizedBox(
-      height: 38,
+      height: 40,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -283,33 +274,10 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
           final filter = _categoryFilters[index];
           final isSelected = index == _selectedFilterIndex;
 
-          return GestureDetector(
-            onTap: () => _switchFilter(index),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? primary
-                    : (isDark ? CampusTheme.darkCard : CampusTheme.card),
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(
-                  color: isSelected
-                      ? primary
-                      : (isDark ? Colors.white10 : CampusTheme.softBorder),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                filter.label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark ? Colors.white70 : CampusTheme.subText),
-                ),
-              ),
-            ),
+          return AppChoiceChip(
+            label: Text(filter.label),
+            selected: isSelected,
+            onSelected: (_) => _switchFilter(index),
           );
         },
       ),
@@ -335,7 +303,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
     }
 
     // 正常列表
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadFirstPage,
       child: ListView.builder(
         controller: _scrollController,
@@ -348,136 +316,16 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
           if (index == _articles.length) {
             return _buildLoadMoreIndicator(isDark);
           }
-          return _buildArticleItem(isDark, _articles[index]);
+          final article = _articles[index];
+          return GroupedListRow(
+            first: index == 0,
+            last: index == _articles.length - 1,
+            child: CampusNewsRow(
+              article: article,
+              onTap: () => _openDetail(article),
+            ),
+          );
         },
-      ),
-    );
-  }
-
-  Widget _buildArticleItem(bool isDark, CampusArticleSummary article) {
-    const primary = CampusTheme.primary;
-    // 比赛通知用橙金色，教务通知/公告保持主色
-    final tagColor = article.source == 'cxcy' ? CampusTheme.orange : primary;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCardMaterial(
-        color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: () => _openDetail(article),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isDark ? Colors.white10 : CampusTheme.border,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 分类 + 日期
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tagColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        article.category.isNotEmpty ? article.category : '校园资讯',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: tagColor,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      article.shortDate,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? Colors.white54 : CampusTheme.subText,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                // 标题（最多两行）
-                Text(
-                  article.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : CampusTheme.text,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // 部门 · 附件状态
-                Row(
-                  children: [
-                    if (article.authorDepartment.isNotEmpty) ...[
-                      Icon(
-                        Icons.badge_outlined,
-                        size: 13,
-                        color: isDark ? Colors.white54 : CampusTheme.subText,
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          article.authorDepartment,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color:
-                                isDark ? Colors.white54 : CampusTheme.subText,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (article.authorDepartment.isNotEmpty &&
-                        article.hasAttachment) ...[
-                      Text(
-                        ' · ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color:
-                              isDark ? Colors.white30 : CampusTheme.softBorder,
-                        ),
-                      ),
-                    ],
-                    if (article.hasAttachment) ...[
-                      Icon(
-                        Icons.attach_file_rounded,
-                        size: 13,
-                        color: isDark ? Colors.white54 : CampusTheme.subText,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '含附件',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.white54 : CampusTheme.subText,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -501,7 +349,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: shimmerColor),
             ),
-            child: Column(
+            child: SkeletonPulse(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
@@ -530,7 +378,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
                   ),
                 ),
               ],
-            ),
+            )),
           ),
         );
       },
@@ -594,6 +442,7 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
             ),
             const SizedBox(height: 16),
             FilledButton.tonal(
+              style: AppThemeTokens.of(context).tonalButton,
               onPressed: _loadFirstPage,
               child: const Text('点击重试'),
             ),
@@ -623,7 +472,8 @@ class _CampusArticleListScreenState extends State<CampusArticleListScreen> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Center(
-          child: AppContentSurface.reading(child: Text(
+          child: AppContentSurface.reading(
+              child: Text(
             '没有更多了',
             style: TextStyle(
               fontSize: 12.5,

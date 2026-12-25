@@ -1,3 +1,4 @@
+import '../widgets/glass_capsule.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -15,6 +16,8 @@ import '../widgets/app_page_background.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/lottery/lottery_widgets.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class LotteryScreen extends StatefulWidget {
   const LotteryScreen({super.key});
@@ -462,19 +465,19 @@ class _LotteryScreenState extends State<LotteryScreen> {
       ),
       child: Scaffold(
         backgroundColor: AppPageBackground.color(context, tokens.background),
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title:
-              const Text('官方抽奖', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('官方抽奖',),
           elevation: 0,
           backgroundColor: AppPageBackground.color(context, Colors.transparent),
-          actions: [
+          actions: [GlassCapsuleActions(children: [
             IconButton(
               tooltip: '刷新',
               onPressed: _isLoading ? null : () => _loadPage(),
               icon: const Icon(Icons.refresh_rounded),
             ),
-          ],
-        ),
+          ])],
+        )),
         bottomNavigationBar: showBottom ? _buildBottomAction(event) : null,
         body: SafeArea(
           top: false,
@@ -485,7 +488,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   ? _buildErrorState()
                   : _isEmpty || event == null
                       ? _buildEmptyState()
-                      : RefreshIndicator(
+                      : AppRefreshIndicator(
                           onRefresh: () => _loadPage(silent: true),
                           child: _buildEventContent(event, isSuperAdmin),
                         ),
@@ -527,7 +530,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
 
   Widget _buildEmptyState() {
     final tokens = AppThemeTokens.of(context);
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _loadPage(silent: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -648,7 +651,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                 child: Text('×$_myWeight',
                     textAlign: TextAlign.end,
                     style: TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w800, color: fg)),
+                        fontSize: 22, fontWeight: FontWeight.w700, color: fg)),
               ),
             ),
           ],
@@ -678,15 +681,13 @@ class _LotteryScreenState extends State<LotteryScreen> {
             child: FilledButton(
               onPressed: canJoin ? _joinLottery : null,
               style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18)),
               ),
               child: _isSubmitting
                   ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: tokens.onPrimary),
+                          strokeWidth: 2, color: tokens.onPrimaryFill),
                     )
                   : Text(buttonText,
                       textAlign: TextAlign.center,

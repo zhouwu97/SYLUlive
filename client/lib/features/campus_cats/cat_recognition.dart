@@ -1,3 +1,6 @@
+import '../../widgets/app_wheel_picker.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -12,11 +15,13 @@ import '../../platform/app_platform.dart';
 import '../../platform/contracts/external_navigator.dart';
 import '../../services/request_id.dart';
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_dialog.dart';
 import 'cat_api.dart';
 import 'cat_location.dart';
 import 'cat_layout.dart';
 import 'cat_community.dart' show CatReceipts;
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 const _maximumPhotoBytes = 20 << 20;
 const _maxPollAttempts = 60;
@@ -465,18 +470,13 @@ class _CatRecognitionState extends State<CatRecognition> {
       final navigator = Navigator.of(context);
       final account = _account;
       final openCat = widget.openCat;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('已投稿，等待审核'),
-        action: SnackBarAction(
-            label: '查看投稿',
-            onPressed: () {
+      AppFeedback.action('已投稿，等待审核', actionLabel: '查看投稿', onAction: () {
               if (account.active && navigator.mounted) {
                 navigator.push<void>(MaterialPageRoute(
                     builder: (_) =>
                         CatReceipts(account: account, onCat: openCat)));
               }
-            }),
-      ));
+            }, context: context);
       navigator.pop(true);
     }
   }
@@ -736,7 +736,7 @@ class _CatRecognitionState extends State<CatRecognition> {
             runSpacing: 4,
             children: [
               for (var i = 0; i < regions.length; i++)
-                ChoiceChip(
+                AppChoiceChip(
                   label: Text('猫咪 ${i + 1}'),
                   selected: _selected == i,
                   onSelected: (_) => setState(() => _selected = i),
@@ -766,7 +766,9 @@ class _CatRecognitionState extends State<CatRecognition> {
                   ),
                   title: Text(match.name),
                   subtitle: const Text('可能是同一只猫'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                 ),
               ),
             ),
@@ -844,7 +846,8 @@ class _RegionsPhoto extends StatelessWidget {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border.all(
-                          color: selected == i ? tokens.primary : Colors.white,
+                          color:
+                              selected == i ? tokens.primaryFill : Colors.white,
                           width: 2),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -852,8 +855,8 @@ class _RegionsPhoto extends StatelessWidget {
                       alignment: Alignment.topLeft,
                       child: CircleAvatar(
                         radius: 10,
-                        backgroundColor: tokens.primary,
-                        foregroundColor: tokens.onPrimary,
+                        backgroundColor: tokens.primaryFill,
+                        foregroundColor: tokens.onPrimaryFill,
                         child: Text('${i + 1}',
                             style: const TextStyle(fontSize: 11)),
                       ),
@@ -943,17 +946,13 @@ class _CatPublicationState extends State<_CatPublication> {
 
   Future<void> _changeTime() async {
     final now = DateTime.now();
-    final day = await showDatePicker(
+    final time = await showAppDateTimePicker(
         context: context,
+        title: '目击时间',
         initialDate: _time,
         firstDate: DateTime(1970),
         lastDate: now);
-    if (day == null || !mounted || !_account.active) return;
-    final clock = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(_time));
-    if (clock == null || !mounted || !_account.active) return;
-    final time =
-        DateTime(day.year, day.month, day.day, clock.hour, clock.minute);
+    if (time == null || !mounted || !_account.active) return;
     if (time.isAfter(DateTime.now())) {
       catMessage(context, '目击时间不能晚于现在');
       return;
@@ -1028,18 +1027,13 @@ class _CatPublicationState extends State<_CatPublication> {
                       color: tokens.card,
                       clipBehavior: Clip.antiAlias,
                       borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(24)),
+                          const BorderRadius.vertical(top: Radius.circular(28)),
                       child: SafeArea(
                           top: false,
                           child:
                               Column(mainAxisSize: MainAxisSize.min, children: [
                             const SizedBox(height: 10),
-                            Container(
-                                width: 30,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                    color: tokens.divider,
-                                    borderRadius: BorderRadius.circular(2))),
+                            const AppSheetHandle(),
                             SizedBox(
                                 height: 48,
                                 child: NavigationToolbar(
@@ -1084,10 +1078,10 @@ class _CatPublicationState extends State<_CatPublication> {
                                       subtitle: Text(
                                           '约 ${point.lat / 1000}°, ${point.lon / 1000}°；开启后，归档时在地图公开。'),
                                       value: widget.draft.sharePoint,
-                                      onChanged: _saving
+                                      onChanged: AppHaptics.ticked(_saving
                                           ? null
                                           : (v) => setState(() =>
-                                              widget.draft.sharePoint = v),
+                                              widget.draft.sharePoint = v)),
                                     ),
                                   const SizedBox(height: 18),
                                   Row(children: [
@@ -1117,8 +1111,9 @@ class _CatPublicationState extends State<_CatPublication> {
                                             Text(catTime(_time, clock: true),
                                                 style:
                                                     theme.textTheme.bodySmall),
-                                            const Icon(Icons.chevron_right,
-                                                size: 18),
+                                            Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                                           ])),
                                 ])),
                             Padding(
@@ -1227,16 +1222,16 @@ class _CatPublicationState extends State<_CatPublication> {
                                   decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color: selected
-                                          ? tokens.primary
+                                          ? tokens.primaryFill
                                           : tokens.card,
                                       border: Border.all(
                                           color: selected
-                                              ? tokens.onPrimary
+                                              ? tokens.onPrimaryFill
                                               : tokens.textSecondary,
                                           width: 1.5)),
                                   child: selected
                                       ? Icon(Icons.check,
-                                          size: 16, color: tokens.onPrimary)
+                                          size: 16, color: tokens.onPrimaryFill)
                                       : null)))),
                 ]);
               })),

@@ -1,3 +1,5 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +21,7 @@ import '../services/domain_change_bus.dart';
 import '../services/unified_timeline_service.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class CampusCalendarScreen extends StatefulWidget {
   const CampusCalendarScreen({super.key});
@@ -220,7 +223,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, background),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: const Text('校历'),
         centerTitle: true,
@@ -230,23 +233,26 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: isDark ? Colors.white : _CalendarPalette.ink,
         actions: [
-          TextButton(
-            onPressed: _showToday,
-            style: TextButton.styleFrom(
-              foregroundColor: isDark
-                  ? _CalendarPalette.darkPrimary
-                  : _CalendarPalette.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+          GlassCapsuleActions(children: [
+            TextButton(
+              onPressed: _showToday,
+              style: TextButton.styleFrom(
+                foregroundColor: isDark
+                    ? _CalendarPalette.darkPrimary
+                    : _CalendarPalette.primary,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.only(left: 16, right: 4),
+              ),
+              child: const Text('今天'),
             ),
-            child: const Text('今天'),
-          ),
-          IconButton(
-            tooltip: '更多操作',
-            icon: const Icon(Icons.more_horiz_rounded),
-            onPressed: () => _showMoreActions(calendar),
-          ),
+            IconButton(
+              tooltip: '更多操作',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: () => _showMoreActions(calendar),
+            ),
+          ]),
         ],
-      ),
+      )),
       body: calendar == null
           ? _CalendarLoading(isDark: isDark, error: provider.error)
           : _buildCalendar(calendar, isDark),
@@ -404,7 +410,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
 
   void _showMoreActions(CampusCalendar? calendar) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => _CalendarActionSheet(
@@ -441,7 +447,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
       ..sort((left, right) => left.startDate.compareTo(right.startDate));
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -456,7 +462,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
               if (importedExams.isNotEmpty) ...[
                 const Text(
                   '我的考试',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
                 for (final exam in importedExams)
@@ -472,7 +478,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
                 if (importedExams.isNotEmpty)
                   const Text(
                     '校历日程',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                 if (importedExams.isNotEmpty) const SizedBox(height: 6),
                 for (final event in events)
@@ -517,7 +523,7 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(semester.name),
                   subtitle: Text(
-                    '${DateFormat('yyyy年M月d日').format(semester.startDate)} - ${DateFormat('yyyy年M月d日').format(semester.endDate)}',
+                    '${DateFormat('yyyy 年 M 月 d 日').format(semester.startDate)} - ${DateFormat('yyyy 年 M 月 d 日').format(semester.endDate)}',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
@@ -534,17 +540,17 @@ class _CampusCalendarScreenState extends State<CampusCalendarScreen> {
 }
 
 class _CalendarPalette {
-  static const Color primary = Color(0xFF4B5F9C);
-  static const Color darkPrimary = Color(0xFFBAC6FF);
-  static const Color primaryLight = Color(0xFFEEF1FF);
-  static const Color ink = Color(0xFF292D3A);
-  static const Color muted = Color(0xFF747887);
-  static const Color border = Color(0xFFE6E7EE);
+  static const Color primary = Color(0xFF2A6FEB);
+  static const Color darkPrimary = Color(0xFF7AB0FF);
+  static const Color primaryLight = Color(0xFFE4EEFE);
+  static const Color ink = Color(0xFF16181D);
+  static const Color muted = Color(0xFF5C5D66);
+  static const Color border = Color(0xFFE4E4EA);
   static const Color weekend = Color(0xFFD96A62);
   static const Color warm = Color(0xFFF5AD62);
 
   static BoxDecoration cardDecoration(bool isDark) => BoxDecoration(
-        color: isDark ? const Color(0xFF1E222B) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark ? Colors.white.withValues(alpha: 0.08) : border,
@@ -621,8 +627,8 @@ class _CalendarSheetSurface extends StatelessWidget {
         top: false,
         child: AppCardSurface(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E222B) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            color: isDark ? const Color(0xFF1E2126) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             border: Border(
               top: BorderSide(
                 color: isDark
@@ -634,15 +640,7 @@ class _CalendarSheetSurface extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(top: 10, bottom: 14),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : const Color(0xFFD8DAE3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              const AppSheetHandle(margin: EdgeInsets.only(top: 10, bottom: 14)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Align(
@@ -651,7 +649,7 @@ class _CalendarSheetSurface extends StatelessWidget {
                     title,
                     style: TextStyle(
                       fontSize: 19,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: isDark ? Colors.white : _CalendarPalette.ink,
                     ),
                   ),
@@ -772,7 +770,7 @@ class _CalendarOverviewCard extends StatelessWidget {
                   '${calendar.academicYear} 学年',
                   style: TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: titleColor,
                   ),
                 ),
@@ -806,7 +804,7 @@ class _CalendarOverviewCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${DateFormat('M月d日').format(selectedInfo.date)} ${_weekdayLabel(selectedInfo.date)}',
+                    '${DateFormat('M 月 d 日').format(selectedInfo.date)} ${_weekdayLabel(selectedInfo.date)}',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -982,7 +980,7 @@ class _MonthNavigator extends StatelessWidget {
               DateFormat('yyyy年M月').format(month),
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: isDark ? Colors.white : _CalendarPalette.ink,
               ),
             ),
@@ -1177,7 +1175,7 @@ class _CalendarDayCell extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight:
-                        selected || today ? FontWeight.w800 : FontWeight.w600,
+                        selected || today ? FontWeight.w700 : FontWeight.w600,
                     color: textColor,
                   ),
                 ),
@@ -1254,7 +1252,7 @@ class _MarkerBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 8,
           height: 1,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: selected ? Colors.white : color,
         ),
       ),
@@ -1390,7 +1388,7 @@ class _DayDetailCard extends StatelessWidget {
                   '${info.date.day}',
                   style: TextStyle(
                     fontSize: 22,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: isDark
                         ? _CalendarPalette.darkPrimary
                         : _CalendarPalette.primary,
@@ -1406,7 +1404,7 @@ class _DayDetailCard extends StatelessWidget {
                       _weekdayLabel(info.date),
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: titleColor,
                       ),
                     ),
@@ -1552,7 +1550,7 @@ class _ImportantEventTile extends StatelessWidget {
           ),
           child: Text(
             event.badge,
-            style: TextStyle(fontWeight: FontWeight.w800, color: color),
+            style: TextStyle(fontWeight: FontWeight.w700, color: color),
           ),
         ),
         title: Text(
@@ -1560,7 +1558,7 @@ class _ImportantEventTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
-          '${DateFormat('M月d日').format(event.startDate)}${sameDay(event.startDate, event.endDate) ? '' : ' - ${DateFormat('M月d日').format(event.endDate)}'}',
+          '${DateFormat('M 月 d 日').format(event.startDate)}${sameDay(event.startDate, event.endDate) ? '' : ' - ${DateFormat('M 月 d 日').format(event.endDate)}'}',
         ),
       ),
     );
@@ -1639,12 +1637,12 @@ class _OfficialCalendarSourceScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppPageBackground.color(
           context, isDark ? CampusTheme.darkBg : CampusTheme.bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('官方校历原图'),
         backgroundColor: AppPageBackground.color(
             context, isDark ? CampusTheme.darkBg : CampusTheme.bg),
         surfaceTintColor: Colors.transparent,
-      ),
+      )),
       body: InteractiveViewer(
         minScale: 0.7,
         maxScale: 4,
@@ -1751,7 +1749,7 @@ String _examScheduleLabel(ExamModel exam, {bool includeDate = true}) {
   final end = exam.endTime;
   final time =
       '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')} - ${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
-  final date = includeDate ? '${DateFormat('M月d日').format(start)} ' : '';
+  final date = includeDate ? '${DateFormat('M 月 d 日').format(start)} ' : '';
   return '$date$time${exam.location.isEmpty ? '' : ' · ${exam.location}'}';
 }
 
@@ -1782,7 +1780,7 @@ double _monthPagerHeight(BuildContext context, DateTime month,
     return result;
   }
 
-  final titleHeight = measure('2026年11月', 18, FontWeight.w800).height;
+  final titleHeight = measure('2026年11月', 18, FontWeight.w700).height;
   final weekdayHeight = measure('一', 13, FontWeight.w700).height;
   var legendHeight = 0.0;
   if (hasMarkers) {

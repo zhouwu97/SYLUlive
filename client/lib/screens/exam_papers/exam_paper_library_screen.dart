@@ -1,3 +1,6 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../../widgets/grouped_list_row.dart';
+import '../../widgets/glass_capsule.dart';
 import 'dart:async';
 
 import '../../widgets/responsive_content.dart';
@@ -19,6 +22,10 @@ import '../login_screen.dart';
 import 'exam_paper_detail_screen.dart';
 import 'exam_paper_upload_screen.dart';
 import 'my_exam_paper_submissions_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 typedef ExamPaperServiceFactory = ExamPaperService Function(AuthProvider auth);
 
@@ -98,7 +105,8 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
       _error = null;
     }
     final scope = '${auth.accountSessionEpoch}:${auth.user?.id}';
-    final canAccess = _configDeniedScope != scope && auth.isLoggedIn &&
+    final canAccess = _configDeniedScope != scope &&
+        auth.isLoggedIn &&
         (auth.user?.isAdmin == true || auth.user?.academicConfigured == true);
     // 资料刷新会递增 sessionGeneration；配置查询只绑定登录会话代次。
     if (auth.isInitialized &&
@@ -293,7 +301,8 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
           if (!current()) return;
           _accessSyncMessage = message;
         } else {
-          await coordinator?.controller.providerRouter?.reconcileAccountConfiguration(
+          await coordinator?.controller.providerRouter
+              ?.reconcileAccountConfiguration(
             requireSuccess: true,
             force: true,
           );
@@ -302,7 +311,8 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
         await auth.refreshUser();
       }
       if (!current()) return;
-      if ((auth.user?.academicConfigured == true || auth.user?.isAdmin == true) &&
+      if ((auth.user?.academicConfigured == true ||
+              auth.user?.isAdmin == true) &&
           !_loadScheduled) {
         _configDeniedScope = null;
         _loadScheduled = true;
@@ -343,6 +353,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
       ),
     );
     if (!mounted || result == null) return;
+    AppHaptics.success();
     _showMessage(
       result.isPublished ? '试卷已直接发布' : '投稿成功，等待管理员审核',
     );
@@ -387,9 +398,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -397,32 +406,34 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
     final auth = context.watch<AuthProvider>();
     final user = auth.user;
     final scope = '${auth.accountSessionEpoch}:${auth.user?.id}';
-    final canAccess = _configDeniedScope != scope && auth.isLoggedIn &&
+    final canAccess = _configDeniedScope != scope &&
+        auth.isLoggedIn &&
         (user?.isAdmin == true || user?.academicConfigured == true);
 
     return GlobalBackgroundWrapper(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: const Text('试卷库'),
           backgroundColor: Colors.transparent,
           elevation: 0,
           actions: [
-            if (canAccess)
-              IconButton(
-                tooltip: '我的投稿',
-                onPressed: _openMySubmissions,
-                icon: const Icon(Icons.inventory_2_outlined),
-              ),
+            GlassCapsuleActions(children: [
+              if (canAccess) ...[
+                IconButton(
+                  tooltip: '我的投稿',
+                  onPressed: _openMySubmissions,
+                  icon: const Icon(Icons.inventory_2_outlined),
+                ),
+                IconButton(
+                  tooltip: '投稿',
+                  onPressed: _openUpload,
+                  icon: const Icon(Icons.upload_outlined),
+                ),
+              ],
+            ])
           ],
-        ),
-        floatingActionButton: canAccess
-            ? FloatingActionButton.extended(
-                onPressed: _openUpload,
-                icon: const Icon(Icons.add),
-                label: const Text('投稿'),
-              )
-            : null,
+        )),
         body: !auth.isInitialized
             ? const Center(child: CircularProgressIndicator())
             : !auth.isLoggedIn
@@ -486,7 +497,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
             _load(refresh: true);
           },
         ),
-        Expanded(child: _buildResults()),
+        Expanded(child: RevealAfterLoading(loading: _loading, child: _buildResults())),
       ],
     );
   }
@@ -503,7 +514,7 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
       );
     }
     if (_items.isEmpty) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: () => _load(refresh: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -542,11 +553,11 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
             ],
           ),
         Expanded(
-          child: RefreshIndicator(
+          child: AppRefreshIndicator(
             onRefresh: () => _load(refresh: true),
             child: ListView.builder(
               controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 100),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               itemCount: _items.length + (_loadingMore ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index >= _items.length) {
@@ -556,10 +567,14 @@ class _ExamPaperLibraryScreenState extends State<ExamPaperLibraryScreen> {
                   );
                 }
                 final paper = _items[index];
-                return ExamPaperCard(
-                  paper: paper,
-                  showStatus: false,
-                  onTap: () => _openDetail(paper),
+                return GroupedListRow(
+                  first: index == 0,
+                  last: index == _items.length - 1,
+                  child: ExamPaperCard(
+                    paper: paper,
+                    showStatus: false,
+                    onTap: () => _openDetail(paper),
+                  ),
                 );
               },
             ),

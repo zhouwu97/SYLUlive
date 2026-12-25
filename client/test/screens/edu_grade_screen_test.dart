@@ -955,7 +955,7 @@ void main() {
     expect(edu.fetchAcademicSituationCallCount, greaterThanOrEqualTo(1));
   });
 
-  testWidgets('增量更新感知：新增成绩展示 NEW 徽章并提示 SnackBar', (tester) async {
+  testWidgets('增量更新感知：新增成绩展示 「新」徽章并提示 SnackBar', (tester) async {
     final oldGrades = [_grade('离散数学', grade: '88')];
     final newGrades = [
       _grade('离散数学', grade: '88'),
@@ -973,11 +973,11 @@ void main() {
     await _pumpGradeScreen(tester, edu: edu);
 
     expect(find.text('发现 1 门新成绩，学期绩点已更新'), findsOneWidget);
-    expect(find.text('数据库原理'), findsOneWidget);
-    expect(find.text('NEW'), findsOneWidget);
+    expect(find.textContaining('数据库原理'), findsOneWidget);
+    expect(find.text('新'), findsOneWidget);
   });
 
-  testWidgets('首次冷启动同步建立 baseline，不误报新成绩也不显示 NEW 徽章', (tester) async {
+  testWidgets('首次冷启动同步建立 baseline，不误报新成绩也不显示 「新」徽章', (tester) async {
     final edu = _FakeEduProvider(
       initialCache: null, // 无任何历史快照
       grades: [
@@ -992,7 +992,7 @@ void main() {
     expect(find.text('高等数学'), findsOneWidget);
     expect(find.text('线性代数'), findsOneWidget);
     expect(find.text('大学英语'), findsOneWidget);
-    expect(find.text('NEW'), findsNothing);
+    expect(find.text('新'), findsNothing);
     expect(find.textContaining('发现'), findsNothing);
   });
 

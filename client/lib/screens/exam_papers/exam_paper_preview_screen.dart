@@ -79,9 +79,8 @@ class _ExamPaperPreviewScreenState extends State<ExamPaperPreviewScreen> {
             if (position < 0 || position >= bytes.length || size <= 0) {
               return 0;
             }
-            final count = position + size > bytes.length
-                ? bytes.length - position
-                : size;
+            final count =
+                position + size > bytes.length ? bytes.length - position : size;
             buffer.setRange(0, count, bytes, position);
             return count;
           },

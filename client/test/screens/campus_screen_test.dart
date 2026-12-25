@@ -25,7 +25,7 @@ void main() {
       }
     });
 
-    testWidgets('保留"校园"标题和"校园服务"区域', (tester) async {
+    testWidgets('保留"校园"标题和服务区域', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: CampusScreen()),
       );
@@ -33,17 +33,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('校园'), findsOneWidget);
-      expect(find.text('校园服务'), findsOneWidget);
+      expect(find.text('教务中心'), findsOneWidget);
     });
 
-    testWidgets('保留"校园资讯"区域标题', (tester) async {
+    testWidgets('保留资讯区域标题', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(home: CampusScreen()),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('校园资讯'), findsOneWidget);
+      expect(find.text('资讯'), findsOneWidget);
     });
 
     testWidgets('校园首页不再显示校园 Agent 和个人助手', (tester) async {
@@ -55,7 +55,7 @@ void main() {
 
       expect(find.text('校园 Agent'), findsNothing);
       expect(find.text('个人助手'), findsNothing);
-      expect(find.text('校园服务'), findsOneWidget);
+      expect(find.text('教务中心'), findsOneWidget);
     });
 
     testWidgets('加载状态下显示骨架屏而非占位文案', (tester) async {
@@ -84,7 +84,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('校园服务'), findsOneWidget);
+      expect(find.text('教务中心'), findsOneWidget);
     });
 
     testWidgets('暗色主题保留校园页结构与入口', (tester) async {
@@ -99,7 +99,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('校园'), findsOneWidget);
-      expect(find.text('校园资讯'), findsOneWidget);
+      expect(find.text('资讯'), findsOneWidget);
     });
   });
 }

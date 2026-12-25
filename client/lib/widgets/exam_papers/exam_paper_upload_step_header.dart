@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_theme_tokens.dart';
 
 class ExamPaperUploadStepHeader extends StatelessWidget {
   final bool infoCompleted;
@@ -34,7 +35,7 @@ class ExamPaperUploadStepHeader extends StatelessWidget {
                   height: 28,
                   decoration: BoxDecoration(
                     color: completed[index]
-                        ? Theme.of(context).colorScheme.primary
+                        ? AppThemeTokens.of(context).primaryFill
                         : Theme.of(context).colorScheme.surfaceContainerHighest,
                     shape: BoxShape.circle,
                   ),
@@ -43,7 +44,7 @@ class ExamPaperUploadStepHeader extends StatelessWidget {
                       ? Icon(
                           Icons.check,
                           size: 16,
-                          color: Theme.of(context).colorScheme.onPrimary,
+                          color: AppThemeTokens.of(context).onPrimaryFill,
                         )
                       : Text('${index + 1}'),
                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 
 class ExamPaperListSkeleton extends StatelessWidget {
   final EdgeInsetsGeometry padding;
@@ -25,7 +26,7 @@ class ExamPaperListSkeleton extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: base),
         ),
-        child: Column(
+        child: SkeletonPulse(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _SkeletonLine(widthFactor: 0.72, color: base),
@@ -34,7 +35,7 @@ class ExamPaperListSkeleton extends StatelessWidget {
             const Spacer(),
             _SkeletonLine(widthFactor: 0.62, color: base),
           ],
-        ),
+        )),
       ),
     );
   }

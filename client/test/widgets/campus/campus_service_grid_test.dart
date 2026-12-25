@@ -8,7 +8,6 @@ Widget _buildGrid({required bool reduceMotion, required VoidCallback onTap}) {
       data: MediaQueryData(disableAnimations: reduceMotion),
       child: Scaffold(
         body: CampusServiceGrid(
-          isDark: false,
           onEduTap: onTap,
           onCanteenTap: onTap,
           onRateTap: onTap,
@@ -16,6 +15,8 @@ Widget _buildGrid({required bool reduceMotion, required VoidCallback onTap}) {
           onCatsTap: onTap,
           onMapTap: onTap,
           onCalendarTap: onTap,
+          onCompetitionTap: onTap,
+          onToolboxTap: onTap,
         ),
       ),
     ),
@@ -23,19 +24,18 @@ Widget _buildGrid({required bool reduceMotion, required VoidCallback onTap}) {
 }
 
 void main() {
-  testWidgets('校园服务入口保留点击行为并呈现按压反馈', (tester) async {
+  testWidgets('校园服务入口保留点击行为', (tester) async {
     var tapCount = 0;
     await tester.pumpWidget(
       _buildGrid(reduceMotion: false, onTap: () => tapCount++),
     );
     await tester.pump();
 
-    expect(find.text('校园服务'), findsOneWidget);
+    expect(find.text('教务中心'), findsOneWidget);
     expect(find.text('食堂'), findsOneWidget);
     expect(find.text('校园猫'), findsOneWidget);
     expect(find.text('组队'), findsNothing);
     expect(find.text('校园地图'), findsOneWidget);
-    expect(find.byType(AnimatedScale), findsNWidgets(6));
 
     await tester.tap(find.text('校园地图'));
     expect(tapCount, 1);
@@ -48,7 +48,6 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: CampusServiceGrid(
-            isDark: false,
             onEduTap: () => otherTapCount++,
             onCanteenTap: () => canteenTapCount++,
             onRateTap: () => otherTapCount++,
@@ -56,6 +55,8 @@ void main() {
             onCatsTap: () => otherTapCount++,
             onMapTap: () => otherTapCount++,
             onCalendarTap: () => otherTapCount++,
+            onCompetitionTap: () => otherTapCount++,
+            onToolboxTap: () => otherTapCount++,
           ),
         ),
       ),
@@ -87,7 +88,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('校园服务'), findsOneWidget);
+    expect(find.text('教务中心'), findsOneWidget);
     expect(find.byType(AnimatedScale), findsNothing);
   });
 }

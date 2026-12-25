@@ -28,9 +28,9 @@ class _ExternalNavigator implements ExternalNavigator {
 }
 
 void main() {
-  for (final (title, subtitle, url) in [
-    ('AI 中转站', '浏览器打开', 'https://shenlijixie.online/'),
-    ('融智云考', '题库导出 · GitHub', 'https://github.com/zhouwu97/yunkao/releases'),
+  for (final (title, url) in [
+    ('AI 中转站', 'https://shenlijixie.online/'),
+    ('融智云考', 'https://github.com/zhouwu97/yunkao/releases'),
   ]) {
     for (final opened in [true, false]) {
       testWidgets('$title 打开外部浏览器：opened=$opened', (tester) async {
@@ -40,7 +40,6 @@ void main() {
             ExternalNavigator.register(const UnsupportedExternalNavigator()));
         await tester.pumpWidget(_buildToolboxScreen());
 
-        expect(find.text(subtitle), findsOneWidget);
         final entry = find.text(title);
         await tester.ensureVisible(entry);
         await tester.tap(entry);
@@ -58,7 +57,7 @@ void main() {
     }
   }
 
-  testWidgets('AI 中转站位于试卷库和融智云考之间', (tester) async {
+  testWidgets('AI 中转站位于融智云考之前', (tester) async {
     await tester.pumpWidget(_buildToolboxScreen());
 
     const titles = ['试卷库', 'AI 中转站', '融智云考'];
@@ -72,10 +71,12 @@ void main() {
   testWidgets('网站大全进入独立页面并展示真实网站列表', (tester) async {
     await tester.pumpWidget(_buildToolboxScreen());
 
-    await tester.tap(find.text('网站大全'));
+    await tester.scrollUntilVisible(find.text('全部网站'), 240,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部网站'));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('Back'), findsOneWidget);
     expect(find.byType(DraggableScrollableSheet), findsNothing);
     expect(find.text('省大创平台'), findsOneWidget);
     expect(find.text('教务处'), findsOneWidget);

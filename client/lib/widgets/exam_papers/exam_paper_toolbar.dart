@@ -1,7 +1,7 @@
-import '../../providers/theme_provider.dart';
-import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme_tokens.dart';
+import '../app_card.dart';
 import '../glass_container.dart';
 
 class ExamPaperToolbar extends StatelessWidget {
@@ -85,85 +85,76 @@ class ExamPaperToolbar extends StatelessWidget {
       ),
     ];
 
-    return Row(
-      children: [
-        Expanded(flex: 4, child: filters[0]),
-        const SizedBox(width: 2),
-        Expanded(flex: 4, child: filters[1]),
-        const SizedBox(width: 2),
-        Expanded(flex: 4, child: filters[2]),
-        const SizedBox(width: 2),
-        Expanded(flex: 3, child: filters[3]),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          for (final filter in filters)
+            Padding(padding: const EdgeInsets.only(right: 8), child: filter),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-      child: GlassContainer(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        borderRadius: 14,
-        blur: 10,
-        showHighlight: false,
-        child: Column(
-          children: [
-            SizedBox(
-              height: 38,
-              child: TextField(
-                controller: searchController,
-                onChanged: onSearchChanged,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  filled: false,
-                  hintText: '搜索课程名或关键词',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: searchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: '清除搜索',
-                          onPressed: onClearSearch,
-                          icon: const Icon(Icons.close, size: 18),
-                        ),
-                ),
+    final tokens = AppThemeTokens.of(context);
+    final countStyle = TextStyle(fontSize: 13, color: tokens.textSecondary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: GlassContainer(
+            borderRadius: 22,
+            blur: 10,
+            showHighlight: false,
+            child: TextField(
+              controller: searchController,
+              onChanged: onSearchChanged,
+              textInputAction: TextInputAction.search,
+              textAlignVertical: TextAlignVertical.center,
+              decoration: InputDecoration(
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+                prefixIconConstraints:
+                    const BoxConstraints(minWidth: 44, minHeight: 44),
+                hintText: '搜索课程名或关键词',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清除搜索',
+                        onPressed: onClearSearch,
+                        icon: const Icon(Icons.close, size: 18),
+                      ),
               ),
             ),
-            const SizedBox(height: 4),
-            _buildFilters(context),
-            const SizedBox(height: 4),
-            Row(
+          ),
+        ),
+        _buildFilters(context),
+        SizedBox(
+          height: 40,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 20, right: 12),
+            child: Row(
               children: [
-                Text(
-                  '共 $total 份试卷',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                ),
-                const Spacer(),
-                if (activeFilterCount > 0) ...[
-                  Text(
-                    '筛选 $activeFilterCount',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(width: 4),
+                Expanded(child: Text('共 $total 份试卷', style: countStyle)),
+                if (activeFilterCount > 0)
                   TextButton(
                     onPressed: onClearFilters,
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(40, 28),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
-                    child: const Text('清除'),
+                    child: Text('清除筛选（$activeFilterCount）'),
                   ),
-                ],
               ],
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -183,40 +174,52 @@ class _CompactDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
-    return Container(
-      height: 28,
+    final tokens = AppThemeTokens.of(context);
+    // 第一项是默认值，选了别的就用墨色标出来。
+    final active = value != items.keys.first;
+    final foreground = active ? tokens.card : tokens.textPrimary;
+    return AppCardSurface(
       decoration: BoxDecoration(
-        color: customBackground
-            ? Colors.transparent
-            : Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest
-                .withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(8),
+        color: active ? tokens.textPrimary : tokens.card,
+        borderRadius: BorderRadius.circular(18),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isDense: true,
-          isExpanded: true,
-          menuMaxHeight: menuMaxHeight,
-          padding: const EdgeInsets.only(left: 4),
-          borderRadius: BorderRadius.circular(8),
-          icon: const Icon(Icons.arrow_drop_down, size: 16),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12),
-          items: items.entries
-              .map(
-                (entry) => DropdownMenuItem(
-                  value: entry.key,
-                  child: Text(entry.value),
+      child: SizedBox(
+        height: 36,
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: value,
+            isDense: true,
+            menuMaxHeight: menuMaxHeight,
+            padding: const EdgeInsets.only(left: 14, right: 8),
+            borderRadius: BorderRadius.circular(16),
+            iconEnabledColor: foreground,
+            icon: const Icon(Icons.arrow_drop_down_rounded, size: 20),
+            style: TextStyle(
+              fontSize: 14,
+              fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+              color: tokens.textPrimary,
+            ),
+            // 全部用当前项占位，胶囊宽度就跟着所选文字走。
+            selectedItemBuilder: (_) => [
+              for (final _ in items.entries)
+                Center(
+                  child: Text(
+                    items[value] ?? value,
+                    style: TextStyle(
+                      color: foreground,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
                 ),
-              )
-              .toList(),
-          onChanged: (next) {
-            if (next != null) onChanged(next);
-          },
+            ],
+            items: [
+              for (final entry in items.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: (next) {
+              if (next != null) onChanged(next);
+            },
+          ),
         ),
       ),
     );

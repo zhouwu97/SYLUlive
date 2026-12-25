@@ -1,3 +1,8 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'dart:async';
@@ -31,6 +36,9 @@ import 'edu_grade_detail_screen.dart';
 import '../widgets/edu_grade/grade_manage_drawer.dart';
 import 'grade_refresh_policy.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import '../widgets/motion/segment_switch.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class EduGradeScreen extends StatefulWidget {
   final String? initialYear;
@@ -1018,9 +1026,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 1)),
-    );
+    AppFeedback.info(message, context: context);
   }
 
   List<EduGrade> get _filteredGrades {
@@ -1063,22 +1069,24 @@ class _EduGradeScreenState extends State<EduGradeScreen>
         isAcademicRefreshing: _isAcademicLoading || _isRequirementLoading,
         onRefreshAcademic: _refreshAcademicOverview,
       ),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: const Text('我的成绩'),
         centerTitle: true,
         backgroundColor: AppPageBackground.color(context, Colors.transparent),
         elevation: 0,
         actions: [
-          IconButton(
-            tooltip: '成绩管理',
-            icon: const Icon(Icons.menu_rounded),
-            onPressed: () {
-              _scaffoldKey.currentState?.openEndDrawer();
-            },
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              tooltip: '成绩管理',
+              icon: const Icon(Icons.menu_rounded),
+              onPressed: () {
+                _scaffoldKey.currentState?.openEndDrawer();
+              },
+            ),
+          ])
         ],
-      ),
+      )),
       body: ResponsiveContent(child: _buildBody()),
     );
   }
@@ -1091,27 +1099,30 @@ class _EduGradeScreenState extends State<EduGradeScreen>
           onChanged: _switchSection,
         ),
         Expanded(
-          child: IndexedStack(
+          child: SegmentSwitch(
             index: _section.index,
-            children: [
-              RefreshIndicator(
-                onRefresh: () =>
-                    _refreshGrades(silent: false, forceRefresh: true),
-                child: CustomScrollView(
-                  key: const ValueKey('grade_term_scroll_view'),
-                  controller: _termScrollController,
-                  slivers: _buildTermContent(),
+            child: IndexedStack(
+              index: _section.index,
+              children: [
+                AppRefreshIndicator(
+                  onRefresh: () =>
+                      _refreshGrades(silent: false, forceRefresh: true),
+                  child: CustomScrollView(
+                    key: const ValueKey('grade_term_scroll_view'),
+                    controller: _termScrollController,
+                    slivers: _buildTermContent(),
+                  ),
                 ),
-              ),
-              RefreshIndicator(
-                onRefresh: _refreshAcademicOverview,
-                child: CustomScrollView(
-                  key: const ValueKey('grade_overview_scroll_view'),
-                  controller: _overviewScrollController,
-                  slivers: _buildAcademicContent(),
+                AppRefreshIndicator(
+                  onRefresh: _refreshAcademicOverview,
+                  child: CustomScrollView(
+                    key: const ValueKey('grade_overview_scroll_view'),
+                    controller: _overviewScrollController,
+                    slivers: _buildAcademicContent(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1280,12 +1291,17 @@ class _EduGradeScreenState extends State<EduGradeScreen>
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final grade = _filteredGrades[index];
-                  return GradeCourseItem(
-                    grade: grade,
-                    isNew: _newlyAddedGradeKeys.contains(
-                      _scopedGradeKey(_selectedYear, _selectedSemester, grade),
+                  return GroupedListRow(
+                    first: index == 0,
+                    last: index == _filteredGrades.length - 1,
+                    child: GradeCourseItem(
+                      grade: grade,
+                      isNew: _newlyAddedGradeKeys.contains(
+                        _scopedGradeKey(
+                            _selectedYear, _selectedSemester, grade),
+                      ),
+                      onTap: () => _openTermGradeDetail(grade),
                     ),
-                    onTap: () => _openTermGradeDetail(grade),
                   );
                 },
                 childCount: _filteredGrades.length,
@@ -1368,7 +1384,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
       {'key': '未通过', 'label': '未通过 $failedCount'},
     ];
 
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
@@ -1377,7 +1393,7 @@ class _EduGradeScreenState extends State<EduGradeScreen>
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1D2024) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             top: false,
@@ -1385,22 +1401,12 @@ class _EduGradeScreenState extends State<EduGradeScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 18),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.grey.shade700
-                          : const Color(0xFFE1E4E8),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
+                const Center(
+                  child: AppSheetHandle(margin: EdgeInsets.only(bottom: 18)),
                 ),
                 const Text(
                   '筛选课程',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
                 for (final option in options)
@@ -1473,9 +1479,9 @@ class _EduGradeScreenState extends State<EduGradeScreen>
           Text(
             '课程成绩',
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF1F2328),
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: AppThemeTokens.of(context).textPrimary,
             ),
           ),
           const Spacer(),

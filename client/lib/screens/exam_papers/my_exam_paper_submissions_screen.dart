@@ -1,4 +1,6 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
+import '../../widgets/grouped_list_row.dart';
 import '../../widgets/app_choice_chip.dart';
 import 'package:flutter/material.dart';
 
@@ -12,6 +14,9 @@ import '../../widgets/exam_papers/exam_paper_list_skeleton.dart';
 import 'exam_paper_detail_screen.dart';
 import 'exam_paper_preview_screen.dart';
 import 'exam_paper_upload_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class MyExamPaperSubmissionsScreen extends StatefulWidget {
   final ExamPaperService service;
@@ -269,9 +274,7 @@ class _MyExamPaperSubmissionsScreenState
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -279,16 +282,16 @@ class _MyExamPaperSubmissionsScreenState
     return GlobalBackgroundWrapper(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: const Text('\u6211\u7684\u6295\u7a3f'),
           backgroundColor: Colors.transparent,
           elevation: 0,
-        ),
+        )),
         body: ResponsiveContent.page(
             child: Column(
           children: [
             _buildStatusFilter(),
-            Expanded(child: _buildBody()),
+            Expanded(child: RevealAfterLoading(loading: _loading, child: _buildBody())),
           ],
         )),
       ),
@@ -308,7 +311,7 @@ class _MyExamPaperSubmissionsScreenState
     }
     if (_items.isEmpty) {
       final filtered = _status != 'all';
-      return RefreshIndicator(
+      return AppRefreshIndicator(
         onRefresh: () => _load(refresh: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -327,7 +330,7 @@ class _MyExamPaperSubmissionsScreenState
         ),
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _load(refresh: true),
       child: ListView.builder(
         controller: _scrollController,
@@ -341,10 +344,14 @@ class _MyExamPaperSubmissionsScreenState
             );
           }
           final paper = _items[index];
-          return ExamPaperCard(
-            paper: paper,
-            onTap: () => _open(paper),
-            footer: _buildPaperFooter(paper),
+          return GroupedListRow(
+            first: index == 0,
+            last: index == _items.length - 1,
+            child: ExamPaperCard(
+              paper: paper,
+              onTap: () => _open(paper),
+              footer: _buildPaperFooter(paper),
+            ),
           );
         },
       ),

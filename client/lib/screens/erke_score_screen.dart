@@ -1,3 +1,6 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/settings/campus_segmented_control.dart';
 import 'dart:async';
 
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -27,6 +30,9 @@ import '../widgets/app_card.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../widgets/global_background_wrapper.dart';
 import '../providers/theme_provider.dart';
+import '../widgets/motion/segment_switch.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class ErkeScoreScreen extends StatefulWidget {
   const ErkeScoreScreen(
@@ -71,7 +77,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
   bool _forceShowLogin = false;
 
   static const _loadingMessages = [
-    '正在穿透学校内网，请稍候…',
+    '正在连接学校内网，请稍候…',
     '正在通过统一认证…',
     '正在进入二课平台…',
     '正在抓取成绩数据…',
@@ -428,8 +434,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       context: context,
       builder: (dialogContext) => AppAlertDialog(
         title: const Text('删除已上传二课快照？'),
-        content:
-            const Text('删除后，已授权的 QQ 助手将无法查询这份摘要。本机二课记录会保留。'),
+        content: const Text('删除后，已授权的 QQ 助手将无法查询这份摘要。本机二课记录会保留。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -459,22 +464,22 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
     }
   }
 
-  Color _accent(bool isDark) => AppColors.brandPrimary;
+  Color _accent(bool isDark) => Theme.of(context).colorScheme.primary;
 
   Color _accentSoft(bool isDark) =>
       isDark ? AppColors.brandSurfaceDark : AppColors.brandSurfaceLight;
 
-  Color _success(bool isDark) => AppColors.success;
+  Color _success(bool isDark) => AppColors.successText(isDark);
 
   Color _successSoft(bool isDark) =>
       isDark ? AppColors.successSurfaceDark : AppColors.successSurfaceLight;
 
-  Color _warning(bool isDark) => AppColors.warning;
+  Color _warning(bool isDark) => AppColors.warningText(isDark);
 
   Color _warningSoft(bool isDark) =>
       isDark ? AppColors.warningSurfaceDark : AppColors.warningSurfaceLight;
 
-  Color _danger(bool isDark) => AppColors.danger;
+  Color _danger(bool isDark) => AppColors.dangerText(isDark);
 
   Color _dangerSoft(bool isDark) =>
       isDark ? AppColors.dangerSurfaceDark : AppColors.dangerSurfaceLight;
@@ -529,66 +534,68 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       backgroundColor: customBackground
           ? Colors.transparent
           : isDark
-              ? const Color(0xFF111315)
-              : const Color(0xFFFFFAF4),
-      appBar: AppPageAppBar(
+              ? const Color(0xFF14161A)
+              : const Color(0xFFF2F2F7),
+      appBar: FadingAppBar(child: AppPageAppBar(
         title: const Text('二课成绩查询'),
         actions: [
           if (_repository?.hasCachedData == true)
-            AppPopupMenuButton<String>(
-              onSelected: (value) async {
-                if (_isLoading || _switchingYear) return;
-                if (value == 'relogin') {
-                  await _queryScores();
-                } else if (value == 'edit_credentials') {
-                  setState(() => _forceShowLogin = true);
-                } else if (value == 'forget_credentials') {
-                  final repo = _repo;
-                  await _credentials.deleteErke(_studentIdCtrl.text.trim());
-                  if (!mounted || !identical(repo, _repository)) return;
-                  setState(() {
-                    _sessionCredentials = null;
-                    _casPwdCtrl.clear();
-                    _erkePwdCtrl.clear();
-                  });
-                  if (context.mounted) {
-                    AppFeedback.showSnackBar(context, '已清除本机保存的二课密码');
+            GlassCapsuleActions(children: [
+              AppPopupMenuButton<String>(
+                onSelected: (value) async {
+                  if (_isLoading || _switchingYear) return;
+                  if (value == 'relogin') {
+                    await _queryScores();
+                  } else if (value == 'edit_credentials') {
+                    setState(() => _forceShowLogin = true);
+                  } else if (value == 'forget_credentials') {
+                    final repo = _repo;
+                    await _credentials.deleteErke(_studentIdCtrl.text.trim());
+                    if (!mounted || !identical(repo, _repository)) return;
+                    setState(() {
+                      _sessionCredentials = null;
+                      _casPwdCtrl.clear();
+                      _erkePwdCtrl.clear();
+                    });
+                    if (context.mounted) {
+                      AppFeedback.showSnackBar(context, '已清除本机保存的二课密码');
+                    }
+                  } else if (value == 'clear_cache') {
+                    await _repo.clearCachedData();
+                    if (context.mounted) {
+                      AppFeedback.showSnackBar(context, '本地缓存已清除');
+                      setState(() {});
+                    }
+                  } else if (value == 'stop_snapshot_auto_upload') {
+                    await _stopErkeSnapshotAutoUpload();
+                  } else if (value == 'delete_uploaded_snapshot') {
+                    await _deleteUploadedErkeSnapshot();
                   }
-                } else if (value == 'clear_cache') {
-                  await _repo.clearCachedData();
-                  if (context.mounted) {
-                    AppFeedback.showSnackBar(context, '本地缓存已清除');
-                    setState(() {});
-                  }
-                } else if (value == 'stop_snapshot_auto_upload') {
-                  await _stopErkeSnapshotAutoUpload();
-                } else if (value == 'delete_uploaded_snapshot') {
-                  await _deleteUploadedErkeSnapshot();
-                }
-              },
-              itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: 'relogin',
-                  child: Text('更新二课数据'),
-                ),
-                const PopupMenuItem(
-                    value: 'edit_credentials', child: Text('修改登录密码')),
-                const PopupMenuItem(
-                    value: 'forget_credentials', child: Text('清除已保存密码')),
-                const PopupMenuItem(
-                    value: 'clear_cache', child: Text('清除本地缓存')),
-                const PopupMenuItem(
-                  value: 'stop_snapshot_auto_upload',
-                  child: Text('关闭二课摘要自动上传'),
-                ),
-                const PopupMenuItem(
-                  value: 'delete_uploaded_snapshot',
-                  child: Text('删除已上传二课快照'),
-                ),
-              ],
-            ),
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'relogin',
+                    child: Text('更新二课数据'),
+                  ),
+                  const PopupMenuItem(
+                      value: 'edit_credentials', child: Text('修改登录密码')),
+                  const PopupMenuItem(
+                      value: 'forget_credentials', child: Text('清除已保存密码')),
+                  const PopupMenuItem(
+                      value: 'clear_cache', child: Text('清除本地缓存')),
+                  const PopupMenuItem(
+                    value: 'stop_snapshot_auto_upload',
+                    child: Text('关闭二课摘要自动上传'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete_uploaded_snapshot',
+                    child: Text('删除已上传二课快照'),
+                  ),
+                ],
+              )
+            ]),
         ],
-      ),
+      )),
       body: SafeArea(
         child: _repository == null
             ? const Center(
@@ -624,18 +631,18 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
           AppCardSurface(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E2226) : const Color(0xFFEAF6F3),
-              borderRadius: BorderRadius.circular(16),
+              color: isDark ? const Color(0xFF1E2126) : const Color(0xFFE4EEFE),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.08)
-                    : const Color(0xFFE2EFEA),
+                    : const Color(0xFFE4E4EA),
               ),
             ),
             child: Row(
               children: [
                 const Icon(Icons.info_outline,
-                    color: Color(0xFF147C72), size: 20),
+                    color: Color(0xFF2A6FEB), size: 20),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -644,7 +651,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                         : '学号 $studentId，请验证一次以便后续自动更新',
                     style: TextStyle(
                       fontSize: 13,
-                      color: isDark ? Colors.white70 : const Color(0xFF147C72),
+                      color: isDark ? Colors.white70 : const Color(0xFF2A6FEB),
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -664,18 +671,18 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : Colors.black87)),
+                          color: AppThemeTokens.of(context).textPrimary)),
                   const SizedBox(height: 20),
-                  Row(children: [
-                    const Text('1 统一认证密码',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold)),
-                    const Spacer(),
-                    Text('VPN 穿透专用',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? Colors.white54 : Colors.grey[500])),
-                  ]),
+                  Text('统一认证密码',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: _text(isDark))),
+                  const SizedBox(height: 2),
+                  Text('用来连接学校内网',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: AppThemeTokens.of(context).textSecondary)),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _casPwdCtrl,
@@ -705,16 +712,16 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Row(children: [
-                    const Text('2 二课查询密码',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold)),
-                    const Spacer(),
-                    Text('系统登录专用',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? Colors.white54 : Colors.grey[500])),
-                  ]),
+                  Text('二课密码',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: _text(isDark))),
+                  const SizedBox(height: 2),
+                  Text('用来登录二课平台',
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: AppThemeTokens.of(context).textSecondary)),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _erkePwdCtrl,
@@ -782,12 +789,10 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
             child: ElevatedButton(
               onPressed: _isLoading ? null : _queryScores,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF147C72),
+                backgroundColor: const Color(0xFF2A6FEB),
                 disabledBackgroundColor:
-                    const Color(0xFF147C72).withValues(alpha: 0.4),
+                    const Color(0xFF2A6FEB).withValues(alpha: 0.4),
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18)),
                 elevation: 0,
               ),
               child: Text(
@@ -806,16 +811,16 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               decoration: _softCardDecoration(isDark),
               message: _loadingMessage.isNotEmpty
                   ? _loadingMessage
-                  : '系统正在自动完成 WebVPN 穿透',
+                  : '正在连接学校内网',
             ),
           ] else ...[
             const SizedBox(height: 30),
             AppContentSurface.reading(
-                child: Text('提示：系统会自动完成 WebVPN 穿透',
+                child: Text('会自动连接学校内网，不用另开 VPN',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 12,
-                        color: isDark ? Colors.white38 : Colors.grey[500]))),
+                        color: AppThemeTokens.of(context).textTertiary))),
           ],
         ],
       ),
@@ -836,7 +841,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
             Expanded(
                 child: Text(
                     _restoringCredentials
-                        ? '正在读取本机安全凭据…'
+                        ? '正在读取已保存的登录信息…'
                         : _isLoading
                             ? _loadingMessage
                             : _refreshError ??
@@ -851,14 +856,17 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                 child: Text(_refreshError == null ? '更新' : '重试')),
           ]),
         ),
-        _buildModeSwitcher(isDark),
+        _buildModeSwitcher(),
         // 内容区
         Expanded(
-          child: RefreshIndicator(
+          child: AppRefreshIndicator(
             onRefresh: _queryScores,
-            child: _selectedMode == 0
-                ? _buildGraduationView(isDark)
-                : _buildYearlyView(isDark),
+            child: SegmentSwitch(
+              index: _selectedMode,
+              child: _selectedMode == 0
+                  ? _buildGraduationView(isDark)
+                  : _buildYearlyView(isDark),
+            ),
           ),
         ),
       ],
@@ -867,46 +875,16 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
 
   // ---- 分段选择器 ----
 
-  Widget _buildModeSwitcher(bool isDark) {
+  Widget _buildModeSwitcher() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-      child: AppCardSurface(
-        height: 40,
-        decoration: BoxDecoration(
-          color: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            _modeTab('毕业要求', 0, isDark),
-            _modeTab('学年要求', 1, isDark),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _modeTab(String label, int index, bool isDark) {
-    final selected = _selectedMode == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedMode = index),
-        child: Container(
-          margin: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: selected ? _accentSoft(isDark) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: selected ? _accent(isDark) : _subText(isDark),
-            ),
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: CampusSegmentedControl<int>(
+        items: const [
+          CampusSegmentItem(value: 0, label: '毕业要求'),
+          CampusSegmentItem(value: 1, label: '学年要求'),
+        ],
+        selectedValue: _selectedMode,
+        onSelectionChanged: (mode) => setState(() => _selectedMode = mode),
       ),
     );
   }
@@ -958,7 +936,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border(isDark)),
       ),
       child: Column(
@@ -1072,7 +1050,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
     return AppCardSurface(
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border(isDark)),
       ),
       child: Column(
@@ -1161,7 +1139,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         children: [
@@ -1229,7 +1207,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border(isDark)),
       ),
       child: Row(
@@ -1266,12 +1244,12 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
             ),
           ),
           if (_repo.isYearlyLoading)
-            const SizedBox(
+            SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.brandPrimary,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
         ],
@@ -1286,7 +1264,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border(isDark)),
       ),
       child: Column(
@@ -1383,7 +1361,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
     return AppCardSurface(
       decoration: BoxDecoration(
         color: _cardBg(isDark),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border(isDark)),
       ),
       child: Column(
@@ -1561,7 +1539,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
           ? AppColors.surfaceSecondaryDark
           : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
         return SafeArea(
@@ -1578,7 +1556,8 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               ListTile(
                 title: const Text('全部'),
                 trailing: _filterCategory == null
-                    ? const Icon(Icons.check, color: AppColors.brandPrimary)
+                    ? Icon(Icons.check,
+                        color: Theme.of(context).colorScheme.primary)
                     : null,
                 onTap: () {
                   setState(() => _filterCategory = null);
@@ -1588,7 +1567,8 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               ...categories.map((c) => ListTile(
                     title: Text(c),
                     trailing: _filterCategory == c
-                        ? const Icon(Icons.check, color: AppColors.brandPrimary)
+                        ? Icon(Icons.check,
+                            color: Theme.of(context).colorScheme.primary)
                         : null,
                     onTap: () {
                       setState(() => _filterCategory = c);
@@ -1609,7 +1589,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
       child: AppCardSurface(
         decoration: BoxDecoration(
           color: _cardBg(isDark),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(color: _border(isDark)),
         ),
         child: Stack(
@@ -1668,7 +1648,7 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                 '+${item.score}',
                 style: TextStyle(
                   color: _success(isDark),
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   fontSize: 15,
                 ),
               ),
@@ -1740,10 +1720,8 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
               child: ElevatedButton(
                 onPressed: _isLoading ? null : _queryScores,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _accent(isDark),
+                  backgroundColor: AppColors.brandFill(isDark),
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
                   elevation: 0,
                 ),
                 child: _isLoading
@@ -1754,7 +1732,6 @@ class _ErkeScoreScreenState extends State<ErkeScoreScreen> {
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
-                              color: Colors.white,
                               strokeWidth: 2,
                             ),
                           ),

@@ -3,11 +3,11 @@ import '../features/agent/agent_entry.dart';
 import '../widgets/app_page_background.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
 import '../features/campus_cats/campus_cats_screen.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme_tokens.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../widgets/responsive_content.dart';
@@ -18,6 +18,7 @@ import '../services/app_resume_coordinator.dart';
 import '../services/campus_article_service.dart';
 import '../services/exam_schedule_repository.dart';
 import '../providers/course_schedule_provider.dart';
+import '../providers/edu_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme_style.dart';
 import '../widgets/home_tab_reveal.dart';
@@ -26,13 +27,12 @@ import '../utils/campus_today.dart';
 import '../utils/app_navigation.dart';
 import '../utils/app_navigator.dart';
 
-import '../widgets/campus/campus_theme.dart';
 import '../widgets/campus/campus_header.dart';
-import '../widgets/campus/campus_feature_notice_card.dart';
 import '../widgets/campus/campus_service_grid.dart';
-import '../widgets/campus/campus_news_section_header.dart';
-import '../widgets/campus/campus_news_card.dart';
+import '../widgets/campus/campus_news_list.dart';
 import '../widgets/campus/campus_today_card.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/state_placeholder.dart';
 
 import 'campus_article_detail_screen.dart';
 import 'campus_article_list_screen.dart';
@@ -44,7 +44,10 @@ import 'exam_schedule_screen.dart';
 import 'canteen_screen.dart';
 import 'campus_ranking_screen.dart';
 import 'team/team_recruitment_center_screen.dart';
+import 'toolbox_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class CampusScreen extends StatefulWidget {
   /// 可选依赖仅用于测试；生产环境继续复用全局 Dio 与鉴权头。
@@ -76,7 +79,8 @@ class _CampusScreenState extends State<CampusScreen>
   bool _latestLoaded = false;
 
   // 今日卡片（UX-5）
-  List<CampusTodayItem> _todayItems = [];
+  List<CampusTodayEntry> _todayEntries = [];
+  bool _hasSchedule = true;
   List<CourseBlock> _cachedTodayCourses = const [];
   List<ExamModel> _cachedTodayExams = const [];
   Timer? _todayTimer;
@@ -259,6 +263,7 @@ class _CampusScreenState extends State<CampusScreen>
         if (schedule.courses.isEmpty) {
           await schedule.loadCachedCoursesIfAvailable();
         }
+        _hasSchedule = schedule.courses.isNotEmpty;
         final week = schedule.getAcademicWeek(_currentTime());
         _cachedTodayCourses = week == null
             ? const []
@@ -293,26 +298,7 @@ class _CampusScreenState extends State<CampusScreen>
       courses: _cachedTodayCourses,
       exams: _cachedTodayExams,
     );
-    final items = entries
-        .map(
-          (entry) => CampusTodayItem(
-            id: entry.id,
-            icon: entry.kind == CampusTodayEntryKind.course
-                ? Icons.menu_book_rounded
-                : Icons.edit_calendar_rounded,
-            title: entry.title,
-            subtitle: entry.subtitle,
-            onTap: () {
-              if (entry.kind == CampusTodayEntryKind.course) {
-                unawaited(AppNavigation.openTimetable(context));
-                return;
-              }
-              unawaited(_openPage(const ExamScheduleScreen()));
-            },
-          ),
-        )
-        .toList(growable: false);
-    setState(() => _todayItems = items);
+    setState(() => _todayEntries = entries);
   }
 
   String _currentSemesterText() {
@@ -324,14 +310,12 @@ class _CampusScreenState extends State<CampusScreen>
   }
 
   Future<void> _openPage(Widget page) async {
-    HapticFeedback.selectionClick();
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
   void _openArticleDetail(CampusArticleSummary article) {
-    HapticFeedback.selectionClick();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CampusArticleDetailScreen(summary: article),
@@ -359,11 +343,6 @@ class _CampusScreenState extends State<CampusScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    // 今日卡片有数据才显示；其存在时下方模块的入场动画索引整体后移一格。
-    final todayShown = _todayItems.isNotEmpty;
-
     return Scaffold(
       // 壁纸和沉浸页头沿用外层绘制，简洁模式使用当前主题底色。
       backgroundColor:
@@ -376,7 +355,7 @@ class _CampusScreenState extends State<CampusScreen>
         child: ResponsiveContent.page(
           child: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
+        child: AppRefreshIndicator(
           onRefresh: () => _loadAll(force: true),
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(
@@ -392,31 +371,49 @@ class _CampusScreenState extends State<CampusScreen>
                       child: CampusHeader(
                         semester: _currentSemesterText(),
                         date: widget.nowProvider?.call(),
+                        action: GlassCapsule(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GlassCapsuleButton(
+                                tooltip: '打开校历',
+                                icon: const Icon(Icons.calendar_month_rounded,
+                                    size: 22),
+                                onPressed: () =>
+                                    _openPage(const CampusCalendarScreen()),
+                              ),
+                              if (!kIsWeb) AgentEntry(refresh: _loadGeneration),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    if (!kIsWeb) AgentEntry(refresh: _loadGeneration),
-                    if (todayShown) ...[
+                    const SizedBox(height: 14),
+                    if (!_hasSchedule &&
+                        context.watch<EduProvider?>()?.isBound == false) ...[
+                      CampusScheduleHint(
+                          onTap: () => _openPage(const EduScreen())),
                       const SizedBox(height: 10),
+                    ],
+                    if (_todayEntries.isNotEmpty) ...[
                       HomeTabRevealItem(
                         index: 1,
                         child: CampusTodayCard(
-                          items: _todayItems,
-                          isDark: isDark,
+                          entries: _todayEntries,
+                          now: _currentTime(),
+                          onCourseTap: () =>
+                              unawaited(AppNavigation.openTimetable(context)),
+                          onExamTap: () =>
+                              _openPage(const ExamScheduleScreen()),
                         ),
                       ),
+                      const SizedBox(height: 10),
                     ],
-                    const SizedBox(height: 10),
-                    HomeTabRevealItem(
-                      index: todayShown ? 2 : 1,
-                      child: _buildLatestCard(isDark),
-                    ),
-                    const SizedBox(height: 12),
                     // 仅保留校园服务区域的 Root Tab Reveal；服务项自身不再
                     // 叠加 stagger、透明度和位移动画。
                     HomeTabRevealItem(
-                      index: todayShown ? 3 : 2,
+                      index: 2,
                       child: CampusServiceGrid(
-                        isDark: isDark,
                         onEduTap: () => _openPage(const EduScreen()),
                         onCanteenTap: () => _openPage(const CanteenScreen()),
                         onRateTap: () => _openPage(const CampusRankingScreen()),
@@ -427,22 +424,34 @@ class _CampusScreenState extends State<CampusScreen>
                         onMapTap: () => _openPage(const CampusMapTabPage()),
                         onCalendarTap: () =>
                             _openPage(const CampusCalendarScreen()),
+                        onCompetitionTap: () =>
+                            _openPage(const CompetitionCenterScreen()),
+                        onToolboxTap: () => _openPage(const ToolboxScreen()),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    CampusNewsSectionHeader(
-                      isDark: isDark,
-                      onCompetitionTap: () =>
-                          _openPage(const CompetitionCenterScreen()),
+                    const SizedBox(height: 14),
+                    CampusSectionTitle(
+                      '资讯',
+                      action: TextButton(
+                        onPressed: () =>
+                            _openPage(const CampusArticleListScreen()),
+                        child: const PhotoTextGlow(
+                            child:
+                                Text('全部', style: TextStyle(fontSize: 15))),
+                      ),
                     ),
-                    const SizedBox(height: 6),
                   ]),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 126),
                 sliver: SliverToBoxAdapter(
-                  child: _buildRecentList(isDark),
+                  child: RevealAfterLoading(
+                    loading: _displayLatest == null &&
+                        _displayRecent.isEmpty &&
+                        (!_latestLoaded || !_recentLoaded),
+                    child: _buildNews(),
+                  ),
                 ),
               ),
             ],
@@ -452,396 +461,61 @@ class _CampusScreenState extends State<CampusScreen>
     );
   }
 
-  // ── 最新文章卡片 ───────────────────────────────────────────────
+  // ── 资讯 ───────────────────────────────────────────────────────
 
-  Widget _buildLatestCard(bool isDark) {
-    // 最新文章加载中
-    if (!_latestLoaded) {
-      return _LatestCardSkeleton(isDark: isDark);
-    }
-
+  Widget _buildNews() {
     final latest = _displayLatest;
-
-    // 有数据 → 显示真实卡片
-    if (latest != null) {
+    final articles = [if (latest != null) latest, ..._displayRecent];
+    if (articles.isNotEmpty) {
       return ThemeOrnamented(
         slot: 'campusNotice',
-        child: CampusFeatureNoticeCard(
-        article: latest,
-        isDark: isDark,
-        onTap: () => _openArticleDetail(latest),
-      ),
+        child: CampusNewsList(articles: articles, onTap: _openArticleDetail),
       );
     }
-
-    // 最新失败且列表也失败或为空
-    if (_latestError != null &&
-        (_recentError != null || _recentArticles.isEmpty)) {
-      return _LatestCardError(
-        message: _latestError ?? '加载失败',
-        isDark: isDark,
-        onRetry: _loadAll,
-      );
-    }
-
-    // 最新失败但列表还在加载 → 显示骨架屏
-    if (_latestError != null && !_recentLoaded) {
-      return _LatestCardSkeleton(isDark: isDark);
-    }
-
-    // 最新失败但列表有数据 → _displayLatest 会返回列表第一条
-    // 如果走到这里说明列表也为空
-    if (latest == null) {
-      return _LatestCardEmpty(isDark: isDark);
-    }
-
-    // 兜底
-    return _LatestCardSkeleton(isDark: isDark);
-  }
-
-  // ── 最近文章列表 ───────────────────────────────────────────────
-
-  Widget _buildRecentList(bool isDark) {
-    // 最近列表加载中（独立于最新文章的加载状态）
-    if (!_recentLoaded) {
-      return _RecentListSkeleton(isDark: isDark);
-    }
-
-    final recent = _displayRecent;
-
-    // 列表加载失败但最新成功
-    if (_recentError != null && _displayLatest != null) {
-      return _RecentListError(
-        message: _recentError!,
-        isDark: isDark,
-        onRetry: _loadAll,
-      );
-    }
-
-    // 列表加载失败且最新也失败
-    if (_recentError != null && _displayLatest == null) {
-      // 已在上方卡片显示错误，这里不再重复
-      return const SizedBox.shrink();
-    }
-
-    // 空数据
-    if (recent.isEmpty && _displayLatest == null) {
-      return _RecentListEmpty(isDark: isDark);
-    }
-
-    if (recent.isEmpty) {
-      // 只有最新文章，没有更多
-      return _buildViewAllLink(isDark);
-    }
-
-    return Column(
-      children: [
-        for (final article in recent) ...[
-          CampusNewsCard(
-            article: article,
-            isDark: isDark,
-            onTap: () => _openArticleDetail(article),
-          ),
-          const SizedBox(height: 10),
-        ],
-        _buildViewAllLink(isDark),
-      ],
-    );
-  }
-
-  Widget _buildViewAllLink(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: () => _openPage(const CampusArticleListScreen()),
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(0, 32),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '查看全部校园资讯',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppThemeTokens.of(context).textSecondary,
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: AppThemeTokens.of(context).textTertiary,
-              ),
-            ],
-          ),
-        ),
-      ),
+    if (!_latestLoaded || !_recentLoaded) return const _NewsSkeleton();
+    final error = _latestError ?? _recentError;
+    return StatePlaceholder(
+      icon: error == null ? Icons.inbox_rounded : Icons.cloud_off_rounded,
+      title: error ?? '暂无校园资讯',
+      actionLabel: error == null ? null : '点击重试',
+      onAction: error == null ? null : _loadAll,
+      compact: true,
     );
   }
 }
 
-/// 最新文章骨架屏。
-class _LatestCardSkeleton extends StatelessWidget {
-  final bool isDark;
-  const _LatestCardSkeleton({required this.isDark});
+/// 资讯加载时的占位行。
+class _NewsSkeleton extends StatelessWidget {
+  const _NewsSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    final shimmerColor = AppThemeTokens.of(context).surfaceMuted;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 112),
-      child: AppCardSurface(
-        width: double.infinity,
-        clipBehavior: Clip.antiAlias,
-        decoration: CampusTheme.themedCardDecoration(context, softGreen: true),
-        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 80,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-                const Spacer(),
-                Container(
-                  width: 40,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              height: 22,
-              decoration: BoxDecoration(
-                color: shimmerColor,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            const SizedBox(height: 7),
-            Container(
-              width: 180,
-              height: 14,
-              decoration: BoxDecoration(
-                color: shimmerColor,
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
+    final tokens = AppThemeTokens.of(context);
+    Widget line(double? width, double height) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: tokens.surfaceMuted,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
+    return AppCardSurface(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      decoration: BoxDecoration(
+        color: tokens.card,
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+      ),
+      child: SkeletonPulse(child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < 4; i++) ...[
+            line(null, 16),
+            const SizedBox(height: 9),
+            line(130, 12),
+            const SizedBox(height: 22),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 最新文章错误状态。
-class _LatestCardError extends StatelessWidget {
-  final String message;
-  final bool isDark;
-  final VoidCallback onRetry;
-
-  const _LatestCardError({
-    required this.message,
-    required this.isDark,
-    required this.onRetry,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCardSurface(
-      padding: const EdgeInsets.all(20),
-      decoration: CampusTheme.themedCardDecoration(context),
-      child: Column(
-        children: [
-          Icon(
-            Icons.cloud_off_rounded,
-            size: 36,
-            color: AppThemeTokens.of(context).textTertiary,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            message,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppThemeTokens.of(context).textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: onRetry,
-            child: const Text('点击重试'),
-          ),
         ],
-      ),
-    );
-  }
-}
-
-/// 最新文章空状态。
-class _LatestCardEmpty extends StatelessWidget {
-  final bool isDark;
-  const _LatestCardEmpty({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCardSurface(
-      padding: const EdgeInsets.all(20),
-      decoration: CampusTheme.themedCardDecoration(context),
-      child: Column(
-        children: [
-          ThemeStateArt(
-            size: 104,
-            fallback: Icon(
-              Icons.inbox_rounded,
-              size: 36,
-              color: AppThemeTokens.of(context).textTertiary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '暂无校园资讯',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppThemeTokens.of(context).textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 最近列表骨架屏。
-class _RecentListSkeleton extends StatelessWidget {
-  final bool isDark;
-  const _RecentListSkeleton({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    final shimmerColor = AppThemeTokens.of(context).surfaceMuted;
-    return Column(
-      children: [
-        for (int i = 0; i < 3; i++) ...[
-          AppCardSurface(
-            height: 90,
-            padding: const EdgeInsets.all(14),
-            decoration: CampusTheme.themedCardDecoration(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 60,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-}
-
-/// 最近列表错误状态。
-class _RecentListError extends StatelessWidget {
-  final String message;
-  final bool isDark;
-  final VoidCallback onRetry;
-
-  const _RecentListError({
-    required this.message,
-    required this.isDark,
-    required this.onRetry,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCardSurface(
-      padding: const EdgeInsets.all(24),
-      decoration: CampusTheme.themedCardDecoration(context),
-      child: Column(
-        children: [
-          Icon(
-            Icons.cloud_off_rounded,
-            size: 36,
-            color: AppThemeTokens.of(context).textTertiary,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            message,
-            style: TextStyle(
-              fontSize: 14,
-              color: AppThemeTokens.of(context).textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: onRetry,
-            child: const Text('点击重试'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 最近列表空状态。
-class _RecentListEmpty extends StatelessWidget {
-  final bool isDark;
-  const _RecentListEmpty({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCardSurface(
-      padding: const EdgeInsets.all(24),
-      decoration: CampusTheme.themedCardDecoration(context),
-      child: Column(
-        children: [
-          ThemeStateArt(
-            size: 104,
-            fallback: Icon(
-              Icons.inbox_rounded,
-              size: 36,
-              color: AppThemeTokens.of(context).textTertiary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '暂无校园资讯',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppThemeTokens.of(context).textSecondary,
-            ),
-          ),
-        ],
-      ),
+      )),
     );
   }
 }

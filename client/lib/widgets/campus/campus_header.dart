@@ -5,21 +5,28 @@ import '../../theme/app_theme_style.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../providers/campus_calendar_provider.dart';
-import '../../providers/theme_provider.dart';
 import '../../theme/app_motion.dart';
 import '../../theme/app_palette.dart';
 import '../app_card.dart';
+import '../app_page_background.dart';
 
 class CampusHeader extends StatelessWidget {
   final String semester;
   final DateTime? date;
 
-  const CampusHeader({super.key, required this.semester, this.date});
+  /// 右侧的操作胶囊；主题页头自带卡片，操作放在它下方。
+  final Widget? action;
+
+  const CampusHeader({
+    super.key,
+    required this.semester,
+    this.date,
+    this.action,
+  });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final glass = context.watch<ThemeProvider?>()?.frostedGlass == true;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final tokens = AppThemeTokens.of(context);
     final shape = AppShape.of(context);
@@ -38,7 +45,7 @@ class CampusHeader extends StatelessWidget {
         : (currentSemester.teachingWeeks.indexOf(week) + 1) /
             currentSemester.teachingWeeks.length;
 
-    Widget buildWeekBadge({required bool opaqueCard, bool inline = false}) {
+    Widget buildWeekBadge({bool inline = false}) {
       return Container(
         key: const ValueKey('campus-week-badge'),
         constraints: BoxConstraints(minWidth: inline ? 0 : 68),
@@ -46,13 +53,9 @@ class CampusHeader extends StatelessWidget {
             ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
             : const EdgeInsets.fromLTRB(7, 7, 7, 6),
         decoration: BoxDecoration(
-          color: (!opaqueCard && glass)
-              ? Colors.transparent
-              : tokens.surfaceMuted.withValues(alpha: isDark ? 1 : 0.78),
+          color: tokens.surfaceMuted.withValues(alpha: isDark ? 1 : 0.78),
           borderRadius: BorderRadius.circular(shape.md),
-          border: (!opaqueCard && glass)
-              ? null
-              : Border.all(color: tokens.cardBorder),
+          border: Border.all(color: tokens.cardBorder),
         ),
         child: inline
             ? Text(
@@ -116,63 +119,56 @@ class CampusHeader extends StatelessWidget {
       );
     }
 
-    return ThemeHeaderFrame(
+    final frame = ThemeHeaderFrame(
       slot: 'campus',
       ornamentSlot: 'campusHeader',
-      defaultBuilder: (_) => AppCardSurface(
-        applyCardStyle: false,
-        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              tokens.card,
-              tokens.primaryContainer,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(shape.lg),
-          border: Border.all(color: tokens.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: (isDark ? Colors.black : tokens.primary)
-                  .withValues(alpha: isDark ? 0.16 : 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, 7),
-            ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
+      defaultBuilder: (_) => Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  PhotoTextGlow(child: Text.rich(
+                    TextSpan(
+                      children: [
+                        if (week != null)
+                          TextSpan(
+                            text: '第 ${week.week} 周',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: tokens.primary,
+                            ),
+                          ),
+                        TextSpan(
+                          text: '${week == null ? '' : ' · '}'
+                              '${now.month} 月 ${now.day} 日 '
+                              '周${'一二三四五六日'[now.weekday - 1]}',
+                        ),
+                      ],
+                    ),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: appContentSecondaryColor(
+                          context, tokens.textSecondary),
+                    ),
+                  )),
+                  PhotoTextGlow(child: Text(
                     '校园',
                     style: AppThemeStyle.of(context).title(TextStyle(
                       fontSize: 28,
-                      height: 1.1,
-                      fontWeight: FontWeight.w900,
+                      height: 1.25,
+                      fontWeight: FontWeight.w700,
                       color: tokens.textPrimary,
                     )),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    semesterText,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
+                  )),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            buildWeekBadge(opaqueCard: false),
-          ],
-        ),
+          ),
+          if (action != null) action!,
+        ],
       ),
       standardInfoBuilder: (_, layout) {
         final titleColumn = Column(
@@ -185,7 +181,7 @@ class CampusHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: 26,
                 height: 1.1,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 color: tokens.textPrimary,
               ),
             ),
@@ -217,21 +213,21 @@ class CampusHeader extends StatelessWidget {
                   children: [
                     titleColumn,
                     const SizedBox(height: 8),
-                    buildWeekBadge(opaqueCard: true, inline: true),
+                    buildWeekBadge(inline: true),
                   ],
                 )
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: layout.alignment == 'end'
                       ? [
-                          buildWeekBadge(opaqueCard: true),
+                          buildWeekBadge(),
                           const SizedBox(width: 10),
                           Expanded(child: titleColumn),
                         ]
                       : [
                           Expanded(child: titleColumn),
                           const SizedBox(width: 10),
-                          buildWeekBadge(opaqueCard: true),
+                          buildWeekBadge(),
                         ],
                 ),
         );
@@ -263,7 +259,7 @@ class CampusHeader extends StatelessWidget {
                   '校园',
                   style: AppThemeStyle.of(context).title(TextStyle(
                     fontSize: 17,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: tokens.textPrimary,
                   )),
                 ),
@@ -274,12 +270,23 @@ class CampusHeader extends StatelessWidget {
                     color: tokens.textSecondary,
                   ),
                 ),
-                buildWeekBadge(opaqueCard: true, inline: true),
+                buildWeekBadge(inline: true),
               ],
             ),
           ),
         );
       },
+    );
+    if (action == null ||
+        !ThemeHeaderResolved.of(context, 'campus').isCustomized) {
+      return frame;
+    }
+    return Column(
+      children: [
+        frame,
+        const SizedBox(height: 10),
+        Align(alignment: Alignment.centerRight, child: action!),
+      ],
     );
   }
 }

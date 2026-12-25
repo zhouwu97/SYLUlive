@@ -1,3 +1,5 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'dart:convert';
@@ -24,6 +26,7 @@ import '../widgets/glass_container.dart';
 import '../services/physical_credential_store.dart';
 import 'physical_percentile_report_screen.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class PhysicalTestPage extends StatefulWidget {
   final String appUserId;
@@ -384,31 +387,33 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context,
-          isDark ? const Color(0xFF131720) : kCleanWarmBackgroundLight),
-      appBar: AppBar(
+      backgroundColor: AppPageBackground.color(
+          context, isDark ? const Color(0xFF14161A) : kCleanBackgroundLight),
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('体测成绩查询'),
-        backgroundColor: AppPageBackground.color(context,
-            isDark ? const Color(0xFF131720) : kCleanWarmBackgroundLight),
+        backgroundColor: AppPageBackground.color(
+            context, isDark ? const Color(0xFF14161A) : kCleanBackgroundLight),
         elevation: 0,
         actions: [
-          IconButton(
-            icon: _loadingYear
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-            onPressed: _loggingIn || _loadingYear
-                ? null
-                : _errorMessage != null
-                    ? _init
-                    : () => _fetchYear(_currentYear),
-            tooltip: '刷新当前学年',
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              icon: _loadingYear
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+              onPressed: _loggingIn || _loadingYear
+                  ? null
+                  : _errorMessage != null
+                      ? _init
+                      : () => _fetchYear(_currentYear),
+              tooltip: '刷新当前学年',
+            ),
+          ]),
         ],
-      ),
+      )),
       body: _loggingIn ? _buildLoading() : _buildContent(isDark),
     );
   }
@@ -472,7 +477,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                     child: Text(
                       '暂无成绩数据',
                       style: TextStyle(
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                     ),
                   )
@@ -482,7 +487,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                     child: Text(
                       '选择学年查看成绩',
                       style: TextStyle(
-                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                     ),
                   ),
@@ -508,7 +513,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                 context: context,
                 backgroundColor: isDark ? Colors.grey[900] : Colors.white,
                 shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 builder: (context) {
                   return SafeArea(
@@ -525,8 +530,9 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                               title: Text(_academicYearLabel(y),
                                   textAlign: TextAlign.center),
                               trailing: _currentYear == y
-                                  ? const Icon(Icons.check,
-                                      color: AppColors.brandPrimary)
+                                  ? Icon(Icons.check,
+                                      color:
+                                          Theme.of(context).colorScheme.primary)
                                   : const SizedBox(width: 24),
                               onTap: () {
                                 Navigator.pop(context);
@@ -693,7 +699,8 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
         borderRadius: 16,
         child: Row(
           children: [
-            const Icon(Icons.qr_code_2, size: 20, color: AppColors.brandPrimary),
+            Icon(Icons.qr_code_2,
+                size: 20, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 10),
             const Text(
               '体测身份码',
@@ -710,13 +717,9 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(
-              Icons.chevron_right,
-              size: 18,
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
-            ),
+            Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
           ],
         ),
       ),
@@ -724,7 +727,8 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
   }
 
   Widget _buildSummaryCard(_YearData data, bool isDark) {
-    final gradeColor = AppColors.gradeStatusColor(data.totalGrade);
+    final gradeColor =
+        AppColors.gradeStatusColor(data.totalGrade, isDark: isDark);
     final gradeBg =
         AppColors.gradeStatusSurface(data.totalGrade, isDark: isDark);
 
@@ -784,10 +788,10 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
                 ),
               ),
               const Spacer(),
-              const Text(
+              Text(
                 '评分标准',
                 style: TextStyle(
-                  color: AppColors.brandPrimary,
+                  color: Theme.of(context).colorScheme.primary,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -818,9 +822,6 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
           foregroundColor: Colors.white,
           disabledForegroundColor:
               isDark ? Colors.white38 : const Color(0xFF98A1B2),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
         ),
       ),
     );
@@ -860,9 +861,8 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.surfaceMutedDark
-              : AppColors.surfaceMutedLight,
+          color:
+              isDark ? AppColors.surfaceMutedDark : AppColors.surfaceMutedLight,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Row(
@@ -897,7 +897,7 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
     return AppCardSurface(
       decoration: BoxDecoration(
         color: isDark ? AppColors.surfaceSecondaryDark : Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         children: scores.asMap().entries.map((entry) {
@@ -907,12 +907,11 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
           final Color gradeColor;
           final Color gradeBg;
           if (displayMode == 0) {
-            gradeColor = AppColors.scoreColor(item.score);
+            gradeColor = AppColors.scoreColor(item.score, isDark: isDark);
             gradeBg = AppColors.scoreSurface(item.score, isDark: isDark);
           } else {
-            gradeColor = AppColors.gradeStatusColor(item.grade);
-            gradeBg =
-                AppColors.gradeStatusSurface(item.grade, isDark: isDark);
+            gradeColor = AppColors.gradeStatusColor(item.grade, isDark: isDark);
+            gradeBg = AppColors.gradeStatusSurface(item.grade, isDark: isDark);
           }
 
           Widget rightWidget;
@@ -1033,14 +1032,14 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
             Icon(
               Icons.error_outline,
               size: 48,
-              color: isDark ? Colors.white38 : Colors.grey[500],
+              color: AppThemeTokens.of(context).textTertiary,
             ),
             const SizedBox(height: 16),
             Text(
               _errorMessage!,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: isDark ? Colors.white54 : Colors.grey[700],
+                color: AppThemeTokens.of(context).textSecondary,
               ),
             ),
             const SizedBox(height: 24),
@@ -1051,9 +1050,6 @@ class _PhysicalTestPageState extends State<PhysicalTestPage> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.brandPrimary,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
             ),
             TextButton(

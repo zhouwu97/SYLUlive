@@ -592,7 +592,7 @@ void main() {
     expect(find.text('猫咪日记'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('我的投稿'));
+    await tester.tap(find.byTooltip('我的投稿'));
     await tester.pumpAndSettle();
     expect(find.text('管理员审核通过后将归档或发起待辨认投票'), findsOneWidget);
     expect(find.text('猫咪特征不清楚'), findsOneWidget);
@@ -705,7 +705,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('待辨认'));
+    await tester.tap(find.textContaining('待辨认'));
     await tester.pumpAndSettle();
     expect(find.text('登录后参与辨认'), findsOneWidget);
     expect(paths, isNot(contains('/api/campus-cats/ballots')));

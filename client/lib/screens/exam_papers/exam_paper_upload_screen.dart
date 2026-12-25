@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -7,6 +8,7 @@ import '../../models/exam_paper.dart';
 import '../../services/exam_paper_service.dart';
 import '../../widgets/glass_container.dart';
 import '../../widgets/exam_papers/exam_paper_upload_step_header.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class ExamPaperUploadScreen extends StatefulWidget {
   final ExamPaperService service;
@@ -146,9 +148,7 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -164,11 +164,11 @@ class _ExamPaperUploadScreenState extends State<ExamPaperUploadScreen> {
     return GlobalBackgroundWrapper(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: const Text('投稿试卷'),
           backgroundColor: Colors.transparent,
           elevation: 0,
-        ),
+        )),
         bottomNavigationBar: SafeArea(
           minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: SizedBox(

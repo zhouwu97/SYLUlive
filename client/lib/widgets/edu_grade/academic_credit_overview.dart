@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/edu_academic_situation.dart';
@@ -12,9 +13,8 @@ class AcademicCreditOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleColor = isDark ? Colors.white : const Color(0xFF1F2328);
-    final subColor = isDark ? Colors.grey.shade400 : const Color(0xFF737A80);
+    final titleColor = AppThemeTokens.of(context).textPrimary;
+    final subColor = AppThemeTokens.of(context).textSecondary;
     final totals = situation.courses.isEmpty
         ? null
         : _CreditTotals.fromCourses(situation.courses);
@@ -28,7 +28,7 @@ class AcademicCreditOverview extends StatelessWidget {
             '学分概览',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: titleColor,
             ),
           ),

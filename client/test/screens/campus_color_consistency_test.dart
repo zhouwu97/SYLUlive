@@ -33,9 +33,8 @@ CourseScheduleSettingsSnapshot _snapshot() {
     reminderEnabled: false,
     reminderAdvanceMinutes: 5,
     reminderBusy: false,
-    scheduledReminderCount: 0,
-    // 即使上游快照残留旧文案，关闭态也必须以布尔状态为准。
-    reminderSummary: '提前 5 分钟 · 已安排 3 个提醒',
+    // 即使上游快照残留旧数量，关闭态也必须以布尔状态为准。
+    scheduledReminderCount: 3,
     backgroundKeepAliveSubtitle: '建议授权：电池优化白名单、精确闹钟',
     backgroundKeepAliveReady: false,
     backgroundKeepAliveSupported: true,
@@ -105,7 +104,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final settingsTitle = find.text('课表管理与显示');
+    final settingsTitle = find.text('课表数据');
     expect(
       Theme.of(tester.element(settingsTitle)).colorScheme.primary,
       CampusTheme.primary,
@@ -114,8 +113,8 @@ void main() {
       tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
       CampusTheme.bg,
     );
-    expect(find.text('已关闭课程提醒'), findsOneWidget);
-    expect(find.text('提前 5 分钟 · 已安排 3 个提醒'), findsNothing);
+    expect(find.text('上课前发一条静音通知'), findsOneWidget);
+    expect(find.text('已安排 3 个提醒'), findsNothing);
   });
 
   testWidgets('统一配色在暗色与大字号下保持可渲染', (tester) async {
@@ -137,6 +136,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('课表设置'), findsOneWidget);
-    expect(find.text('课表管理与显示'), findsOneWidget);
+    expect(find.text('课表数据'), findsOneWidget);
   });
 }

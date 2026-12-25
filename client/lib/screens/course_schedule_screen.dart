@@ -12,6 +12,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/school_sync.dart';
 import 'school_sync_screen.dart';
+import 'exam_schedule_screen.dart';
+import '../models/exam_schedule.dart';
+import '../services/exam_schedule_repository.dart';
+import '../widgets/course/week_exam_events.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -148,6 +152,13 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   void _redraw(VoidCallback update) => setState(update);
 
+  List<ExamModel> _exams = const [];
+
+  Future<void> _loadExams() async {
+    final exams = await ExamScheduleRepository().load();
+    if (mounted) setState(() => _exams = exams);
+  }
+
   // 有限分页：page 0 = 第1周，page n = 第 n+1 周。边界由 itemCount 提供，
   // 不再用「第 10000 页当中心」的无限分页方案。
   int _weekSettleToken = 0;
@@ -184,6 +195,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     // 开学日在缓存加载后才可知，先无 initialPage，等 semesterStart 到位后由 _resetWeekPager 跳到正确教学周。
     _weekPageController = PageController();
     _loadSettings();
+    _loadExams();
+    ExamScheduleRepository.changes.addListener(_loadExams);
     WidgetsBinding.instance.addPostFrameCallback((_) => _tryAutoLogin());
     _unregisterResumeRefresh =
         AppResumeCoordinator.instance.registerVisibleRefresh(
@@ -208,6 +221,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   @override
   void dispose() {
+    ExamScheduleRepository.changes.removeListener(_loadExams);
     _unregisterResumeRefresh?.call();
     _weekPageController.dispose();
     super.dispose();
@@ -655,6 +669,17 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
                   : '教务安排有更新 · 查看变更')),
       ]),
       courses: sc.courses,
+      events: weekExamEvents(
+        _exams,
+        sc.courses,
+        semesterStart: sc.semesterStart!,
+        slotCount: sc.periodSlotCount,
+        fontScale: _scheduleFontScale,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ExamScheduleScreen()),
+        ),
+      ),
       weekStart: _weekStart,
       academicWeek: sc.getAcademicWeek(_weekStart) ?? 1,
       semesterStart: sc.semesterStart!,

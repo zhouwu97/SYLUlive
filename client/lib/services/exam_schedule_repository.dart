@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../models/exam_schedule.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 
@@ -36,7 +38,16 @@ class ExamScheduleRepository {
     return result;
   }
 
-  static List<ExamModel> school = const [];
+  /// 考试安排有增删改时加一，课表据此刷新。
+  static final changes = ValueNotifier<int>(0);
+  static List<ExamModel> _school = const [];
+  static List<ExamModel> get school => _school;
+  static set school(List<ExamModel> value) {
+    if (value.isEmpty && _school.isEmpty) return;
+    _school = value;
+    changes.value++;
+  }
+
   static List<ExamModel> combine(List<ExamModel> manual) => [
         ...manual,
         for (final item in school)
@@ -84,6 +95,7 @@ class ExamScheduleRepository {
       if (!await preferences.setString(localExamsKey, encoded)) {
         throw StateError('考试保存失败');
       }
+      changes.value++;
     } catch (_) {
       // shared_preferences 先改缓存再写盘；失败的缓存会让下次确认误判为重复。
       if (previous != encoded &&
@@ -125,5 +137,6 @@ class ExamScheduleRepository {
         if (!await preferences.remove(localExamsKey)) {
           throw StateError('考试清理失败');
         }
+        changes.value++;
       });
 }

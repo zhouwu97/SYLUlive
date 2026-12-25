@@ -9,6 +9,21 @@ import 'week_header.dart';
 /// 每节课槽的默认高度
 const double defaultSlotHeight = 75.0;
 
+/// 宿主提供的单周事项，按 [slot] 盖在课程之上；平板当日概览用 [summary]。
+/// 不参与课程编辑或非本周课程预览。
+class TimetableWeekEvent {
+  const TimetableWeekEvent({
+    required this.week,
+    required this.weekday,
+    required this.summary,
+    required this.slot,
+  });
+
+  final int week, weekday;
+  final Widget summary;
+  final ({int first, int last, Widget child}) slot;
+}
+
 /// 周分页由宿主持有，以便切换学期、重设开学日和前台恢复时定位到同一周。
 class TimetableWeekView extends StatelessWidget {
   const TimetableWeekView({
@@ -24,6 +39,7 @@ class TimetableWeekView extends StatelessWidget {
     required this.onWeekSettled,
     required this.canDragWeek,
     required this.onCourseTap,
+    this.events = const [],
     this.onDayTap,
     this.today,
     this.starts = scheduleSectionStarts,
@@ -43,6 +59,7 @@ class TimetableWeekView extends StatelessWidget {
 
   final Widget header;
   final List<CourseBlock> courses;
+  final List<TimetableWeekEvent> events;
   final DateTime weekStart;
   final int academicWeek;
   final DateTime semesterStart;
@@ -130,6 +147,10 @@ class TimetableWeekView extends StatelessWidget {
     }).toList()
       ..sort((a, b) => a.startSection.compareTo(b.startSection));
 
+    final todayEvents = events
+        .where((e) => e.week == academicWeek && e.weekday == today.weekday)
+        .toList();
+
     final textColor0 = textColor ?? tokens.courseCardText;
 
     return TimetableSurface(
@@ -176,7 +197,7 @@ class TimetableWeekView extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: todayCourses.isEmpty
+            child: todayCourses.isEmpty && todayEvents.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -199,9 +220,12 @@ class TimetableWeekView extends StatelessWidget {
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    itemCount: todayCourses.length,
+                    itemCount: todayEvents.length + todayCourses.length,
                     itemBuilder: (context, index) {
-                      final c = todayCourses[index];
+                      if (index < todayEvents.length) {
+                        return todayEvents[index].summary;
+                      }
+                      final c = todayCourses[index - todayEvents.length];
 
                       final providerPeriodLabel = coursePeriodLabel(c);
                       final color = courseColor ??
@@ -533,6 +557,7 @@ class TimetableWeekView extends StatelessWidget {
     double slotHeight,
   ) {
     if (wn == null) return Center(child: _buildWeekEmptyPlaceholder(context));
+    final weekEvents = events.where((e) => e.week == wn).toList();
     final activeGroups = <List<CourseBlock>>[];
     final activeSlots = <String>{};
 
@@ -568,6 +593,12 @@ class TimetableWeekView extends StatelessWidget {
       }
     }
 
+    for (final event in weekEvents) {
+      for (var i = event.slot.first; i <= event.slot.last; i++) {
+        activeSlots.add('${event.weekday}_$i');
+      }
+    }
+
     final allInactive = <CourseBlock>[];
     final inactiveSeen = <String>{};
     for (final c in courses) {
@@ -583,7 +614,10 @@ class TimetableWeekView extends StatelessWidget {
       }
     }
 
-    if (activeGroups.isEmpty && allInactive.isEmpty && courses.isNotEmpty) {
+    if (activeGroups.isEmpty &&
+        allInactive.isEmpty &&
+        weekEvents.isEmpty &&
+        (courses.isNotEmpty || events.isNotEmpty)) {
       return Center(
         child: _buildWeekEmptyPlaceholder(context),
       );
@@ -599,6 +633,14 @@ class TimetableWeekView extends StatelessWidget {
             _buildCard(context, grp.first, true, exactW, wn, slotHeight)
           else
             _buildConflictCard(context, grp, exactW, slotHeight),
+        for (final event in weekEvents)
+          Positioned(
+            left: (event.weekday - 1) * exactW + 1.5,
+            width: exactW - 3,
+            top: (event.slot.first - 1) * slotHeight,
+            height: (event.slot.last - event.slot.first + 1) * slotHeight - 2,
+            child: event.slot.child,
+          ),
       ],
     );
   }

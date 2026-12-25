@@ -34,7 +34,12 @@ class CourseActionMenu extends StatelessWidget {
       color: TimetableColors.of(context).card,
       elevation: 8,
       onSelected: onSelected,
-      itemBuilder: (context) => [
+      itemBuilder: buildItems,
+    );
+  }
+
+  /// 菜单项；宿主换自己的菜单容器时复用。
+  List<PopupMenuEntry<CourseMenuAction>> buildItems(BuildContext context) => [
         if (showSync)
           _buildItem(context, CourseMenuAction.syncFromEdu,
               Icons.cloud_download_rounded, '课表拉取'),
@@ -54,9 +59,7 @@ class CourseActionMenu extends StatelessWidget {
         const PopupMenuDivider(),
         _buildItem(
             context, CourseMenuAction.settings, Icons.settings_rounded, '课表设置'),
-      ],
-    );
-  }
+      ];
 
   PopupMenuItem<CourseMenuAction> _buildItem(BuildContext context,
       CourseMenuAction action, IconData icon, String label) {

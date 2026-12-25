@@ -33,6 +33,24 @@ int getCourseColorIndex(String name,
   return hash % paletteLength;
 }
 
+/// 给一学期的课程分配颜色：先按课名取色，撞色时换下一个没用过的，用完才重复。
+/// 按课名排序后再分配，同一份课表每次结果相同。
+Map<String, int> assignCourseColorSlots(Iterable<String> names, int count) {
+  final slots = <String, int>{};
+  final used = List.filled(count, 0);
+  for (final name in names.where((name) => name.isNotEmpty).toSet().toList()
+    ..sort()) {
+    var slot = getCourseColorIndex(name, paletteLength: count);
+    final least = used.reduce((a, b) => a < b ? a : b);
+    while (used[slot] > least) {
+      slot = (slot + 1) % count;
+    }
+    used[slot]++;
+    slots[name] = slot;
+  }
+  return slots;
+}
+
 /// 获取课程卡片颜色
 Color getCourseColor(
   String name, {

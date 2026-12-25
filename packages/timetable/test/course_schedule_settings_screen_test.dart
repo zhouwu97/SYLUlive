@@ -4,18 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable/timetable_settings.dart';
 
-CourseScheduleSettingsSnapshot _snapshot(int courseCount) =>
+CourseScheduleSettingsSnapshot _snapshot(int courseCount,
+        {bool reminderEnabled = false}) =>
     CourseScheduleSettingsSnapshot(
       courseCount: courseCount,
       semesterStartText: '未设置',
-      reminderEnabled: false,
+      reminderEnabled: reminderEnabled,
       reminderAdvanceMinutes: 5,
       reminderBusy: false,
       scheduledReminderCount: 0,
-      reminderSummary: '已关闭课程提醒',
-      backgroundKeepAliveSubtitle: '当前设备不支持',
+      backgroundKeepAliveSubtitle: '需允许后台运行',
       backgroundKeepAliveReady: false,
-      backgroundKeepAliveSupported: false,
+      backgroundKeepAliveSupported: true,
       backgroundKeepAliveBusy: false,
       scheduleCardOpacity: .55,
       scheduleSlotHeight: 72,
@@ -25,6 +25,8 @@ CourseScheduleSettingsSnapshot _snapshot(int courseCount) =>
 CourseScheduleSettingsCallbacks _callbacks({
   required Future<CourseScheduleSettingsSnapshot> Function() reload,
   bool showHostActions = false,
+  Future<void> Function(bool)? toggleReminder,
+  Future<void> Function(double)? updateFontScale,
 }) {
   Future<void> action() async {}
 
@@ -35,13 +37,13 @@ CourseScheduleSettingsCallbacks _callbacks({
     pickSemesterStart: action,
     shareSchedule: action,
     scanToWeb: showHostActions ? action : null,
-    toggleReminder: (_) => action(),
+    toggleReminder: toggleReminder ?? (_) => action(),
     changeReminderAdvanceMinutes: (_) => action(),
     requestBackgroundKeepAlive: showHostActions ? action : null,
     openHomeWidgets: showHostActions ? action : null,
     updateScheduleOpacity: (_) => action(),
     updateScheduleSlotHeight: (_) => action(),
-    updateScheduleFontScale: (_) => action(),
+    updateScheduleFontScale: updateFontScale ?? (_) => action(),
     updateScheduleTextColor: (_) => action(),
     updateScheduleCourseColor: (_) => action(),
     resetScheduleDisplay: action,
@@ -57,7 +59,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: CourseScheduleSettingsScreen(
-            initialSnapshot: _snapshot(0),
+            initialSnapshot: _snapshot(0, reminderEnabled: true),
             callbacks: _callbacks(
               reload: () async => _snapshot(0),
               showHostActions: showHostActions,
@@ -66,56 +68,105 @@ void main() {
         ),
       );
 
-      for (final label in ['从教务刷新课表', '扫码同步到网页', '后台保活授权', '管理桌面小组件']) {
+      for (final label in ['从教务刷新课表', '扫码同步到网页', '准时提醒权限', '桌面小组件']) {
         expect(
             find.text(label), showHostActions ? findsOneWidget : findsNothing);
       }
-      expect(find.text('后台权限 待检查'),
-          showHostActions ? findsOneWidget : findsNothing);
-      if (showHostActions) {
-        final permissionTile = tester.widget<ListTile>(
-          find.widgetWithText(ListTile, '后台保活授权'),
-        );
-        expect(permissionTile.enabled, isFalse);
-        expect(permissionTile.onTap, isNull);
-      }
       expect(find.text('课表存档'), findsOneWidget);
-      expect(find.text('已关闭课程提醒'), findsOneWidget);
     });
   }
 
-  testWidgets('读取期间禁用刷新，失败后保留快照并可重试', (tester) async {
-    final firstRead = Completer<CourseScheduleSettingsSnapshot>();
+  testWidgets('提醒开关点下立即变化，取消后回到实际状态；关闭时不显示权限', (tester) async {
+    final toggle = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CourseScheduleSettingsScreen(
+          initialSnapshot: _snapshot(2),
+          callbacks: _callbacks(
+            reload: () async => _snapshot(2),
+            showHostActions: true,
+            toggleReminder: (_) => toggle.future,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('准时提醒权限'), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    toggle.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+  });
+
+  testWidgets('读取失败后保留快照并可重试，回到前台自动更新', (tester) async {
     var reads = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: CourseScheduleSettingsScreen(
           initialSnapshot: _snapshot(2),
-          callbacks: _callbacks(reload: () {
+          callbacks: _callbacks(reload: () async {
             reads++;
-            return reads == 1 ? firstRead.future : Future.value(_snapshot(4));
+            if (reads == 1) throw StateError('测试读取失败');
+            return _snapshot(reads);
           }),
         ),
       ),
     );
 
-    final refresh = find.byTooltip('刷新状态');
-    await tester.tap(refresh);
-    await tester.pump();
-    final refreshButton = tester.widget<IconButton>(
-      find.ancestor(of: refresh, matching: find.byType(IconButton)),
-    );
-    expect(refreshButton.onPressed, isNull);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    firstRead.completeError(StateError('测试读取失败'));
+    await tester.tap(find.text('课表存档'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('读取设置状态失败'), findsOneWidget);
-    expect(find.text('当前 2 门课程'), findsOneWidget);
+    expect(find.text('没能读取最新设置，请重试'), findsOneWidget);
+    expect(find.text('当前 2 门课'), findsOneWidget);
 
-    await tester.tap(refresh);
+    await tester.tap(find.text('课表存档'));
     await tester.pumpAndSettle();
     expect(reads, 2);
-    expect(find.text('当前 4 门课程'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('当前 3 门课'), findsOneWidget);
+  });
+
+  testWidgets('滑条拖动中只更新预览，松手才保存；失败恢复原值', (tester) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final saved = <double>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CourseScheduleSettingsScreen(
+          initialSnapshot: _snapshot(2),
+          callbacks: _callbacks(
+            reload: () async => _snapshot(2),
+            updateFontScale: (value) async {
+              saved.add(value);
+              throw StateError('测试保存失败');
+            },
+          ),
+        ),
+      ),
+    );
+    double previewSize() =>
+        tester.widget<Text>(find.text('高等数学')).style!.fontSize!;
+    final before = previewSize();
+    final slider = find.byType(Slider).first;
+    final drag = await tester.startGesture(tester.getCenter(slider));
+    await drag.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(previewSize(), greaterThan(before));
+    expect(saved, isEmpty);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(saved, hasLength(1));
+    expect(find.text('没有保存成功，请重试'), findsOneWidget);
+    expect(previewSize(), before);
   });
 }

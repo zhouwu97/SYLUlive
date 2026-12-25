@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable_sheets.dart' as shared;
 
@@ -29,7 +30,7 @@ class CourseCancellationSheet extends StatefulWidget {
     required int currentAcademicWeek,
     ScheduleOverride? existingOverride,
   }) =>
-      showModalBottomSheet<bool>(
+      showAppModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         isDismissible: false,
@@ -89,7 +90,7 @@ class CancelledCoursesSheet extends StatefulWidget {
     BuildContext context, {
     required CourseScheduleProvider provider,
   }) =>
-      showModalBottomSheet<void>(
+      showAppModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         isDismissible: false,

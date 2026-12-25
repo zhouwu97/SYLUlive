@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:timetable/timetable_sheets.dart' as shared;
@@ -19,13 +20,12 @@ class CourseSemesterStartPicker {
     required CourseTerm term,
     DateTime? initialMonday,
   }) {
-    final pickerTheme = CampusTheme.withBrandAccent(Theme.of(context));
-    return showModalBottomSheet<DateTime>(
+    return showAppModalBottomSheet<DateTime>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => Theme(
-        data: pickerTheme,
+      builder: (context) => Theme(
+        data: CampusTheme.withBrandAccent(Theme.of(context)),
         child: ClientTimetableTheme(
           child: Builder(
             builder: (context) => shared.CourseSemesterStartPickerContent(

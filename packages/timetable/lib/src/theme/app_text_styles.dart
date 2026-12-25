@@ -30,22 +30,22 @@ abstract final class AppTextStyles {
     height: 1.3,
   );
   static const feedBody = TextStyle(
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: FontWeight.w400,
-    height: 1.5,
+    height: 1.55,
   );
   static const feedAuthor = TextStyle(
-    fontSize: 14,
-    fontWeight: FontWeight.w700,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
     height: 1.2,
   );
   static const feedMeta = TextStyle(
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.25,
   );
   static const feedTime = TextStyle(
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: FontWeight.w400,
     height: 1.2,
   );

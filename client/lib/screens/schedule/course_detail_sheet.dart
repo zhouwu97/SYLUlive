@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:timetable/timetable_sheets.dart' as shared;
 
@@ -30,7 +31,7 @@ class CourseDetailSheet extends StatelessWidget {
     VoidCallback? onEditCustomCourse,
     VoidCallback? onDeleteCustomCourse,
   }) =>
-      showModalBottomSheet<bool>(
+      showAppModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,

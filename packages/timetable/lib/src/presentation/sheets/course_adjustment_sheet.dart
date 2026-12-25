@@ -61,12 +61,11 @@ class CourseAdjustmentSheet extends StatefulWidget {
     required int currentAcademicWeek,
     ScheduleOverride? existingOverride,
   }) =>
-      showModalBottomSheet<bool>(
+      showTimetableSheet<bool>(
         context: context,
         isScrollControlled: true,
         isDismissible: false,
-        enableDrag: false,
-        backgroundColor: Colors.transparent,
+        enableDrag: false,
         builder: (_) => CourseAdjustmentSheet(
           course: course,
           baseMeeting: baseMeeting,
@@ -174,7 +173,7 @@ class _CourseAdjustmentSheetState extends State<CourseAdjustmentSheet> {
           surfaceOpacity: 1,
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [

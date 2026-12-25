@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -144,13 +145,7 @@ $classFilterRule
                 )
               : aiPromptTemplate;
           Clipboard.setData(ClipboardData(text: prompt));
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                '提示词已复制。请前往你选择的外部 AI 服务提交，处理规则由对应服务商决定。',
-              ),
-            ),
-          );
+          AppFeedback.info('提示词已复制。请前往你选择的外部 AI 服务提交，处理规则由对应服务商决定。', context: context);
         },
       ),
       const SizedBox(height: 16),
@@ -160,7 +155,6 @@ $classFilterRule
         minLines: 5,
         decoration: InputDecoration(
           hintText: '在此粘贴 AI 生成的 JSON 代码...',
-          border: const OutlineInputBorder(),
           filled: true,
           fillColor: Theme.of(
             context,

@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -142,7 +143,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                   duration: const Duration(milliseconds: 200),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? primaryColor
+                        ? TimetableColors.of(context).primaryFill
                         : (TimetableColors.of(context).surfaceMuted),
                     borderRadius: BorderRadius.circular(12),
                     border: isSelected
@@ -159,7 +160,7 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.w500,
                       color: isSelected
-                          ? TimetableColors.of(context).onPrimary
+                          ? TimetableColors.of(context).onPrimaryFill
                           : (TimetableColors.of(context).textPrimary),
                     ),
                   ),
@@ -395,8 +396,6 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () => Navigator.pop(context),
                   child: const Text('取消'),
@@ -408,10 +407,8 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     elevation: 0,
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: TimetableColors.of(context).onPrimary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: TimetableColors.of(context).primaryFill,
+                    foregroundColor: TimetableColors.of(context).onPrimaryFill,
                   ),
                   onPressed: _selectedMonday == null
                       ? null
@@ -439,16 +436,8 @@ class _CourseSemesterStartSheetState extends State<CourseSemesterStartSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Drag Handle
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 16),
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: TimetableColors.of(context).textTertiary,
-                borderRadius: BorderRadius.circular(2.5),
-              ),
-            ),
+          const Center(
+            child: AppSheetHandle(margin: EdgeInsets.only(top: 12, bottom: 16)),
           ),
           // Titles
           Padding(

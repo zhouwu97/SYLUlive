@@ -172,6 +172,28 @@ mixin _ManualCourses on _ScheduleState {
     return course;
   }
 
+  Future<void> removeManualWeek(CourseBlock block, int week) async {
+    final generation = _contextGeneration;
+    await _ensureTrustedSourceForMutation();
+    _ensureMutationGeneration(generation);
+    final manual = [
+      for (final c in _manualCourses)
+        if (c.courseKey != block.courseKey)
+          c
+        else
+          c.copyWith(meetings: [
+            for (final m in c.meetings)
+              if (m.meetingKey != block.meetingKey)
+                m
+              else if (m.weeks.length > 1)
+                m.copyWith(weeks: m.weeks.difference({week}))
+          ])
+    ];
+    await _commitEdit(
+        _plan(manual: manual.where((c) => c.meetings.isNotEmpty).toList()),
+        generation);
+  }
+
   Future<void> removeCustomCourse(int courseId) async {
     final generation = _contextGeneration;
     await _ensureTrustedSourceForMutation();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/edu_academic_situation.dart';
+import '../../theme/app_theme_tokens.dart';
 
 class AcademicCourseItem extends StatelessWidget {
   final EduAcademicCourse course;
@@ -30,8 +31,8 @@ class AcademicCourseItem extends StatelessWidget {
                 Text(
                   course.courseName,
                   style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -39,7 +40,9 @@ class AcademicCourseItem extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${course.credits.toStringAsFixed(1)} 学分 · $nature · ${course.displayStatus}$gpaText',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: AppThemeTokens.of(context).textSecondary),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -47,7 +50,9 @@ class AcademicCourseItem extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '原成绩 ${course.grade ?? '--'} · 补考 ${course.makeupGrade ?? '--'} · 重修 ${course.retakeGrade ?? '--'}',
-                    style: TextStyle(fontSize: 11, color: Colors.grey[500]),
+                    style: TextStyle(
+                        fontSize: 11,
+                        color: AppThemeTokens.of(context).textSecondary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -64,17 +69,15 @@ class AcademicCourseItem extends StatelessWidget {
               Text(
                 course.displayGrade,
                 style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                   color: color,
                 ),
               ),
               if (onTap != null)
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: Colors.grey[400],
-                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
             ],
           ),
         ],
@@ -110,14 +113,19 @@ class AcademicCourseItem extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+        style: TextStyle(
+            fontSize: 11, color: AppThemeTokens.of(context).textSecondary),
       ),
     );
   }
 
   Color _gradeColor(BuildContext context) {
-    if (course.effectivePassed == false) return Colors.red;
-    if (course.displayStatus.contains('在读')) return Colors.grey;
+    if (course.effectivePassed == false) {
+      return AppThemeTokens.of(context).error;
+    }
+    if (course.displayStatus.contains('在读')) {
+      return AppThemeTokens.of(context).textSecondary;
+    }
     return Theme.of(context).brightness == Brightness.dark
         ? Colors.white
         : Colors.black87;

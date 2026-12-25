@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
@@ -20,9 +21,8 @@ class CourseTermSwitchSheet extends StatefulWidget {
     required List<CourseTerm> terms,
     bool customBackground = false,
   }) {
-    return showModalBottomSheet<CourseTerm>(
-      context: context,
-      backgroundColor: Colors.transparent,
+    return showTimetableSheet<CourseTerm>(
+      context: context,
       isScrollControlled: true,
       builder: (_) => CourseTermSwitchSheet(
         currentTerm: currentTerm,
@@ -53,37 +53,29 @@ class _CourseTermSwitchSheetState extends State<CourseTermSwitchSheet> {
       followCardOpacity: false,
       decoration: BoxDecoration(
         color: TimetableColors.of(context).background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: TimetableColors.of(context).textTertiary,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+            const AppSheetHandle(margin: EdgeInsets.symmetric(vertical: 12)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               child: Row(
                 children: [
                   Text(
                     '切换学期',
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
                       color: TimetableColors.of(context).textPrimary,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 6),
             SizedBox(
               height: 300,
               child: ListView.builder(
@@ -94,55 +86,58 @@ class _CourseTermSwitchSheetState extends State<CourseTermSwitchSheet> {
                   final isSelected = term.year == _selectedYear &&
                       term.semester == _selectedSemester;
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? TimetableColors.of(context)
-                              .primary
-                              .withValues(alpha: 0.1)
-                          : widget.customBackground
-                              ? Colors.transparent
-                              : TimetableColors.of(context).card,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isSelected
-                            ? TimetableColors.of(context)
-                                .primary
-                                .withValues(alpha: 0.3)
-                            : Colors.transparent,
-                      ),
+                  // 首尾两行带圆角，各行连起来是一张分组卡。
+                  final radius =
+                      Radius.circular(TimetableShape.of(context).lg);
+                  return Material(
+                    color: widget.customBackground
+                        ? Colors.transparent
+                        : TimetableColors.of(context).card,
+                    clipBehavior: Clip.antiAlias,
+                    borderRadius: BorderRadius.vertical(
+                      top: index == 0 ? radius : Radius.zero,
+                      bottom: index == widget.terms.length - 1
+                          ? radius
+                          : Radius.zero,
                     ),
-                    child: ListTile(
-                      onTap: () {
-                        setState(() {
-                          _selectedYear = term.year;
-                          _selectedSemester = term.semester;
-                        });
-                      },
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                      title: Text(
-                        term.title,
-                        style: TextStyle(
-                          color: isSelected
-                              ? TimetableColors.of(context).primary
-                              : (TimetableColors.of(context).textPrimary),
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.w500,
+                    child: Column(
+                      children: [
+                        if (index > 0)
+                          Divider(
+                            height: 1,
+                            thickness: .5,
+                            indent: 16,
+                            color: TimetableColors.of(context).divider,
+                          ),
+                        ListTile(
+                          onTap: () => setState(() {
+                            _selectedYear = term.year;
+                            _selectedSemester = term.semester;
+                          }),
+                          title: Text(
+                            term.title,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? TimetableColors.of(context).primary
+                                  : TimetableColors.of(context).textPrimary,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          trailing: isSelected
+                              ? Icon(Icons.check_rounded,
+                                  color: TimetableColors.of(context).primary)
+                              : null,
                         ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded,
-                              color: TimetableColors.of(context).primary)
-                          : null,
+                      ],
                     ),
                   );
                 },
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
               child: ElevatedButton(
                 onPressed: () {
                   final term = widget.terms.firstWhere((t) =>
@@ -151,13 +146,10 @@ class _CourseTermSwitchSheetState extends State<CourseTermSwitchSheet> {
                   Navigator.pop(context, term);
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: TimetableColors.of(context).primary,
-                  foregroundColor: TimetableColors.of(context).onPrimary,
+                  backgroundColor: TimetableColors.of(context).primaryFill,
+                  foregroundColor: TimetableColors.of(context).onPrimaryFill,
                   elevation: 0,
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                  minimumSize: const Size(double.infinity, 48),
                 ),
                 child: const Text(
                   '切换到该学期',

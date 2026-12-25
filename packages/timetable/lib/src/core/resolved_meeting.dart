@@ -24,6 +24,7 @@ class ResolvedMeeting {
   final bool isOverridden;
   final String? overrideId;
 
+  final Set<int> matchedWeeks;
   final Set<int> conflictWeeks;
   final bool? _legacyHasConflict;
 
@@ -54,6 +55,7 @@ class ResolvedMeeting {
     required this.source,
     this.isOverridden = false,
     this.overrideId,
+    this.matchedWeeks = const <int>{},
     this.conflictWeeks = const <int>{},
     bool? hasConflict,
     required this.courseName,
@@ -82,6 +84,7 @@ class ResolvedMeeting {
     CourseSource? source,
     bool? isOverridden,
     String? overrideId,
+    Set<int>? matchedWeeks,
     Set<int>? conflictWeeks,
     bool? hasConflict,
     String? courseName,
@@ -114,6 +117,7 @@ class ResolvedMeeting {
       source: source ?? this.source,
       isOverridden: isOverridden ?? this.isOverridden,
       overrideId: overrideId ?? this.overrideId,
+      matchedWeeks: matchedWeeks ?? this.matchedWeeks,
       conflictWeeks: effectiveConflictWeeks,
       hasConflict: hasConflict,
       courseName: courseName ?? this.courseName,

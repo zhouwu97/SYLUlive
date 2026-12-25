@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
@@ -39,10 +40,9 @@ class SelectWeeksSheet extends StatefulWidget {
     Set<int>? sourceWeeks,
     Set<int>? initialAffectedWeeks,
   }) {
-    return showModalBottomSheet<Set<int>>(
+    return showTimetableSheet<Set<int>>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => SelectWeeksSheet(
         course: course,
         currentAcademicWeek: currentAcademicWeek,
@@ -134,7 +134,7 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
         ),
         decoration: BoxDecoration(
           color: tokens.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: AbsorbPointer(
             absorbing: widget.saving,
@@ -143,15 +143,8 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: tokens.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                const Center(
+                  child: AppSheetHandle(),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -323,11 +316,8 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
                     style: FilledButton.styleFrom(
                       textStyle: Theme.of(context).textTheme.labelLarge,
                       backgroundColor:
-                          widget.deleting ? tokens.error : tokens.primary,
-                      foregroundColor: tokens.onPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                          widget.deleting ? tokens.error : tokens.primaryFill,
+                      foregroundColor: tokens.onPrimaryFill,
                     ),
                     onPressed: actual.isEmpty || widget.saving
                         ? null
@@ -377,7 +367,7 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
             child: DropdownButton<int>(
               value: value,
               isExpanded: true,
-              dropdownColor: tokens.surface,
+              dropdownColor: tokens.surface.withValues(alpha: 1),
               style: TextStyle(color: tokens.textPrimary, fontSize: 14),
               items: items.map((w) {
                 return DropdownMenuItem<int>(

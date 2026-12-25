@@ -18,9 +18,7 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
         return;
       }
       if (sc.semesterStart != picked) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('开学第一周保存失败，请重试')),
-        );
+        AppFeedback.error('开学第一周保存失败，请重试', context: context);
         return;
       }
 
@@ -34,21 +32,13 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
       await _syncCourseReminders(sc);
       if (!mounted || !context.mounted) return;
       final savedStart = sc.semesterStart!;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '开学第一周已更新：${_ymd(savedStart)}（周一）',
-          ),
-        ),
-      );
+      AppFeedback.success('开学第一周已更新：${_ymd(savedStart)}（周一）', context: context);
     }
   }
 
   Future<void> _openNoticeImport(CourseScheduleProvider sc) async {
     if (!sc.canMutateSchedule) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先同步教务课表，再添加 AI 识别的课程')),
-      );
+      AppFeedback.info('请先同步教务课表，再添加 AI 识别的课程', context: context);
       return;
     }
     final auth = context.read<AuthProvider>();
@@ -83,7 +73,7 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
         constraints: const BoxConstraints(maxWidth: 540),
         backgroundColor: AppThemeTokens.of(context).background,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         builder: (_) => CourseNoticeImportSheet(
           auth: auth,
@@ -99,13 +89,7 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
       });
       final count = outcome.count;
       final conflict = outcome.conflicts ? '，与已有课程时间重叠' : '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            count == 0 ? '识别到的课程已在课表中' : '已添加 $count 门课程$conflict',
-          ),
-        ),
-      );
+      AppFeedback.success(count == 0 ? '识别到的课程已在课表中' : '已添加 $count 门课程$conflict', context: context);
       if (count > 0) {
         unawaited(_syncCourseReminders(sc).catchError((Object _) {}));
       }
@@ -239,9 +223,7 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
 
       if (mounted) _redraw(() {});
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('课程已删除')),
-        );
+        AppFeedback.success('课程已删除', context: context);
       }
     }
   }

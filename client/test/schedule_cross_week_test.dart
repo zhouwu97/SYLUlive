@@ -58,6 +58,55 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => AppPreferencesStore.setCustomInstance(MemoryPreferencesStore()));
   tearDown(() => AppPreferencesStore.setCustomInstance(null));
+  for (final (name, start, week, count, conflict) in [
+    ('实验', 3, 6, 1, false),
+    ('数学', 3, 6, 2, true),
+    ('数学', 4, 6, 2, true),
+    ('数学', 3, 9, 2, false),
+    ('数学', 5, 6, 2, false)
+  ]) {
+    test('教务连续更新保留自定义课 $name 第$week周 第$start节', () async {
+      final p = await connectedScheduleProvider(ControlledScheduleFiles());
+      await p.addCustomCourse(
+          name: '实验',
+          weekday: 3,
+          startSection: 3,
+          endSection: 4,
+          startWeek: 1,
+          endWeek: 8,
+          location: 'A');
+      for (int i = 0; i < 2; i++) {
+        expect(
+            await p.applyFetchedCourses([
+              {
+                'name': name,
+                'weekday': 3,
+                'start_section': start,
+                'end_section': start + 1,
+                'weeks': [week],
+                'location': 'A',
+                'course_code': 'C01'
+              }
+            ]),
+            1);
+        expect(p.courses, hasLength(count));
+        expect(p.courses.singleWhere((c) => c.source == 'manual').matchedWeeks,
+            count == 1 ? {6} : <int>{});
+        expect(p.manualCourses.single.meetings.single.weeks,
+            {1, 2, 3, 4, 5, 6, 7, 8});
+        expect(p.baseSchedule, hasLength(1));
+        for (final c in p.courses) {
+          expect(c.conflictWeeks, conflict ? {6} : <int>{});
+        }
+      }
+      await p.removeManualWeek(
+          p.courses.firstWhere((c) => c.source == 'manual'), 6);
+      expect(
+          p.manualCourses.single.meetings.single.weeks, {1, 2, 3, 4, 5, 7, 8});
+      expect(p.courses, hasLength(2));
+      expect(p.courses.every((c) => !c.hasConflict), isTrue);
+    });
+  }
   test('新规则往返持久化，保留周次平移和同课程合并', () async {
     final repository = ScheduleOverrideRepository();
     final candidate = _override(merge: true);
@@ -209,23 +258,49 @@ void main() {
       ScheduleOverride? existing;
       if (adjusted) {
         existing = await provider.createRescheduleOverride(
-            courseKey: 'course', meetingKey: 'meeting', affectedWeeks: {9, 10},
-            weekOffset: -1, toWeekday: 2, toStartSection: 5, toEndSection: 6,
-            sourceSnapshotHash: _course().meetings.single.computeSnapshotHash());
+            courseKey: 'course',
+            meetingKey: 'meeting',
+            affectedWeeks: {9, 10},
+            weekOffset: -1,
+            toWeekday: 2,
+            toStartSection: 5,
+            toEndSection: 6,
+            sourceSnapshotHash:
+                _course().meetings.single.computeSnapshotHash());
       }
       final cancelled = await provider.createCancelOverride(
-          courseKey: 'course', meetingKey: 'meeting', affectedWeeks: {9},
+          courseKey: 'course',
+          meetingKey: 'meeting',
+          affectedWeeks: {9},
           overrideId: existing?.id,
           sourceSnapshotHash: _course().meetings.single.computeSnapshotHash());
-      expect(provider.courses.where((c) => c.courseKey == 'other').single.weeks, [8, 9, 10]);
-      expect(provider.courses.where((c) => c.courseKey == 'course' && !c.isOverridden).single.weeks,
+      expect(provider.courses.where((c) => c.courseKey == 'other').single.weeks,
+          [8, 9, 10]);
+      expect(
+          provider.courses
+              .where((c) => c.courseKey == 'course' && !c.isOverridden)
+              .single
+              .weeks,
           adjusted ? [8] : [8, 10]);
       if (adjusted) {
-        expect(provider.overrides.firstWhere((o) => o.id == existing!.id).affectedWeeks, {10});
-        expect(provider.courses.where((c) => c.courseKey == 'course' && c.isOverridden).single.weeks, [9]);
+        expect(
+            provider.overrides
+                .firstWhere((o) => o.id == existing!.id)
+                .affectedWeeks,
+            {10});
+        expect(
+            provider.courses
+                .where((c) => c.courseKey == 'course' && c.isOverridden)
+                .single
+                .weeks,
+            [9]);
       }
       await provider.restoreBaseMeeting(cancelled.id);
-      expect(provider.courses.where((c) => c.courseKey == 'course' && !c.isOverridden).single.weeks,
+      expect(
+          provider.courses
+              .where((c) => c.courseKey == 'course' && !c.isOverridden)
+              .single
+              .weeks,
           adjusted ? [8, 9] : [8, 9, 10]);
     });
   }
@@ -233,31 +308,62 @@ void main() {
   test('删除拒绝空周次、非上课周、过期快照和未选中的其他调整', () async {
     final provider = CourseScheduleProvider();
     addTearDown(provider.dispose);
-    provider.setBaseScheduleForTesting([_course().copyWith(semesterId: provider.currentTerm.id)]);
+    provider.setBaseScheduleForTesting(
+        [_course().copyWith(semesterId: provider.currentTerm.id)]);
     final hash = _course().meetings.single.computeSnapshotHash();
-    for (final input in [(<int>{}, hash), ({7}, hash), ({9}, 'stale')]) {
-      await expectLater(provider.createCancelOverride(courseKey: 'course', meetingKey: 'meeting',
-          affectedWeeks: input.$1, sourceSnapshotHash: input.$2), throwsStateError);
+    for (final input in [
+      (<int>{}, hash),
+      ({7}, hash),
+      ({9}, 'stale')
+    ]) {
+      await expectLater(
+          provider.createCancelOverride(
+              courseKey: 'course',
+              meetingKey: 'meeting',
+              affectedWeeks: input.$1,
+              sourceSnapshotHash: input.$2),
+          throwsStateError);
     }
-    await provider.createRescheduleOverride(courseKey: 'course', meetingKey: 'meeting',
-        affectedWeeks: {9}, toWeekday: 2, toStartSection: 5, toEndSection: 6,
+    await provider.createRescheduleOverride(
+        courseKey: 'course',
+        meetingKey: 'meeting',
+        affectedWeeks: {9},
+        toWeekday: 2,
+        toStartSection: 5,
+        toEndSection: 6,
         sourceSnapshotHash: hash);
-    await expectLater(provider.createCancelOverride(courseKey: 'course', meetingKey: 'meeting',
-        affectedWeeks: {9}, sourceSnapshotHash: hash), throwsStateError);
+    await expectLater(
+        provider.createCancelOverride(
+            courseKey: 'course',
+            meetingKey: 'meeting',
+            affectedWeeks: {9},
+            sourceSnapshotHash: hash),
+        throwsStateError);
     expect(provider.overrides.single.type, ScheduleOverrideType.reschedule);
   });
 
   test('删除合并显示的课程时，同时移除被合并的教务原安排', () async {
     final provider = CourseScheduleProvider();
     addTearDown(provider.dispose);
-    provider.setBaseScheduleForTesting([_course().copyWith(semesterId: provider.currentTerm.id)]);
+    provider.setBaseScheduleForTesting(
+        [_course().copyWith(semesterId: provider.currentTerm.id)]);
     final hash = _course().meetings.single.computeSnapshotHash();
-    final merged = await provider.createRescheduleOverride(courseKey: 'course',
-        meetingKey: 'meeting', affectedWeeks: {9}, weekOffset: -1,
-        replaceSameCourse: true, toWeekday: 1, toStartSection: 5, toEndSection: 6,
+    final merged = await provider.createRescheduleOverride(
+        courseKey: 'course',
+        meetingKey: 'meeting',
+        affectedWeeks: {9},
+        weekOffset: -1,
+        replaceSameCourse: true,
+        toWeekday: 1,
+        toStartSection: 5,
+        toEndSection: 6,
         sourceSnapshotHash: hash);
-    await provider.createCancelOverride(courseKey: 'course', meetingKey: 'meeting',
-        affectedWeeks: {9}, sourceSnapshotHash: hash, overrideId: merged.id);
+    await provider.createCancelOverride(
+        courseKey: 'course',
+        meetingKey: 'meeting',
+        affectedWeeks: {9},
+        sourceSnapshotHash: hash,
+        overrideId: merged.id);
     expect(provider.courses.single.weeks, [10]);
     for (final id in provider.overrides.map((o) => o.id).toList()) {
       await provider.restoreBaseMeeting(id);

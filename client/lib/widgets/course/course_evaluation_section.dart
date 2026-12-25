@@ -239,7 +239,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
         return _submissionCard(
           isDark,
           statusLabel: '已发布',
-          statusColor: Colors.green,
+          statusColor: AppThemeTokens.of(context).success,
           title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: submission.comment.trim().isEmpty
               ? '评价已发布至学科榜'
@@ -265,7 +265,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
         return _submissionCard(
           isDark,
           statusLabel: '需修改',
-          statusColor: Colors.orange,
+          statusColor: AppThemeTokens.of(context).warning,
           title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: submission.reviewReason.trim().isEmpty
               ? '评价被驳回，请修改后重新提交'
@@ -365,7 +365,7 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
                 visualDensity: VisualDensity.compact,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              ),
+              ).merge(AppThemeTokens.of(context).tonalButton),
               child: Text(actionText, style: const TextStyle(fontSize: 13)),
             ),
           ],

@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import '../course_colors.dart';
@@ -51,10 +52,9 @@ class CourseDetailSheet extends StatelessWidget {
     VoidCallback? onEditInfo,
     bool hasInfoEdits = false,
   }) {
-    return showModalBottomSheet<bool>(
+    return showTimetableSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) => CourseDetailSheet(
         course: course,
         currentAcademicWeek: currentAcademicWeek,
@@ -109,22 +109,15 @@ class CourseDetailSheet extends StatelessWidget {
             decoration: BoxDecoration(
               color: tokens.surface,
               borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
+                  const BorderRadius.vertical(top: Radius.circular(28)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // 顶部拖拽把手
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: tokens.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                const Center(
+                  child: AppSheetHandle(),
                 ),
                 const SizedBox(height: 16),
 
@@ -210,7 +203,7 @@ class CourseDetailSheet extends StatelessWidget {
                           children: [
                             FilledButton(
                               style: FilledButton.styleFrom(
-                                backgroundColor: tokens.primary,
+                                backgroundColor: tokens.primaryFill,
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 14, vertical: 8),
                               ),
@@ -366,9 +359,6 @@ class CourseDetailSheet extends StatelessWidget {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: tokens.primary,
                               side: BorderSide(color: tokens.primary),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
                             ),
                             icon: const Icon(Icons.edit_calendar_outlined,
                                 size: 18),
@@ -385,9 +375,6 @@ class CourseDetailSheet extends StatelessWidget {
                             style: FilledButton.styleFrom(
                               backgroundColor: tokens.tagBackground,
                               foregroundColor: tokens.textPrimary,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
                             ),
                             icon: const Icon(Icons.restore_rounded, size: 18),
                             label: const Text('恢复原安排'),
@@ -426,11 +413,8 @@ class CourseDetailSheet extends StatelessWidget {
                     width: double.infinity,
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: tokens.primary,
-                        foregroundColor: tokens.onPrimary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                        backgroundColor: tokens.primaryFill,
+                        foregroundColor: tokens.onPrimaryFill,
                         padding: const EdgeInsets.symmetric(vertical: 11),
                       ),
                       icon: const Icon(Icons.edit_calendar_rounded, size: 18),
@@ -489,7 +473,9 @@ class CourseDetailSheet extends StatelessWidget {
     Color textColor = tokens.primary;
 
     if (isCustom) {
-      label = '手动添加';
+      label = course.matchedWeeks.contains(currentAcademicWeek)
+          ? '手动添加 · 已匹配教务'
+          : '手动添加';
       bgColor = tokens.tagBackground;
       textColor = tokens.textSecondary;
     } else if (isOverridden) {

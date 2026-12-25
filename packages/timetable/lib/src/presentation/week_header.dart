@@ -64,7 +64,7 @@ class TimetableDateHeader extends StatelessWidget {
                         TextStyle(
                           color: titleColor,
                           fontSize: 26,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),

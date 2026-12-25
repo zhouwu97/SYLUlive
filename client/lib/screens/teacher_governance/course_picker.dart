@@ -45,15 +45,7 @@ class _GovernanceCoursePickerModalState extends _GovernancePickerState<
       ),
       child: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 10, bottom: 6),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const AppSheetHandle(margin: EdgeInsets.only(top: 10, bottom: 6)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Row(
@@ -153,16 +145,12 @@ class _GovernanceCoursePickerModalState extends _GovernancePickerState<
                                                 color: Colors.red),
                                           ),
                                         )
-                                      : const Icon(Icons.chevron_right),
+                                      : Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                                   onTap: c.isMerged
                                       ? () {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                  '该课程已合并至 #${c.mergedIntoId}，不能再作为合并目标'),
-                                            ),
-                                          );
+                                          AppFeedback.info('该课程已合并至 #${c.mergedIntoId}，不能再作为合并目标', context: context);
                                         }
                                       : () {
                                           Navigator.pop(context);

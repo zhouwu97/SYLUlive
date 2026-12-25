@@ -27,6 +27,7 @@ class CourseBlock {
 
   final bool isOverridden;
   final String? overrideId;
+  final Set<int> matchedWeeks;
   final Set<int> conflictWeeks;
   final bool? _legacyHasConflict;
 
@@ -54,6 +55,7 @@ class CourseBlock {
     this.periodLabels = const <String>[],
     this.isOverridden = false,
     this.overrideId,
+    this.matchedWeeks = const <int>{},
     this.conflictWeeks = const <int>{},
     bool? hasConflict,
     this.courseKey,
@@ -99,6 +101,7 @@ class CourseBlock {
       periodLabels: meeting.periodLabels,
       isOverridden: meeting.isOverridden,
       overrideId: meeting.overrideId,
+      matchedWeeks: meeting.matchedWeeks,
       conflictWeeks: meeting.conflictWeeks,
       hasConflict: meeting.hasConflict,
       courseKey: meeting.courseKey,

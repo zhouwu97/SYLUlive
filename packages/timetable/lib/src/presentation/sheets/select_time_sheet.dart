@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
@@ -50,7 +51,7 @@ class SelectTimeSheet extends StatefulWidget {
     int initialWeekOffset = 0,
     int totalTeachingWeeks = 20,
   }) {
-    return showModalBottomSheet<
+    return showTimetableSheet<
         ({
           int weekday,
           int startSection,
@@ -59,8 +60,7 @@ class SelectTimeSheet extends StatefulWidget {
           int weekOffset
         })>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => SelectTimeSheet(
         course: course,
         affectedWeeks: affectedWeeks,
@@ -163,22 +163,15 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
         ),
         decoration: BoxDecoration(
           color: tokens.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tokens.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              const Center(
+                child: AppSheetHandle(),
               ),
               const SizedBox(height: 16),
               Row(
@@ -271,11 +264,12 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? tokens.primary
+                            ? tokens.primaryFill
                             : tokens.inputBackground,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isSelected ? tokens.primary : tokens.outline,
+                          color:
+                              isSelected ? tokens.primaryFill : tokens.outline,
                         ),
                       ),
                       child: Text(
@@ -284,7 +278,7 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: isSelected
-                              ? tokens.onPrimary
+                              ? tokens.onPrimaryFill
                               : tokens.textPrimary,
                         ),
                       ),
@@ -319,11 +313,12 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                           horizontal: 16, vertical: 10),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? tokens.primary
+                            ? tokens.primaryFill
                             : tokens.inputBackground,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: isSelected ? tokens.primary : tokens.outline,
+                          color:
+                              isSelected ? tokens.primaryFill : tokens.outline,
                         ),
                       ),
                       child: Text(
@@ -332,7 +327,7 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                           color: isSelected
-                              ? tokens.onPrimary
+                              ? tokens.onPrimaryFill
                               : tokens.textPrimary,
                         ),
                       ),
@@ -398,11 +393,8 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     textStyle: Theme.of(context).textTheme.labelLarge,
-                    backgroundColor: tokens.primary,
-                    foregroundColor: tokens.onPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    backgroundColor: tokens.primaryFill,
+                    foregroundColor: tokens.onPrimaryFill,
                   ),
                   onPressed: () {
                     final room = _roomController.text.trim();

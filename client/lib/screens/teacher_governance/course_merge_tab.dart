@@ -69,15 +69,11 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
 
   Future<void> _goToCourseMergeStep1() async {
     if (_sourceCourse == null || _targetCourse == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先选择被合并课程和目标保留课程')),
-      );
+      AppFeedback.info('请先选择被合并课程和目标保留课程', context: context);
       return;
     }
     if (_sourceCourse!.id == _targetCourse!.id) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('被合并课程与目标课程不能是同一个')),
-      );
+      AppFeedback.info('被合并课程与目标课程不能是同一个', context: context);
       return;
     }
 
@@ -108,25 +104,19 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       setState(() {
         _isLoadingCourseTeachers = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('加载教师失败: $e'), backgroundColor: Colors.red),
-      );
+      AppFeedback.error('加载教师失败: $e', context: context);
     }
   }
 
   Future<void> _fetchCourseMergePreview() async {
     final finalName = _finalCourseNameCtrl.text.trim();
     if (finalName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请填写合并后的规范课程名称')),
-      );
+      AppFeedback.info('请填写合并后的规范课程名称', context: context);
       return;
     }
     final reason = _courseMergeReasonCtrl.text.trim();
     if (reason.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请填写合并治理原因')),
-      );
+      AppFeedback.info('请填写合并治理原因', context: context);
       return;
     }
 
@@ -164,9 +154,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
         FormatException() => e.message,
         _ => '预览结果异常，请重新计算',
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: Colors.red),
-      );
+      AppFeedback.error(message, context: context);
     }
   }
 
@@ -220,9 +208,7 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
 
       widget.onMerged();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('课程合并成功！'), backgroundColor: Colors.green),
-      );
+      AppFeedback.success('课程合并成功！', context: context);
 
       setState(() {
         _isExecutingCourseMerge = false;
@@ -241,32 +227,17 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
       final code = data is Map ? data['code']?.toString() : null;
 
       if (code == 'GOVERNANCE_SNAPSHOT_STALE') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('数据快照已过期，请重新计算影响预览'),
-            backgroundColor: Colors.orange,
-          ),
-        );
+        AppFeedback.warning('数据快照已过期，请重新计算影响预览', context: context);
         _fetchCourseMergePreview();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppFeedback.dioErrorMessage(e, fallback: '课程合并执行失败')),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error(AppFeedback.dioErrorMessage(e, fallback: '课程合并执行失败'), context: context);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _isExecutingCourseMerge = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-                Text(e is FormatException ? e.message : '未能确认执行结果，请先核对合并记录'),
-            backgroundColor: Colors.red),
-      );
+      AppFeedback.error(e is FormatException ? e.message : '未能确认执行结果，请先核对合并记录', context: context);
     }
   }
 
@@ -540,9 +511,6 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
                       context,
                       OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
                       )),
                   onPressed: () => setState(() => _courseMergeStep = 0),
                   child: const Text('上一步：重新选课'),
@@ -557,9 +525,6 @@ class _CourseMergeTabState extends State<_CourseMergeTab>
                       FilledButton.styleFrom(
                         backgroundColor: AppColors.brandPrimary,
                         minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
                       ),
                       fallbackBackground:
                           Theme.of(context).colorScheme.primary),

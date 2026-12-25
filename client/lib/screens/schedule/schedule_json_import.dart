@@ -86,6 +86,7 @@ extension _ScheduleJsonImport on _CourseScheduleScreenState {
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
             FilledButton.tonal(
+                style: AppThemeTokens.of(context).tonalButton,
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('同时保留')),
             FilledButton(
@@ -113,10 +114,7 @@ extension _ScheduleJsonImport on _CourseScheduleScreenState {
       }
       saved = true;
       Navigator.pop(dialogCtx);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(added.isEmpty ? '这些课程已在课表中' : '成功导入 ${added.length} 门课程！'),
-      ));
+      AppFeedback.success(added.isEmpty ? '这些课程已在课表中' : '成功导入 ${added.length} 门课程！', context: context);
       _redraw(() => _hasCache = sc.courses.isNotEmpty);
       if (added.isNotEmpty) await _syncCourseReminders(sc);
     } catch (_) {

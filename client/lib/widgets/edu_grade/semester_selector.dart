@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +39,7 @@ class SemesterSelector extends StatelessWidget {
     showAppModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return SafeArea(
@@ -121,7 +122,7 @@ class SemesterSelector extends StatelessWidget {
             color: Theme.of(context).brightness == Brightness.dark
                 ? Colors.grey[850]
                 : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
             ),
@@ -145,7 +146,7 @@ class SemesterSelector extends StatelessWidget {
                         Icon(
                           Icons.keyboard_arrow_down,
                           size: 20,
-                          color: Colors.grey[500],
+                          color: AppThemeTokens.of(context).textSecondary,
                         ),
                       ],
                     ),
@@ -154,7 +155,7 @@ class SemesterSelector extends StatelessWidget {
                       '上次更新：${_formatTimestamp(lastUpdatedAt)}',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.grey[500],
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                     ),
                   ],

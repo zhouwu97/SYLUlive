@@ -109,9 +109,6 @@ class _CourseSelection extends StatelessWidget {
                   context,
                   FilledButton.styleFrom(
                     backgroundColor: AppColors.brandPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
                   ),
                   fallbackBackground: Theme.of(context).colorScheme.primary),
               onPressed: (source != null &&
@@ -250,9 +247,6 @@ class _CourseSelection extends StatelessWidget {
                     context,
                     OutlinedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
                     )),
                 onPressed: onPick,
                 icon: const Icon(Icons.search, size: 18),
@@ -266,7 +260,7 @@ class _CourseSelection extends StatelessWidget {
   }
 
   void _openCoursePickerModal(BuildContext context, {required bool isSource}) {
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

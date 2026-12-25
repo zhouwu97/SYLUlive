@@ -154,6 +154,10 @@ class ScheduleResolver {
         .toSet();
     final replacingMeetings =
         resolvedList.where((r) => replacements.contains(r.overrideId)).toList();
+    final matched = <String, Set<int>>{};
+    final manual = resolvedList
+        .where((item) => item.source == CourseSource.manual)
+        .toList();
     final merged = <ResolvedMeeting>[];
     for (final meeting in resolvedList) {
       var weeks = meeting.weeks;
@@ -167,7 +171,31 @@ class ScheduleResolver {
           }
         }
       }
-      if (weeks.isNotEmpty) merged.add(meeting.copyWith(weeks: weeks));
+      // 保留手动课的备注、配色和完整周次。只折叠与它完全一致的教务显示周。
+      if (meeting.source == CourseSource.edu && !meeting.isOverridden) {
+        for (final other in manual) {
+          if (meeting.courseName.trim() == other.courseName.trim() &&
+              meeting.weekday == other.weekday &&
+              meeting.startSection == other.startSection &&
+              meeting.endSection == other.endSection &&
+              (meeting.room ?? '').trim() == (other.room ?? '').trim() &&
+              (meeting.teacher == null ||
+                  other.teacher == null ||
+                  meeting.teacher == other.teacher) &&
+              (meeting.teachingClassId == null ||
+                  other.teachingClassId == null ||
+                  meeting.teachingClassId == other.teachingClassId)) {
+            final overlap = weeks.intersection(other.weeks);
+            if (overlap.isEmpty) continue;
+            matched.putIfAbsent(other.meetingKey, () => {}).addAll(overlap);
+            weeks = weeks.difference(overlap);
+          }
+        }
+      }
+      if (weeks.isNotEmpty) {
+        merged.add(meeting.copyWith(
+            weeks: weeks, matchedWeeks: matched[meeting.meetingKey]));
+      }
     }
     return _detectConflicts(merged);
   }

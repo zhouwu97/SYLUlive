@@ -31,12 +31,11 @@ class CourseCancellationSheet extends StatefulWidget {
     required Future<void> Function(Set<int>) onDelete,
     required int currentAcademicWeek,
   }) =>
-      showModalBottomSheet<bool>(
+      showTimetableSheet<bool>(
           context: context,
           isScrollControlled: true,
           isDismissible: false,
-          enableDrag: false,
-          backgroundColor: Colors.transparent,
+          enableDrag: false,
           builder: (_) => CourseCancellationSheet(
                 course: course,
                 baseMeeting: baseMeeting,
@@ -185,7 +184,7 @@ class _CancelledCoursesSheetState extends State<CancelledCoursesSheet> {
             decoration: BoxDecoration(
                 color: tokens.surface,
                 borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24))),
+                    const BorderRadius.vertical(top: Radius.circular(28))),
             padding: const EdgeInsets.all(20),
             child: ConstrainedBox(
               constraints: BoxConstraints(

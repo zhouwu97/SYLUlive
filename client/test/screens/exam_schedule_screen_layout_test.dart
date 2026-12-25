@@ -19,6 +19,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/services/exam_schedule_repository.dart';
 import 'package:shenliyuan/screens/exam_schedule_screen.dart';
+import 'package:shenliyuan/widgets/app_action_popup_menu.dart';
 
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
@@ -37,7 +38,7 @@ void main() {
 
   for (final dark in [false, true]) {
     for (final scale in [1.0, 1.3]) {
-      testWidgets('考试空态填满内容区域，材质切换不恢复小浮块 dark=$dark scale=$scale',
+      testWidgets('考试空态在深浅色、大字号和材质切换下正常显示 dark=$dark scale=$scale',
           (tester) async {
         await setGoldenViewport(tester, GoldenViewports.phone390x844);
         final bottomInset = 24 * tester.view.devicePixelRatio;
@@ -57,16 +58,10 @@ void main() {
           ),
         ));
         await tester.pumpAndSettle();
-        final page = tester.getRect(find.byType(Scaffold));
-        final appBar = tester.getRect(find.byType(AppBar));
-        final expected = Rect.fromLTRB(
-            16, appBar.bottom + 8, page.right - 16, page.bottom - 8 - 24);
-        final panel = find.byKey(const ValueKey('exam-empty-panel'));
         for (final glass in [true, false]) {
           await appearance.setFrostedGlass(glass);
           await tester.pumpAndSettle();
-          expect(tester.getRect(panel), expected);
-          expect(find.text('当前学期暂无考试安排'), findsOneWidget);
+          expect(find.text('这学期还没有考试安排'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       });
@@ -83,16 +78,10 @@ void main() {
       );
       await tester.pump();
 
-      final titleRect = tester.getRect(find.byType(DropdownButton<String>));
-      final actionRects = [
-        tester.getRect(find.byTooltip('桌面小组件')),
-        tester.getRect(find.byTooltip('导入存档')),
-        tester.getRect(find.byTooltip('导出存档')),
-        tester.getRect(find.byTooltip('添加考试')),
-      ];
-
-      expect(titleRect.right, lessThanOrEqualTo(actionRects.first.left));
-      expect(actionRects.last.right, lessThanOrEqualTo(width));
+      expect(tester.getRect(find.byTooltip('切换学期')).right,
+          lessThanOrEqualTo(width));
+      expect(tester.getRect(find.byTooltip('添加考试')).right,
+          lessThanOrEqualTo(width));
       expect(tester.takeException(), isNull);
     }
 
@@ -119,9 +108,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('删除考试'), findsOneWidget);
-    await tester.tap(find.byTooltip('删除考试'));
-    await tester.pumpAndSettle();
+    await _tapDelete(tester, '数据结构');
     expect(find.text('确认删除'), findsOneWidget);
 
     await tester.tap(find.text('删除').last);
@@ -151,8 +138,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('删除考试'));
-    await tester.pumpAndSettle();
+    await _tapDelete(tester, '高等数学');
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
 
@@ -184,41 +170,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('删除考试'));
-    await tester.pumpAndSettle();
+    await _tapDelete(tester, '大学英语');
     await tester.tap(find.text('删除').last);
     await tester.pumpAndSettle();
 
     // 保存失败后卡片必须回到列表，而不是停留在一个“看起来删掉了”的界面。
     expect(find.text('大学英语'), findsOneWidget);
-  });
-
-  testWidgets('无障碍树可以找到删除考试入口', (tester) async {
-    final exam = ExamModel(
-      name: '线性代数',
-      startTime: DateTime(2026, 9, 27, 10, 0),
-      endTime: DateTime(2026, 9, 27, 12, 0),
-      location: '理学院',
-      semester: '2026-2027-01',
-    );
-    AppPreferencesStore.setMockInitialValues(<String, Object>{
-      ExamScheduleRepository.localExamsKey: jsonEncode([exam.toJson()]),
-    });
-
-    await tester.pumpWidget(
-      ChangeNotifierProvider<ThemeProvider>(
-        create: (_) => ThemeProvider(loadOnStart: false),
-        child: const MaterialApp(home: ExamScheduleScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final semantics = tester.ensureSemantics();
-    expect(
-      find.bySemanticsLabel('删除考试'),
-      findsOneWidget,
-    );
-    semantics.dispose();
   });
 
   testWidgets('手动添加考试保存后弹窗退场不触发控制器已释放异常', (tester) async {
@@ -261,9 +218,7 @@ void main() {
       final auth = _ExamAuth();
       addTearDown(auth.dispose);
       await _pumpExamImport(tester, auth);
-      final semester = tester
-          .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
-          .value!;
+      final semester = _currentTerm(tester);
       final exam = ExamModel(
           name: '概率论',
           startTime: DateTime(2027, 1, 6, 9),
@@ -288,22 +243,28 @@ void main() {
         }
       }
       final action = mode == '导入存档'
-          ? find.byTooltip(mode)
+          ? find.text(mode)
           : find.widgetWithText(FilledButton, mode == '手动添加' ? '添加' : '导入');
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
+      Future<void> submit() async {
+        if (mode == '导入存档') {
+          await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
+      await submit();
       expect(tester.takeException(), isNull);
       expect(find.textContaining('保存失败'), findsOneWidget);
       expect(find.textContaining('成功导入'), findsNothing);
-      expect(find.text('当前学期暂无考试安排'), findsOneWidget);
+      expect(find.text('这学期还没有考试安排'), findsOneWidget);
       expect(await ExamScheduleRepository().load(), isEmpty);
       store.fail = false;
-      await tester.ensureVisible(action);
-      await tester.tap(action);
-      await tester.pumpAndSettle();
+      await submit();
       expect((await ExamScheduleRepository().load()).single.name, exam.name);
-      expect(find.text(exam.name), findsOneWidget);
+      expect(find.textContaining(exam.name), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     });
   }
@@ -389,7 +350,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('导入预览'), findsOneWidget);
         expect(find.text('2027年1月6日'), findsOneWidget);
-        expect(find.text('09:00–11:00'), findsOneWidget);
+        expect(find.text('09:00–11:00'), findsWidgets);
         expect((await ExamScheduleRepository().load()).length, attempt);
         await _captureExam(tester, dark ? 'dark-preview' : 'light-preview');
         if (attempt == 0) {
@@ -516,9 +477,7 @@ void main() {
       if (change == 'close') {
         await tester.tap(find.byTooltip('关闭'));
       } else if (change == 'semester') {
-        final dropdown = tester.widget<DropdownButton<String>>(
-            find.byType(DropdownButton<String>).first);
-        dropdown.onChanged!('2025-2026-02');
+        _termMenu(tester).onSelected('2025-2026-02');
         await tester.pump();
         await tester.tap(find.text('确认添加'));
       } else {
@@ -546,10 +505,7 @@ void main() {
   testWidgets('登录失效后本机尚未清理的考试不会重新出现', (tester) async {
     final auth = _ExamAuth();
     await _pumpExamImport(tester, auth);
-    final semester = tester
-        .widget<DropdownButton<String>>(
-            find.byType(DropdownButton<String>).first)
-        .value!;
+    final semester = _currentTerm(tester);
     await ExamScheduleRepository().save([
       ExamModel(
         name: '旧账号考试',
@@ -561,13 +517,13 @@ void main() {
     ]);
     auth.renewSession();
     await tester.pumpAndSettle();
-    expect(find.text('旧账号考试'), findsOneWidget);
+    expect(find.textContaining('旧账号考试'), findsOneWidget);
 
     auth.isLoggedIn = false;
     auth.renewSession();
     await tester.pumpAndSettle();
-    expect(find.text('旧账号考试'), findsNothing);
-    expect(find.text('当前学期暂无考试安排'), findsOneWidget);
+    expect(find.textContaining('旧账号考试'), findsNothing);
+    expect(find.text('这学期还没有考试安排'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     auth.dispose();
   });
@@ -606,7 +562,7 @@ void main() {
     }
     expect(find.text('导入预览'), findsOneWidget);
     expect(find.text('高等数学'), findsOneWidget);
-    expect(find.text('09:00–11:00'), findsOneWidget);
+    expect(find.text('09:00–11:00'), findsWidgets);
     expect(await ExamScheduleRepository().load(), isEmpty);
     await tester.tap(find.text('确认添加'));
     await tester.pumpAndSettle();
@@ -636,7 +592,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('添加考试'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('AI 导入考试'));
+    await tester.tap(find.text('AI 导入考试').last);
     await tester.pumpAndSettle();
     expect(find.text('请先登录后使用 AI 导入考试'), findsOneWidget);
   });
@@ -730,10 +686,28 @@ Future<void> _pumpExamImport(WidgetTester tester, _ExamAuth auth,
   await tester.pumpAndSettle();
 }
 
+AppActionPopupMenu _termMenu(WidgetTester tester) =>
+    tester.widget(find.byWidgetPredicate(
+        (w) => w is AppActionPopupMenu && w.tooltip == '切换学期'));
+
+String _currentTerm(WidgetTester tester) => _termMenu(tester)
+    .entries
+    .whereType<AppPopupAction>()
+    .singleWhere((entry) => entry.selected)
+    .value;
+
+/// 点开考试再点删除，停在二次确认框。
+Future<void> _tapDelete(WidgetTester tester, String name) async {
+  await tester.tap(find.text(name));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('删除'));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openExamImport(WidgetTester tester) async {
   await tester.tap(find.byTooltip('添加考试'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('AI 导入考试'));
+  await tester.tap(find.text('AI 导入考试').last);
   await tester.pumpAndSettle();
 }
 

@@ -3,6 +3,7 @@ import '../widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import '../models/edu_academic_situation.dart';
 import '../theme/app_radius.dart';
+import '../widgets/fading_app_bar.dart';
 
 class EduAcademicCourseDetailScreen extends StatelessWidget {
   final EduAcademicCourse course;
@@ -18,18 +19,18 @@ class EduAcademicCourseDetailScreen extends StatelessWidget {
 
   Widget _buildPageWithBackground(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('课程完成情况'),
         centerTitle: true,
         backgroundColor: AppPageBackground.color(context, Colors.transparent),
         elevation: 0,
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           Text(
             course.courseName,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           AppContentSurface.reading(

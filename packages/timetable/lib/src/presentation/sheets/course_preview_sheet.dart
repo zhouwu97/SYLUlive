@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
 import 'course_preview_tile.dart';
@@ -17,9 +18,8 @@ class CoursePreviewSheet extends StatelessWidget {
     required List<Map<String, dynamic>> courses,
     required String termTitle,
   }) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.transparent,
+    return showTimetableSheet<bool>(
+      context: context,
       isScrollControlled: true,
       builder: (context) => CoursePreviewSheet(
         courses: courses,
@@ -61,19 +61,11 @@ class CoursePreviewSheet extends StatelessWidget {
       height: MediaQuery.of(context).size.height * 0.85,
       decoration: BoxDecoration(
         color: TimetableColors.of(context).background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         children: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: TimetableColors.of(context).textTertiary,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const AppSheetHandle(margin: EdgeInsets.symmetric(vertical: 12)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
             child: Row(
@@ -158,13 +150,10 @@ class CoursePreviewSheet extends StatelessWidget {
                         Navigator.pop(context, true);
                       },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: TimetableColors.of(context).primary,
-                  foregroundColor: TimetableColors.of(context).onPrimary,
+                  backgroundColor: TimetableColors.of(context).primaryFill,
+                  foregroundColor: TimetableColors.of(context).onPrimaryFill,
                   elevation: 0,
                   minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
                 ),
                 child: const Text(
                   '导入到课表',

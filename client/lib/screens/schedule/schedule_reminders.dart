@@ -110,7 +110,7 @@ extension _ScheduleReminders on _CourseScheduleScreenState {
       builder: (dialogContext) => Theme(
         data: dialogTheme,
         child: AppAlertDialog(
-          title: const Text('后台保活授权'),
+          title: const Text('允许后台运行'),
           content: const Text(
             '请在系统页面允许忽略电池优化、精确闹钟、自启动或后台运行。'
             '这样即使从任务卡片清除应用，课程提醒也能由系统闹钟唤起。'
@@ -141,26 +141,20 @@ extension _ScheduleReminders on _CourseScheduleScreenState {
     });
     AppFeedback.showSnackBar(
       context,
-      status.isReady ? '后台保活关键权限已开启' : '已打开系统授权页，返回后可再次点击继续设置',
+      status.isReady ? '后台运行权限已开启' : '已打开系统授权页，返回后可再次点击继续设置',
     );
   }
 
   String _backgroundKeepAliveSubtitle() {
     final status = _backgroundKeepAliveStatus;
-    if (!status.supported) {
-      return '当前系统无需额外授权';
-    }
     final missing = <String>[];
     if (!status.isIgnoringBatteryOptimizations) {
-      missing.add('电池优化白名单');
+      missing.add('后台运行');
     }
     if (!status.canScheduleExactAlarms) {
       missing.add('精确闹钟');
     }
-    if (missing.isEmpty) {
-      return '已授权，清除任务卡后仍由系统闹钟唤起提醒';
-    }
-    return '建议授权：${missing.join('、')}';
+    return '需允许${missing.join('、')}';
   }
 
   Future<bool> _confirmCourseReminderEnable(BuildContext context) async {
@@ -192,7 +186,7 @@ extension _ScheduleReminders on _CourseScheduleScreenState {
             _permissionHint(
               context: dialogContext,
               icon: Icons.battery_saver_outlined,
-              text: '后台保活用于清除任务卡片后仍能由系统唤起提醒。',
+              text: '允许后台运行后，清掉最近任务也能按时提醒。',
               isDark: isDark,
             ),
           ],

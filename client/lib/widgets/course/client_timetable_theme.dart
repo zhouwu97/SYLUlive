@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timetable/campus_theme.dart' show AppThemeTokens;
 import 'package:timetable/timetable_theme.dart';
 
+import '../app_bottom_sheet.dart';
 import '../app_card.dart';
 
 class ClientTimetableTheme extends StatelessWidget {
@@ -20,7 +21,28 @@ class ClientTimetableTheme extends StatelessWidget {
         },
         shape: TimetableShape.fromCampusTheme,
         surfaceBuilder: _surface,
+        sheetPresenter: _presentSheet,
         child: child,
+      );
+
+  static Future<T?> _presentSheet<T>(
+    BuildContext context, {
+    required WidgetBuilder builder,
+    bool isScrollControlled = false,
+    bool isDismissible = true,
+    bool enableDrag = true,
+    bool useRootNavigator = false,
+    bool showDragHandle = false,
+  }) =>
+      showAppModalBottomSheet<T>(
+        context: context,
+        builder: builder,
+        isScrollControlled: isScrollControlled,
+        isDismissible: isDismissible,
+        enableDrag: enableDrag,
+        useRootNavigator: useRootNavigator,
+        showDragHandle: showDragHandle,
+        backgroundColor: showDragHandle ? null : Colors.transparent,
       );
 
   static Widget _surface(BuildContext context, TimetableSurface surface) =>

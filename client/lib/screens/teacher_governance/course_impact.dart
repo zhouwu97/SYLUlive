@@ -306,9 +306,6 @@ class _CourseImpact extends StatelessWidget {
                       context,
                       OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
                       )),
                   onPressed: executing ? null : onEdit,
                   child: const Text('返回修改配置'),
@@ -323,9 +320,6 @@ class _CourseImpact extends StatelessWidget {
                       FilledButton.styleFrom(
                         backgroundColor: AppColors.brandPrimary,
                         minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
                       ),
                       fallbackBackground:
                           Theme.of(context).colorScheme.primary),

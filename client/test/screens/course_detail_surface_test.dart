@@ -13,6 +13,7 @@ import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/schedule/course_detail_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/glass_panel.dart';
 import 'package:timetable/timetable_sheets.dart' as shared;
 
 import '../helpers/golden_test_app.dart';
@@ -119,10 +120,11 @@ void main() {
                   .descendant(of: surface, matching: find.byType(DecoratedBox))
                   .first)
               .decoration as BoxDecoration;
-          expect(paint.color!.a, closeTo(1.0, 0.005),
-              reason: '课程详情弹层独立于卡片不透明度，始终保持实色底面');
-          expect(activeBackdropFilters(), findsNothing,
-              reason: '课程详情弹层不套用卡片毛玻璃');
+          expect(find.byType(GlassPanel), glass ? findsOneWidget : findsNothing);
+          expect(activeBackdropFilters(), glass ? findsOneWidget : findsNothing,
+              reason: '开毛玻璃时整块弹层只模糊一次');
+          expect(paint.color!.a, closeTo(glass ? 0 : 1, 0.005),
+              reason: '底面与卡片不透明度无关：实色，或让给玻璃面板');
           expect(find.text('测试教师'), findsOneWidget);
           expect(find.text('A-211'), findsOneWidget);
           expect(find.text('周一 第3-4节'), findsOneWidget);

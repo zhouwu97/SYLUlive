@@ -164,7 +164,6 @@ class _CourseTeacherEditorState extends State<CourseTeacherEditor> {
                               decoration: const InputDecoration(
                                 labelText: '选择目标保留教师',
                                 isDense: true,
-                                border: OutlineInputBorder(),
                               ),
                               items: selection.targets.map((tt) {
                                 return DropdownMenuItem<int>(
@@ -189,7 +188,6 @@ class _CourseTeacherEditorState extends State<CourseTeacherEditor> {
                               decoration: const InputDecoration(
                                 labelText: '合并后教师规范姓名',
                                 isDense: true,
-                                border: OutlineInputBorder(),
                               ),
                               onChanged: (val) => selection.rename(st.id, val),
                             ),

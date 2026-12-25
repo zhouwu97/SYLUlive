@@ -53,8 +53,8 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
             style: ElevatedButton.styleFrom(
-                backgroundColor: AppThemeTokens.of(context).primary,
-                foregroundColor: AppThemeTokens.of(context).onPrimary),
+                backgroundColor: AppThemeTokens.of(context).primaryFill,
+                foregroundColor: AppThemeTokens.of(context).onPrimaryFill),
             child: const Text('刷新'),
           ),
         ],
@@ -221,9 +221,9 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
         builder: (ctx) => AppSolidSurfaceScope(
               child: Center(
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.elasticOut,
+                  tween: Tween(begin: 0.92, end: 1.0),
+                  duration: AppMotion.duration(ctx, AppMotion.reveal),
+                  curve: Curves.easeOutBack,
                   builder: (context, value, child) {
                     return Transform.scale(
                       scale: value,
@@ -301,9 +301,7 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
     final generation = sc.contextGeneration;
 
     if (!edu.isBound) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先绑定教务账号')),
-      );
+      AppFeedback.info('请先绑定教务账号', context: context);
       return;
     }
 
@@ -375,16 +373,10 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
 
       if (importedCount == 0) {
         final rawCount = result.courses.length;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              sc.errorMessage ??
+        AppFeedback.error(sc.errorMessage ??
                   (rawCount == 0
                       ? '该学期没有可导入的课程，请确认学期是否正确'
-                      : '课表已获取但解析失败，请检查课程字段格式'),
-            ),
-          ),
-        );
+                      : '课表已获取但解析失败，请检查课程字段格式'), context: context);
         return;
       }
 
@@ -404,22 +396,14 @@ extension _ScheduleFetch on _CourseScheduleScreenState {
         _hasCache = sc.courses.isNotEmpty;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            sc.isMemoryOnly
+      AppFeedback.success(sc.isMemoryOnly
                 ? '本机保存已关闭，课表仅供本次查看'
                 : sameTerm
                     ? '当前学期课表已刷新'
-                    : '已拉取并切换到 ${sc.currentTerm.title}',
-          ),
-        ),
-      );
+                    : '已拉取并切换到 ${sc.currentTerm.title}', context: context);
     } catch (e) {
       if (!mounted || !context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('课表拉取失败：$e')),
-      );
+      AppFeedback.error('课表拉取失败：$e', context: context);
     } finally {
       if (mounted && context.mounted) {
         _redraw(() {

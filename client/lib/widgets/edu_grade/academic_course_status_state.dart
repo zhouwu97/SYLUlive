@@ -14,7 +14,7 @@ class AcademicCourseStatusState extends StatelessWidget {
     final presentation = _presentationFor(status);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = presentation.isWarning
-        ? AppColors.warning
+        ? AppColors.warningText(isDark)
         : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight);
 
     return Padding(

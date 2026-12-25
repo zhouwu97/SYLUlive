@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -14,11 +15,10 @@ class CourseSemesterStartPicker {
     ThemeData? pickerTheme,
     DateTime? initialMonday,
   }) {
-    return showModalBottomSheet<DateTime>(
+    return showTimetableSheet<DateTime>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Theme(
+      isScrollControlled: true,
+      builder: (context) => Theme(
         data: pickerTheme ?? Theme.of(context),
         child: CourseSemesterStartPickerContent(
           defaultMonth: defaultMonth,
@@ -156,16 +156,8 @@ class _CourseSemesterStartPickerContentState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Drag handle
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 8),
-              width: 40,
-              height: 5,
-              decoration: BoxDecoration(
-                color: TimetableColors.of(context).textTertiary,
-                borderRadius: BorderRadius.circular(2.5),
-              ),
-            ),
+          const Center(
+            child: AppSheetHandle(margin: EdgeInsets.only(top: 12, bottom: 8)),
           ),
           // Title
           const Padding(
@@ -312,7 +304,7 @@ class _CourseSemesterStartPickerContentState
                     duration: const Duration(milliseconds: 200),
                     decoration: BoxDecoration(
                       color: sel
-                          ? _primary(context)
+                          ? TimetableColors.of(context).primaryFill
                           : (TimetableColors.of(context).surfaceMuted),
                       borderRadius: BorderRadius.circular(12),
                       border: sel
@@ -326,7 +318,7 @@ class _CourseSemesterStartPickerContentState
                             fontSize: 15,
                             fontWeight: sel ? FontWeight.bold : FontWeight.w500,
                             color: sel
-                                ? TimetableColors.of(context).onPrimary
+                                ? TimetableColors.of(context).onPrimaryFill
                                 : (TimetableColors.of(context).textPrimary))),
                   ),
                 );
@@ -410,13 +402,13 @@ class _CourseSemesterStartPickerContentState
                       width: 30,
                       height: 30,
                       decoration: BoxDecoration(
-                        color: primary,
+                        color: TimetableColors.of(context).primaryFill,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       alignment: Alignment.center,
                       child: Text('${day.day}',
                           style: TextStyle(
-                              color: TimetableColors.of(context).onPrimary,
+                              color: TimetableColors.of(context).onPrimaryFill,
                               fontSize: 14,
                               fontWeight: FontWeight.w700)),
                     );
@@ -507,9 +499,8 @@ class _CourseSemesterStartPickerContentState
               Expanded(
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12))),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
                   onPressed: () => Navigator.pop(context),
                   child: const Text('取消'),
                 ),
@@ -520,10 +511,8 @@ class _CourseSemesterStartPickerContentState
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     elevation: 0,
-                    backgroundColor: primary,
-                    foregroundColor: TimetableColors.of(context).onPrimary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: TimetableColors.of(context).primaryFill,
+                    foregroundColor: TimetableColors.of(context).onPrimaryFill,
                   ),
                   onPressed: _selectedMonday == null
                       ? null

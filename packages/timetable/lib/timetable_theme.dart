@@ -13,6 +13,54 @@ typedef TimetableSurfaceBuilder = Widget Function(
   TimetableSurface surface,
 );
 
+/// 宿主自己的底部面板入口，用来统一材质；不提供时用系统默认面板。
+typedef TimetableSheetPresenter = Future<T?> Function<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool isScrollControlled,
+  bool isDismissible,
+  bool enableDrag,
+  bool useRootNavigator,
+  bool showDragHandle,
+});
+
+/// 课表里的底部面板都从这里弹出。
+Future<T?> showTimetableSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool isDismissible = true,
+  bool enableDrag = true,
+  bool useRootNavigator = false,
+  bool showDragHandle = false,
+}) {
+  final present = context
+      .getInheritedWidgetOfExactType<TimetableTheme>()
+      ?.sheetPresenter;
+  if (present != null) {
+    return present<T>(
+      context,
+      builder: builder,
+      isScrollControlled: isScrollControlled,
+      isDismissible: isDismissible,
+      enableDrag: enableDrag,
+      useRootNavigator: useRootNavigator,
+      showDragHandle: showDragHandle,
+    );
+  }
+  return showModalBottomSheet<T>(
+    context: context,
+    builder: builder,
+    isScrollControlled: isScrollControlled,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    useRootNavigator: useRootNavigator,
+    showDragHandle: showDragHandle,
+    // 自带拖动条的面板用主题底色，其余面板自己画底。
+    backgroundColor: showDragHandle ? null : Colors.transparent,
+  );
+}
+
 /// Retains the host's palette, shape and surface material across popup routes.
 class TimetableTheme extends InheritedTheme {
   const TimetableTheme({
@@ -20,12 +68,14 @@ class TimetableTheme extends InheritedTheme {
     required this.colors,
     required this.shape,
     this.surfaceBuilder,
+    this.sheetPresenter,
     required super.child,
   });
 
   final TimetableColors Function(BuildContext context) colors;
   final TimetableShape Function(BuildContext context) shape;
   final TimetableSurfaceBuilder? surfaceBuilder;
+  final TimetableSheetPresenter? sheetPresenter;
 
   static TimetableTheme? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TimetableTheme>();
@@ -35,6 +85,7 @@ class TimetableTheme extends InheritedTheme {
         colors: colors,
         shape: shape,
         surfaceBuilder: surfaceBuilder,
+        sheetPresenter: sheetPresenter,
         child: child,
       );
 
@@ -42,13 +93,16 @@ class TimetableTheme extends InheritedTheme {
   bool updateShouldNotify(TimetableTheme oldWidget) =>
       colors != oldWidget.colors ||
       shape != oldWidget.shape ||
-      surfaceBuilder != oldWidget.surfaceBuilder;
+      surfaceBuilder != oldWidget.surfaceBuilder ||
+      sheetPresenter != oldWidget.sheetPresenter;
 }
 
 class TimetableColors {
   const TimetableColors({
     required this.primary,
     required this.onPrimary,
+    Color? primaryFill,
+    Color? onPrimaryFill,
     required this.primaryContainer,
     required this.onPrimaryContainer,
     required this.background,
@@ -76,10 +130,16 @@ class TimetableColors {
     required this.tagText,
     required this.coursePalette,
     required this.isDark,
-  }) : _resolveContentSecondary = resolveContentSecondary;
+  })  : primaryFill = primaryFill ?? primary,
+        onPrimaryFill = onPrimaryFill ?? onPrimary,
+        _resolveContentSecondary = resolveContentSecondary;
 
   final Color primary;
   final Color onPrimary;
+
+  /// 实心按钮的底色和文字，没有单独指定时用主色。
+  final Color primaryFill;
+  final Color onPrimaryFill;
   final Color primaryContainer;
   final Color onPrimaryContainer;
   final Color background;
@@ -97,6 +157,8 @@ class TimetableColors {
   final Color Function()? _resolveContentSecondary;
   Color get contentSecondary =>
       _resolveContentSecondary?.call() ?? textSecondary;
+  /// 列表行尾的箭头，比最浅的文字再淡一档。
+  Color get chevron => Color.lerp(textTertiary, card, .52)!;
   final Color warningSurface;
   final Color error;
   final Color warning;
@@ -125,6 +187,8 @@ class TimetableColors {
     return TimetableColors(
       primary: palette.primary,
       onPrimary: palette.onPrimary,
+      primaryFill: palette.primaryFill,
+      onPrimaryFill: palette.onPrimaryFill,
       primaryContainer: palette.primaryContainer,
       onPrimaryContainer: palette.onPrimaryContainer,
       background: palette.background,
@@ -142,9 +206,9 @@ class TimetableColors {
       resolveContentSecondary: resolveContentSecondary,
       warningSurface:
           isDark ? AppColors.warningSurfaceDark : AppColors.warningSurfaceLight,
-      error: AppColors.danger,
-      warning: AppColors.warning,
-      success: AppColors.success,
+      error: AppColors.dangerText(isDark),
+      warning: AppColors.warningText(isDark),
+      success: AppColors.successText(isDark),
       courseCardText: palette.courseCardText,
       timetableGrid: palette.timetableGrid,
       todayFill: todayFill,

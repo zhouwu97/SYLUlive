@@ -1,3 +1,4 @@
+import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
@@ -21,10 +22,9 @@ class ChangeRoomSheet extends StatefulWidget {
     required int currentAcademicWeek,
     required void Function(Set<int> affectedWeeks, String newRoom) onConfirm,
   }) {
-    return showModalBottomSheet(
+    return showTimetableSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (ctx) => ChangeRoomSheet(
         course: course,
         currentAcademicWeek: currentAcademicWeek,
@@ -93,22 +93,15 @@ class _ChangeRoomSheetState extends State<ChangeRoomSheet> {
         ),
         decoration: BoxDecoration(
           color: tokens.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: tokens.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              const Center(
+                child: AppSheetHandle(),
               ),
               const SizedBox(height: 16),
               Row(
@@ -262,11 +255,8 @@ class _ChangeRoomSheetState extends State<ChangeRoomSheet> {
                 height: 46,
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: tokens.primary,
-                    foregroundColor: tokens.onPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    backgroundColor: tokens.primaryFill,
+                    foregroundColor: tokens.onPrimaryFill,
                   ),
                   onPressed: actual.isEmpty
                       ? null
@@ -314,7 +304,7 @@ class _ChangeRoomSheetState extends State<ChangeRoomSheet> {
             child: DropdownButton<int>(
               value: value,
               isExpanded: true,
-              dropdownColor: tokens.surface,
+              dropdownColor: tokens.surface.withValues(alpha: 1),
               style: TextStyle(color: tokens.textPrimary, fontSize: 14),
               items: items
                   .map((w) =>

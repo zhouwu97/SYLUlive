@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:timetable/timetable_sheets.dart' as shared;
@@ -21,7 +22,7 @@ class CourseTermSwitchSheet extends StatelessWidget {
     required CourseTerm currentTerm,
     required int enrollmentYear,
   }) =>
-      showModalBottomSheet<CourseTerm>(
+      showAppModalBottomSheet<CourseTerm>(
         context: context,
         backgroundColor: Colors.transparent,
         isScrollControlled: true,

@@ -1,3 +1,8 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import '../theme/app_motion.dart';
+import '../widgets/app_art_icon.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_dialog.dart';
@@ -5,6 +10,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../services/school_sync.dart';
+import 'school_sync_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -51,6 +58,7 @@ import 'schedule/course_cancellation_sheet.dart';
 import '../theme/app_theme_tokens.dart';
 import '../theme/app_theme_style.dart';
 import '../widgets/app_card.dart';
+import '../theme/app_colors.dart';
 
 export 'package:timetable/timetable_week.dart'
     show
@@ -290,8 +298,7 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       return;
     }
 
-    // 恢复前台只做本地状态同步，不自动访问教务系统。教务课表是低频数据，
-    // 用户需要新数据时仍通过“从教务刷新”主动拉取，避免短暂切后台造成重复请求。
+    // 页面只恢复本地状态。联网频率和并发由账号级 SchoolSync 统一管理。
     if (schedule.sessionPhase == ScheduleSessionPhase.restoreFailed) {
       await schedule.retryLocalRestore();
       if (!mounted) return;
@@ -410,7 +417,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
 
   Widget _buildPage(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final background = AppThemeTokens.of(context).background;
+    // 课表和首页一样铺白底，其余页面是浅灰底配白卡。
+    final background = AppThemeTokens.of(context).card;
     final lightBackground =
         ThemeData.estimateBrightnessForColor(background) == Brightness.light;
     final overlayStyle = (lightBackground
@@ -431,8 +439,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
         // 输入弹层负责键盘避让，避免底下的课表被压缩。
         resizeToAvoidBottomInset: false,
         // 课表路由由 GlobalBackgroundWrapper 提供页面背景，保持透明以展示自定义壁纸。
-        backgroundColor: AppPageBackground.color(
-            context, AppThemeTokens.of(context).background),
+        backgroundColor:
+            AppPageBackground.color(context, AppThemeTokens.of(context).card),
         body: SafeArea(
           bottom: false,
           child: Consumer<AuthProvider>(
@@ -521,8 +529,8 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: Scaffold(
-        backgroundColor: AppPageBackground.color(
-            context, AppThemeTokens.of(context).background),
+        backgroundColor:
+            AppPageBackground.color(context, AppThemeTokens.of(context).card),
         body: SafeArea(
           bottom: false,
           child: Consumer<AuthProvider>(
@@ -631,8 +639,20 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
   }
 
   Widget _buildStableCourseSurface(CourseScheduleProvider sc) {
+    final sync = context.watch<SchoolSync?>();
     return TimetableWeekView(
-      header: _buildDateHeader(sc),
+      header: Column(mainAxisSize: MainAxisSize.min, children: [
+        _buildDateHeader(sc),
+        if (sync != null &&
+            sync.supported &&
+            (sync.unread || sc.courses.any((c) => c.hasConflict)))
+          TextButton.icon(
+              onPressed: () => SchoolSyncScreen.open(context),
+              icon: const Icon(Icons.event_note_outlined),
+              label: Text(sc.courses.any((c) => c.hasConflict)
+                  ? '存在课程冲突 · 查看安排'
+                  : '教务安排有更新 · 查看变更')),
+      ]),
       courses: sc.courses,
       weekStart: _weekStart,
       academicWeek: sc.getAcademicWeek(_weekStart) ?? 1,

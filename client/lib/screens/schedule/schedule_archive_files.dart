@@ -73,23 +73,14 @@ extension _ScheduleArchiveFiles on _ScheduleArchiveSheetState {
       final file = await _writeArchiveExportFile(archive.name, jsonStr);
 
       if (mounted && _current) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('存档已保存至：${file.savedPath}'),
-            duration: const Duration(seconds: 6),
-            action: SnackBarAction(
-              label: '分享',
-              onPressed: () {
+        AppFeedback.action('存档已保存至：${file.savedPath}', actionLabel: '分享', onAction: () {
                 if (schedule.contextGeneration != generation) return;
                 unawaited(Share.shareXFiles([
                   XFile(file.shareFile.path),
                 ],
                     text: '这是我的沈理校园课表存档，可以在App的"从文件导入"功能中恢复。',
                     sharePositionOrigin: origin));
-              },
-            ),
-          ),
-        );
+              }, context: context);
       }
     } catch (_) {
       if (mounted && _current) {
@@ -152,7 +143,6 @@ class _SaveArchiveDialogState extends State<_SaveArchiveDialog> {
         autofocus: true,
         decoration: const InputDecoration(
           hintText: '输入存档名称',
-          border: OutlineInputBorder(),
         ),
       ),
       actions: [

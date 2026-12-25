@@ -1,3 +1,4 @@
+import '../theme/sheet_handle.dart';
 import 'package:flutter/material.dart';
 
 import '../../timetable_core.dart';
@@ -158,7 +159,7 @@ class TimetableWeekView extends StatelessWidget {
                   style: titleStyle(
                     TextStyle(
                       fontSize: 24,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       color: tokens.textPrimary,
                     ),
                   ),
@@ -347,7 +348,7 @@ class TimetableWeekView extends StatelessWidget {
             '本周暂无课程',
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: TimetableColors.of(context).textPrimary,
             ),
           ),
@@ -727,11 +728,8 @@ class TimetableWeekView extends StatelessWidget {
     // 自选字色保留在设置中，渲染时按每个课程块与页面叠加后的底色检查可读性。
     final Color textColor;
     if (this.textColor != null) {
-      final surface = Color.alphaBlend(
-          cardColor.withValues(alpha: cardOpacity), tokens.background);
-      // 保留用户明确选择的配色，仅在前景和底色难以分辨时改用黑白字。
       textColor =
-          TimetableColors.readableOn(this.textColor!, surface, minContrast: 3);
+          readableCourseText(tokens, this.textColor!, cardColor, cardOpacity);
     } else if (!isActive && !uniformInactive) {
       textColor = tokens.textPrimary;
     } else if (readableText != null && isActive) {
@@ -741,17 +739,6 @@ class TimetableWeekView extends StatelessWidget {
           tintedText ? tintedTextColor(cardColor) : tokens.courseCardText;
     }
 
-    // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
-
-    // 根据可用宽度动态放大字体和内边距，解决大屏下太空的问题
-    final double scale = (exactW / 45.0).clamp(1.0, 1.35);
-    final double paddingVal = exactW > 80 ? 6.0 : 3.0;
-
-    // 根据可用高度决定显示内容（优先课名+地点）
-    final bool isCompact = h < 70;
-    final isGraduatePhone =
-        c.periodOrder != null && MediaQuery.sizeOf(context).shortestSide < 600;
-
     return Positioned(
       key: ValueKey('${c.id}_${c.weekday}_${c.startSection}'),
       left: (c.weekday - 1) * exactW + 1.5,
@@ -760,81 +747,22 @@ class TimetableWeekView extends StatelessWidget {
       height: h,
       child: GestureDetector(
         onTap: () => onCourseTap(c),
-        child: TimetableSurface(
-          surfaceOpacity: cardOpacity,
-          applyCardStyle: false,
-          themeArt: false,
-          alignment: Alignment.topLeft,
-          padding: EdgeInsets.all(paddingVal),
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(TimetableShape.of(context).sm),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.35),
-              width: 0.5,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (inactiveLabel != null)
-                Text(
-                  inactiveLabel,
-                  style: TextStyle(
-                    fontSize: 8 * scale * fontScale,
-                    fontWeight: FontWeight.w700,
-                    color: textColor.withValues(alpha: Colors.white54.a),
-                  ),
-                ),
-              Flexible(
-                child: Text(
-                  c.name.isNotEmpty ? c.name : '未知课名',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: (isCompact ? 11 : 13) * scale * fontScale,
-                    fontWeight: FontWeight.bold,
-                    height: 1.15,
-                  ),
-                  textAlign: TextAlign.left,
-                  maxLines: isCompact ? 2 : 4,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (c.location != null && c.location!.isNotEmpty) ...[
-                SizedBox(height: 1 * scale),
-                Text(
-                  '$locationPrefix${c.location}',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: (isCompact ? 9 : 11) * scale * fontScale,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                  textAlign: TextAlign.left,
-                  maxLines: isCompact ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              if (!isCompact &&
-                  !isGraduatePhone &&
-                  c.teacher != null &&
-                  c.teacher!.isNotEmpty) ...[
-                SizedBox(height: 1 * scale),
-                Text(
-                  c.teacher!,
-                  style: TextStyle(
-                      color: textColor.withValues(alpha: 0.6),
-                      fontSize: 10 * scale * fontScale),
-                  textAlign: TextAlign.left,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ],
-          ),
+        child: TimetableCourseCard(
+          columnWidth: exactW,
+          height: h,
+          name: c.name.isNotEmpty ? c.name : '未知课名',
+          location: c.location == null || c.location!.isEmpty
+              ? null
+              : '$locationPrefix${c.location}',
+          teacher: c.periodOrder != null &&
+                  MediaQuery.sizeOf(context).shortestSide < 600
+              ? null
+              : c.teacher,
+          badge: inactiveLabel,
+          color: cardColor,
+          opacity: cardOpacity,
+          textColor: textColor,
+          fontScale: fontScale,
         ),
       ),
     );
@@ -842,11 +770,10 @@ class TimetableWeekView extends StatelessWidget {
 
   void _showConflictCoursesSheet(
       BuildContext context, List<CourseBlock> courses) {
-    showModalBottomSheet(
+    showTimetableSheet(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) {
         final tokens = TimetableColors.of(ctx);
         return SafeArea(
@@ -856,21 +783,14 @@ class TimetableWeekView extends StatelessWidget {
             decoration: BoxDecoration(
               color: tokens.surface,
               borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
+                  const BorderRadius.vertical(top: Radius.circular(28)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: tokens.divider,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                const Center(
+                  child: AppSheetHandle(),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -929,6 +849,130 @@ class TimetableWeekView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// 用户自选的字色照用，只在和课程块底色难以分辨时改用黑白字。
+Color readableCourseText(
+        TimetableColors tokens, Color text, Color card, double opacity) =>
+    TimetableColors.readableOn(
+      text,
+      Color.alphaBlend(card.withValues(alpha: opacity), tokens.background),
+      minContrast: 3,
+    );
+
+/// 网格里的一个课程块；课表设置的预览也用它，两处样子始终一致。
+class TimetableCourseCard extends StatelessWidget {
+  const TimetableCourseCard({
+    super.key,
+    required this.columnWidth,
+    required this.height,
+    required this.name,
+    this.location,
+    this.teacher,
+    this.badge,
+    required this.color,
+    required this.opacity,
+    required this.textColor,
+    this.fontScale = 1,
+  });
+
+  /// 所在星期列的宽度，决定字号和内边距。
+  final double columnWidth;
+  final double height;
+  final String name;
+  final String? location;
+  final String? teacher;
+
+  /// 非本周课程的「前期」「后期」。
+  final String? badge;
+  final Color color;
+  final double opacity;
+  final Color textColor;
+  final double fontScale;
+
+  @override
+  Widget build(BuildContext context) {
+    // 独立透明度由 TimetableSurface 应用；底色再次设 alpha 会使简洁模式变成平方。
+
+    // 根据可用宽度动态放大字体和内边距，解决大屏下太空的问题
+    final double scale = (columnWidth / 45.0).clamp(1.0, 1.35);
+    // 根据可用高度决定显示内容（优先课名+地点）
+    final bool isCompact = height < 70;
+
+    return TimetableSurface(
+      surfaceOpacity: opacity,
+      applyCardStyle: false,
+      themeArt: false,
+      alignment: Alignment.topLeft,
+      padding: EdgeInsets.all(columnWidth > 80 ? 6.0 : 3.0),
+      clipBehavior: Clip.hardEdge,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(TimetableShape.of(context).sm),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.35),
+          width: 0.5,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null)
+            Text(
+              badge!,
+              style: TextStyle(
+                fontSize: 8 * scale * fontScale,
+                fontWeight: FontWeight.w700,
+                color: textColor.withValues(alpha: Colors.white54.a),
+              ),
+            ),
+          Flexible(
+            child: Text(
+              name,
+              style: TextStyle(
+                color: textColor,
+                fontSize: (isCompact ? 11 : 13) * scale * fontScale,
+                fontWeight: FontWeight.bold,
+                height: 1.15,
+              ),
+              textAlign: TextAlign.left,
+              maxLines: isCompact ? 2 : 4,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (location != null) ...[
+            SizedBox(height: 1 * scale),
+            Text(
+              location!,
+              style: TextStyle(
+                color: textColor,
+                fontSize: (isCompact ? 9 : 11) * scale * fontScale,
+                fontWeight: FontWeight.w600,
+                height: 1.15,
+              ),
+              textAlign: TextAlign.left,
+              maxLines: isCompact ? 1 : 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (!isCompact && teacher != null && teacher!.isNotEmpty) ...[
+            SizedBox(height: 1 * scale),
+            Text(
+              teacher!,
+              style: TextStyle(
+                  color: textColor.withValues(alpha: 0.6),
+                  fontSize: 10 * scale * fontScale),
+              textAlign: TextAlign.left,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -126,7 +126,7 @@ extension _ScheduleSettings on _CourseScheduleScreenState {
   Future<CourseScheduleSettingsSnapshot> _reloadCourseSettingsSnapshot(
     CourseScheduleProvider sc,
   ) async {
-    // 高级维护必须重新读取页面显示设置本身，不能只刷新提醒/后台状态。
+    // 显示设置也要从存储重读，不能只刷新提醒/后台状态。
     final prefs = await AppPreferencesStore.getInstance();
     if (mounted) {
       _redraw(() {
@@ -148,15 +148,13 @@ extension _ScheduleSettings on _CourseScheduleScreenState {
     return CourseScheduleSettingsSnapshot(
       courseCount: sc.courses.length,
       semesterStartText: sc.semesterStart == null
-          ? '未设置，用于计算当前教学周'
-          : '当前：${_ymd(sc.semesterStart!)}（周一）',
+          ? '未设置'
+          : '${sc.semesterStart!.year} 年 ${sc.semesterStart!.month} 月 '
+              '${sc.semesterStart!.day} 日',
       reminderEnabled: _courseReminderEnabled,
       reminderAdvanceMinutes: _reminderAdvanceMinutes,
       reminderBusy: _courseReminderBusy,
       scheduledReminderCount: _scheduledReminderCount,
-      reminderSummary: _courseReminderEnabled
-          ? '提前 $_reminderAdvanceMinutes 分钟 · 已安排 $_scheduledReminderCount 个提醒'
-          : '已关闭课程提醒',
       backgroundKeepAliveSubtitle: _backgroundKeepAliveSubtitle(),
       backgroundKeepAliveReady: _backgroundKeepAliveStatus.isReady,
       backgroundKeepAliveSupported: _backgroundKeepAliveStatus.supported,
@@ -237,17 +235,19 @@ extension _ScheduleSettings on _CourseScheduleScreenState {
         .setScheduleColorPreference(text: false, value: value)) {
       throw StateError('课程块颜色未保存');
     }
+    // 颜色已保存，桌面小组件的色条跟着换；刷新失败会记在小组件页的同步状态里。
+    unawaited(HomeWidgetService.syncAll().catchError((Object _) {}));
   }
 
   Future<void> _showArchiveSheet(
       BuildContext context, CourseScheduleProvider sc) async {
     final generation = sc.contextGeneration;
-    final result = await showModalBottomSheet<_ArchiveResult>(
+    final result = await showAppModalBottomSheet<_ArchiveResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) =>
           _ScheduleArchiveSheet(schedule: sc, generation: generation),

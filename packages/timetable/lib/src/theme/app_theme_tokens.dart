@@ -20,6 +20,16 @@ class AppThemeTokens {
 
   Color get primary => _palette.primary;
   Color get onPrimary => _palette.onPrimary;
+  Color get primaryFill => _palette.primaryFill;
+  Color get onPrimaryFill => _palette.onPrimaryFill;
+
+  /// 默认深色给 FilledButton 单独指定了底色，FilledButton.tonal 用这个换回浅蓝底。
+  /// 其余外观返回 null，沿用主题。
+  ButtonStyle? get tonalButton => _palette.fill == null
+      ? null
+      : FilledButton.styleFrom(
+          backgroundColor: primaryContainer,
+          foregroundColor: onPrimaryContainer);
   Color get primaryContainer => _palette.primaryContainer;
   Color get onPrimaryContainer => _palette.onPrimaryContainer;
   Color get background => _palette.background;
@@ -31,6 +41,8 @@ class AppThemeTokens {
   Color get textPrimary => _palette.textPrimary;
   Color get textSecondary => _palette.textSecondary;
   Color get textTertiary => _palette.textTertiary;
+  /// 列表行右侧的箭头，只提示可以点，不和文字争。
+  Color get chevron => Color.lerp(textTertiary, card, .52)!;
   Color get textDisabled => _palette.textDisabled;
   Color get divider => _palette.divider;
   Color get outline => _palette.outline;
@@ -58,8 +70,8 @@ class AppThemeTokens {
 
   Color get inputBackground => inputFill;
   Color get cardBackground => card;
-  Color get error => AppColors.danger;
-  Color get warning => AppColors.warning;
-  Color get success => AppColors.success;
+  Color get error => AppColors.dangerText(isDark);
+  Color get warning => AppColors.warningText(isDark);
+  Color get success => AppColors.successText(isDark);
   Color get overlay => isDark ? Colors.black54 : Colors.black26;
 }

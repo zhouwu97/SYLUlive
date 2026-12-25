@@ -118,10 +118,12 @@ mixin _ScheduleSync on _ScheduleState {
     List<CourseBlock> fetchedCourses, {
     required bool resetHidden,
     bool restoreTerm = false,
+    bool automatic = false,
   }) async {
     try {
       final snapshot = await _readTermSnapshotStrict(operation);
       if (!_isCurrentOperation(operation)) return 0;
+      if (automatic && snapshot?.activeArchiveId != null) return 0;
       final rules = await _readRules(operation, snapshot);
       if (!_isCurrentOperation(operation)) return 0;
       final term = operation.term;
@@ -180,6 +182,34 @@ mixin _ScheduleSync on _ScheduleState {
       }
       return 0;
     }
+  }
+
+  Future<bool?> syncSchoolCourses(bool Function() current) async {
+    final op = _captureOperationContext();
+    if (op == null || !canMutateSchedule || _scheduleWritePending) return false;
+    final snapshot = await _readTermSnapshotStrict(op);
+    if (!current()) return false;
+    if (snapshot?.activeArchiveId != null) return null;
+    final result = await _academicSessionController!.loadCourses(
+        year: op.year,
+        semester: op.semester,
+        providerTermId: op.providerTermId);
+    if (!current() ||
+        !_isCurrentOperation(op) ||
+        result == null ||
+        result.courses.isEmpty ||
+        _scheduleWritePending) {
+      return false;
+    }
+    final blocks = result.courses
+        .map(_rawCourseToFetchedMap)
+        .map(_courseFromFetchedMap)
+        .toList();
+    return await _runScheduleChange(
+            0,
+            () => _applyCourses(op, blocks,
+                resetHidden: false, automatic: true)) >
+        0;
   }
 
   /// 拉取课程。默认优先缓存。

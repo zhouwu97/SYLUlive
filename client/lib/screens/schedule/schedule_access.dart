@@ -49,10 +49,14 @@ extension _ScheduleAccess on _CourseScheduleScreenState {
     if (!context.mounted || success != true) return;
     await edu.refreshStatus();
     if (context.mounted) {
-      schedule.loadCourses(forceRefresh: true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('教务账号已绑定')),
-      );
+      final sync = context.read<SchoolSync?>();
+      if (sync == null ||
+          !sync.supported ||
+          schedule.isMemoryOnly ||
+          !sync.enabled('courses')) {
+        schedule.loadCourses(forceRefresh: true);
+      }
+      AppFeedback.success('教务账号已绑定', context: context);
     }
   }
 
@@ -143,7 +147,7 @@ extension _ScheduleAccess on _CourseScheduleScreenState {
                   style: TextStyle(
                     color: AppThemeTokens.of(context).textPrimary,
                     fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 10),

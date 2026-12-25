@@ -88,9 +88,8 @@ class CourseEmptyStateCard extends StatelessWidget {
                 style: AppThemeStyle.of(context).title(
                   TextStyle(
                     fontSize: 19,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: AppThemeTokens.of(context).textPrimary,
-                    letterSpacing: 0.2,
                   ),
                 ),
               ),
@@ -127,39 +126,19 @@ class CourseEmptyStateCard extends StatelessWidget {
                 ),
               ),
               SizedBox(height: isMissingSchedule ? 20 : 32),
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: cardPrimary,
-                  boxShadow: [
-                    BoxShadow(
-                      color: cardPrimary.withValues(alpha: 0.18),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+              FilledButton(
+                onPressed: onMainAction,
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.primaryFill,
+                  foregroundColor: tokens.onPrimaryFill,
+                  minimumSize: const Size(double.infinity, 50),
+                  shape: const StadiumBorder(),
+                  textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
-                child: ElevatedButton(
-                  onPressed: onMainAction,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    shadowColor: Colors.transparent,
-                    foregroundColor: AppThemeTokens.of(context).onPrimary,
-                    elevation: 0,
-                    minimumSize: const Size(double.infinity, 52),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: Text(
-                    _getMainActionText(),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
+                child: Text(_getMainActionText()),
               ),
               if (onSecondaryAction != null) ...[
                 SizedBox(height: isMissingSchedule ? 4 : 12),
@@ -168,9 +147,7 @@ class CourseEmptyStateCard extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: AppThemeTokens.of(context).textSecondary,
                     minimumSize: const Size(double.infinity, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+                    shape: const StadiumBorder(),
                   ),
                   child: Text(
                     _getSecondaryActionText(),

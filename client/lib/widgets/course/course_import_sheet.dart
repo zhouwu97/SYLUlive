@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import '../../theme/app_theme_tokens.dart';
 import '../../providers/theme_provider.dart';
 import 'package:provider/provider.dart';
@@ -46,7 +48,7 @@ class CourseImportSheet extends StatefulWidget {
     String? initialYear,
     int? initialSemester,
   }) {
-    return showModalBottomSheet<CourseImportResult>(
+    return showAppModalBottomSheet<CourseImportResult>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -263,21 +265,13 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
       followCardOpacity: false,
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppThemeTokens.of(context).textTertiary,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+            const AppSheetHandle(margin: EdgeInsets.symmetric(vertical: 12)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Row(
@@ -423,16 +417,15 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                     ? null
                     : _fetchCourses,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppThemeTokens.of(context).primary,
-                  foregroundColor: AppThemeTokens.of(context).onPrimary,
-                  disabledBackgroundColor:
-                      AppThemeTokens.of(context).primary.withValues(alpha: 0.8),
-                  disabledForegroundColor: AppThemeTokens.of(context).onPrimary,
+                  backgroundColor: AppThemeTokens.of(context).primaryFill,
+                  foregroundColor: AppThemeTokens.of(context).onPrimaryFill,
+                  disabledBackgroundColor: AppThemeTokens.of(context)
+                      .primaryFill
+                      .withValues(alpha: 0.8),
+                  disabledForegroundColor:
+                      AppThemeTokens.of(context).onPrimaryFill,
                   elevation: 0,
                   minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
                 ),
                 child: _loadingTerms
                     ? Row(
@@ -443,7 +436,7 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppThemeTokens.of(context).onPrimary,
+                              color: AppThemeTokens.of(context).onPrimaryFill,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -459,7 +452,8 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppThemeTokens.of(context).onPrimary,
+                                  color:
+                                      AppThemeTokens.of(context).onPrimaryFill,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -468,7 +462,8 @@ class _CourseImportSheetState extends State<CourseImportSheet> {
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: AppThemeTokens.of(context).onPrimary,
+                                  color:
+                                      AppThemeTokens.of(context).onPrimaryFill,
                                 ),
                               ),
                             ],

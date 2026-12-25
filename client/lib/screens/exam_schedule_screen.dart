@@ -1,13 +1,17 @@
+import '../widgets/app_wheel_picker.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/settings/campus_segmented_control.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/school_sync.dart';
+import 'school_sync_screen.dart';
 import 'package:provider/provider.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/edu_provider.dart';
-import '../providers/theme_provider.dart';
-import '../theme/app_colors.dart';
 import '../models/exam_schedule.dart';
 import '../services/exam_schedule_repository.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -16,7 +20,6 @@ import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:share_plus/share_plus.dart';
 import '../utils/share_position.dart';
 import 'package:file_picker/file_picker.dart';
-import '../widgets/glass_container.dart';
 import '../features/academic/domain/academic_provider.dart';
 import '../features/academic/application/academic_session_controller.dart';
 import '../services/home_widget_service.dart';
@@ -25,7 +28,15 @@ import '../widgets/app_card.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/exam_notice_import_sheet.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_theme_tokens.dart';
+import '../widgets/app_action_popup_menu.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
+import '../widgets/state_placeholder.dart';
+import '../theme/app_colors.dart';
+import 'package:timetable/timetable.dart' show CourseColorSlots, getCourseColor;
+import '../widgets/fading_app_bar.dart';
 
 class ExamScheduleScreen extends StatefulWidget {
   /// [examRepository] 仅供测试注入失败/桩实现；生产入口使用默认仓储。
@@ -43,6 +54,31 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   late final _examRepository =
       widget._examRepositoryOverride ?? ExamScheduleRepository();
   Timer? _syncTimer;
+  SchoolSync? _schoolSync;
+  List<ExamModel> _school = ExamScheduleRepository.school;
+  void _schoolChanged() {
+    if (!mounted || identical(_school, ExamScheduleRepository.school)) return;
+    _school = ExamScheduleRepository.school;
+    setState(() => _exams = ExamScheduleRepository.combine(
+        _exams.where((e) => e.schoolId == null).toList()));
+  }
+
+  Future<void> _fetchSchool() async {
+    final sync = _schoolSync!;
+    final requested = _currentSemester;
+    if (!sync.ready) await sync.restore();
+    if (!mounted) return;
+    if (!sync.ready) {
+      await SchoolSyncScreen.open(context);
+      return;
+    }
+    if (requested != _currentSemester) return;
+    await sync.run(force: true, examTerm: requested);
+    if (mounted && requested == _currentSemester && sync.status.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sync.status)));
+    }
+  }
+
   AuthProvider? _auth;
   int? _authEpoch;
   int? _authUser;
@@ -54,6 +90,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _schoolSync ??= context.read<SchoolSync?>()?..addListener(_schoolChanged);
     final auth = context.read<AuthProvider?>();
     if (identical(auth, _auth)) return;
     _auth?.removeListener(_sessionChanged);
@@ -65,7 +102,8 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
 
   void _sessionChanged() {
     final auth = _auth;
-    if (_authEpoch == auth?.accountSessionEpoch && _authUser == auth?.user?.id) {
+    if (_authEpoch == auth?.accountSessionEpoch &&
+        _authUser == auth?.user?.id) {
       return;
     }
     _authEpoch = auth?.accountSessionEpoch;
@@ -122,6 +160,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
 
   @override
   void dispose() {
+    _schoolSync?.removeListener(_schoolChanged);
     _auth?.removeListener(_sessionChanged);
     _syncTimer?.cancel();
     super.dispose();
@@ -153,8 +192,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   Future<void> _openAIImport() async {
     final auth = _auth;
     if (auth == null || !auth.isLoggedIn || auth.user == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先登录后使用 AI 导入考试')));
+      AppFeedback.info('请先登录后使用 AI 导入考试', context: context);
       return;
     }
     final epoch = auth.accountSessionEpoch;
@@ -179,7 +217,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         constraints: const BoxConstraints(maxWidth: 540),
         backgroundColor: AppThemeTokens.of(context).background,
         shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (_) => ExamNoticeImportSheet(
             auth: auth,
             semester: semester,
@@ -190,8 +228,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
       if (!isCurrent() || count == null) return;
       await _loadExams();
       if (!mounted || !isCurrent()) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(count == 0 ? '识别到的考试已在日程中' : '已添加 $count 场考试')));
+      AppFeedback.success(count == 0 ? '识别到的考试已在日程中' : '已添加 $count 场考试', context: context);
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -201,7 +238,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
     next.sort((a, b) => a.startTime.compareTo(b.startTime));
     await _examRepository.save(next);
     if (!mounted || generation != _loadGeneration) return false;
-    setState(() => _exams = next);
+    setState(() => _exams = ExamScheduleRepository.combine(next.where((x)=>x.schoolId==null).toList()));
     _syncWidget();
     return true;
   }
@@ -227,7 +264,6 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           decoration: const InputDecoration(
             labelText: '自定义文件名',
             suffixText: '.json',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -264,20 +300,11 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           folder: '考试存档');
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('已成功存档至：${file.savedPath}'),
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(
-              label: '分享/打开',
-              onPressed: () {
+        AppFeedback.action('已成功存档至：${file.savedPath}', actionLabel: '分享/打开', onAction: () {
                 Share.shareXFiles([XFile(file.shareFile.path)],
                     text: '沈理校园考试存档导出',
                     sharePositionOrigin: sharePosition(context));
-              },
-            ),
-          ),
-        );
+              }, context: context);
       }
     } catch (e) {
       debugPrint('导出考试存档失败: $e');
@@ -306,8 +333,8 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
       final next = List<ExamModel>.of(_exams);
       for (final entry in entries) {
         final exam = ExamModel.fromJson(entry);
-        if (!next.any((e) =>
-            e.name == exam.name && e.startTime == exam.startTime)) {
+        if (!next
+            .any((e) => e.name == exam.name && e.startTime == exam.startTime)) {
           next.add(exam);
         }
       }
@@ -315,12 +342,10 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
       failure = '考试保存失败，原日程已保留，请重试';
       if (count > 0 && !await _saveToLocal(next, generation)) return;
       if (!mounted || generation != _loadGeneration) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('成功导入 $count 场考试安排！')),
-      );
+      AppFeedback.success('成功导入 $count 场考试安排！', context: context);
     } catch (_) {
       if (!mounted || generation != _loadGeneration) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure)));
+      AppFeedback.info(failure, context: context);
     } finally {
       if (mounted) setState(() => _importing = false);
     }
@@ -345,20 +370,6 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         identity: identity,
       );
     });
-  }
-
-  String _formatExamDuration(DateTime start, DateTime end) {
-    if (start.year == end.year &&
-        start.month == end.month &&
-        start.day == end.day) {
-      return '${start.month}月${start.day}日 ${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')} - ${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}';
-    } else {
-      return '${_formatTime(start)} - ${_formatTime(end)}';
-    }
-  }
-
-  String _formatTime(DateTime time) {
-    return '${time.month}月${time.day}日 ${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
   }
 
   String generateExamPrompt() {
@@ -395,6 +406,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
   }
 
   Future<void> _deleteExam(ExamModel exam) async {
+    final deletingGeneration = _loadGeneration;
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AppAlertDialog(
@@ -408,7 +420,7 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.dangerFill,
               foregroundColor: Colors.white,
             ),
             child: const Text('删除'),
@@ -416,7 +428,9 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || deletingGeneration != _loadGeneration) {
+      return;
+    }
 
     // 先持久化再更新 UI：保存失败时保留旧列表，避免界面已删除而存档仍在。
     final remaining = List<ExamModel>.of(_exams)..remove(exam);
@@ -425,17 +439,13 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
     } catch (e) {
       debugPrint('删除考试保存失败: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('删除失败，已保留“${exam.name}”')),
-      );
+      AppFeedback.error('删除失败，已保留“${exam.name}”', context: context);
       return;
     }
-    if (!mounted) return;
-    setState(() => _exams = remaining);
+    if (!mounted || deletingGeneration != _loadGeneration) return;
+    setState(() => _exams = ExamScheduleRepository.combine(remaining.where((x)=>x.schoolId==null).toList()));
     _syncWidget();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已删除 ${exam.name}')),
-    );
+    AppFeedback.success('已删除 ${exam.name}', context: context);
   }
 
   void _showEditDialog([ExamModel? exam, int? index]) {
@@ -447,13 +457,16 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
         currentSemester: _currentSemester,
         availableSemesters: _availableSemesters,
         promptText: generateExamPrompt(),
+        onDelete: exam == null ? null : () => _deleteExam(exam),
         onSave: (exams) async {
           if (!mounted || generation != _loadGeneration) return false;
           final next = List<ExamModel>.of(_exams);
           if (index == null) {
             next.addAll(exams);
           } else {
-            next[index] = exams.single;
+            final position = next.indexOf(exam!);
+            if (position < 0) return false;
+            next[position] = exams.single;
           }
           return _saveToLocal(next, generation);
         },
@@ -466,8 +479,6 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
       AppPageBackground(builder: _buildPageWithBackground);
 
   Widget _buildPageWithBackground(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final displayExams =
         _exams.where((e) => e.semester == _currentSemester).toList();
 
@@ -481,364 +492,458 @@ class _ExamScheduleScreenState extends State<ExamScheduleScreen> {
     });
     final availableSemesters = _availableSemesters;
 
-    return Scaffold(
-      backgroundColor: AppPageBackground.color(context,
-          isDark ? const Color(0xFF131720) : kCleanWarmBackgroundLight),
-      appBar: AppBar(
-        title: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: _currentSemester,
-            // AppBar 右侧同时放置多个操作按钮时，必须让下拉框在剩余宽度内收缩，
-            // 否则窄屏会触发 RenderFlex overflow，并在界面上显示调试溢出条。
-            isExpanded: true,
-            dropdownColor: isDark ? const Color(0xFF1E2235) : Colors.white,
-            icon: Icon(
-              Icons.arrow_drop_down,
-              color: isDark ? Colors.white : Colors.black87,
-            ),
-            style: TextStyle(
-              color: isDark ? Colors.white : Colors.black87,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-            onChanged: (String? newValue) {
-              if (newValue != null) {
-                if (mounted) {
-                  setState(() {
-                    _currentSemester = newValue;
-                  });
-                }
-              }
-            },
-            items: availableSemesters.map<DropdownMenuItem<String>>((
-              String value,
-            ) {
-              return DropdownMenuItem<String>(
-                value: value,
-                child: Text(
-                  value,
-                  style: TextStyle(color: isDark ? Colors.white : Colors.black),
-                ),
-              );
-            }).toList(),
-            selectedItemBuilder: (BuildContext context) {
-              return availableSemesters.map<Widget>((String item) {
-                return Center(
-                  child: Text(
-                    item,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                );
-              }).toList();
-            },
-          ),
-        ),
-        backgroundColor: AppPageBackground.color(context, Colors.transparent),
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.widgets_outlined),
-            tooltip: '桌面小组件',
-            onPressed: () async {
-              _syncTimer?.cancel();
-              AcademicIdentityKey? identity;
-              try {
-                identity = context.read<AcademicSessionController>().identity;
-              } catch (_) {}
-              await HomeWidgetService.syncExamData(
-                _exams.map(
-                  (exam) => HomeWidgetExamEntry(
-                    name: exam.name,
-                    startTime: exam.startTime,
-                    endTime: exam.endTime,
-                    location: exam.location,
-                  ),
-                ),
-                identity: identity,
-              );
-              if (!context.mounted) return;
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const HomeWidgetSettingsScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.file_upload_outlined),
-            tooltip: '导入存档',
-            onPressed: _loading || _importing || _loadError != null ? null : _importExams,
-          ),
-          IconButton(
-            icon: const Icon(Icons.file_download_outlined),
-            tooltip: '导出存档',
-            onPressed: _loading || _importing ? null : _exportExams,
-          ),
-          PopupMenuButton<String>(
-            tooltip: '添加考试', icon: const Icon(Icons.add),
-            enabled: !_loading && !_importing && _loadError == null,
-            onSelected: (value) {
-              if (value == 'ai') {
-                _openAIImport();
-              } else {
-                _showEditDialog();
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'ai', child: Text('AI 导入考试')),
-              PopupMenuItem(value: 'manual', child: Text('手动添加 / 粘贴 JSON')),
-            ],
-          ),
-        ],
-      ),
-      body: _loading ? const Center(child: CircularProgressIndicator())
-          : _loadError != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(_loadError!), TextButton(onPressed: _loadExams, child: const Text('重试')),
-            ]))
-          : displayExams.isEmpty
-          ? SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: AppContentSurface.card(
-                  key: const ValueKey('exam-empty-panel'),
-                  child: SizedBox.expand(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.event_note,
-                            size: 64,
-                            color: isDark ? Colors.white38 : Colors.grey[400],
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            '当前学期暂无考试安排',
-                            style: TextStyle(
-                              color: appContentSecondaryColor(
-                                context,
-                                isDark ? Colors.white54 : Colors.grey[600]!,
-                              ),
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '点击右上角 + 号添加',
-                            style: TextStyle(
-                              color: appContentSecondaryColor(
-                                context,
-                                isDark ? Colors.white38 : Colors.grey[500]!,
-                              ),
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              itemCount: displayExams.length,
-              itemBuilder: (context, index) {
-                final exam = displayExams[index];
-                final originalIndex = _exams.indexOf(exam);
+    final sync = context.watch<SchoolSync?>();
+    final busy = _loading || _importing || _loadError != null;
+    final upcoming =
+        displayExams.where((exam) => !exam.endTime.isBefore(now)).toList();
+    final past = displayExams.skip(upcoming.length).toList();
 
-                return Dismissible(
-                  key: ValueKey(
-                    '${exam.name}_${exam.startTime.millisecondsSinceEpoch}_$originalIndex',
+    return Scaffold(
+      backgroundColor: AppPageBackground.color(
+          context, AppThemeTokens.of(context).background),
+      appBar: FadingAppBar(child: AppBar(
+        title: const Text('考试安排'),
+        backgroundColor: AppPageBackground.color(context, Colors.transparent),
+        actions: [
+          GlassCapsuleActions(children: [
+            AppActionPopupMenu(
+              icon: const Icon(Icons.more_horiz_rounded),
+              entries: [
+                if (sync != null && sync.supported) ...[
+                  AppPopupAction(
+                    value: 'school',
+                    label: sync.busy ? '正在同步' : '从教务获取考试',
+                    icon: Icons.sync,
+                    enabled: !busy && !sync.busy,
                   ),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    margin: const EdgeInsets.only(bottom: 12.0),
-                    decoration: BoxDecoration(
-                      color: Colors.red,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    child: const Icon(Icons.delete, color: Colors.white),
+                  const AppPopupAction(
+                    value: 'syncSettings',
+                    label: '教务同步设置',
+                    icon: Icons.settings_outlined,
                   ),
-                  confirmDismiss: (direction) async {
-                    return await showAppDialog(
-                      context: context,
-                      builder: (BuildContext context) {
-                        return AppAlertDialog(
-                          title: const Text("确认删除"),
-                          content: const Text("确定要删除这场考试吗？"),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(context).pop(false),
-                              child: const Text("取消"),
+                ],
+                const AppPopupAction(
+                  value: 'widget',
+                  label: '桌面小组件',
+                  icon: Icons.widgets_rounded,
+                ),
+                AppPopupAction(
+                  value: 'import',
+                  label: '导入存档',
+                  icon: Icons.file_open_rounded,
+                  enabled: !busy,
+                ),
+                AppPopupAction(
+                  value: 'export',
+                  label: '导出存档',
+                  icon: Icons.ios_share_rounded,
+                  enabled: !_loading && !_importing,
+                ),
+              ],
+              onSelected: (value) => switch (value) {
+                'school' => _fetchSchool(),
+                'syncSettings' => SchoolSyncScreen.open(context),
+                'widget' => _openWidgetSettings(),
+                'import' => _importExams(),
+                _ => _exportExams(),
+              },
+            ),
+            AppActionPopupMenu(
+              tooltip: '添加考试',
+              icon: const Icon(Icons.add_rounded),
+              width: 220,
+              entries: [
+                AppPopupAction(
+                  value: 'ai',
+                  label: 'AI 导入考试',
+                  icon: Icons.auto_awesome_rounded,
+                  enabled: !busy,
+                ),
+                AppPopupAction(
+                  value: 'manual',
+                  label: '手动添加 / 粘贴 JSON',
+                  icon: Icons.edit_rounded,
+                  enabled: !busy,
+                ),
+              ],
+              onSelected: (value) =>
+                  value == 'ai' ? _openAIImport() : _showEditDialog(),
+            ),
+          ]),
+        ],
+      )),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _loadError != null
+              ? StatePlaceholder(
+                  icon: Icons.cloud_off_rounded,
+                  title: _loadError!,
+                  actionLabel: '重试',
+                  onAction: _loadExams,
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: _termPill(availableSemesters),
+                        ),
+                        const SizedBox(height: 12),
+                        if (displayExams.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 72),
+                            child: StatePlaceholder(
+                              icon: Icons.event_note_rounded,
+                              title: '这学期还没有考试安排',
+                              subtitle: '粘贴一条考试通知就能自动填好，也可以手动添加。',
+                              actionLabel: 'AI 导入考试',
+                              onAction: _openAIImport,
                             ),
-                            TextButton(
-                              onPressed: () => Navigator.of(context).pop(true),
-                              child: const Text(
-                                "删除",
-                                style: TextStyle(color: Colors.red),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                  onDismissed: (direction) async {
-                    // Dismissible 要求条目先离开树；存档写入失败时再把考试
-                    // 放回列表，避免界面与本地数据分叉。
-                    setState(() => _exams.remove(exam));
-                    try {
-                      await _examRepository.save(List<ExamModel>.of(_exams));
-                      if (!mounted || !context.mounted) return;
-                      _syncWidget();
-                    } catch (e) {
-                      debugPrint('侧滑删除保存失败: $e');
-                      if (!mounted || !context.mounted) return;
-                      setState(() => _exams.add(exam));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('删除保存失败，“${exam.name}”已恢复')));
-                      return;
-                    }
-                    if (!mounted || !context.mounted) return;
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text('已删除 ${exam.name}')));
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12.0),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _showEditDialog(exam, originalIndex),
-                      child: Opacity(
-                        opacity: exam.endTime.isBefore(now) ? 0.5 : 1.0,
-                        child: GlassContainer(
-                          padding: const EdgeInsets.all(16),
-                          borderRadius: 16,
-                          child: Row(
+                          )
+                        else ...[
+                          if (upcoming.isNotEmpty) _nextExam(upcoming.first),
+                          if (upcoming.length > 1)
+                            _examGroup('接下来', upcoming.skip(1)),
+                          if (past.isNotEmpty) _examGroup('已结束', past),
+                          SettingsSection(
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      exam.name,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF1A1A2E),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.access_time,
-                                          size: 14,
-                                          color: isDark
-                                              ? Colors.white54
-                                              : Colors.grey[600],
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            _formatExamDuration(
-                                              exam.startTime,
-                                              exam.endTime,
-                                            ),
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : Colors.grey[700],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                              SettingsTile(
+                                title: 'AI 导入考试',
+                                subtitle: '发通知截图或文字，自动填好',
+                                onTap: _openAIImport,
                               ),
-                              const SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.brandPrimary
-                                      .withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Column(
-                                  children: [
-                                    const Icon(
-                                      Icons.location_on,
-                                      color: AppColors.brandPrimary,
-                                      size: 16,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      exam.location.isNotEmpty
-                                          ? exam.location
-                                          : '未指定',
-                                      style: const TextStyle(
-                                        color: AppColors.brandPrimary,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              IconButton(
-                                icon: Icon(
-                                  Icons.edit_calendar,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : Colors.grey[600],
-                                ),
-                                tooltip: '添加到系统日历',
-                                onPressed: () => _addToCalendar(exam),
-                              ),
-                              IconButton(
-                                icon: Semantics(
-                                  label: '删除考试',
-                                  button: true,
-                                  child: Icon(
-                                    Icons.delete_outline,
-                                    color: isDark
-                                        ? Colors.red[300]
-                                        : Colors.red[400],
-                                  ),
-                                ),
-                                tooltip: '删除考试',
-                                onPressed: () => _deleteExam(exam),
+                              SettingsTile(
+                                title: '桌面小组件',
+                                subtitle: '不打开 App 也能看到倒计时',
+                                onTap: _openWidgetSettings,
                               ),
                             ],
                           ),
-                        ),
-                      ),
+                        ],
+                      ],
                     ),
                   ),
-                );
-              },
+                ),
+    );
+  }
+
+  Widget _termPill(List<String> semesters) {
+    final tokens = AppThemeTokens.of(context);
+    return AppActionPopupMenu(
+      tooltip: '切换学期',
+      width: 240,
+      entries: [
+        for (final semester in semesters)
+          AppPopupAction(
+            value: semester,
+            label: _termLabel(semester),
+            icon: Icons.event_rounded,
+            selected: semester == _currentSemester,
+          ),
+      ],
+      onSelected: (value) => setState(() => _currentSemester = value),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 7, 8, 7),
+        decoration: BoxDecoration(
+          color: tokens.primaryContainer,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                _termLabel(_currentSemester),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: tokens.onPrimaryContainer,
+                ),
+              ),
             ),
+            Icon(Icons.expand_more_rounded,
+                size: 20, color: tokens.onPrimaryContainer),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 「2026-2027-01」显示成「2026—2027 第一学期」，其他写法原样显示。
+  String _termLabel(String semester) {
+    final match = RegExp(r'^(\d{4})-(\d{4})-0?([123])$').firstMatch(semester);
+    if (match == null) return semester;
+    return '${match[1]}—${match[2]} '
+        '第${'一二三'[int.parse(match[3]!) - 1]}学期';
+  }
+
+  /// 距考试还有几天，按日历日计算；开考后显示「进行中」。
+  String _countdown(ExamModel exam) {
+    final now = DateTime.now();
+    if (exam.endTime.isBefore(now)) return '已结束';
+    if (!exam.startTime.isAfter(now)) return '进行中';
+    final days = DateUtils.dateOnly(exam.startTime)
+        .difference(DateUtils.dateOnly(now))
+        .inDays;
+    return days == 0 ? '今天' : '$days 天后';
+  }
+
+  Widget _nextExam(ExamModel exam) {
+    final tokens = AppThemeTokens.of(context);
+    final countdown = _countdown(exam);
+    final day = RegExp(r'^\d+').stringMatch(countdown);
+    final start = exam.startTime;
+    final secondary = TextStyle(
+      fontSize: 14.5,
+      height: 1.45,
+      color: tokens.textSecondary,
+    );
+    return _dismissible(
+      exam,
+      radius: BorderRadius.circular(AppShape.of(context).lg),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: AppCardSurface(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: tokens.card,
+            borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+          ),
+          child: Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          day ?? countdown,
+                          style: TextStyle(
+                            fontSize: day == null ? 28 : 44,
+                            height: 1.1,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          day == null ? exam.name : '天后，${exam.name}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${start.month} 月 ${start.day} 日 '
+                          '周${'一二三四五六日'[start.weekday - 1]}',
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.5,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                        Text(_timeRange(exam), style: secondary),
+                        if (exam.location.isNotEmpty)
+                          Text(
+                            exam.location,
+                            textAlign: TextAlign.end,
+                            style: secondary,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _addToCalendar(exam),
+                      style: _pillButton(
+                          tokens.primaryContainer, tokens.onPrimaryContainer),
+                      icon: const Icon(Icons.event_rounded, size: 19),
+                      label: const Text('加到系统日历'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () =>
+                          _showEditDialog(exam, _exams.indexOf(exam)),
+                      style:
+                          _pillButton(tokens.surfaceMuted, tokens.textPrimary),
+                      child: const Text('编辑'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  ButtonStyle _pillButton(Color background, Color foreground) =>
+      FilledButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        shape: const StadiumBorder(),
+      );
+
+  Widget _examGroup(String title, Iterable<ExamModel> exams) => SettingsSection(
+        title: title,
+        children: [for (final exam in exams) _examRow(exam)],
+      );
+
+  Widget _examRow(ExamModel exam) {
+    final tokens = AppThemeTokens.of(context);
+    final past = exam.endTime.isBefore(DateTime.now());
+    return _dismissible(
+      exam,
+      child: InkWell(
+        onTap: exam.schoolId != null
+            ? null
+            : () => _showEditDialog(exam, _exams.indexOf(exam)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: past
+                      ? tokens.outline
+                      : getCourseColor(exam.name,
+                              palette: tokens.coursePalette,
+                              slots: CourseColorSlots.of(context))
+                          .withValues(alpha: 1),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      exam.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: past ? tokens.textSecondary : tokens.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      [
+                        '${exam.startTime.month} 月 ${exam.startTime.day} 日 '
+                            '周${'一二三四五六日'[exam.startTime.weekday - 1]} '
+                            '${_timeRange(exam)}',
+                        if (exam.location.isNotEmpty) exam.location,
+                        if (exam.needsReview)
+                          '教务未列出，请核对'
+                        else if (exam.schoolId != null)
+                          '教务'
+                        else if (ExamScheduleRepository.school.any(exam.matches))
+                          '已匹配教务',
+                        if(_exams.any(exam.clashes))'安排冲突，请核对',
+                      ].join('，'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.45,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!past) ...[
+                const SizedBox(width: 10),
+                Text(
+                  _countdown(exam),
+                  style: TextStyle(fontSize: 15, color: tokens.textSecondary),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _timeRange(ExamModel exam) =>
+      '${_clock(exam.startTime)}–${_clock(exam.endTime)}';
+
+  String _clock(DateTime time) =>
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  /// 左滑删除；编辑弹窗里也有删除按钮。
+  Widget _dismissible(
+    ExamModel exam, {
+    required Widget child,
+    BorderRadius? radius,
+  }) =>
+      Dismissible(
+        key: ValueKey(
+          '${exam.name}_${exam.startTime.millisecondsSinceEpoch}_${_exams.indexOf(exam)}',
+        ),
+        direction: exam.schoolId != null
+            ? DismissDirection.none
+            : DismissDirection.endToStart,
+        background: Container(
+          decoration: BoxDecoration(color: Colors.red, borderRadius: radius),
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 20),
+          child: const Icon(Icons.delete_rounded, color: Colors.white),
+        ),
+        // 确认、保存和列表更新都在 _deleteExam 里完成，保存失败时条目原样保留。
+        confirmDismiss: (_) async {
+          await _deleteExam(exam);
+          return false;
+        },
+        child: child,
+      );
+
+  Future<void> _openWidgetSettings() async {
+    _syncTimer?.cancel();
+    AcademicIdentityKey? identity;
+    try {
+      identity = context.read<AcademicSessionController>().identity;
+    } catch (_) {}
+    await HomeWidgetService.syncExamData(
+      _exams.map(
+        (exam) => HomeWidgetExamEntry(
+          name: exam.name,
+          startTime: exam.startTime,
+          endTime: exam.endTime,
+          location: exam.location,
+        ),
+      ),
+      identity: identity,
+    );
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const HomeWidgetSettingsScreen()),
     );
   }
 }
@@ -851,9 +956,11 @@ class _ExamEditDialog extends StatefulWidget {
     required this.availableSemesters,
     required this.promptText,
     required this.onSave,
+    this.onDelete,
   });
 
   final ExamModel? exam;
+  final VoidCallback? onDelete;
   final String currentSemester;
   final List<String> availableSemesters;
   final String promptText;
@@ -910,108 +1017,68 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
       );
 
   Widget _dialog(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final exam = widget.exam;
     return AppAlertDialog(
-      backgroundColor: isDark ? const Color(0xFF1E2235) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      contentPadding: const EdgeInsets.all(24),
+      title: Text(exam == null ? '添加考试' : '编辑考试'),
+      actions: [
+        if (widget.onDelete != null)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              widget.onDelete!();
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('删除'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(_saving
+              ? '正在保存…'
+              : exam == null
+                  ? (_isAiMode ? '导入' : '添加')
+                  : '保存修改'),
+        ),
+      ],
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              exam == null ? '添加考试' : '编辑考试',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
             if (exam == null) ...[
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('手动添加')),
-                  ButtonSegment(value: true, label: Text('粘贴 JSON')),
+              CampusSegmentedControl<bool>(
+                items: const [
+                  CampusSegmentItem(value: false, label: '手动添加'),
+                  CampusSegmentItem(value: true, label: '粘贴 JSON'),
                 ],
-                selected: {_isAiMode},
-                onSelectionChanged: (Set<bool> newSelection) {
-                  setState(() {
-                    _isAiMode = newSelection.first;
-                  });
-                },
+                selectedValue: _isAiMode,
+                onSelectionChanged: (value) =>
+                    setState(() => _isAiMode = value),
               ),
               const SizedBox(height: 16),
             ],
             if (_isAiMode) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .secondaryContainer
-                      .withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.lightbulb_outline,
-                          size: 16,
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '使用步骤',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                            color: Theme.of(context).colorScheme.secondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '1. 点击下方按钮复制提示词；',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      '2. 将提示词与考试安排发给AI；',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      '3. 在下方粘贴 AI 回复的 JSON 代码。',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              Text(
+                '1. 复制提示词\n2. 把提示词和考试安排一起发给 AI\n3. 把 AI 回复的 JSON 粘贴到下面',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.6,
+                  color: AppThemeTokens.of(context).textSecondary,
                 ),
               ),
               const SizedBox(height: 16),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.copy, size: 18),
-                label: const Text('一键复制 AI 提示词'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      Theme.of(context).colorScheme.primaryContainer,
-                  foregroundColor:
-                      Theme.of(context).colorScheme.onPrimaryContainer,
-                ),
+              FilledButton.tonalIcon(
+                style: AppThemeTokens.of(context).tonalButton,
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: const Text('复制提示词'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: widget.promptText));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('提示词已复制！请前往 AI 助手处粘贴。')),
-                  );
+                  AppFeedback.info('提示词已复制！请前往 AI 助手处粘贴。', context: context);
                 },
               ),
               const SizedBox(height: 16),
@@ -1019,22 +1086,13 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 controller: _jsonCtrl,
                 maxLines: 8,
                 minLines: 5,
-                decoration: InputDecoration(
-                  hintText: '在此粘贴 AI 生成的 JSON 代码...',
-                  border: const OutlineInputBorder(),
-                  filled: true,
-                  fillColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest
-                      .withValues(alpha: 0.3),
-                ),
+                decoration: const InputDecoration(hintText: '在此粘贴 JSON'),
               ),
             ] else ...[
               TextField(
                 controller: _nameCtrl,
                 decoration: const InputDecoration(
                   labelText: '科目名称',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1042,7 +1100,6 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 initialValue: _selectedSemester,
                 decoration: const InputDecoration(
                   labelText: '归属学期',
-                  border: OutlineInputBorder(),
                 ),
                 items: widget.availableSemesters
                     .map((s) => DropdownMenuItem(value: s, child: Text(s)))
@@ -1056,8 +1113,9 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
               const SizedBox(height: 12),
               InkWell(
                 onTap: () async {
-                  final date = await showDatePicker(
+                  final date = await showAppDatePicker(
                     context: context,
+                    title: '考试日期',
                     initialDate: _examDate,
                     firstDate: DateTime(2000),
                     lastDate: DateTime(2100),
@@ -1071,7 +1129,6 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 child: InputDecorator(
                   decoration: const InputDecoration(
                     labelText: '考试日期',
-                    border: OutlineInputBorder(),
                   ),
                   child: Text(
                     '${_examDate.year}年${_examDate.month}月${_examDate.day}日',
@@ -1084,8 +1141,9 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                   Expanded(
                     child: InkWell(
                       onTap: () async {
-                        final time = await showTimePicker(
+                        final time = await showAppTimePicker(
                           context: context,
+                          title: '开始时间',
                           initialTime: _startTime,
                         );
                         if (time != null && mounted) {
@@ -1108,7 +1166,6 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                       child: InputDecorator(
                         decoration: const InputDecoration(
                           labelText: '开始时间',
-                          border: OutlineInputBorder(),
                         ),
                         child: Text(
                           '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}',
@@ -1120,8 +1177,9 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                   Expanded(
                     child: InkWell(
                       onTap: () async {
-                        final time = await showTimePicker(
+                        final time = await showAppTimePicker(
                           context: context,
+                          title: '结束时间',
                           initialTime: _endTime,
                         );
                         if (time != null && mounted) {
@@ -1133,7 +1191,6 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                       child: InputDecorator(
                         decoration: const InputDecoration(
                           labelText: '结束时间',
-                          border: OutlineInputBorder(),
                         ),
                         child: Text(
                           '${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}',
@@ -1148,31 +1205,14 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
                 controller: _locCtrl,
                 decoration: const InputDecoration(
                   labelText: '考试地点',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(_error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('取消'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: Text(_saving
-                      ? '正在保存…'
-                      : exam == null ? (_isAiMode ? '导入' : '添加') : '保存修改'),
-                ),
-              ],
-            ),
           ],
         ),
       ),
@@ -1199,9 +1239,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     if (!mounted) return;
     Navigator.pop(context);
     if (!saved || _isAiMode) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(saved ? '成功导入 ${exams.length} 场考试！' : '账号已切换，请重新打开'),
-      ));
+      AppFeedback.info(saved ? '成功导入 ${exams.length} 场考试！' : '账号已切换，请重新打开', context: context);
     }
   }
 
@@ -1209,9 +1247,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     if (_isAiMode) {
       final code = _jsonCtrl.text.trim();
       if (code.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请粘贴 JSON 代码！')),
-        );
+        AppFeedback.info('请粘贴 JSON 代码！', context: context);
         return;
       }
       final List<ExamModel> newExams;
@@ -1227,9 +1263,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
           );
         }).toList();
       } catch (_) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('解析失败，请检查考试 JSON 格式')),
-        );
+        AppFeedback.error('解析失败，请检查考试 JSON 格式', context: context);
         return;
       }
       await _commit(newExams);
@@ -1237,9 +1271,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     }
 
     if (_nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('科目名称不能为空')),
-      );
+      AppFeedback.info('科目名称不能为空', context: context);
       return;
     }
 
@@ -1259,9 +1291,7 @@ class _ExamEditDialogState extends State<_ExamEditDialog> {
     );
 
     if (endDateTime.isBefore(startDateTime)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('结束时间不能早于开始时间')),
-      );
+      AppFeedback.info('结束时间不能早于开始时间', context: context);
       return;
     }
 

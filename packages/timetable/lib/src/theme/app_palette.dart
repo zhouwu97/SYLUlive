@@ -43,6 +43,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.timetableGrid,
     required this.timetableToday,
     required this.coursePalette,
+    this.fill,
+    this.onFill,
   });
 
   final Color primary;
@@ -82,6 +84,13 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color timetableGrid;
   final Color timetableToday;
   final List<Color> coursePalette;
+
+  /// 实心按钮的底色和文字。深色默认外观的主色是浅蓝，只适合文字和图标，大块填充另用深一档的蓝。
+  /// 主题包没有这两项，按钮沿用 [primary]。
+  final Color? fill;
+  final Color? onFill;
+  Color get primaryFill => fill ?? primary;
+  Color get onPrimaryFill => onFill ?? onPrimary;
 
   factory AppPalette.defaults(Brightness brightness) =>
       brightness == Brightness.dark ? _dark : _light;
@@ -133,39 +142,39 @@ class AppPalette extends ThemeExtension<AppPalette> {
       });
 
   static const _light = AppPalette(
-    primary: Color(0xFF147C72),
+    primary: Color(0xFF2A6FEB),
     onPrimary: Color(0xFFFFFFFF),
-    primaryContainer: Color(0xFFEAF6F3),
-    onPrimaryContainer: Color(0xFF0F635B),
-    background: Color(0xFFFFFAF4),
+    primaryContainer: Color(0xFFE4EEFE),
+    onPrimaryContainer: Color(0xFF1F5FCC),
+    background: Color(0xFFF2F2F7),
     surface: Color(0xFFFFFFFF),
     surfaceElevated: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFF2F3F1),
+    surfaceMuted: Color(0xFFEDEDF1),
     card: Color(0xFFFFFFFF),
-    cardBorder: Color(0xFFE2EFEA),
-    textPrimary: Color(0xFF1F2328),
-    textSecondary: Color(0xFF747B82),
-    textTertiary: Color(0xFF9AA1A1),
-    textDisabled: Color(0xFFB8BDBA),
-    divider: Color(0xFFE8EEE9),
-    outline: Color(0xFFE2EFEA),
-    inputFill: Color(0xFFF2F3F1),
-    inputFillFocused: Color(0xFFEFF4F1),
-    searchFill: Color(0xFFF1F2F0),
-    tagBackground: Color(0xFFEEF2F0),
-    tagText: Color(0xFF147C72),
+    cardBorder: Color(0xFFF2F2F7),
+    textPrimary: Color(0xFF16181D),
+    textSecondary: Color(0xFF5C5D66),
+    textTertiary: Color(0xFF6C6D77),
+    textDisabled: Color(0xFFB8B8C0),
+    divider: Color(0xFFE4E4EA),
+    outline: Color(0xFFDCDCE3),
+    inputFill: Color(0xFFEDEDF1),
+    inputFillFocused: Color(0xFFE8EDF6),
+    searchFill: Color(0xFFE4E4EA),
+    tagBackground: Color(0xFFEDEDF1),
+    tagText: Color(0xFF1F5FCC),
     navBackground: Color(0x9EEDF0F5),
-    navSelected: Color(0xFF1765DA),
-    navUnselected: Color(0xFF4B525E),
-    appBarBackground: Color(0xFFF4FBF8),
-    appBarForeground: Color(0xFF161D1C),
-    bubbleIncoming: Color(0xFFF0F1EF),
-    bubbleIncomingText: Color(0xFF1F2328),
-    bubbleOutgoing: Color(0xFF76C4FF),
-    bubbleOutgoingText: Color(0xFF1F2328),
-    feedSectionSurface: Color(0xFFE8F5F1),
-    feedFeaturedSurface: Color(0xFFFFF3E0),
-    feedFeaturedText: Color(0xFFD97706),
+    navSelected: Color(0xFF1F5FCC),
+    navUnselected: Color(0xFF16181D),
+    appBarBackground: Color(0xFFF2F2F7),
+    appBarForeground: Color(0xFF16181D),
+    bubbleIncoming: Color(0xFFEDEDF1),
+    bubbleIncomingText: Color(0xFF16181D),
+    bubbleOutgoing: Color(0xFF2A6FEB),
+    bubbleOutgoingText: Color(0xFFFFFFFF),
+    feedSectionSurface: Color(0xFFE4EEFE),
+    feedFeaturedSurface: Color(0xFFFFF3DD),
+    feedFeaturedText: Color(0xFF9A5B00),
     courseCardText: Color(0xFFFFFFFF),
     timetableGrid: Color(0x0D000000),
     timetableToday: Color(0x00000000),
@@ -173,43 +182,45 @@ class AppPalette extends ThemeExtension<AppPalette> {
   );
 
   static const _dark = AppPalette(
-    primary: Color(0xFF7ED6C5),
-    onPrimary: Color(0xFF0F2622),
-    primaryContainer: Color(0xFF162B28),
-    onPrimaryContainer: Color(0xFF7ED6C5),
-    background: Color(0xFF111315),
-    surface: Color(0xFF1A1D1F),
-    surfaceElevated: Color(0xFF232729),
-    surfaceMuted: Color(0xFF24282A),
-    card: Color(0xFF1A1D1F),
-    cardBorder: Color(0xFF303638),
+    primary: Color(0xFF7AB0FF),
+    onPrimary: Color(0xFF0B1F3F),
+    primaryContainer: Color(0xFF22314A),
+    onPrimaryContainer: Color(0xFF9CC3FF),
+    background: Color(0xFF14161A),
+    surface: Color(0xFF1E2126),
+    surfaceElevated: Color(0xFF272B31),
+    surfaceMuted: Color(0xFF2B2F36),
+    card: Color(0xFF1E2126),
+    cardBorder: Color(0xFF1E2126),
     textPrimary: Color(0xFFF2F4F3),
-    textSecondary: Color(0xFFA7AFAB),
-    textTertiary: Color(0xFF8E9894),
-    textDisabled: Color(0xFF5A615D),
-    divider: Color(0xFF252A2C),
-    outline: Color(0xFF303638),
-    inputFill: Color(0xFF24282A),
-    inputFillFocused: Color(0xFF2B3033),
-    searchFill: Color(0xFF24282A),
-    tagBackground: Color(0xFF282D30),
-    tagText: Color(0xFF90D5C7),
+    textSecondary: Color(0xFFADAEB6),
+    textTertiary: Color(0xFF8F9099),
+    textDisabled: Color(0xFF5C5E66),
+    divider: Color(0xFF31343A),
+    outline: Color(0xFF3A3E46),
+    inputFill: Color(0xFF2B2F36),
+    inputFillFocused: Color(0xFF323843),
+    searchFill: Color(0xFF2B2F36),
+    tagBackground: Color(0xFF2B2F36),
+    tagText: Color(0xFF9CC3FF),
     navBackground: Color(0xB8252A32),
-    navSelected: Color(0xFF84BAFF),
-    navUnselected: Color(0xFFD1D5DB),
-    appBarBackground: Color(0xFF0E1513),
-    appBarForeground: Color(0xFFDDE4E1),
-    bubbleIncoming: Color(0xFF262A2C),
+    navSelected: Color(0xFF9CC3FF),
+    navUnselected: Color(0xFFF2F4F3),
+    appBarBackground: Color(0xFF14161A),
+    appBarForeground: Color(0xFFF2F4F3),
+    bubbleIncoming: Color(0xFF2B2F36),
     bubbleIncomingText: Color(0xFFF2F4F3),
-    bubbleOutgoing: Color(0xFF80C4FC),
-    bubbleOutgoingText: Color(0xFF111315),
-    feedSectionSurface: Color(0xFF162B28),
+    bubbleOutgoing: Color(0xFF2F6FE8),
+    bubbleOutgoingText: Color(0xFFFFFFFF),
+    feedSectionSurface: Color(0xFF22314A),
     feedFeaturedSurface: Color(0xFF3A2A18),
     feedFeaturedText: Color(0xFFF2B15A),
     courseCardText: Color(0xFFFFFFFF),
     timetableGrid: Color(0x33FFFFFF),
     timetableToday: Color(0x00000000),
     coursePalette: defaultCoursePalette,
+    fill: Color(0xFF2F6FE8),
+    onFill: Color(0xFFFFFFFF),
   );
 
   /// manifest 的类型与范围由导入边界校验，这里只转换已校验的值。
@@ -267,6 +278,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
   AppPalette copyWith({
     Color? primary,
     Color? onPrimary,
+    Color? fill,
+    Color? onFill,
     Color? primaryContainer,
     Color? onPrimaryContainer,
     Color? background,
@@ -343,6 +356,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
         coursePalette: coursePalette == null
             ? this.coursePalette
             : List.unmodifiable(coursePalette),
+        // 换了主色，默认按钮色就不再适用。
+        fill: fill ?? (primary == null ? this.fill : null),
+        onFill: onFill ?? (primary == null ? this.onFill : null),
       );
 
   @override
@@ -396,6 +412,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       timetableGrid: Color.lerp(timetableGrid, other.timetableGrid, t)!,
       timetableToday: Color.lerp(timetableToday, other.timetableToday, t)!,
       coursePalette: t < 0.5 ? coursePalette : other.coursePalette,
+      fill: Color.lerp(primaryFill, other.primaryFill, t),
+      onFill: Color.lerp(onPrimaryFill, other.onPrimaryFill, t),
     );
   }
 }

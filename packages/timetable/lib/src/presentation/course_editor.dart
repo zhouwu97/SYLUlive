@@ -61,6 +61,7 @@ Future<void> showTimetableCourseEditor(
                       children: [
                         if (editCourse == null && importTab != null) ...[
                           SegmentedButton<bool>(
+                            showSelectedIcon: false,
                             segments: const [
                               ButtonSegment(value: false, label: Text('手动添加')),
                               ButtonSegment(

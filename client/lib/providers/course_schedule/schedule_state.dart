@@ -73,6 +73,8 @@ abstract class _ScheduleState extends ChangeNotifier {
 
   List<CourseArchive> _archives = [];
 
+  Future<void> get restored => _sessionRestoreFuture;
+  ScheduleCacheStore? get syncStore => _scheduleStore;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   List<CourseBlock> get courses => _courses;

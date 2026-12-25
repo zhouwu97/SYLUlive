@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import '../../theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +44,7 @@ class CourseEvaluationFormSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => CourseEvaluationFormSheet(
         courseName: courseName,
@@ -325,12 +327,8 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
   }
 
   void _showHint(String message, {bool error = true}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error ? Colors.redAccent : Colors.green,
-      ),
-    );
+    (error ? AppFeedback.error : AppFeedback.success)(
+        message, context: context);
   }
 
   @override
@@ -353,14 +351,7 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: 12),
-              Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppThemeTokens.of(context).textTertiary,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              const AppSheetHandle(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Row(
@@ -431,7 +422,7 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppThemeTokens.of(context).onPrimary,
+                              color: AppThemeTokens.of(context).onPrimaryFill,
                             ),
                           )
                         : Text(
@@ -502,7 +493,6 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
             decoration: InputDecoration(
               labelText: '教师姓名',
               hintText: '请填写单独一位教师的姓名',
-              border: const OutlineInputBorder(),
               isDense: true,
               suffixIcon: _teacherNameController.text.trim().isEmpty
                   ? null
@@ -577,7 +567,6 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                 ? '已选择教师，可在此修正姓名'
                 : '将创建的新教师姓名',
             helperMaxLines: 2,
-            border: const OutlineInputBorder(),
             isDense: true,
             suffixIcon: _teacherNameController.text.trim().isEmpty
                 ? null
@@ -629,7 +618,6 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
           maxLength: kCourseEvaluationCommentMaxLength,
           decoration: const InputDecoration(
             hintText: '授课风格、考核方式、内容难度等（最多 $kCourseEvaluationCommentMaxLength 字）',
-            border: OutlineInputBorder(),
             isDense: true,
           ),
           onChanged: (_) => setState(() {}),
@@ -716,13 +704,13 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.12),
+                    color: AppThemeTokens.of(context).success.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
                     trailingBadge,
                     style:
-                        const TextStyle(fontSize: 10, color: Colors.green),
+                        TextStyle(fontSize: 10, color: AppThemeTokens.of(context).success),
                   ),
                 ),
             ],
@@ -734,8 +722,8 @@ class _CourseEvaluationFormSheetState extends State<CourseEvaluationFormSheet> {
 
   Widget _statusChip(CourseEvaluationStatus status, bool isDark) {
     final (label, color) = switch (status) {
-      CourseEvaluationStatus.published => ('已发布', Colors.green),
-      CourseEvaluationStatus.needsEdit => ('需修改', Colors.orange),
+      CourseEvaluationStatus.published => ('已发布', AppThemeTokens.of(context).success),
+      CourseEvaluationStatus.needsEdit => ('需修改', AppThemeTokens.of(context).warning),
       CourseEvaluationStatus.pending => ('待审核', Colors.blue),
       CourseEvaluationStatus.superseded => ('已废弃', Colors.grey),
     };

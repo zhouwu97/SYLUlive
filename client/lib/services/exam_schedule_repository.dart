@@ -9,7 +9,7 @@ class ExamScheduleRepository {
     final year = now.year;
     if (now.month >= 8) {
       return '$year-${year + 1}-01';
-    } else if (now.month <= 2) {
+    } else if (now.month == 1) {
       return '${year - 1}-$year-01';
     } else {
       return '${year - 1}-$year-02';
@@ -36,9 +36,16 @@ class ExamScheduleRepository {
     return result;
   }
 
+  static List<ExamModel> school = const [];
+  static List<ExamModel> combine(List<ExamModel> manual) => [
+        ...manual,
+        for (final item in school)
+          if (!manual.any(item.matches)) item,
+      ]..sort((a, b) => a.startTime.compareTo(b.startTime));
+
   Future<List<ExamModel>> load() async {
     await _pendingWrite;
-    return _read();
+    return combine(await _read());
   }
 
   Future<List<ExamModel>> _read() async {
@@ -66,7 +73,8 @@ class ExamScheduleRepository {
     }
   }
 
-  Future<void> save(List<ExamModel> exams) => _write(() => _persist(exams));
+  Future<void> save(List<ExamModel> exams) =>
+      _write(() => _persist(exams.where((e) => e.schoolId == null).toList()));
 
   Future<void> _persist(List<ExamModel> exams) async {
     final preferences = await AppPreferencesStore.getInstance();
@@ -112,6 +120,7 @@ class ExamScheduleRepository {
       });
 
   Future<void> clear() => _write(() async {
+        school = const [];
         final preferences = await AppPreferencesStore.getInstance();
         if (!await preferences.remove(localExamsKey)) {
           throw StateError('考试清理失败');

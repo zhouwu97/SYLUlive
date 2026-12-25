@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../auth/login_page_detector.dart';
@@ -124,6 +126,49 @@ final class CourseApi {
     );
   }
 
+  Future<List<SchoolExam>> exams(String year, int semester) async {
+    JiaowuRequestValidator.validateAcademicRequest(
+        year: year, semester: semester);
+    _requireAuthenticated();
+    final now = DateTime.now().millisecondsSinceEpoch.toString();
+    try {
+      final response = await _dio.post<String>('/kwgl/kscx_cxXsksxxIndex.html',
+          queryParameters: {'doType': 'query', 'gnmkdm': 'N358105'},
+          data: {
+            'xnm': year,
+            'xqm': '$semester',
+            'ksmcdmb_id': '',
+            'kch': '',
+            'kc': '',
+            'ksrq': '',
+            'kkbm_id': '',
+            '_search': 'false',
+            'nd': now,
+            'time': now,
+            'queryModel.showCount': '1000',
+            'queryModel.currentPage': '1',
+            'queryModel.sortName': ' ',
+            'queryModel.sortOrder': 'asc'
+          },
+          options: Options(
+              headers: JiaowuHeaders.course,
+              responseType: ResponseType.plain,
+              followRedirects: false));
+      final body = response.data ?? '';
+      if (response.statusCode == 302 ||
+          response.statusCode == 901 ||
+          LoginPageDetector.isLoginPage(body)) {
+        _session.markExpired();
+        throw const SessionExpiredException();
+      }
+      if (response.statusCode != 200)
+        throw const ProtocolChangedException(message: '考试查询失败');
+      return SchoolExam.parse(body, year, semester);
+    } on DioException catch (error) {
+      throw TransportErrorMapper.map(error, '考试查询');
+    }
+  }
+
   void _requireAuthenticated() {
     if (_session.state == SessionState.expired) {
       throw const SessionExpiredException();
@@ -221,4 +266,56 @@ final class _EndpointOutcome {
 
   factory _EndpointOutcome.failure(String failure) =>
       _EndpointOutcome._(failure: failure);
+}
+
+final class SchoolExam {
+  const SchoolExam(this.id, this.name, this.start, this.end, this.room);
+  final String id, name, room;
+  final DateTime start, end;
+  static List<SchoolExam> parse(String body, String year, int semester) {
+    const invalid = ProtocolChangedException(message: '考试安排格式异常，已保留原数据');
+    final Object? data;
+    try {
+      data = jsonDecode(body);
+    } on FormatException {
+      throw invalid;
+    }
+    if (data is! Map || data['items'] is! List) throw invalid;
+    final rows = data['items'] as List;
+    if ((int.tryParse('${data['totalCount']}') ?? 0) > rows.length ||
+        rows.length >= 1000) throw invalid;
+    final seen = <String>{};
+    return rows.map((row) {
+      if (row is! Map) throw invalid;
+      String field(String k) => row[k]?.toString().trim() ?? '';
+      if ((field('xnm').isNotEmpty && field('xnm') != year) ||
+          (field('xqm').isNotEmpty && field('xqm') != '$semester'))
+        throw invalid;
+      final m = RegExp(
+              r'^(\d{4}-\d\d-\d\d)\s*[(（]\s*(\d\d?:\d\d)\s*-\s*(\d\d?:\d\d)\s*[)）]$')
+          .firstMatch(field('kssj'));
+      if (m == null || field('kcmc').isEmpty) throw invalid;
+      DateTime at(String time) {
+        final stamp = '${m[1]}T${time.padLeft(5, "0")}';
+        final dt = DateTime.tryParse(stamp);
+        if (dt == null || !dt.toIso8601String().startsWith(stamp))
+          throw invalid;
+        return dt;
+      }
+
+      final start = at(m[2]!), end = at(m[3]!);
+      final id = field('sjbh').isNotEmpty
+          ? field('sjbh')
+          : jsonEncode([
+              field('kch'),
+              field('kcmc'),
+              field('ksmc'),
+              field('cxbj'),
+              start.toIso8601String()
+            ]);
+      if (!end.isAfter(start) || !seen.add(id)) throw invalid;
+      return SchoolExam(id, field('kcmc'), start, end,
+          field('cdmc').isEmpty ? field('cdbh') : field('cdmc'));
+    }).toList();
+  }
 }

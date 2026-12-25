@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'services/school_sync.dart';
 import 'app_bootstrap.dart';
 import 'platform/contracts/reminder_notification_client.dart';
 import 'platform/contracts/push_client.dart';
@@ -33,6 +36,24 @@ void _registerPlatformClients() {
       PushClient.register(UnsupportedPushClient());
       SystemNotificationClient.register(UnsupportedSystemNotificationClient());
       ExternalNavigator.register(const UnsupportedExternalNavigator());
+  }
+}
+
+@pragma('vm:entry-point')
+Future<void> schoolSyncWorker() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  _registerPlatformClients();
+  var updated = false;
+  try {
+    await SystemNotificationClient.current()
+        .initialize(onNotificationTap: (_) {});
+    updated = await SchoolSync.backgroundRefresh();
+  } catch (_) {
+    // 后台没有交互入口，保留上次快照，回到前台后处理登录。
+    updated = false;
+  } finally {
+    await const MethodChannel('shenliyuan/school_sync')
+        .invokeMethod('finished', updated);
   }
 }
 

@@ -61,6 +61,8 @@ final class AcademicProviderRouterRepository implements AcademicRepository {
   AcademicProviderId? get selectedProviderId => _selected?.provider.id;
   AcademicIdentityKey? get selectedIdentity => _selected?.provider.identity;
   AcademicProvider? get selectedProvider => _selected?.provider;
+  Future<List<SchoolExam>> exams(String year, int semester) =>
+      _selected!.exams(year, semester);
   List<AcademicIdentityBinding> get identityBindings => _identityBindings;
   int get contextGeneration => _contextGeneration;
   AcademicIdentityReadStatus get serverIdentityStatus => _serverIdentityStatus;

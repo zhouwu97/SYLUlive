@@ -70,7 +70,9 @@ void main() {
                 home: const ExamScheduleScreen()))));
     await tester.pumpAndSettle();
     Future<void> export() async {
-      await tester.tap(find.byTooltip('导出存档'));
+      await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('导出存档'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('确定导出'));
       await tester.pumpAndSettle();
@@ -112,8 +114,10 @@ void main() {
     });
     await tester.pumpWidget(const MaterialApp(home: ExamScheduleScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('导出存档'));
-    await tester.pump();
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导出存档'));
+    await tester.pumpAndSettle();
     expect(find.text('当前学期没有可导出的考试'), findsOneWidget);
   });
 }

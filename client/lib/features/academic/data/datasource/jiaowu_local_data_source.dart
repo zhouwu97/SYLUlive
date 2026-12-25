@@ -53,6 +53,9 @@ final class JiaowuLocalDataSource implements AcademicDataSource {
   @override
   Future<StudentProfile> getProfile() => _activeClient.getProfile();
 
+  Future<List<SchoolExam>> exams(String year, int semester) =>
+      _activeClient.courseApi.exams(year, semester);
+
   @override
   Future<CourseFetchResult> getCourses({
     required String year,

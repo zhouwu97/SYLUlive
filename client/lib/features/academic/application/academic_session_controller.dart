@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/academic_provider_adapters.dart';
 
 import '../../../platform/contracts/preferences_store.dart';
 import '../storage/academic_connection_store.dart';
@@ -526,6 +527,32 @@ final class AcademicSessionController extends ChangeNotifier {
       _handleProfileFailure(error, generation);
       return null;
     }
+  }
+
+  Future<List<SchoolExam>?> loadExams(String year, int semester) async {
+    final source = provider;
+    final generation = contextGeneration;
+    if (source is! UndergraduateAcademicProvider || !await _enterReadSession()) {
+      return null;
+    }
+    return _enqueue(() async {
+      if (!identical(source, provider) || !await _prepareRead(generation)) {
+        return null;
+      }
+      try {
+        final rows = await (providerRouter?.exams(year, semester) ??
+            (_repository as ProviderAcademicRepository).exams(year, semester));
+        if (!isCurrentContext(generation: generation) ||
+            !identical(source, provider)) {
+          return null;
+        }
+        _failure = null;
+        return rows;
+      } catch (error) {
+        _handleDataFailure(error, generation);
+        return null;
+      }
+    });
   }
 
   Future<CourseFetchResult?> loadCourses({

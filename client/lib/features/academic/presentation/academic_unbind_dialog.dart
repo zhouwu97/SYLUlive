@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -30,12 +31,9 @@ Future<bool> confirmAcademicUnbind(BuildContext context) async {
   }
   final result = await context.read<EduProvider>().unbind();
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-      result.success
+    AppFeedback.info(result.success
           ? '已解绑${identity.providerId.displayName}，App 登录账号不变'
-          : result.errorMessage ?? '解绑未完成，请重试',
-    )));
+          : result.errorMessage ?? '解绑未完成，请重试', context: context);
   }
   return result.success;
 }

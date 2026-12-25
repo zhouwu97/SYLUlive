@@ -7,6 +7,29 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/services/exam_schedule_repository.dart';
 
 void main() {
+  test('教务与手动考试只折叠相同安排，变更考场后分别显示且不写回手动列表', () async {
+    AppPreferencesStore.setCustomInstance(MemoryPreferencesStore());
+    addTearDown(() {
+      AppPreferencesStore.setCustomInstance(null);
+      ExamScheduleRepository.school = const [];
+    });
+    ExamModel exam(String room, [String? id]) => ExamModel(
+        name: '数学',
+        location: room,
+        startTime: DateTime(2026, 6, 1, 8),
+        endTime: DateTime(2026, 6, 1, 10),
+        schoolId: id);
+    final repo = ExamScheduleRepository();
+    await repo.save([exam('A')]);
+    ExamScheduleRepository.school = [exam('A', 'id')];
+    expect(await repo.load(), hasLength(1));
+    ExamScheduleRepository.school = [exam('B', 'id')];
+    final combined = await repo.load();
+    expect(combined.first.clashes(combined.last), isTrue);
+    await repo.save(combined);
+    ExamScheduleRepository.school = const [];
+    expect((await repo.load()).single.location, 'A');
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('读取考试页导入的本地考试安排', () async {

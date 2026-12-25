@@ -6,12 +6,15 @@ import 'package:jiaowu_dart_poc/jiaowu_dart.dart';
 
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_spacing.dart';
+import '../../../screens/auth/auth_form.dart';
 import '../../../screens/legal_documents_screen.dart';
 import '../application/academic_session_controller.dart';
 import '../application/academic_login_coordinator.dart';
 import '../domain/academic_failure.dart';
 import '../domain/academic_provider.dart';
 import '../domain/academic_repository.dart';
+import '../../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// 教务登录入口，按实际数据源说明凭据保存方式并取得对应授权。
 final class AcademicLoginDialog extends StatefulWidget {
@@ -207,6 +210,7 @@ Future<bool> ensureAcademicSessionForRead(
 }
 
 class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
+  bool _obscure = true;
   late final TextEditingController _studentIdController;
   late final TextEditingController _passwordController;
   late final TextEditingController _captchaController;
@@ -406,6 +410,33 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
     });
   }
 
+  static TextStyle _fieldStyle(AppThemeTokens tokens) =>
+      TextStyle(fontSize: 17, height: 1.3, color: tokens.textPrimary);
+  static TextStyle _rowStyle(AppThemeTokens tokens) =>
+      TextStyle(fontSize: 16, height: 1.35, color: tokens.textPrimary);
+  static TextStyle _hintStyle(AppThemeTokens tokens) =>
+      TextStyle(fontSize: 13, height: 1.4, color: tokens.textSecondary);
+
+  /// 与登录页同一种输入行：一张卡里几行，标签在上、内容在下。
+  static InputDecoration _field(AppThemeTokens tokens, String label,
+          {String? hint, Widget? suffix}) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        suffixIcon: suffix,
+        labelStyle: TextStyle(fontSize: 17, color: tokens.textTertiary),
+        floatingLabelStyle:
+            TextStyle(fontSize: 16, color: tokens.textTertiary),
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
+      );
+
   Future<void> _cancel() async {
     if (_submitting) return;
     setState(() => _submitting = true);
@@ -441,6 +472,7 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                   )
                 : null);
         final serverBinding = _serverBindingFlow;
+        final tokens = AppThemeTokens.of(context);
         final selectingProvider =
             serverBinding && !_identityLocked && !widget.changeIdentity;
 
@@ -450,6 +482,7 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
             title: Text(widget.changeIdentity
                 ? '更换教务学号'
                 : (serverBinding ? '绑定教务账号' : '本机直连教务')),
+            contentPadding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
             content: ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * 0.68,
@@ -466,17 +499,25 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                             ? '在本机登录新学号成功后更换，并清除旧学号的本机资料。登录失败保留原账号。'
                             : serverBinding
                                 ? '本设备直接登录所选教务系统。登录成功后自动同步绑定，服务器仅临时使用学校会话核对本人学号，不保存密码或学校会话；同步失败不影响本机使用。'
-                                : '密码用于学校登录；会话材料仅以加密形式保存在本机，可随时断开或清除。',
-                        style: Theme.of(context).textTheme.bodySmall,
+                                : '密码用于学校登录；登录状态加密保存在本机，可随时断开或清除。',
+                        style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.5,
+                            color: tokens.textSecondary),
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (selectingProvider) ...[
-                        DropdownButtonFormField<AcademicProviderId>(
-                          initialValue: _selectedProviderId,
-                          decoration: const InputDecoration(
-                            labelText: '教务类型',
-                            prefixIcon: Icon(Icons.school_outlined),
-                          ),
+                      const SizedBox(height: 16),
+                      AuthFieldGroup(
+                        hasError: failure != null,
+                        children: [
+                          if (selectingProvider)
+                            DropdownButtonFormField<AcademicProviderId>(
+                              initialValue: _selectedProviderId,
+                              style: _fieldStyle(tokens),
+                              dropdownColor: tokens.isDark
+                                  ? AppColors.surfaceMutedDark
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              decoration: _field(tokens, '教务类型'),
                           items: AcademicProviderId.values
                               .map(
                                 (provider) => DropdownMenuItem(
@@ -508,105 +549,121 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                                   }
                                 },
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      if (_identityLocked) ...[
-                        InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: '教务类型',
-                            prefixIcon: Icon(Icons.school_outlined),
-                            helperText: '恢复当前账号时学号固定，更换学号请到教务设置',
+                          if (_identityLocked)
+                            InputDecorator(
+                              decoration: _field(tokens, '教务类型'),
+                              child: Text(
+                                _trustedIdentity!.providerId.displayName,
+                                style: _fieldStyle(tokens),
+                              ),
+                            ),
+                          TextFormField(
+                            controller: _studentIdController,
+                            style: _fieldStyle(tokens),
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.username],
+                            enabled: !isBusy && !awaitingCaptcha,
+                            readOnly: _identityLocked,
+                            decoration: _field(tokens, '教务学号'),
+                            validator: (value) =>
+                                value == null || value.trim().isEmpty
+                                    ? '请输入教务学号'
+                                    : null,
                           ),
-                          child: Text(_trustedIdentity!.providerId.displayName),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      TextFormField(
-                        controller: _studentIdController,
-                        keyboardType: TextInputType.text,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.username],
-                        enabled: !isBusy && !awaitingCaptcha,
-                        readOnly: _identityLocked,
-                        decoration: InputDecoration(
-                          labelText: '教务学号',
-                          prefixIcon: const Icon(Icons.badge_outlined),
-                          helperText: _identityLocked ? '当前本机教务账号：恢复时学号固定' : null,
-                        ),
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                                ? '请输入教务学号'
-                                : null,
+                          TextFormField(
+                            controller: _passwordController,
+                            style: _fieldStyle(tokens),
+                            obscureText: _obscure,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.password],
+                            enabled: !isBusy && !awaitingCaptcha,
+                            decoration: _field(
+                              tokens,
+                              '教务密码',
+                              hint: _usingSavedCredential ? '已安全保存' : null,
+                              suffix: IconButton(
+                                tooltip: _obscure ? '显示密码' : '隐藏密码',
+                                onPressed: () =>
+                                    setState(() => _obscure = !_obscure),
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                  size: 22,
+                                  color: tokens.textTertiary,
+                                ),
+                              ),
+                            ),
+                            validator: (value) =>
+                                value == null || value.isEmpty
+                                    ? '请输入教务密码'
+                                    : null,
+                            onFieldSubmitted: (_) {
+                              if (!isBusy && !awaitingCaptcha) _submitLogin();
+                            },
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: true,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.password],
-                        enabled: !isBusy && !awaitingCaptcha,
-                        decoration: InputDecoration(
-                          labelText: '教务密码',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          hintText: _usingSavedCredential ? '已安全保存' : null,
-                          helperText:
-                              awaitingCaptcha ? '密码已在本次登录中保留，无需重新输入' : null,
-                        ),
-                        validator: (value) =>
-                            value == null || value.isEmpty ? '请输入教务密码' : null,
-                        onFieldSubmitted: (_) {
-                          if (!isBusy && !awaitingCaptcha) _submitLogin();
-                        },
-                      ),
-                      if (!kIsWeb)
-                        SwitchListTile(
-                          value: _saveCredentials,
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('在本机安全保存登录凭据'),
-                          subtitle: Text(
-                            _usingSavedCredential
-                                ? '学号和密码仅保存在设备系统安全存储中'
-                                : '用于会话过期后自动重连；绑定同步不上传本机保存的密码',
+                      if (_identityLocked || awaitingCaptcha)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 7, 18, 0),
+                          child: Text(
+                            awaitingCaptcha
+                                ? '密码已在本次登录中保留，无需重新输入'
+                                : '恢复当前账号时学号固定，更换学号请到教务设置',
+                            style: TextStyle(
+                                fontSize: 13,
+                                height: 1.4,
+                                color: tokens.textSecondary),
                           ),
-                          onChanged:
-                              isBusy || awaitingCaptcha || _loadingPreferences
-                                  ? null
-                                  : (value) => setState(
-                                        () => _saveCredentials = value,
-                                      ),
                         ),
+                      const SizedBox(height: 14),
                       if (!kIsWeb)
-                        SwitchListTile(
-                          value: _saveAcademicData,
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('在本机保存教务资料'),
-                          subtitle: const Text(
-                            kIsWeb
-                                ? '网页版不会保存教务密码或教务资料'
-                                : '教务资料保存到当前 App 账号隔离的本地加密保险箱',
+                        AuthFieldGroup(children: [
+                          SwitchListTile(
+                            value: _saveCredentials,
+                            contentPadding:
+                                const EdgeInsets.fromLTRB(18, 2, 12, 2),
+                            title: Text('在本机保存密码', style: _rowStyle(tokens)),
+                            subtitle: Text('只存在本机，登录过期后自动重连',
+                                style: _hintStyle(tokens)),
+                            onChanged: AppHaptics.ticked(
+                                isBusy || awaitingCaptcha || _loadingPreferences
+                                    ? null
+                                    : (value) => setState(
+                                        () => _saveCredentials = value)),
                           ),
-                          onChanged: kIsWeb ||
-                                  isBusy ||
-                                  awaitingCaptcha ||
-                                  _loadingPreferences
-                              ? null
-                              : (value) => setState(
-                                    () => _saveAcademicData = value,
-                                  ),
-                        ),
-                      if (serverBinding)
+                          SwitchListTile(
+                            value: _saveAcademicData,
+                            contentPadding:
+                                const EdgeInsets.fromLTRB(18, 2, 12, 2),
+                            title: Text('在本机保存教务资料', style: _rowStyle(tokens)),
+                            subtitle: Text('加密保存，各账号互相隔离',
+                                style: _hintStyle(tokens)),
+                            onChanged: AppHaptics.ticked(
+                                isBusy || awaitingCaptcha || _loadingPreferences
+                                    ? null
+                                    : (value) => setState(
+                                        () => _saveAcademicData = value)),
+                          ),
+                        ]),
+                      if (serverBinding) ...[
+                        const SizedBox(height: 6),
                         CheckboxListTile(
                           value: _consentAccepted,
-                          contentPadding: EdgeInsets.zero,
+                          contentPadding: const EdgeInsets.only(left: 6),
                           controlAffinity: ListTileControlAffinity.leading,
-                          title: const Text('我已阅读并同意教务数据专项授权'),
-                          subtitle: const Text('手机登录教务成功后自动登记绑定；缺少服务器记录时自动补交。学校会话仅用于本次核验，服务器只保存学号、教务类型和核验结果。'),
+                          title: Text('我已阅读并同意教务数据专项授权',
+                              style: _rowStyle(tokens).copyWith(fontSize: 15)),
+                          subtitle: Text(
+                              '手机登录教务成功后自动登记绑定；缺少服务器记录时自动补交。学校会话仅用于本次核验，服务器只保存学号、教务类型和核验结果。',
+                              style: _hintStyle(tokens)),
                           onChanged: isBusy || awaitingCaptcha
                               ? null
                               : (value) => setState(
                                   () => _consentAccepted = value ?? false),
                         ),
-                      if (serverBinding)
                         TextButton(
                           onPressed: isBusy
                               ? null
@@ -616,6 +673,7 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                                   ),
                           child: const Text('查看教务数据专项授权'),
                         ),
+                      ],
                       Column(
                         key: _feedbackKey,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -805,7 +863,6 @@ final class _CaptchaPanel extends StatelessWidget {
             helperText: challenge?.suggestedCode == null
                 ? null
                 : '本机已填入候选：${challenge!.suggestedCode}，请核对图片后提交',
-            prefixIcon: const Icon(Icons.verified_outlined),
           ),
         ),
       ],
@@ -832,10 +889,10 @@ final class _FailureMessage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
             size: 20,
-            color: AppColors.danger,
+            color: AppThemeTokens.of(context).error,
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(

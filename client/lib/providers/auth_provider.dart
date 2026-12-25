@@ -36,6 +36,22 @@ part 'auth_session_interceptor.dart';
 part 'auth_account_operations.dart';
 
 class AuthProvider extends _AuthSession with _AccountOperations {
+  /// 后台任务仅使用仍在有效期内的账号，不刷新登录或触发账号清理。
+  static Future<String?> storedBackgroundUser() async {
+    final credentials = await _PlatformAuthCredentialStore().read();
+    final expires = credentials.accessTokenExpiresAt;
+    if (credentials.token?.isNotEmpty != true ||
+        credentials.userJson == null ||
+        expires == null ||
+        !expires.isAfter(DateTime.now())) {
+      return null;
+    }
+    final user = User.fromJson(jsonDecode(credentials.userJson!));
+    return user.legalConsentsActive && !user.legalConsentsRequired
+        ? user.id.toString()
+        : null;
+  }
+
   AuthProvider(
     super.dio, {
     super.credentialStore,

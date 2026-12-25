@@ -80,24 +80,33 @@ class LocalSystemNotificationClient implements SystemNotificationClient {
   }) async {
     if (!_ready) return;
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'private_message_channel',
-        '私信通知',
-        channelDescription: '接收新私信时的横幅和声音提醒',
-        importance: Importance.max,
-        priority: Priority.high,
-        ticker: '您有一条新私信',
-      ),
-      iOS: DarwinNotificationDetails(
-        presentAlert: true,
-        presentBanner: true,
-        presentList: true,
-        presentBadge: true,
-        presentSound: true,
-        threadIdentifier: 'private_messages',
-      ),
-    );
+    final details = payload['type'] == 'school_sync'
+        ? const NotificationDetails(
+            android: AndroidNotificationDetails('school_sync', '教务更新',
+                importance: Importance.high, priority: Priority.high),
+            iOS: DarwinNotificationDetails(
+                presentAlert: true,
+                presentSound: true,
+                threadIdentifier: 'school_sync'),
+          )
+        : const NotificationDetails(
+            android: AndroidNotificationDetails(
+              'private_message_channel',
+              '私信通知',
+              channelDescription: '接收新私信时的横幅和声音提醒',
+              importance: Importance.max,
+              priority: Priority.high,
+              ticker: '您有一条新私信',
+            ),
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentBanner: true,
+              presentList: true,
+              presentBadge: true,
+              presentSound: true,
+              threadIdentifier: 'private_messages',
+            ),
+          );
     await _plugin.show(
       id,
       title,

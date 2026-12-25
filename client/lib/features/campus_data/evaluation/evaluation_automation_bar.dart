@@ -2,6 +2,8 @@ import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'evaluation_automation_models.dart';
+import '../../../theme/app_theme_tokens.dart';
+import '../../../theme/app_colors.dart';
 import 'evaluation_automation_controller.dart';
 
 class EvaluationAutomationBar extends StatelessWidget {
@@ -40,13 +42,13 @@ class EvaluationAutomationBar extends StatelessWidget {
 
     if (state == EvaluationAutomationState.completed) {
       statusText = progress.message ?? '已完成';
-      statusColor = Colors.green;
+      statusColor = AppThemeTokens.of(context).success;
     } else if (state == EvaluationAutomationState.failed) {
       statusText = progress.message ?? '发生错误: ${progress.error}';
-      statusColor = Colors.red;
+      statusColor = AppThemeTokens.of(context).error;
     } else if (state == EvaluationAutomationState.stopped) {
       statusText = progress.message ?? '已手动停止';
-      statusColor = Colors.orange;
+      statusColor = AppThemeTokens.of(context).warning;
     }
 
     return SafeArea(
@@ -87,7 +89,7 @@ class EvaluationAutomationBar extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 progress.error!,
-                style: const TextStyle(color: Colors.red, fontSize: 12),
+                style: TextStyle(color: AppThemeTokens.of(context).error, fontSize: 12),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -117,7 +119,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: () => _confirmBatch(context, submit: true),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red[700],
+                      backgroundColor: AppColors.dangerFill,
                       foregroundColor: Colors.white,
                     ),
                     child: const Text('全自动提交全部待评 (慎用)'),
@@ -216,7 +218,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                     icon: const Icon(Icons.stop),
                     label: const Text('停止'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
+                      backgroundColor: AppColors.dangerFill,
                       foregroundColor: Colors.white,
                     ),
                   ),
@@ -270,13 +272,7 @@ class EvaluationAutomationBar extends StatelessWidget {
     return showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.red),
-            SizedBox(width: 8),
-            Text('警告：全自动提交'),
-          ],
-        ),
+        title: const Text('警告：全自动提交'),
         content: const Text(
           '此操作将自动为您填满所有评分和评语并点击“提交”按钮！\n\n'
           '⚠️ 评价一旦提交将无法修改！\n\n'
@@ -290,7 +286,7 @@ class EvaluationAutomationBar extends StatelessWidget {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.dangerFill,
               foregroundColor: Colors.white,
             ),
             child: const Text('确认提交'),

@@ -238,6 +238,7 @@ class ScheduleArchiveSnapshot {
 /// 从 AES-GCM 认证通过的课表快照解析出的完整学期集合。
 class ScheduleVaultSnapshot {
   ScheduleVaultSnapshot({
+    this.syncData = const {},
     required Map<String, ScheduleTermSnapshot> terms,
     required this.fetchedAt,
     required this.expiresAt,
@@ -248,6 +249,7 @@ class ScheduleVaultSnapshot {
             ? null
             : Map<String, dynamic>.unmodifiable(selectedTerm);
 
+  final Map<String, dynamic> syncData;
   final Map<String, ScheduleTermSnapshot> terms;
   final Map<String, dynamic>? selectedTerm;
   final DateTime fetchedAt;
@@ -374,7 +376,8 @@ class ScheduleCacheStore {
         ? null
         : Map<String, dynamic>.from(rawSelectedTerm as Map);
     final terms = Map<String, dynamic>.from(rawTerms);
-    if (terms.isEmpty && selectedTerm == null) return null;
+    final syncData = encryptedSnapshot.payload['sync_data'];
+    if (terms.isEmpty && selectedTerm == null && syncData == null) return null;
 
     final parsed = <String, ScheduleTermSnapshot>{};
     for (final entry in terms.entries) {
@@ -390,6 +393,9 @@ class ScheduleCacheStore {
       }
     }
     return ScheduleVaultSnapshot(
+      syncData: syncData == null
+          ? const {}
+          : Map<String, dynamic>.from(syncData as Map),
       terms: parsed,
       selectedTerm: selectedTerm,
       fetchedAt: encryptedSnapshot.fetchedAt,
@@ -724,7 +730,11 @@ class ScheduleCacheStore {
         : ScheduleWriteResult.rejected;
   }
 
+  Future<ScheduleWriteResult> saveSyncData(Map<String, dynamic> data) =>
+      _mutateVault(syncData: data);
+
   Future<ScheduleWriteResult> _mutateVault({
+    Map<String, dynamic>? syncData,
     void Function(Map<String, dynamic> terms)? update,
     Map<String, dynamic>? selectedTerm,
   }) async {
@@ -768,6 +778,8 @@ class ScheduleCacheStore {
         expiresAt: existing?.expiresAt ?? now.add(_expiry),
         payload: {
           'terms': terms,
+          if (syncData != null || existing?.payload['sync_data'] != null)
+            'sync_data': syncData ?? existing?.payload['sync_data'],
           if (selected is Map) 'selected_term': selected,
         },
       );

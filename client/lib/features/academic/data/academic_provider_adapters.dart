@@ -481,6 +481,11 @@ final class UndergraduateAcademicProvider implements AcademicProvider {
     return profile;
   }
 
+  Future<List<SchoolExam>> exams(String year, int semester) {
+    _ensureOpen();
+    return (_source as JiaowuLocalDataSource).exams(year, semester);
+  }
+
   /// 本科协议已经由底层 POC 提供成绩和学业情况解析，桥接层只暴露
   /// 这些真实存在的调用，不在 Provider 内重新推导成绩或 GPA。
   Future<GradeFetchResult> fetchGrades({

@@ -143,6 +143,9 @@ final class ProviderAcademicRepository implements AcademicRepository {
     throw const ProtocolChangedException(message: '当前 Provider 尚未开放学生资料解析');
   }
 
+  Future<List<SchoolExam>> exams(String year, int semester) =>
+      _read(() => (provider as UndergraduateAcademicProvider).exams(year, semester));
+
   @override
   Future<CourseFetchResult> getCourses(
       {required String year,

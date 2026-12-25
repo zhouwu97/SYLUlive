@@ -93,6 +93,7 @@
 	<string>用于将用户选择保存的图片保存至系统相册</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>

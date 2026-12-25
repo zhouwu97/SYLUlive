@@ -8,6 +8,37 @@ import 'package:test/test.dart';
 import '../helpers/queued_http_adapter.dart';
 
 void main() {
+  test('考试安排独立于课表，保留重修并使用考场编号', () async {
+    final setup = _buildClient([
+      QueuedHttpResponse(
+          statusCode: 200,
+          body:
+              '{"items":[{"sjbh":"a","kcmc":"补考","cxbj":"是","kssj":"2026-06-01(8:00-10:00)","cdbh":"A"}]}')
+    ]);
+    addTearDown(() => setup.client.close(force: true));
+    final rows = await setup.client.courseApi.exams('2025', 12);
+    expect(rows.single.room, 'A');
+    expect(rows.single.start, DateTime(2026, 6, 1, 8));
+    expect(setup.adapter.requests.single.path, '/kwgl/kscx_cxXsksxxIndex.html');
+    expect(setup.adapter.requests.single.data['xqm'], '12');
+  });
+  for (final bad in [
+    '{}',
+    '{"items":[{"kcmc":"未定","kssj":"2026-02-30(09:00-11:00)"}]}',
+    '{"items":[],"totalCount":2}'
+  ]) {
+    test(
+        '考试响应不完整不能覆盖缓存 $bad',
+        () => expect(() => SchoolExam.parse(bad, '2025', 12),
+            throwsA(isA<ProtocolChangedException>())));
+  }
+  test('考试查询会话过期停止解析', () async {
+    final setup = _buildClient([QueuedHttpResponse(statusCode: 901, body: '')]);
+    addTearDown(() => setup.client.close(force: true));
+    await expectLater(setup.client.courseApi.exams('2025', 12),
+        throwsA(isA<SessionExpiredException>()));
+  });
+
   test('Desktop 课表请求按协议参数返回 RawCourse', () async {
     final setup = _buildClient([_jsonResponse('desktop_normal.json')]);
     final client = setup.client;

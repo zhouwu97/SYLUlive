@@ -6,6 +6,8 @@ import WidgetKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var schoolSync: FlutterMethodChannel?
+  private var stopSchoolWorker: (() -> Void)?
   private static let widgetChannel = "shenliyuan/widget"
   private static let appIconChannel = "app_icon"
   private static let deepLinkChannel = "shenliyuan/deeplink"
@@ -50,15 +52,60 @@ import WidgetKit
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    stopSchoolWorker?()
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     engineBridge.applicationRegistrar.register(CatSightingMapFactory(messenger: messenger),
                                                withId: "sylulive/cats/native_map")
+    let channel = FlutterMethodChannel(name: "shenliyuan/school_sync", binaryMessenger: messenger)
+    schoolSync = channel
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "enable" else { result(FlutterMethodNotImplemented); return }
+      let enabled = call.arguments as? Bool == true
+      UIApplication.shared.setMinimumBackgroundFetchInterval(enabled ? 6 * 3600 : UIApplication.backgroundFetchIntervalNever)
+      result(nil)
+    }
     registerWidgetChannel(messenger)
     registerAppIconChannel(messenger)
     registerDeepLinkChannel(messenger)
     registerPushChannel(messenger)
     dispatchPendingDeepLink()
+  }
+
+  override func application(
+    _ application: UIApplication,
+    performFetchWithCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    guard stopSchoolWorker == nil else { completionHandler(.noData); return }
+    var worker: FlutterEngine?
+    var finished = false
+    func finish(_ value: UIBackgroundFetchResult) {
+      guard !finished else { return }
+      finished = true
+      self.stopSchoolWorker = nil
+      worker?.destroyContext()
+      worker = nil
+      completionHandler(value)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 25) { finish(.failed) }
+    if let channel = schoolSync {
+      channel.invokeMethod("refresh", arguments: nil) { value in
+        finish(value as? Bool == true ? .newData : .noData)
+      }
+      return
+    }
+    let engine = FlutterEngine(name: "school-sync", project: nil, allowHeadlessExecution: true)
+    worker = engine
+    stopSchoolWorker = { finish(.noData) }
+    guard engine.run(withEntrypoint: "schoolSyncWorker") else { finish(.failed); return }
+    GeneratedPluginRegistrant.register(with: engine)
+    registerWidgetChannel(engine.binaryMessenger)
+    let channel = FlutterMethodChannel(name: "shenliyuan/school_sync", binaryMessenger: engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "finished" else { result(FlutterMethodNotImplemented); return }
+      result(nil)
+      DispatchQueue.main.async { finish(call.arguments as? Bool == true ? .newData : .noData) }
+    }
   }
 
   func handleIncomingURL(_ url: URL) {

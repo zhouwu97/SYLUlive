@@ -1,6 +1,8 @@
 /// Teaching Evaluation Assistant screen.
 library;
 
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
@@ -10,13 +12,17 @@ import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import '../../../widgets/glass_capsule.dart';
 import '../../../platform/contracts/external_navigator.dart';
 import 'evaluation_constants.dart';
 import 'evaluation_models.dart';
 import 'evaluation_page_detector.dart';
 import 'evaluation_webview_controller.dart';
 import 'evaluation_automation_controller.dart';
+import '../../../theme/app_theme_tokens.dart';
+import '../../../theme/app_colors.dart';
 import 'evaluation_automation_bar.dart';
+import '../../../widgets/fading_app_bar.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  Main screen
@@ -39,8 +45,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   @override
   void initState() {
     super.initState();
-    _automationCtrl = EvaluationAutomationController(webViewController: _evalCtrl)
-      ..addListener(_syncRunning);
+    _automationCtrl =
+        EvaluationAutomationController(webViewController: _evalCtrl)
+          ..addListener(_syncRunning);
     _evalCtrl.onPageTypeChanged = _onPageTypeChanged;
     _evalCtrl.onFillCompleted = _onFillCompleted;
     _evalCtrl.onError = _onError;
@@ -73,9 +80,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
 
   void _onError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-    );
+    AppFeedback.info(message, context: context);
   }
 
   Future<void> _handleFill() async {
@@ -127,7 +132,8 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style:
+                ElevatedButton.styleFrom(backgroundColor: AppColors.dangerFill),
             child: const Text('清除'),
           ),
         ],
@@ -168,69 +174,87 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
 
     return Scaffold(
       backgroundColor: isDark ? Colors.black : Colors.white,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('教学评价助手'),
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
-          IconButton(
-            onPressed: _isRunning ? null : _evalCtrl.reload,
-            icon: const Icon(Icons.refresh),
-            tooltip: '刷新页面',
-          ),
-          IconButton(
-            onPressed: _isRunning ? null : _evalCtrl.goToIndex,
-            icon: const Icon(Icons.home_outlined),
-            tooltip: '评价首页',
-          ),
-          IconButton(
-            onPressed: canFill ? _handleFill : null,
-            icon: _evalCtrl.isFilling
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Icon(
-                    Icons.auto_fix_high,
-                    color: canFill ? null : Colors.grey,
+          GlassCapsuleActions(children: [
+            IconButton(
+              onPressed: canFill ? _handleFill : null,
+              icon: _evalCtrl.isFilling
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      Icons.auto_fix_high,
+                      color: canFill ? null : Colors.grey,
+                    ),
+              tooltip: '一键填写',
+            ),
+            AppPopupMenuButton<String>(
+              onSelected: (value) {
+                switch (value) {
+                  case 'reload':
+                    _evalCtrl.reload();
+                  case 'index':
+                    _evalCtrl.goToIndex();
+                  case 'diagnostics':
+                    _showDiagnostics();
+                  case 'clear_cookies':
+                    _handleClearCookies();
+                }
+              },
+              itemBuilder: (ctx) => [
+                PopupMenuItem(
+                  value: 'reload',
+                  enabled: !_isRunning,
+                  child: const Row(
+                    children: [
+                      Icon(Icons.refresh, size: 20),
+                      SizedBox(width: 8),
+                      Text('刷新页面'),
+                    ],
                   ),
-            tooltip: '一键填写',
-          ),
-          AppPopupMenuButton<String>(
-            onSelected: (value) {
-              switch (value) {
-                case 'diagnostics':
-                  _showDiagnostics();
-                case 'clear_cookies':
-                  _handleClearCookies();
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'diagnostics',
-                child: Row(
-                  children: [
-                    Icon(Icons.bug_report_outlined, size: 20),
-                    SizedBox(width: 8),
-                    Text('页面诊断'),
-                  ],
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'clear_cookies',
-                child: Row(
-                  children: [
-                    Icon(Icons.cleaning_services_outlined, size: 20),
-                    SizedBox(width: 8),
-                    Text('清除登录状态'),
-                  ],
+                PopupMenuItem(
+                  value: 'index',
+                  enabled: !_isRunning,
+                  child: const Row(
+                    children: [
+                      Icon(Icons.home_outlined, size: 20),
+                      SizedBox(width: 8),
+                      Text('评价首页'),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const PopupMenuItem(
+                  value: 'diagnostics',
+                  child: Row(
+                    children: [
+                      Icon(Icons.bug_report_outlined, size: 20),
+                      SizedBox(width: 8),
+                      Text('页面诊断'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'clear_cookies',
+                  child: Row(
+                    children: [
+                      Icon(Icons.cleaning_services_outlined, size: 20),
+                      SizedBox(width: 8),
+                      Text('清除登录状态'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ]),
         ],
-      ),
+      )),
       body: Column(
         children: [
           const EvaluationInfoBanner(),
@@ -310,7 +334,8 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         _evalCtrl.onLoadStart();
       },
       onProgressChanged: (controller, progress) {
-        if (mounted && _evalCtrl.currentPageType == EvaluationPageType.loading) {
+        if (mounted &&
+            _evalCtrl.currentPageType == EvaluationPageType.loading) {
           setState(() {
             _loadingProgress = progress / 100.0;
           });
@@ -354,9 +379,8 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         }
         final tls = error.type == WebResourceErrorType.FAILED_SSL_HANDSHAKE ||
             error.type == WebResourceErrorType.SECURE_CONNECTION_FAILED;
-        _evalCtrl.onLoadError(tls
-            ? '无法与教务网站建立安全连接，请检查设备时间和网络后重试。'
-            : '无法连接教务网站，请检查网络后重试。');
+        _evalCtrl.onLoadError(
+            tls ? '无法与教务网站建立安全连接，请检查设备时间和网络后重试。' : '无法连接教务网站，请检查网络后重试。');
       },
       onReceivedHttpError: (controller, request, errorResponse) {
         if (request.isForMainFrame != true) return;
@@ -416,20 +440,20 @@ class EvaluationStatusChip extends StatelessWidget {
     required this.isDark,
   });
 
-  Color _statusColor() {
+  Color _statusColor(BuildContext context) {
     switch (pageType) {
       case EvaluationPageType.evaluationForm:
-        return Colors.green;
+        return AppThemeTokens.of(context).success;
       case EvaluationPageType.login:
-        return Colors.orange;
+        return AppThemeTokens.of(context).warning;
       case EvaluationPageType.courseList:
         return Colors.blue;
       case EvaluationPageType.submitted:
-        return Colors.green;
+        return AppThemeTokens.of(context).success;
       case EvaluationPageType.sessionExpired:
       case EvaluationPageType.accessDenied:
       case EvaluationPageType.loadFailed:
-        return Colors.red;
+        return AppThemeTokens.of(context).error;
       case EvaluationPageType.loading:
       case EvaluationPageType.unknown:
         return Colors.grey;
@@ -439,7 +463,7 @@ class EvaluationStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = EvaluationPageDetector.label(pageType);
-    final color = _statusColor();
+    final color = _statusColor(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -490,7 +514,7 @@ class EvaluationResultSheet {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -499,15 +523,8 @@ class EvaluationResultSheet {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[400],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              const Center(
+                child: AppSheetHandle(),
               ),
               const SizedBox(height: 16),
               Row(
@@ -519,10 +536,10 @@ class EvaluationResultSheet {
                             ? Icons.warning_amber_rounded
                             : Icons.check_circle_outline,
                     color: hasError
-                        ? Colors.red
+                        ? AppThemeTokens.of(context).error
                         : result.hasUnresolved
-                            ? Colors.orange
-                            : Colors.green,
+                            ? AppThemeTokens.of(context).warning
+                            : AppThemeTokens.of(context).success,
                     size: 28,
                   ),
                   const SizedBox(width: 12),
@@ -539,7 +556,8 @@ class EvaluationResultSheet {
               ),
               const SizedBox(height: 16),
               if (hasError)
-                Text(result.error!, style: const TextStyle(color: Colors.red))
+                Text(result.error!,
+                    style: TextStyle(color: AppThemeTokens.of(context).error))
               else ...[
                 if (result.radioTotalGroups > 0) ...[
                   _ResultRow(
@@ -565,13 +583,14 @@ class EvaluationResultSheet {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Icon(Icons.edit_note,
-                          size: 18, color: Colors.orange),
+                      Icon(Icons.edit_note,
+                          size: 18, color: AppThemeTokens.of(context).warning),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           '建议内容为选填，${result.optionalCommentCount} 项未自动填写。',
-                          style: const TextStyle(color: Colors.orange),
+                          style: TextStyle(
+                              color: AppThemeTokens.of(context).warning),
                         ),
                       ),
                     ],
@@ -637,7 +656,7 @@ class EvaluationResultSheet {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const BackButtonIcon(),
                   label: const Text('返回检查'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -681,13 +700,7 @@ class DiagnosticsDialog {
     showAppDialog(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.bug_report_outlined, size: 20),
-            SizedBox(width: 8),
-            Text('页面诊断'),
-          ],
-        ),
+        title: const Text('页面诊断'),
         content: SingleChildScrollView(
           child: SelectableText(
             message,

@@ -43,3 +43,5 @@ export 'src/parser/week_parser.dart';
 export 'src/session/jiaowu_session.dart';
 export 'src/session/session_state.dart';
 
+
+export 'src/api/course_api.dart' show SchoolExam;

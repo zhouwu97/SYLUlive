@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,11 +20,9 @@ void _afterAdminDishChange(BuildContext context, bool ok, String successText) {
     // 改名、隐藏、合并都会影响首页热门菜品和排行里的菜品数。
     context.read<CanteenDiscoveryProvider>().invalidateRanking();
   }
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(ok
+  AppFeedback.error(ok
         ? successText
-        : context.read<CanteenProvider>().errorMessage ?? '操作失败，请稍后重试'),
-  ));
+        : context.read<CanteenProvider>().errorMessage ?? '操作失败，请稍后重试', context: context);
 }
 
 Future<bool> showAdminRenameDishDialog(
@@ -121,28 +121,24 @@ Future<bool> showAdminMergeDishFlow(
   final all = candidates ?? await provider.adminListDishes(canteenId);
   if (!context.mounted) return false;
   if (all == null) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(provider.errorMessage ?? '菜品列表加载失败，请重试'),
-    ));
+    AppFeedback.error(provider.errorMessage ?? '菜品列表加载失败，请重试', context: context);
     return false;
   }
   final targets = all
       .where((dish) => dish.id != sourceDishId && !dish.isHidden)
       .toList(growable: false);
   if (targets.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('这家店没有其他上架菜品可以合并')),
-    );
+    AppFeedback.info('这家店没有其他上架菜品可以合并', context: context);
     return false;
   }
   final isDark = Theme.of(context).brightness == Brightness.dark;
-  final target = await showModalBottomSheet<AdminCanteenDish>(
+  final target = await showAppModalBottomSheet<AdminCanteenDish>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: CanteenTheme.surfaceBg(isDark),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) =>
         _MergeTargetSheet(sourceName: sourceDishName, targets: targets),
@@ -213,7 +209,7 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
               child: Text(
                 '把「${widget.sourceName}」合并到…',
                 style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
             ),
             Padding(

@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +16,9 @@ import '../widgets/canteen/canteen_ranking_filter.dart';
 import 'canteen_detail_screen.dart';
 import 'canteen_nostalgia_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 完整排行榜：综合排序 / 低分优先 / 评价人数。
 /// rank 由服务端返回；同时展示原始星级、评价人数与综合分，便于用户理解。
@@ -67,21 +72,18 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
     await provider.loadRanking(
         sort: _sort, scope: CanteenRankingScope.current, forceRefresh: true);
     if (!mounted || provider.rankingError == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(provider.rankingError!)),
-    );
+    AppFeedback.info(provider.rankingError!, context: context);
   }
 
   void _showExplanation(bool isDark) {
     showAppDialog<void>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        backgroundColor: CanteenTheme.surfaceBg(isDark),
         title: Text(
           '综合排序是怎么算的？',
           style: TextStyle(
             fontSize: 17,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             color: CanteenTheme.textPrimaryColor(isDark),
           ),
         ),
@@ -150,8 +152,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
     final success =
         await context.read<CanteenProvider>().deleteCanteen(item.id);
     if (success && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('删除成功')));
+      AppFeedback.success('删除成功', context: context);
       context.read<CanteenDiscoveryProvider>().invalidateRanking();
       context
           .read<CanteenDiscoveryProvider>()
@@ -169,19 +170,20 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
-        title: const Text(
-          '商家排行',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
+        title: const Text('商家排行'),
         actions: [
-          TextButton(
+          GlassCapsuleActions(children: [
+            IconButton(
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
                       builder: (_) => const CanteenNostalgiaScreen())),
-              child: const Text('怀旧'))
+              tooltip: '怀旧',
+              icon: const Icon(Icons.history_rounded),
+            ),
+          ])
         ],
         centerTitle: true,
         elevation: 0,
@@ -190,7 +192,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
             AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
-      ),
+      )),
       body: Column(
         children: [
           CanteenRankingFilterBar(
@@ -207,7 +209,15 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
           ),
           _buildExplanationLine(isDark),
           const SizedBox(height: 4),
-          Expanded(child: _buildList(isDark)),
+          Expanded(
+            child: Selector<CanteenDiscoveryProvider, bool>(
+              selector: (_, p) => p.rankingLoading && p.rankingItems.isEmpty,
+              builder: (_, loading, __) => RevealAfterLoading(
+                loading: loading,
+                child: _buildList(isDark),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -288,7 +298,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
           );
         }
 
-        return RefreshIndicator(
+        return AppRefreshIndicator(
           onRefresh: _refreshRanking,
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -297,6 +307,8 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
             itemBuilder: (_, index) {
               final item = items[index];
               return CanteenRankingItemTile(
+                first: index == 0,
+                last: index == items.length - 1,
                 item: item,
                 onTap: () => _openDetail(item),
                 onLongPress: isAdmin ? () => _confirmDelete(item) : null,
@@ -318,7 +330,7 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
             borderRadius: BorderRadius.circular(8),
           ),
         );
-    return ListView.separated(
+    return SkeletonPulse(child: ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       physics: const NeverScrollableScrollPhysics(),
       itemCount: 4,
@@ -350,6 +362,6 @@ class _CanteenRankingScreenState extends State<CanteenRankingScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 }

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import 'rating_star_row.dart';
@@ -47,7 +48,7 @@ class RatingSummaryCard extends StatelessWidget {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -63,8 +64,8 @@ class RatingSummaryCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 18,
                       height: 1.2,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : Colors.black87,
+                      fontWeight: FontWeight.w700,
+                      color: AppThemeTokens.of(context).textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -100,8 +101,8 @@ class RatingSummaryCard extends StatelessWidget {
                   averageStar.toStringAsFixed(1),
                   style: TextStyle(
                     fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    color: isDark ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.w700,
+                    color: AppThemeTokens.of(context).textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
@@ -12,7 +13,7 @@ Future<void> showRatingInputSheet({
   int maxCommentLength = 500,
   Color? accentOverride,
 }) async {
-  await showModalBottomSheet(
+  await showAppModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -69,7 +70,6 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF80C4FC) : const Color(0xFF76C4FF);
     final viewInsets = MediaQuery.of(context).viewInsets;
 
     return AppCardSurface(
@@ -77,7 +77,7 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
       margin: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 20),
       decoration: BoxDecoration(
         color: RankingTokens.cardBg(isDark),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.only(
         left: 20,
@@ -99,7 +99,7 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
                   widget.title,
                   style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: RankingTokens.titleColor(isDark),
                   ),
                 ),
@@ -126,17 +126,10 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
               minLines: 3,
               autofocus: true,
               decoration: InputDecoration(
-                hintText: '写下你的评价...',
+                hintText: '写下你的评价……',
                 hintStyle: TextStyle(
                   color: RankingTokens.subColor(isDark),
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-                filled: true,
-                fillColor:
-                    isDark ? const Color(0x33FFFFFF) : const Color(0x0A000000),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               ),
@@ -148,8 +141,8 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              height: 46,
-              child: ElevatedButton(
+              height: 48,
+              child: FilledButton(
                 onPressed: _star == 0 || _isSubmitting
                     ? null
                     : () async {
@@ -160,25 +153,15 @@ class _RatingInputSheetState extends State<_RatingInputSheet> {
                         setState(() => _isSubmitting = false);
                         if (success) Navigator.pop(context);
                       },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
                 child: _isSubmitting
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Text(
                         '提交评价',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700),
+                        style: TextStyle(fontSize: 16),
                       ),
               ),
             ),

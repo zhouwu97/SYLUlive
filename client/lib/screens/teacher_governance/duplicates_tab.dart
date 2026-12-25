@@ -85,7 +85,7 @@ class _DuplicatesTabState extends State<_DuplicatesTab>
       );
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadCandidateGroups,
       child: ListView.builder(
         padding: const EdgeInsets.all(AppSpacing.md),

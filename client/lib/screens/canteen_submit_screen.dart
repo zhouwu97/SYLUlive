@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -67,8 +68,7 @@ class _CanteenSubmitScreenState extends State<CanteenSubmitScreen> {
 
   void _showError(String message) {
     setState(() => _error = message);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   Future<void> _submit() async {
@@ -163,7 +163,6 @@ class _CanteenSubmitScreenState extends State<CanteenSubmitScreen> {
                   if (_error != null) CanteenFormNotice(_error!, error: true),
                   CanteenMerchantNameField(
                       controller: _name, enabled: !_saving),
-                  const SizedBox(height: 20),
                   CanteenLocationFields(
                     areas: provider.locationAreas,
                     floors: provider.locationFloors,
@@ -180,9 +179,7 @@ class _CanteenSubmitScreenState extends State<CanteenSubmitScreen> {
                       _error = null;
                     }),
                   ),
-                  const SizedBox(height: 28),
-                  Text('商家图片', style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: 8),
+                  const CanteenFormLabel('商家图片'),
                   AbsorbPointer(
                     absorbing: _saving,
                     child: ImageUploadWidget(
@@ -202,12 +199,8 @@ class _CanteenSubmitScreenState extends State<CanteenSubmitScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text('门面或招牌照片，1 张，最大 10MB',
-                      style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 28),
-                  Text('审核通过后公开，可在「我的食堂贡献」查看进度。',
-                      style: Theme.of(context).textTheme.bodySmall),
+                  const CanteenFormHint(
+                      '门面或招牌照片，1 张，最大 10MB。审核通过后公开，可在「我的食堂贡献」查看进度。'),
                 ],
         ),
       ),

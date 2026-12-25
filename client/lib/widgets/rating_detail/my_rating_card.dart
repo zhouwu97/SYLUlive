@@ -1,6 +1,7 @@
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
+import 'rating_star_row.dart';
 import '../app_card.dart';
 
 class MyRatingCard extends StatelessWidget {
@@ -27,13 +28,8 @@ class MyRatingCard extends StatelessWidget {
     final accent = accentOverride ?? RankingTokens.teacherAccent(isDark);
 
     return AppCardSurface(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: isDark
-            ? accent.withValues(alpha: 0.1)
-            : accent.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: RankingTokens.cardDecoration(isDark),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -42,11 +38,13 @@ class MyRatingCard extends StatelessWidget {
               Text(
                 '我的评价',
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: accent,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: RankingTokens.titleColor(isDark),
                 ),
               ),
+              const SizedBox(width: 8),
+              RatingStarRow(value: currentStar.toDouble(), size: 16),
               const Spacer(),
               if (isDeleting)
                 const SizedBox(
@@ -74,7 +72,7 @@ class MyRatingCard extends StatelessWidget {
                         Text(
                           '编辑',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: accent,
                           ),
@@ -91,61 +89,14 @@ class MyRatingCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              CircleAvatar(
-                radius: 12,
-                backgroundColor: isDark
-                    ? accent.withValues(alpha: 0.18)
-                    : accent.withValues(alpha: 0.1),
-                child: Text(
-                  '我',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '我',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: RankingTokens.titleColor(isDark),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '★' * currentStar + '☆' * (5 - currentStar),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Colors.amber,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '${currentStar.toDouble()}',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: RankingTokens.titleColor(isDark),
-                ),
-              ),
-            ],
-          ),
           if (currentComment != null && currentComment!.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
               currentComment!.trim(),
               style: TextStyle(
-                fontSize: 13,
-                height: 1.4,
-                color: RankingTokens.subColor(isDark),
+                fontSize: 15,
+                height: 1.55,
+                color: RankingTokens.titleColor(isDark),
               ),
             ),
           ],

@@ -42,8 +42,8 @@ void main() {
           onVote: (_, __, ___) async {},
         ))),
       ));
-      expect(find.text('09-10 更新'), findsOneWidget);
-      expect(find.text('雪织儿 · 诚信 100'), findsOneWidget);
+      expect(find.text('雪织儿'), findsOneWidget);
+      expect(find.text('09-10 更新 · 诚信 100'), findsOneWidget);
       expect(find.textContaining('09-07 发布'), findsNothing);
       expect(tester.takeException(), isNull);
     });

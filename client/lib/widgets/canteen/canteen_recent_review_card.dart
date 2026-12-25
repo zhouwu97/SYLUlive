@@ -52,7 +52,6 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
             decoration: BoxDecoration(
               color: CanteenTheme.surfaceBg(isDark),
               borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-              border: Border.all(color: CanteenTheme.borderColor(isDark)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,7 +70,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: CanteenTheme.textPrimaryColor(isDark),
                             ),
                           ),
@@ -103,7 +102,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: CanteenTheme.textPrimaryColor(isDark),
                   ),
                 ),
@@ -176,7 +175,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
               _initial(review.userName),
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: CanteenTheme.accentStrongColor(isDark),
               ),
             )
@@ -190,7 +189,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
                   _initial(review.userName),
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: CanteenTheme.accentStrongColor(isDark),
                   ),
                 ),
@@ -213,7 +212,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w700,
-          color: isDark ? const Color(0xFF7CE3A9) : AppColors.success,
+          color: AppColors.successText(isDark),
         ),
       ),
     );
@@ -223,14 +222,14 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.star_rounded,
-            size: 16, color: CanteenTheme.accentColor(isDark)),
+        const Icon(Icons.star_rounded,
+            size: 16, color: CanteenTheme.star),
         const SizedBox(width: 2),
         Text(
           score > 0 ? score.toStringAsFixed(1) : '—',
           style: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
             color: CanteenTheme.textPrimaryColor(isDark),
           ),
         ),
@@ -272,7 +271,7 @@ class _CanteenRecentReviewCardState extends State<CanteenRecentReviewCard> {
       final minute = local.minute.toString().padLeft(2, '0');
       return '今天 $hour:$minute';
     }
-    return '${local.month}月${local.day}日';
+    return '${local.month} 月 ${local.day} 日';
   }
 
   String _initial(String name) {

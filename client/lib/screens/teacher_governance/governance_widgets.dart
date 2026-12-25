@@ -40,11 +40,13 @@ Widget _buildEmptyState(
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton.tonalIcon(
-            onPressed: onRefresh,
-            icon: const Icon(Icons.refresh, size: 16),
-            label: const Text('刷新'),
-          ),
+          Builder(
+              builder: (context) => FilledButton.tonalIcon(
+                    style: AppThemeTokens.of(context).tonalButton,
+                    onPressed: onRefresh,
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('刷新'),
+                  )),
         ],
       ),
     )),

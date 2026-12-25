@@ -1,9 +1,11 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
 import '../rating_detail/rating_report_sheet.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// 举报菜品页里的一条评价。
 ///
@@ -43,9 +45,8 @@ Future<void> reportDishReview(
         );
         if (response.statusCode == 201 || response.statusCode == 200) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('举报已提交，感谢你的反馈')),
-            );
+            AppHaptics.success();
+            AppFeedback.success('举报已提交，感谢你的反馈', context: context);
           }
           return true;
         }
@@ -55,8 +56,7 @@ Future<void> reportDishReview(
           final message = data is Map
               ? (data['message'] ?? data['error'])?.toString() ?? '举报提交失败'
               : '举报提交失败';
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(message)));
+          AppFeedback.info(message, context: context);
         }
       }
       return false;

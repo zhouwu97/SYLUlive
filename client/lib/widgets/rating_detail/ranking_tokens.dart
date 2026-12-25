@@ -8,22 +8,22 @@ final class RankingTokens {
 
   // ── Base palette (shared with campus / competition) ────────────────
   static Color pageBg(bool isDark) =>
-      isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4);
+      isDark ? const Color(0xFF14161A) : const Color(0xFFF2F2F7);
 
   static Color cardBg(bool isDark) =>
-      isDark ? const Color(0xFF1E2226) : Colors.white;
+      isDark ? const Color(0xFF1E2126) : Colors.white;
 
   static Color borderColor(bool isDark) =>
-      isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE9E7E2);
+      isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE4E4EA);
 
   static Color titleColor(bool isDark) =>
-      isDark ? Colors.white : const Color(0xFF1F2328);
+      isDark ? Colors.white : const Color(0xFF16181D);
 
   static Color subColor(bool isDark) =>
-      isDark ? Colors.grey.shade400 : const Color(0xFF7A7F87);
+      isDark ? Colors.grey.shade400 : const Color(0xFF5C5D66);
 
   static Color mutedColor(bool isDark) =>
-      isDark ? Colors.white38 : const Color(0xFF98A2B3);
+      isDark ? const Color(0xFF8F9099) : const Color(0xFF6C6D77);
 
   // ── Per-category accents ───────────────────────────────────────────
 
@@ -34,40 +34,37 @@ final class RankingTokens {
       ? const Color(0xFFFBBF24).withValues(alpha: 0.12)
       : const Color(0xFFFFF4DE);
 
-  /// Teacher / subject — blue-green (teal)
+  /// Teacher / subject
   static Color teacherAccent(bool isDark) =>
-      isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+      isDark ? const Color(0xFF7AB0FF) : const Color(0xFF2A6FEB);
   static Color teacherAccentSoft(bool isDark) => isDark
-      ? const Color(0xFF7ED6C5).withValues(alpha: 0.12)
-      : const Color(0xFFEAF6F3);
+      ? const Color(0xFF7AB0FF).withValues(alpha: 0.12)
+      : const Color(0xFFE4EEFE);
 
-  /// Major — indigo / slate-blue
-  static Color majorAccent(bool isDark) =>
-      isDark ? const Color(0xFF93A9D1) : const Color(0xFF5D78A7);
-  static Color majorAccentSoft(bool isDark) => isDark
-      ? const Color(0xFF93A9D1).withValues(alpha: 0.12)
-      : const Color(0xFFEDF3FA);
+  /// Major
+  static Color majorAccent(bool isDark) => teacherAccent(isDark);
+  static Color majorAccentSoft(bool isDark) => teacherAccentSoft(isDark);
 
   /// Price / hot colour — kept for prices on market cards etc.
-  static Color priceColor(bool _) => const Color(0xFFE76F51);
+  static Color priceColor(bool isDark) =>
+      isDark ? const Color(0xFFFFAB85) : const Color(0xFFC2410C);
 
   /// Success green
-  static Color successColor(bool _) => const Color(0xFF16A34A);
-  static Color successSoft(bool isDark) => isDark
-      ? const Color(0xFF16A34A).withValues(alpha: 0.15)
-      : const Color(0xFFDCFCE7);
+  static Color successColor(bool isDark) =>
+      isDark ? const Color(0xFF5BD08F) : const Color(0xFF0F7A45);
+  static Color successSoft(bool isDark) =>
+      isDark ? const Color(0xFF142B1F) : const Color(0xFFE8F7EE);
 
   /// Warning
-  static Color warningColor(bool _) => const Color(0xFFF59E0B);
+  static Color warningColor(bool isDark) =>
+      isDark ? const Color(0xFFF2B15A) : const Color(0xFF9A5B00);
 
-  /// Gold / silver / bronze for rank badges
-  static const Color rankGold = Color(0xFFFFB800);
-  static const Color rankSilver = Color(0xFF94A3B8);
-  static const Color rankBronze = Color(0xFFCA8A4B);
+  /// 评分星标
+  static const Color star = Color(0xFFF5A623);
 
   // ── Spacing / sizing ───────────────────────────────────────────────
   static const double pageH = 16.0;
-  static const double cardRadius = 16.0;
+  static const double cardRadius = 20.0;
   static const double chipRadius = 999.0;
   static const double cardPadding = 14.0;
   static const double cardGap = 10.0;
@@ -85,10 +82,9 @@ final class RankingTokens {
     return BoxDecoration(
       color: overrideColor ?? cardBg(isDark),
       borderRadius: BorderRadius.circular(cardRadius),
-      border: Border.all(
-        color: borderOverride ?? borderColor(isDark),
-        width: 0.5,
-      ),
+      border: borderOverride == null
+          ? null
+          : Border.all(color: borderOverride, width: 0.5),
     );
   }
 }

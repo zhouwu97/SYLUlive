@@ -89,7 +89,7 @@ void main() {
     ]));
     await tester.pump();
 
-    expect(find.text('商家菜品'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
     expect(find.text('麻辣拌'), findsOneWidget);
     expect(find.text('无图凉菜'), findsNothing);
     expect(find.text('空白地址菜'), findsNothing);
@@ -102,7 +102,7 @@ void main() {
     ]));
     await tester.pump();
 
-    expect(find.text('商家菜品'), findsNothing);
+    expect(find.text('全部'), findsNothing);
     expect(find.text('无图凉菜'), findsNothing);
   });
 
@@ -119,7 +119,7 @@ void main() {
 
     expect(find.text('失效图菜'), findsNothing);
     expect(find.text('正常菜'), findsOneWidget);
-    expect(find.text('商家菜品'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
   });
 
   testWidgets('瞬时故障（500）菜品卡保留并展示重试占位', (tester) async {

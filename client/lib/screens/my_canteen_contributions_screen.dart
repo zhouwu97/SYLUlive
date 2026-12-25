@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../widgets/grouped_list_row.dart';
 import '../widgets/app_page_background.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/app_page_app_bar.dart';
@@ -8,6 +9,8 @@ import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 食堂贡献追踪页：提交的商家、菜品候选和实拍共享服务端状态，不与评价列表混在一起。
 class MyCanteenContributionsScreen extends StatefulWidget {
@@ -58,8 +61,8 @@ class _MyCanteenContributionsScreenState
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: const AppPageAppBar(title: Text('我的食堂贡献')),
-      body: RefreshIndicator(
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('我的食堂贡献'))),
+      body: AppRefreshIndicator(
         onRefresh: _reload,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -84,21 +87,26 @@ class _MyCanteenContributionsScreenState
                         children: const [
                           SizedBox(height: 220),
                           Center(
-                              child:
-                                  AppContentSurface.reading(child: Text('还没有商家、菜品或实拍贡献'))),
+                              child: AppContentSurface.reading(
+                                  child: Text('还没有商家、菜品或实拍贡献'))),
                         ],
                       )
                     : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                         itemCount: _items.length + (_loadFailed ? 1 : 0),
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        separatorBuilder: (_, index) => SizedBox(
+                            height: _loadFailed && index == 0 ? 10 : 0),
                         itemBuilder: (_, index) {
                           if (_loadFailed && index == 0) {
                             return _buildLoadErrorBanner(isDark);
                           }
                           final itemIndex = _loadFailed ? index - 1 : index;
-                          return _buildItem(_items[itemIndex], isDark);
+                          return GroupedListRow(
+                            first: itemIndex == 0,
+                            last: itemIndex == _items.length - 1,
+                            child: _buildItem(_items[itemIndex], isDark),
+                          );
                         },
                       ),
       ),
@@ -111,7 +119,6 @@ class _MyCanteenContributionsScreenState
       decoration: BoxDecoration(
         color: CanteenTheme.surfaceMutedBg(isDark),
         borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
-        border: Border.all(color: CanteenTheme.borderColor(isDark)),
       ),
       child: Row(
         children: [
@@ -158,13 +165,8 @@ class _MyCanteenContributionsScreenState
         : status == 'approved' || status == 'active'
             ? Colors.green
             : CanteenTheme.accentColor(isDark);
-    return AppCardSurface(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: CanteenTheme.surfaceBg(isDark),
-        borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
-        border: Border.all(color: CanteenTheme.borderColor(isDark)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           if (image.isNotEmpty)
@@ -202,18 +204,18 @@ class _MyCanteenContributionsScreenState
                       ? item['canteen_name']?.toString() ?? '未命名商家'
                       : '${item['dish_name'] ?? '未命名菜品'}${isPhoto ? ' · 实拍' : ''}',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
                     color: CanteenTheme.textPrimaryColor(isDark),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   isCanteen
-                      ? ['提交的商家', if (location.isNotEmpty) location]
-                          .join(' · ')
+                      ? ['提交的商家', if (location.isNotEmpty) location].join(' · ')
                       : item['canteen_name']?.toString() ?? '',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     color: CanteenTheme.textSecondaryColor(isDark),
                   ),
                 ),
@@ -223,13 +225,13 @@ class _MyCanteenContributionsScreenState
                   children: [
                     Text(statusLabel,
                         style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: statusColor)),
                     if (reason.isNotEmpty)
                       Text('原因：$reason',
                           style: const TextStyle(
-                              fontSize: 12, color: Colors.redAccent)),
+                              fontSize: 13, color: Colors.redAccent)),
                   ],
                 ),
                 if (status == 'rejected' || status == 'archived') ...[
@@ -241,7 +243,7 @@ class _MyCanteenContributionsScreenState
                             ? '请从食堂评价重新关联菜品或实拍'
                             : '请从食堂评价重新关联菜品',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       color: CanteenTheme.textSecondaryColor(isDark),
                     ),
                   ),

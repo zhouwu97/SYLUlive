@@ -332,7 +332,7 @@ void main() {
     await _advance(tester);
     a.pendingEdit!.complete(a.response({'review': {..._review(1), 'review_event_id': 1}}));
     await tester.pumpAndSettle();
-    expect(find.text('修改食堂评价'), findsNothing);
+    expect(find.text('修改评价'), findsNothing);
     expect(find.text('还没有菜品评价'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

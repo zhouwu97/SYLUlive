@@ -94,7 +94,7 @@ class RatingActionRow extends StatelessWidget {
             tooltip: '更多操作',
             icon: const Icon(Icons.more_horiz),
             iconSize: 19,
-            color: RankingTokens.mutedColor(isDark),
+            color: RankingTokens.subColor(isDark),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             style: IconButton.styleFrom(
@@ -117,27 +117,27 @@ class RatingActionRow extends StatelessWidget {
     required VoidCallback? onTap,
   }) {
     final activeColor = RankingTokens.titleColor(isDark);
-    final inactiveColor = RankingTokens.mutedColor(isDark);
+    final inactiveColor = RankingTokens.subColor(isDark);
     final color = isActive ? activeColor : inactiveColor;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(4),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               isActive ? activeIcon : icon,
-              size: 16,
+              size: 17,
               color: color,
             ),
             const SizedBox(width: 5),
             Text(
               count > 0 ? '$label $count' : label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 color: color,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
               ),

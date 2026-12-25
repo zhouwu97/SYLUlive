@@ -73,7 +73,6 @@ class _AliasesTabState
                             hintText: _aliasType == 'teacher'
                                 ? '如：张三老师'
                                 : '如：高数上、高等数学A1',
-                            border: const OutlineInputBorder(),
                           ),
                         ),
                       ],
@@ -88,23 +87,17 @@ class _AliasesTabState
                       onPressed: () async {
                         final alias = aliasText.trim();
                         if (alias.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('请填写别名内容')),
-                          );
+                          AppFeedback.info('请填写别名内容', context: context);
                           return;
                         }
                         if (_aliasType == 'teacher') {
                           if (selectedTeacher == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('请选择目标教师')),
-                            );
+                            AppFeedback.info('请选择目标教师', context: context);
                             return;
                           }
                         } else {
                           if (selectedSubject == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('请选择目标学科')),
-                            );
+                            AppFeedback.info('请选择目标学科', context: context);
                             return;
                           }
                         }
@@ -126,12 +119,7 @@ class _AliasesTabState
                             data: payload,
                           );
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('别名添加成功'),
-                                backgroundColor: Colors.green,
-                              ),
-                            );
+                            AppFeedback.success('别名添加成功', context: context);
                             widget.onChanged();
                             _load();
                           }
@@ -140,21 +128,11 @@ class _AliasesTabState
                             final err = e.response?.data is Map
                                 ? e.response?.data['error']
                                 : null;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(err?.toString() ?? '添加失败'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
+                            AppFeedback.error(err?.toString() ?? '添加失败', context: context);
                           }
                         } catch (_) {
                           if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('添加失败'),
-                                backgroundColor: Colors.red,
-                              ),
-                            );
+                            AppFeedback.error('添加失败', context: context);
                           }
                         }
                       },
@@ -180,8 +158,10 @@ class _AliasesTabState
                     child: const Text('取消'),
                   ),
                   FilledButton(
-                    style: appGlassButtonStyle(context,
-                        FilledButton.styleFrom(backgroundColor: Colors.red),
+                    style: appGlassButtonStyle(
+                        context,
+                        FilledButton.styleFrom(
+                            backgroundColor: AppColors.dangerFill),
                         fallbackBackground:
                             Theme.of(context).colorScheme.primary),
                     onPressed: () => Navigator.pop(ctx, true),
@@ -199,30 +179,18 @@ class _AliasesTabState
         queryParameters: {'type': item.type},
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('别名已删除'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppFeedback.success('别名已删除', context: context);
         widget.onChanged();
         setState(() => _items.removeWhere((a) => a.id == item.id));
       }
     } on DioException catch (e) {
       if (mounted) {
         final err = e.response?.data is Map ? e.response?.data['error'] : null;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(err?.toString() ?? '删除失败'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error(err?.toString() ?? '删除失败', context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('删除失败'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('删除失败', context: context);
       }
     }
   }
@@ -299,7 +267,7 @@ class _AliasesTabState
                           _load,
                           isDark,
                         )
-                      : RefreshIndicator(
+                      : AppRefreshIndicator(
                           onRefresh: () => _load(),
                           child: ListView.separated(
                             controller: _scroll,

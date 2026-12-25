@@ -51,7 +51,6 @@ class _AliasTargetPickerState
       return InputDecorator(
         decoration: InputDecoration(
           labelText: widget.label,
-          border: const OutlineInputBorder(),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
@@ -90,7 +89,6 @@ class _AliasTargetPickerState
           decoration: InputDecoration(
             labelText: widget.label,
             hintText: widget.hint,
-            border: const OutlineInputBorder(),
             prefixIcon: const Icon(Icons.search, size: 20),
             suffixIcon: _isLoading
                 ? const Padding(

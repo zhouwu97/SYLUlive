@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../app_card.dart';
+import '../app_choice_chip.dart';
 import '../app_page_background.dart';
 import 'canteen_theme.dart';
+import '../fading_app_bar.dart';
 
 class CanteenMerchantForm extends StatelessWidget {
   const CanteenMerchantForm(
@@ -23,28 +25,29 @@ class CanteenMerchantForm extends StatelessWidget {
   Widget build(BuildContext context) => AppPageBackground(builder: (context) {
         final dark = Theme.of(context).brightness == Brightness.dark;
         final background =
-            AppPageBackground.color(context, CanteenTheme.surfaceBg(dark));
+            AppPageBackground.color(context, CanteenTheme.pageBg(dark));
         return Scaffold(
           backgroundColor: background,
-          appBar: AppBar(
-            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          appBar: FadingAppBar(child: AppBar(
+            title: Text(title),
             backgroundColor: background,
-            actions: [
-              TextButton(
+          )),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              child: FilledButton(
                 key: const ValueKey('merchant-submit'),
                 onPressed: busy ? null : onSubmit,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (busy) ...[
-                    const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
-                    const SizedBox(width: 8),
-                  ],
-                  Text(submitLabel),
-                ]),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                child: Text(submitLabel),
               ),
-              const SizedBox(width: 8),
-            ],
+            ),
           ),
           body: Align(
             alignment: Alignment.topCenter,
@@ -53,7 +56,7 @@ class CanteenMerchantForm extends StatelessWidget {
               child: SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                 child: AppContentSurface(
                     child: Padding(
                         padding: const EdgeInsets.only(top: 8, bottom: 4),
@@ -81,24 +84,16 @@ class CanteenMerchantNameField extends StatelessWidget {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: scheme.outlineVariant),
+      borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
+      borderSide: BorderSide.none,
     );
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            Expanded(
-                child: Text('商家名称',
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600))),
-            Text('${value.text.characters.length}/100',
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
-          ]),
-          const SizedBox(height: 10),
+          CanteenFormLabel('商家名称',
+              trailing: '${value.text.characters.length}/100'),
           TextFormField(
             controller: controller,
             enabled: enabled,
@@ -109,8 +104,9 @@ class CanteenMerchantNameField extends StatelessWidget {
               hintText: '请输入商家名称',
               counterText: '',
               filled: true,
-              fillColor: CanteenTheme.surfaceMutedBg(dark)
-                  .withValues(alpha: enabled ? .35 : .8),
+              fillColor: enabled
+                  ? CanteenTheme.surfaceBg(dark)
+                  : CanteenTheme.surfaceMutedBg(dark),
               border: border,
               enabledBorder: border,
               disabledBorder: border,
@@ -122,7 +118,7 @@ class CanteenMerchantNameField extends StatelessWidget {
                   borderSide: BorderSide(color: scheme.error, width: 1.5)),
               errorMaxLines: 2,
               contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               suffixIcon: value.text.isEmpty
                   ? null
                   : IconButton(
@@ -166,29 +162,17 @@ class CanteenLocationFields extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final surface = CanteenTheme.surfaceBg(theme.brightness == Brightness.dark);
     Widget options(String title, String key, List<String> values,
             String current, ValueChanged<String> onChanged) =>
         Column(
           key: ValueKey(key),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(children: [
-              Expanded(
-                  child: Text(title,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600))),
-              if (allowUnset && current.isEmpty)
-                Text('未设置',
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
-            ]),
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            CanteenFormLabel(title,
+                trailing: allowUnset && current.isEmpty ? '未设置' : null),
+            Wrap(spacing: 8, children: [
               for (final value in values)
-                ChoiceChip(
+                AppChoiceChip(
                   label: Text(value),
                   selected: current == value,
                   onSelected: !enabled
@@ -197,30 +181,6 @@ class CanteenLocationFields extends StatelessWidget {
                           FocusScope.of(context).unfocus();
                           onChanged(selected || !allowUnset ? value : '');
                         },
-                  showCheckmark: true,
-                  checkmarkColor: scheme.primary,
-                  selectedColor: Color.alphaBlend(
-                      scheme.primary.withValues(alpha: .08), surface),
-                  backgroundColor: surface,
-                  disabledColor: scheme.surfaceContainerHighest,
-                  side: BorderSide(
-                      color: current == value
-                          ? scheme.primary
-                          : scheme.outlineVariant),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
-                  labelStyle: theme.textTheme.bodyMedium?.copyWith(
-                      color: !enabled
-                          ? scheme.onSurface.withValues(alpha: .38)
-                          : current == value
-                              ? scheme.primary
-                              : scheme.onSurface,
-                      fontWeight:
-                          current == value ? FontWeight.w600 : FontWeight.w400),
-                  visualDensity: VisualDensity.standard,
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
                 ),
             ]),
           ],
@@ -228,18 +188,53 @@ class CanteenLocationFields extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       options('所在区域', 'merchant-area', areas, area, onAreaChanged),
       if (area == '其他')
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text('食堂以外的商家',
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant)),
-        )
-      else ...[
-        const SizedBox(height: 20),
+        const CanteenFormHint('食堂以外的商家')
+      else
         options('所在楼层', 'merchant-floor', floors, floor, onFloorChanged),
-      ],
     ]);
   }
+}
+
+/// 表单每一组上方的小标题。
+class CanteenFormLabel extends StatelessWidget {
+  const CanteenFormLabel(this.text, {super.key, this.trailing});
+  final String text;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 14,
+      color: CanteenTheme.textSecondaryColor(
+          Theme.of(context).brightness == Brightness.dark),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      child: Row(children: [
+        Expanded(child: Text(text, style: style)),
+        if (trailing != null) Text(trailing!, style: style),
+      ]),
+    );
+  }
+}
+
+class CanteenFormHint extends StatelessWidget {
+  const CanteenFormHint(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.45,
+            color: CanteenTheme.textSecondaryColor(
+                Theme.of(context).brightness == Brightness.dark),
+          ),
+        ),
+      );
 }
 
 class CanteenFormNotice extends StatelessWidget {

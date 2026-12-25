@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -11,6 +13,7 @@ import '../../screens/image_viewer_screen.dart';
 import '../../services/canteen_review_draft_repository.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 商家评价图片选择与草稿暂存组件。
 ///
@@ -79,12 +82,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
       final length = await file.length();
       if (length > 10 * 1024 * 1024) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('图片大小不能超过 10MB'),
-              backgroundColor: Colors.red,
-            ),
-          );
+          AppFeedback.error('图片大小不能超过 10MB', context: context);
         }
         return;
       }
@@ -113,9 +111,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
     } catch (e) {
       debugPrint('Error picking image for canteen review: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('选择图片失败: $e')),
-        );
+        AppFeedback.error('选择图片失败: $e', context: context);
       }
     } finally {
       if (mounted) {
@@ -127,7 +123,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
   void _showSourceSheet(BuildContext context) {
     if (!_canAddMore) return;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -135,7 +131,7 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
         return AppCardSurface(
           decoration: BoxDecoration(
             color: CanteenTheme.surfaceBg(isDark),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             child: Wrap(
@@ -205,16 +201,11 @@ class _CanteenReviewImagePickerState extends State<CanteenReviewImagePicker> {
 
     if (imageUrls.isEmpty) return;
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(
+    openImageViewer(context, ImageViewerScreen(
           imageUrls: imageUrls,
           imageBytes: imageBytes,
           initialIndex: initialIndex,
-        ),
-      ),
-    );
+        ));
   }
 
   @override

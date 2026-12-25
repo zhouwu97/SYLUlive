@@ -5,9 +5,12 @@ import '../models/canteen_dish.dart';
 import '../providers/canteen_provider.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_page_background.dart';
+import '../widgets/app_popup_menu.dart';
 import '../widgets/canteen/admin_dish_actions.dart';
 import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_theme.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 管理员菜品管理：改名、隐藏/恢复、合并重复菜品。
 ///
@@ -94,12 +97,12 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text('菜品管理 · ${widget.canteenName}'),
         backgroundColor:
             AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
-      ),
+      )),
       body: Column(
         children: [
           Padding(
@@ -150,7 +153,7 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
         subtitle: dishes.isEmpty ? '同学在评价里关联菜品后会出现在这里' : null,
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -254,7 +257,7 @@ class _AdminCanteenDishesScreenState extends State<AdminCanteenDishesScreen> {
               ],
             ),
           ),
-          PopupMenuButton<_DishAction>(
+          AppPopupMenuButton<_DishAction>(
             tooltip: '管理「${dish.name}」',
             icon: Icon(
               Icons.more_horiz_rounded,

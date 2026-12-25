@@ -61,7 +61,6 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
       decoration: BoxDecoration(
         color: CanteenTheme.surfaceBg(isDark),
         borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-        border: Border.all(color: CanteenTheme.borderColor(isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,7 +106,7 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: CanteenTheme.textPrimaryColor(isDark),
                       ),
                     ),
@@ -128,9 +127,9 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
                       const SizedBox(height: 5),
                       Row(
                         children: [
-                          Icon(Icons.star_rounded,
+                          const Icon(Icons.star_rounded,
                               size: 14,
-                              color: CanteenTheme.accentColor(isDark)),
+                              color: CanteenTheme.star),
                           const SizedBox(width: 2),
                           Text(
                             item.averageStar.toStringAsFixed(1),
@@ -194,7 +193,6 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
       decoration: BoxDecoration(
         color: CanteenTheme.surfaceBg(isDark),
         borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-        border: Border.all(color: CanteenTheme.borderColor(isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,7 +211,7 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CanteenTheme.textPrimaryColor(isDark),
             ),
           ),
@@ -282,7 +280,7 @@ class _CanteenFeedItemCardState extends State<CanteenFeedItemCard> {
                     '+${total - 3}',
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: CanteenTheme.textSecondaryColor(isDark),
                     ),
                   ),

@@ -8,16 +8,17 @@ abstract final class CanteenTheme {
   CanteenTheme._();
 
   // ── Light tokens ────────────────────────────────────────────
-  static const Color page = Color(0xFFF8F7F4); // 页面背景（中性暖白）
+  static const Color page = Color(0xFFF2F2F7); // 页面背景
   static const Color surface = Color(0xFFFFFFFF); // 内容 surface
-  static const Color surfaceMuted = Color(0xFFF2F1ED); // 浅灰底（filter chip 未选中 / 占位）
-  static const Color textPrimary = Color(0xFF202124);
-  static const Color textSecondary = Color(0xFF777B82);
-  static const Color textTertiary = Color(0xFFA0A4AA);
-  static const Color border = Color(0xFFEAE8E3);
-  static const Color accent = Color(0xFFF3921F); // 少量暖橙（★ / CTA / 选中）
-  static const Color accentStrong = Color(0xFFD97706);
-  static const Color accentSoft = Color(0xFFFFF1DF); // 选中 chip 底
+  static const Color surfaceMuted = Color(0xFFEDEDF1); // 浅灰底（filter chip 未选中 / 占位）
+  static const Color textPrimary = Color(0xFF16181D);
+  static const Color textSecondary = Color(0xFF5C5D66);
+  static const Color textTertiary = Color(0xFF6C6D77);
+  static const Color border = Color(0xFFE4E4EA);
+  static const Color accent = Color(0xFF2A6FEB); // 按钮 / 选中
+  static const Color accentStrong = Color(0xFF1F5FCC); // 浅底上的文字
+  static const Color accentSoft = Color(0xFFE4EEFE); // 选中 chip 底
+  static const Color star = Color(0xFFF5A623); // 评分星标
 
   // ── 排名排版色（纯文字，无底色 / 无 badge / 无阴影）────────────
   static const Color rank1 = Color(0xFFD68A20);
@@ -31,26 +32,25 @@ abstract final class CanteenTheme {
   static const double radiusLg = 20; // hero 底部过渡 / 大型 surface
 
   // ── isDark-aware accessors ─────────────────────────────────
-  static Color pageBg(bool isDark) => isDark ? const Color(0xFF111315) : page;
+  static Color pageBg(bool isDark) => isDark ? const Color(0xFF14161A) : page;
   static Color surfaceBg(bool isDark) =>
-      isDark ? const Color(0xFF1E2226) : surface;
+      isDark ? const Color(0xFF1E2126) : surface;
   static Color surfaceMutedBg(bool isDark) =>
-      isDark ? const Color(0xFF24282C) : surfaceMuted;
+      isDark ? const Color(0xFF2B2F36) : surfaceMuted;
   static Color textPrimaryColor(bool isDark) =>
-      isDark ? const Color(0xFFF1F3F4) : textPrimary;
+      isDark ? const Color(0xFFF2F4F3) : textPrimary;
   static Color textSecondaryColor(bool isDark) =>
-      isDark ? const Color(0xFF9AA0A6) : textSecondary;
+      isDark ? const Color(0xFFADAEB6) : textSecondary;
   static Color textTertiaryColor(bool isDark) =>
-      isDark ? const Color(0xFF6B7075) : textTertiary;
+      isDark ? const Color(0xFF8F9099) : textTertiary;
   static Color borderColor(bool isDark) =>
-      isDark ? const Color(0xFF2C3033) : border;
+      isDark ? const Color(0xFF31343A) : border;
   static Color accentColor(bool isDark) =>
-      isDark ? const Color(0xFFFBBF24) : accent;
+      isDark ? const Color(0xFF7AB0FF) : accent;
   static Color accentStrongColor(bool isDark) =>
-      isDark ? const Color(0xFFF59E0B) : accentStrong;
-  static Color accentSoftColor(bool isDark) => isDark
-      ? const Color(0xFFFBBF24).withValues(alpha: 0.12)
-      : accentSoft;
+      isDark ? const Color(0xFF9CC3FF) : accentStrong;
+  static Color accentSoftColor(bool isDark) =>
+      isDark ? const Color(0xFF22314A) : accentSoft;
 
   static Color rankColor(int rank) => switch (rank) {
         1 => rank1,

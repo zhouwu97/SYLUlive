@@ -25,12 +25,11 @@ void main() {
   testWidgets('离线食堂显示历史状态并关闭新评价入口', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: ListView(
+        home: Scaffold(
+            body: ListView(
           children: [
             const CanteenDetailHeader(
               name: '川渝椒香',
-              rating: 4.6,
-              ratingCount: 128,
               offline: true,
             ),
             CanteenReviewSection(
@@ -47,7 +46,7 @@ void main() {
               canWriteReview: false,
             ),
           ],
-        ),
+        )),
       ),
     );
 

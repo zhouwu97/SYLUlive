@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/glass_capsule.dart';
 import '../widgets/app_page_background.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
@@ -9,7 +11,11 @@ import '../widgets/glass_container.dart';
 import '../widgets/post_card.dart';
 import '../widgets/global_background_wrapper.dart';
 import 'post_detail_screen.dart';
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../widgets/fading_app_bar.dart';
 
 class TeacherRatingScreen extends StatefulWidget {
   const TeacherRatingScreen({super.key});
@@ -64,7 +70,6 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('添加教师'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -111,12 +116,8 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
         },
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('教师已提交，等待管理员验证'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        AppHaptics.success();
+        AppFeedback.success('教师已提交，等待管理员验证', context: context);
         _loadData();
       }
     } on DioException catch (e) {
@@ -125,9 +126,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
           ? (data['message'] ?? data['error'])?.toString() ?? '添加失败'
           : '添加失败';
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(msg, context: context);
       }
     }
   }
@@ -137,17 +136,16 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
     final rating = await showAppDialog<String>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text('打分 ${teacher['name']}'),
         content: const Text('请选择推荐或不推荐。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, 'negative'),
-            child: const Text('👎 不推荐', style: TextStyle(color: Colors.red)),
+            child: Text('👎 不推荐', style: TextStyle(color: AppThemeTokens.of(context).error)),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, 'positive'),
-            child: const Text('👍 推荐', style: TextStyle(color: Colors.green)),
+            child: Text('👍 推荐', style: TextStyle(color: AppThemeTokens.of(context).success)),
           ),
         ],
       ),
@@ -162,9 +160,8 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
         data: {'star': rating == 'positive' ? 5 : 1, 'comment': ''},
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('评价成功'), backgroundColor: Colors.green),
-        );
+        AppHaptics.success();
+        AppFeedback.success('评价成功', context: context);
         _loadData();
       }
     } on DioException catch (e) {
@@ -173,9 +170,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
           ? (data['message'] ?? data['error'])?.toString() ?? '评价失败'
           : '评价失败';
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: Colors.red),
-        );
+        AppFeedback.error(msg, context: context);
       }
     }
   }
@@ -189,18 +184,18 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('避雷'),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           IconButton(
             icon: const Icon(Icons.person_add),
             tooltip: '添加教师',
             onPressed: _addTeacher,
           ),
-        ],
-      ),
+        ])],
+      )),
       body: Stack(
         children: [
           const Positioned.fill(child: CustomBackgroundLayer()),
@@ -223,7 +218,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
                   ),
                   child: TabBar(
                     controller: _tabController,
-                    indicatorColor: Colors.red[400],
+                    indicatorColor: AppThemeTokens.of(context).error,
                     indicatorWeight: 3,
                     labelStyle: const TextStyle(
                       fontWeight: FontWeight.bold,
@@ -261,20 +256,20 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.red.withValues(alpha: 0.12),
+        color: AppThemeTokens.of(context).error.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withValues(alpha: 0.25)),
+        border: Border.all(color: AppThemeTokens.of(context).error.withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.warning_amber, color: Colors.red, size: 20),
+          Icon(Icons.warning_amber, color: AppThemeTokens.of(context).error, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               '严禁辱骂、攻击教师。违规：1次删帖禁言7天，2次禁言1个月，3次永久禁言。',
               style: TextStyle(
                 fontSize: 11,
-                color: isDark ? Colors.white70 : Colors.red[800],
+                color: isDark ? Colors.white70 : AppThemeTokens.of(context).error,
                 height: 1.3,
               ),
             ),
@@ -288,7 +283,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
     if (_teachers.isEmpty) {
       return _empty('暂无教师', '点击右上角 + 添加教师', Icons.school, isDark);
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
@@ -355,14 +350,14 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.orange.withValues(alpha: 0.15),
+                                color: AppThemeTokens.of(context).warning.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
+                              child: Text(
                                 '待验证',
                                 style: TextStyle(
                                   fontSize: 9,
-                                  color: Colors.orange,
+                                  color: AppThemeTokens.of(context).warning,
                                 ),
                               ),
                             ),
@@ -386,12 +381,12 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
                   children: [
                     Text(
                       '👍 $pos',
-                      style: const TextStyle(fontSize: 12, color: Colors.green),
+                      style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).success),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '👎 $neg',
-                      style: const TextStyle(fontSize: 12, color: Colors.red),
+                      style: TextStyle(fontSize: 12, color: AppThemeTokens.of(context).error),
                     ),
                   ],
                 ),
@@ -410,7 +405,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
   }
 
   Widget _buildPostsTab(bool isDark) {
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: _posts.isEmpty
           ? ListView(
@@ -418,7 +413,7 @@ class _TeacherRatingScreenState extends State<TeacherRatingScreen>
             )
           : ListView.builder(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+              padding: const EdgeInsets.only(bottom: 80),
               itemCount: _posts.length,
               itemBuilder: (_, i) => PostCard(
                 post: _posts[i],

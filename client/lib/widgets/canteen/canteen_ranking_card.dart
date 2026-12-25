@@ -73,7 +73,7 @@ class _CanteenRankingCardState extends State<CanteenRankingCard> {
                     widget.rank.toString().padLeft(2, '0'),
                     style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -0.6,
                       height: 1.1,
                       color: CanteenTheme.rankColor(widget.rank),
@@ -110,17 +110,17 @@ class _CanteenRankingCardState extends State<CanteenRankingCard> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: CanteenTheme.textPrimaryColor(isDark),
                               ),
                             ),
                             const SizedBox(height: 7),
                             Row(
                               children: [
-                                Icon(
+                                const Icon(
                                   Icons.star_rounded,
                                   size: 15,
-                                  color: CanteenTheme.accentColor(isDark),
+                                  color: CanteenTheme.star,
                                 ),
                                 const SizedBox(width: 3),
                                 Text(

@@ -52,7 +52,6 @@ class _CanteenHeroRecommendationCardState
           decoration: BoxDecoration(
             color: CanteenTheme.surfaceBg(isDark),
             borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-            border: Border.all(color: CanteenTheme.borderColor(isDark)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,9 +74,10 @@ class _CanteenHeroRecommendationCardState
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withValues(alpha: 0.52),
+                            Colors.black.withValues(alpha: 0.5),
+                            Colors.black.withValues(alpha: 0.8),
                           ],
-                          stops: const [0.42, 1],
+                          stops: const [0.2, 0.6, 1],
                         ),
                       ),
                     ),
@@ -99,7 +99,7 @@ class _CanteenHeroRecommendationCardState
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 19,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: Colors.white,
                                   shadows: [
                                     Shadow(
@@ -145,7 +145,7 @@ class _CanteenHeroRecommendationCardState
                                     style: const TextStyle(
                                       fontSize: 30,
                                       height: 1,
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight: FontWeight.w700,
                                       color: Colors.white,
                                     ),
                                   ),
@@ -214,7 +214,7 @@ class _CanteenHeroRecommendationCardState
                       values[i].$2?.toStringAsFixed(1) ?? '—',
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: CanteenTheme.textPrimaryColor(isDark),
                       ),
                     ),

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import '../app_card.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../models/canteen_ranking.dart';
 import '../../providers/canteen_provider.dart';
 import 'canteen_theme.dart';
+import '../../theme/app_colors.dart';
 
 /// 排行页位置筛选可选值：'' 表示该维度不限。
 // 位置选项来自服务端 /canteens/meta（加载失败时为内置默认值）；'' 表示“全部”。
@@ -111,7 +113,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
         Icons.filter_list_rounded,
         size: 15,
         color: isSel
-            ? CanteenTheme.accentStrongColor(isDark)
+            ? CanteenTheme.surfaceBg(isDark)
             : CanteenTheme.textSecondaryColor(isDark),
       ),
       onTap: () => _showLocationSheet(context, isDark),
@@ -135,7 +137,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
         Icons.sell_outlined,
         size: 15,
         color: isSel
-            ? CanteenTheme.accentStrongColor(isDark)
+            ? CanteenTheme.surfaceBg(isDark)
             : CanteenTheme.textSecondaryColor(isDark),
       ),
       onTap: () => _showTagSheet(context, isDark, tags),
@@ -145,14 +147,14 @@ class CanteenRankingFilterBar extends StatelessWidget {
   void _showTagSheet(BuildContext context, bool isDark,
       List<({String key, String label})> tags) {
     context.read<CanteenProvider?>()?.loadMeta();
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => AppCardSurface(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         decoration: BoxDecoration(
           color: CanteenTheme.surfaceBg(isDark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
           top: false,
@@ -164,7 +166,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
                 '按同学评价标签筛选',
                 style: TextStyle(
                   fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: CanteenTheme.textPrimaryColor(isDark),
                 ),
               ),
@@ -214,14 +216,9 @@ class CanteenRankingFilterBar extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
-              ? CanteenTheme.accentSoftColor(isDark)
+              ? CanteenTheme.textPrimaryColor(isDark)
               : CanteenTheme.surfaceBg(isDark),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected
-                ? CanteenTheme.accentColor(isDark)
-                : CanteenTheme.borderColor(isDark),
-          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -233,11 +230,11 @@ class CanteenRankingFilterBar extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                 color: selected
-                    ? CanteenTheme.accentStrongColor(isDark)
-                    : CanteenTheme.textSecondaryColor(isDark),
+                    ? CanteenTheme.surfaceBg(isDark)
+                    : CanteenTheme.textPrimaryColor(isDark),
               ),
             ),
           ],
@@ -248,7 +245,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
 
   void _showLocationSheet(BuildContext context, bool isDark) {
     context.read<CanteenProvider?>()?.loadMeta();
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
@@ -263,7 +260,7 @@ class CanteenRankingFilterBar extends StatelessWidget {
   }
 }
 
-/// 筛选弹层里的可选胶囊：选中时浅橙底、橙色描边并带对勾。位置和标签筛选共用。
+/// 筛选弹层里的可选胶囊：选中时淡蓝底并带对勾。位置和标签筛选共用。
 Widget canteenFilterPill(
   bool isDark, {
   required String label,
@@ -283,11 +280,6 @@ Widget canteenFilterPill(
               ? CanteenTheme.accentSoftColor(isDark)
               : CanteenTheme.surfaceMutedBg(isDark),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected
-                ? CanteenTheme.accentColor(isDark)
-                : CanteenTheme.borderColor(isDark),
-          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -304,7 +296,7 @@ Widget canteenFilterPill(
               label,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                 color: selected
                     ? CanteenTheme.accentStrongColor(isDark)
                     : CanteenTheme.textPrimaryColor(isDark),
@@ -345,7 +337,7 @@ class _LocationFilterSheetState extends State<_LocationFilterSheet> {
     return AppCardSurface(
       decoration: BoxDecoration(
         color: CanteenTheme.surfaceBg(isDark),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       child: SafeArea(
@@ -358,7 +350,7 @@ class _LocationFilterSheetState extends State<_LocationFilterSheet> {
               '按位置筛选',
               style: TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: CanteenTheme.textPrimaryColor(isDark),
               ),
             ),
@@ -422,18 +414,15 @@ class _LocationFilterSheetState extends State<_LocationFilterSheet> {
                       Navigator.pop(context);
                     },
                     style: FilledButton.styleFrom(
-                      backgroundColor: CanteenTheme.accentColor(isDark),
+                      backgroundColor: AppColors.brandFill(isDark),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
                     ),
                     child: Text(
                       _applyButtonLabel,
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

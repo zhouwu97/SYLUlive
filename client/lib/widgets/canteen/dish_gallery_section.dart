@@ -9,6 +9,7 @@ import '../../utils/canteen_image_failure.dart';
 import 'canteen_empty_state.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 
 /// 商家详情页菜品图鉴区。
 /// 图片作为主体（148x104 圆角 14），卡片本身不描边；空态提供补充说明。
@@ -152,40 +153,57 @@ class _DishGallerySectionState extends State<DishGallerySection> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      padding: const EdgeInsets.only(top: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                '商家菜品',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: CanteenTheme.textPrimaryColor(isDark),
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: widget.onViewAll,
-                borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    '查看全部 →',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: CanteenTheme.textSecondaryColor(isDark),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        text: '菜品',
+                        children: [
+                          if (_dishes.isNotEmpty)
+                            TextSpan(
+                              text: '  ${_dishes.length} 道，'
+                                  '${_dishes.fold(0, (sum, d) => sum + d.photoCount)} 张实拍',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: CanteenTheme.textSecondaryColor(isDark),
+                              ),
+                            ),
+                        ],
+                      ),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: CanteenTheme.textPrimaryColor(isDark),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
+                  InkWell(
+                    onTap: widget.onViewAll,
+                    borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        '全部',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: CanteenTheme.accentStrongColor(isDark),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )),
           const SizedBox(height: 12),
           if (_isLoading)
             _buildSkeleton(isDark)
@@ -206,6 +224,7 @@ class _DishGallerySectionState extends State<DishGallerySection> {
                       150, (height, value) => value > height ? value : height),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: visibleDishes.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
@@ -239,7 +258,7 @@ class _DishGallerySectionState extends State<DishGallerySection> {
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: maxLines,
         ellipsis: maxLines == null ? null : '…',
-      )..layout(maxWidth: 124);
+      )..layout(maxWidth: 136);
       final height = painter.height;
       painter.dispose();
       return height;
@@ -248,17 +267,18 @@ class _DishGallerySectionState extends State<DishGallerySection> {
     return 104 +
         8 +
         12 +
-        textHeight(dish.name, 13, FontWeight.w700, maxLines: 1) +
+        textHeight(dish.name, 15, FontWeight.w600, maxLines: 1) +
         3 +
-        textHeight('${dish.photoCount} 张实拍', 11, FontWeight.w600);
+        textHeight('${dish.photoCount} 张实拍', 13, FontWeight.w400);
   }
 
   Widget _buildSkeleton(bool isDark) {
     final muted = CanteenTheme.surfaceMutedBg(isDark);
-    return SizedBox(
+    return SkeletonPulse(child: SizedBox(
       height: 130,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 3,
         separatorBuilder: (_, __) => const SizedBox(width: 10),
@@ -271,7 +291,7 @@ class _DishGallerySectionState extends State<DishGallerySection> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -324,7 +344,7 @@ class _DishCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -333,8 +353,8 @@ class _DishCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       color: CanteenTheme.textPrimaryColor(isDark),
                     ),
                   ),
@@ -342,10 +362,9 @@ class _DishCard extends StatelessWidget {
                   Text(
                     '${dish.photoCount} 张实拍',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
                       color: appContentSecondaryColor(
-                          context, CanteenTheme.accentStrongColor(isDark)),
+                          context, CanteenTheme.textSecondaryColor(isDark)),
                     ),
                   ),
                 ],

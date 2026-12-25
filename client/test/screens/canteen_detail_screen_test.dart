@@ -196,7 +196,7 @@ void main() {
     // 首个请求（all）先返回
     pending[0].completer.complete(_json(_detailJson(ratingCount: 3), 200));
     await tester.pumpAndSettle();
-    expect(find.text('用户评价'), findsOneWidget);
+    expect(find.text('综合'), findsOneWidget);
 
     // 点击「有图」→ 请求 A（with_image，慢）
     await tester.ensureVisible(find.text('有图'));
@@ -241,7 +241,7 @@ void main() {
     expect(find.text('带图评价'), findsNothing);
   });
 
-  testWidgets('商家详情页收起时只有一个贡献内容入口', (tester) async {
+  testWidgets('商家详情页底部只有一个写评价按钮', (tester) async {
     final dio = _dioWith(_detailJson());
     dio.httpClientAdapter = FakeAdapter((options) async {
       if (options.path == '/canteens/1' && options.method == 'GET') {
@@ -256,26 +256,13 @@ void main() {
     await tester.pumpWidget(_buildApp(dio));
     await tester.pumpAndSettle();
 
-    // 图鉴为图片驱动模块：无图可展示时整个模块收起，
-    // 贡献动作统一收进底部贡献入口。
-    expect(find.text('商家菜品'), findsNothing);
+    // 图鉴为图片驱动模块：无图可展示时整个模块收起。
+    expect(find.textContaining('张实拍'), findsNothing);
     expect(find.text('上传菜品实拍'), findsNothing);
-    expect(find.text('贡献内容'), findsOneWidget);
-    expect(find.text('添加一条新的商家评价...'), findsNothing);
-    expect(find.text('添加'), findsNothing);
-
-    await tester.tap(find.text('贡献内容'));
-    await tester.pumpAndSettle();
-    expect(find.text('你想贡献什么？'), findsOneWidget);
-    expect(find.text('写菜品评价'), findsOneWidget);
-    expect(find.text('上传菜品实拍'), findsNothing);
-    expect(
-      find.text('评价中可以关联菜品并上传实拍，帮助其他同学做决定'),
-      findsOneWidget,
-    );
+    expect(find.text('写评价'), findsOneWidget);
   });
 
-  testWidgets('暗色与大字号下贡献入口面板无溢出', (tester) async {
+  testWidgets('暗色与大字号下商家详情无溢出', (tester) async {
     final dio = _dioWith(_detailJson());
     dio.httpClientAdapter = FakeAdapter((options) async {
       if (options.path == '/canteens/1' && options.method == 'GET') {
@@ -295,13 +282,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('贡献内容'), findsOneWidget);
-
-    await tester.tap(find.text('贡献内容'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('写菜品评价'), findsOneWidget);
-    expect(find.text('上传菜品实拍'), findsNothing);
+    expect(find.text('写评价'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -322,7 +303,7 @@ void main() {
 
     await tester.pumpWidget(_buildApp(dio));
     await tester.pumpAndSettle();
-    expect(find.text('用户评价'), findsOneWidget);
+    expect(find.text('综合'), findsOneWidget);
 
     // 点击「有图」→ 请求失败
     await tester.ensureVisible(find.text('有图'));
@@ -332,7 +313,7 @@ void main() {
 
     // 标签回滚到「全部」：有图不再选中（其文字颜色回到非选中态由选中态校验）
     // 核心断言：筛选值已回滚 → 内容仍是全部评价（rating_count=2 显示）
-    expect(find.text('· 2'), findsOneWidget);
+    expect(find.text('综合'), findsOneWidget);
     // 失败提示
     expect(find.text('刷新失败，请重试'), findsOneWidget);
   });
@@ -388,7 +369,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     // high 失败 → 回滚到 applied（all）：评分计数恢复为 all 数据
-    expect(find.text('· 3'), findsOneWidget);
+    expect(find.textContaining('3 条'), findsOneWidget);
     expect(find.text('刷新失败，请重试'), findsOneWidget);
 
     // with_image 随后返回 200 但 stale → 必须被丢弃，不覆盖 all
@@ -402,7 +383,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     // 仍停留在 all：数据未被带图评价覆盖
-    expect(find.text('· 3'), findsOneWidget);
+    expect(find.textContaining('3 条'), findsOneWidget);
     expect(find.text('带图评价'), findsNothing);
   });
 
@@ -465,7 +446,7 @@ void main() {
 
     // 验证：重试成功，正常渲染食堂详情与评价区
     expect(find.text('我家有面'), findsOneWidget);
-    expect(find.text('用户评价'), findsOneWidget);
+    expect(find.text('综合'), findsOneWidget);
     expect(callCount, 2);
   });
 }

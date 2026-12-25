@@ -33,7 +33,6 @@ class CanteenHotDishCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: CanteenTheme.surfaceBg(isDark),
             borderRadius: BorderRadius.circular(CanteenTheme.radiusMd),
-            border: Border.all(color: CanteenTheme.borderColor(isDark)),
           ),
           child: ExcludeSemantics(
             child: Column(
@@ -93,7 +92,7 @@ class CanteenHotDishCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: CanteenTheme.textPrimaryColor(isDark),
                         ),
                       ),
@@ -110,9 +109,9 @@ class CanteenHotDishCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Icon(Icons.star_rounded,
+                          const Icon(Icons.star_rounded,
                               size: 14,
-                              color: CanteenTheme.accentColor(isDark)),
+                              color: CanteenTheme.star),
                           const SizedBox(width: 2),
                           Text(
                             scoreText,

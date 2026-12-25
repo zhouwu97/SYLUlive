@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../config/api_constants.dart';
 import 'canteen_theme.dart';
 import 'canteen_status_image.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 
 /// 商家详情首屏骨架。保持与实际布局相同的高度，避免请求返回时页面结构跳变。
-/// 静态色块，不做 shimmer 循环动画。
 class CanteenDetailSkeleton extends StatelessWidget {
   final String imageUrl;
   final bool offline;
@@ -29,12 +29,14 @@ class CanteenDetailSkeleton extends StatelessWidget {
         (MediaQuery.of(context).size.width * 0.5).clamp(190.0, 230.0);
 
     Widget block(double width, double height, double radius) {
-      return Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: muted,
-          borderRadius: BorderRadius.circular(radius),
+      return SkeletonPulse(
+        child: Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: muted,
+            borderRadius: BorderRadius.circular(radius),
+          ),
         ),
       );
     }

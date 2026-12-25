@@ -44,7 +44,7 @@ const _detailJson = '''
 ''';
 
 void main() {
-  testWidgets('贡献入口只打开当前评价流程，不再展示独立实拍投稿', (tester) async {
+  testWidgets('写评价按钮只打开当前评价流程，不再展示独立实拍投稿', (tester) async {
     final requests = <String>[];
     final dio = Dio(BaseOptions(baseUrl: 'http://test'));
     dio.httpClientAdapter = FakeAdapter((options) async {
@@ -74,16 +74,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('贡献内容'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('你想贡献什么？'), findsOneWidget);
-    expect(find.text('写菜品评价'), findsOneWidget);
-    expect(find.text('评价中可以关联菜品并上传实拍，帮助其他同学做决定'), findsOneWidget);
     expect(find.text('上传菜品实拍'), findsNothing);
 
     // 未登录时由当前评价入口统一处理鉴权，不得发起已退休的独立投稿请求。
-    await tester.tap(find.text('写菜品评价'));
+    await tester.tap(find.text('写评价'));
     await tester.pumpAndSettle();
     expect(find.text('请先登录后评价'), findsOneWidget);
     expect(

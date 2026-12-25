@@ -4,6 +4,7 @@ import '../../screens/image_viewer_screen.dart';
 import '../../utils/canteen_image_failure.dart';
 import '../../utils/canteen_image_url.dart';
 import 'canteen_status_image.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 菜品实拍三图布局：
 /// - 1 张：全宽大图（4:3）
@@ -88,10 +89,7 @@ class _DishPhotoMosaicState extends State<DishPhotoMosaic> {
     final sourceUrl = sources[index];
     return GestureDetector(
       onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ImageViewerScreen(
+        openImageViewer(context, ImageViewerScreen(
               items: urls
                   .map((source) => ImageViewerItem(
                         thumbUrl: canteenImageUrl(source,
@@ -104,9 +102,7 @@ class _DishPhotoMosaicState extends State<DishPhotoMosaic> {
                       ))
                   .toList(growable: false),
               initialIndex: index,
-            ),
-          ),
-        );
+            ));
       },
       onLongPress:
           widget.onLongPress != null ? () => widget.onLongPress!(index) : null,

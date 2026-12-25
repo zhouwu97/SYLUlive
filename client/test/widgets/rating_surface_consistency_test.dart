@@ -39,13 +39,10 @@ void main() {
                   RatingSubjectHeader(
                     title: '程序设计老师',
                     subtitle: '程序设计基础',
-                    initial: '程',
-                    showInitialBadge: false,
                   ),
                   SizedBox(height: 12),
                   RatingPolicyTip(
                     text: '请只评价课堂体验，避免人身攻击和隐私信息。',
-                    type: RatingPolicyType.warning,
                   ),
                 ]),
               ),

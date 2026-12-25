@@ -1,3 +1,10 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
+import '../widgets/glass_capsule.dart';
+import '../theme/app_theme_tokens.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -17,7 +24,6 @@ import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_hero_recommendation.dart';
 import '../widgets/canteen/canteen_hot_dish_card.dart';
-import '../widgets/canteen/canteen_ranking_entry.dart';
 import '../widgets/canteen/canteen_recent_review_card.dart';
 import 'canteen_submit_screen.dart';
 import 'canteen_detail_screen.dart';
@@ -27,6 +33,11 @@ import 'canteen_ranking_screen.dart';
 import 'canteen_nostalgia_screen.dart';
 import 'canteen_review_editor_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../widgets/app_art_icon.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 校园餐饮发现首页：搜索 + 今天吃什么 + 热门菜品 + 同学最近评价。
 /// 首页帮助用户快速做出就餐决定，完整排行榜降级为快捷入口。
@@ -133,14 +144,11 @@ class _CanteenScreenState extends State<CanteenScreen> {
   Future<void> _openReviewComposer() async {
     final auth = context.read<AuthProvider>();
     if (!auth.isLoggedIn) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先登录后评价')));
+      AppFeedback.info('请先登录后评价', context: context);
       return;
     }
     if (auth.user?.academicConfigured != true) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先登记教务配置后再评价')),
-      );
+      AppFeedback.info('请先登记教务配置后再评价', context: context);
       return;
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -171,7 +179,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
       provider.loadCanteens();
     }
     var filter = '';
-    return showModalBottomSheet<Canteen>(
+    return showAppModalBottomSheet<Canteen>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -196,22 +204,15 @@ class _CanteenScreenState extends State<CanteenScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: CanteenTheme.borderColor(isDark),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                      ),
+                    const Center(
+                      child: AppSheetHandle(),
                     ),
                     const SizedBox(height: 16),
                     Text(
                       '选择要评价的商家',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: CanteenTheme.textPrimaryColor(isDark),
                       ),
                     ),
@@ -321,7 +322,9 @@ class _CanteenScreenState extends State<CanteenScreen> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: CanteenTheme.textSecondaryColor(isDark)),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
           onTap: () => Navigator.pop(sheetContext, canteen),
         );
       },
@@ -338,22 +341,9 @@ class _CanteenScreenState extends State<CanteenScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
-        title: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '校园餐饮',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            SizedBox(height: 2),
-            Text(
-              '同学真实评价 · 商家菜品实拍',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-            ),
-          ],
-        ),
+        title: const Text('校园餐饮'),
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -362,17 +352,23 @@ class _CanteenScreenState extends State<CanteenScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CanteenNostalgiaScreen())),
-            child: const Text('怀旧'),
-          ),
-          IconButton(
-            onPressed: () => _openSubmitPage(),
-            tooltip: '添加商家',
-            icon: const Icon(Icons.add_rounded),
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const CanteenNostalgiaScreen())),
+              tooltip: '怀旧',
+              icon: const Icon(Icons.history_rounded),
+            ),
+            IconButton(
+              onPressed: () => _openSubmitPage(),
+              tooltip: '添加商家',
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ]),
         ],
-      ),
+      )),
       body: Column(
         children: [
           _buildSearchBar(isDark),
@@ -389,9 +385,8 @@ class _CanteenScreenState extends State<CanteenScreen> {
         child: AppCardSurface(
           height: 48,
           decoration: BoxDecoration(
-            color: CanteenTheme.surfaceBg(isDark),
-            borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-            border: Border.all(color: CanteenTheme.borderColor(isDark)),
+            color: AppThemeTokens.of(context).searchFill,
+            borderRadius: BorderRadius.circular(24),
           ),
           child: TextField(
             controller: _searchCtrl,
@@ -457,7 +452,13 @@ class _CanteenScreenState extends State<CanteenScreen> {
     if (query != null) {
       return _buildSearchResults(isDark, query);
     }
-    return _buildDiscoveryHome(isDark);
+    return Selector<CanteenDiscoveryProvider, bool>(
+      selector: (_, p) => p.homeInitialLoading && !p.hasHomeData,
+      builder: (_, loading, __) => RevealAfterLoading(
+        loading: loading,
+        child: _buildDiscoveryHome(isDark),
+      ),
+    );
   }
 
   Widget _buildSearchResults(bool isDark, String query) {
@@ -576,7 +577,9 @@ class _CanteenScreenState extends State<CanteenScreen> {
         dish.canteenName.isEmpty ? '菜品' : '菜品 · ${dish.canteenName}',
         style: TextStyle(color: CanteenTheme.textSecondaryColor(isDark)),
       ),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
@@ -607,7 +610,6 @@ class _CanteenScreenState extends State<CanteenScreen> {
         decoration: BoxDecoration(
           color: CanteenTheme.surfaceBg(isDark),
           borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-          border: Border.all(color: CanteenTheme.borderColor(isDark)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,7 +662,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             color: CanteenTheme.textPrimaryColor(isDark),
                           ),
                         ),
@@ -681,8 +683,8 @@ class _CanteenScreenState extends State<CanteenScreen> {
                   const SizedBox(height: 5),
                   Row(
                     children: [
-                      Icon(Icons.star_rounded,
-                          size: 14, color: CanteenTheme.accentColor(isDark)),
+                      const Icon(Icons.star_rounded,
+                          size: 14, color: CanteenTheme.star),
                       const SizedBox(width: 2),
                       Text(
                         canteen.averageStar > 0
@@ -766,7 +768,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
             .toList(growable: false);
         final recentReviews = provider.home.recentReviews;
 
-        final content = RefreshIndicator(
+        final content = AppRefreshIndicator(
           onRefresh: () => provider.loadHome(),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -775,7 +777,6 @@ class _CanteenScreenState extends State<CanteenScreen> {
               _sectionHeader(
                 isDark,
                 '今天吃什么',
-                meta: '综合真实评分与近期反馈',
                 actionLabel: '换一家',
                 actionIcon: Icons.autorenew_rounded,
                 onMore: provider.home.heroCandidates.length > 1
@@ -804,18 +805,12 @@ class _CanteenScreenState extends State<CanteenScreen> {
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: _buildQuickRow(
-                  isDark,
-                  provider.home,
-                ),
-              ),
+              _buildQuickRow(provider.home),
               _buildFavoritesRow(isDark),
               _sectionHeader(
                 isDark,
                 '热门菜品',
-                meta: '近 30 天大家在吃',
+                meta: '近 30 天',
                 onMore: hotDishes.isEmpty ? null : _openHotDishes,
               ),
               if (hotDishes.isEmpty)
@@ -835,7 +830,6 @@ class _CanteenScreenState extends State<CanteenScreen> {
               _sectionHeader(
                 isDark,
                 '同学最近评价',
-                meta: '按可信度与新鲜度排序',
               ),
               if (recentReviews.isEmpty)
                 CanteenEmptyState(
@@ -884,76 +878,25 @@ class _CanteenScreenState extends State<CanteenScreen> {
     );
   }
 
-  Widget _buildQuickRow(bool isDark, CanteenHomeData home) {
-    final count = home.todayEffectiveReviewCount;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            flex: 13,
-            child: CanteenRankingEntryCard(
-              entry: home.rankingEntry,
-              onTap: _openRanking,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 9,
-            child: AppCardSurface(
-              key: const Key('canteen_today_review_card'),
-              constraints: const BoxConstraints(minHeight: 108),
-              padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
-              decoration: BoxDecoration(
-                color: CanteenTheme.surfaceBg(isDark),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: CanteenTheme.borderColor(isDark)),
-                gradient: isDark
-                    ? null
-                    : const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFFFFFFFF), Color(0xFFFFF9EF)],
-                      ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '今日新增评价',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: CanteenTheme.textPrimaryColor(isDark),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      fontSize: 26,
-                      height: 1,
-                      fontWeight: FontWeight.w900,
-                      color: CanteenTheme.accentStrongColor(isDark),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '按用户与商家去重后的今日样本',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      height: 1.35,
-                      color: CanteenTheme.textSecondaryColor(isDark),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+  Widget _buildQuickRow(CanteenHomeData home) {
+    final top = home.rankingEntry;
+    return SettingsSection(
+      children: [
+        SettingsTile(
+          art: AppArt.ranking,
+          title: '商家排行',
+          subtitle: top.topName.isEmpty ? null : '第一名 ${top.topName}',
+          maxSubtitleLines: 1,
+          value: top.total > 0 ? '${top.total} 家' : null,
+          onTap: _openRanking,
+        ),
+        SettingsTile(
+          key: const Key('canteen_today_review_card'),
+          art: AppArt.review,
+          title: '今天的新评价',
+          value: '${home.todayEffectiveReviewCount} 条',
+        ),
+      ],
     );
   }
 
@@ -1000,7 +943,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionHeader(isDark, '我常去', meta: '你收藏的商家'),
+          _sectionHeader(isDark, '我常去'),
           SizedBox(
             // 大字号下两行文字会变高，行高跟着字号放大，避免卡片内容被裁切。
             height:
@@ -1036,8 +979,6 @@ class _CanteenScreenState extends State<CanteenScreen> {
                       color: CanteenTheme.surfaceBg(isDark),
                       borderRadius:
                           BorderRadius.circular(CanteenTheme.radiusMd),
-                      border:
-                          Border.all(color: CanteenTheme.borderColor(isDark)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1074,7 +1015,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                   color: CanteenTheme.textPrimaryColor(isDark),
                                 ),
                               ),
@@ -1124,27 +1065,26 @@ class _CanteenScreenState extends State<CanteenScreen> {
       String actionLabel = '更多',
       IconData? actionIcon}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 6, 2, 10),
+      padding: const EdgeInsets.fromLTRB(4, 4, 0, 6),
       child: Row(
         children: [
           Text(
             title,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
               color: CanteenTheme.textPrimaryColor(isDark),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              meta ?? '信息流基于真实评价与实拍',
-              textAlign: TextAlign.end,
+              meta ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
-                color: CanteenTheme.textTertiaryColor(isDark),
+                fontSize: 13.5,
+                color: CanteenTheme.textSecondaryColor(isDark),
               ),
             ),
           ),
@@ -1152,31 +1092,26 @@ class _CanteenScreenState extends State<CanteenScreen> {
             TextButton(
               onPressed: onMore,
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.only(left: 8),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 36),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (actionIcon != null) ...[
                     Icon(actionIcon,
-                        size: 14,
+                        size: 18,
                         color: CanteenTheme.accentStrongColor(isDark)),
                     const SizedBox(width: 2),
                   ],
                   Text(
                     actionLabel,
                     style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
                       color: CanteenTheme.accentStrongColor(isDark),
                     ),
                   ),
-                  if (actionIcon == null)
-                    Icon(Icons.chevron_right_rounded,
-                        size: 16,
-                        color: CanteenTheme.accentStrongColor(isDark)),
                 ],
               ),
             ),
@@ -1224,7 +1159,7 @@ class _CanteenScreenState extends State<CanteenScreen> {
             borderRadius: BorderRadius.circular(8),
           ),
         );
-    return ListView.separated(
+    return SkeletonPulse(child: ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       physics: const NeverScrollableScrollPhysics(),
       itemCount: 5,
@@ -1261,15 +1196,13 @@ class _CanteenScreenState extends State<CanteenScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Future<void> _openSubmitPage([String? prefill]) async {
     final auth = context.read<AuthProvider>();
     if (!auth.isLoggedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先登录后提交商家')),
-      );
+      AppFeedback.info('请先登录后提交商家', context: context);
       return;
     }
     final epoch = auth.accountSessionEpoch;
@@ -1277,9 +1210,8 @@ class _CanteenScreenState extends State<CanteenScreen> {
       builder: (_) => CanteenSubmitScreen(initialName: prefill ?? ''),
     ));
     if (!mounted || saved != true || epoch != auth.accountSessionEpoch) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('已提交审核，可在「我的食堂贡献」查看进度'),
-    ));
+    AppHaptics.success();
+    AppFeedback.success('已提交审核，可在「我的食堂贡献」查看进度', context: context);
     await context.read<CanteenDiscoveryProvider>().loadHome();
   }
 }

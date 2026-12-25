@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:flutter/material.dart';
 import '../widgets/app_page_background.dart';
@@ -18,6 +19,10 @@ import 'canteen_review_history_screen.dart';
 import 'canteen_screen.dart';
 import 'my_canteen_contributions_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
+import '../widgets/fading_app_bar.dart';
 
 class MyCanteenReviewsScreen extends StatefulWidget {
   final bool embedded;
@@ -37,6 +42,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
   String? _cursor;
   bool _loading = true;
   bool _loadingMore = false;
+  final _removing = <String>{};
   String? _error;
   int? _accountSessionEpoch;
   int _requestSerial = 0;
@@ -241,6 +247,10 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
       AppFeedback.error(result.errorMessage ?? '删除失败，请稍后重试', context: context);
       return;
     }
+    setState(() => _removing.add(key));
+    AppFeedback.success('评价已删除', context: context);
+    await Future<void>.delayed(CollapseRemoval.duration);
+    if (!mounted || auth.accountSessionEpoch != epoch) return;
     setState(() => _items = _items.where((entry) {
           final entrySource = entry.source == 'legacy' ? 'legacy' : 'v2';
           final entryId = entrySource == 'legacy'
@@ -248,7 +258,6 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
               : entry.id;
           return '$entrySource:$entryId' != key;
         }).toList());
-    AppFeedback.success('评价已删除', context: context);
     await _reload();
   }
 
@@ -257,7 +266,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
     super.build(context);
     _syncSession(context.watch<AuthProvider>());
     if (widget.embedded) {
-      return RefreshIndicator(
+      return AppRefreshIndicator(
           onRefresh: _reload,
           child: _buildBody(Theme.of(context).brightness == Brightness.dark));
     }
@@ -268,7 +277,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppPageAppBar(
+      appBar: FadingAppBar(child: AppPageAppBar(
         title: const Text('我的菜品评价'),
         actions: [
           IconButton(
@@ -281,8 +290,8 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
             ),
           ),
         ],
-      ),
-      body: RefreshIndicator(
+      )),
+      body: AppRefreshIndicator(
         onRefresh: _reload,
         child: _buildBody(isDark),
       ),
@@ -437,7 +446,7 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
         color: CanteenTheme.surfaceBg(isDark),
         borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
       ),
-      child: Column(
+      child: SkeletonPulse(child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
@@ -454,11 +463,21 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
           const Spacer(),
           Container(width: 140, height: 12, color: color),
         ],
-      ),
+      )),
     );
   }
 
   Widget _buildReviewCard(CanteenReviewEvent item, bool isDark) {
+    final legacy = item.source == 'legacy';
+    return CollapseRemoval(
+      removing: _removing.contains(legacy
+          ? 'legacy:${item.legacyRatingId ?? item.id}'
+          : 'v2:${item.id}'),
+      child: _buildReviewCardContent(item, isDark),
+    );
+  }
+
+  Widget _buildReviewCardContent(CanteenReviewEvent item, bool isDark) {
     final canteen = item.canteen;
     final date = formatCanteenReviewDate(item.createdAt, item.updatedAt);
     return AppCardSurface(
@@ -466,7 +485,6 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
       decoration: BoxDecoration(
         color: CanteenTheme.surfaceBg(isDark),
         borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-        border: Border.all(color: CanteenTheme.borderColor(isDark)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -521,21 +539,21 @@ class _MyCanteenReviewsScreenState extends State<MyCanteenReviewsScreen>
                   ),
                 ),
                 if (canteen != null)
-                  Icon(Icons.chevron_right,
-                      size: 20, color: CanteenTheme.textTertiaryColor(isDark)),
+                  Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
               ],
             ),
           ),
           const SizedBox(height: 14),
           Row(
             children: [
-              Icon(Icons.star_rounded,
-                  size: 17, color: CanteenTheme.accentColor(isDark)),
+              const Icon(Icons.star_rounded,
+                  size: 17, color: CanteenTheme.star),
               const SizedBox(width: 4),
               Text(item.overallScore.toStringAsFixed(1),
                   style: const TextStyle(fontWeight: FontWeight.w700)),
-              const Spacer(),
-              Flexible(child: Text(date,
+              Expanded(child: Text(date,
                   textAlign: TextAlign.end,
                   style: TextStyle(
                     fontSize: 12,

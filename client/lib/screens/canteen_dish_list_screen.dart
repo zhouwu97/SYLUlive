@@ -1,3 +1,4 @@
+import '../widgets/glass_capsule.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/app_page_background.dart';
@@ -12,6 +13,7 @@ import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import 'canteen_dish_detail_screen.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 商家菜品列表页。
 class CanteenDishListScreen extends StatefulWidget {
@@ -116,11 +118,10 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: const Text(
           '商家菜品',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
         centerTitle: true,
         elevation: 0,
@@ -129,7 +130,7 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
             AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           // 页面也会在没有登录态 Provider 的场景下单独使用（如组件测试），此时不显示管理入口。
           if (context.watch<AuthProvider?>()?.user?.isAdmin == true ||
               context.watch<AuthProvider?>()?.user?.isSuperAdmin == true)
@@ -149,8 +150,8 @@ class _CanteenDishListScreenState extends State<CanteenDishListScreen> {
                 if (mounted) await _load();
               },
             ),
-        ],
-      ),
+        ])],
+      )),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _loadFailed

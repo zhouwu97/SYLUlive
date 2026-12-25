@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,8 @@ import '../theme/app_colors.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../widgets/canteen/canteen_pending_card.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 管理员食堂审核页：待审核食堂提交列表 + 通过/驳回。
 class AdminCanteenReviewScreen extends StatefulWidget {
@@ -97,12 +100,9 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
     if (!mounted) return;
     if (message != null) {
       setState(() => _items.removeWhere((i) => i['id'] == id));
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      AppFeedback.info(message, context: context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('操作失败，请稍后重试')),
-      );
+      AppFeedback.error('操作失败，请稍后重试', context: context);
     }
   }
 
@@ -128,7 +128,6 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
                 decoration: const InputDecoration(
                   labelText: '驳回原因（选填）',
                   hintText: '例如：名称重复、信息不完整',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
@@ -139,7 +138,8 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
               child: const Text('取消'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              style:
+                  FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
               onPressed: () => Navigator.pop(ctx, controller.text.trim()),
               child: const Text('确认驳回'),
             ),
@@ -155,12 +155,9 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
     if (!mounted) return;
     if (success) {
       setState(() => _items.removeWhere((i) => i['id'] == id));
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('已驳回')));
+      AppFeedback.success('已驳回', context: context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('驳回失败，请稍后重试')),
-      );
+      AppFeedback.error('驳回失败，请稍后重试', context: context);
     }
   }
 
@@ -189,7 +186,7 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
         )),
       );
     } else {
-      body = RefreshIndicator(
+      body = AppRefreshIndicator(
         onRefresh: _load,
         child: _items.isEmpty
             ? ListView(
@@ -211,7 +208,7 @@ class _AdminCanteenReviewScreenState extends State<AdminCanteenReviewScreen> {
     }
 
     return Scaffold(
-      appBar: const AppPageAppBar(title: Text('食堂审核')),
+      appBar: const FadingAppBar(child: AppPageAppBar(title: Text('食堂审核'))),
       body: SafeArea(top: false, child: body),
     );
   }

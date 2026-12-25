@@ -154,7 +154,9 @@ Future<void> _completeDimensions(WidgetTester tester) async {
   for (final label in labels) {
     final row =
         find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
-    final score = find.descendant(of: row, matching: find.text('5'));
+    final score = find
+        .descendant(of: row, matching: find.byIcon(Icons.star_rounded))
+        .last;
     await tester.ensureVisible(score);
     await tester.tap(score);
   }
@@ -164,10 +166,9 @@ Future<void> _completeDimensions(WidgetTester tester) async {
 Future<void> _setTasteDimension(WidgetTester tester, int score) async {
   final row =
       find.ancestor(of: find.text('味道'), matching: find.byType(Row)).first;
-  final scoreButton = find.descendant(
-    of: row,
-    matching: find.text('$score'),
-  );
+  final scoreButton = find
+      .descendant(of: row, matching: find.byIcon(Icons.star_rounded))
+      .at(score - 1);
   await tester.ensureVisible(scoreButton);
   await tester.tap(scoreButton);
   await tester.pumpAndSettle();
@@ -231,7 +232,7 @@ void main() {
     }
 
     // 五个维度未完成时，发布按钮不可点击
-    final publishButtonFinder = find.widgetWithText(FilledButton, '发布食堂评价');
+    final publishButtonFinder = find.widgetWithText(FilledButton, '发布评价');
     expect(publishButtonFinder, findsOneWidget);
     final filledBtn = tester.widget<FilledButton>(publishButtonFinder);
     expect(filledBtn.onPressed, isNull);
@@ -389,7 +390,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('修改食堂评价'), findsOneWidget);
+    expect(find.text('修改评价'), findsOneWidget);
     expect(find.text('老评价内容'), findsOneWidget);
     expect(find.text('4.30'), findsOneWidget);
     expect(find.text('2/6'), findsOneWidget);
@@ -413,7 +414,7 @@ void main() {
     await _setTasteDimension(tester, 4);
 
     // 点击返回按钮
-    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     // 弹出退出保护 Sheet
@@ -451,7 +452,7 @@ void main() {
       await tester.pumpAndSettle();
       await _completeDimensions(tester);
       final submit = tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '发布食堂评价'))
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '发布评价'))
           .onPressed!;
       submit();
       submit();
@@ -488,12 +489,12 @@ void main() {
         .pumpWidget(_buildEditorTestApp(dio: dio, draftRepository: repository));
     await tester.pumpAndSettle();
     await _completeDimensions(tester);
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pumpAndSettle();
     expect(reviewCalls, 0);
     expect(find.text('草稿保存失败，请检查本机存储后重试'), findsOneWidget);
     final button = tester
-        .widget<FilledButton>(find.widgetWithText(FilledButton, '发布食堂评价'));
+        .widget<FilledButton>(find.widgetWithText(FilledButton, '发布评价'));
     expect(button.onPressed, isNotNull);
     repository.failSave = false;
     button.onPressed!();
@@ -530,7 +531,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 点击发布
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pumpAndSettle();
 
     expect(reviewCalled, isTrue);
@@ -572,7 +573,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await blockingStore.firstMatchingWriteStarted.future;
 
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pump(const Duration(milliseconds: 20));
     expect(reviewCalled, isTrue);
 
@@ -642,7 +643,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 点击发布评价
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 500));
@@ -837,7 +838,7 @@ void multiDishEditorTests() {
     await _tapDishScore(tester, '牛肉面', '性价比', 4);
     await _tapDishScore(tester, '牛肉面', '分量', 3);
 
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pumpAndSettle();
 
     expect(payloads, hasLength(1));
@@ -871,7 +872,7 @@ void multiDishEditorTests() {
     await tester.pumpAndSettle();
     await _tapDishScore(tester, '牛肉面', '味道', 4);
 
-    await tester.tap(find.widgetWithText(FilledButton, '发布食堂评价'));
+    await tester.tap(find.widgetWithText(FilledButton, '发布评价'));
     await tester.pump();
 
     expect(find.text('「牛肉面」的评分需三项都填，或全部留空'), findsOneWidget);

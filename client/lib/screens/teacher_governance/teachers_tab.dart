@@ -108,7 +108,7 @@ class _TeachersTabState
                           _load,
                           isDark,
                         )
-                      : RefreshIndicator(
+                      : AppRefreshIndicator(
                           onRefresh: () => _load(),
                           child: ListView.separated(
                             controller: _scroll,

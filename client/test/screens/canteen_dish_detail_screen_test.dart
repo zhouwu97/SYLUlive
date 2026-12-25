@@ -279,6 +279,8 @@ void main() {
     String review(int id) =>
         '{"id":$id,"review_id":$id,"user_id":${id + 100},"user_name":"同学$id","comment":"第$id条",'
         '"review_source":"canteen_review_event","dish_taste_score":5,"dish_value_score":4,"portion_score":3}';
+    tester.view.physicalSize = const Size(1200, 3600);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(_buildApp(
       detailJson:
           '{"dish":{"id":12,"name":"锅包肉","canteen_id":1},"photos":[],"photo_count":0}',
@@ -290,7 +292,7 @@ void main() {
     expect(find.text('同学1'), findsOneWidget);
     expect(find.text('第1条'), findsOneWidget);
     expect(find.text('第3条'), findsOneWidget);
-    // 菜品三维分以胶囊展示，读屏会合并成一句。
+    // 菜品三维分在读屏时合并成一句。
     expect(find.text('味道 5'), findsNWidgets(3));
     expect(find.text('分量 3'), findsNWidgets(3));
     expect(find.text('查看全部 7 条评价'), findsOneWidget);

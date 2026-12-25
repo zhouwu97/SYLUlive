@@ -9,6 +9,8 @@ import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_hot_dish_card.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import 'canteen_dish_detail_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 全校热门菜品（首页“热门菜品 · 更多”）：按近 30 天被评价提到的次数排序，分页加载。
 class CanteenHotDishesScreen extends StatefulWidget {
@@ -97,12 +99,12 @@ class _CanteenHotDishesScreenState extends State<CanteenHotDishesScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('热门菜品'),
         backgroundColor:
             AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
-      ),
+      )),
       body: _buildBody(isDark),
     );
   }
@@ -129,7 +131,7 @@ class _CanteenHotDishesScreenState extends State<CanteenHotDishesScreen> {
         subtitle: '在食堂评价中关联菜品并上传实拍',
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () {
         _serverOffset = _pageSize;
         return _reload();

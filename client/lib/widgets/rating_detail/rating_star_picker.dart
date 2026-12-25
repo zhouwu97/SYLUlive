@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 
 /// 可复用的星级选择器。
@@ -35,7 +36,7 @@ class RatingStarPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = activeColor ?? Colors.amber;
-    final inactive = inactiveColor ?? Colors.grey[400] ?? Colors.grey;
+    final inactive = inactiveColor ?? AppThemeTokens.of(context).textTertiary;
     final hitSize = (iconSize + 8) < minHitSize ? minHitSize : iconSize + 8;
 
     return Row(

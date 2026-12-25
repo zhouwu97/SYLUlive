@@ -1,6 +1,8 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'ranking_tokens.dart';
+import '../../theme/app_colors.dart';
 
 Future<void> showRatingReportSheet({
   required BuildContext context,
@@ -47,9 +49,7 @@ class _RatingReportSheetState extends State<_RatingReportSheet> {
 
     final desc = _descController.text.trim();
     if (_selectedReason == 'other' && desc.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请填写具体的举报说明')),
-      );
+      AppFeedback.info('请填写具体的举报说明', context: context);
       return;
     }
 
@@ -153,12 +153,9 @@ class _RatingReportSheetState extends State<_RatingReportSheet> {
             onPressed:
                 (_selectedReason != null && !_isSubmitting) ? _submit : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: RankingTokens.teacherAccent(isDark),
+              backgroundColor: AppColors.brandFill(isDark),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             child: _isSubmitting
                 ? const SizedBox(

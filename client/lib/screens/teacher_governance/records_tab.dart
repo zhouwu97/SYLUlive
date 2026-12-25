@@ -40,7 +40,7 @@ class _RecordsTabState
     }
 
     final batchKeys = batchMap.keys.toList();
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _load(),
       child: ListView.builder(
         controller: _scroll,

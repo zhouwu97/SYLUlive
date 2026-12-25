@@ -146,7 +146,8 @@ void main() {
         );
       }
 
-      // 1. 默认状态：predictiveBack 为 false，PopScope.canPop 必须为 false
+      // 1. 关闭预测性返回：PopScope.canPop 必须为 false
+      await themeProvider.setPredictiveBack(false);
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
 

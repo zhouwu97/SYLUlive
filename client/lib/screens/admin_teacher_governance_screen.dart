@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -23,6 +25,9 @@ import '../widgets/app_tab_bar_surface.dart';
 import 'teacher_governance/course_teacher_editor.dart';
 import 'teacher_governance/merge_impact.dart';
 import 'teacher_governance/teacher_merge_sheet.dart';
+import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 part 'teacher_governance/alias_target_picker.dart';
 part 'teacher_governance/aliases_tab.dart';
@@ -58,7 +63,7 @@ class AdminTeacherGovernanceScreen extends StatelessWidget {
         context.select<AuthProvider, _GovernanceSession>(_governanceSession);
     if (!session.isAdmin) {
       return Scaffold(
-          appBar: AppBar(title: const Text('教师与课程治理')),
+          appBar: FadingAppBar(child: AppBar(title: const Text('教师与课程治理'))),
           body: const Center(child: Text('仅管理员可访问教师与课程治理')));
     }
     return _GovernanceWorkspace(key: ValueKey(session), options: this);
@@ -212,13 +217,11 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
     int? initialKeeperId,
   }) {
     if (teachers.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('至少需要选择 2 位教师进行合并治理')),
-      );
+      AppFeedback.info('至少需要选择 2 位教师进行合并治理', context: context);
       return;
     }
 
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -240,9 +243,9 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
 
     if (_isCheckingCapability) {
       return Scaffold(
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
             onPressed: () => Navigator.of(context).pop(_hasChanged),
           ),
           centerTitle: true,
@@ -254,20 +257,20 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
             '教师与课程数据治理',
             style: TextStyle(
               fontSize: 17,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : AppColors.textPrimaryLight,
             ),
           ),
-        ),
+        )),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_serverUnsupported) {
       return Scaffold(
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
             onPressed: () => Navigator.of(context).pop(_hasChanged),
           ),
           centerTitle: true,
@@ -279,11 +282,11 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
             '教师与课程数据治理',
             style: TextStyle(
               fontSize: 17,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : AppColors.textPrimaryLight,
             ),
           ),
-        ),
+        )),
         body: Center(
           child: AppContentSurface.card(
               child: Padding(
@@ -338,9 +341,9 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
         Navigator.of(context).pop(_hasChanged);
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
             onPressed: () => Navigator.of(context).pop(_hasChanged),
           ),
           centerTitle: true,
@@ -352,7 +355,7 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
             '教师与课程数据治理',
             style: TextStyle(
               fontSize: 17,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               color: isDark ? Colors.white : AppColors.textPrimaryLight,
             ),
           ),
@@ -361,13 +364,6 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
             controller: _tabController,
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            labelColor: isDark
-                ? Theme.of(context).primaryColor
-                : AppColors.brandPrimary,
-            unselectedLabelColor: isDark ? Colors.white60 : Colors.black54,
-            indicatorColor: AppColors.brandPrimary,
-            indicatorWeight: 3,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
             tabs: [
               const Tab(text: '课程合并'),
               const Tab(text: '教师合并'),
@@ -402,7 +398,7 @@ class _GovernanceWorkspaceState extends State<_GovernanceWorkspace>
               ),
             ],
           )),
-        ),
+        )),
         body: SafeArea(
           top: false,
           child: TabBarView(

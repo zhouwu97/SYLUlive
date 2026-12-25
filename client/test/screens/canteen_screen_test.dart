@@ -9,7 +9,6 @@ import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/canteen_discovery_provider.dart';
 import 'package:shenliyuan/providers/canteen_provider.dart';
 import 'package:shenliyuan/screens/canteen_screen.dart';
-import 'package:shenliyuan/widgets/canteen/canteen_ranking_entry.dart';
 import '../helpers/golden_viewport.dart';
 
 const _homeBody =
@@ -193,7 +192,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('今天吃什么'), findsOneWidget);
-    expect(find.text('同学真实评价 · 商家菜品实拍'), findsOneWidget);
     expect(find.text('综合评价 4.6 · 五维数据待补充'), findsOneWidget);
 
     final scrollableFinder = find.byWidgetPredicate(
@@ -210,28 +208,12 @@ void main() {
     );
 
     expect(find.text('热门菜品'), findsOneWidget);
-    expect(find.text('今日新增评价'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
-    expect(find.text('一食堂二楼'), findsOneWidget);
+    expect(find.text('今天的新评价'), findsOneWidget);
+    expect(find.text('3 条'), findsOneWidget);
+    expect(find.text('第一名 一食堂二楼'), findsOneWidget);
     expect(find.text('商家排行'), findsOneWidget);
     // 首页不再以整榜数字排名渲染（不存在 01/02 榜单数字）。
     expect(find.text('01'), findsNothing);
-  });
-
-  testWidgets('快捷入口两张卡片底边对齐', (tester) async {
-    await tester.pumpWidget(_buildApp());
-    await tester.pumpAndSettle();
-
-    final rankingRect = tester.getRect(find.byType(CanteenRankingEntryCard));
-    final todayReviewRect = tester.getRect(
-      find.byKey(const Key('canteen_today_review_card')),
-    );
-    final rankingTitleRect = tester.getRect(find.text('商家排行'));
-    final todayReviewTitleRect = tester.getRect(find.text('今日新增评价'));
-
-    expect(rankingRect.height, todayReviewRect.height);
-    expect(rankingRect.bottom, todayReviewRect.bottom);
-    expect(rankingTitleRect.top, todayReviewTitleRect.top);
   });
 
   testWidgets('同学最近评价渲染真实评价卡，不渲染旧 Feed', (tester) async {

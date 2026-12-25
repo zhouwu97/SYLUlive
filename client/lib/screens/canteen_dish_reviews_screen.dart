@@ -3,12 +3,14 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/canteen_provider.dart';
-import '../widgets/app_card.dart';
+import '../widgets/grouped_list_row.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import '../widgets/canteen/dish_review_tile.dart';
 import 'canteen_dish_detail_screen.dart' show dishPagePadding;
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 某道菜的全部评价（分页加载，每位同学只显示最近一条）。
 class CanteenDishReviewsScreen extends StatefulWidget {
@@ -107,12 +109,12 @@ class _CanteenDishReviewsScreenState extends State<CanteenDishReviewsScreen> {
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text('「${widget.dishName}」的评价'),
         backgroundColor:
             AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
         foregroundColor: CanteenTheme.textPrimaryColor(isDark),
-      ),
+      )),
       body: _buildBody(isDark),
     );
   }
@@ -136,36 +138,37 @@ class _CanteenDishReviewsScreenState extends State<CanteenDishReviewsScreen> {
       );
     }
     final currentUserId = context.read<AuthProvider>().user?.id;
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _reload,
       child: ListView.separated(
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: dishPagePadding(context, top: 8, bottom: 32),
         itemCount: _items.length + 2,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        separatorBuilder: (_, index) =>
+            SizedBox(height: index == 0 || index == _items.length ? 10 : 0),
         itemBuilder: (_, index) {
           if (index == 0) {
             return Text(
               '共 $_total 位同学评价过',
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 color: CanteenTheme.textSecondaryColor(isDark),
               ),
             );
           }
           if (index == _items.length + 1) return _buildFooter(isDark);
           final review = _items[index - 1];
-          return AppCardSurface(
-            padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
-            decoration: BoxDecoration(
-              color: CanteenTheme.surfaceBg(isDark),
-              borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-              border: Border.all(color: CanteenTheme.borderColor(isDark)),
-            ),
-            child: DishReviewTile(
-              review: review,
-              canReport: currentUserId != (review['user_id'] as num?)?.toInt(),
+          return GroupedListRow(
+            first: index == 1,
+            last: index == _items.length,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: DishReviewTile(
+                review: review,
+                canReport:
+                    currentUserId != (review['user_id'] as num?)?.toInt(),
+              ),
             ),
           );
         },

@@ -8,6 +8,7 @@ import '../../services/diagnostic_log_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/canteen_pending_image_cache.dart';
 import '../app_cached_image.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 管理员审核食堂门面图专用的私有图片加载组件。
 ///
@@ -93,10 +94,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
     final token = widget.token;
     final accountId = widget.accountId;
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(
+    openImageViewer(context, ImageViewerScreen(
           imageUrls: [fullUrl],
           initialIndex: 0,
           httpHeaders: (token != null && token.isNotEmpty)
@@ -107,9 +105,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
             url,
             accountId: accountId,
           ),
-        ),
-      ),
-    );
+        ));
   }
 
   @override
@@ -203,7 +199,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
     return Container(
       width: widget.width,
       height: widget.height,
-      color: isDark ? const Color(0xFF1E2226) : const Color(0xFFF1F5F2),
+      color: isDark ? const Color(0xFF1E2126) : const Color(0xFFF1F5F2),
       child: const Center(
         child: SizedBox(
           width: 28,
@@ -222,7 +218,7 @@ class _CanteenPendingReviewImageState extends State<CanteenPendingReviewImage> {
       width: widget.width,
       height: widget.height,
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : const Color(0xFFF4F6F4),
+        color: isDark ? const Color(0xFF1E2126) : const Color(0xFFF4F6F4),
         borderRadius: widget.borderRadius,
       ),
       child: Column(

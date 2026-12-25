@@ -18,9 +18,9 @@ String formatRatingTime(DateTime? createdAt, DateTime? updatedAt) {
       createdAt.day == now.day) {
     timeString = DateFormat('HH:mm').format(createdAt);
   } else if (createdAt.year == now.year) {
-    timeString = DateFormat('M月d日').format(createdAt);
+    timeString = DateFormat('M 月 d 日').format(createdAt);
   } else {
-    timeString = DateFormat('yyyy年M月d日').format(createdAt);
+    timeString = DateFormat('yyyy 年 M 月 d 日').format(createdAt);
   }
 
   final edited =

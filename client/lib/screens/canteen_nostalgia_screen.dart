@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,8 +10,11 @@ import '../widgets/app_page_background.dart';
 import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
+import '../widgets/grouped_list_row.dart';
 import 'canteen_detail_screen.dart';
 import 'admin_canteen_operations_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 下架食堂的独立存档；按下架时间展示，不显示名次或综合排行分。
 class CanteenNostalgiaScreen extends StatefulWidget {
@@ -62,7 +66,7 @@ class _CanteenNostalgiaScreenState extends State<CanteenNostalgiaScreen> {
         return Scaffold(
           backgroundColor:
               AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-          appBar: AppBar(title: const Text('怀旧食堂'), actions: [
+          appBar: FadingAppBar(child: AppBar(title: const Text('怀旧食堂'), actions: [
             if (context.watch<AuthProvider>().user?.role == 'super_admin')
               TextButton(
                 onPressed: () async {
@@ -75,11 +79,19 @@ class _CanteenNostalgiaScreenState extends State<CanteenNostalgiaScreen> {
                 },
                 child: const Text('维护资料'),
               ),
-          ]),
+          ])),
           body: Column(children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('那些年吃过的味道。已下架食堂不参与排名，历史评价与图片只读保留，仅超级管理员可维护食堂资料。'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: Text(
+                '已经撤出的商家，不参与排行。评价和图片只读保留，仅超级管理员可维护。',
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.45,
+                  color: appContentSecondaryColor(
+                      context, CanteenTheme.textSecondaryColor(isDark)),
+                ),
+              ),
             ),
             if (_loading) const LinearProgressIndicator(),
             if (_error != null)
@@ -100,51 +112,56 @@ class _CanteenNostalgiaScreenState extends State<CanteenNostalgiaScreen> {
                             actionLabel: '重新加载',
                             onAction: _load,
                           )
-                    : RefreshIndicator(
+                    : AppRefreshIndicator(
                         onRefresh: _load,
-                        child: ListView.separated(
+                        child: ListView.builder(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                           itemCount: _items.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final item = _items[index];
-                            return AppCardSurface(
+                            return GroupedListRow(
+                                first: index == 0,
+                                last: index == _items.length - 1,
                                 child: ListTile(
-                              leading: SizedBox(
-                                  width: 56,
-                                  height: 56,
-                                  child: CanteenStatusImage(
-                                    imageUrl: item.image,
-                                    offline: true,
-                                    fit: BoxFit.cover,
-                                    errorWidget: (_, __, ___) =>
-                                        const Icon(Icons.storefront_outlined),
-                                    placeholder: (_, __) =>
-                                        const Icon(Icons.storefront_outlined),
-                                  )),
-                              title: Text(item.name),
-                              subtitle: Text([
-                                item.locationLabel,
-                                '已下架 · 只读存档',
-                                if (item.ratingCount > 0)
-                                  '历史评分 ${item.averageStar.toStringAsFixed(1)} · ${item.ratingCount} 人评价',
-                              ].where((s) => s.isNotEmpty).join('\n')),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () async {
-                                await Navigator.push<void>(
-                                    context,
-                                    MaterialPageRoute(
-                                        builder: (_) => CanteenDetailScreen(
-                                              canteenId: item.id,
-                                              canteenName: item.name,
-                                              initialImage: item.image,
-                                              initialOffline: true,
-                                            )));
-                                if (mounted) await _load();
-                              },
-                            ));
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 6),
+                                  leading: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                          CanteenTheme.radiusMd),
+                                      child: CanteenStatusImage(
+                                        imageUrl: item.image,
+                                        width: 54,
+                                        height: 54,
+                                        offline: true,
+                                        fit: BoxFit.cover,
+                                        errorWidget: (_, __, ___) => const Icon(
+                                            Icons.storefront_outlined),
+                                        placeholder: (_, __) => const Icon(
+                                            Icons.storefront_outlined),
+                                      )),
+                                  title: Text(item.name),
+                                  subtitle: Text([
+                                    item.locationLabel,
+                                    if (item.ratingCount > 0)
+                                      '历史评分 ${item.averageStar.toStringAsFixed(1)} · ${item.ratingCount} 人评价',
+                                  ].where((s) => s.isNotEmpty).join('\n')),
+                                  trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
+                                  onTap: () async {
+                                    await Navigator.push<void>(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) => CanteenDetailScreen(
+                                                  canteenId: item.id,
+                                                  canteenName: item.name,
+                                                  initialImage: item.image,
+                                                  initialOffline: true,
+                                                )));
+                                    if (mounted) await _load();
+                                  },
+                                ));
                           },
                         ))),
           ]),

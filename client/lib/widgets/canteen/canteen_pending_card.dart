@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -55,9 +56,9 @@ class CanteenPendingCard extends StatelessWidget {
     final effectiveToken = token ?? authProvider?.token;
     final effectiveAccountId = accountId ?? authProvider?.user?.id;
 
-    final cardBg = isDark ? const Color(0xFF1E2226) : Colors.white;
+    final cardBg = AppThemeTokens.of(context).card;
     final borderColor =
-        isDark ? const Color(0x1FFFFFFF) : const Color(0xFFE8EEE9);
+        isDark ? const Color(0x1FFFFFFF) : const Color(0xFFE4E4EA);
     final textPrimary =
         isDark ? Colors.white : const Color(0xFF1E242B);
     final textSecondary =
@@ -67,7 +68,7 @@ class CanteenPendingCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor),
         boxShadow: [
           BoxShadow(
@@ -197,9 +198,6 @@ class CanteenPendingCard extends StatelessWidget {
                                 : const Color(0xFFEF9A9A),
                           ),
                           minimumSize: const Size.fromHeight(44),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                     ),
@@ -214,9 +212,6 @@ class CanteenPendingCard extends StatelessWidget {
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(44),
                           elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                     ),

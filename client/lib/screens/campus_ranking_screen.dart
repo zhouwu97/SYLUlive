@@ -1,6 +1,11 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/settings/campus_segmented_control.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../widgets/app_page_background.dart';
@@ -10,13 +15,17 @@ import '../providers/course_subject_provider.dart';
 import '../providers/major_provider.dart';
 import '../providers/teacher_provider.dart';
 import '../utils/responsive_util.dart';
+import '../widgets/rating_detail/ranking_row.dart';
 import '../widgets/rating_detail/ranking_tokens.dart';
 import 'admin_teacher_governance_screen.dart';
 import 'major_detail_screen.dart';
 import 'subject_ranking_detail_screen.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import '../widgets/app_card.dart';
-
+import '../theme/app_colors.dart';
+import '../widgets/motion/segment_switch.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 class CampusRankingScreen extends StatefulWidget {
   const CampusRankingScreen({super.key});
@@ -72,179 +81,79 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
     return query.isEmpty ? null : query;
   }
 
-  // ── per-tab accent helpers ─────────────────────────────────────────
-
-  Color _tabAccent(bool isDark) => switch (_tabCtrl.index) {
-        0 => RankingTokens.teacherAccent(isDark),
-        _ => RankingTokens.majorAccent(isDark),
-      };
-
-  Color _tabAccentSoft(bool isDark) => switch (_tabCtrl.index) {
-        0 => RankingTokens.teacherAccentSoft(isDark),
-        _ => RankingTokens.majorAccentSoft(isDark),
-      };
-
   @override
   Widget build(BuildContext context) =>
       AppPageBackground(builder: _buildPageWithBackground);
 
   Widget _buildPageWithBackground(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = _tabAccent(isDark);
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, RankingTokens.pageBg(isDark)),
-      appBar: AppBar(
+      backgroundColor:
+          AppPageBackground.color(context, RankingTokens.pageBg(isDark)),
+      appBar: FadingAppBar(child: AppBar(
         leading: const BackButton(),
         title: const Text(
           '校园榜单',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
         ),
         centerTitle: true,
         elevation: 0,
         scrolledUnderElevation: 0,
-        backgroundColor: AppPageBackground.color(context, RankingTokens.pageBg(isDark)),
+        backgroundColor:
+            AppPageBackground.color(context, RankingTokens.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
         foregroundColor: RankingTokens.titleColor(isDark),
         actions: [
-          if (_tabCtrl.index == 0)
-            Consumer<AuthProvider>(
-              builder: (context, auth, _) {
-                if (auth.user?.isAdmin != true) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: accent,
+          GlassCapsuleActions(children: [
+            if (_tabCtrl.index == 0 &&
+                context.watch<AuthProvider>().user?.isAdmin == true)
+              IconButton(
+                tooltip: '管理',
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AdminTeacherGovernanceScreen(),
                     ),
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: const Text('管理'),
-                    onPressed: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const AdminTeacherGovernanceScreen(),
-                        ),
-                      );
-                      if (mounted) {
-                        _refreshAll();
-                      }
-                    },
-                  ),
-                );
+                  );
+                  if (mounted) _refreshAll();
+                },
+              ),
+            IconButton(
+              tooltip: _tabCtrl.index == 0 ? '添加授课教师' : '添加专业',
+              icon: const Icon(Icons.add_rounded),
+              onPressed: _showAddDialog,
+            ),
+          ]),
+        ],
+      )),
+      body: Column(
+        children: [
+          if (_tabCtrl.index == 0 && _showDisclaimer) _buildDisclaimer(isDark),
+          _buildSearchBar(isDark),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: CampusSegmentedControl<int>(
+              items: const [
+                CampusSegmentItem(value: 0, label: '学科榜'),
+                CampusSegmentItem(value: 1, label: '专业榜'),
+              ],
+              selectedValue: _tabCtrl.index,
+              onSelectionChanged: (index) {
+                _tabCtrl.animateTo(index);
+                setState(() {});
               },
             ),
+          ),
+          Expanded(
+            child: SegmentSwitch(
+              index: _tabCtrl.index,
+              child: _tabCtrl.index == 0
+                  ? _buildSubjectList(isDark)
+                  : _buildMajorList(isDark),
+            ),
+          ),
         ],
-      ),
-      body: Stack(
-        children: [
-          Column(
-            children: [
-              if (_tabCtrl.index == 0 && _showDisclaimer)
-                _buildDisclaimer(isDark),
-              _buildSearchBar(isDark),
-              _buildSegmentedControl(isDark),
-              Expanded(
-                child: _tabCtrl.index == 0
-                    ? _buildSubjectList(isDark)
-                    : _buildMajorList(isDark),
-              ),
-            ],
-          ),
-          Positioned(right: 20, bottom: 20, child: _buildFAB(isDark, accent)),
-        ],
-      ),
-    );
-  }
-
-  // ── Segmented control ──────────────────────────────────────────────
-
-  Widget _buildSegmentedControl(bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: AppCardSurface(
-        height: RankingTokens.tabHeight,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.06)
-              : const Color(0xFFF3F2EF),
-        ),
-        child: Row(
-          children: [
-            Expanded(child: _buildSegmentItem(0, '学科榜', isDark)),
-            Expanded(child: _buildSegmentItem(1, '专业榜', isDark)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSegmentItem(int index, String label, bool isDark) {
-    final isSelected = _tabCtrl.index == index;
-    final accent = switch (index) {
-      0 => RankingTokens.teacherAccent(isDark),
-      _ => RankingTokens.majorAccent(isDark),
-    };
-    final accentSoft = switch (index) {
-      0 => isDark
-          ? const Color(0xFF7ED6C5).withValues(alpha: 0.12)
-          : const Color(0xFFE8F5E9),
-      _ => RankingTokens.majorAccentSoft(isDark),
-    };
-
-    return GestureDetector(
-      onTap: () {
-        _tabCtrl.animateTo(index);
-        setState(() {});
-      },
-      child: Container(
-        margin: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          color: isSelected ? accentSoft : Colors.transparent,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: isSelected
-                ? accent
-                : (isDark ? Colors.white54 : Colors.black54),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── FAB ────────────────────────────────────────────────────────────
-
-  String get _fabLabel => switch (_tabCtrl.index) {
-        0 => '添加授课教师',
-        _ => '添加专业',
-      };
-
-  Widget _buildFAB(bool isDark, Color accent) {
-    final bottomSafe = MediaQuery.of(context).padding.bottom;
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomSafe > 0 ? bottomSafe : 0),
-      child: FloatingActionButton.extended(
-        heroTag: 'campus_ranking_fab',
-        onPressed: _showAddDialog,
-        backgroundColor: accent,
-        foregroundColor: Colors.white,
-        elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-        label: Text(
-          _fabLabel,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
       ),
     );
   }
@@ -256,7 +165,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: RankingTokens.teacherAccentSoft(isDark),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: RankingTokens.teacherAccent(isDark).withValues(alpha: 0.18),
           ),
@@ -275,7 +184,8 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                 '学科榜按课程聚合。添加授课教师时请选择标准课程名，例如"数据结构""高等数学A1"，避免同一课程被拆散。',
                 style: TextStyle(
                   fontSize: 12,
-                  color: appContentSecondaryColor(context, RankingTokens.subColor(isDark)),
+                  color: appContentSecondaryColor(
+                      context, RankingTokens.subColor(isDark)),
                   height: 1.4,
                 ),
               ),
@@ -300,9 +210,8 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
         child: AppCardSurface(
           height: RankingTokens.searchHeight,
           decoration: BoxDecoration(
-            color: RankingTokens.cardBg(isDark),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: RankingTokens.borderColor(isDark)),
+            color: AppThemeTokens.of(context).searchFill,
+            borderRadius: BorderRadius.circular(23),
           ),
           child: TextField(
             controller: _searchCtrl,
@@ -312,9 +221,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
             ),
             decoration: InputDecoration(
               filled: false,
-              hintText: _tabCtrl.index == 0
-                  ? '搜索学科或教师...'
-                  : '搜索专业...',
+              hintText: _tabCtrl.index == 0 ? '搜索学科或教师' : '搜索专业',
               hintStyle: TextStyle(
                 fontSize: 14,
                 color: RankingTokens.mutedColor(isDark),
@@ -342,27 +249,27 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
 
   // 学科榜改读服务端标准学科列表，按学科 ID 传递；
   // 客户端不再用教师文本分组，也不通过包含关系合并 A1/A2。
-  Widget _buildSubjectList(bool isDark) =>
-      Consumer<CourseSubjectProvider>(
+  Widget _buildSubjectList(bool isDark) => Consumer<CourseSubjectProvider>(
         builder: (_, provider, __) {
           if (provider.isLoading && provider.subjects.isEmpty) {
             return const Center(child: CircularProgressIndicator());
           }
           if (provider.subjects.isEmpty) {
             return Center(
-              child: AppContentSurface.reading(child: Column(
+              child: AppContentSurface.reading(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     provider.error ?? '暂无学科数据',
-                    style:
-                        TextStyle(color: appContentSecondaryColor(context, RankingTokens.subColor(isDark))),
+                    style: TextStyle(
+                        color: appContentSecondaryColor(
+                            context, RankingTokens.subColor(isDark))),
                   ),
                   if (provider.error != null) ...[
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      onPressed: () =>
-                          provider.loadSubjects(force: true),
+                      onPressed: () => provider.loadSubjects(force: true),
                       icon: const Icon(Icons.refresh, size: 16),
                       label: const Text('重试'),
                     ),
@@ -380,27 +287,28 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                   .toList();
           if (subjects.isEmpty) {
             return Center(
-              child: AppContentSurface.reading(child: Text(
+              child: AppContentSurface.reading(
+                  child: Text(
                 '未找到相关学科',
-                style: TextStyle(color: appContentSecondaryColor(context, RankingTokens.subColor(isDark))),
+                style: TextStyle(
+                    color: appContentSecondaryColor(
+                        context, RankingTokens.subColor(isDark))),
               )),
             );
           }
 
-          Widget buildCard(int index) {
+          Widget buildRow(int index) {
+            // 手机上同一榜的各行连成一张卡；宽屏瀑布流里每行单独成卡。
+            final grouped = !ResponsiveUtil.isDesktop(context);
             final subject = subjects[index];
-            final topTeachers = subject.teacherCount > 0
-                ? '${subject.teacherCount} 位已审核教师'
-                : '暂无已审核教师';
-            return _buildLeaderboardCard(
-              isDark: isDark,
+            return RankingRow(
+              first: !grouped || index == 0,
+              last: !grouped || index == subjects.length - 1,
               rank: index + 1,
               title: subject.name,
-              subtitle: topTeachers,
+              subtitle:
+                  '${subject.teacherCount} 位教师 · ${subject.ratingCount} 条评价',
               average: subject.averageStar,
-              count: subject.ratingCount,
-              extraLabel: subject.ratingCount > 0 ? '学科评分' : '暂无评分',
-              icon: Icons.auto_stories_outlined,
               onTap: () async {
                 await Navigator.push(
                   context,
@@ -420,7 +328,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
             );
           }
 
-          return RefreshIndicator(
+          return AppRefreshIndicator(
             onRefresh: () async {
               await context
                   .read<CourseSubjectProvider>()
@@ -428,18 +336,18 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
             },
             child: ResponsiveUtil.isDesktop(context)
                 ? MasonryGridView.count(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                     crossAxisCount:
                         MediaQuery.of(context).size.width > 900 ? 3 : 2,
                     mainAxisSpacing: RankingTokens.cardGap,
                     crossAxisSpacing: RankingTokens.cardGap,
                     itemCount: subjects.length,
-                    itemBuilder: (_, index) => buildCard(index),
+                    itemBuilder: (_, index) => buildRow(index),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     itemCount: subjects.length,
-                    itemBuilder: (_, index) => buildCard(index),
+                    itemBuilder: (_, index) => buildRow(index),
                   ),
           );
         },
@@ -461,24 +369,30 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
           }
           if (majors.isEmpty) {
             return Center(
-              child: AppContentSurface.reading(child: Text(
+              child: AppContentSurface.reading(
+                  child: Text(
                 '暂无专业',
-                style: TextStyle(color: appContentSecondaryColor(context, RankingTokens.subColor(isDark))),
+                style: TextStyle(
+                    color: appContentSecondaryColor(
+                        context, RankingTokens.subColor(isDark))),
               )),
             );
           }
 
-          Widget buildCard(int index) {
+          Widget buildRow(int index) {
+            // 手机上同一榜的各行连成一张卡；宽屏瀑布流里每行单独成卡。
+            final grouped = !ResponsiveUtil.isDesktop(context);
             final major = majors[index];
-            return _buildLeaderboardCard(
-              isDark: isDark,
+            return RankingRow(
+              first: !grouped || index == 0,
+              last: !grouped || index == majors.length - 1,
               rank: index + 1,
               title: major.name,
-              subtitle: major.level,
+              subtitle: [
+                if (major.level.isNotEmpty) major.level,
+                '${major.ratingCount} 条评价',
+              ].join(' · '),
               average: major.averageStar,
-              count: major.ratingCount,
-              extraLabel: '专业评分',
-              icon: Icons.school_outlined,
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -494,216 +408,26 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
             );
           }
 
-          return RefreshIndicator(
+          return AppRefreshIndicator(
             onRefresh: () => context.read<MajorProvider>().loadMajors(),
             child: ResponsiveUtil.isDesktop(context)
                 ? MasonryGridView.count(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                     crossAxisCount:
                         MediaQuery.of(context).size.width > 900 ? 3 : 2,
                     mainAxisSpacing: RankingTokens.cardGap,
                     crossAxisSpacing: RankingTokens.cardGap,
                     itemCount: majors.length,
-                    itemBuilder: (_, index) => buildCard(index),
+                    itemBuilder: (_, index) => buildRow(index),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     itemCount: majors.length,
-                    itemBuilder: (_, index) => buildCard(index),
+                    itemBuilder: (_, index) => buildRow(index),
                   ),
           );
         },
       );
-
-  // ── Leaderboard card (compact, shared) ─────────────────────────────
-
-  Widget _buildLeaderboardCard({
-    required bool isDark,
-    required int rank,
-    required String title,
-    required String subtitle,
-    required double average,
-    required int count,
-    required String extraLabel,
-    required IconData icon,
-    required VoidCallback onTap,
-    VoidCallback? onLongPress,
-    String? imageUrl,
-  }) {
-    final accent = _tabAccent(isDark);
-    final accentSoft = _tabAccentSoft(isDark);
-    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
-    final rankColor = _rankColor(rank - 1);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: RankingTokens.cardGap),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(RankingTokens.cardRadius),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: AppCardSurface(
-            padding: const EdgeInsets.all(12),
-            decoration: RankingTokens.cardDecoration(isDark),
-            child: Row(
-              children: [
-                // Left: image / icon + rank badge
-                SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: hasImage ? null : accentSoft,
-                          borderRadius: BorderRadius.circular(14),
-                          image: hasImage
-                              ? DecorationImage(
-                                  image: CachedNetworkImageProvider(imageUrl),
-                                  fit: BoxFit.cover,
-                                )
-                              : null,
-                        ),
-                        child: hasImage
-                            ? null
-                            : Icon(icon, color: accent, size: 22),
-                      ),
-                      Positioned(
-                        top: -4,
-                        left: -4,
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            color: rankColor,
-                            borderRadius: BorderRadius.circular(6),
-                            boxShadow: [
-                              BoxShadow(
-                                color: rankColor.withValues(alpha: 0.4),
-                                blurRadius: 3,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '$rank',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: RankingTokens.titleColor(isDark),
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: RankingTokens.subColor(isDark),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          _buildMetricChip(
-                            isDark,
-                            Icons.star_rounded,
-                            average.toStringAsFixed(1),
-                            accent,
-                          ),
-                          _buildMetricChip(
-                            isDark,
-                            Icons.rate_review_outlined,
-                            '$count 条评价',
-                            accent,
-                          ),
-                          if (extraLabel.isNotEmpty) ...[
-                            _buildMetricChip(
-                              isDark,
-                              Icons.layers_outlined,
-                              extraLabel,
-                              accent,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: RankingTokens.subColor(isDark),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMetricChip(
-    bool isDark,
-    IconData icon,
-    String text,
-    Color accent,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: accent),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: RankingTokens.subColor(isDark),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ── Add dialog (teacher / major) ───────────────────────────────────
 
@@ -717,15 +441,8 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
 
   // ── Add-teacher / Add-major bottom sheets ──────────────────────────
 
-  Widget _sheetDragHandle(bool isDark) => Center(
-        child: Container(
-          width: 42,
-          height: 4,
-          decoration: BoxDecoration(
-            color: RankingTokens.borderColor(isDark),
-            borderRadius: BorderRadius.circular(99),
-          ),
-        ),
+  Widget _sheetDragHandle(bool isDark) => const Center(
+        child: AppSheetHandle(),
       );
 
   Widget _addSheetHeader({
@@ -756,7 +473,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                 title,
                 style: TextStyle(
                   fontSize: 20,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: RankingTokens.titleColor(isDark),
                 ),
               ),
@@ -806,7 +523,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
   Widget _addSheetStatusChip(
       bool isDark, Color? color, String text, IconData icon) {
     final c =
-        color ?? (isDark ? Colors.grey.shade400 : const Color(0xFF7A8087));
+        color ?? (AppThemeTokens.of(context).textSecondary);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Row(
@@ -845,9 +562,6 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               side: BorderSide(color: RankingTokens.borderColor(isDark)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
             ),
             child: const Text('取消'),
           ),
@@ -861,12 +575,9 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                     await onSubmit();
                   },
             style: FilledButton.styleFrom(
-              backgroundColor: accent,
+              backgroundColor: AppColors.brandFill(isDark),
               foregroundColor: Colors.white,
               minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
             ),
             child: submitting
                 ? const SizedBox(
@@ -899,7 +610,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
     await context.read<TeacherProvider>().loadAllTeachersForSuggestions();
     if (!mounted) return;
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1015,7 +726,8 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                       .read<CourseSubjectProvider>()
                                       .subjects
                                       .where((s) =>
-                                          s.name.trim() == determinedCourse.trim())
+                                          s.name.trim() ==
+                                          determinedCourse.trim())
                                       .firstOrNull;
                                   Navigator.pop(sheetContext);
                                   if (mounted && subject != null) {
@@ -1043,7 +755,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                                   foregroundColor: warningColor,
                                   textStyle: const TextStyle(
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 child: const Text('查看评价'),
@@ -1242,19 +954,13 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           if (ok) {
                             Navigator.pop(sheetContext);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('添加成功')),
-                              );
+                              AppFeedback.success('添加成功', context: context);
                               await context
                                   .read<TeacherProvider>()
                                   .loadTeachers(query: _currentQuery);
                             }
                           } else {
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              const SnackBar(
-                                content: Text('添加失败，请稍后重试'),
-                              ),
-                            );
+                            AppFeedback.error('添加失败，请稍后重试', context: sheetContext);
                           }
                         },
                       ),
@@ -1284,7 +990,7 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
     final warningColor =
         isDark ? const Color(0xFFF4B860) : const Color(0xFFC47C14);
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1563,17 +1269,11 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
                           if (ok) {
                             Navigator.pop(sheetContext);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('添加成功')),
-                              );
+                              AppFeedback.success('添加成功', context: context);
                               await context.read<MajorProvider>().loadMajors();
                             }
                           } else {
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              const SnackBar(
-                                content: Text('添加失败，请稍后重试'),
-                              ),
-                            );
+                            AppFeedback.error('添加失败，请稍后重试', context: sheetContext);
                           }
                         },
                       ),
@@ -1590,12 +1290,6 @@ class _CampusRankingScreenState extends State<CampusRankingScreen>
     nameCtrl.dispose();
   }
 
-  Color _rankColor(int index) {
-    if (index == 0) return RankingTokens.rankGold;
-    if (index == 1) return RankingTokens.rankSilver;
-    if (index == 2) return RankingTokens.rankBronze;
-    return const Color(0xFF9CA3AF); // neutral gray instead of purple
-  }
 }
 
 // ── Course / major name normalization & suggestion builders ─────────

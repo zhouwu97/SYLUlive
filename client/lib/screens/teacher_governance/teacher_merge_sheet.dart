@@ -1,3 +1,5 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -14,6 +16,7 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_glass_button_style.dart';
 import 'merge_impact.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 class TeacherMergeBottomSheet extends StatefulWidget {
   final List<TeacherGovernanceTeacherItem> teachers;
@@ -147,24 +150,17 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
     if (review == null || !review.impact.mergeAllowed || _isSubmitting) return;
     if (_isCrossSubject &&
         _crossSubjectDecision == CrossSubjectDecision.unselected) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('请先明确选择跨课程处理方式'), backgroundColor: Colors.orange),
-      );
+      AppFeedback.warning('请先明确选择跨课程处理方式', context: context);
       return;
     }
     final finalName = _finalTeacherNameCtrl.text.trim();
     if (finalName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请确认最终规范教师姓名')),
-      );
+      AppFeedback.info('请确认最终规范教师姓名', context: context);
       return;
     }
     final reason = _reasonCtrl.text.trim();
     if (reason.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请填写合并治理原因')),
-      );
+      AppFeedback.info('请填写合并治理原因', context: context);
       return;
     }
 
@@ -175,16 +171,12 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
     try {
       await review.execute(reason);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('合并成功'), backgroundColor: Colors.green),
-      );
+      AppFeedback.success('合并成功', context: context);
       Navigator.pop(context);
       widget.onSuccess();
     } on FormatException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message), backgroundColor: Colors.orange),
-      );
+      AppFeedback.warning(e.message, context: context);
     } on DioException catch (e) {
       if (!mounted) return;
       final data = e.response?.data;
@@ -193,26 +185,14 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
 
       if (code == 'GOVERNANCE_SNAPSHOT_STALE' ||
           code == 'GOVERNANCE_SNAPSHOT_REQUIRED') {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('数据已发生变化，请重新确认合并影响'),
-            backgroundColor: Colors.orange,
-          ),
-        );
+        AppFeedback.warning('数据已发生变化，请重新确认合并影响', context: context);
         _fetchPreview();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(err ?? '合并失败: ${e.message}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppFeedback.error(err ?? '合并失败: ${e.message}', context: context);
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('合并失败: $e'), backgroundColor: Colors.red),
-      );
+      AppFeedback.error('合并失败: $e', context: context);
     } finally {
       if (mounted) {
         setState(() {
@@ -247,15 +227,7 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            margin: const EdgeInsets.only(top: 10, bottom: 6),
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const AppSheetHandle(margin: EdgeInsets.only(top: 10, bottom: 6)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Row(
@@ -433,12 +405,12 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                     title: const Text('登记被合并教师名称为别名'),
                     subtitle: const Text('后续输入被合并教师姓名时，将自动匹配至保留教师'),
                     value: _registerAliases,
-                    onChanged: (val) {
+                    onChanged: AppHaptics.ticked((val) {
                       setState(() {
                         _registerAliases = val;
                       });
                       _fetchPreview();
-                    },
+                    }),
                   ),
 
                   if (_isCrossSubject) ...[
@@ -557,9 +529,6 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                     context,
                     FilledButton.styleFrom(
                       backgroundColor: AppColors.brandPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
                     ),
                     fallbackBackground: Theme.of(context).colorScheme.primary),
                 onPressed: (_isLoadingPreview ||

@@ -198,12 +198,12 @@ void offlineAndScopeTests() {
     expect(find.text('只排营业中的商家，综合分兼顾评分与评价人数'), findsOneWidget);
 
     expect(find.text('全部排名'), findsNothing);
-    await tester.tap(find.text('怀旧'));
+    await tester.tap(find.byTooltip('怀旧'));
     await tester.pumpAndSettle();
     expect(scopes, [null]);
     expect(find.text('怀旧食堂'), findsOneWidget);
     expect(find.text('老字号面馆'), findsOneWidget);
-    expect(find.textContaining('已下架 · 只读存档'), findsOneWidget);
+    expect(find.textContaining('历史评分'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('老字号面馆'), findsNothing);

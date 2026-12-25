@@ -1,6 +1,8 @@
+import '../app_choice_chip.dart';
+import '../grouped_list_row.dart';
+import '../settings/campus_segmented_control.dart';
 import 'package:shenliyuan/widgets/app_surface_transition.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
-import '../app_card.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -14,6 +16,7 @@ import '../../utils/canteen_review_date.dart';
 import 'canteen_empty_state.dart';
 import 'canteen_status_image.dart';
 import 'canteen_theme.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 商家评价区（presentational）。
 /// 所有评价状态（sort/filter/data/loading）由父级持有，本组件只渲染并回调。
@@ -75,58 +78,72 @@ class CanteenReviewSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 标题
+        // 标题和排序放在同一行
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+          padding: const EdgeInsets.fromLTRB(20, 22, 16, 0),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                '用户评价',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: CanteenTheme.textPrimaryColor(isDark),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: '评价',
+                    children: [
+                      TextSpan(
+                        text: '  $reviewCount 条',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: CanteenTheme.textSecondaryColor(isDark),
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: CanteenTheme.textPrimaryColor(isDark),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '· $reviewCount',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: CanteenTheme.textSecondaryColor(isDark),
+              SizedBox(
+                width: 132,
+                child: CampusSegmentedControl<String>(
+                  items: const [
+                    CampusSegmentItem(value: 'best', label: '综合'),
+                    CampusSegmentItem(value: 'latest', label: '最新'),
+                  ],
+                  selectedValue: sort,
+                  onSelectionChanged: (value) {
+                    if (value != sort) onSortChanged(value);
+                  },
                 ),
               ),
             ],
           ),
         ),
-        // 综合 / 最新 文字 segmented（underline，无实心 pill）
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Row(
-            children: [
-              _buildSortOption(isDark, 'best', '综合'),
-              const SizedBox(width: 20),
-              _buildSortOption(isDark, 'latest', '最新'),
-            ],
-          ),
-        ),
-        // Filter chips（轻量：未选中浅灰无边框，选中 accentSoft）
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          padding: const EdgeInsets.only(top: 12),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                _buildFilterChip(isDark, 'all', '全部'),
-                const SizedBox(width: 8),
-                _buildFilterChip(isDark, 'with_image', '有图'),
-                const SizedBox(width: 8),
-                _buildFilterChip(isDark, 'high', '高分'),
-                const SizedBox(width: 8),
-                _buildFilterChip(isDark, 'low', '低分'),
+                for (final (value, label) in const [
+                  ('all', '全部'),
+                  ('with_image', '有图'),
+                  ('high', '高分'),
+                  ('low', '低分'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: AppChoiceChip(
+                      label: Text(label),
+                      selected: filter == value,
+                      onSelected: (_) {
+                        if (filter != value) onFilterChanged(value);
+                      },
+                    ),
+                  ),
               ],
             ),
           ),
@@ -174,31 +191,34 @@ class CanteenReviewSection extends StatelessWidget {
                 : Column(
                     children: [
                       for (var i = 0; i < reviews.length; i++) ...[
-                        if (i > 0)
-                          const AppCardDivider(
-                            height: 1,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: GroupedListRow(
+                            first: i == 0,
+                            last: i == reviews.length - 1,
+                            child: _ReviewItem(
+                              review: reviews[i],
+                              isDark: isDark,
+                              isVoting: isVoting,
+                              isOwn: currentUserId != null &&
+                                  currentUserId ==
+                                      (reviews[i]['user_id'] as num?)?.toInt(),
+                              onVote: onVote,
+                              onReport: onReport,
+                              onDelete: onDelete,
+                              onOpenHistory: onOpenHistory,
+                              onOpenDish: onOpenDish,
+                              isLatestV2: latestReviewId != null &&
+                                  (reviews[i]['review_source']?.toString() ??
+                                          (reviews[i]['is_v2'] == true
+                                              ? 'v2'
+                                              : 'legacy')) ==
+                                      'v2' &&
+                                  (reviews[i]['id'] as num?)?.toInt() ==
+                                      latestReviewId,
+                              onEditLatestReview: onEditLatestReview,
+                            ),
                           ),
-                        _ReviewItem(
-                          review: reviews[i],
-                          isDark: isDark,
-                          isVoting: isVoting,
-                          isOwn: currentUserId != null &&
-                              currentUserId ==
-                                  (reviews[i]['user_id'] as num?)?.toInt(),
-                          onVote: onVote,
-                          onReport: onReport,
-                          onDelete: onDelete,
-                          onOpenHistory: onOpenHistory,
-                          onOpenDish: onOpenDish,
-                          isLatestV2: latestReviewId != null &&
-                              (reviews[i]['review_source']?.toString() ??
-                                      (reviews[i]['is_v2'] == true
-                                          ? 'v2'
-                                          : 'legacy')) ==
-                                  'v2' &&
-                              (reviews[i]['id'] as num?)?.toInt() ==
-                                  latestReviewId,
-                          onEditLatestReview: onEditLatestReview,
                         ),
                       ],
                       if (onLoadMore != null && (hasMore || isLoadingMore))
@@ -234,68 +254,6 @@ class CanteenReviewSection extends StatelessWidget {
     );
   }
 
-  Widget _buildSortOption(bool isDark, String value, String label) {
-    final selected = sort == value;
-    return GestureDetector(
-      onTap: selected ? null : () => onSortChanged(value),
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: selected
-                  ? CanteenTheme.textPrimaryColor(isDark)
-                  : CanteenTheme.textSecondaryColor(isDark),
-            ),
-          ),
-          const SizedBox(height: 5),
-          AnimatedContainer(
-            duration: AppMotion.fast,
-            curve: AppMotion.standard,
-            width: 24,
-            height: 2,
-            decoration: BoxDecoration(
-              color: selected
-                  ? CanteenTheme.accentColor(isDark)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(1),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChip(bool isDark, String value, String label) {
-    final selected = filter == value;
-    return GestureDetector(
-      onTap: selected ? null : () => onFilterChanged(value),
-      child: AppCardSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected
-              ? CanteenTheme.accentSoftColor(isDark)
-              : CanteenTheme.surfaceMutedBg(isDark),
-          borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: selected
-                ? CanteenTheme.accentStrongColor(isDark)
-                : CanteenTheme.textSecondaryColor(isDark),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildEmpty(bool isDark) {
     if (filter != 'all') {
       final (title, subtitle) = switch (filter) {
@@ -319,13 +277,13 @@ class CanteenReviewSection extends StatelessWidget {
       minHeight: 140,
       title: '还没有同学评价',
       subtitle: canWriteReview
-          ? '吃过这家？说两句真实体验，给其他同学参考。\n可从底部「贡献内容」入口写评价。'
+          ? '吃过这家？说两句真实体验，给其他同学参考。'
           : '该店当前已下架，历史评价仅供参考。',
     );
   }
 }
 
-// ── 单条评价（无卡片，内容 + divider）─────────────────────────────
+// ── 单条评价 ───────────────────────────────────────────────
 
 class _ReviewItem extends StatefulWidget {
   final Map<String, dynamic> review;
@@ -371,8 +329,7 @@ class _ReviewItemState extends State<_ReviewItem> {
 
   @override
   Widget build(BuildContext context) {
-    return AppContentSurface.card(
-        child: AnimatedOpacity(
+    return AnimatedOpacity(
       duration: AppMotion.fast,
       curve: AppMotion.outgoing,
       opacity: _deleting ? 0 : 1,
@@ -394,7 +351,7 @@ class _ReviewItemState extends State<_ReviewItem> {
           onOpenDish: widget.onOpenDish,
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -435,6 +392,7 @@ class _ReviewItemContent extends StatelessWidget {
     final avatar = review['user_avatar']?.toString() ?? '';
     final rating = (review['star'] as num?)?.toDouble() ?? 0;
     final helpfulCount = (review['helpful_count'] as num?)?.toInt() ?? 0;
+    final creditScore = (review['credit_score'] as num?)?.toInt() ?? 0;
     final unhelpfulCount = (review['unhelpful_count'] as num?)?.toInt() ?? 0;
     final myVote = review['my_vote']?.toString();
     final imgList = _parseImageList(review['images']);
@@ -454,64 +412,95 @@ class _ReviewItemContent extends StatelessWidget {
 
     return Padding(
       key: ValueKey('$source:$id'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.star_rounded,
-                size: 14,
-                color: CanteenTheme.accentColor(isDark),
+              _buildAvatar(avatar),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nickname,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: CanteenTheme.textPrimaryColor(isDark),
+                      ),
+                    ),
+                    Text(
+                      [
+                        _reviewDate(review),
+                        if (creditScore > 0) '诚信 $creditScore',
+                      ].join(' · '),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: CanteenTheme.textSecondaryColor(isDark),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 8),
+              const Icon(Icons.star_rounded,
+                  size: 17, color: CanteenTheme.star),
+              const SizedBox(width: 3),
               Text(
                 rating.toStringAsFixed(1),
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                   color: CanteenTheme.textPrimaryColor(isDark),
                 ),
               ),
-              const Spacer(),
-              Flexible(
-                  child: Text(
-                _reviewDate(review),
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: CanteenTheme.textTertiaryColor(isDark),
-                ),
-              )),
             ],
           ),
-          const SizedBox(height: 8),
-          if (dimensionScores.isNotEmpty) ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 5,
-              children: [
-                _buildDimensionBadge('味道', dimensionScores['taste']),
-                _buildDimensionBadge('性价比', dimensionScores['value']),
-                _buildDimensionBadge('排队', dimensionScores['queue']),
-                _buildDimensionBadge('卫生', dimensionScores['hygiene']),
-                _buildDimensionBadge('服务', dimensionScores['service']),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
+          const SizedBox(height: 10),
           Text(
             content.trim().isNotEmpty ? content : '这位同学没有留下文字评价',
             style: TextStyle(
-              fontSize: 14,
-              height: 1.5,
-              fontWeight: FontWeight.w500,
+              fontSize: 15,
+              height: 1.55,
               color: content.trim().isNotEmpty
                   ? CanteenTheme.textPrimaryColor(isDark)
                   : CanteenTheme.textSecondaryColor(isDark),
             ),
           ),
+          if (imgList.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (var index = 0; index < imgList.length; index++)
+                  _buildReviewImage(context, imgList, index, isDark),
+              ],
+            ),
+          ],
+          if (dishPhotos.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _buildDishPhotoGallery(context, dishPhotos, isDark),
+          ],
+          if (dimensionScores.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _buildDimension('味道', dimensionScores['taste']),
+                _buildDimension('性价比', dimensionScores['value']),
+                _buildDimension('排队', dimensionScores['queue']),
+                _buildDimension('卫生', dimensionScores['hygiene']),
+                _buildDimension('服务', dimensionScores['service']),
+              ],
+            ),
+          ],
           if (tagLabels.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -563,36 +552,9 @@ class _ReviewItemContent extends StatelessWidget {
             const SizedBox(height: 8),
             _buildDishRecommendations(isDark, visibleDishDetails, isOwn),
           ],
-          if (imgList.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var index = 0; index < imgList.length; index++)
-                  _buildReviewImage(context, imgList, index, isDark),
-              ],
-            ),
-          ],
-          if (dishPhotos.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _buildDishPhotoGallery(context, dishPhotos, isDark),
-          ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           Row(
             children: [
-              _buildSmallAvatar(avatar),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${_reviewAuthorText(nickname, review)}${review['credit_score'] is num && (review['credit_score'] as num).toInt() > 0 ? ' · 诚信 ${(review['credit_score'] as num).toInt()}' : ''}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: CanteenTheme.textSecondaryColor(isDark),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
               if (isOwn &&
                   review['history_count'] is num &&
                   (review['history_count'] as num).toInt() > 1 &&
@@ -601,12 +563,11 @@ class _ReviewItemContent extends StatelessWidget {
                   onTap: onOpenHistory,
                   borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
                       '我的历史评价 ${(review['history_count'] as num).toInt()} ›',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: CanteenTheme.accentStrongColor(isDark),
                       ),
@@ -617,6 +578,7 @@ class _ReviewItemContent extends StatelessWidget {
                 _buildVoteButton(
                   icon: Icons.thumb_up_alt_outlined,
                   iconSelected: Icons.thumb_up_alt_rounded,
+                  label: '有用',
                   count: helpfulCount,
                   selected: myVote == 'up',
                   onTap: isVoting
@@ -627,10 +589,11 @@ class _ReviewItemContent extends StatelessWidget {
                             myVote == 'up' ? 'none' : 'up',
                           ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 _buildVoteButton(
                   icon: Icons.thumb_down_alt_outlined,
                   iconSelected: Icons.thumb_down_alt_rounded,
+                  label: '没用',
                   count: unhelpfulCount,
                   selected: myVote == 'down',
                   onTap: isVoting
@@ -642,8 +605,8 @@ class _ReviewItemContent extends StatelessWidget {
                           ),
                 ),
               ],
+              const Spacer(),
               if (!isOwn && onReport != null) ...[
-                const SizedBox(width: 4),
                 AppPopupMenuButton<String>(
                   tooltip: '更多操作',
                   padding: EdgeInsets.zero,
@@ -820,37 +783,36 @@ class _ReviewItemContent extends StatelessWidget {
 
   void _openImageViewer(BuildContext context, List<String> images, int index) {
     final urls = images.map(ApiConstants.fullUrl).toList(growable: false);
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(imageUrls: urls, initialIndex: index),
-      ),
-    );
+    openImageViewer(context, ImageViewerScreen(imageUrls: urls, initialIndex: index));
   }
 
-  Widget _buildDimensionBadge(String label, dynamic rawScore) {
+  Widget _buildDimension(String label, dynamic rawScore) {
     final score = rawScore is num
         ? rawScore.toDouble()
         : double.tryParse('$rawScore') ?? 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: CanteenTheme.surfaceMutedBg(isDark),
-        borderRadius: BorderRadius.circular(6),
+    return Text.rich(
+      TextSpan(
+        text: '$label ',
+        children: [
+          TextSpan(
+            text: score.toStringAsFixed(1),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: CanteenTheme.textPrimaryColor(isDark),
+            ),
+          ),
+        ],
       ),
-      child: Text(
-        '$label ${score.toStringAsFixed(1)}',
-        style: TextStyle(
-          fontSize: 10,
-          color: CanteenTheme.textSecondaryColor(isDark),
-          fontWeight: FontWeight.w600,
-        ),
+      style: TextStyle(
+        fontSize: 13,
+        color: CanteenTheme.textSecondaryColor(isDark),
       ),
     );
   }
 
-  Widget _buildSmallAvatar(String avatar) {
+  Widget _buildAvatar(String avatar) {
     return CircleAvatar(
-      radius: 11,
+      radius: 19,
       backgroundColor: CanteenTheme.surfaceMutedBg(isDark),
       backgroundImage: avatar.isNotEmpty
           ? CachedNetworkImageProvider(ApiConstants.fullUrl(avatar))
@@ -858,7 +820,7 @@ class _ReviewItemContent extends StatelessWidget {
       child: avatar.isEmpty
           ? Icon(
               Icons.person_rounded,
-              size: 12,
+              size: 20,
               color: CanteenTheme.textTertiaryColor(isDark),
             )
           : null,
@@ -868,6 +830,7 @@ class _ReviewItemContent extends StatelessWidget {
   Widget _buildVoteButton({
     required IconData icon,
     required IconData iconSelected,
+    required String label,
     required int count,
     required bool selected,
     required VoidCallback? onTap,
@@ -876,26 +839,25 @@ class _ReviewItemContent extends StatelessWidget {
       borderRadius: BorderRadius.circular(CanteenTheme.radiusSm),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               selected ? iconSelected : icon,
-              size: 14,
+              size: 17,
               color: selected
                   ? CanteenTheme.accentColor(isDark)
-                  : CanteenTheme.textTertiaryColor(isDark),
+                  : CanteenTheme.textSecondaryColor(isDark),
             ),
-            const SizedBox(width: 3),
+            const SizedBox(width: 5),
             Text(
-              count.toString(),
+              count > 0 ? '$label $count' : label,
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontSize: 13,
                 color: selected
                     ? CanteenTheme.accentColor(isDark)
-                    : CanteenTheme.textTertiaryColor(isDark),
+                    : CanteenTheme.textSecondaryColor(isDark),
               ),
             ),
           ],
@@ -914,25 +876,6 @@ class _ReviewItemContent extends StatelessWidget {
       runSpacing: 5,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.thumb_up_alt_rounded,
-              size: 13,
-              color: CanteenTheme.accentStrongColor(isDark),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '推荐：',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: CanteenTheme.accentStrongColor(isDark),
-              ),
-            ),
-          ],
-        ),
         ...dishes.map((dish) {
           final name = dish['name']?.toString().trim() ?? '';
           final dishId = (dish['dish_id'] as num?)?.toInt() ?? 0;
@@ -953,11 +896,6 @@ class _ReviewItemContent extends StatelessWidget {
                   ? CanteenTheme.accentSoftColor(isDark)
                   : CanteenTheme.surfaceMutedBg(isDark),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: isActive
-                    ? CanteenTheme.accentColor(isDark).withValues(alpha: 0.35)
-                    : CanteenTheme.borderColor(isDark),
-              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1097,10 +1035,6 @@ class _ReviewItemContent extends StatelessWidget {
         .map((name) => <String, dynamic>{'name': name})
         .toList(growable: false);
   }
-
-  // 时间已在评分行右侧显示，作者行不再重复。
-  String _reviewAuthorText(String nickname, Map<String, dynamic> review) =>
-      nickname;
 
   String _reviewDate(Map<String, dynamic> review) => formatCanteenReviewDate(
         DateTime.tryParse(review['created_at']?.toString() ?? ''),

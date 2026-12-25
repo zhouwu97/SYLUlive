@@ -6,12 +6,15 @@ import 'package:provider/provider.dart';
 
 import '../models/canteen_review.dart';
 import '../providers/canteen_provider.dart';
-import '../theme/app_motion.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_page_app_bar.dart';
 import '../widgets/canteen/canteen_theme.dart';
 import 'canteen_review_editor_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
+import '../widgets/fading_app_bar.dart';
 
 class CanteenReviewHistoryScreen extends StatefulWidget {
   final int canteenId;
@@ -38,6 +41,7 @@ class _CanteenReviewHistoryScreenState
   bool _loading = true;
   String? _error;
   final Set<String> _deleting = <String>{};
+  final _removing = <String>{};
 
   @override
   void initState() {
@@ -91,11 +95,15 @@ class _CanteenReviewHistoryScreenState
         );
     if (!mounted) return;
     if (result.success) {
+      setState(() => _removing.add(key));
+      AppFeedback.success('评价已删除', context: context);
+      await Future<void>.delayed(CollapseRemoval.duration);
+      if (!mounted) return;
       setState(() {
         _items = _items.where((entry) => _keyFor(entry) != key).toList();
         _deleting.remove(key);
+        _removing.remove(key);
       });
-      AppFeedback.success('评价已删除', context: context);
       return;
     }
     setState(() => _deleting.remove(key));
@@ -145,8 +153,8 @@ class _CanteenReviewHistoryScreenState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, CanteenTheme.pageBg(isDark)),
-      appBar: AppPageAppBar(title: Text('我在${widget.canteenName}的评价')),
-      body: RefreshIndicator(
+      appBar: FadingAppBar(child: AppPageAppBar(title: Text('我在${widget.canteenName}的评价'))),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: _buildBody(isDark),
       ),
@@ -213,7 +221,7 @@ class _CanteenReviewHistoryScreenState
         borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
       ),
       padding: const EdgeInsets.all(16),
-      child: Column(
+      child: SkeletonPulse(child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(width: 110, height: 16, color: color),
@@ -224,38 +232,32 @@ class _CanteenReviewHistoryScreenState
           const Spacer(),
           Container(width: 140, height: 12, color: color),
         ],
-      ),
+      )),
     );
   }
 
   Widget _buildCard(CanteenReviewEvent item, bool isDark) {
     final key = _keyFor(item);
-    final deleting = _deleting.contains(key);
-    return AnimatedSize(
-      duration: AppMotion.fast,
-      curve: AppMotion.outgoing,
-      child: deleting
-          ? const SizedBox.shrink()
-          : AppCardSurface(
+    return CollapseRemoval(
+      removing: _removing.contains(key),
+      child: AppCardSurface(
               key: ValueKey(key),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: CanteenTheme.surfaceBg(isDark),
                 borderRadius: BorderRadius.circular(CanteenTheme.radiusLg),
-                border: Border.all(color: CanteenTheme.borderColor(isDark)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.star_rounded,
-                          size: 17, color: CanteenTheme.accentColor(isDark)),
+                      const Icon(Icons.star_rounded,
+                          size: 17, color: CanteenTheme.star),
                       const SizedBox(width: 4),
                       Text(item.overallScore.toStringAsFixed(1),
                           style: const TextStyle(fontWeight: FontWeight.w700)),
-                      const Spacer(),
-                      Flexible(child: Text(
+                      Expanded(child: Text(
                         formatCanteenReviewDate(item.createdAt, item.updatedAt),
                         textAlign: TextAlign.end,
                         style: TextStyle(

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_merchant_form.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
+import '../theme/app_theme_tokens.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 唯一的商家资料编辑页。资料与展示标签在服务端同一事务中保存。
 class AdminCanteenEditorScreen extends StatefulWidget {
@@ -165,8 +168,7 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
         _saving = false;
         _saveError = provider.errorMessage ?? '保存失败，输入已保留，请重试';
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(_saveError!)));
+      AppFeedback.info(_saveError!, context: context);
     }
   }
 
@@ -464,11 +466,11 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
               avatar: _tags.contains(tag.key)
                   ? CircleAvatar(
                       radius: 9,
-                      backgroundColor: scheme.primary,
-                      foregroundColor: scheme.onPrimary,
+                      backgroundColor: AppThemeTokens.of(context).primaryFill,
+                      foregroundColor: AppThemeTokens.of(context).onPrimaryFill,
                       child: Text('${_tags.indexOf(tag.key) + 1}',
-                          style: theme.textTheme.labelSmall
-                              ?.copyWith(color: scheme.onPrimary)),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                              color: AppThemeTokens.of(context).onPrimaryFill)),
                     )
                   : null,
               selectedColor: Color.alphaBlend(
@@ -527,13 +529,13 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
           key: _form,
           child: Scaffold(
             backgroundColor: AppPageBackground.color(context, background),
-            appBar: AppBar(
+            appBar: FadingAppBar(child: AppBar(
               centerTitle: false,
               title: Text('编辑商家',
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w600)),
               backgroundColor: AppPageBackground.color(context, background),
-            ),
+            )),
             body: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
@@ -636,13 +638,16 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
                                     minimumSize: const Size(120, 44),
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 18, vertical: 12),
-                                    backgroundColor: scheme.primary,
-                                    foregroundColor: scheme.onPrimary,
+                                    backgroundColor:
+                                        AppThemeTokens.of(context).primaryFill,
+                                    foregroundColor: AppThemeTokens.of(context)
+                                        .onPrimaryFill,
                                     disabledBackgroundColor: valid && _saving
-                                        ? scheme.primary
+                                        ? AppThemeTokens.of(context).primaryFill
                                         : scheme.surfaceContainerHighest,
                                     disabledForegroundColor: valid && _saving
-                                        ? scheme.onPrimary
+                                        ? AppThemeTokens.of(context)
+                                            .onPrimaryFill
                                         : scheme.onSurface
                                             .withValues(alpha: .38),
                                     shape: RoundedRectangleBorder(
@@ -657,7 +662,9 @@ class _AdminCanteenEditorScreenState extends State<AdminCanteenEditorScreen> {
                                           SizedBox.square(
                                               dimension: 16,
                                               child: CircularProgressIndicator(
-                                                  color: scheme.onPrimary,
+                                                  color:
+                                                      AppThemeTokens.of(context)
+                                                          .onPrimaryFill,
                                                   strokeWidth: 2)),
                                           const SizedBox(width: 8),
                                         ],

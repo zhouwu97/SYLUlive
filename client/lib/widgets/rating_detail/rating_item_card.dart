@@ -4,8 +4,8 @@ import '../cached_avatar.dart';
 import 'ranking_tokens.dart';
 import '../../utils/rating_time_formatter.dart';
 import 'rating_action_row.dart';
-import '../app_card.dart';
 
+/// 教师、专业评价列表里的一条评价，外层分组卡由列表决定。
 class RatingItemCard extends StatelessWidget {
   final String userName;
   final String comment;
@@ -46,101 +46,86 @@ class RatingItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return AppCardSurface(
-      decoration: RankingTokens.cardDecoration(isDark),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                CachedAvatar(
-                  radius: 18,
-                  imageUrl: userAvatar?.trim().isNotEmpty == true
-                      ? ApiConstants.fullUrl(userAvatar!.trim())
-                      : null,
-                  fallbackText: userName,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        userName,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: RankingTokens.titleColor(isDark),
-                          height: 1.2,
-                        ),
-                      ),
-                      if (createdAt != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          formatRatingTime(createdAt, updatedAt),
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: RankingTokens.mutedColor(isDark),
-                            height: 1.1,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Text(
-                  '★' * star + '☆' * (5 - star),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.amber,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 44),
-              child: comment.trim().isNotEmpty
-                  ? Text(
-                      comment.trim(),
+    final text = comment.trim();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CachedAvatar(
+                radius: 19,
+                imageUrl: userAvatar?.trim().isNotEmpty == true
+                    ? ApiConstants.fullUrl(userAvatar!.trim())
+                    : null,
+                fallbackIcon: Icons.person_rounded,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      userName.isEmpty ? '匿名同学' : userName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
-                        height: 1.45,
-                        color: RankingTokens.subColor(isDark),
-                      ),
-                    )
-                  : Text(
-                      '仅评分，未填写文字评价',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontStyle: FontStyle.italic,
-                        color: RankingTokens.mutedColor(isDark),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: RankingTokens.titleColor(isDark),
                       ),
                     ),
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 44),
-              child: RatingActionRow(
-                isOwn: isOwn,
-                helpfulCount: helpfulCount,
-                unhelpfulCount: unhelpfulCount,
-                myVote: myVote,
-                onHelpful: onHelpful,
-                onUnhelpful: onUnhelpful,
-                onReport: onReport,
-                onEdit: onEdit,
-                onDelete: onDelete,
+                    if (createdAt != null)
+                      Text(
+                        formatRatingTime(createdAt, updatedAt),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: RankingTokens.subColor(isDark),
+                        ),
+                      ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
+              const Icon(Icons.star_rounded,
+                  size: 17, color: RankingTokens.star),
+              const SizedBox(width: 3),
+              Text(
+                '$star.0',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: RankingTokens.titleColor(isDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            text.isEmpty ? '仅评分，未填写文字评价' : text,
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.55,
+              color: text.isEmpty
+                  ? RankingTokens.subColor(isDark)
+                  : RankingTokens.titleColor(isDark),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          RatingActionRow(
+            isOwn: isOwn,
+            helpfulCount: helpfulCount,
+            unhelpfulCount: unhelpfulCount,
+            myVote: myVote,
+            onHelpful: onHelpful,
+            onUnhelpful: onUnhelpful,
+            onReport: onReport,
+            onEdit: onEdit,
+            onDelete: onDelete,
+          ),
+        ],
       ),
     );
   }

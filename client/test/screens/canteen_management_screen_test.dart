@@ -854,7 +854,7 @@ void main() {
     await tester.pump();
     expect(
         tester
-            .widget<TextButton>(find.byKey(const ValueKey('merchant-submit')))
+            .widget<FilledButton>(find.byKey(const ValueKey('merchant-submit')))
             .onPressed,
         isNull);
     auth.relogin();

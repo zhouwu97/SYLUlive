@@ -1,9 +1,11 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../widgets/app_page_background.dart';
+import '../widgets/app_popup_menu.dart';
 import '../providers/canteen_discovery_provider.dart';
 import 'admin_canteen_dishes_screen.dart';
 import 'admin_canteen_editor_screen.dart';
@@ -16,6 +18,8 @@ import '../providers/auth_provider.dart';
 import '../widgets/canteen/canteen_empty_state.dart';
 import '../widgets/canteen/canteen_status_image.dart';
 import '../widgets/canteen/canteen_theme.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 食堂管理的统一入口：投稿、审核、资料与标签编辑、菜品和营业状态。
 ///
@@ -173,13 +177,11 @@ class _AdminCanteenOperationsScreenState
               reason: confirmedReason, sessionScope: _scope)
           : await provider.onlineCanteen(canteen.id, sessionScope: _scope);
       if (!mounted || !_sessionValid) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result == null
+      AppFeedback.error(result == null
             ? provider.errorMessage ?? '操作失败，请稍后重试'
             : offline
                 ? '「${canteen.name}」已下架，内容转为只读'
-                : '「${canteen.name}」已恢复营业'),
-      ));
+                : '「${canteen.name}」已恢复营业', context: context);
       if (result != null) {
         _invalidateDiscovery();
         await _load();
@@ -200,9 +202,7 @@ class _AdminCanteenOperationsScreenState
           builder: (_) => AdminCanteenEditorScreen(canteen: canteen),
         ));
     if (!mounted || !_sessionValid || saved != true) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('商家资料与展示标签已保存')),
-    );
+    AppFeedback.success('商家资料与展示标签已保存', context: context);
     _invalidateDiscovery();
     await _load();
     if (mounted && _sessionValid) {
@@ -216,9 +216,7 @@ class _AdminCanteenOperationsScreenState
         context, MaterialPageRoute(builder: (_) => page));
     if (!mounted || !_sessionValid) return;
     if (result == true && page is CanteenSubmitScreen) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('已提交审核，可在「我的食堂贡献」查看进度'),
-      ));
+      AppFeedback.success('已提交审核，可在「我的食堂贡献」查看进度', context: context);
     }
     _invalidateDiscovery();
     await _load();
@@ -259,7 +257,7 @@ class _AdminCanteenOperationsScreenState
         AppPageBackground.color(context, CanteenTheme.surfaceBg(dark));
     return Scaffold(
       backgroundColor: background,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text('食堂管理', style: Theme.of(context).textTheme.titleMedium),
         backgroundColor: background,
         actions: [
@@ -279,14 +277,14 @@ class _AdminCanteenOperationsScreenState
               icon: const Icon(Icons.refresh),
               onPressed: _sessionValid && !_loading ? _load : null),
         ],
-      ),
+      )),
       body: !_sessionValid
           ? const CanteenEmptyState(
               title: '需要管理员权限', subtitle: '账号或管理权限已变更，请返回后重新进入')
           : Center(
               child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 960),
-              child: RefreshIndicator(
+              child: AppRefreshIndicator(
                 onRefresh: _load,
                 child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -383,7 +381,7 @@ class _AdminCanteenOperationsScreenState
                   tab(_StatusFilter.active, '营业中 ${matching.length - offline}'),
                   tab(_StatusFilter.offline, '已下架 $offline'),
                 ]))),
-        PopupMenuButton<String>(
+        AppPopupMenuButton<String>(
           tooltip: '区域筛选',
           initialValue: _areaFilter,
           onSelected: (value) => setState(() => _areaFilter = value),
@@ -544,7 +542,7 @@ class _AdminCanteenOperationsScreenState
             ),
         ])),
         if (canManage)
-          PopupMenuButton<String>(
+          AppPopupMenuButton<String>(
             enabled: !busy,
             tooltip: '管理「${canteen.name}」',
             icon: Icon(Icons.more_horiz, color: secondary),

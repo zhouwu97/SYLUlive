@@ -57,37 +57,38 @@ class CompetitionRegistrationResources extends StatelessWidget {
             ),
           ),
         for (final (label, uri) in links)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: OutlinedButton(
-              onPressed: () => _open(context, uri),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(44, 44),
-                foregroundColor: CompetitionUiTokens.titleColor(isDark),
-                side:
-                    BorderSide(color: CompetitionUiTokens.borderColor(isDark)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    const Icon(Icons.open_in_new, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(label),
-                          Text(
-                            uri.host,
-                            style: Theme.of(context).textTheme.bodySmall,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+          InkWell(
+            onTap: () => _open(context, uri),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Row(
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      color: CompetitionUiTokens.titleColor(isDark),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      uri.host,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: CompetitionUiTokens.subColor(isDark),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    size: 18,
+                    color: CompetitionUiTokens.subColor(isDark),
+                  ),
+                ],
               ),
             ),
           ),

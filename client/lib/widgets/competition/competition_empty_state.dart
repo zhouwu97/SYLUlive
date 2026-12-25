@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'competition_ui_tokens.dart';
 import '../app_card.dart';
+import '../../theme/app_colors.dart';
 
 class CompetitionEmptyState extends StatelessWidget {
   final VoidCallback onPrimaryTap;
@@ -43,7 +44,7 @@ class CompetitionEmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -66,14 +67,10 @@ class CompetitionEmptyState extends StatelessWidget {
               FilledButton(
                 onPressed: onPrimaryTap,
                 style: FilledButton.styleFrom(
-                  backgroundColor: CompetitionUiTokens.accent(isDark),
+                  backgroundColor: AppColors.brandFill(isDark),
                   foregroundColor: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(CompetitionUiTokens.cardRadius),
-                  ),
                 ),
                 child: Text(
                   primaryText,
@@ -89,10 +86,6 @@ class CompetitionEmptyState extends StatelessWidget {
                       color: CompetitionUiTokens.borderColor(isDark)),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(CompetitionUiTokens.cardRadius),
-                  ),
                 ),
                 child: Text(
                   secondaryText,

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,8 @@ import '../../models/water_team.dart';
 import '../../providers/team_recruitment_provider.dart';
 import '../../widgets/team/team_ui_tokens.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class TeamApplicationManageScreen extends StatefulWidget {
   final TeamRecruitment recruitment;
@@ -84,7 +87,7 @@ class _TeamApplicationManageScreenState
             style: FilledButton.styleFrom(
               backgroundColor: accepted
                   ? TeamUiTokens.accent(isDark)
-                  : const Color(0xFFE54848),
+                  : const Color(0xFFC93434),
               foregroundColor: Colors.white,
             ),
             onPressed: () =>
@@ -100,8 +103,7 @@ class _TeamApplicationManageScreenState
         .read<TeamRecruitmentProvider>()
         .review(app.id, accepted: accepted, reply: reply);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error ?? (accepted ? '已通过申请' : '已拒绝申请'))));
+    AppFeedback.info(error ?? (accepted ? '已通过申请' : '已拒绝申请'), context: context);
     if (error == null) _load();
   }
 
@@ -127,8 +129,7 @@ class _TeamApplicationManageScreenState
     if (!confirmed || !mounted) return;
     final error = await context.read<TeamRecruitmentProvider>().remove(app.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? '已移除成员')));
+    AppFeedback.success(error ?? '已移除成员', context: context);
     if (error == null) _load();
   }
 
@@ -149,11 +150,11 @@ class _TeamApplicationManageScreenState
     final loadError = provider.applicationErrors[widget.recruitment.id];
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageColor),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageColor),
         surfaceTintColor: Colors.transparent,
         title: const Text('申请管理'),
-      ),
+      )),
       body: Column(children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -195,7 +196,7 @@ class _TeamApplicationManageScreenState
           ),
         ),
         Expanded(
-          child: RefreshIndicator(
+          child: AppRefreshIndicator(
             color: TeamUiTokens.accent(isDark),
             onRefresh: _load,
             child: loading && apps.isEmpty
@@ -293,7 +294,7 @@ class _ApplicationCard extends StatelessWidget {
                       ? application.applicant!.nickname
                       : '校园用户',
                   style: TextStyle(
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: TeamUiTokens.title(isDark))),
               if (application.message.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -310,9 +311,9 @@ class _ApplicationCard extends StatelessWidget {
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFE54848),
+                        foregroundColor: const Color(0xFFC93434),
                         side: const BorderSide(
-                            color: Color(0xFFE54848), width: 0.8),
+                            color: Color(0xFFC93434), width: 0.8),
                       ),
                       onPressed:
                           reviewing ? null : () => onReview(application, false),
@@ -330,8 +331,8 @@ class _ApplicationCard extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFE54848),
-                      side: const BorderSide(color: Color(0xFFE54848)),
+                      foregroundColor: const Color(0xFFC93434),
+                      side: const BorderSide(color: Color(0xFFC93434)),
                     ),
                     onPressed: reviewing ? null : () => onRemove(application),
                     icon: const Icon(Icons.person_remove_outlined),

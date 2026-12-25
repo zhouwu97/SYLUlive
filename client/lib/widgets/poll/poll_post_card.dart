@@ -6,26 +6,43 @@ import '../../models/poll.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/poll_provider.dart';
-import '../../theme/app_colors.dart';
-import '../../theme/app_radius.dart';
+import '../../providers/post_provider.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
 import '../../utils/post_media_access.dart';
+import '../../utils/post_share_link.dart';
 import '../cached_avatar.dart';
 import '../feed/feed_post_action_menu.dart';
+import '../feed/feed_post_layout.dart';
+import '../feed/post_detail_parts.dart';
+import '../post_content_link_text.dart';
 import '../post_media/post_media_view.dart';
 import 'poll_option_tile.dart';
 import '../app_card.dart';
+import '../../theme/app_haptics.dart';
+import '../motion/busy_label.dart';
+import '../motion/pressable_scale.dart';
 
-enum PollCardVariant { homeCompact, centerFull, profileCompact }
+enum PollCardVariant {
+  homeCompact,
+  centerFull,
+  profileCompact,
+
+  /// 详情页：作者行在外面，内容直接铺在页面上。
+  detail,
+}
 
 class PollPostCard extends StatefulWidget {
   final Post post;
   final VoidCallback? onTap;
   final ValueChanged<int>? onAuthorTap;
   final ValueChanged<Post>? onPostUpdated;
+
+  /// 为空时评论按钮沿用整条帖子的跳转。
+  final VoidCallback? onCommentTap;
   final PollCardVariant variant;
 
   /// 详情页由外层统一管理正文与评论之间的间隔。
@@ -43,6 +60,7 @@ class PollPostCard extends StatefulWidget {
     this.onTap,
     this.onAuthorTap,
     this.onPostUpdated,
+    this.onCommentTap,
     this.onPostAction,
     this.allowNotInterested = true,
     this.allowHideAuthor = true,
@@ -82,6 +100,7 @@ class _PollPostCardState extends State<PollPostCard> {
   void _toggle(int optionId) {
     final poll = widget.post.pollMeta;
     if (poll == null || !poll.canVote) return;
+    AppHaptics.tick();
     setState(() {
       if (poll.isMultiple) {
         final next = Set<int>.from(_selected);
@@ -109,12 +128,30 @@ class _PollPostCardState extends State<PollPostCard> {
         .submitBallot(poll.id, _selected.toList());
     if (!mounted) return;
     if (result != null) {
+      AppHaptics.success();
       widget.onPostUpdated?.call(result);
     } else {
       final message = context.read<PollProvider>().mutationError(poll.id);
       if (message != null) {
         AppFeedback.error(message, context: context);
       }
+    }
+  }
+
+  Future<void> _toggleLike() async {
+    if (!context.read<AuthProvider>().isLoggedIn) {
+      AppFeedback.info('请先登录', context: context);
+      return;
+    }
+    final provider = context.read<PostProvider>();
+    if (provider.isLikePending(widget.post.id)) return;
+    final post = widget.post;
+    final request = provider.toggleLikeOptimistic(post);
+    widget.onPostUpdated?.call(provider.postFor(post.id) ?? post);
+    final result = await request;
+    if (mounted && result.status != LikeMutationStatus.success) {
+      widget.onPostUpdated
+          ?.call(result.reconciledPost ?? result.originalPost ?? post);
     }
   }
 
@@ -125,46 +162,177 @@ class _PollPostCardState extends State<PollPostCard> {
     final isMutating = provider.isMutating(poll.id);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colors = AppThemeTokens.of(context);
-    final homeCompact = widget.variant == PollCardVariant.homeCompact;
-    final primary = homeCompact && !isDark
-        ? AppColors.brandPrimary
-        : Theme.of(context).colorScheme.primary;
-    final options = widget.variant == PollCardVariant.centerFull
-        ? poll.options
-        : poll.options.take(3).toList();
+    final detail = widget.variant == PollCardVariant.detail;
+    final full = detail || widget.variant == PollCardVariant.centerFull;
+    final primary = Theme.of(context).colorScheme.primary;
+    final options = full ? poll.options : poll.options.take(4).toList();
     final chosen = poll.chosenOptionIds.toSet();
     final hasChanges = !_sameSet(_selected, chosen);
     final canSubmit = poll.canVote && _selected.isNotEmpty && hasChanges;
     final authorName = widget.post.author?.nickname ?? '匿名用户';
 
+    final menu = widget.onPostAction == null
+        ? null
+        : FeedPostActionMenu(
+            isMine: _isMine(context),
+            isDark: isDark,
+            onAction: widget.onPostAction!,
+            allowNotInterested: widget.allowNotInterested,
+            allowHideAuthor: widget.allowHideAuthor,
+            allowReport: widget.allowReport,
+          );
+    final metaStyle =
+        AppTextStyles.feedMeta.copyWith(color: colors.textSecondary);
+    final content = <Widget>[
+      if (widget.post.feedText.isNotEmpty)
+        detail
+            ? PostContentLinkText(
+                text: widget.post.feedText,
+                selectable: true,
+                style: TextStyle(
+                  fontSize: 17,
+                  height: 1.5,
+                  color: colors.textPrimary,
+                ),
+              )
+            : FeedPostText(widget.post.feedText),
+      if (widget.post.images.any(
+        (image) => image.resolvedOriginUrl.isNotEmpty,
+      )) ...[
+        const SizedBox(height: AppSpacing.sm),
+        PostMediaView(
+          images: widget.post.images,
+          variant: full ? PostMediaVariant.detail : PostMediaVariant.homeFeed,
+          onTap: widget.onTap,
+          access: resolvePostMediaAccess(context, widget.post),
+        ),
+      ],
+      const SizedBox(height: 10),
+      for (final (index, option) in options.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: PollOptionTile(
+            option: option,
+            index: index,
+            selected: _selected.contains(option.id),
+            multiple: poll.isMultiple,
+            enabled: poll.canVote && !isMutating,
+            showResult: poll.resultsVisible,
+            onTap: () => _toggle(option.id),
+          ),
+        ),
+      if (poll.options.length > options.length)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text('还有 ${poll.options.length - options.length} 个选项',
+              style: metaStyle.copyWith(color: colors.onPrimaryContainer)),
+        ),
+      Text(
+        [
+          '${poll.participantCount} 人参与',
+          poll.isMultiple ? '多选，最多 ${poll.maxChoices} 项' : '单选',
+          _remainingText(poll.remainingSeconds, poll.isClosed),
+        ].join(' · '),
+        style: metaStyle,
+      ),
+      if (full && !poll.resultsVisible) ...[
+        const SizedBox(height: 4),
+        Text(_visibilityHint(poll), style: metaStyle),
+      ],
+      // 列表里选了才出现提交按钮，详情页可投时一直在。
+      if (canSubmit || isMutating || (full && poll.canVote)) ...[
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: PressableScale(
+            enabled: canSubmit && !isMutating,
+            child: FilledButton(
+              onPressed: canSubmit && !isMutating ? _submit : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.primaryFill,
+                foregroundColor: colors.onPrimaryFill,
+                shape: const StadiumBorder(),
+              ),
+              child: BusyLabel(
+                label: _actionLabel(poll, _selected, hasChanges),
+                busy: isMutating,
+              ),
+            ),
+          ),
+        ),
+      ],
+      if (detail) ...[
+        const SizedBox(height: 10),
+        Text('非官方投票，结果只代表参与同学的选择。', style: metaStyle),
+      ],
+    ];
+    if (detail) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: content,
+            ),
+          ),
+          PostDetailFooter(
+            post: widget.post,
+            onComment: widget.onCommentTap ?? widget.onTap,
+            onLike: _toggleLike,
+          ),
+        ],
+      );
+    }
+
+    // 点赞不重建整个列表，点赞数跟随这一条帖子。
+    final live = context.select<PostProvider?, Post?>(
+            (provider) => provider?.postFor(widget.post.id)) ??
+        widget.post;
+    final actions = FeedPostActions(
+      replyCount: widget.post.replyCount,
+      likeCount: live.likeCount,
+      viewCount: widget.post.viewCount,
+      liked: live.isLiked,
+      onComment: widget.onCommentTap ?? widget.onTap,
+      onLike: _toggleLike,
+      onShare: () => sharePostLink(context, widget.post),
+    );
+
+    if (widget.variant != PollCardVariant.centerFull) {
+      return FeedPostLayout(
+        nickname: authorName,
+        avatar: widget.post.author?.avatar ?? '',
+        author: widget.post.author,
+        meta: '${feedPostTime(widget.post.createdAt)} · 投票',
+        badges: [
+          if (widget.post.isActivePinned) FeedPostBadge.pinned(context, '置顶'),
+        ],
+        menu: menu,
+        onTap: widget.onTap,
+        onAuthorTap: widget.onAuthorTap == null
+            ? null
+            : () => widget.onAuthorTap!(widget.post.authorId),
+        children: [...content, actions],
+      );
+    }
+
     return AppCard(
-      margin: widget.margin ??
-          EdgeInsets.only(bottom: homeCompact ? AppSpacing.xs : 10),
+      margin: widget.margin ?? const EdgeInsets.only(bottom: 10),
       elevation: 0,
       color: colors.card,
       applyCardStyle: true,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          widget.variant == PollCardVariant.centerFull
-              ? AppRadius.lg
-              : homeCompact
-                  ? AppRadius.md
-                  : AppRadius.sm,
-        ),
-        side: BorderSide(
-          color: colors.cardBorder.withValues(alpha: homeCompact ? 0.52 : 1),
-          width: homeCompact ? 0.8 : 1,
-        ),
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+        side: BorderSide(color: colors.cardBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onTap,
         child: Padding(
-          padding: widget.variant == PollCardVariant.centerFull
-              ? const EdgeInsets.all(AppSpacing.lg)
-              : homeCompact
-                  ? const EdgeInsets.fromLTRB(12, 10, 12, 8)
-                  : const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -194,7 +362,7 @@ class _PollPostCardState extends State<PollPostCard> {
                             style: const TextStyle(
                                 fontSize: 13, fontWeight: FontWeight.w600)),
                         Text(
-                          _relativeTime(widget.post.createdAt),
+                          feedPostTime(widget.post.createdAt),
                           style: TextStyle(
                               fontSize: 11.5,
                               color: Theme.of(context)
@@ -217,146 +385,12 @@ class _PollPostCardState extends State<PollPostCard> {
                             fontSize: 11,
                             fontWeight: FontWeight.w700)),
                   ),
-                  if (widget.onPostAction != null) ...[
-                    const SizedBox(width: 4),
-                    FeedPostActionMenu(
-                      isMine: _isMine(context),
-                      isDark: isDark,
-                      onAction: widget.onPostAction!,
-                      allowNotInterested: widget.allowNotInterested,
-                      allowHideAuthor: widget.allowHideAuthor,
-                      allowReport: widget.allowReport,
-                    ),
-                  ],
+                  if (menu != null) ...[const SizedBox(width: 4), menu],
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(widget.post.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.feedTitle
-                      .copyWith(color: colors.textPrimary)),
-              if (widget.post.content.trim().isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(widget.post.content,
-                    maxLines: homeCompact ? 3 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.feedBody
-                        .copyWith(color: colors.textSecondary)),
-              ],
-              if (widget.post.images.any(
-                (image) => image.resolvedOriginUrl.isNotEmpty,
-              )) ...[
-                const SizedBox(height: AppSpacing.sm),
-                PostMediaView(
-                  images: widget.post.images,
-                  variant: widget.variant == PollCardVariant.centerFull
-                      ? PostMediaVariant.detail
-                      : homeCompact
-                          ? PostMediaVariant.homeFeed
-                          : PostMediaVariant.feed,
-                  onTap: widget.onTap,
-                  access: resolvePostMediaAccess(context, widget.post),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                homeCompact
-                    ? '投票'
-                    : poll.isMultiple
-                        ? '多选 · 最多选 ${poll.maxChoices} 项'
-                        : '单选 · 选择 1 项',
-                style: TextStyle(
-                    color: primary, fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 7),
-              ...options.map((option) => Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: PollOptionTile(
-                      option: option,
-                      selected: _selected.contains(option.id),
-                      multiple: poll.isMultiple,
-                      enabled: poll.canVote && !isMutating,
-                      showResult: poll.resultsVisible,
-                      onTap: () => _toggle(option.id),
-                    ),
-                  )),
-              if (poll.options.length > options.length)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                      homeCompact
-                          ? '还有 ${poll.options.length - options.length} 个选项 >'
-                          : '还有 ${poll.options.length - options.length} 个选项，进入详情查看',
-                      style: TextStyle(
-                          fontSize: 12, color: Theme.of(context).hintColor)),
-                ),
-              if (!homeCompact && !poll.resultsVisible)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(_visibilityHint(poll),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: primary,
-                      )),
-                ),
-              const SizedBox(height: 3),
-              SizedBox(
-                width: double.infinity,
-                height: homeCompact ? 36 : 42,
-                child: FilledButton(
-                  onPressed: canSubmit && !isMutating ? _submit : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: primary,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md)),
-                  ),
-                  child: isMutating
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
-                      : Text(_actionLabel(poll, _selected, hasChanges)),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text('${poll.participantCount} 人参与',
-                      style: TextStyle(
-                          fontSize: 12, color: Theme.of(context).hintColor)),
-                  const Spacer(),
-                  Icon(Icons.schedule,
-                      size: 15, color: Theme.of(context).hintColor),
-                  const SizedBox(width: 3),
-                  Text(_remainingText(poll.remainingSeconds, poll.isClosed),
-                      style: TextStyle(
-                          fontSize: 12, color: Theme.of(context).hintColor)),
-                  if (widget.variant != PollCardVariant.centerFull) ...[
-                    const SizedBox(width: 12),
-                    Icon(
-                      Icons.chat_bubble_outline,
-                      size: 15,
-                      color: Theme.of(context).hintColor,
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      '${widget.post.replyCount}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).hintColor,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              ...content,
+              actions,
             ],
           ),
         ),
@@ -368,10 +402,6 @@ class _PollPostCardState extends State<PollPostCard> {
       a.length == b.length && a.containsAll(b);
 
   String _actionLabel(PollMeta poll, Set<int> selected, bool hasChanges) {
-    if (!poll.isActive) {
-      return poll.resultsVisible ? '查看投票结果' : '投票已结束';
-    }
-    if (poll.hasVoted && !poll.canChange) return '已提交，不可修改';
     if (poll.hasVoted && !hasChanges) return '已提交选择';
     if (selected.isEmpty) return poll.isMultiple ? '选择后提交' : '选择一项后投票';
     return poll.hasVoted ? '确认修改' : '提交选择';
@@ -388,14 +418,6 @@ class _PollPostCardState extends State<PollPostCard> {
       default:
         return '结果将在满足公开条件后显示';
     }
-  }
-
-  String _relativeTime(DateTime value) {
-    final difference = DateTime.now().difference(value.toLocal());
-    if (difference.inMinutes < 1) return '刚刚';
-    if (difference.inHours < 1) return '${difference.inMinutes}分钟前';
-    if (difference.inDays < 1) return '${difference.inHours}小时前';
-    return '${difference.inDays}天前';
   }
 
   String _remainingText(int seconds, bool closed) {

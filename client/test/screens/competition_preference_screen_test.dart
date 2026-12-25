@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/app_choice_chip.dart';
 import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -128,13 +129,13 @@ void main() {
     await _pumpLoaded(tester, _app(_dio(adapter)));
 
     expect(find.text('专业方向（可纠正）'), findsOneWidget);
-    final selected = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, '计算机类'),
+    final selected = tester.widget<AppChoiceChip>(
+      find.widgetWithText(AppChoiceChip, '计算机类'),
     );
     expect(selected.selected, isTrue);
 
     // 手动补充一个系统没推断出来的方向，再保存。
-    await tester.tap(find.widgetWithText(FilterChip, '机械类'));
+    await tester.tap(find.widgetWithText(AppChoiceChip, '机械类'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('competition-preference-save')));
     await tester.pumpAndSettle();
@@ -179,17 +180,17 @@ void main() {
 
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '简历提升'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '简历提升'))
             .selected,
         isTrue);
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '程序设计'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '程序设计'))
             .selected,
         isTrue);
     expect(
         tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '4～7 小时'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '4～7 小时'))
             .selected,
         isTrue);
     expect(find.text('后端开发'), findsOneWidget);
@@ -212,7 +213,7 @@ void main() {
     expect(find.text('最多选择 3 项'), findsOneWidget);
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '保研准备'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '保研准备'))
             .selected,
         isFalse);
   });
@@ -252,7 +253,7 @@ void main() {
 
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '简历提升'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '简历提升'))
             .selected,
         isTrue);
     expect(adapter.putCount, 1);
@@ -277,21 +278,21 @@ void main() {
     await _pumpLoaded(tester, _app(dio, accountKey: 1));
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '简历提升'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '简历提升'))
             .selected,
         isTrue);
 
     await tester.pumpWidget(_app(dio, accountKey: 2));
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.widgetWithText(FilterChip, '简历提升'), findsNothing);
+    expect(find.widgetWithText(AppChoiceChip, '简历提升'), findsNothing);
 
     second.complete(
         _jsonResponse(_preference(configured: true, goals: ['ability'])));
     await tester.pumpAndSettle();
     expect(
         tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, '能力成长'))
+            .widget<AppChoiceChip>(find.widgetWithText(AppChoiceChip, '能力成长'))
             .selected,
         isTrue);
   });

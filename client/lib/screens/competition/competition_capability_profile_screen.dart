@@ -1,3 +1,6 @@
+import '../../widgets/settings/settings_tile.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/stat_band.dart';
 import '../../features/competition/competition_repository.dart';
 import 'dart:async';
 
@@ -12,6 +15,8 @@ import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_award_screen.dart';
 import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class CompetitionCapabilityProfileScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -187,7 +192,7 @@ class _CompetitionCapabilityProfileScreenState
     final profile = _profile!;
     final ready = profile.preferenceConfigured ||
         profile.verifiedAwardCount + profile.selfReportedAwardCount > 0;
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -196,28 +201,16 @@ class _CompetitionCapabilityProfileScreenState
             ? [
                 _profileCompleteness(profile, isDark),
                 const SizedBox(height: 12),
-                _countBand(profile, isDark),
-                _sectionTitle('技能', isDark),
-                if (profile.skillSummary.isEmpty)
-                  _emptyLine('暂无可汇总的竞赛技能', isDark)
-                else
-                  ...profile.skillSummary.map(
-                    (item) => _summaryRow(item.value, item, isDark),
-                  ),
-                _sectionTitle('经历角色', isDark),
-                if (profile.roleSummary.isEmpty)
-                  _emptyLine('暂无可汇总的竞赛角色', isDark)
-                else
-                  ...profile.roleSummary.map(
-                    (item) => _summaryRow(
-                      competitionRoleLabels[item.value] ?? item.value,
-                      item,
-                      isDark,
-                    ),
-                  ),
-                _sectionTitle('竞赛目标', isDark),
-                _preferenceSummary(profile, isDark),
-                const SizedBox(height: 16),
+                StatBand(items: [
+                  ('已核验经历', '${profile.verifiedAwardCount}', null),
+                  ('本人填写经历', '${profile.selfReportedAwardCount}', null),
+                ]),
+                const SizedBox(height: 14),
+                _summarySection('技能', profile.skillSummary, (v) => v,
+                    '暂无可汇总的竞赛技能'),
+                _summarySection('经历角色', profile.roleSummary,
+                    (v) => competitionRoleLabels[v] ?? v, '暂无可汇总的竞赛角色'),
+                _preferenceSummary(profile),
                 _buildAIAccess(isDark),
               ]
             : [_emptyProfileCard(isDark)],
@@ -226,46 +219,31 @@ class _CompetitionCapabilityProfileScreenState
   }
 
   Widget _buildAIAccess(bool isDark) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(
-              color: appCardDividerColor(
-                  context, CompetitionUiTokens.borderColor(isDark))),
+    if (_accessError != null && _aiAccess == null) {
+      return SettingsSection(children: [
+        SettingsTile(
+          title: 'AI 授权状态读取失败',
+          subtitle: _accessError!,
+          value: '重试',
+          onTap: _loadAIAccess,
+        ),
+      ]);
+    }
+    return SettingsSection(children: [
+      SettingsTile(
+        title: '允许 AI 解释竞赛匹配',
+        subtitle: '会使用年级、专业、目标、投入时间及技能与角色汇总；'
+            '不会使用姓名、学号、证明材料、经历原文或教务凭据。',
+        maxSubtitleLines: 5,
+        trailing: Switch(
+          key: const Key('competition-capability-ai-access'),
+          value: _aiAccess?.enabled ?? false,
+          onChanged: AppHaptics.ticked(_savingAccess || _accessLoading || _aiAccess == null
+              ? null
+              : _setAIAccess),
         ),
       ),
-      child: _accessError != null && _aiAccess == null
-          ? ListTile(
-              contentPadding: const EdgeInsets.symmetric(vertical: 4),
-              title: const Text('AI 授权状态读取失败'),
-              subtitle: Text(
-                _accessError!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                tooltip: '重试',
-                onPressed: _loadAIAccess,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            )
-          : SwitchListTile(
-              key: const Key('competition-capability-ai-access'),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              value: _aiAccess?.enabled ?? false,
-              onChanged: _savingAccess || _accessLoading || _aiAccess == null
-                  ? null
-                  : _setAIAccess,
-              title: const Text(
-                '允许 AI 解释竞赛匹配',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                '会使用年级、专业、目标、投入时间及技能与角色汇总；'
-                '不会使用姓名、学号、证明材料、经历原文或教务凭据。',
-              ),
-            ),
-    );
+    ]);
   }
 
   Widget _profileCompleteness(
@@ -283,12 +261,8 @@ class _CompetitionCapabilityProfileScreenState
     ];
     final complete = items.where((item) => item.$2).length;
     return AppCardSurface(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: CompetitionUiTokens.cardBg(isDark),
-        border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: CompetitionUiTokens.cardDecoration(isDark),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -296,7 +270,7 @@ class _CompetitionCapabilityProfileScreenState
             '画像完整度 $complete/4',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -348,7 +322,7 @@ class _CompetitionCapabilityProfileScreenState
             '还不能生成能力画像',
             style: TextStyle(
               fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -409,158 +383,52 @@ class _CompetitionCapabilityProfileScreenState
     if (mounted) await _loadProfile();
   }
 
-  Widget _countBand(CompetitionCapabilityProfile profile, bool isDark) {
-    return AppCardSurface(
-      decoration: BoxDecoration(
-        color: CompetitionUiTokens.cardBg(isDark),
-        border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          _countItem('已核验经历', profile.verifiedAwardCount, isDark),
-          Container(
-            width: 1,
-            height: 38,
-            color: CompetitionUiTokens.borderColor(isDark),
+  Widget _summarySection(
+    String title,
+    List<CompetitionCapabilityCount> items,
+    String Function(String value) label,
+    String emptyText,
+  ) =>
+      SettingsSection(title: title, children: [
+        if (items.isEmpty) SettingsTile(title: emptyText),
+        for (final item in items)
+          SettingsTile(
+            title: label(item.value),
+            value: [
+              if (item.verifiedCount > 0) '${item.verifiedCount} 项已核验',
+              if (item.selfReportedCount > 0)
+                '${item.selfReportedCount} 项本人填写',
+            ].join(' · '),
           ),
-          _countItem('本人填写经历', profile.selfReportedAwardCount, isDark),
-        ],
-      ),
-    );
-  }
+      ]);
 
-  Widget _countItem(String label, int value, bool isDark) {
-    return Expanded(
-      child: Column(
-        children: [
-          Text(
-            '$value',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: CompetitionUiTokens.titleColor(isDark),
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: TextStyle(color: CompetitionUiTokens.subColor(isDark)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionTitle(String title, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 8),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: CompetitionUiTokens.titleColor(isDark),
-        ),
-      ),
-    );
-  }
-
-  Widget _summaryRow(
-    String label,
-    CompetitionCapabilityCount item,
-    bool isDark,
-  ) {
-    final counts = <String>[
-      if (item.verifiedCount > 0) '${item.verifiedCount}项已核验',
-      if (item.selfReportedCount > 0) '${item.selfReportedCount}项本人填写',
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: AppContentSurface.reading(
-          child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: CompetitionUiTokens.titleColor(isDark)),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              counts.join(' · '),
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 13,
-                color: CompetitionUiTokens.subColor(isDark),
-              ),
-            ),
-          ),
-        ],
-      )),
-    );
-  }
-
-  Widget _preferenceSummary(CompetitionCapabilityProfile profile, bool isDark) {
+  Widget _preferenceSummary(CompetitionCapabilityProfile profile) {
     if (!profile.preferenceConfigured) {
-      return _emptyLine('尚未设置竞赛目标', isDark);
+      return const SettingsSection(
+        title: '竞赛目标',
+        children: [SettingsTile(title: '尚未设置竞赛目标')],
+      );
     }
-    final roleLabels = profile.preferredRoles
+    final roles = profile.preferredRoles
         .map((role) => competitionRoleLabels[role] ?? role)
         .join('、');
-    final values = <(String, String)>[
-      (
-        '关注方向',
-        profile.directionTags.isEmpty ? '未设置' : profile.directionTags.join('、'),
+    return SettingsSection(title: '竞赛目标', children: [
+      SettingsTile(
+        title: '关注方向',
+        subtitle: profile.directionTags.isEmpty
+            ? '未设置'
+            : profile.directionTags.join('、'),
       ),
-      ('偏好角色', roleLabels.isEmpty ? '未设置' : roleLabels),
-      ('每周投入', profile.weeklyHours == 0 ? '暂不确定' : '${profile.weeklyHours} 小时'),
-      ('长期训练', profile.acceptLongTermTraining ? '可以接受' : '暂不考虑'),
-    ];
-    return AppContentSurface.reading(
-        child: Column(
-      children: values
-          .map(
-            (item) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 76,
-                    child: Text(
-                      item.$1,
-                      style: TextStyle(
-                        color: CompetitionUiTokens.subColor(isDark),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      item.$2,
-                      style: TextStyle(
-                        color: CompetitionUiTokens.titleColor(isDark),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-          .toList(),
-    ));
-  }
-
-  Widget _emptyLine(String text, bool isDark) {
-    return AppContentSurface.reading(
-        child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(
-        text,
-        style: TextStyle(color: CompetitionUiTokens.subColor(isDark)),
+      SettingsTile(title: '偏好角色', subtitle: roles.isEmpty ? '未设置' : roles),
+      SettingsTile(
+        title: '每周投入',
+        value:
+            profile.weeklyHours == 0 ? '暂不确定' : '${profile.weeklyHours} 小时',
       ),
-    ));
+      SettingsTile(
+        title: '长期训练',
+        value: profile.acceptLongTermTraining ? '可以接受' : '暂不考虑',
+      ),
+    ]);
   }
 }

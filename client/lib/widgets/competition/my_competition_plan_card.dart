@@ -104,7 +104,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 16,
                     height: 1.25,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: CompetitionUiTokens.titleColor(isDark),
                   ),
                 ),
@@ -126,7 +126,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
                     manualLabel,
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: CompetitionUiTokens.accent(isDark),
                     ),
                   ),
@@ -135,7 +135,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
                     ' · ',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: CompetitionUiTokens.subColor(isDark),
                     ),
                   ),
@@ -144,7 +144,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
                     schoolLabel,
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: CompetitionUiTokens.accent(isDark),
                     ),
                   ),
@@ -196,7 +196,7 @@ class MyCompetitionPlanCard extends StatelessWidget {
         style: TextStyle(
           color: color,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

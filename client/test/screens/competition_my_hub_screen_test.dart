@@ -164,7 +164,7 @@ void main() {
     expect(find.text('6项'), findsOneWidget);
     expect(find.text('1项技能 · 主要角色：开发'), findsOneWidget);
     expect(find.text('允许 AI 解释竞赛匹配'), findsOneWidget);
-    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byKey(const Key('competition-hub-ai-access')), findsOneWidget);
     expect(adapter.paths, isNot(contains('/user/competition-awards')));
   });
 }

@@ -54,13 +54,13 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         foregroundColor: titleColor,
         title: Text('比赛详情', style: TextStyle(color: titleColor)),
-      ),
+      )),
       body: _model._loading
           ? Center(
               child: CircularProgressIndicator(
@@ -100,7 +100,7 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                               event.title,
                               style: TextStyle(
                                 fontSize: 22,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 color: titleColor,
                                 height: 1.25,
                               ),
@@ -283,7 +283,7 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                         FilledButton.icon(
                           onPressed: () => _addToPlan(event),
                           style: FilledButton.styleFrom(
-                            backgroundColor: CompetitionUiTokens.accent(isDark),
+                            backgroundColor: AppColors.brandFill(isDark),
                             foregroundColor: Colors.white,
                           ),
                           icon: const Icon(Icons.add),
@@ -312,7 +312,7 @@ Widget _detailCard({
             title,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -336,7 +336,7 @@ Widget _detailChip(String label, bool isDark) {
       style: TextStyle(
         color: CompetitionUiTokens.accent(isDark),
         fontSize: 12,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../../widgets/app_tab_bar_surface.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,8 @@ import '../../widgets/team/team_recruitment_card.dart';
 import '../../widgets/team/team_ui_tokens.dart';
 import 'team_recruitment_detail_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class MyTeamRecruitmentsScreen extends StatefulWidget {
   const MyTeamRecruitmentsScreen({super.key});
@@ -61,7 +64,7 @@ class _MyTeamRecruitmentsScreenState extends State<MyTeamRecruitmentsScreen>
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFE54848),
+                  backgroundColor: const Color(0xFFC93434),
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.pop(dialogContext, true),
@@ -77,9 +80,7 @@ class _MyTeamRecruitmentsScreenState extends State<MyTeamRecruitmentsScreen>
         .read<TeamRecruitmentProvider>()
         .deleteRecruitment(item.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? '组队已删除')),
-    );
+    AppFeedback.success(error ?? '组队已删除', context: context);
   }
 
   @override
@@ -92,24 +93,21 @@ class _MyTeamRecruitmentsScreenState extends State<MyTeamRecruitmentsScreen>
     final pageColor = TeamUiTokens.pageBg(isDark);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageColor),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
           backgroundColor: AppPageBackground.color(context, pageColor),
           surfaceTintColor: Colors.transparent,
           title: const Text('我的组队'),
           bottom: AppTabBarSurface(child: TabBar(
             controller: _tabs,
-            indicatorColor: TeamUiTokens.accent(isDark),
-            labelColor: TeamUiTokens.accent(isDark),
-            unselectedLabelColor: TeamUiTokens.subtitle(isDark),
             tabs: [
               Tab(text: '我发起的 ${provider.myCreated.length}'),
               Tab(text: '我申请的 ${provider.myApplications.length}'),
             ],
-          ))),
+          )))),
       body: provider.isLoadingMine && provider.myCreated.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : TabBarView(controller: _tabs, children: [
-              RefreshIndicator(
+              AppRefreshIndicator(
                 color: TeamUiTokens.accent(isDark),
                 onRefresh: _load,
                 child: provider.myCreated.isEmpty
@@ -136,7 +134,7 @@ class _MyTeamRecruitmentsScreenState extends State<MyTeamRecruitmentsScreen>
                         },
                       ),
               ),
-              RefreshIndicator(
+              AppRefreshIndicator(
                   color: TeamUiTokens.accent(isDark),
                   onRefresh: _load,
                   child: provider.myApplications.isEmpty
@@ -201,8 +199,8 @@ class _ApplicationItem extends StatelessWidget {
         application.status;
     final statusColor = const {
           'pending': Color(0xFFE5A100),
-          'accepted': Color(0xFF147C72),
-          'rejected': Color(0xFFE54848),
+          'accepted': Color(0xFF2A6FEB),
+          'rejected': Color(0xFFC93434),
         }[application.status] ??
         TeamUiTokens.subtitle(isDark);
     final title = application.post?.title.isNotEmpty == true
@@ -225,7 +223,7 @@ class _ApplicationItem extends StatelessWidget {
           title: Text(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w800)),
+              style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(
               application.ownerReply.isEmpty
                   ? application.message
@@ -280,15 +278,14 @@ class _ApplicationItem extends StatelessWidget {
                                   .read<TeamRecruitmentProvider>()
                                   .cancel(application.id);
                               if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(error ?? '已取消申请')));
+                              AppFeedback.info(error ?? '已取消申请', context: context);
                               if (error == null) onCancelled();
                             },
                       child: Text(cancelling ? '处理中…' : '撤回'))
                 else if (application.status == 'accepted')
                   TextButton(
                     style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFFE54848)),
+                        foregroundColor: const Color(0xFFC93434)),
                     onPressed: cancelling
                         ? null
                         : () async {
@@ -317,8 +314,7 @@ class _ApplicationItem extends StatelessWidget {
                                 .read<TeamRecruitmentProvider>()
                                 .leave(application.id);
                             if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(error ?? '已退出队伍')));
+                            AppFeedback.success(error ?? '已退出队伍', context: context);
                             if (error == null) onCancelled();
                           },
                     child: Text(cancelling ? '处理中…' : '退出队伍'),

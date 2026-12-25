@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../../widgets/glass_capsule.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +8,8 @@ import '../../models/water_team.dart';
 import '../../providers/water_team_provider.dart';
 import '../post_detail_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 /// 当前用户提交过的组队申请。
 class MyTeamApplicationsScreen extends StatefulWidget {
@@ -44,14 +48,14 @@ class _MyTeamApplicationsScreenState extends State<MyTeamApplicationsScreen> {
       'cancelled': apps.where((app) => app.status == 'cancelled').toList(),
     };
     return Scaffold(
-      appBar: AppBar(title: const Text('我的组队申请'), actions: [
+      appBar: FadingAppBar(child: AppBar(title: const Text('我的组队申请'), actions: [GlassCapsuleActions(children: [
         IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))
-      ]),
+      ])])),
       body: provider.isLoadingMyApplications && apps.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : apps.isEmpty && provider.myApplicationsError != null
               ? _buildErrorView(provider)
-              : RefreshIndicator(
+              : AppRefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
                       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -63,7 +67,7 @@ class _MyTeamApplicationsScreenState extends State<MyTeamApplicationsScreen> {
                                 child: Text(
                                     '${_label(entry.key)} ${entry.value.length}',
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w800))),
+                                        fontWeight: FontWeight.w700))),
                           ...entry.value.map((app) => _MyApplicationCard(
                               application: app,
                               onTap: () => Navigator.push(
@@ -140,7 +144,7 @@ class _MyApplicationCard extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w800))),
+                                    fontWeight: FontWeight.w700))),
                         _StatusBadge(status: application.status)
                       ]),
                       const SizedBox(height: 8),
@@ -187,10 +191,9 @@ class _MyApplicationCard extends StatelessWidget {
       postId: application.postId,
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.isSuccess
+    AppFeedback.error(result.isSuccess
             ? '申请已取消'
-            : (result.error ?? '取消申请失败'))));
+            : (result.error ?? '取消申请失败'), context: context);
     if (result.isSuccess) await provider.loadMyApplications(force: true);
   }
 }

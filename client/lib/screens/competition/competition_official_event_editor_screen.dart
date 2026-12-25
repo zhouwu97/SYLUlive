@@ -8,6 +8,9 @@ import '../../providers/auth_provider.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
+import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionOfficialEventEditorScreen extends StatefulWidget {
   final Map<String, dynamic>? initialData;
@@ -300,11 +303,11 @@ class _CompetitionOfficialEventEditorScreenState
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, bg),
         surfaceTintColor: Colors.transparent,
         title: Text(widget.initialData == null ? '手动新建公开比赛' : '编辑公开比赛'),
-      ),
+      )),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -527,7 +530,7 @@ class _CompetitionOfficialEventEditorScreenState
                     Expanded(
                       child: SwitchListTile(
                         value: _isOnline,
-                        onChanged: (value) => setState(() => _isOnline = value),
+                        onChanged: AppHaptics.ticked((value) => setState(() => _isOnline = value)),
                         contentPadding: EdgeInsets.zero,
                         title: const Text('线上比赛'),
                         activeThumbColor: Colors.white,
@@ -597,9 +600,6 @@ class _CompetitionOfficialEventEditorScreenState
                     side: BorderSide(
                       color: CompetitionUiTokens.borderColor(isDark),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                   child: const Text('保存草稿'),
                 ),
@@ -609,12 +609,9 @@ class _CompetitionOfficialEventEditorScreenState
                 child: FilledButton(
                   onPressed: _isSubmitting ? null : () => _submit('published'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: CompetitionUiTokens.accent(isDark),
+                    backgroundColor: AppColors.brandFill(isDark),
                     foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                   child: Text(_isSubmitting ? '提交中...' : '发布'),
                 ),
@@ -651,7 +648,7 @@ class _CompetitionOfficialEventEditorScreenState
                 title,
                 style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: CompetitionUiTokens.titleColor(isDark),
                 ),
               ),
@@ -698,9 +695,6 @@ class _CompetitionOfficialEventEditorScreenState
           minimumSize: const Size.fromHeight(44),
           foregroundColor: CompetitionUiTokens.accent(isDark),
           side: BorderSide(color: CompetitionUiTokens.borderColor(isDark)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
         ),
       );
     }

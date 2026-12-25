@@ -12,6 +12,7 @@ import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_award_editor_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class CompetitionAwardScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -118,8 +119,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
       if (!mounted) return;
       setState(
           () => _items = _items.where((item) => item.id != award.id).toList());
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('竞赛经历已删除')));
+      AppFeedback.success('竞赛经历已删除', context: context);
     } catch (error) {
       if (mounted) {
         AppFeedback.showSnackBar(
@@ -232,7 +232,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
         ),
       );
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
@@ -265,7 +265,7 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
                   '${award.competitionYear} ${award.competitionTitle}',
                   style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: CompetitionUiTokens.titleColor(isDark),
                   ),
                 ),

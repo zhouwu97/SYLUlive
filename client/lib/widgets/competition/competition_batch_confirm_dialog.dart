@@ -37,14 +37,11 @@ class CompetitionBatchConfirmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = CompetitionUiTokens.cardBg(isDark);
     final titleColor = CompetitionUiTokens.titleColor(isDark);
     final dangerColor = CompetitionUiTokens.dangerColor(isDark);
     final primaryColor = CompetitionUiTokens.accent(isDark);
 
     return AppAlertDialog(
-      backgroundColor: bg,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       title: Text(
         title,
         style: TextStyle(
@@ -76,9 +73,6 @@ class CompetitionBatchConfirmDialog extends StatelessWidget {
           style: FilledButton.styleFrom(
             backgroundColor: isDanger ? dangerColor : primaryColor,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
           ),
           child: Text(confirmLabel),
         ),

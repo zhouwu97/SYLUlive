@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import '../../widgets/app_page_background.dart';
 import '../../widgets/app_card.dart';
 import 'package:dio/dio.dart';
@@ -8,6 +9,8 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/state_placeholder.dart';
 import 'competition_catalog_package_detail_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionCatalogAdminScreen extends StatefulWidget {
   const CompetitionCatalogAdminScreen({super.key, required this.dio});
@@ -76,12 +79,12 @@ class _CompetitionCatalogAdminScreenState
     final pageBg = CompetitionUiTokens.pageBg(isDark);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('目录包'),
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
-      ),
-      body: RefreshIndicator(
+      )),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -163,7 +166,9 @@ class _CompetitionCatalogAdminScreenState
             '${_statusLabel(package)} · ${_shortHash(package.packageHash)}',
           ),
         ),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
       ),
     );
   }

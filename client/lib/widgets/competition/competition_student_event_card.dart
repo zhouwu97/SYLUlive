@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/competition.dart';
 import 'competition_status_helper.dart';
 import 'competition_ui_tokens.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 
 class CompetitionStudentEventCard extends StatelessWidget {
@@ -32,8 +33,6 @@ class CompetitionStudentEventCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final status = resolveCompetitionStatus(event, isDark);
     final candidateMode = event.coreReason.trim().isNotEmpty;
-    final reason =
-        candidateMode ? event.coreReason.trim() : event.summary.trim();
     final manualLabel = competitionManualRatingShort(event.competitionRating);
     final schoolLabel = competitionSchoolRecognitionShort(
       status: event.schoolRecognitionStatus,
@@ -58,33 +57,18 @@ class CompetitionStudentEventCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      event.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        height: 1.24,
-                        fontWeight: FontWeight.w900,
-                        color: CompetitionUiTokens.titleColor(isDark),
-                      ),
-                    ),
-                  ),
-                  if (manualLabel.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    _solidPill(
-                      manualLabel,
-                      CompetitionUiTokens.accent(isDark),
-                      isDark,
-                    ),
-                  ],
-                ],
+              Text(
+                event.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w700,
+                  color: CompetitionUiTokens.titleColor(isDark),
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               if (matchTierLabel.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -114,47 +98,41 @@ class CompetitionStudentEventCard extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  if (schoolLabel.isNotEmpty) _softPill(schoolLabel, isDark),
+                  if (manualLabel.isNotEmpty)
+                    _pill(context, manualLabel, highlight: true),
+                  if (schoolLabel.isNotEmpty) _pill(context, schoolLabel),
                   if (event.competitionLevel.isNotEmpty)
-                    _softPill(competitionLevelLabel(event.competitionLevel), isDark),
+                    _pill(
+                        context, competitionLevelLabel(event.competitionLevel)),
                   if (event.primaryCategory != null)
-                    _softPill(event.primaryCategory!.name, isDark),
+                    _pill(context, event.primaryCategory!.name),
                 ],
               ),
-              const SizedBox(height: 10),
-              _infoLine(
-                Icons.schedule_rounded,
-                _studentTimeText(event, status.label),
-                isDark,
-              ),
-              if (reason.isNotEmpty) ...[
+              if (candidateMode) ...[
                 const SizedBox(height: 10),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (candidateMode) ...[
-                      Icon(
-                        Icons.rule_rounded,
-                        size: 16,
-                        color: CompetitionUiTokens.accent(isDark),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
+                    Icon(
+                      Icons.rule_rounded,
+                      size: 16,
+                      color: CompetitionUiTokens.accent(isDark),
+                    ),
+                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        reason,
-                        maxLines: candidateMode ? 2 : 3,
+                        event.coreReason.trim(),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.45,
                           color: CompetitionUiTokens.titleColor(isDark),
-                          fontWeight:
-                              candidateMode ? FontWeight.w700 : FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    if (candidateMode && onWhyTap != null)
+                    if (onWhyTap != null)
                       TextButton(
                         onPressed: onWhyTap,
                         style: TextButton.styleFrom(
@@ -192,21 +170,17 @@ class CompetitionStudentEventCard extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        if (event.participationType.isNotEmpty)
-                          _outlinePill(
-                            competitionParticipationLabel(event.participationType),
-                            isDark,
-                          ),
-                      ],
+                    child: Text(
+                      _studentTimeText(event, status.label),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: CompetitionUiTokens.subColor(isDark),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -233,13 +207,11 @@ class CompetitionStudentEventCard extends StatelessWidget {
                               : '加入计划',
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: CompetitionUiTokens.accent(isDark),
-                      foregroundColor: Colors.white,
+                      backgroundColor: CompetitionUiTokens.accentSoft(isDark),
+                      foregroundColor:
+                          AppThemeTokens.of(context).onPrimaryContainer,
                       visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
                   ),
                 ],
@@ -250,46 +222,6 @@ class CompetitionStudentEventCard extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _infoLine(IconData icon, String text, bool isDark) {
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(icon, size: 15, color: CompetitionUiTokens.subColor(isDark)),
-      const SizedBox(width: 6),
-      Expanded(
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.2,
-            color: CompetitionUiTokens.subColor(isDark),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-Widget _solidPill(String label, Color color, bool isDark) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        color: CompetitionUiTokens.cardBg(isDark),
-        fontSize: 12,
-        height: 1,
-        fontWeight: FontWeight.w900,
-      ),
-    ),
-  );
 }
 
 /// 匹配度徽标：浅底 + 语义色文字 + 图标。
@@ -313,7 +245,7 @@ Widget _matchPill(String label, String tier, bool isDark) {
             color: color,
             fontSize: 11,
             height: 1,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -321,39 +253,22 @@ Widget _matchPill(String label, String tier, bool isDark) {
   );
 }
 
-Widget _softPill(String label, bool isDark) {
+/// 标签：人工评级用淡蓝，其余中性灰。
+Widget _pill(BuildContext context, String label, {bool highlight = false}) {
+  final tokens = AppThemeTokens.of(context);
   return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-      color: CompetitionUiTokens.accentSoft(isDark),
-      borderRadius: BorderRadius.circular(999),
+      color: highlight ? tokens.primaryContainer : tokens.surfaceMuted,
+      borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
       label,
       style: TextStyle(
-        color: CompetitionUiTokens.accent(isDark),
-        fontSize: 11,
-        height: 1,
-        fontWeight: FontWeight.w800,
-      ),
-    ),
-  );
-}
-
-Widget _outlinePill(String label, bool isDark) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-    decoration: BoxDecoration(
-      border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      label,
-      style: TextStyle(
-        color: CompetitionUiTokens.subColor(isDark),
-        fontSize: 11,
-        height: 1,
-        fontWeight: FontWeight.w700,
+        color: highlight ? tokens.onPrimaryContainer : tokens.textSecondary,
+        fontSize: 12,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
       ),
     ),
   );

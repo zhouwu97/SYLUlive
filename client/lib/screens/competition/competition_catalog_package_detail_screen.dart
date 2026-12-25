@@ -8,6 +8,7 @@ import '../../models/competition.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_catalog_mapping_screen.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
   const CompetitionCatalogPackageDetailScreen({
@@ -30,11 +31,11 @@ class CompetitionCatalogPackageDetailScreen extends StatelessWidget {
     final pageBg = CompetitionUiTokens.pageBg(isDark);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text('目录包 ${package.id}'),
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [

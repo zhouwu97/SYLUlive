@@ -13,6 +13,8 @@ import '../../providers/auth_provider.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/fading_app_bar.dart';
 
 const _competitionCategorySlugHint =
     'innovation_startup、computer_ai、electronic_info、smart_manufacturing_vehicle、art_design、business_economics、math_science、materials_chem_env、language_humanities、defense_security_other';
@@ -461,12 +463,12 @@ class _CompetitionAdminImportScreenState
   Widget _buildPageWithBackground(BuildContext context) {
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, _competitionBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, _competitionBg),
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
         title: Text('AI辅助导入比赛'),
-      ),
+      )),
       body: ListView(
         padding: EdgeInsets.fromLTRB(16, 10, 16, 24),
         children: [
@@ -519,8 +521,8 @@ class _CompetitionAdminImportScreenState
                     icon: Icon(Icons.fact_check_outlined, size: 18),
                     label: Text('检查预览'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: _competitionPrimary,
-                      foregroundColor: _cardBg,
+                      backgroundColor: AppColors.brandFill(_isDark),
+                      foregroundColor: Colors.white,
                     ),
                   ),
                 ),
@@ -572,7 +574,7 @@ class _CompetitionAdminImportScreenState
             '第 2 步：导入数据',
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: _titleColor,
             ),
           ),
@@ -633,7 +635,7 @@ class _CompetitionAdminImportScreenState
                   '第 1 步 让 AI 帮你整理比赛',
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: _titleColor,
                   ),
                 ),
@@ -694,8 +696,8 @@ class _CompetitionAdminImportScreenState
                   icon: Icon(Icons.copy_rounded, size: 17),
                   label: Text('复制提示词'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: _competitionPrimary,
-                    foregroundColor: _cardBg,
+                    backgroundColor: AppColors.brandFill(_isDark),
+                    foregroundColor: Colors.white,
                   ),
                 ),
               ),
@@ -743,7 +745,7 @@ class _CompetitionAdminImportScreenState
             '第 3 步：预览校验',
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: _titleColor,
             ),
           ),
@@ -798,7 +800,7 @@ class _CompetitionAdminImportScreenState
                     '计划预览',
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       color: _titleColor,
                     ),
                   ),
@@ -839,11 +841,8 @@ class _CompetitionAdminImportScreenState
             onPressed: _canCommitPreview ? _commit : null,
             style: FilledButton.styleFrom(
               minimumSize: Size.fromHeight(46),
-              backgroundColor: _competitionPrimary,
-              foregroundColor: _cardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
+              backgroundColor: AppColors.brandFill(_isDark),
+              foregroundColor: Colors.white,
             ),
             child: Text('导入为官方草稿'),
           ),
@@ -906,7 +905,7 @@ class _CompetitionAdminImportScreenState
                   style: TextStyle(
                     color: color,
                     fontSize: 14,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 SizedBox(height: 5),
@@ -1000,7 +999,7 @@ class _CompetitionAdminImportScreenState
             style: TextStyle(
               color: color,
               fontSize: 17,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
             ),
           ),
           SizedBox(height: 3),
@@ -1069,7 +1068,7 @@ class _CompetitionAdminImportScreenState
         style: TextStyle(
           color: active ? _competitionOrange : _competitionPrimaryDark,
           fontSize: 12,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -1122,7 +1121,7 @@ class _CompetitionAdminImportScreenState
                     ? _cardBg
                     : _competitionPrimaryDark,
                 fontSize: 12,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
               selectedColor: _competitionPrimary,
               backgroundColor: _competitionLight.withValues(alpha: 0.52),
@@ -1185,7 +1184,7 @@ class _CompetitionAdminImportScreenState
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: _titleColor,
                   height: 1.25,
                 ),
@@ -1215,7 +1214,7 @@ class _CompetitionAdminImportScreenState
                       style: TextStyle(
                         color: _titleColor,
                         fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -1261,7 +1260,7 @@ class _CompetitionAdminImportScreenState
                     color: _competitionOrange,
                     fontSize: 12,
                     height: 1.35,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1322,8 +1321,8 @@ class _CompetitionAdminImportScreenState
                     label: Text('保存为草稿'),
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
-                      backgroundColor: _competitionPrimary,
-                      foregroundColor: _cardBg,
+                      backgroundColor: AppColors.brandFill(_isDark),
+                      foregroundColor: Colors.white,
                     ),
                   ),
                 ),

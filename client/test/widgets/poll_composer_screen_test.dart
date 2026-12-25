@@ -39,8 +39,8 @@ void main() {
     await tester.pumpWidget(ChangeNotifierProvider(
         create: (_) => PollProvider(_Service())..syncSessionUser(10, 1),
         child: const MaterialApp(home: PollComposerScreen())));
-    expect(find.text('投票标题'), findsOneWidget);
-    expect(find.text('投票选项'), findsOneWidget);
+    expect(find.text('问题'), findsOneWidget);
+    expect(find.text('选项，2/10'), findsOneWidget);
     expect(find.byType(TextField), findsWidgets);
     await tester.scrollUntilVisible(
       find.text('投票设置'),
@@ -48,13 +48,16 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('投票设置'), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsWidgets);
+    expect(find.text('添加选项'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('实时公开结果'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('实时公开结果'), findsOneWidget);
+    await tester.ensureVisible(find.text('实时公开结果'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('实时公开结果'));
+    await tester.pumpAndSettle();
     expect(find.text('结束后公开结果'), findsOneWidget);
     expect(find.text('仅作者查看'), findsOneWidget);
   });

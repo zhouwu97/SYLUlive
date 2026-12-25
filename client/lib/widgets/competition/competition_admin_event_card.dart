@@ -5,6 +5,7 @@ import '../../models/competition.dart';
 import 'competition_status_helper.dart';
 import 'competition_ui_tokens.dart';
 import '../app_card.dart';
+import '../../theme/app_colors.dart';
 
 class CompetitionAdminEventCard extends StatelessWidget {
   final CompetitionEvent event;
@@ -71,7 +72,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15,
                         height: 1.26,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         color: CompetitionUiTokens.titleColor(isDark),
                       ),
                     ),
@@ -132,7 +133,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: CompetitionUiTokens.accent(isDark),
+                          backgroundColor: AppColors.brandFill(isDark),
                           foregroundColor: Colors.white,
                         ),
                         child: const Text('发布'),
@@ -143,7 +144,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: CompetitionUiTokens.accent(isDark),
+                          backgroundColor: AppColors.brandFill(isDark),
                           foregroundColor: Colors.white,
                         ),
                         child: const Text('编辑'),
@@ -154,7 +155,7 @@ class CompetitionAdminEventCard extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: CompetitionUiTokens.accent(isDark),
+                          backgroundColor: AppColors.brandFill(isDark),
                           foregroundColor: Colors.white,
                         ),
                         child: const Text('恢复草稿'),
@@ -239,7 +240,7 @@ Widget _softPill(String label, bool isDark) {
         color: CompetitionUiTokens.accent(isDark),
         fontSize: 11,
         height: 1,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
     ),
   );

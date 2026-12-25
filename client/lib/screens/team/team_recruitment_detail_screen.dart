@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../../widgets/app_page_background.dart';
 import '../../widgets/app_card.dart';
@@ -20,6 +21,8 @@ import 'team_application_manage_screen.dart';
 import 'team_recruitment_create_screen.dart';
 import '../../widgets/cached_avatar.dart';
 import '../../widgets/app_cached_image.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class TeamRecruitmentDetailScreen extends StatefulWidget {
   final int recruitmentId;
@@ -88,8 +91,7 @@ class _TeamRecruitmentDetailScreenState
           availability: application.availability,
         );
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(error ?? '申请已提交')));
+    AppFeedback.info(error ?? '申请已提交', context: context);
     if (error == null) {
       _load();
     }
@@ -107,8 +109,7 @@ class _TeamRecruitmentDetailScreenState
         .read<TeamRecruitmentProvider>()
         .updateStatus(item.id, status);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(error ?? (status == 'closed' ? '已关闭招募' : '已重新开启招募'))));
+    AppFeedback.success(error ?? (status == 'closed' ? '已关闭招募' : '已重新开启招募'), context: context);
     if (error == null) {
       _load();
     }
@@ -127,7 +128,7 @@ class _TeamRecruitmentDetailScreenState
               ),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFE54848),
+                  backgroundColor: const Color(0xFFC93434),
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.pop(dialogContext, true),
@@ -144,12 +145,10 @@ class _TeamRecruitmentDetailScreenState
         .deleteRecruitment(item.id);
     if (!mounted) return;
     if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+      AppFeedback.info(error, context: context);
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('组队已删除')));
+    AppFeedback.success('组队已删除', context: context);
     Navigator.pop(context, true);
   }
 
@@ -167,9 +166,7 @@ class _TeamRecruitmentDetailScreenState
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('暂时无法调起分享，请稍后重试')),
-      );
+      AppFeedback.info('暂时无法调起分享，请稍后重试', context: context);
     }
   }
 
@@ -183,14 +180,14 @@ class _TeamRecruitmentDetailScreenState
     }
     if (_item == null) {
       return Scaffold(
-          appBar: AppBar(), body: Center(child: AppContentSurface.reading(child: Text(_error ?? '招募不存在'))));
+          appBar: FadingAppBar(child: AppBar()), body: Center(child: AppContentSurface.reading(child: Text(_error ?? '招募不存在'))));
     }
     final item = _item!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageColor = TeamUiTokens.pageBg(isDark);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageColor),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageColor),
         surfaceTintColor: Colors.transparent,
         title: const Text('组队详情'),
@@ -235,7 +232,7 @@ class _TeamRecruitmentDetailScreenState
                   : () => _delete(item),
             ),
         ],
-      ),
+      )),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: pageColor,
@@ -251,7 +248,7 @@ class _TeamRecruitmentDetailScreenState
           ),
         ),
       ),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
           color: TeamUiTokens.accent(isDark),
           onRefresh: _load,
           child: ListView(
@@ -270,7 +267,7 @@ class _TeamRecruitmentDetailScreenState
                     style: const TextStyle(
                         fontSize: 23,
                         height: 1.25,
-                        fontWeight: FontWeight.w900)),
+                        fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
                 Row(children: [
                   CachedAvatar(
@@ -284,7 +281,7 @@ class _TeamRecruitmentDetailScreenState
                       children: [
                         Text(item.author.name,
                             style:
-                                const TextStyle(fontWeight: FontWeight.w800)),
+                                const TextStyle(fontWeight: FontWeight.w700)),
                         if (item.author.major.isNotEmpty)
                           Text(item.author.major,
                               style: TextStyle(
@@ -337,7 +334,7 @@ class _TeamRecruitmentDetailScreenState
                     padding: EdgeInsets.only(left: 4, bottom: 8),
                     child: Text('图片',
                         style: TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w800)),
+                            fontSize: 17, fontWeight: FontWeight.w700)),
                   ),
                   SizedBox(
                       height: 130,
@@ -372,7 +369,7 @@ class _TeamRecruitmentDetailScreenState
             title,
             style: TextStyle(
               fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: TeamUiTokens.title(isDark),
             ),
           ),
@@ -426,7 +423,7 @@ class _TeamRecruitmentDetailScreenState
                 style: FilledButton.styleFrom(
                   backgroundColor: item.isClosed
                       ? TeamUiTokens.accent(isDark)
-                      : const Color(0xFFE54848),
+                      : const Color(0xFFC93434),
                   foregroundColor: Colors.white,
                 ),
                 onPressed: updatingStatus
@@ -475,7 +472,7 @@ class _TeamRecruitmentDetailScreenState
         Expanded(
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE54848),
+              backgroundColor: const Color(0xFFC93434),
               foregroundColor: Colors.white,
             ),
             onPressed: applicationId == null || processing
@@ -506,8 +503,7 @@ class _TeamRecruitmentDetailScreenState
                         .read<TeamRecruitmentProvider>()
                         .leave(applicationId);
                     if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error ?? '已退出队伍')));
+                    AppFeedback.success(error ?? '已退出队伍', context: context);
                     if (error == null) _load();
                   },
             icon: const Icon(Icons.logout_rounded),

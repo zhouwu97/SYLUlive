@@ -1,3 +1,4 @@
+import '../../widgets/settings/campus_segmented_control.dart';
 import '../../features/competition/competition_repository.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/competition_preference.dart';
 import '../../utils/app_feedback.dart';
+import '../../widgets/app_choice_chip.dart';
 import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
@@ -202,9 +204,7 @@ class _CompetitionPreferenceScreenState
     setState(() {
       if (!target.remove(value)) {
         if (target.length >= limit) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('最多选择 $limit 项')),
-          );
+          AppFeedback.info('最多选择 $limit 项', context: context);
           return;
         }
         target.add(value);
@@ -244,16 +244,13 @@ class _CompetitionPreferenceScreenState
         _applyPreference(saved);
         _savedSignature = _signature();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('竞赛目标已保存')),
-      );
+      AppFeedback.success('竞赛目标已保存', context: context);
     } catch (error) {
       if (!mounted) return;
       final message = error is DioException
           ? AppFeedback.dioErrorMessage(error, fallback: '保存失败，请稍后重试')
           : '保存失败，请稍后重试';
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      AppFeedback.info(message, context: context);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -413,7 +410,6 @@ class _CompetitionPreferenceScreenState
                                       maxLength: 4,
                                       decoration: const InputDecoration(
                                         hintText: '例如：2023',
-                                        border: OutlineInputBorder(),
                                         counterText: '',
                                       ),
                                     ),
@@ -426,7 +422,6 @@ class _CompetitionPreferenceScreenState
                                       maxLength: 120,
                                       decoration: const InputDecoration(
                                         hintText: '填写你的学院名称',
-                                        border: OutlineInputBorder(),
                                         counterText: '',
                                       ),
                                     ),
@@ -439,7 +434,6 @@ class _CompetitionPreferenceScreenState
                                       maxLength: 120,
                                       decoration: const InputDecoration(
                                         hintText: '填写你的专业名称',
-                                        border: OutlineInputBorder(),
                                         counterText: '',
                                       ),
                                     ),
@@ -471,21 +465,17 @@ class _CompetitionPreferenceScreenState
                                   ),
                                   _section(
                                     title: '是否接受长期训练',
-                                    child: SegmentedButton<bool>(
-                                      segments: const [
-                                        ButtonSegment(
-                                            value: true, label: Text('接受')),
-                                        ButtonSegment(
-                                          value: false,
-                                          label: Text('更偏好短期项目'),
-                                        ),
+                                    child: CampusSegmentedControl<bool>(
+                                      items: const [
+                                        CampusSegmentItem(
+                                            value: true, label: '接受'),
+                                        CampusSegmentItem(
+                                            value: false, label: '更偏好短期项目'),
                                       ],
-                                      selected: {_acceptLongTermTraining},
+                                      selectedValue: _acceptLongTermTraining,
                                       onSelectionChanged: (value) => setState(
-                                        () => _acceptLongTermTraining =
-                                            value.first,
-                                      ),
-                                      showSelectedIcon: false,
+                                          () =>
+                                              _acceptLongTermTraining = value),
                                     ),
                                     isDark: isDark,
                                   ),
@@ -497,7 +487,6 @@ class _CompetitionPreferenceScreenState
                                       maxLines: 1,
                                       decoration: const InputDecoration(
                                         hintText: '例如：后端开发、机械设计、数据分析',
-                                        border: OutlineInputBorder(),
                                       ),
                                     ),
                                     isDark: isDark,
@@ -512,34 +501,20 @@ class _CompetitionPreferenceScreenState
                   ),
         bottomNavigationBar: _loading || _error != null
             ? null
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  color: background,
-                  border: Border(
-                    top: BorderSide(
-                      color: appCardDividerColor(
-                          context, CompetitionUiTokens.borderColor(isDark)),
-                    ),
-                  ),
-                ),
+            : ColoredBox(
+                color: background,
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                     child: SizedBox(
                       width: double.infinity,
-                      height: 46,
-                      child: FilledButton.icon(
+                      height: 48,
+                      child: FilledButton(
                         key: const Key('competition-preference-save'),
                         onPressed: _saving || !_isDirty ? null : _save,
-                        icon: _saving
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.save_outlined),
-                        label: Text(_saving ? '保存中' : '保存'),
+                        child: Text(_saving ? '保存中' : '保存',
+                            style: const TextStyle(fontSize: 16)),
                       ),
                     ),
                   ),
@@ -554,25 +529,28 @@ class _CompetitionPreferenceScreenState
     required bool isDark,
     required List<Widget> children,
   }) {
-    return AppCardSurface(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-      decoration: CompetitionUiTokens.cardDecoration(isDark),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 7),
+          child: Text(
             title,
             style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: CompetitionUiTokens.titleColor(isDark),
-            ),
+                fontSize: 13, color: CompetitionUiTokens.subColor(isDark)),
           ),
-          const SizedBox(height: 14),
-          ...children,
-        ],
-      ),
+        ),
+        AppCardSurface(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          decoration: CompetitionUiTokens.cardDecoration(isDark),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        ),
+      ],
     );
   }
 
@@ -625,18 +603,11 @@ class _CompetitionPreferenceScreenState
       runSpacing: 8,
       children: options.map((value) {
         final active = selected.contains(value);
-        return FilterChip(
+        return AppChoiceChip(
           label: Text(labels?[value] ?? value),
           selected: active,
           onSelected: (_) => onSelected(value),
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: const VisualDensity(vertical: -2),
-          selectedColor: CompetitionUiTokens.accentSoft(isDark),
-          checkmarkColor: CompetitionUiTokens.accent(isDark),
-          side: BorderSide(
-              color: active
-                  ? CompetitionUiTokens.accent(isDark)
-                  : CompetitionUiTokens.borderColor(isDark)),
         );
       }).toList(),
     );
@@ -652,17 +623,11 @@ class _CompetitionPreferenceScreenState
       spacing: 8,
       runSpacing: 8,
       children: options.entries.map((entry) {
-        return ChoiceChip(
+        return AppChoiceChip(
           label: Text(entry.value),
           selected: selected == entry.key,
           onSelected: (_) => onSelected(entry.key),
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: const VisualDensity(vertical: -2),
-          selectedColor: CompetitionUiTokens.accentSoft(isDark),
-          side: BorderSide(
-              color: selected == entry.key
-                  ? CompetitionUiTokens.accent(isDark)
-                  : CompetitionUiTokens.borderColor(isDark)),
         );
       }).toList(),
     );
@@ -674,10 +639,7 @@ class _CompetitionPreferenceScreenState
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: CompetitionUiTokens.warningColor(isDark).withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-            color: CompetitionUiTokens.warningColor(isDark)
-                .withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -70,7 +70,7 @@ class _CompetitionCalendarItemEditorScreenState
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -80,11 +80,11 @@ class _CompetitionCalendarItemEditorScreenState
           _form._isEditing ? '编辑比赛' : '新增比赛',
           style: TextStyle(
             fontSize: 17,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: titleColor,
           ),
         ),
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
@@ -146,7 +146,7 @@ class _CompetitionCalendarItemEditorScreenState
                 const SizedBox(height: 12),
                 SwitchListTile(
                   value: _form._isOnline,
-                  onChanged: (value) => setState(() => _form._isOnline = value),
+                  onChanged: AppHaptics.ticked((value) => setState(() => _form._isOnline = value)),
                   title: const Text('线上比赛'),
                   contentPadding: EdgeInsets.zero,
                   activeThumbColor: Colors.white,
@@ -172,11 +172,8 @@ class _CompetitionCalendarItemEditorScreenState
           child: FilledButton(
             onPressed: _form._saving ? null : _save,
             style: FilledButton.styleFrom(
-              backgroundColor: CompetitionUiTokens.accent(isDark),
+              backgroundColor: AppColors.brandFill(isDark),
               minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
             ),
             child: Text(_form._saving ? '保存中...' : '保存比赛'),
           ),
@@ -256,7 +253,7 @@ class _CompetitionCalendarItemEditorScreenState
             title,
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),

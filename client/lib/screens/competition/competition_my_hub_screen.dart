@@ -8,12 +8,15 @@ import '../../models/competition_dashboard_summary.dart';
 import '../../models/competition_preference.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_page_scaffold.dart';
-import '../../widgets/competition/competition_profile_hub_card.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_tile.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_award_screen.dart';
 import 'competition_capability_profile_screen.dart';
 import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class CompetitionMyHubScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -281,7 +284,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   Widget build(BuildContext context) {
     return CompetitionPageScaffold(
       title: '我的竞赛',
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         onRefresh: _loadAll,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -289,8 +292,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
           children: [
             if (_dashboardError != null && _dashboard == null)
               _errorBanner(_dashboardError!, _loadDashboard),
-            CompetitionProfileHubCard(items: _hubItems()),
-            const SizedBox(height: 14),
+            SettingsSection(children: _hubItems()),
             _aiAccessCard(),
           ],
         ),
@@ -298,14 +300,13 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     );
   }
 
-  List<CompetitionProfileHubItem> _hubItems() {
+  List<Widget> _hubItems() {
     final dashboard = _dashboard;
     final profile = _profile;
     return [
-      CompetitionProfileHubItem(
-        icon: Icons.flag_outlined,
+      SettingsTile(
         title: '竞赛目标',
-        status: _dashboardLoading && dashboard == null
+        value: _dashboardLoading && dashboard == null
             ? '读取中'
             : dashboard?.preferenceConfigured == true
                 ? '已设置'
@@ -313,19 +314,17 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         subtitle: _preferenceSubtitle(dashboard),
         onTap: _openPreference,
       ),
-      CompetitionProfileHubItem(
-        icon: Icons.workspace_premium_outlined,
+      SettingsTile(
         title: '竞赛经历',
-        status: _dashboardLoading && dashboard == null
+        value: _dashboardLoading && dashboard == null
             ? '读取中'
             : '${dashboard?.awardTotal ?? 0}段',
         subtitle: _awardSubtitle(dashboard),
         onTap: _openAwards,
       ),
-      CompetitionProfileHubItem(
-        icon: Icons.diamond_outlined,
+      SettingsTile(
         title: '能力画像',
-        status: _profileLoading && profile == null
+        value: _profileLoading && profile == null
             ? '读取中'
             : dashboard?.capabilityReady == true
                 ? '可查看'
@@ -334,10 +333,9 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         onTap: _openProfile,
       ),
       if (BetaReleasePolicy.competitionCandidateMatching)
-        CompetitionProfileHubItem(
-          icon: Icons.filter_alt_outlined,
+        SettingsTile(
           title: '匹配候选',
-          status: _candidateLoading && _candidateCount == null
+          value: _candidateLoading && _candidateCount == null
               ? '读取中'
               : _candidateError != null
                   ? (_candidateServiceStatus ?? '重试')
@@ -386,40 +384,32 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   }
 
   Widget _aiAccessCard() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AppCardSurface(
-      padding: const EdgeInsets.fromLTRB(14, 6, 8, 8),
-      decoration: CompetitionUiTokens.cardDecoration(isDark),
-      child: _accessError != null && _aiAccess == null
-          ? ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('AI 授权状态读取失败'),
-              subtitle: Text(
-                _accessError!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                tooltip: '重试',
-                onPressed: _loadAIAccess,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            )
-          : SwitchListTile(
-              key: const Key('competition-hub-ai-access'),
-              contentPadding: EdgeInsets.zero,
-              value: _aiAccess?.enabled ?? false,
-              onChanged: _accessLoading || _savingAccess ? null : _setAIAccess,
-              title: const Text(
-                '允许 AI 解释竞赛匹配',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text(
-                '会使用年级、专业、目标、投入时间及技能与角色汇总；'
-                '不会使用姓名、学号、证明材料、经历原文或教务凭据。关闭后规则候选仍可使用。',
-              ),
-            ),
-    );
+    if (_accessError != null && _aiAccess == null) {
+      return SettingsSection(children: [
+        SettingsTile(
+          title: 'AI 授权状态读取失败',
+          subtitle: _accessError,
+          trailing: IconButton(
+            tooltip: '重试',
+            onPressed: _loadAIAccess,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ),
+      ]);
+    }
+    return SettingsSection(children: [
+      SettingsTile(
+        title: '允许 AI 解释竞赛匹配',
+        subtitle: '会使用年级、专业、目标、投入时间及技能与角色汇总；'
+            '不会使用姓名、学号、证明材料、经历原文或教务凭据。关闭后规则候选仍可使用。',
+        maxSubtitleLines: 6,
+        trailing: Switch(
+          key: const Key('competition-hub-ai-access'),
+          value: _aiAccess?.enabled ?? false,
+          onChanged: AppHaptics.ticked(_accessLoading || _savingAccess ? null : _setAIAccess),
+        ),
+      ),
+    ]);
   }
 
   Widget _errorBanner(String message, VoidCallback onRetry) {

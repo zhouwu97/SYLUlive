@@ -77,7 +77,7 @@ class TeamRecruitmentCard extends StatelessWidget {
                         value: 'delete',
                         child: Row(children: [
                           Icon(Icons.delete_outline_rounded,
-                              color: Color(0xFFE54848)),
+                              color: Color(0xFFC93434)),
                           SizedBox(width: 10),
                           Text('删除组队'),
                         ]),
@@ -91,7 +91,7 @@ class TeamRecruitmentCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w800)),
+                      fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(recruitment.description,
                   maxLines: 2,

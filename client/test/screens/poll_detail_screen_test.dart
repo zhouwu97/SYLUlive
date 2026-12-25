@@ -18,7 +18,7 @@ import 'package:shenliyuan/widgets/post_reply/post_reply_list.dart';
 Map<String, dynamic> _pollJson() => {
       'id': 1,
       'title': '评论失败也应显示投票',
-      'content': '主体接口成功',
+      'content': '',
       'board_id': 1,
       'author_id': 2,
       'post_type': 'poll',
@@ -228,7 +228,7 @@ void main() {
     expect(find.text('投票不存在或已删除'), findsNothing);
   });
 
-  testWidgets('投票详情始终显示完整评论栏且默认不聚焦', (tester) async {
+  testWidgets('投票详情始终显示评论栏且默认不聚焦', (tester) async {
     final dio = Dio();
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       if (options.path == '/polls/1') {
@@ -268,7 +268,7 @@ void main() {
     expect(
         find.byKey(const ValueKey('post-reply-emoji-button')), findsOneWidget);
     expect(
-        find.byKey(const ValueKey('post-reply-send-button')), findsOneWidget);
+        find.byKey(const ValueKey('post-reply-send-button')), findsNothing);
     expect(tester.widget<TextField>(input).focusNode?.hasFocus, isFalse);
   });
 
@@ -407,7 +407,7 @@ void main() {
     expect(find.text('测试同学'), findsOneWidget);
     expect(find.text('Lv.6'), findsOneWidget);
     expect(find.text('这是统一后的评论'), findsOneWidget);
-    expect(find.text('回复'), findsOneWidget);
+    expect(find.bySemanticsLabel('回复'), findsOneWidget);
     expect(find.text('3分钟前'), findsOneWidget);
   });
 
@@ -468,10 +468,10 @@ void main() {
 
     expect(replyRequestCount, 2);
     expect(find.text('这是统一后的评论'), findsOneWidget);
-    expect(find.textContaining('刷新失败，仍显示上次评论'), findsOneWidget);
+    expect(find.textContaining('刷新失败，仍显示上次的回复'), findsOneWidget);
   });
 
-  testWidgets('刷新抢占加载更多评论时清理旧的分页 loading 状态', (tester) async {
+  testWidgets('刷新抢占加载更多回复时清理旧的分页 loading 状态', (tester) async {
     final dio = Dio();
     final loadMoreStarted = Completer<void>();
     final releaseLoadMore = Completer<void>();
@@ -549,8 +549,8 @@ void main() {
     expect(find.text('这是统一后的评论'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0, -600));
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('加载更多评论'), findsOneWidget);
-    await tester.tap(find.text('加载更多评论'));
+    expect(find.text('加载更多回复'), findsOneWidget);
+    await tester.tap(find.text('加载更多回复'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(loadMoreStarted.isCompleted, isTrue);
 
@@ -604,7 +604,7 @@ void main() {
         .dy;
 
     // 输入栏应被整体抬起 300 逻辑像素
-    expect(initialComposerBottom - raisedComposerBottom, 300);
+    expect(initialComposerBottom - raisedComposerBottom, 300 - 12);
 
     tester.view.resetViewInsets();
     await tester.pump();

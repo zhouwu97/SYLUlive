@@ -12,6 +12,8 @@ import '../../widgets/poll/poll_post_card.dart';
 import 'poll_detail_screen.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/state_placeholder.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class MyPollsScreen extends StatefulWidget {
   const MyPollsScreen({super.key});
@@ -86,20 +88,21 @@ class _MyPollsScreenState extends State<MyPollsScreen>
     final provider = context.watch<PollProvider>();
     final state = provider.mineState(_scope);
     return Scaffold(
-      appBar: AppBar(
-          title: const Text('我的投票'),
-          bottom: AppTabBarSurface(
-              child: TabBar(
-                  controller: _tabs,
-                  tabs: const [Tab(text: '我发起的'), Tab(text: '我参与的')]))),
-      body: RefreshIndicator(
+      appBar: FadingAppBar(
+          child: AppBar(
+              title: const Text('我的投票'),
+              bottom: AppTabBarSurface(
+                  child: TabBar(
+                      controller: _tabs,
+                      tabs: const [Tab(text: '我发起的'), Tab(text: '我参与的')])))),
+      body: AppRefreshIndicator(
         onRefresh: () => _load(refresh: true),
         child: state.isLoading && !state.hasLoaded
             ? const Center(child: CircularProgressIndicator())
             : state.items.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     children: [
                       ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 240),
@@ -118,60 +121,63 @@ class _MyPollsScreenState extends State<MyPollsScreen>
                     ],
                   )
                 : NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.metrics.extentAfter < 400 &&
-                      state.hasMore &&
-                      !state.isLoadingMore) {
-                    provider.loadMine(_scope);
-                  }
-                  return false;
-                },
-                child: ListView.builder(
-                  key: PageStorageKey('my-polls-$_scope'),
-                  padding: const EdgeInsets.all(12),
-                  itemCount: state.items.length + (state.isLoadingMore ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index >= state.items.length) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
+                    onNotification: (notification) {
+                      if (notification.metrics.extentAfter < 400 &&
+                          state.hasMore &&
+                          !state.isLoadingMore) {
+                        provider.loadMine(_scope);
+                      }
+                      return false;
+                    },
+                    child: ListView.builder(
+                      key: PageStorageKey('my-polls-$_scope'),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                      itemCount:
+                          state.items.length + (state.isLoadingMore ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index >= state.items.length) {
+                          return const Center(
+                              child: CircularProgressIndicator());
+                        }
 
-                    final post = state.items[index];
-                    return Column(children: [
-                      CommunityPostCard(
-                          post: post,
-                          pollVariant: PollCardVariant.centerFull,
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => PollDetailScreen(
-                                      pollId: post.pollMeta!.id,
-                                      initialPost: post)))),
-                      if (_scope == 'created')
-                        AppContentSurface.card(
-                            child: Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                              TextButton.icon(
-                                  onPressed: post.pollMeta!.isActive
-                                      ? () => context
-                                          .read<PollProvider>()
-                                          .closePoll(post.pollMeta!.id)
-                                      : null,
-                                  icon: const Icon(Icons.stop_circle_outlined),
-                                  label: const Text('结束')),
-                              TextButton.icon(
-                                  onPressed: () => _edit(post),
-                                  icon: const Icon(Icons.edit_outlined),
-                                  label: const Text('编辑')),
-                              TextButton.icon(
-                                  onPressed: () => _delete(post),
-                                  icon: const Icon(Icons.delete_outline),
-                                  label: const Text('删除'))
-                            ])),
-                    ]);
-                  },
-                ),
-              ),
+                        final post = state.items[index];
+                        return Column(children: [
+                          CommunityPostCard(
+                              post: post,
+                              pollVariant: PollCardVariant.centerFull,
+                              onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => PollDetailScreen(
+                                          pollId: post.pollMeta!.id,
+                                          initialPost: post)))),
+                          if (_scope == 'created')
+                            AppContentSurface.card(
+                                child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                  TextButton.icon(
+                                      onPressed: post.pollMeta!.isActive
+                                          ? () => context
+                                              .read<PollProvider>()
+                                              .closePoll(post.pollMeta!.id)
+                                          : null,
+                                      icon: const Icon(
+                                          Icons.stop_circle_outlined),
+                                      label: const Text('结束')),
+                                  TextButton.icon(
+                                      onPressed: () => _edit(post),
+                                      icon: const Icon(Icons.edit_outlined),
+                                      label: const Text('编辑')),
+                                  TextButton.icon(
+                                      onPressed: () => _delete(post),
+                                      icon: const Icon(Icons.delete_outline),
+                                      label: const Text('删除'))
+                                ])),
+                        ]);
+                      },
+                    ),
+                  ),
       ),
     );
   }

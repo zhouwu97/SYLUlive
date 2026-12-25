@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_colors.dart';
 import '../campus/campus_theme.dart';
 
 class TeamUiTokens {
@@ -14,10 +15,10 @@ class TeamUiTokens {
       isDark ? CampusTheme.darkCard : CampusTheme.card;
 
   static Color accent(bool isDark) =>
-      isDark ? const Color(0xFF7ED6C5) : CampusTheme.primary;
+      isDark ? const Color(0xFF7AB0FF) : CampusTheme.primary;
 
   static Color accentSoft(bool isDark) => isDark
-      ? const Color(0xFF7ED6C5).withValues(alpha: 0.12)
+      ? const Color(0xFF7AB0FF).withValues(alpha: 0.12)
       : CampusTheme.primaryLight;
 
   static Color border(bool isDark) =>
@@ -29,7 +30,7 @@ class TeamUiTokens {
       isDark ? Colors.white60 : CampusTheme.subText;
 
   static ButtonStyle primaryButtonStyle(bool isDark) {
-    final color = accent(isDark);
+    final color = AppColors.brandFill(isDark);
     return FilledButton.styleFrom(
       backgroundColor: color,
       foregroundColor: Colors.white,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/competition.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionCatalogEventViewScreen extends StatelessWidget {
   const CompetitionCatalogEventViewScreen({super.key, required this.event});
@@ -19,17 +20,17 @@ class CompetitionCatalogEventViewScreen extends StatelessWidget {
     final pageBg = CompetitionUiTokens.pageBg(isDark);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('查看目录赛事'),
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           Text(
             event.title,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 18),
           _section(

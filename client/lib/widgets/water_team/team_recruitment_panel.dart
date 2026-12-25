@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -78,8 +79,7 @@ class TeamRecruitmentPanel extends StatelessWidget {
         .firstOrNull;
     if (!context.mounted) return;
     if (application == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('未找到申请记录，请稍后重试')));
+      AppFeedback.info('未找到申请记录，请稍后重试', context: context);
       return;
     }
     if (provider.isApplicationProcessing(application.id)) return;
@@ -89,10 +89,9 @@ class TeamRecruitmentPanel extends StatelessWidget {
       postId: post.id,
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.isSuccess
+    AppFeedback.error(result.isSuccess
             ? '申请已取消'
-            : (result.error ?? '取消申请失败'))));
+            : (result.error ?? '取消申请失败'), context: context);
     if (result.hasPost) {
       onChanged?.call(result.post!);
     } else if (result.isSuccess) {
@@ -122,9 +121,9 @@ class TeamRecruitmentPanel extends StatelessWidget {
           const SizedBox(width: 7),
           const Expanded(
               child: Text('组队招募',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           Text(_statusLabel(meta),
-              style: TextStyle(color: color, fontWeight: FontWeight.w800)),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700)),
         ]),
         const SizedBox(height: 14),
         Text('还需 ${meta.remainingCount} 人 · 已加入 ${meta.acceptedCount} 人',
@@ -251,10 +250,9 @@ class TeamRecruitmentPanel extends StatelessWidget {
         recruitmentId: meta.recruitmentId,
         status: close ? 'closed' : 'recruiting');
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.isSuccess
+    AppFeedback.error(result.isSuccess
             ? '$action成功'
-            : (result.error ?? '$action失败'))));
+            : (result.error ?? '$action失败'), context: context);
     if (result.hasPost) {
       onChanged?.call(result.post!);
     }

@@ -151,7 +151,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
     final flattenedRows = _model._flattenedList(grouped);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -162,47 +162,47 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
           '我的竞赛计划',
           style: TextStyle(
             fontSize: 17,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: titleColor,
           ),
         ),
-        actions: [
-          IconButton(
-            tooltip: '分享',
-            onPressed: _share,
-            icon: const Icon(Icons.share_rounded),
-          ),
-          IconButton(
-            tooltip: '批量管理',
-            onPressed: () {
-              _model._change(() {
-                _model._selectionMode = !_model._selectionMode;
-                if (!_model._selectionMode) _model._selectedEventIds.clear();
-              });
-            },
-            icon: Icon(
-              _model._selectionMode
-                  ? Icons.close_rounded
-                  : Icons.checklist_rounded,
+        actions: [GlassCapsuleActions(children: [
+          if (_model._selectionMode)
+            IconButton(
+              tooltip: '退出批量管理',
+              onPressed: _toggleSelectionMode,
+              icon: const Icon(Icons.close_rounded),
+            )
+          else ...[
+            IconButton(
+              tooltip: '新增比赛',
+              onPressed: () => _openEditor(),
+              icon: const Icon(Icons.add_rounded),
             ),
-          ),
-          IconButton(
-            tooltip: '新增比赛',
-            onPressed: () => _openEditor(),
-            icon: const Icon(Icons.add_rounded),
-          ),
-          IconButton(
-            tooltip: '导入计划',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const CompetitionShareImportScreen(),
-              ),
-            ).then((_) => _load()),
-            icon: const Icon(Icons.input_rounded),
-          ),
-        ],
-      ),
+            AppPopupMenuButton<VoidCallback>(
+              tooltip: '更多',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _toggleSelectionMode,
+                  child: const Text('批量管理'),
+                ),
+                PopupMenuItem(value: _share, child: const Text('分享计划')),
+                PopupMenuItem(
+                  value: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CompetitionShareImportScreen(),
+                    ),
+                  ).then((_) => _load()),
+                  child: const Text('导入计划'),
+                ),
+              ],
+            ),
+          ],
+        ])],
+      )),
       body: _model._loading
           ? Center(
               child: CircularProgressIndicator(
@@ -248,7 +248,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
                       ),
                       if (items.isEmpty)
                         SliverPadding(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           sliver: SliverToBoxAdapter(
                             child: CompetitionEmptyState(
                               title: '还没有加入竞赛计划',
@@ -286,14 +286,18 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
     );
   }
 
+  void _toggleSelectionMode() => _model._change(() {
+        _model._selectionMode = !_model._selectionMode;
+        if (!_model._selectionMode) _model._selectedEventIds.clear();
+      });
+
   Widget _buildSearchBox(bool isDark) {
     return Container(
       height: 42,
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: CompetitionUiTokens.cardBg(isDark),
-        borderRadius: BorderRadius.circular(CompetitionUiTokens.cardRadius),
-        border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
+        borderRadius: BorderRadius.circular(21),
       ),
       child: Row(
         children: [
@@ -312,7 +316,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
                   color: CompetitionUiTokens.subColor(isDark),
                   fontSize: 14,
                 ),
-                border: InputBorder.none,
+                filled: false, border: InputBorder.none,
                 isCollapsed: true,
               ),
               style: TextStyle(
@@ -342,21 +346,12 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
       padding: const EdgeInsets.fromLTRB(2, 16, 2, 6),
       child: Row(
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: CompetitionUiTokens.accent(isDark),
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
           Text(
             title,
             style: TextStyle(
               color: CompetitionUiTokens.titleColor(isDark),
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(width: 6),
@@ -423,7 +418,7 @@ class _CompetitionCalendarScreenState extends State<CompetitionCalendarScreen> {
   void _openBatchActionSheet() {
     if (_model._selectedEventIds.isEmpty) return;
 
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (_) => CompetitionBatchActionSheet(

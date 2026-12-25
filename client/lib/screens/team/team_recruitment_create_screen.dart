@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'dart:io';
 
@@ -22,9 +23,11 @@ import '../../widgets/campus/campus_theme.dart';
 import '../../widgets/team/team_form_section.dart';
 import '../../widgets/team/team_recruitment_card.dart';
 import '../../widgets/team/team_ui_tokens.dart';
-import '../../widgets/water_team/team_deadline_picker.dart';
+import '../../widgets/app_wheel_picker.dart';
 import 'team_recruitment_detail_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class TeamRecruitmentCreateScreen extends StatefulWidget {
   final TeamRecruitment? initialValue;
@@ -223,9 +226,7 @@ class _TeamRecruitmentCreateScreenState
     final trimmed = value.trim();
     if (trimmed.isEmpty || _roles.contains(trimmed)) return;
     if (trimmed.length > 20 || _roles.length >= 8) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('方向最多 8 项，每项不超过 20 字')),
-      );
+      AppFeedback.info('方向最多 8 项，每项不超过 20 字', context: context);
       return;
     }
     setState(() {
@@ -263,18 +264,17 @@ class _TeamRecruitmentCreateScreenState
   }
 
   Future<void> _pickDeadline() async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final initialDate = _deadline != null && !_deadline!.isBefore(today)
         ? _deadline!
         : now.add(const Duration(days: 7));
-    final picked = await TeamDeadlinePicker.show(
-      context,
+    final picked = await showAppDatePicker(
+      context: context,
+      title: '截止日期',
       firstDate: today,
       lastDate: DateTime(now.year + 2),
       initialDate: initialDate,
-      accentColor: TeamUiTokens.accent(isDark),
     );
     if (picked != null && mounted) {
       setState(() =>
@@ -350,7 +350,7 @@ class _TeamRecruitmentCreateScreenState
       isScrollControlled: true,
       backgroundColor: TeamUiTokens.pageBg(isDark),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return DraggableScrollableSheet(
@@ -373,7 +373,7 @@ class _TeamRecruitmentCreateScreenState
                         '组队展示效果实时预览',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: TeamUiTokens.title(isDark),
                         ),
                       ),
@@ -428,7 +428,7 @@ class _TeamRecruitmentCreateScreenState
                             Text(
                               previewItem.title,
                               style: const TextStyle(
-                                  fontSize: 18, fontWeight: FontWeight.w800),
+                                  fontSize: 18, fontWeight: FontWeight.w700),
                             ),
                             const SizedBox(height: 12),
                             Text(
@@ -529,7 +529,7 @@ class _TeamRecruitmentCreateScreenState
                                                 style: TextStyle(
                                                   color: Colors.white,
                                                   fontSize: 9,
-                                                  fontWeight: FontWeight.w800,
+                                                  fontWeight: FontWeight.w700,
                                                 ),
                                               ),
                                             ),
@@ -559,9 +559,7 @@ class _TeamRecruitmentCreateScreenState
 
     final description = _buildCombinedDescription();
     if (description.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请填写招募详情或队伍介绍')),
-      );
+      AppFeedback.info('请填写招募详情或队伍介绍', context: context);
       return;
     }
 
@@ -580,9 +578,7 @@ class _TeamRecruitmentCreateScreenState
       );
       if (!mounted) return;
       if (created == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('发布失败，请检查网络后重试')),
-        );
+        AppFeedback.error('发布失败，请检查网络后重试', context: context);
         return;
       }
 
@@ -609,9 +605,7 @@ class _TeamRecruitmentCreateScreenState
     );
     if (!mounted) return;
     if (!result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.errorMessage ?? '保存失败，请稍后重试')),
-      );
+      AppFeedback.error(result.errorMessage ?? '保存失败，请稍后重试', context: context);
       return;
     }
     Navigator.pop(context, true);
@@ -619,6 +613,7 @@ class _TeamRecruitmentCreateScreenState
 
   // 发布成功闭环 Sheet
   void _showPublishSuccessSheet(TeamRecruitment created) {
+    AppHaptics.success();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final webUrl = TeamShareLink.webUri(created.id).toString();
 
@@ -628,7 +623,7 @@ class _TeamRecruitmentCreateScreenState
       enableDrag: false,
       backgroundColor: TeamUiTokens.pageBg(isDark),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) {
         return Padding(
@@ -654,7 +649,7 @@ class _TeamRecruitmentCreateScreenState
                 '组队招募发布成功！',
                 style: TextStyle(
                   fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: TeamUiTokens.title(isDark),
                 ),
               ),
@@ -686,7 +681,7 @@ class _TeamRecruitmentCreateScreenState
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w800),
+                          fontSize: 15, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -732,9 +727,7 @@ class _TeamRecruitmentCreateScreenState
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: webUrl));
                     if (ctx.mounted) {
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        const SnackBar(content: Text('✓ 组队链接已复制到剪贴板')),
-                      );
+                      AppFeedback.success('✓ 组队链接已复制到剪贴板', context: ctx);
                     }
                   },
                 ),
@@ -801,7 +794,7 @@ class _TeamRecruitmentCreateScreenState
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageColor),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageColor),
         surfaceTintColor: Colors.transparent,
         title: Text(widget.initialValue == null ? '发起组队' : '编辑招募'),
@@ -813,7 +806,7 @@ class _TeamRecruitmentCreateScreenState
           ),
           const SizedBox(width: 8),
         ],
-      ),
+      )),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           color: pageColor,
@@ -1030,7 +1023,7 @@ class _TeamRecruitmentCreateScreenState
                               '$_neededCount 人',
                               style: const TextStyle(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 color: CampusTheme.primary,
                               ),
                             ),
@@ -1634,7 +1627,7 @@ class _TeamRecruitmentCreateScreenState
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: TeamUiTokens.title(isDark),
                             ),
                           ),
@@ -1653,7 +1646,7 @@ class _TeamRecruitmentCreateScreenState
                               style: TextStyle(
                                 color: CampusTheme.primary,
                                 fontSize: 10,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),

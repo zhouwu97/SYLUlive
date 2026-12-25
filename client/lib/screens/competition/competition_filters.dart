@@ -56,6 +56,7 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.78,
       minChildSize: 0.45,
       maxChildSize: 0.92,
@@ -68,16 +69,7 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
           child: Column(
             children: [
               const SizedBox(height: 10),
-              Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: CompetitionUiTokens.borderColor(isDark),
-                  borderRadius: BorderRadius.circular(
-                    CompetitionUiTokens.chipRadius,
-                  ),
-                ),
-              ),
+              const AppSheetHandle(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 12, 8),
                 child: Row(
@@ -87,7 +79,7 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
                         '筛选比赛',
                         style: TextStyle(
                           fontSize: 19,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           color: CompetitionUiTokens.titleColor(isDark),
                         ),
                       ),
@@ -179,11 +171,8 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
                     ),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
-                      backgroundColor: CompetitionUiTokens.accent(isDark),
+                      backgroundColor: AppColors.brandFill(isDark),
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
                     ),
                     child: const Text('查看结果'),
                   ),
@@ -203,7 +192,7 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
       style: TextStyle(
         color: CompetitionUiTokens.titleColor(isDark),
         fontSize: 15,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -242,29 +231,10 @@ class _CompetitionFilterSheetState extends State<_CompetitionFilterSheet> {
     );
   }
 
-  Widget _choiceChip(String label, bool selected, VoidCallback onTap) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AppChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      visualDensity: VisualDensity.compact,
-      labelStyle: TextStyle(
-        color: selected
-            ? CompetitionUiTokens.accent(isDark)
-            : CompetitionUiTokens.subColor(isDark),
-        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-      ),
-      selectedColor: CompetitionUiTokens.accentSoft(isDark),
-      backgroundColor: CompetitionUiTokens.cardBg(isDark),
-      side: BorderSide(
-        color: selected
-            ? CompetitionUiTokens.accent(isDark).withValues(alpha: 0.32)
-            : CompetitionUiTokens.borderColor(isDark),
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(CompetitionUiTokens.chipRadius),
-      ),
-    );
-  }
+  Widget _choiceChip(String label, bool selected, VoidCallback onTap) =>
+      AppChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+      );
 }

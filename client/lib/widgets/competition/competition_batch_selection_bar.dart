@@ -1,6 +1,7 @@
 import '../app_card.dart';
 import 'package:flutter/material.dart';
 import 'competition_ui_tokens.dart';
+import '../../theme/app_colors.dart';
 
 class CompetitionBatchSelectionBar extends StatelessWidget {
   final int selectedCount;
@@ -72,7 +73,7 @@ class CompetitionBatchSelectionBar extends StatelessWidget {
             icon: const Icon(Icons.check_circle_outline, size: 18),
             label: const Text('操作'),
             style: FilledButton.styleFrom(
-              backgroundColor: primary,
+              backgroundColor: AppColors.brandFill(isDark),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 16),
             ),

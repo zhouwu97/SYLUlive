@@ -2,7 +2,6 @@ part of 'competition_center_screen.dart';
 
 extension _CompetitionOverview on _CompetitionCenterScreenState {
   Widget _buildStatBand(
-    bool isDark,
     List<(String, String, VoidCallback?)> items,
   ) {
     return Padding(
@@ -12,53 +11,7 @@ extension _CompetitionOverview on _CompetitionCenterScreenState {
         CompetitionUiTokens.pagePadding,
         14,
       ),
-      child: AppCardSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: CompetitionUiTokens.cardDecoration(isDark),
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              Expanded(
-                child: InkWell(
-                  onTap: items[i].$3,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Column(
-                    children: [
-                      Text(
-                        items[i].$2,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: items[i].$2.length > 4 ? 14 : 18,
-                          fontWeight: FontWeight.w900,
-                          color: CompetitionUiTokens.titleColor(isDark),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        items[i].$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: CompetitionUiTokens.subColor(isDark),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (i != items.length - 1)
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: CompetitionUiTokens.borderColor(isDark),
-                ),
-            ],
-          ],
-        ),
-      ),
+      child: StatBand(items: items),
     );
   }
 
@@ -85,12 +38,10 @@ extension _CompetitionOverview on _CompetitionCenterScreenState {
           children: [
             for (var index = 0; index < tabs.length; index++) ...[
               SizedBox(
-                height: 34,
+                height: 38,
                 child: AppChoiceChip(
                   label: Text(tabs[index].$2),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 7),
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  visualDensity: const VisualDensity(vertical: -2),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   selected: _model._studentFocusFilter == tabs[index].$1,
                   onSelected: (_) {
                     // 进入「适合我」即开始一次新的浏览会话：曝光按会话去重，
@@ -107,24 +58,6 @@ extension _CompetitionOverview on _CompetitionCenterScreenState {
                         () => _model._studentFocusFilter = tabs[index].$1);
                     _model._loadEvents(reset: true);
                   },
-                  selectedColor: CompetitionUiTokens.accent(isDark),
-                  backgroundColor: CompetitionUiTokens.cardBg(isDark),
-                  side: BorderSide(
-                    color: _model._studentFocusFilter == tabs[index].$1
-                        ? CompetitionUiTokens.accent(isDark)
-                        : CompetitionUiTokens.borderColor(isDark),
-                  ),
-                  labelStyle: TextStyle(
-                    color: _model._studentFocusFilter == tabs[index].$1
-                        ? Colors.white
-                        : CompetitionUiTokens.titleColor(isDark),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                  showCheckmark: false,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
                 ),
               ),
               if (index != tabs.length - 1) const SizedBox(width: 8),

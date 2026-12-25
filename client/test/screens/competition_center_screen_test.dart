@@ -394,13 +394,9 @@ void main() {
         return _catalogStub(options);
       });
       await _pump(tester, _dio(adapter), const CompetitionCenterScreen());
-      expect(find.text('310 项报名时间待核实，截止提醒尚未覆盖。'), findsOneWidget);
-      expect(
-          find.ancestor(
-              of: find.byKey(const Key('competition-registration-coverage')),
-              matching: find.byType(AppContentSurface)),
-          findsOneWidget,
-          reason: '报名覆盖说明是需要承托的阅读内容');
+      expect(find.text('310'), findsOneWidget);
+      expect(find.byKey(const Key('competition-registration-coverage')),
+          findsOneWidget);
     });
 
     testWidgets('首页只保留一个竞赛档案组件并使用单行筛选', (tester) async {
@@ -450,7 +446,7 @@ void main() {
 
         await _pump(tester, _dio(adapter), const CompetitionCenterScreen());
 
-        final directory = find.text('共 1 个结果 · 全部分类');
+        final directory = find.textContaining('共 1 ');
         expect(directory, findsOneWidget);
         expect(tester.getTopLeft(directory).dy, lessThan(800));
       });

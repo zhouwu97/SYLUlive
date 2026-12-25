@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'competition_module_theme.dart';
 import 'competition_ui_tokens.dart';
 import '../app_page_background.dart';
+import '../fading_app_bar.dart';
 
 class CompetitionPageScaffold extends StatelessWidget {
   final String title;
@@ -36,14 +37,12 @@ class CompetitionPageScaffold extends StatelessWidget {
           return Scaffold(
             backgroundColor: AppPageBackground.color(context, CompetitionUiTokens.pageBg(isDark)),
             resizeToAvoidBottomInset: resizeToAvoidBottomInset,
-            appBar: AppBar(
+            appBar: FadingAppBar(child: AppBar(
               title: Text(
                 title,
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
               ),
               actions: actions,
-            ),
+            )),
             body: body,
             bottomNavigationBar: bottomNavigationBar,
             floatingActionButton: floatingActionButton,

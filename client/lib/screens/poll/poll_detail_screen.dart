@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import '../../widgets/app_card.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../controllers/post_reply_composer_controller.dart';
@@ -13,10 +13,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/poll_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../theme/app_motion.dart';
 import '../../theme/app_theme_tokens.dart';
-import '../../theme/app_radius.dart';
-import '../../theme/app_spacing.dart';
-import '../../widgets/app_page_background.dart';
+import '../../widgets/feed/post_detail_parts.dart';
+import '../../widgets/feed/post_detail_scaffold.dart';
 import '../../widgets/global_background_wrapper.dart';
 import '../../services/poll_service.dart';
 import '../../services/post_reply_service.dart';
@@ -25,14 +25,17 @@ import '../../services/reply_notification_session.dart';
 import '../../services/publish_session_scope.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/app_action_popup_menu.dart';
+import '../../widgets/motion/long_press_menu.dart';
 import '../../widgets/post_reply/post_reply_list.dart';
-import '../../widgets/post_reply/post_reply_thread_sheet.dart';
+import '../../widgets/post_reply/post_reply_thread_page.dart';
 import '../../widgets/post_reply_composer.dart';
 import '../../widgets/post_status_surface.dart';
 import '../../widgets/poll/poll_post_card.dart';
 import '../../widgets/report_sheet.dart';
 import '../user_home_screen.dart';
 import 'poll_composer_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 class PollDetailScreen extends StatefulWidget {
   final int pollId;
@@ -64,7 +67,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   Post? _post;
   List<Reply> _replies = [];
   final _replyComposerController = PostReplyComposerController();
-  late final Listenable _replyComposerActivity;
   bool _loading = true;
   String? _pollError;
   bool _pollNotFound = false;
@@ -81,6 +83,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   late final PostReplyService _replyService;
   final _replyAnchorKeys = <int, GlobalKey>{};
   PostReplyReads? _postReads;
+  late final _likes = PostReplyLikes(_sendReplyLike);
   bool _targetLocated = false;
   bool _locatingTarget = false;
   late final ReplyNotificationSession _notificationSession;
@@ -88,10 +91,6 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _replyComposerActivity = Listenable.merge([
-      _replyComposerController,
-      _replyComposerController.focusNode,
-    ]);
     _post = widget.initialPost;
     if (_post != null) {
       _loading = false;
@@ -108,6 +107,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   void dispose() {
     _postReads?.dispose();
     _replyComposerController.dispose();
+    _likes.dispose();
     super.dispose();
   }
 
@@ -195,6 +195,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       });
     }
     try {
+      final read = _likes.startRead();
       final response = await context.read<AuthProvider>().dio.get(
         '/posts/$postId/replies',
         queryParameters: {
@@ -209,6 +210,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       final replies = (raw is List ? raw : const [])
           .map((e) => Reply.fromJson(e as Map<String, dynamic>))
           .toList();
+      _likes.observe(replies, read);
       setState(() {
         if (loadMore) {
           final knownIds = _replies.map((reply) => reply.id).toSet();
@@ -244,7 +246,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       if (mounted && requestVersion == _replyRequestVersion) {
         final message = AppFeedback.dioErrorMessage(
           error,
-          fallback: '加载评论失败',
+          fallback: '加载回复失败',
         );
         setState(() {
           if (loadMore) {
@@ -271,10 +273,10 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         setState(() {
           if (loadMore) {
             _loadingMoreReplies = false;
-            _repliesLoadMoreError = '加载更多评论失败';
+            _repliesLoadMoreError = '加载更多回复失败';
           } else {
             _repliesLoading = false;
-            const message = '加载评论失败';
+            const message = '加载回复失败';
             if (_replies.isEmpty) {
               _repliesError = message;
               _repliesRefreshError = null;
@@ -286,7 +288,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
           }
         });
         if (!loadMore && _replies.isNotEmpty && mounted) {
-          AppFeedback.showSnackBar(context, '加载评论失败', isError: true);
+          AppFeedback.showSnackBar(context, '加载回复失败', isError: true);
         }
       }
     }
@@ -401,7 +403,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
       if (mounted && current()) {
         AppFeedback.showSnackBar(
           context,
-          AppFeedback.dioErrorMessage(error, fallback: '评论失败'),
+          AppFeedback.dioErrorMessage(error, fallback: '回复发送失败'),
           isError: true,
         );
       }
@@ -409,7 +411,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
     } catch (error) {
       if (mounted && current()) {
         AppFeedback.showSnackBar(
-            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论失败',
+            context, error is FormatException ? '回复结果待核对，请刷新后查看' : '回复发送失败',
             isError: true);
       }
       return null;
@@ -424,7 +426,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
 
   void _openReply(Reply reply) {
     if (reply.isDeleted) {
-      AppFeedback.showSnackBar(context, '该评论已删除，无法回复', isError: true);
+      AppFeedback.showSnackBar(context, '该回复已删除，无法回复', isError: true);
       return;
     }
     if (!context.read<AuthProvider>().isLoggedIn) {
@@ -440,38 +442,89 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Future<void> _openReplyThread(Reply parentReply, Reply? targetReply) async {
-    _replyComposerController.close(reason: 'thread_sheet');
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .08),
-      builder: (sheetContext) {
-        final sheet = PostReplyThreadSheet(
-          parentReply: parentReply,
-          initialTarget: targetReply,
-          initialReplies: _replies
-              .where((reply) => reply.parentReplyId == parentReply.id)
-              .toList(),
-          onSubmit: _createReply,
-          onNeedLogin: _openLogin,
-          onAuthorTap: widget.onAuthorTap ??
-              (id) => Navigator.push(
-                    sheetContext,
-                    MaterialPageRoute(
-                        builder: (_) => UserHomeScreen(userId: id)),
-                  ),
-          onMore: (reply) => showReportSheet(
-            sheetContext,
-            targetId: reply.id,
-            targetType: 'reply',
+    _replyComposerController.close(reason: 'thread');
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (threadContext) =>
+            ChangeNotifierProvider<PostReplyReads?>.value(
+          value: _postReads,
+          child: PostReplyThreadPage(
+            parentReply: parentReply,
+            initialTarget: targetReply,
+            initialReplies: _replies
+                .where((reply) => reply.parentReplyId == parentReply.id)
+                .toList(),
+            onSubmit: _createReply,
+            onNeedLogin: _openLogin,
+            onAuthorTap: (id) {
+              // 分栏时个人主页在投票所在的那一栏打开，先回到投票。
+              if (widget.onAuthorTap != null) Navigator.pop(threadContext);
+              _openAuthor(id);
+            },
+            menuOf: _replyMenu,
+            likes: _likes,
+            postAuthorId: _post?.authorId,
           ),
-        );
-        return ChangeNotifierProvider<PostReplyReads?>.value(
-            value: _postReads, child: sheet);
-      },
+        ),
+      ),
     );
   }
+
+  void _openAuthor(int id) {
+    if (widget.onAuthorTap != null) {
+      widget.onAuthorTap!(id);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => UserHomeScreen(userId: id)),
+    );
+  }
+
+  /// 发完把自己的回复带到视野里。
+  void _revealReply(int rootId) {
+    setState(() => _replyAnchorKeys.putIfAbsent(rootId, GlobalKey.new));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final anchor = _replyAnchorKeys[rootId]?.currentContext;
+      if (!mounted || anchor == null) return;
+      Scrollable.ensureVisible(anchor,
+          duration: AppMotion.page, curve: AppMotion.incoming, alignment: .3);
+    });
+  }
+
+  Future<bool> _sendReplyLike(Reply reply, bool like) async {
+    if (!context.read<AuthProvider>().isLoggedIn) {
+      _openLogin();
+      return false;
+    }
+    final posts = context.read<PostProvider>();
+    final result = like
+        ? await posts.likeReply(reply.id)
+        : await posts.unlikeReply(reply.id);
+    if (mounted && !result.success) {
+      AppFeedback.showSnackBar(context, result.errorMessage ?? '点赞失败，请稍后重试',
+          isError: true);
+    }
+    return result.success;
+  }
+
+  List<LongPressMenuItem> _replyMenu(Reply reply) => [
+        LongPressMenuItem(
+          label: '复制',
+          icon: Icons.copy_outlined,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: reply.content));
+            AppFeedback.showSnackBar(context, '已复制');
+          },
+        ),
+        LongPressMenuItem(
+          label: '举报',
+          icon: Icons.flag_outlined,
+          onTap: () =>
+              showReportSheet(context, targetId: reply.id, targetType: 'reply'),
+        ),
+      ];
 
   Future<void> _togglePin() async {
     final post = _post;
@@ -518,6 +571,7 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
         '/posts/${post.id}/featured-applications',
         data: {'reason': '校园投票内容申请精华'},
       );
+      AppHaptics.success();
       if (mounted) AppFeedback.showSnackBar(context, '精华申请已提交');
     } on DioException catch (error) {
       if (mounted) {
@@ -709,24 +763,12 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
   }
 
   Widget _buildPage(BuildContext context) {
-    final transparentBackground =
-        widget.isDesktopSplitMode || AppPageBackground.showsWallpaper(context);
     final post = _post;
     if (post == null) {
-      return Scaffold(
-        backgroundColor: transparentBackground ? Colors.transparent : null,
-        appBar: AppBar(
-          flexibleSpace: const PhotoHeaderBackdrop(),
-          automaticallyImplyLeading: !widget.hideBackButton,
-          leading: widget.hideBackButton
-              ? null
-              : BackButton(onPressed: widget.onBack),
-          titleSpacing: widget.hideBackButton ? 16 : 0,
-          title: const Text('投票详情'),
-          backgroundColor: transparentBackground ? Colors.transparent : null,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 0,
-        ),
+      return PostDetailScaffold(
+        title: '投票',
+        hideBackButton: widget.hideBackButton,
+        onBack: widget.onBack,
         body: SafeArea(
           child: PostStatusSurface(
             isLoading: _loading || (!_pollNotFound && _pollError == null),
@@ -734,234 +776,147 @@ class _PollDetailScreenState extends State<PollDetailScreen> {
             loadingMessage: '正在加载投票…',
             emptyMessage: '投票不存在或已删除',
             onRetry: _loadPoll,
+            plain: true,
           ),
         ),
       );
     }
-    return Scaffold(
-      backgroundColor: transparentBackground ? Colors.transparent : null,
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        flexibleSpace: const PhotoHeaderBackdrop(),
-        automaticallyImplyLeading: !widget.hideBackButton,
-        leading:
-            widget.hideBackButton ? null : BackButton(onPressed: widget.onBack),
-        titleSpacing: widget.hideBackButton ? 16 : 0,
-        title: const Text('投票详情'),
-        backgroundColor: transparentBackground ? Colors.transparent : null,
-        surfaceTintColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        actions: [_buildMoreMenu(post)],
+    final tokens = AppThemeTokens.of(context);
+    return PostDetailScaffold(
+      title: '投票',
+      hideBackButton: widget.hideBackButton,
+      onBack: widget.onBack,
+      menu: _buildMoreMenu(post),
+      composerController: _replyComposerController,
+      composer: PostReplyComposer(
+        embedded: true,
+        controller: _replyComposerController,
+        sending: _sending,
+        enabled: context.watch<AuthProvider>().isLoggedIn,
+        onSubmit: (draft) async {
+          final created = await _createReply(draft);
+          if (created == null) return false;
+          _revealReply(draft.parentReplyId ?? created.id);
+          return true;
+        },
+        onNeedLogin: _openLogin,
+        mentionReplies: _replies,
       ),
-      body: _buildKeyboardAwareDetail(
-        child: Column(
-          children: [
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _reload,
-                child: ListView(
-                  addRepaintBoundaries: false,
-                  padding: const EdgeInsets.only(
-                      top: AppSpacing.md, bottom: AppSpacing.lg),
-                  children: [
-                    Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm),
-                        child: AppCardSurface(
-                          followCardOpacity: false,
-                          applyCardStyle: false,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.xs),
-                          decoration: BoxDecoration(
-                            color: AppThemeTokens.of(context).card,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (_pollError != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Text(
-                                    _pollError!,
-                                    style: const TextStyle(color: Colors.red),
-                                  ),
-                                ),
-                              const Text(
-                                '非官方用户投票，结果仅代表参与用户的选择。',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        )),
-                    const SizedBox(height: 8),
-                    AppSolidSurfaceScope(
-                      child: PollPostCard(
-                        post: post,
-                        variant: PollCardVariant.centerFull,
-                        margin: EdgeInsets.zero,
-                        onPostUpdated: (updated) {
-                          setState(() {
-                            _post = updated;
-                          });
-                        },
-                        onAuthorTap: widget.onAuthorTap ??
-                            (id) => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => UserHomeScreen(userId: id),
-                                  ),
-                                ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppCardSurface(
-                      key: const ValueKey('poll-comments-surface'),
-                      followCardOpacity: false,
-                      applyCardStyle: true,
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: AppThemeTokens.of(context).card,
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            '评论 ${post.replyCount}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          if (_repliesLoading && _replies.isEmpty)
-                            const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: CircularProgressIndicator(),
-                              ),
-                            )
-                          else if (_repliesError != null && _replies.isEmpty)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _repliesError!,
-                                    style: const TextStyle(color: Colors.red),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => _loadReplies(post.id),
-                                  child: const Text('重试'),
-                                ),
-                              ],
-                            ),
-                          if (_repliesRefreshError != null &&
-                              _replies.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                '刷新失败，仍显示上次评论：$_repliesRefreshError',
-                                style: const TextStyle(color: Colors.red),
-                              ),
-                            ),
-                          if ((!_repliesLoading || _replies.isNotEmpty) &&
-                              _repliesError == null) ...[
-                            PostReplyList(
-                              replyKeys: _replyAnchorKeys,
-                              replies: _replies,
-                              onReply: _openReply,
-                              onOpenThread: _openReplyThread,
-                              onAuthorTap: widget.onAuthorTap ??
-                                  (id) => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              UserHomeScreen(userId: id),
-                                        ),
-                                      ),
-                              onMore: (reply) => showReportSheet(
-                                context,
-                                targetId: reply.id,
-                                targetType: 'reply',
-                              ),
-                              onLongPress: (reply) => showReportSheet(
-                                context,
-                                targetId: reply.id,
-                                targetType: 'reply',
-                              ),
-                            ),
-                            if (_repliesHasMore ||
-                                _loadingMoreReplies ||
-                                _repliesLoadMoreError != null)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 4, bottom: 12),
-                                child: Center(
-                                  child: TextButton.icon(
-                                    onPressed: _loadingMoreReplies
-                                        ? null
-                                        : () => _loadReplies(
-                                              post.id,
-                                              loadMore: true,
-                                            ),
-                                    icon: _loadingMoreReplies
-                                        ? const SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : const Icon(Icons.expand_more,
-                                            size: 18),
-                                    label: Text(
-                                      _repliesLoadMoreError ?? '加载更多评论',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+      body: AppRefreshIndicator(
+        onRefresh: _reload,
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (scroll) {
+            // 快滑到底时接着读下一页；失败后留给按钮重试。
+            if (scroll.depth == 0 &&
+                scroll.metrics.axis == Axis.vertical &&
+                scroll.metrics.extentAfter < 600 &&
+                _repliesHasMore &&
+                !_repliesLoading &&
+                !_loadingMoreReplies &&
+                _repliesLoadMoreError == null) {
+              unawaited(_loadReplies(post.id, loadMore: true));
+            }
+            return false;
+          },
+          child: ListView(
+            addRepaintBoundaries: false,
+            padding: EdgeInsets.zero,
+            children: [
+              if (_pollError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child:
+                      Text(_pollError!, style: TextStyle(color: tokens.error)),
                 ),
+              if (post.author != null)
+                PostDetailAuthor(
+                  author: post.author!,
+                  onTap: () => _openAuthor(post.authorId),
+                ),
+              PollPostCard(
+                post: post,
+                variant: PollCardVariant.detail,
+                onCommentTap: _replyComposerController.open,
+                onPostUpdated: (updated) => setState(() => _post = updated),
+                onAuthorTap: _openAuthor,
               ),
-            ),
-            PostReplyComposer(
-              controller: _replyComposerController,
-              sending: _sending,
-              enabled: context.watch<AuthProvider>().isLoggedIn,
-              onSubmit: (draft) async => await _createReply(draft) != null,
-              onNeedLogin: _openLogin,
-              mentionReplies: _replies,
-            ),
-          ],
+              ..._buildReplies(post),
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  /// Scaffold 不随 IME resize 时，由详情页自己为 Composer 预留键盘 viewport。
-  Widget _buildKeyboardAwareDetail({required Widget child}) {
-    return AnimatedBuilder(
-      animation: _replyComposerActivity,
-      child: child,
-      builder: (context, child) {
-        final mediaInset = MediaQuery.viewInsetsOf(context).bottom;
-        final composerInset = _replyComposerController.keyboardInset;
-        final rawInset =
-            mediaInset > composerInset ? mediaInset : composerInset;
-        final bottomInset =
-            _replyComposerController.showEmojiPanel ? 0.0 : rawInset;
-        return Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: child,
-        );
-      },
-    );
+  List<Widget> _buildReplies(Post post) {
+    final error = TextStyle(color: AppThemeTokens.of(context).error);
+    return [
+      if (_repliesLoading && _replies.isEmpty)
+        const PostReplySkeleton()
+      else if (_repliesError != null && _replies.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(child: Text(_repliesError!, style: error)),
+              TextButton(
+                onPressed: () => _loadReplies(post.id),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      if (_repliesRefreshError != null && _replies.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text('刷新失败，仍显示上次的回复：$_repliesRefreshError', style: error),
+        ),
+      if ((!_repliesLoading || _replies.isNotEmpty) &&
+          _repliesError == null) ...[
+        if (_replies.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+            child: Text(
+              '全部回复',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppThemeTokens.of(context).textSecondary,
+              ),
+            ),
+          ),
+        ListenableBuilder(
+          listenable: _likes,
+          builder: (_, __) => PostReplyList(
+            replyKeys: _replyAnchorKeys,
+            replies: _replies,
+            likes: _likes,
+            postAuthorId: post.authorId,
+            onReply: _openReply,
+            onOpenThread: _openReplyThread,
+            onAuthorTap: _openAuthor,
+            menuOf: _replyMenu,
+          ),
+        ),
+        if (_repliesHasMore ||
+            _loadingMoreReplies ||
+            _repliesLoadMoreError != null)
+          Center(
+            child: TextButton.icon(
+              onPressed: _loadingMoreReplies
+                  ? null
+                  : () => _loadReplies(post.id, loadMore: true),
+              icon: _loadingMoreReplies
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.expand_more, size: 18),
+              label: Text(_repliesLoadMoreError ?? '加载更多回复'),
+            ),
+          ),
+      ],
+    ];
   }
 }

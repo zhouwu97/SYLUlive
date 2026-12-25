@@ -1,3 +1,4 @@
+import '../../widgets/glass_capsule.dart';
 import 'package:flutter/material.dart';
 import 'package:shenliyuan/widgets/app_choice_chip.dart';
 import 'package:shenliyuan/widgets/app_tab_bar_surface.dart';
@@ -12,6 +13,8 @@ import 'my_polls_screen.dart';
 import 'poll_detail_screen.dart';
 import '../user_home_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class PollCenterScreen extends StatefulWidget {
   final String initialSort;
@@ -93,17 +96,20 @@ class _PollCenterScreenState extends State<PollCenterScreen>
     final state = provider.stateFor(sort: _sort, category: _category);
     final controller = _scrollController();
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(
+          child: AppBar(
         title: const Text('校园投票'),
         actions: [
-          IconButton(
-            tooltip: '我的投票',
-            icon: const Icon(Icons.person_outline),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const MyPollsScreen())),
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              tooltip: '我的投票',
+              icon: const Icon(Icons.person_outline),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const MyPollsScreen())),
+            ),
+          ])
         ],
-      ),
+      )),
       body: Column(
         children: [
           Padding(
@@ -126,7 +132,7 @@ class _PollCenterScreenState extends State<PollCenterScreen>
           SizedBox(
             height: 48,
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               scrollDirection: Axis.horizontal,
               children: _categories.entries
                   .map((entry) => Padding(
@@ -143,7 +149,7 @@ class _PollCenterScreenState extends State<PollCenterScreen>
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: AppRefreshIndicator(
               onRefresh: () => _load(refresh: true),
               child: state.isLoading && !state.hasLoaded
                   ? const Center(child: CircularProgressIndicator())
@@ -168,7 +174,7 @@ class _PollCenterScreenState extends State<PollCenterScreen>
                             key:
                                 PageStorageKey('poll-center-$_sort-$_category'),
                             controller: controller,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                             itemCount: state.items.length +
                                 (state.isLoadingMore ? 1 : 0),
                             itemBuilder: (context, index) {

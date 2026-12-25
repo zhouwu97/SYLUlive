@@ -1,3 +1,4 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'competition_ui_tokens.dart';
@@ -40,20 +41,13 @@ class CompetitionBatchActionSheet extends StatelessWidget {
       followCardOpacity: false,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: const EdgeInsets.only(top: 12, bottom: 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
+          const AppSheetHandle(),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),

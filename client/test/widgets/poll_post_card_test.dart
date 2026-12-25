@@ -88,7 +88,7 @@ void main() {
     expect(updated?.pollMeta?.participantCount, 1);
   });
 
-  testWidgets('结束投票显示结果入口而不是修改按钮', (tester) async {
+  testWidgets('结束投票只显示结果，不再有提交按钮', (tester) async {
     await tester.pumpWidget(ChangeNotifierProvider(
         create: (_) => PollProvider(_Service()),
         child: MaterialApp(
@@ -99,7 +99,7 @@ void main() {
                         voted: true,
                         canChange: false,
                         participants: 1))))));
-    expect(find.text('查看投票结果'), findsOneWidget);
-    expect(find.text('修改我的选择'), findsNothing);
+    expect(find.textContaining('已结束'), findsWidgets);
+    expect(find.byType(FilledButton), findsNothing);
   });
 }

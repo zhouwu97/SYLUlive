@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 
@@ -9,7 +11,7 @@ Future<void> showCompetitionMatchReasonSheet(
   BuildContext context,
   CompetitionEvent event,
 ) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -52,22 +54,15 @@ class CompetitionMatchReasonSheet extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: CompetitionUiTokens.pageBg(isDark),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: CompetitionUiTokens.borderColor(isDark),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+              const Center(
+                child: AppSheetHandle(),
               ),
               const SizedBox(height: 18),
               Row(
@@ -77,7 +72,7 @@ class CompetitionMatchReasonSheet extends StatelessWidget {
                       '为什么进入候选',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: CompetitionUiTokens.titleColor(isDark),
                       ),
                     ),
@@ -201,7 +196,7 @@ class CompetitionMatchReasonSheet extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: CompetitionUiTokens.titleColor(isDark),
         ),
       ),

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../models/competition_dashboard_summary.dart';
-import 'competition_ui_tokens.dart';
-import '../app_card.dart';
+import '../settings/settings_tile.dart';
+import '../../widgets/app_art_icon.dart';
 
+/// 竞赛中心分组列表里的「我的竞赛档案」一行。
 class CompetitionProfileCompactCard extends StatelessWidget {
   final bool isLoggedIn;
   final CompetitionDashboardSummary? summary;
@@ -42,92 +43,22 @@ class CompetitionProfileCompactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final failed = error != null && summary == null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: SizedBox(
-        height: 68,
-        child: AppCardMaterial(
-          color: CompetitionUiTokens.cardBg(isDark),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(
-              CompetitionUiTokens.compactCardRadius,
-            ),
-            side: BorderSide(color: CompetitionUiTokens.borderColor(isDark)),
-          ),
-          child: InkWell(
-            key: const Key('competition-profile-compact-card'),
-            onTap: failed ? onRetry : onTap,
-            borderRadius: BorderRadius.circular(
-              CompetitionUiTokens.compactCardRadius,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.diamond_outlined,
-                    size: 22,
-                    color: CompetitionUiTokens.accent(isDark),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '我的竞赛档案',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: CompetitionUiTokens.titleColor(isDark),
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: CompetitionUiTokens.subColor(isDark),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (failed)
-                    IconButton(
-                      key: const Key('competition-profile-retry'),
-                      tooltip: '重试',
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh_rounded, size: 20),
-                      color: CompetitionUiTokens.accent(isDark),
-                    )
-                  else ...[
-                    Text(
-                      '查看',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: CompetitionUiTokens.accent(isDark),
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: CompetitionUiTokens.accent(isDark),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return SettingsTile(
+      key: const Key('competition-profile-compact-card'),
+      art: AppArt.idcard,
+      title: '我的竞赛档案',
+      subtitle: _subtitle,
+      maxSubtitleLines: 1,
+      onTap: failed ? onRetry : onTap,
+      trailing: failed
+          ? IconButton(
+              key: const Key('competition-profile-retry'),
+              tooltip: '重试',
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 20),
+            )
+          : null,
     );
   }
 }

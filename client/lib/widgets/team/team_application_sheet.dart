@@ -85,7 +85,7 @@ class _TeamRecruitmentApplicationSheetState
               '申请加入',
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: TeamUiTokens.title(isDark),
               ),
             ),

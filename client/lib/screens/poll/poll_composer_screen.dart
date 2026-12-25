@@ -1,4 +1,4 @@
-import 'package:shenliyuan/widgets/app_glass_button_style.dart';
+import '../../widgets/app_wheel_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -19,11 +19,15 @@ import '../../providers/poll_provider.dart';
 import '../../services/poll_service.dart';
 import '../../services/publish_session_scope.dart';
 import '../../utils/app_feedback.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../widgets/campus/campus_theme.dart';
+import '../../widgets/settings/settings_field.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_tile.dart';
 import 'widgets/poll_option_editor.dart';
-import 'package:shenliyuan/widgets/app_input_surface.dart';
 import '../../providers/theme_provider.dart';
-import 'widgets/poll_setting_row.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class PollComposerScreen extends StatefulWidget {
   final Post? editingPost;
@@ -161,18 +165,14 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
   Future<void> _pickCustomEnd() async {
     final now = DateTime.now();
     final initial = _customEndsAt ?? now.add(const Duration(days: 3));
-    final date = await showDatePicker(
+    final value = await showAppDateTimePicker(
       context: context,
+      title: '截止时间',
       firstDate: now,
       lastDate: now.add(const Duration(days: 30)),
       initialDate: initial,
     );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-        context: context, initialTime: TimeOfDay.fromDateTime(initial));
-    if (time == null || !mounted) return;
-    final value =
-        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    if (value == null || !mounted) return;
     if (value.isBefore(now.add(const Duration(minutes: 30)))) {
       AppFeedback.info('截止时间至少晚于当前时间 30 分钟', context: context);
       return;
@@ -186,7 +186,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
   String? _validate() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      setState(() => _titleError = '请输入投票标题');
+      setState(() => _titleError = '请填写问题');
       _titleFocus.requestFocus();
       return _titleError;
     }
@@ -355,10 +355,15 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
   Widget _buildPageWithBackground(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final glass = context.watch<ThemeProvider?>()?.frostedGlass == true;
+    final tokens = AppThemeTokens.of(context);
+    final input = SettingsField.inputDecoration.copyWith(
+      hintStyle: TextStyle(fontSize: 16, color: tokens.textTertiary),
+    );
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CampusTheme.pageBackground(context)),
-      appBar: AppBar(
+      appBar: FadingAppBar(
+          child: AppBar(
         systemOverlayStyle:
             (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
                 .copyWith(
@@ -372,415 +377,287 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        title: Text(
-          _isEditing ? '编辑投票' : '发起投票',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white : CampusTheme.text,
-          ),
-        ),
-        iconTheme:
-            IconThemeData(color: isDark ? Colors.white : CampusTheme.text),
+        title: Text(_isEditing ? '编辑投票' : '发起投票'),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: _preview,
-            icon: const Icon(Icons.visibility_outlined, size: 20),
-            label: const Text('预览', style: TextStyle(fontSize: 14)),
-            style: TextButton.styleFrom(foregroundColor: CampusTheme.subText),
+            child: const Text('预览', style: TextStyle(fontSize: 16)),
           ),
           const SizedBox(width: 8),
         ],
-      ),
+      )),
       body: SafeArea(
         child: ListView(
           addRepaintBoundaries: !glass,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
-            if (_rulesLocked) const _Notice(text: '已有用户参与，为保证公平，只能修改补充说明和图片。'),
-            AppInputSurface(
-                radius: 8,
-                child: Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    TextField(
-                      controller: _titleController,
-                      focusNode: _titleFocus,
-                      enabled: !_rulesLocked,
-                      maxLength: 80,
-                      onChanged: (_) {
-                        if (_titleError != null) {
-                          setState(() => _titleError = null);
-                        }
-                        setState(() {});
-                      },
-                      decoration: InputDecoration(
-                        hintText: '投票标题',
-                        errorText: _titleError,
-                        counterText: '',
-                        filled: false,
-                        fillColor: Colors.transparent,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 14),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: glass
-                              ? BorderSide.none
-                              : const BorderSide(
-                                  color: CampusTheme.border, width: 1),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                              color: CampusTheme.primary, width: 1),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.only(
-                          right: 12, bottom: _titleError != null ? 30 : 12),
-                      child: Text('${_titleController.text.length}/80',
-                          style: const TextStyle(
-                              fontSize: 11, color: CampusTheme.subText)),
-                    ),
-                  ],
-                )),
-            const SizedBox(height: 14),
-            AppInputSurface(
-                radius: 8,
-                child: Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    TextField(
-                      controller: _descriptionController,
-                      maxLength: 1000,
-                      minLines: 4,
-                      maxLines: 6,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: '补充说明（可选）',
-                        alignLabelWithHint: true,
-                        counterText: '',
-                        filled: false,
-                        fillColor: Colors.transparent,
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 14),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: glass
-                              ? BorderSide.none
-                              : const BorderSide(
-                                  color: CampusTheme.border, width: 1),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: const BorderSide(
-                              color: CampusTheme.primary, width: 1),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12, bottom: 12),
-                      child: Text('${_descriptionController.text.length}/1000',
-                          style: const TextStyle(
-                              fontSize: 11, color: CampusTheme.subText)),
-                    ),
-                  ],
-                )),
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(child: _sectionTitle('图片（最多 3 张）')),
-              Text('${_existingImages.length + _newImages.length}/3',
-                  style: const TextStyle(
-                      fontSize: 13, color: CampusTheme.subText)),
-            ]),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 108,
-              child: ListView(
-                addRepaintBoundaries: !glass,
-                scrollDirection: Axis.horizontal,
-                children: [
-                  ..._existingImages.asMap().entries.map((entry) =>
-                      _ExistingImage(
-                        image: entry.value,
-                        onRemove: () =>
-                            setState(() => _existingImages.removeAt(entry.key)),
-                      )),
-                  ..._newImages.asMap().entries.map((entry) => _NewImage(
-                        image: entry.value,
-                        onRemove: () => setState(() {
-                          _newImages.removeAt(entry.key);
-                          _newImageFileIds.removeAt(entry.key);
-                        }),
-                      )),
-                  if (_existingImages.length + _newImages.length < 3)
-                    InkWell(
-                      onTap: _pickImages,
-                      borderRadius: BorderRadius.circular(8),
-                      child: AppCardSurface(
-                        key: const ValueKey('poll-image-add-surface'),
-                        width: 108,
-                        decoration: BoxDecoration(
-                          color:
-                              isDark ? CampusTheme.darkCard : CampusTheme.card,
-                          border: Border.all(
-                              color:
-                                  CampusTheme.primary.withValues(alpha: 0.3)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add, size: 34, color: _accent),
-                            SizedBox(height: 6),
-                            Text('添加图片',
-                                style: TextStyle(fontSize: 13, color: _accent)),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(child: _sectionTitle('投票选项')),
-              Text('${_optionControllers.length}/10',
-                  style: TextStyle(color: Theme.of(context).hintColor)),
-            ]),
-            const SizedBox(height: 8),
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _optionControllers.length,
-              onReorder: _rulesLocked
-                  ? (_, __) {}
-                  : (oldIndex, newIndex) {
-                      if (newIndex > oldIndex) newIndex--;
-                      setState(() {
-                        final item = _optionControllers.removeAt(oldIndex);
-                        _optionControllers.insert(newIndex, item);
-                      });
-                    },
-              itemBuilder: (context, index) => Padding(
-                key: ValueKey(_optionControllers[index]),
-                padding: const EdgeInsets.only(bottom: 6),
-                child: PollOptionEditor(
-                  index: index,
-                  controller: _optionControllers[index],
+            if (_rulesLocked)
+              const SettingsSection(children: [
+                SettingsTile(
+                  title: '已有用户参与',
+                  subtitle: '为保证公平，只能修改补充说明和图片。',
+                ),
+              ]),
+            SettingsSection(children: [
+              SettingsField(
+                label: '问题',
+                child: TextField(
+                  controller: _titleController,
+                  focusNode: _titleFocus,
                   enabled: !_rulesLocked,
-                  canDelete: _optionControllers.length > 2,
-                  onDelete: () => setState(() {
-                    final controller = _optionControllers.removeAt(index);
-                    controller.dispose();
-                    if (_maxChoices > _optionControllers.length) {
-                      _maxChoices = _optionControllers.length;
-                    }
-                  }),
-                ),
-              ),
-            ),
-            if (!_rulesLocked && _optionControllers.length < 10)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => setState(
-                      () => _optionControllers.add(TextEditingController())),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('添加选项'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: CampusTheme.primary,
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 36),
+                  maxLength: 80,
+                  onChanged: (_) => setState(() => _titleError = null),
+                  decoration: input.copyWith(
+                    hintText: '想问大家什么',
+                    errorText: _titleError,
+                    counterText: '',
                   ),
                 ),
               ),
-            const SizedBox(height: 14),
-            _sectionTitle('投票设置'),
-            const SizedBox(height: 7),
-            AppCardSurface(
-              decoration: BoxDecoration(
-                color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : CampusTheme.softBorder,
+              SettingsField(
+                label: '补充说明',
+                child: TextField(
+                  controller: _descriptionController,
+                  maxLength: 1000,
+                  minLines: 2,
+                  maxLines: 6,
+                  onChanged: (_) => setState(() {}),
+                  decoration: input.copyWith(hintText: '选填', counterText: ''),
                 ),
               ),
-              child: Column(
-                children: [
-                  PollSettingRow(
-                    icon: Icons.grid_view_rounded,
-                    title: '分类',
-                    trailing: AppPopupMenuButton<String>(
-                      initialValue: _category,
-                      enabled: !_rulesLocked,
-                      color: Colors.white,
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      position: PopupMenuPosition.under,
-                      onSelected: (value) => setState(() => _category = value),
-                      itemBuilder: (_) => _categoryNames.entries
-                          .map((entry) => PopupMenuItem(
-                              value: entry.key,
-                              child: Text(entry.value,
-                                  style: const TextStyle(fontSize: 14))))
-                          .toList(),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(_categoryNames[_category]!,
-                            style: const TextStyle(fontSize: 14)),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right,
-                            size: 20, color: CampusTheme.subText),
-                      ]),
-                    ),
-                  ),
-                  PollSettingRow(
-                    icon: Icons.check_circle,
-                    title: '选择方式',
-                    trailing: _buildSelectionControl(),
-                  ),
-                  if (_selectionMode == 'multiple')
-                    PollSettingRow(
-                      icon: Icons.format_list_numbered,
-                      title: '每人最多选择',
-                      trailing: AppPopupMenuButton<int>(
-                        initialValue:
-                            _maxChoices.clamp(2, _optionControllers.length),
-                        enabled: !_rulesLocked,
-                        color: Colors.white,
-                        elevation: 3,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                        position: PopupMenuPosition.under,
-                        onSelected: (value) =>
-                            setState(() => _maxChoices = value),
-                        itemBuilder: (_) => List.generate(
-                                (_optionControllers.length - 1).clamp(1, 9),
-                                (index) => index + 2)
-                            .map((value) => PopupMenuItem(
-                                value: value,
-                                child: Text('$value 项',
-                                    style: const TextStyle(fontSize: 14))))
-                            .toList(),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text(
-                              '${_maxChoices.clamp(2, _optionControllers.length)} 项',
-                              style: const TextStyle(fontSize: 14)),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right,
-                              size: 20, color: CampusTheme.subText),
-                        ]),
-                      ),
-                    ),
-                  PollSettingRow(
-                    icon: Icons.schedule,
-                    title: '截止时间',
-                    subtitle: _durationHours == null
-                        ? _formatDate(_customEndsAt!)
-                        : null,
-                    trailing: AppPopupMenuButton<int>(
-                      enabled: !_rulesLocked,
-                      color: Colors.white,
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                      position: PopupMenuPosition.under,
-                      onSelected: (value) {
-                        if (value == -1) {
-                          _pickCustomEnd();
-                        } else {
-                          setState(() => _durationHours = value);
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 1, child: Text('1 小时')),
-                        PopupMenuItem(value: 24, child: Text('1 天')),
-                        PopupMenuItem(value: 72, child: Text('3 天')),
-                        PopupMenuItem(value: 168, child: Text('7 天')),
-                        PopupMenuItem(value: -1, child: Text('自定义')),
-                      ],
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(_durationLabel(),
-                            style: const TextStyle(fontSize: 14)),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.chevron_right,
-                            size: 20, color: CampusTheme.subText),
-                      ]),
-                    ),
-                  ),
-                  _buildVisibilitySelector(isDark),
-                  PollSettingRow(
-                    icon: Icons.lock_outline,
-                    title: '允许修改选择',
-                    showDivider: false,
-                    trailing: Switch(
-                      value: _allowChange,
-                      activeThumbColor: Colors.white,
-                      activeTrackColor: CampusTheme.primary,
-                      onChanged: _rulesLocked
-                          ? null
-                          : (value) => setState(() => _allowChange = value),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const AppContentSurface.reading(
-                child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            ]),
+            SettingsSection(
+              title: '选项，${_optionControllers.length}/10',
               children: [
-                Icon(Icons.security, size: 14, color: CampusTheme.primary),
-                SizedBox(width: 4),
-                Text('投票默认匿名，仅展示汇总结果',
-                    style: TextStyle(fontSize: 12, color: CampusTheme.subText)),
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  itemCount: _optionControllers.length,
+                  onReorder: (oldIndex, newIndex) {
+                    if (newIndex > oldIndex) newIndex--;
+                    setState(() {
+                      final item = _optionControllers.removeAt(oldIndex);
+                      _optionControllers.insert(newIndex, item);
+                    });
+                  },
+                  itemBuilder: (context, index) => PollOptionEditor(
+                    key: ValueKey(_optionControllers[index]),
+                    index: index,
+                    controller: _optionControllers[index],
+                    enabled: !_rulesLocked,
+                    canDelete: _optionControllers.length > 2,
+                    onDelete: () => setState(() {
+                      final controller = _optionControllers.removeAt(index);
+                      controller.dispose();
+                      if (_maxChoices > _optionControllers.length) {
+                        _maxChoices = _optionControllers.length;
+                      }
+                    }),
+                  ),
+                ),
+                if (!_rulesLocked && _optionControllers.length < 10)
+                  InkWell(
+                    onTap: () => setState(
+                        () => _optionControllers.add(TextEditingController())),
+                    child: SizedBox(
+                      height: 50,
+                      child: Row(children: [
+                        const SizedBox(width: 16),
+                        Icon(Icons.add_rounded,
+                            size: 22, color: tokens.primary),
+                        const SizedBox(width: 8),
+                        Text('添加选项',
+                            style:
+                                TextStyle(fontSize: 16, color: tokens.primary)),
+                      ]),
+                    ),
+                  ),
               ],
-            )),
+            ),
+            SettingsSection(
+              title: '图片，${_existingImages.length + _newImages.length}/3',
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: SizedBox(
+                    height: 88,
+                    child: ListView(
+                      addRepaintBoundaries: !glass,
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final (index, image) in _existingImages.indexed)
+                          _ExistingImage(
+                            image: image,
+                            onRemove: () =>
+                                setState(() => _existingImages.removeAt(index)),
+                          ),
+                        for (final (index, image) in _newImages.indexed)
+                          _NewImage(
+                            image: image,
+                            onRemove: () => setState(() {
+                              _newImages.removeAt(index);
+                              _newImageFileIds.removeAt(index);
+                            }),
+                          ),
+                        if (_existingImages.length + _newImages.length < 3)
+                          Tooltip(
+                            message: '添加图片',
+                            child: Material(
+                              color: tokens.surfaceMuted,
+                              borderRadius: BorderRadius.circular(12),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: _pickImages,
+                                child: SizedBox.square(
+                                  dimension: 88,
+                                  child: Icon(Icons.add_photo_alternate_rounded,
+                                      size: 26, color: tokens.textSecondary),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SettingsSection(title: '投票设置', children: [
+              _menuTile<String>(
+                title: '分类',
+                value: _categoryNames[_category]!,
+                options: _categoryNames,
+                onSelected: (value) => setState(() => _category = value),
+              ),
+              SettingsTile(
+                title: '允许多选',
+                trailing: Switch(
+                  value: _selectionMode == 'multiple',
+                  onChanged: AppHaptics.ticked(_rulesLocked
+                      ? null
+                      : (multiple) => setState(() {
+                            _selectionMode = multiple ? 'multiple' : 'single';
+                            _maxChoices = multiple ? 2 : 1;
+                          })),
+                ),
+              ),
+              if (_selectionMode == 'multiple')
+                _menuTile<int>(
+                  title: '每人最多选择',
+                  value: '${_maxChoices.clamp(2, _optionControllers.length)} 项',
+                  options: {
+                    for (var i = 2; i <= _optionControllers.length; i++)
+                      i: '$i 项',
+                  },
+                  onSelected: (value) => setState(() => _maxChoices = value),
+                ),
+              _menuTile<int>(
+                title: '截止时间',
+                value: _durationHours == null
+                    ? _formatDate(_customEndsAt!)
+                    : _durationLabel(),
+                options: const {
+                  1: '1 小时',
+                  24: '1 天',
+                  72: '3 天',
+                  168: '7 天',
+                  -1: '自定义',
+                },
+                onSelected: (value) => value == -1
+                    ? _pickCustomEnd()
+                    : setState(() => _durationHours = value),
+              ),
+              if (_rulesLocked && _resultsVisibility == 'after_vote')
+                const SettingsTile(title: '结果展示', value: '投票后可见')
+              else
+                _menuTile<String>(
+                  title: '结果展示',
+                  subtitle: PollVisibility.createOptions
+                      .firstWhere((o) => o.value == _resultsVisibility)
+                      .description,
+                  value: PollVisibility.createOptions
+                      .firstWhere((o) => o.value == _resultsVisibility)
+                      .title,
+                  options: {
+                    for (final option in PollVisibility.createOptions)
+                      option.value: option.title,
+                  },
+                  onSelected: (value) =>
+                      setState(() => _resultsVisibility = value),
+                ),
+              SettingsTile(
+                title: '允许修改选择',
+                trailing: Switch(
+                  value: _allowChange,
+                  onChanged: AppHaptics.ticked(_rulesLocked
+                      ? null
+                      : (value) => setState(() => _allowChange = value)),
+                ),
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text('投票默认匿名，只展示汇总结果。',
+                  style: TextStyle(fontSize: 13, color: tokens.textSecondary)),
+            ),
           ],
         ),
       ),
       bottomNavigationBar: AppCardSurface(
-          key: const ValueKey('poll-publish-bottom-surface'),
-          followCardOpacity: false,
-          decoration: BoxDecoration(
-              color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-              borderRadius: BorderRadius.zero),
-          child: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: _submitting ? null : _submit,
-                style: appGlassButtonStyle(
-                    context,
-                    FilledButton.styleFrom(
-                        backgroundColor: _accent,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8))),
-                    fallbackBackground: Theme.of(context).colorScheme.primary),
-                icon: _submitting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.near_me_outlined, size: 18),
-                label: Text(_isEditing ? '保存修改' : '发布投票',
-                    style: const TextStyle(fontSize: 15)),
-              ),
+        key: const ValueKey('poll-publish-bottom-surface'),
+        followCardOpacity: false,
+        decoration: BoxDecoration(
+            color: tokens.background, borderRadius: BorderRadius.zero),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: SizedBox(
+            height: 48,
+            child: FilledButton(
+              onPressed: _submitting ? null : _submit,
+              child: _submitting
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(_isEditing ? '保存修改' : '发布投票',
+                      style: const TextStyle(fontSize: 16)),
             ),
-          )),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _sectionTitle(String title) => Text(title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700));
+  /// 整行可点的下拉选择。
+  Widget _menuTile<T>({
+    required String title,
+    String? subtitle,
+    required String value,
+    required Map<T, String> options,
+    required ValueChanged<T> onSelected,
+  }) {
+    return AppPopupMenuButton<T>(
+      enabled: !_rulesLocked,
+      position: PopupMenuPosition.under,
+      // 右移 1 像素，系统就按右缘对齐，菜单落在取值下面。
+      offset: const Offset(1, 0),
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final entry in options.entries)
+          PopupMenuItem(value: entry.key, child: Text(entry.value)),
+      ],
+      child: SettingsTile(
+        title: title,
+        subtitle: subtitle,
+        value: value,
+        trailing: Icon(Icons.unfold_more_rounded,
+            size: 18, color: AppThemeTokens.of(context).textTertiary),
+      ),
+    );
+  }
 
   String _durationLabel() {
     switch (_durationHours) {
@@ -798,170 +675,7 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
   }
 
   String _formatDate(DateTime value) =>
-      '${value.month}月${value.day}日 ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
-
-  Widget _buildSelectionControl() {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
-    return Container(
-      height: 32,
-      decoration: BoxDecoration(
-        color: customBackground
-            ? Colors.transparent
-            : (dark ? CampusTheme.darkCard : CampusTheme.card),
-        border: Border.all(color: dark ? Colors.white24 : CampusTheme.border),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildSegment('single', '单选', true),
-          _buildSegment('multiple', '多选', false),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVisibilitySelector(bool isDark) {
-    final legacyLocked = _rulesLocked && _resultsVisibility == 'after_vote';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.visibility_outlined,
-                size: 19,
-                color: CampusTheme.primary,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                '结果展示',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: isDark ? Colors.white : const Color(0xFF1F2328),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (legacyLocked)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(46, 4, 14, 12),
-            child: Text(
-              '该历史投票为“投票后可见”，已有参与记录，规则不可修改。',
-              style: TextStyle(fontSize: 12, color: CampusTheme.subText),
-            ),
-          )
-        else
-          RadioGroup<String>(
-            groupValue: _resultsVisibility,
-            onChanged: _rulesLocked
-                ? (_) {}
-                : (value) {
-                    if (value == null) return;
-                    setState(() => _resultsVisibility = value);
-                  },
-            child: Column(
-              children: [
-                for (final option in PollVisibility.createOptions)
-                  RadioListTile<String>(
-                    value: option.value,
-                    enabled: !_rulesLocked,
-                    activeColor: CampusTheme.primary,
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: const EdgeInsets.only(left: 34, right: 12),
-                    title: Text(
-                      option.title,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: isDark ? Colors.white : const Color(0xFF1F2328),
-                      ),
-                    ),
-                    subtitle: Text(
-                      option.description,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: CampusTheme.subText,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        const Padding(
-          padding: EdgeInsets.only(left: 47),
-          child: AppCardDivider(
-            height: 1,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSegment(String value, String label, bool isLeft) {
-    final isSelected = _selectionMode == value;
-    final customBackground =
-        context.watch<ThemeProvider?>()?.shouldShowCustomBackground == true;
-    return GestureDetector(
-      onTap: _rulesLocked
-          ? null
-          : () => setState(() {
-                _selectionMode = value;
-                _maxChoices = _selectionMode == 'single' ? 1 : 2;
-              }),
-      child: Container(
-        width: 60,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected
-              ? customBackground
-                  ? CampusTheme.primary.withValues(alpha: 0.12)
-                  : CampusTheme.primaryLight
-              : Colors.transparent,
-          borderRadius: isLeft
-              ? const BorderRadius.horizontal(left: Radius.circular(5))
-              : const BorderRadius.horizontal(right: Radius.circular(5)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            color: isSelected ? CampusTheme.primary : CampusTheme.subText,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  static const _noticeAccent = CampusTheme.primary;
-  final String text;
-  const _Notice({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: CampusTheme.primaryLight,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.info_outline, size: 19, color: _noticeAccent),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Text(text,
-                style: const TextStyle(fontSize: 12.5, height: 1.4))),
-      ]),
-    );
-  }
+      '${value.month} 月 ${value.day} 日 ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 }
 
 class _ExistingImage extends StatelessWidget {
@@ -1005,11 +719,10 @@ class _ImageFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 108,
-      height: 108,
-      margin: const EdgeInsets.only(right: 12),
+      width: 88,
+      margin: const EdgeInsets.only(right: 10),
       child: Stack(fit: StackFit.expand, children: [
-        ClipRRect(borderRadius: BorderRadius.circular(10), child: child),
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: child),
         Positioned(
           right: 2,
           top: 2,

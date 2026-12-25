@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../widgets/glass_capsule.dart';
 import '../../widgets/app_page_background.dart';
 import '../../models/competition.dart';
 import '../../providers/auth_provider.dart';
@@ -12,6 +13,8 @@ import '../../widgets/competition/competition_status_helper.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_center_screen.dart';
 import '../../widgets/app_card.dart';
+import '../../theme/app_colors.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionCalendarItemDetailScreen extends StatefulWidget {
   final Map<String, dynamic> item;
@@ -199,7 +202,7 @@ class _CompetitionCalendarItemDetailScreenState
             title,
             style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -292,7 +295,7 @@ class _CompetitionCalendarItemDetailScreenState
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -302,12 +305,12 @@ class _CompetitionCalendarItemDetailScreenState
           '比赛详情',
           style: TextStyle(
             fontSize: 17,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
             color: titleColor,
           ),
         ),
         actions: [
-          AppPopupMenuButton<String>(
+          GlassCapsuleActions(children: [AppPopupMenuButton<String>(
             icon: Icon(Icons.more_horiz_rounded, color: titleColor),
             onSelected: (value) {
               if (value == 'edit') _openEditor();
@@ -329,9 +332,9 @@ class _CompetitionCalendarItemDetailScreenState
                 child: Text('删除', style: TextStyle(color: Colors.redAccent)),
               ),
             ],
-          ),
+          )]),
         ],
-      ),
+      )),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
         children: [
@@ -347,7 +350,7 @@ class _CompetitionCalendarItemDetailScreenState
                   title,
                   style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                     color: titleColor,
                   ),
                 ),
@@ -442,11 +445,8 @@ class _CompetitionCalendarItemDetailScreenState
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: const Text('编辑比赛'),
             style: FilledButton.styleFrom(
-              backgroundColor: CompetitionUiTokens.accent(isDark),
+              backgroundColor: AppColors.brandFill(isDark),
               minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
         ],
@@ -466,7 +466,7 @@ class _CompetitionCalendarItemDetailScreenState
         style: TextStyle(
           color: color,
           fontSize: 11,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

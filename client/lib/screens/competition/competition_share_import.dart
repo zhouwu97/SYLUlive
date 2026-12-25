@@ -74,22 +74,17 @@ class _CompetitionShareImportScreenState
     final items = (_form._preview?['items'] as List?) ?? [];
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: const Text('导入计划')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('导入计划'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SegmentedButton<_ImportMode>(
-            segments: const [
-              ButtonSegment(value: _ImportMode.shareCode, label: Text('分享码导入')),
-              ButtonSegment(
-                value: _ImportMode.jsonFile,
-                label: Text('JSON 文件导入'),
-              ),
+          CampusSegmentedControl<_ImportMode>(
+            items: const [
+              CampusSegmentItem(value: _ImportMode.shareCode, label: '分享码导入'),
+              CampusSegmentItem(value: _ImportMode.jsonFile, label: 'JSON 文件导入'),
             ],
-            selected: {_form._mode},
-            onSelectionChanged: (Set<_ImportMode> newSelection) {
-              _form.switchMode(newSelection.first);
-            },
+            selectedValue: _form._mode,
+            onSelectionChanged: _form.switchMode,
           ),
           const SizedBox(height: 24),
           if (_form._mode == _ImportMode.shareCode) ...[
@@ -137,7 +132,7 @@ class _CompetitionShareImportScreenState
             const SizedBox(height: 16),
             Text(
               '预览 ${items.length} 个比赛',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             ...items.map((e) => ListTile(title: Text(e['title'] ?? ''))),
             Row(

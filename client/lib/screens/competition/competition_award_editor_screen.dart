@@ -1,3 +1,7 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/app_choice_chip.dart';
+import '../../widgets/settings/campus_segmented_control.dart';
 import '../../features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -306,23 +310,21 @@ class _CompetitionAwardEditorScreenState
               isDark,
               Column(
                 children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: false, label: Text('目录赛事')),
-                        ButtonSegment(value: true, label: Text('手动填写')),
-                      ],
-                      selected: {_manualCompetition},
-                      showSelectedIcon: false,
-                      onSelectionChanged: _coreLocked
-                          ? null
-                          : (value) => setState(() {
-                                _manualCompetition = value.first;
-                                if (_manualCompetition) {
-                                  _competitionEventId = null;
-                                }
-                              }),
+                  Opacity(
+                    opacity: _coreLocked ? .5 : 1,
+                    child: IgnorePointer(
+                      ignoring: _coreLocked,
+                      child: CampusSegmentedControl<bool>(
+                        items: const [
+                          CampusSegmentItem(value: false, label: '目录赛事'),
+                          CampusSegmentItem(value: true, label: '手动填写'),
+                        ],
+                        selectedValue: _manualCompetition,
+                        onSelectionChanged: (value) => setState(() {
+                          _manualCompetition = value;
+                          if (value) _competitionEventId = null;
+                        }),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -337,7 +339,6 @@ class _CompetitionAwardEditorScreenState
                       child: InputDecorator(
                         decoration: const InputDecoration(
                           labelText: '选择目录赛事',
-                          border: OutlineInputBorder(),
                         ),
                         child: Row(
                           children: [
@@ -413,7 +414,7 @@ class _CompetitionAwardEditorScreenState
                 spacing: 8,
                 runSpacing: 8,
                 children: competitionSkillOptions
-                    .map((skill) => FilterChip(
+                    .map((skill) => AppChoiceChip(
                           label: Text(skill),
                           selected: _skills.contains(skill),
                           onSelected:
@@ -441,6 +442,7 @@ class _CompetitionAwardEditorScreenState
               '可见范围',
               isDark,
               Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _dropdown(
                       '可见范围',
@@ -463,25 +465,21 @@ class _CompetitionAwardEditorScreenState
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: SizedBox(
-            height: 46,
-            child: FilledButton.icon(
+            height: 48,
+            child: FilledButton(
               key: const Key('competition-award-save'),
               onPressed: _saving ||
                       _uploading ||
                       _evidenceItems.any((item) => item.failed)
                   ? null
                   : _save,
-              icon: _saving
-                  ? const SizedBox.square(
-                      dimension: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.save_outlined),
-              label: Text(
+              child: Text(
                 _saving
                     ? '保存中'
                     : _coreLocked
                         ? '保存可见范围'
                         : '保存',
+                style: const TextStyle(fontSize: 16),
               ),
             ),
           ),
@@ -556,10 +554,7 @@ class _CompetitionAwardEditorScreenState
             child: Container(
               decoration: BoxDecoration(
                 color: CompetitionUiTokens.accentSoft(isDark),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: CompetitionUiTokens.borderColor(isDark),
-                ),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -585,8 +580,7 @@ class _CompetitionAwardEditorScreenState
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: CompetitionUiTokens.accentSoft(isDark),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -681,21 +675,15 @@ class _CompetitionAwardEditorScreenState
     );
   }
 
-  Widget _section(String title, bool isDark, Widget child) => Padding(
-        padding: const EdgeInsets.only(bottom: 24),
-        child: AppContentSurface.reading(
-            child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: CompetitionUiTokens.titleColor(isDark))),
-            const SizedBox(height: 10),
-            child,
-          ],
-        )),
+  Widget _section(String title, bool isDark, Widget child) => SettingsSection(
+        title: title,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            child: child,
+          ),
+        ],
       );
 
   TextFormField _textField(
@@ -713,7 +701,7 @@ class _CompetitionAwardEditorScreenState
         keyboardType: keyboardType,
         enabled: enabled,
         decoration: InputDecoration(
-            labelText: label, border: const OutlineInputBorder()),
+            labelText: label),
         validator: (value) {
           if ((controller == _titleController && _manualCompetition) ||
               controller == _awardController ||
@@ -730,7 +718,7 @@ class _CompetitionAwardEditorScreenState
       DropdownButtonFormField<String>(
         initialValue: value,
         decoration: InputDecoration(
-            labelText: label, border: const OutlineInputBorder()),
+            labelText: label),
         items: options.entries
             .map((entry) =>
                 DropdownMenuItem(value: entry.key, child: Text(entry.value)))
@@ -887,7 +875,6 @@ class _CompetitionEventPickerScreenState
                         onPressed: _searchController.clear,
                         icon: const Icon(Icons.close_rounded),
                       ),
-                border: const OutlineInputBorder(),
               ),
             ),
           ),
@@ -971,8 +958,7 @@ class _CompetitionEventPickerScreenState
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: CompetitionUiTokens.cardBg(isDark),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: CompetitionUiTokens.borderColor(isDark)),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: ListTile(
         title: Text(
@@ -980,7 +966,9 @@ class _CompetitionEventPickerScreenState
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
         onTap: () => Navigator.pop(context, event),
       ),
     );

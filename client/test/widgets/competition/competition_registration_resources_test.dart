@@ -42,7 +42,7 @@ void main() {
     await pump(tester, CompetitionEvent(id: 1, title: '比赛'));
     expect(find.textContaining('当届报名通知待补充'), findsOneWidget);
     expect(find.textContaining('不代表已完成报名'), findsOneWidget);
-    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.byType(InkWell), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -68,9 +68,9 @@ void main() {
         ),
         mode: mode,
       );
-      expect(find.byType(OutlinedButton), findsNWidgets(3));
+      expect(find.byType(InkWell), findsNWidgets(3));
       expect(find.textContaining('适用届次'), findsOneWidget);
-      for (final button in find.byType(OutlinedButton).evaluate()) {
+      for (final button in find.byType(InkWell).evaluate()) {
         expect(tester.getSize(find.byWidget(button.widget)).height,
             greaterThanOrEqualTo(44));
       }

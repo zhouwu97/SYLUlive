@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +9,8 @@ import '../../models/post.dart';
 import '../../models/water_team.dart';
 import '../../providers/water_team_provider.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 /// 发起人审批组队申请的独立页面。
 class TeamRecruitmentApplicationsScreen extends StatefulWidget {
@@ -59,16 +63,16 @@ class _TeamRecruitmentApplicationsScreenState
         : provider.applicationsFor(meta.recruitmentId);
     final filtered = _filtered(apps);
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
           title: const Text('申请管理'),
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const BackButtonIcon(),
             onPressed: () => Navigator.pop(context, _latestPost),
           ),
-          actions: [
+          actions: [GlassCapsuleActions(children: [
             IconButton(
                 onPressed: _load, icon: const Icon(Icons.refresh_rounded))
-          ]),
+          ])])),
       body: Column(children: [
         Container(
           width: double.infinity,
@@ -86,7 +90,7 @@ class _TeamRecruitmentApplicationsScreenState
                       child: AppContentSurface.reading(child: Text(_filter == 'pending'
                           ? '暂无待处理申请'
                           : '暂无${_statusLabel(_filter)}记录')))
-                  : RefreshIndicator(
+                  : AppRefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
                           padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -165,10 +169,9 @@ class _TeamRecruitmentApplicationsScreenState
       postId: application.postId,
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(result.isSuccess
+    AppFeedback.error(result.isSuccess
             ? (accept ? '已通过申请' : '已拒绝申请')
-            : (result.error ?? '操作失败'))));
+            : (result.error ?? '操作失败'), context: context);
     if (result.hasPost) {
       _latestPost = result.post!;
     }
@@ -186,7 +189,7 @@ class _TeamRecruitmentApplicationsScreenState
                   maxLines: 4,
                   maxLength: 500,
                   decoration: const InputDecoration(
-                      hintText: '回复申请人（选填）', border: OutlineInputBorder())),
+                      hintText: '回复申请人（选填）')),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -237,7 +240,7 @@ class _ApplicationCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                   Text(name,
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
                   if (subtitle.isNotEmpty)
                     Text(subtitle,
                         style: TextStyle(

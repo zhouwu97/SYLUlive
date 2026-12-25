@@ -1,3 +1,6 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import '../../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +24,10 @@ import '../../widgets/competition/competition_batch_action_sheet.dart';
 import '../../widgets/competition/competition_batch_confirm_dialog.dart';
 import '../../widgets/competition/competition_batch_selection_bar.dart';
 import '../../widgets/app_card.dart';
+import '../../theme/app_colors.dart';
+import '../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 enum _AdminSelectionScope { none, page, allMatching }
 
@@ -256,16 +263,15 @@ class _CompetitionAdminCenterScreenState
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageBg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
         title: const Text(
           '竞赛数据管理',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           if (canVerifyAwards)
             IconButton(
               key: const Key('competition-award-verification-entry'),
@@ -279,11 +285,11 @@ class _CompetitionAdminCenterScreenState
               ),
               icon: const Icon(Icons.fact_check_outlined),
             ),
-        ],
-      ),
+        ])],
+      )),
       body: !_initialized
           ? _buildInitialState(isDark)
-          : RefreshIndicator(
+          : AppRefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -358,7 +364,7 @@ class _CompetitionAdminCenterScreenState
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: CompetitionUiTokens.titleColor(isDark),
                 ),
               ),
@@ -381,7 +387,7 @@ class _CompetitionAdminCenterScreenState
                             items[i].$2,
                             style: const TextStyle(
                               fontSize: 18,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -440,7 +446,7 @@ class _CompetitionAdminCenterScreenState
                         items[i].$2,
                         style: TextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           color: CompetitionUiTokens.titleColor(isDark),
                         ),
                       ),
@@ -515,7 +521,7 @@ class _CompetitionAdminCenterScreenState
                     color: CompetitionUiTokens.subColor(isDark),
                     fontSize: 14,
                   ),
-                  border: InputBorder.none,
+                  filled: false, border: InputBorder.none,
                   isCollapsed: true,
                 ),
                 style: TextStyle(
@@ -561,8 +567,8 @@ class _CompetitionAdminCenterScreenState
       textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
     );
     final primary = FilledButton.styleFrom(
-      backgroundColor: colors.primary,
-      foregroundColor: colors.onPrimary,
+      backgroundColor: AppThemeTokens.of(context).primaryFill,
+      foregroundColor: AppThemeTokens.of(context).onPrimaryFill,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       minimumSize: const Size(0, 44),
       visualDensity: VisualDensity.standard,
@@ -734,7 +740,7 @@ class _CompetitionAdminCenterScreenState
         });
       },
       onActionClick: () {
-        showModalBottomSheet(
+        showAppModalBottomSheet(
           context: context,
           backgroundColor: Colors.transparent,
           builder: (_) => CompetitionBatchActionSheet(
@@ -769,7 +775,7 @@ class _CompetitionAdminCenterScreenState
             _activePackage == null ? '维护列表' : '当前赛事',
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               color: CompetitionUiTokens.titleColor(isDark),
             ),
           ),
@@ -1249,7 +1255,7 @@ class _CompetitionAdminCenterScreenState
   }
 
   Future<void> _openAdminFilters() async {
-    final result = await showModalBottomSheet<_AdminFilterResult>(
+    final result = await showAppModalBottomSheet<_AdminFilterResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1313,6 +1319,7 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
+      expand: false,
       initialChildSize: 0.68,
       minChildSize: 0.42,
       maxChildSize: 0.9,
@@ -1326,14 +1333,7 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
           child: Column(
             children: [
               const SizedBox(height: 10),
-              Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: CompetitionUiTokens.borderColor(isDark),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
+              const AppSheetHandle(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 12, 8),
                 child: Row(
@@ -1343,7 +1343,7 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
                         '筛选维护列表',
                         style: TextStyle(
                           fontSize: 19,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           color: CompetitionUiTokens.titleColor(isDark),
                         ),
                       ),
@@ -1432,11 +1432,8 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
                     ),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
-                      backgroundColor: CompetitionUiTokens.accent(isDark),
+                      backgroundColor: AppColors.brandFill(isDark),
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
                     ),
                     child: const Text('查看结果'),
                   ),
@@ -1455,7 +1452,7 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
       style: TextStyle(
         color: CompetitionUiTokens.titleColor(isDark),
         fontSize: 15,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -1475,7 +1472,7 @@ class _AdminFilterSheetState extends State<_AdminFilterSheet> {
         color: selected
             ? CompetitionUiTokens.accent(isDark)
             : CompetitionUiTokens.subColor(isDark),
-        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       selectedColor: CompetitionUiTokens.accentSoft(isDark),
       backgroundColor: CompetitionUiTokens.cardBg(isDark),

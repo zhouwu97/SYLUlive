@@ -11,6 +11,8 @@ import '../../services/async_action_guard.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../services/idempotency_key.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionAwardVerificationAdminScreen extends StatefulWidget {
   final Dio dio;
@@ -105,13 +107,13 @@ class _CompetitionAwardVerificationAdminScreenState
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CompetitionUiTokens.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('经历核验'),
         backgroundColor: AppPageBackground.color(
             context, CompetitionUiTokens.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
-      ),
-      body: RefreshIndicator(
+      )),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -136,7 +138,6 @@ class _CompetitionAwardVerificationAdminScreenState
                   },
                   icon: const Icon(Icons.arrow_forward_rounded),
                 ),
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -371,7 +372,6 @@ class _CompetitionAwardVerificationDetailScreenState
               onChanged: (value) => note = value.trim(),
               decoration: InputDecoration(
                 labelText: approve ? '核验说明（选填）' : '驳回原因',
-                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -442,12 +442,12 @@ class _CompetitionAwardVerificationDetailScreenState
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CompetitionUiTokens.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('核验详情'),
         backgroundColor: AppPageBackground.color(
             context, CompetitionUiTokens.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
-      ),
+      )),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -471,7 +471,7 @@ class _CompetitionAwardVerificationDetailScreenState
             children: [
               Text(award.competitionTitle,
                   style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800)),
+                      fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
               Text('用户：$_nickname'),
               Text('年份：${award.competitionYear}'),

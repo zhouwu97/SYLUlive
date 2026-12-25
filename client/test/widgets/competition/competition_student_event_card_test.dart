@@ -58,7 +58,6 @@ void main() {
       ),
     );
 
-    expect(find.text('公开赛事摘要'), findsWidgets);
     expect(find.text('价值 S'), findsNothing);
     expect(find.text('强烈推荐理由'), findsNothing);
     expect(find.text('专业匹配'), findsNothing);

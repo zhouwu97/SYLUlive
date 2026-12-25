@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import '../../widgets/app_card.dart';
 import 'dart:async';
@@ -15,6 +16,10 @@ import '../../widgets/team/team_ui_tokens.dart';
 import 'my_team_recruitments_screen.dart';
 import 'team_recruitment_create_screen.dart';
 import 'team_recruitment_detail_screen.dart';
+import '../../theme/app_colors.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class TeamRecruitmentCenterScreen extends StatefulWidget {
   const TeamRecruitmentCenterScreen({super.key});
@@ -29,7 +34,7 @@ class TeamRecruitmentUnavailableScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('组队')),
+        appBar: FadingAppBar(child: AppBar(title: const Text('组队'))),
         body: const Center(child: Text(teamRecruitmentUnavailableMessage)),
       );
 }
@@ -94,9 +99,7 @@ class _TeamRecruitmentCenterScreenState
       return;
     }
     if (provider.viewState == TeamFeedViewState.unavailable) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('组队服务尚未部署，请更新服务器后重试')),
-      );
+      AppFeedback.info('组队服务尚未部署，请更新服务器后重试', context: context);
       return;
     }
     final created = await Navigator.push<bool>(
@@ -119,13 +122,12 @@ class _TeamRecruitmentCenterScreenState
     final showEmptyAction = provider.viewState == TeamFeedViewState.empty;
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageColor),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, pageColor),
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         centerTitle: true,
-        title: const Text('组队大厅',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17)),
+        title: const Text('组队大厅',),
         actions: [
           TextButton.icon(
             onPressed: () {
@@ -146,17 +148,17 @@ class _TeamRecruitmentCenterScreenState
                 style: TextStyle(color: TeamUiTokens.accent(isDark))),
           ),
         ],
-      ),
+      )),
       floatingActionButton: showEmptyAction
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _openCreate(provider),
-              backgroundColor: TeamUiTokens.accent(isDark),
+              backgroundColor: AppColors.brandFill(isDark),
               foregroundColor: Colors.white,
               icon: const Icon(Icons.add_rounded),
               label: const Text('发起组队'),
             ),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         color: TeamUiTokens.accent(isDark),
         onRefresh: _load,
         child: CustomScrollView(
@@ -455,7 +457,7 @@ class _CategoryTabs extends StatelessWidget {
                 child: Text(value.$1,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                       color: selected
                           ? TeamUiTokens.accent(isDark)
                           : TeamUiTokens.subtitle(isDark),
@@ -518,7 +520,7 @@ class _StatusSegment extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight:
-                              selected ? FontWeight.w800 : FontWeight.w600,
+                              selected ? FontWeight.w700 : FontWeight.w600,
                           color: selected
                               ? TeamUiTokens.accent(isDark)
                               : TeamUiTokens.subtitle(isDark),
@@ -663,7 +665,7 @@ class _TeamFeedSkeleton extends StatelessWidget {
           decoration: BoxDecoration(
               color: Colors.grey.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(18)),
-          child: const _SkeletonLines(),
+          child: const SkeletonPulse(child: _SkeletonLines()),
         ),
         separatorBuilder: (_, __) => const SizedBox(height: 12),
       );

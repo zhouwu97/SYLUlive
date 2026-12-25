@@ -1,6 +1,14 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import '../../features/competition/competition_repository.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
+import '../../widgets/settings/campus_segmented_control.dart';
+import '../../widgets/app_popup_menu.dart';
+import '../../widgets/stat_band.dart';
 import '../../widgets/app_choice_chip.dart';
+import '../../widgets/glass_capsule.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_tile.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -38,7 +46,13 @@ import 'competition_my_hub_screen.dart';
 import 'competition_preference_screen.dart';
 
 import 'competition_admin_center_screen.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
+import '../../theme/app_colors.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/app_art_icon.dart';
+import '../../widgets/fading_app_bar.dart';
 
 part 'competition_center_controller.dart';
 part 'competition_overview.dart';
@@ -97,7 +111,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
       data: CompetitionModuleTheme.of(context),
       child: Scaffold(
         backgroundColor: AppPageBackground.color(context, pageBg),
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           backgroundColor: AppPageBackground.color(context, pageBg),
           surfaceTintColor: Colors.transparent,
           elevation: 0,
@@ -105,22 +119,20 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
           centerTitle: true,
           title: const Text(
             '竞赛中心',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
           ),
           actions: [
             if (isAdmin)
-              TextButton.icon(
-                onPressed: _openAdminCenter,
-                icon: const Icon(Icons.admin_panel_settings_rounded, size: 18),
-                label: const Text('管理'),
-                style: TextButton.styleFrom(
-                  foregroundColor: CompetitionUiTokens.accent(isDark),
+              GlassCapsuleActions(children: [
+                IconButton(
+                  tooltip: '管理',
+                  onPressed: _openAdminCenter,
+                  icon: const Icon(Icons.admin_panel_settings_rounded),
                 ),
-              ),
+              ]),
           ],
-        ),
+        )),
         body: ResponsiveContent.page(
-            child: RefreshIndicator(
+            child: AppRefreshIndicator(
           onRefresh: _model._loadAll,
           child: ListView(
             controller: _model._scrollController,
@@ -141,34 +153,91 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
           _model._overviewError == null &&
           _model._registrationPendingCount > 0)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: AppContentSurface.reading(
-              child: Text(
-            '${_model._registrationPendingCount} 项报名时间待核实，截止提醒尚未覆盖。',
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 14),
+          child: Text(
+            '待核实的比赛还没有准确报名时间，不会提醒截止。',
             key: const Key('competition-registration-coverage'),
             style: TextStyle(
-                color: CompetitionUiTokens.subColor(isDark), fontSize: 12),
-          )),
+              color: appContentSecondaryColor(
+                  context, CompetitionUiTokens.subColor(isDark)),
+              fontSize: 12.5,
+            ),
+          ),
         ),
-      CompetitionProfileCompactCard(
-        isLoggedIn: context.watch<AuthProvider>().isLoggedIn,
-        summary: _model._competitionDashboard,
-        loading: _model._dashboardLoading,
-        error: _model._dashboardError,
-        onTap: _openCompetitionHub,
-        onRetry: _model._loadCompetitionDashboard,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: SettingsSection(
+          children: [
+            CompetitionProfileCompactCard(
+              isLoggedIn: context.watch<AuthProvider>().isLoggedIn,
+              summary: _model._competitionDashboard,
+              loading: _model._dashboardLoading,
+              error: _model._dashboardError,
+              onTap: _openCompetitionHub,
+              onRetry: _model._loadCompetitionDashboard,
+            ),
+            SettingsTile(
+              art: AppArt.calendar,
+              title: '比赛日历',
+              onTap: _openCalendar,
+            ),
+          ],
+        ),
       ),
+      _buildCatalogTitle(isDark),
       _buildStudentFocusTabs(isDark),
       if (_showCandidateNotice) _buildCandidateNotice(isDark),
-      _buildSectionTitle(
-        title: _studentFocusTitle,
-        subtitle: _model._eventsLoading
-            ? '正在加载比赛'
-            : '共 ${_model._eventTotal} 个结果 · ${_model._filterSummary == '全部比赛' ? '全部分类' : _model._filterSummary}',
-        isDark: isDark,
-      ),
       _buildEventList(isAdmin: false, isDark: isDark),
     ];
+  }
+
+  Widget _buildCatalogTitle(bool isDark) {
+    final sub =
+        appContentSecondaryColor(context, CompetitionUiTokens.subColor(isDark));
+    final filtered = _model._filterSummary != '全部比赛';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 8, 6),
+      child: Row(
+        children: [
+          Text(
+            _studentFocusTitle,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: CompetitionUiTokens.titleColor(isDark),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _model._eventsLoading ? '正在加载' : '共 ${_model._eventTotal} 项',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, color: sub),
+            ),
+          ),
+          if (filtered || _model._searchController.text.trim().isNotEmpty)
+            TextButton(
+                onPressed: _model._resetFilters, child: const Text('重置')),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 170),
+            child: TextButton.icon(
+              onPressed: _openFilters,
+              icon: const Icon(Icons.tune_rounded, size: 19),
+              label: Text(
+                _model._categoriesLoading
+                    ? '分类…'
+                    : filtered
+                        ? _model._filterSummary
+                        : '分类',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildSearchAndFilters(bool isDark) {
@@ -185,13 +254,8 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
             height: 46,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
-              color: CompetitionUiTokens.cardBg(isDark),
-              borderRadius: BorderRadius.circular(
-                CompetitionUiTokens.cardRadius,
-              ),
-              border: Border.all(
-                color: CompetitionUiTokens.borderColor(isDark),
-              ),
+              color: AppThemeTokens.of(context).searchFill,
+              borderRadius: BorderRadius.circular(23),
             ),
             child: Row(
               children: [
@@ -208,7 +272,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
                     onSubmitted: (_) => _model._submitSearch(),
                     decoration: InputDecoration(
                       filled: false,
-                      hintText: '搜索比赛 / 专业方向 / 标签',
+                      hintText: '搜索比赛、方向或标签',
                       hintStyle: TextStyle(
                         color: CompetitionUiTokens.subColor(isDark),
                         fontSize: 14,
@@ -237,37 +301,6 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
                   ),
               ],
             ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _buildSoftButton(
-                icon: Icons.tune_rounded,
-                label: _model._categoriesLoading ? '分类…' : '分类',
-                isDark: isDark,
-                highlight: _model._filterSummary != '全部比赛',
-                onTap: _openFilters,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _model._filterSummary,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _model._filterSummary == '全部比赛'
-                        ? CompetitionUiTokens.subColor(isDark)
-                        : CompetitionUiTokens.accent(isDark),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (_model._filterSummary != '全部比赛' ||
-                  _model._searchController.text.trim().isNotEmpty)
-                TextButton(
-                    onPressed: _model._resetFilters, child: const Text('重置')),
-            ],
           ),
           if (_model._categoriesError != null)
             Align(
@@ -298,7 +331,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
         : _model._overviewError != null
             ? '重试'
             : '${_model._deadlineSoonCount}';
-    return _buildStatBand(isDark, [
+    return _buildStatBand([
       (
         '我的计划',
         planValue,
@@ -311,7 +344,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
         },
       ),
       (
-        '14天内截止',
+        '14 天内截止',
         deadlineValue,
         () {
           if (_model._overviewError != null) {
@@ -322,6 +355,15 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
           _model._loadEvents(reset: true);
         },
       ),
+      if (!_model._overviewLoading && _model._overviewError == null)
+        (
+          '时间待核实',
+          '${_model._registrationPendingCount}',
+          () {
+            _model._change(() => _model._studentFocusFilter = 'pending');
+            _model._loadEvents(reset: true);
+          },
+        ),
     ]);
   }
 
@@ -411,42 +453,6 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
     if (_model._studentFocusFilter == 'fit') {
       await _model._loadEvents(reset: true);
     }
-  }
-
-  Widget _buildSectionTitle({
-    required String title,
-    required String subtitle,
-    required bool isDark,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        CompetitionUiTokens.pagePadding,
-        2,
-        CompetitionUiTokens.pagePadding,
-        12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: CompetitionUiTokens.titleColor(isDark),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 13,
-              color: CompetitionUiTokens.subColor(isDark),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildEventList({required bool isAdmin, required bool isDark}) {
@@ -543,7 +549,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
                     '${group.label} · ${group.count}项',
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: CompetitionUiTokens.titleColor(isDark),
                     ),
                   ),
@@ -627,7 +633,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
 
   void _openCandidateBasis() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => SafeArea(
@@ -636,7 +642,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
           decoration: BoxDecoration(
             color: CompetitionUiTokens.pageBg(isDark),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -644,7 +650,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
             children: [
               const Text(
                 '候选筛选依据',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               const Text(
@@ -656,57 +662,6 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
               Text(
                 '目录版本：${_model._candidateCatalog.datasetVersion}',
                 style: TextStyle(color: CompetitionUiTokens.subColor(isDark)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSoftButton({
-    required IconData icon,
-    required String label,
-    required bool isDark,
-    required bool highlight,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: highlight
-          ? CompetitionUiTokens.titleColor(isDark)
-          : Colors.transparent,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: highlight
-              ? Colors.transparent
-              : CompetitionUiTokens.borderColor(isDark),
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: highlight
-                    ? CompetitionUiTokens.pageBg(isDark)
-                    : CompetitionUiTokens.titleColor(isDark),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: highlight ? FontWeight.w600 : FontWeight.normal,
-                  color: highlight
-                      ? CompetitionUiTokens.pageBg(isDark)
-                      : CompetitionUiTokens.titleColor(isDark),
-                ),
               ),
             ],
           ),
@@ -758,7 +713,7 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
   }
 
   Future<void> _openFilters() async {
-    final result = await showModalBottomSheet<_CompetitionFilterResult>(
+    final result = await showAppModalBottomSheet<_CompetitionFilterResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

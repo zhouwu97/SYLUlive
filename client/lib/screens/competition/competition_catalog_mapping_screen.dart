@@ -1,3 +1,4 @@
+import '../../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import '../../widgets/app_page_background.dart';
 import '../../models/competition.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class CompetitionCatalogMappingScreen extends StatefulWidget {
   const CompetitionCatalogMappingScreen({
@@ -74,24 +77,24 @@ class _CompetitionCatalogMappingScreenState
     return Scaffold(
       backgroundColor:
           AppPageBackground.color(context, CompetitionUiTokens.pageBg(isDark)),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('映射审核'),
         backgroundColor: AppPageBackground.color(
             context, CompetitionUiTokens.pageBg(isDark)),
         surfaceTintColor: Colors.transparent,
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           if (!widget.package.isActive && widget.activePackageId != null)
             IconButton(
               tooltip: '继承活动包映射',
               onPressed: _inherit,
               icon: const Icon(Icons.move_down_rounded),
             ),
-        ],
-      ),
+        ])],
+      )),
       body: AppContentSurface(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
+              : AppRefreshIndicator(
                   onRefresh: _load,
                   child: ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),

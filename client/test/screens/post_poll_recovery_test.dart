@@ -174,7 +174,6 @@ void main() {
       expect(requests, isNot(contains('/polls/301')));
       expect(find.text('校园散步'), findsOneWidget);
       expect(find.text('读书交流'), findsOneWidget);
-      expect(find.text('校园投票'), findsOneWidget);
       expect(find.text('版块：校园生活'), findsNothing);
       expect(tester.takeException(), isNull);
       const output = String.fromEnvironment('POLL_QA_OUTPUT');

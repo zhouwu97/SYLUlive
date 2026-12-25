@@ -22,6 +22,8 @@ import 'package:shenliyuan/services/poll_service.dart';
 
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
+import 'package:shenliyuan/widgets/glass_capsule.dart';
+
 import '../helpers/load_test_fonts.dart';
 
 const _output = String.fromEnvironment('POLL_REPLY_QA_OUTPUT');
@@ -29,6 +31,8 @@ const _label =
     String.fromEnvironment('POLL_REPLY_QA_LABEL', defaultValue: 'after');
 const _canvas = ValueKey('poll-reply-qa-canvas');
 final _sheet = find.byKey(const ValueKey('reply-thread-surface'));
+final _back =
+    find.descendant(of: _sheet, matching: find.byType(GlassBackButton));
 
 Future<void> _capture(WidgetTester tester, String name) async {
   if (_output.isEmpty) return;
@@ -220,7 +224,7 @@ Widget _screen(_Fixture fixture,
     );
 
 Future<void> _open(WidgetTester tester) async {
-  final entry = find.text('共 8 条回复');
+  final entry = find.byKey(const ValueKey('reply-thread-more'));
   expect(entry, findsOneWidget);
   await tester.ensureVisible(entry);
   await tester.pump();
@@ -257,7 +261,7 @@ void main() {
 
     expect(
         fixture.requests.where((r) => r.path.endsWith('/children')).length, 1);
-    expect(find.text('评论详情'), findsOneWidget);
+    expect(find.text('8 条回复'), findsOneWidget);
     expect(
         find.descendant(of: _sheet, matching: find.textContaining('第一条预览回复')),
         findsOneWidget);
@@ -314,7 +318,7 @@ void main() {
     await tester.tap(send);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('请先核对上次评论'), findsOneWidget);
+    expect(find.text('请先核对上次回复'), findsOneWidget);
     await _capture(tester, 'review');
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
@@ -373,9 +377,9 @@ void main() {
     expect(
         retried.headers['Idempotency-Key'], request.headers['Idempotency-Key']);
     expect(tester.widget<TextField>(sheetInput).controller!.text, isEmpty);
-    await tester.tap(find.byTooltip('关闭回复'));
+    await tester.tap(_back);
     await tester.pumpAndSettle();
-    expect(find.text('共 9 条回复'), findsOneWidget);
+    expect(find.text('展开其余 7 条回复'), findsOneWidget);
     expect(tester.widget<TextField>(input).controller!.text, '我的后续回复');
     expect(tester.takeException(), isNull);
   });
@@ -485,7 +489,7 @@ void main() {
     await tester.pumpWidget(_screen(fixture));
     await tester.pumpAndSettle();
     await _open(tester);
-    await tester.tap(find.byTooltip('关闭回复'));
+    await tester.tap(_back);
     await tester.pumpAndSettle();
     await _open(tester);
     await tester.pumpAndSettle();
@@ -512,7 +516,7 @@ void main() {
     fixture.auth.changeAccount(7);
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('登录状态已变更，请重新打开评论'), findsOneWidget);
+    expect(find.text('登录状态已变更，请重新打开回复'), findsOneWidget);
     expect(find.textContaining('旧登录周期的回复'), findsNothing);
     expect(
         find.descendant(of: _sheet, matching: find.textContaining('第一条预览回复')),
@@ -577,11 +581,11 @@ void main() {
     fixture.auth.changeAccount(8);
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('登录状态已变更，请重新打开评论'), findsOneWidget);
-    await tester.tap(find.byTooltip('关闭回复'));
+    expect(find.text('登录状态已变更，请重新打开回复'), findsOneWidget);
+    await tester.tap(_back);
     await tester.pumpAndSettle();
-    expect(find.text('共 8 条回复'), findsOneWidget);
-    expect(find.text('共 9 条回复'), findsNothing);
+    expect(find.text('展开其余 6 条回复'), findsOneWidget);
+    expect(find.text('展开其余 7 条回复'), findsNothing);
   });
 
   testWidgets('评论详情在键盘和表情面板切换时保持输入可见', (tester) async {
@@ -603,7 +607,8 @@ void main() {
         FakeViewPadding(bottom: 300 * tester.view.devicePixelRatio);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    expect(originalBottom - tester.getBottomLeft(composer).dy, 300);
+    // 没有键盘时离屏幕底边另留 12。
+    expect(originalBottom - tester.getBottomLeft(composer).dy, 300 - 12);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'keyboard');
     tester.view.resetViewInsets();
@@ -633,19 +638,18 @@ void main() {
       await tester
           .pumpWidget(_screen(fixture, theme: profile.$2, scale: profile.$3));
       await tester.pumpAndSettle();
-      final entry = find.text('共 8 条回复');
+      final entry = find.byKey(const ValueKey('reply-thread-more'));
       await tester.ensureVisible(entry);
       await tester.pump();
       expect(
           tester
-              .getSize(
-                  find.ancestor(of: entry, matching: find.byType(TextButton)))
+              .getSize(entry)
               .height,
           greaterThanOrEqualTo(44));
       await _capture(tester, 'preview-${profile.$1}');
       await _open(tester);
       await tester.pumpAndSettle();
-      expect(tester.getSize(find.byTooltip('关闭回复')).height,
+      expect(tester.getSize(_back).height,
           greaterThanOrEqualTo(44));
       await _capture(tester, 'thread-${profile.$1}');
       expect(tester.takeException(), isNull);

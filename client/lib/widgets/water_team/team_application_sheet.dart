@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -65,13 +66,9 @@ class _TeamApplicationSheetState extends State<TeamApplicationSheet> {
     if (!mounted) return;
     if (result.isSuccess) {
       Navigator.of(context).pop(result);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('申请已提交')),
-      );
+      AppFeedback.info('申请已提交', context: context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.error ?? '申请提交失败')),
-      );
+      AppFeedback.error(result.error ?? '申请提交失败', context: context);
     }
   }
 
@@ -94,7 +91,7 @@ class _TeamApplicationSheetState extends State<TeamApplicationSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('申请加入',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text('请简单介绍你的经验和想参与的工作。',
                 style: TextStyle(color: Colors.grey.shade600)),
@@ -107,7 +104,6 @@ class _TeamApplicationSheetState extends State<TeamApplicationSheet> {
               decoration: const InputDecoration(
                 labelText: '申请留言（必填）',
                 hintText: '介绍一下你的经验、擅长内容，以及想参与的工作',
-                border: OutlineInputBorder(),
               ),
               validator: (value) {
                 final length = value?.trim().length ?? 0;
@@ -124,7 +120,6 @@ class _TeamApplicationSheetState extends State<TeamApplicationSheet> {
               decoration: const InputDecoration(
                 labelText: '可参与时间（选填）',
                 hintText: '例如：工作日晚间、周末全天',
-                border: OutlineInputBorder(),
               ),
               validator: (value) =>
                   (value?.length ?? 0) > 200 ? '最多 200 个字' : null,
@@ -141,7 +136,7 @@ class _TeamApplicationSheetState extends State<TeamApplicationSheet> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('确认申请',
-                        style: TextStyle(fontWeight: FontWeight.w800)),
+                        style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],

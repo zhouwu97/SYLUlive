@@ -129,14 +129,14 @@ void main() {
     expect(find.text('已核验经历'), findsOneWidget);
     expect(find.text('本人填写经历'), findsOneWidget);
     expect(find.text('Python'), findsOneWidget);
-    expect(find.text('1项已核验 · 1项本人填写'), findsOneWidget);
+    expect(find.text('1 项已核验 · 1 项本人填写'), findsOneWidget);
     expect(find.text('开发'), findsAtLeastNWidgets(1));
     expect(find.text('程序设计、数据分析'), findsOneWidget);
     expect(find.text('7 小时'), findsOneWidget);
     await _scrollToAIAccess(tester);
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<Switch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,
@@ -156,7 +156,7 @@ void main() {
     expect(adapter.accessBodies.single, {'enabled': true});
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<Switch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,
@@ -183,7 +183,7 @@ void main() {
 
     expect(
       tester
-          .widget<SwitchListTile>(
+          .widget<Switch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,
@@ -262,7 +262,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('AI 授权状态读取失败'), findsOneWidget);
-    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
   });
 
   testWidgets('小屏大字体布局不溢出', (tester) async {

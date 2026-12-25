@@ -25,6 +25,7 @@ import '../widgets/settings/settings_page_scaffold.dart';
 import '../widgets/settings/settings_section.dart';
 import '../widgets/settings/settings_status_badge.dart';
 import '../widgets/settings/settings_tile.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// 本机教务凭据与资料的独立生命周期设置页。
 final class AcademicDataSettingsScreen extends StatefulWidget {
@@ -377,7 +378,7 @@ class _AcademicDataSettingsScreenState
       }
       if (mounted) setState(() => _error = null);
     } catch (_) {
-      if (mounted) setState(() => _error = '凭据保存设置失败，请重试');
+      if (mounted) setState(() => _error = '密码保存设置失败，请重试');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -413,7 +414,7 @@ class _AcademicDataSettingsScreenState
       context: context,
       builder: (dialogContext) => AppAlertDialog(
         title: const Text('关闭本机教务资料保存？'),
-        content: Text('关闭后会删除本机$retainedData。此后课表修改不会在重启后保留；教务绑定和登录凭据不受影响。'),
+        content: Text('关闭后会删除本机$retainedData。此后课表修改不会在重启后保留；教务绑定和已保存的密码不受影响。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -477,8 +478,8 @@ class _AcademicDataSettingsScreenState
 
   Future<void> _deleteAcademicAccount() async {
     final retainedData = _session.capabilities.supportsGrades
-        ? '教务凭据、课表、成绩和本机设置'
-        : '教务凭据、课表和本机设置';
+        ? '教务密码、课表、成绩和本机设置'
+        : '教务密码、课表和本机设置';
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AppAlertDialog(
@@ -554,7 +555,7 @@ class _AcademicDataSettingsScreenState
   Widget build(BuildContext context) {
     if (_loading) {
       return const SettingsPageScaffold(
-        title: '教务账号与本机连接',
+        title: '教务账号',
         children: [
           Center(
               child: Padding(
@@ -578,14 +579,13 @@ class _AcademicDataSettingsScreenState
         ? '删除密码、会话、课表、成绩及教务密钥，保留云端账号配置'
         : '删除密码、会话、课表及教务密钥，保留云端账号配置';
     return SettingsPageScaffold(
-      title: '教务账号与本机连接',
+      title: '教务资料',
       onRefresh: _load,
       children: [
         if (_error != null)
           SettingsSection(
             children: [
               SettingsTile(
-                icon: Icons.error_outline,
                 title: '操作未完成',
                 subtitle: _error,
                 danger: true,
@@ -597,7 +597,6 @@ class _AcademicDataSettingsScreenState
           SettingsSection(
             children: [
               SettingsTile(
-                icon: Icons.sync_problem_outlined,
                 title: '学号归属记录暂未刷新',
                 subtitle: _identities.isEmpty
                     ? '当前无法读取学号归属记录，请检查网络后重试'
@@ -607,10 +606,9 @@ class _AcademicDataSettingsScreenState
             ],
           ),
         SettingsSection(
-          title: '教务账号与本机连接',
+          title: '教务账号',
           children: [
             SettingsTile(
-              icon: Icons.school_outlined,
               title: '教务账号',
               subtitle: _maskedStudentId(),
               trailing: SettingsStatusBadge(
@@ -625,8 +623,7 @@ class _AcademicDataSettingsScreenState
             ),
             if (_usesLocalCredentials)
               SettingsTile(
-                icon: Icons.key_outlined,
-                title: '安全保存登录凭据',
+                title: '保存教务密码',
                 subtitle: kIsWeb
                     ? '网页版不会保存教务密码'
                     : _credentialStorageUnavailable
@@ -643,22 +640,21 @@ class _AcademicDataSettingsScreenState
                                     : '密码已安全保存在本设备',
                 trailing: Switch(
                   value: kIsWeb ? false : saveCredentials,
-                  onChanged: kIsWeb ||
+                  onChanged: AppHaptics.ticked(kIsWeb ||
                           _saving ||
                           _credentialStorageUnavailable && !saveCredentials
                       ? null
-                      : _toggleCredentials,
+                      : _toggleCredentials),
                 ),
                 showChevron: false,
               ),
             SettingsTile(
-              icon: Icons.lock_clock_outlined,
               title: savedDataTitle,
               subtitle: policy?.cleanupPending == true
                   ? '上次清理未完成，已暂停读写'
                   : kIsWeb
-                      ? '网页版没有可用的本地加密保险箱'
-                      : '仅保存于当前 App 账号隔离的本地加密保险箱',
+                      ? '网页版不能保存'
+                      : '加密保存在这台手机上',
               trailing: policy?.cleanupPending == true
                   ? TextButton(
                       onPressed:
@@ -666,9 +662,9 @@ class _AcademicDataSettingsScreenState
                       child: const Text('重试清理'))
                   : Switch(
                 value: saveData,
-                onChanged: kIsWeb || _saving || policy == null
+                onChanged: AppHaptics.ticked(kIsWeb || _saving || policy == null
                     ? null
-                    : _toggleAcademicData,
+                    : _toggleAcademicData),
               ),
               showChevron: false,
             ),
@@ -679,7 +675,6 @@ class _AcademicDataSettingsScreenState
           children: [
             for (final binding in _displayIdentities)
               SettingsTile(
-                icon: Icons.school_outlined,
                 title: binding.providerId.displayName,
                 subtitle: '${_maskIdentity(binding.studentId)} · '
                     '${_identityStandingLabel(binding)}',
@@ -692,9 +687,8 @@ class _AcademicDataSettingsScreenState
                 onTap: _saving ? null : () => _selectIdentity(binding),
               ),
             SettingsTile(
-              icon: Icons.add,
               title: '添加教务账号',
-              subtitle: '选择本科或研究生教务，在本设备登录',
+              subtitle: '本科或研究生教务',
               onTap: _saving
                   ? null
                   : () async {
@@ -707,9 +701,8 @@ class _AcademicDataSettingsScreenState
             ),
             if (_session.hasBoundIdentity)
               SettingsTile(
-                icon: Icons.person_remove_outlined,
                 title: '解绑教务',
-                subtitle: '移除此教务配置和本机资料，其他教务类型保留',
+                subtitle: '会删除这个账号在本机的资料',
                 danger: true,
                 onTap: _saving ? null : _unbindIdentity,
               ),
@@ -720,7 +713,6 @@ class _AcademicDataSettingsScreenState
           children: [
             for (final provider in AcademicProviderId.values)
               SettingsTile(
-                  icon: Icons.cloud_outlined,
                   title: provider.displayName,
                   subtitle: _syncStatusLabel(provider),
                   onTap: _saving
@@ -737,7 +729,6 @@ class _AcademicDataSettingsScreenState
                 AcademicConfigSyncStatus.serverMissing,
               }.contains(_configStatus(provider))) ...[
                 SettingsTile(
-                    icon: Icons.phone_android,
                     title: '${provider.displayName}：重新登记本机配置',
                     subtitle: _configStatus(provider) ==
                             AcademicConfigSyncStatus.serverMissing
@@ -747,7 +738,6 @@ class _AcademicDataSettingsScreenState
                         ? null
                         : () => _resolveConfig(provider, adopt: false)),
                 SettingsTile(
-                    icon: Icons.cloud_download_outlined,
                     title: _configStatus(provider) ==
                             AcademicConfigSyncStatus.serverMissing
                         ? '${provider.displayName}：移除本机配置'
@@ -763,13 +753,12 @@ class _AcademicDataSettingsScreenState
           ],
         ),
         SettingsSection(
-          title: '会话与资料',
+          title: '连接与资料',
           children: [
             if (_session.hasBoundIdentity)
               SettingsTile(
-                icon: Icons.manage_accounts_outlined,
                 title: '更换教务学号',
-                subtitle: '本机登录成功后更换学号，并清除旧账号本机资料',
+                subtitle: '登录新账号后，旧账号的本机资料会清除',
                 onTap: _saving
                     ? null
                     : () async {
@@ -782,16 +771,17 @@ class _AcademicDataSettingsScreenState
               ),
             if (_usesLocalCredentials)
               SettingsTile(
-                icon: Icons.link_off_outlined,
                 title: disconnected || !_session.isAuthenticated
                     ? '连接本机教务'
                     : '断开本机教务',
-                subtitle:
-                    disconnected ? '仍可查看已保存的本机数据' : '删除学校会话，保留凭据和资料，停止自动重连',
+                subtitle: disconnected
+                    ? '仍可查看已保存的本机数据'
+                    : _session.isAuthenticated
+                        ? '保留密码和资料，不再自动连接'
+                        : '登录后才能更新课表和成绩',
                 onTap: _saving ? null : _disconnectSession,
               ),
             SettingsTile(
-              icon: Icons.delete_sweep_outlined,
               title: '清除本机教务资料',
               subtitle: clearDataSubtitle,
               danger: true,

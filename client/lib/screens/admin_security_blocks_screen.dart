@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,8 @@ import '../services/publish_session_scope.dart';
 import '../widgets/security_session_guard.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 管理员查看并解除当前生效的来源封禁；来源键原值只有超级管理员接口才返回。
 class AdminSecurityBlocksScreen extends StatefulWidget {
@@ -121,16 +124,12 @@ class _AdminSecurityBlocksScreenState extends State<AdminSecurityBlocksScreen> {
       if (confirmed != true || !_owns(session)) return;
       await _service.revokeBlock(block.id, session: session);
       if (mounted && _owns(session)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('封禁已解除')),
-        );
+        AppFeedback.success('封禁已解除', context: context);
         await _load();
       }
     } catch (_) {
       if (mounted && _owns(session)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('解除失败，请刷新后重试')),
-        );
+        AppFeedback.error('解除失败，请刷新后重试', context: context);
       }
     } finally {
       if (_owns(session)) setState(() => _busy = false);
@@ -151,8 +150,8 @@ class _AdminSecurityBlocksScreenState extends State<AdminSecurityBlocksScreen> {
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('当前生效封禁')),
-      body: RefreshIndicator(
+      appBar: FadingAppBar(child: AppBar(title: const Text('当前生效封禁'))),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

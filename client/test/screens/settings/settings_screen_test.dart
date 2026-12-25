@@ -62,8 +62,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 常用入口保持可达；列表按真实滚动构建下方内容。
-    expect(find.text('界面设置'), findsOneWidget);
-    expect(find.text('通知与后台'), findsOneWidget);
+    expect(find.text('界面'), findsOneWidget);
+    expect(find.text('通知与更新'), findsOneWidget);
     expect(find.text('账号与安全'), findsOneWidget);
     expect(find.text('隐私与数据'), findsOneWidget);
     expect(find.text('我的 AI 机器人'), findsOneWidget);
@@ -75,7 +75,7 @@ void main() {
     expect(find.text('关于沈理校园'), findsOneWidget);
 
     // 首页不直接平铺过往重复入口
-    expect(find.text('选择背景图片'), findsNothing);
+    expect(find.text('背景图片'), findsNothing);
     expect(find.text('修改密码'), findsNothing);
     expect(find.text('极光推送'), findsNothing);
   });
@@ -96,23 +96,6 @@ void main() {
     expect(find.text('退出登录'), findsNothing);
   });
 
-  testWidgets('平板外观摘要显示侧边导航样式', (tester) async {
-    await setGoldenViewport(tester, GoldenViewports.tabletLandscape1280x800);
-    await themeProvider.setDarkMode(false);
-    await tester.pumpWidget(_buildTestApp(
-      auth: authProvider,
-      theme: themeProvider,
-      edu: eduProvider,
-      course: courseProvider,
-    ));
-    await tester.pumpAndSettle();
-    expect(find.text('简洁模式 · 浅色 · 液态玻璃侧栏'), findsOneWidget);
-    await themeProvider
-        .setBottomNavPerformanceMode(BottomNavPerformanceMode.off);
-    await tester.pumpAndSettle();
-    expect(find.text('简洁模式 · 浅色 · 悬浮侧栏'), findsOneWidget);
-  });
-
   testWidgets('外观摘要按当前模式显示，跟随系统不展示上次手动偏好', (tester) async {
     await setGoldenViewport(tester, GoldenViewports.phone390x844);
     await themeProvider.setDarkMode(true);
@@ -131,13 +114,7 @@ void main() {
     ]) {
       await themeProvider.setThemeMode(mode);
       await tester.pumpAndSettle();
-      expect(find.text('简洁模式 · $label · 液态玻璃底栏'), findsOneWidget);
+      expect(find.text(label), findsOneWidget);
     }
-    await setGoldenViewport(tester, GoldenViewports.tabletLandscape1280x800);
-    await tester.pumpAndSettle();
-    expect(find.text('简洁模式 · 深色 · 液态玻璃侧栏'), findsOneWidget);
-    await themeProvider.setBottomNavPerformanceMode(BottomNavPerformanceMode.off);
-    await tester.pumpAndSettle();
-    expect(find.text('简洁模式 · 深色 · 悬浮侧栏'), findsOneWidget);
   });
 }

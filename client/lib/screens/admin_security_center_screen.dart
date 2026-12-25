@@ -1,3 +1,5 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../widgets/app_choice_chip.dart';
@@ -19,6 +21,9 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/security_event_presentation.dart';
 import '../widgets/app_card.dart';
+import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 安全中心。
 ///
@@ -356,6 +361,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                       children: [
                         if (event.actionable && event.status == 'active')
                           FilledButton.tonal(
+                            style: AppThemeTokens.of(context).tonalButton,
                             onPressed: _actionBusy
                                 ? null
                                 : () {
@@ -379,7 +385,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                             event.sourceFingerprint.isNotEmpty)
                           FilledButton.icon(
                             style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.danger,
+                                backgroundColor: AppColors.dangerFill,
                                 foregroundColor: Colors.white),
                             onPressed: _actionBusy || blockDisabled
                                 ? null
@@ -524,7 +530,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                       child: const Text('取消')),
                   FilledButton(
                     style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.danger,
+                        backgroundColor: AppColors.dangerFill,
                         foregroundColor: Colors.white),
                     onPressed: reason.trim().isEmpty
                         ? null
@@ -641,11 +647,11 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
                                 color:
                                     AppColors.danger.withValues(alpha: 0.45)),
                           ),
-                          child: const Text(
+                          child: Text(
                             '全部高风险接口会同时封禁登录、注册、改密，以及发帖、私信、检索的写入请求。'
                             '普通浏览与检索读取不在来源封禁内，读滥用需要另外限制。'
                             '如果该来源是校园网、宿舍宽带或运营商共享出口，会连带封禁大量正常用户。',
-                            style: TextStyle(color: AppColors.danger),
+                            style: TextStyle(color: AppThemeTokens.of(context).error),
                           ),
                         ),
                       if (scope == 'all')
@@ -724,9 +730,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -739,7 +743,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
       // 共用背景覆盖整个页面和顶栏；简洁模式仍使用表面色，
       // 避免只在 body 铺壁纸时顶部露出黑底。
       backgroundColor: AppPageBackground.color(context, surface),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('安全中心'),
         backgroundColor: AppPageBackground.color(context, surface),
         foregroundColor: Theme.of(context).colorScheme.onSurface,
@@ -751,7 +755,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
           statusBarColor: Colors.transparent,
           systemNavigationBarColor: Colors.transparent,
         ),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           IconButton(
             tooltip: '操作记录',
             style: IconButton.styleFrom(
@@ -791,11 +795,11 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
             icon: const Icon(Icons.refresh),
             tooltip: '刷新',
           )
-        ],
-      ),
+        ])],
+      )),
       body: Stack(
         children: [
-          RefreshIndicator(
+          AppRefreshIndicator(
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -866,7 +870,7 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
       (
         '高危待处理',
         '${overview.pendingHighCount}',
-        AppColors.danger,
+        AppThemeTokens.of(context).error,
         '高危/严重 · 未处理 · 需处置'
       ),
       (
@@ -882,11 +886,11 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
         AppColors.brandPrimary,
         '出现事件的来源指纹数'
       ),
-      ('实际发信', '${overview.mailSentCount}', AppColors.success, 'SMTP 真正投递成功'),
+      ('实际发信', '${overview.mailSentCount}', AppThemeTokens.of(context).success, 'SMTP 真正投递成功'),
       (
         '密码重置成功',
         '${overview.passwordResetSuccessCount}',
-        AppColors.success,
+        AppThemeTokens.of(context).success,
         '验证码校验通过并完成改密'
       ),
     ];
@@ -1063,10 +1067,10 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
         'configured' ||
         'ok' ||
         'healthy' =>
-          AppColors.success,
-        'degraded' || 'disabled' => AppColors.warning,
+          AppThemeTokens.of(context).success,
+        'degraded' || 'disabled' => AppThemeTokens.of(context).warning,
         'unknown' || 'not_configured' => AppColors.info,
-        _ => AppColors.danger,
+        _ => AppThemeTokens.of(context).error,
       };
 
   Widget _buildFilters() {
@@ -1160,8 +1164,8 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
             Text('预警 IP：${securityEventSourceIPLabel(event)}'),
             Text('归属地：${securityEventSourceRegionLabel(event)}'),
             if (!event.sourceAttributionValid)
-              const Text('历史来源归因不可用',
-                  style: TextStyle(color: AppColors.warning)),
+              Text('历史来源归因不可用',
+                  style: TextStyle(color: AppThemeTokens.of(context).warning)),
             const SizedBox(height: AppSpacing.xs),
             Text(_formatTime(event.lastSeenAt),
                 style: Theme.of(context).textTheme.bodySmall),
@@ -1187,9 +1191,9 @@ class _AdminSecurityCenterScreenState extends State<AdminSecurityCenterScreen> {
       ));
 
   Color _severityColor(String value) => switch (value) {
-        'critical' => AppColors.danger,
+        'critical' => AppThemeTokens.of(context).error,
         'high' => Colors.deepOrange,
-        'medium' => AppColors.warning,
+        'medium' => AppThemeTokens.of(context).warning,
         'low' => AppColors.info,
         _ => AppColors.iconNeutralLight,
       };

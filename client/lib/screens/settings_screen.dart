@@ -1,6 +1,7 @@
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme_tokens.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../platform/platform_capabilities.dart';
@@ -8,14 +9,11 @@ import '../providers/auth_provider.dart';
 import '../providers/course_schedule_provider.dart';
 import '../providers/edu_provider.dart';
 import '../providers/theme_provider.dart';
-import '../services/keep_alive_service.dart';
 import '../services/push_settings_service.dart';
-import '../utils/responsive_util.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/settings/settings_account_header.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
 import '../widgets/settings/settings_section.dart';
-import '../widgets/settings/settings_status_badge.dart';
 import '../widgets/settings/settings_tile.dart';
 import 'account_security_screen.dart';
 import 'managed_bot_screen.dart';
@@ -27,7 +25,8 @@ import '../features/academic/application/academic_session_controller.dart';
 import 'settings/appearance_settings_screen.dart';
 import 'settings/diagnostics_settings_screen.dart';
 import 'settings/notification_background_settings_screen.dart';
-import '../widgets/about_app_sheet.dart';
+import 'about_app_screen.dart';
+import '../widgets/app_art_icon.dart';
 
 /// 简化后的重构版设置首页
 class SettingsScreen extends StatefulWidget {
@@ -38,18 +37,19 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  KeepAliveStatus _keepAliveStatus = const KeepAliveStatus.unsupported();
   RemotePushSnapshot? _pushSnapshot;
-  bool _loadingState = true;
+  String? _version;
 
   @override
   void initState() {
     super.initState();
     _loadSummaryStates();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) setState(() => _version = info.version);
+    }).ignore();
   }
 
   Future<void> _loadSummaryStates() async {
-    final status = await KeepAliveService.instance.status();
     RemotePushSnapshot? snapshot;
     if (PlatformCapabilities.current.supportsJPush) {
       snapshot = await PushSettingsService.getPushSnapshot();
@@ -57,80 +57,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (mounted) {
       setState(() {
-        _keepAliveStatus = status;
         _pushSnapshot = snapshot;
-        _loadingState = false;
       });
     }
   }
 
-  String _getAppearanceSummary(ThemeProvider theme) {
-    final modeText = theme.appearanceMode.label;
-    final brightnessText = switch (theme.themeMode) {
-      ThemeMode.system => '跟随系统',
-      ThemeMode.light => '浅色',
-      ThemeMode.dark => '深色',
-    };
-    final navigationText = ResponsiveUtil.useSideNavigation(context)
-        ? switch (theme.bottomNavStyle) {
-            BottomNavStyle.normal => '标准侧栏',
-            BottomNavStyle.floating => '悬浮侧栏',
-            BottomNavStyle.liquidGlass => '液态玻璃侧栏',
-          }
-        : theme.bottomNavStyle.label;
-    return '$modeText · $brightnessText · $navigationText';
-  }
-
-  String _getNotificationSummary() {
-    if (_loadingState) return '正在读取通知与后台状态...';
-    if (!PlatformCapabilities.current.supportsJPush) {
-      return '当前平台不支持远程推送';
-    }
+  /// 右侧只放一个状态，细节进二级页看。
+  String? _getNotificationSummary(int pendingIssues) {
+    if (pendingIssues > 0) return '$pendingIssues 项待处理';
     final snapshot = _pushSnapshot;
-    String pushText;
-    if (snapshot == null) {
-      pushText = '正在读取推送状态';
-    } else {
-      final status = resolveRemotePushStatus(snapshot);
-      switch (status) {
-        case ResolvedPushStatus.ready:
-          pushText = '远程推送已开启';
-          break;
-        case ResolvedPushStatus.configuring:
-          pushText = '远程推送配置中';
-          break;
-        case ResolvedPushStatus.permissionDenied:
-          pushText = '系统通知权限受限';
-          break;
-        case ResolvedPushStatus.registrationFailed:
-          pushText = '设备注册失败';
-          break;
-        case ResolvedPushStatus.channelUnavailable:
-          pushText = '私信通道待建立';
-          break;
-        case ResolvedPushStatus.channelBlocked:
-          pushText = '私信通道已被关';
-          break;
-        case ResolvedPushStatus.disabled:
-          pushText = '远程推送关闭';
-          break;
-        case ResolvedPushStatus.diagnosticsUnavailable:
-          pushText = '暂时无法读取推送状态';
-          break;
-      }
-    }
-
-    String keepAliveText;
-    if (!_keepAliveStatus.supported) {
-      keepAliveText = '后台服务未开启';
-    } else if (_keepAliveStatus.serviceRunning) {
-      keepAliveText = '后台服务运行中';
-    } else if (_keepAliveStatus.enabled) {
-      keepAliveText = '后台待启动';
-    } else {
-      keepAliveText = '后台服务未开启';
-    }
-    return '$pushText · $keepAliveText';
+    if (snapshot == null || !snapshot.supported) return null;
+    return snapshot.optedIn ? '已开启' : '已关闭';
   }
 
   int _calculatePendingIssues() {
@@ -167,10 +104,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirm = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: const Text('退出登录'),
-        content: const Text(
-          '退出后会清理当前运行中的教务会话，但保留本机安全凭据和教务资料。',
-        ),
+        title: const Text('退出登录？'),
+        content: const Text('教务资料会留在这台手机上，下次登录还能用。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -206,7 +141,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
     final authProvider = context.watch<AuthProvider>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isLoggedIn = authProvider.isLoggedIn && authProvider.user != null;
 
     final pendingIssues = _calculatePendingIssues();
@@ -218,18 +152,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // 1. 顶部账号摘要
         const SettingsAccountHeader(),
 
-        // 常用设置 (多彩图标 + 效果图开源配色)
+        // 常用设置
         SettingsSection(
-          title: '常用设置',
+          title: '常用',
           children: [
             SettingsTile(
-              icon: Icons.wb_sunny_outlined,
-              iconBgColor:
-                  isDark ? const Color(0xFF1B3B36) : const Color(0xFFE4F4F0), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  AppThemeTokens.of(context).primary,
-              title: '界面设置',
-              subtitle: _getAppearanceSummary(themeProvider),
+              art: AppArt.appearance,
+              title: '界面',
+              value: switch (themeProvider.themeMode) {
+                ThemeMode.system => '跟随系统',
+                ThemeMode.light => '浅色',
+                ThemeMode.dark => '深色',
+              },
               onTap: () {
                 Navigator.push(
                   context,
@@ -240,18 +174,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Icons.notifications_none_rounded,
-              iconBgColor:
-                  isDark ? const Color(0xFF1A334E) : const Color(0xFFE6F0FA), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  isDark ? const Color(0xFF82B1FF) : const Color(0xFF2A72D4), // theme: fixed — 设置分类图标的识别色
-              title: '通知与后台',
-              subtitle: _getNotificationSummary(),
-              trailing: pendingIssues > 0
-                  ? SettingsStatusBadge(
-                      label: '$pendingIssues项待处理',
-                      type: SettingsStatusBadgeType.warning,
-                    )
+              art: AppArt.notify,
+              title: '通知与更新',
+              value: _getNotificationSummary(pendingIssues),
+              valueColor: pendingIssues > 0
+                  ? AppThemeTokens.of(context).warning
                   : null,
               onTap: () {
                 Navigator.push(
@@ -266,18 +193,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
 
-        // 账号与隐私 (多彩图标 + 效果图开源配色)
+        // 账号与隐私
         SettingsSection(
           title: '账号与隐私',
           children: [
             SettingsTile(
-              icon: Icons.shield_outlined,
-              iconBgColor:
-                  isDark ? const Color(0xFF1B382B) : const Color(0xFFE6F5EE), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  isDark ? const Color(0xFF81C784) : const Color(0xFF1E8256), // theme: fixed — 设置分类图标的识别色
+              art: AppArt.security,
               title: '账号与安全',
-              subtitle: '学号、邮箱、密码和教务授权',
+              value: isLoggedIn
+                  ? (authProvider.user!.emailBound ? '邮箱已绑定' : '未绑定邮箱')
+                  : null,
               onTap: () {
                 if (isLoggedIn) {
                   Navigator.push(
@@ -298,13 +223,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Icons.lock_outline_rounded,
-              iconBgColor:
-                  isDark ? const Color(0xFF1B3B36) : const Color(0xFFE4F4F0), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  isDark ? const Color(0xFF7ED6C5) : const Color(0xFF0D7B74), // theme: fixed — 设置分类图标的识别色
+              art: AppArt.privacy,
               title: '隐私与数据',
-              subtitle: '授权管理、查阅导出与账号注销',
               onTap: () {
                 Navigator.push(
                   context,
@@ -315,9 +235,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Icons.manage_accounts_outlined,
+              art: AppArt.bot,
               title: '我的 AI 机器人',
-              subtitle: '独立账号、自动评论与记忆隐私',
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -327,9 +246,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   )),
             ),
             SettingsTile(
-              icon: Icons.school_outlined,
+              art: AppArt.edu,
               title: '教务资料',
-              subtitle: '课表、成绩等本机资料的保存与清理',
               onTap: isLoggedIn
                   ? () {
                       Navigator.push(
@@ -345,18 +263,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
 
-        // 支持与其他 (多彩图标 + 效果图开源配色)
+        // 支持与其他
         SettingsSection(
-          title: '支持与其他',
+          title: '其他',
           children: [
             SettingsTile(
-              icon: Icons.build_outlined,
-              iconBgColor:
-                  isDark ? const Color(0xFF3D2A1A) : const Color(0xFFFDF0E6), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  isDark ? const Color(0xFFFFB74D) : const Color(0xFFE07A2B), // theme: fixed — 设置分类图标的识别色
+              art: AppArt.diagnose,
               title: '诊断与反馈',
-              subtitle: '通知诊断、运行日志和问题反馈',
               onTap: () {
                 Navigator.push(
                   context,
@@ -367,19 +280,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Icons.info_outline_rounded,
-              iconBgColor:
-                  isDark ? const Color(0xFF1A334E) : const Color(0xFFE6F0FA), // theme: fixed — 设置分类图标的识别色
-              iconColor:
-                  isDark ? const Color(0xFF82B1FF) : const Color(0xFF2A72D4), // theme: fixed — 设置分类图标的识别色
+              art: AppArt.about,
               title: '关于沈理校园',
-              subtitle: '版本、检查更新与开源信息',
+              value: _version == null ? null : 'V$_version',
               onTap: () {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) => const AboutAppSheet(),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => const AboutAppScreen()),
                 );
               },
             ),
@@ -388,35 +296,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
         // 退出登录按钮卡片
         if (isLoggedIn) ...[
-          const SizedBox(height: 4),
-          Container(
-            decoration: BoxDecoration(
-              color: AppThemeTokens.of(context).card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: CampusTheme.red.withValues(alpha: 0.3),
-              ),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _handleLogout(context, authProvider),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Center(
-                    child: Text(
-                      '退出登录',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: CampusTheme.red,
+          SettingsSection(
+            children: [
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: () => _handleLogout(context, authProvider),
+                  child: SizedBox(
+                    height: 54,
+                    child: Center(
+                      child: Text(
+                        '退出登录',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: AppThemeTokens.of(context).error,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ],

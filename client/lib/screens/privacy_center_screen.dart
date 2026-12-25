@@ -1,3 +1,8 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../features/agent/agent_entry.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -19,6 +24,7 @@ import '../services/push_settings_service.dart';
 import '../widgets/campus/campus_theme.dart';
 import 'legal_documents_screen.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class PrivacyCenterScreen extends StatefulWidget {
   final bool restricted;
@@ -101,7 +107,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
               obscureText: true,
               autofocus: true,
               textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(labelText: '输入 APP 密码确认'),
+              decoration: const InputDecoration(labelText: '输入 App 密码确认'),
               onChanged: (value) => password = value,
               onSubmitted: (value) {
                 if (value.isNotEmpty) Navigator.pop(dialogContext, true);
@@ -163,7 +169,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
             TextField(
               controller: passwordController,
               obscureText: true,
-              decoration: const InputDecoration(labelText: '输入 APP 密码确认'),
+              decoration: const InputDecoration(labelText: '输入 App 密码确认'),
             ),
           ],
         ),
@@ -210,8 +216,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   Future<void> _showAuthorizationManagementSheet() async {
@@ -225,7 +230,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
       isScrollControlled: true,
       backgroundColor: bg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -235,32 +240,21 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const SizedBox(height: 16),
-                  Container(
-                    width: 32,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
+                  const AppSheetHandle(),
                   const SizedBox(height: 16),
                   const Text(
                     '授权管理',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 16),
-                  _PrivacyActionTile(
-                    icon: Icons.school_outlined,
+                  const SizedBox(height: 8),
+                  SettingsTile(
                     title: '教务数据',
                     subtitle:
                         (auth.user?.eduAuthorized ?? false) ? '已授权' : '未授权',
-                    trailing: const SizedBox.shrink(),
                   ),
-                  const _PrivacyActionTile(
-                    icon: Icons.alarm_on_outlined,
+                  const SettingsTile(
                     title: '本地课程和考试提醒',
-                    subtitle: '本地提醒不依赖远程推送，可在课表和考试功能中分别管理',
-                    trailing: SizedBox.shrink(),
+                    subtitle: '在课表和考试页里分别设置',
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(
@@ -294,7 +288,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
 
   Widget get _loadingWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF62CDBD) : CampusTheme.primary;
+    final accent = isDark ? const Color(0xFF7AB0FF) : CampusTheme.primary;
     return SizedBox.square(
       dimension: 18,
       child: CircularProgressIndicator(strokeWidth: 2, color: accent),
@@ -314,7 +308,7 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, bg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -322,97 +316,85 @@ class _PrivacyCenterScreenState extends State<PrivacyCenterScreen> {
         automaticallyImplyLeading: !widget.restricted,
         title: const Text('隐私与数据权利'),
         actions: [
-          if (restricted)
-            IconButton(
-              tooltip: '退出登录',
-              onPressed: auth.logout,
-              icon: const Icon(Icons.logout),
-            ),
+          GlassCapsuleActions(children: [
+            if (restricted)
+              IconButton(
+                tooltip: '退出登录',
+                onPressed: auth.logout,
+                icon: const Icon(Icons.logout),
+              ),
+          ])
         ],
-      ),
+      )),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         physics: const BouncingScrollPhysics(),
         children: [
           if (restricted) ...[
             _RestrictedNotice(),
-            const SizedBox(height: 18),
           ],
-          const _PrivacySectionTitle('协议与说明'),
-          const SizedBox(height: 10),
-          _PrivacySectionCard(
+          SettingsSection(
+            title: '协议与说明',
             children: [
-              _PrivacyActionTile(
-                icon: Icons.policy_outlined,
-                title: '查看协议、隐私政策与第三方服务说明',
-                subtitle: '包含教务数据专项授权和投诉举报规则',
-                enabled: true,
-                onTap: () => LegalDocumentsScreen.open(context),
+              SettingsTile(
+                title: '协议与隐私政策',
+                  onTap: () => LegalDocumentsScreen.open(context),
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          const _PrivacySectionTitle('你的数据'),
-          const SizedBox(height: 10),
-          _PrivacySectionCard(
+          SettingsSection(
+            title: '你的数据',
             children: [
-              if (!kIsWeb && !restricted && auth.isLoggedIn && auth.user != null)
-                AgentPrivacySetting(auth.user!.id, key: ValueKey(auth.user!.id)),
-              _PrivacyActionTile(
+              if (!kIsWeb &&
+                  !restricted &&
+                  auth.isLoggedIn &&
+                  auth.user != null)
+                AgentPrivacySetting(auth.user!.id,
+                    key: ValueKey(auth.user!.id)),
+              SettingsTile(
                 key: const ValueKey('access-personal-data'),
-                icon: Icons.person_search_outlined,
                 title: '查阅个人信息',
-                subtitle: '直接查看账户资料、教务绑定和授权记录',
-                trailing: _loadingData ? _loadingWidget : null,
+                  trailing: _loadingData ? _loadingWidget : null,
                 onTap: _loadingData ? null : _showPersonalData,
               ),
-              const _PrivacyDivider(),
-              _PrivacyActionTile(
+              SettingsTile(
                 key: const ValueKey('export-personal-data'),
-                icon: Icons.ios_share_outlined,
                 title: '导出个人数据',
-                subtitle: '生成可分享 JSON，不含认证凭证',
+                subtitle: '不包含密码',
                 trailing: _exporting ? _loadingWidget : null,
                 onTap: _exporting ? null : _exportData,
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          const _PrivacySectionTitle('授权管理'),
-          const SizedBox(height: 10),
           if (restricted)
-            _PrivacySectionCard(
+            SettingsSection(
+              title: '授权管理',
               children: [
-                _PrivacyActionTile(
+                SettingsTile(
                   key: const ValueKey('renew-legal-consents'),
-                  icon: Icons.verified_user_outlined,
                   title: '重新授权',
-                  subtitle: '重新确认最新协议后恢复正常使用',
+                  subtitle: '同意最新协议后恢复使用',
                   onTap: _renewConsent,
                 ),
               ],
             )
           else
-            _PrivacySectionCard(
+            SettingsSection(
+              title: '授权管理',
               children: [
-                _PrivacyActionTile(
-                  icon: Icons.tune_outlined,
+                SettingsTile(
                   title: '按功能管理授权',
-                  subtitle: '教务绑定、远程推送和本地提醒分别管理',
-                  onTap: _showAuthorizationManagementSheet,
+                      onTap: _showAuthorizationManagementSheet,
                 ),
               ],
             ),
-          const SizedBox(height: 18),
-          const _PrivacySectionTitle('账号管理'),
-          const SizedBox(height: 10),
-          _PrivacySectionCard(
+          SettingsSection(
+            title: '账号管理',
             children: [
-              _PrivacyActionTile(
+              SettingsTile(
                 key: const ValueKey('cancel-account'),
-                icon: Icons.delete_forever_outlined,
                 title: '注销账号',
-                subtitle: '清除或匿名化账号资料，此操作不可恢复',
+                subtitle: '账号资料会被清除，不能恢复',
                 danger: true,
                 onTap: _showCancelAccountDialog,
               ),
@@ -460,185 +442,6 @@ class _RestrictedNotice extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PrivacySectionTitle extends StatelessWidget {
-  final String text;
-
-  const _PrivacySectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF62CDBD) : CampusTheme.primary;
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 22,
-          decoration: BoxDecoration(
-            color: accent,
-            borderRadius: BorderRadius.circular(999),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: onSurface,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PrivacySectionCard extends StatelessWidget {
-  final List<Widget> children;
-
-  const _PrivacySectionCard({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? CampusTheme.darkCard : CampusTheme.card;
-    final borderColor =
-        isDark ? Colors.white.withValues(alpha: 0.08) : CampusTheme.softBorder;
-
-    return AppCardSurface(
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: borderColor),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.035),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Material(
-          color: Colors.transparent,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PrivacyDivider extends StatelessWidget {
-  const _PrivacyDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return const AppCardDivider(
-      height: 1,
-      indent: 64,
-      endIndent: 16,
-    );
-  }
-}
-
-class _PrivacyActionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool danger;
-  // ignore: unused_element_parameter
-  final bool enabled;
-
-  const _PrivacyActionTile({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.trailing,
-    this.onTap,
-    this.danger = false,
-    this.enabled = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF62CDBD) : CampusTheme.primary;
-    final subText = isDark
-        ? Theme.of(context).colorScheme.onSurfaceVariant
-        : CampusTheme.subText;
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    final errorColor = Theme.of(context).colorScheme.error;
-
-    final iconColor = danger ? errorColor : accent;
-
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 76),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 44,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Icon(icon, size: 27, color: iconColor),
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.3,
-                        color: subText,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ] else if (onTap != null) ...[
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right, size: 22, color: accent),
-              ],
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -697,9 +500,7 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
           text: '我的个人信息副本', sharePositionOrigin: sharePosition(context));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('保存副本失败，请稍后重试')),
-        );
+        AppFeedback.error('保存副本失败，请稍后重试', context: context);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -722,75 +523,62 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
         : const <Map<String, dynamic>>[];
     final active = widget.data['legal_consents_active'] == true;
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = CampusTheme.pageBackground(context);
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, bg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text('我的个人信息'),
         actions: [
-          IconButton(
-            tooltip: '保存副本',
-            onPressed: _saving ? null : _saveCopy,
-            icon: _saving
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.download_outlined),
-          ),
+          GlassCapsuleActions(children: [
+            IconButton(
+              tooltip: '保存副本',
+              onPressed: _saving ? null : _saveCopy,
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_outlined),
+            ),
+          ])
         ],
-      ),
+      )),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 30),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         physics: const BouncingScrollPhysics(),
         children: [
-          Row(
-            children: [
-              const Expanded(child: _PrivacySectionTitle('账户资料')),
-              Chip(label: Text(active ? '授权有效' : '授权未生效')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _PrivacySectionCard(
+          SettingsSection(
+            title: '账户资料 · ${active ? '授权有效' : '授权未生效'}',
             children: _accountLabels.entries
                 .where((entry) => account.containsKey(entry.key))
                 .map(
-                  (entry) => _DataRow(
-                    label: entry.value,
+                  (entry) => SettingsTile(
+                    title: entry.value,
                     value: _formatValue(entry.key, account[entry.key]),
                   ),
                 )
                 .toList(growable: false),
           ),
-          const SizedBox(height: 18),
-          const _PrivacySectionTitle('授权记录'),
-          const SizedBox(height: 10),
           if (consents.isEmpty)
-            const _PrivacySectionCard(
-              children: [
-                Padding(
-                  padding: EdgeInsets.all(14),
-                  child: Text('暂无可显示的授权记录'),
-                ),
-              ],
+            const SettingsSection(
+              title: '授权记录',
+              children: [SettingsTile(title: '暂无可显示的授权记录')],
             )
           else
-            _PrivacySectionCard(
+            SettingsSection(
+              title: '授权记录',
               children: consents.map((consent) {
                 final document = consent['document']?.toString() ?? '';
                 final revoked = consent['revoked_at'] != null;
-                return ListTile(
-                  dense: true,
-                  title: Text(_documentLabels[document] ?? document),
-                  subtitle: Text(
-                    '版本 ${consent['version'] ?? '-'} · ${revoked ? '已撤销' : '已同意'}',
-                  ),
+                return SettingsTile(
+                  title: _documentLabels[document] ?? document,
+                  subtitle:
+                      '版本 ${consent['version'] ?? '-'} · ${revoked ? '已撤销' : '已同意'}',
                   trailing: Icon(
                     revoked
                         ? Icons.remove_circle_outline
@@ -798,9 +586,7 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
                     size: 20,
                     color: revoked
                         ? Theme.of(context).colorScheme.error
-                        : (isDark
-                            ? const Color(0xFF62CDBD)
-                            : CampusTheme.primary),
+                        : Theme.of(context).colorScheme.primary,
                   ),
                 );
               }).toList(growable: false),
@@ -822,35 +608,5 @@ class _PersonalDataScreenState extends State<_PersonalDataScreen> {
     }
     if (value is bool) return value ? '是' : '否';
     return value.toString();
-  }
-}
-
-class _DataRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _DataRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 76,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: SelectableText(value)),
-        ],
-      ),
-    );
   }
 }

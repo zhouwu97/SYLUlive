@@ -244,8 +244,8 @@ class _AuthExpiredOverlayState extends State<AuthExpiredOverlay>
                   borderRadius: BorderRadius.circular(20),
                   child: FrostedGlass(
                     enabled: frostedGlass,
-                    sigmaX: 20,
-                    sigmaY: 20,
+                    overContent: true,
+                    sigma: 20,
                     child: overlayBody,
                   ),
                 ),

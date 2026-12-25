@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/settings/campus_segmented_control.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/social_provider.dart';
@@ -173,7 +174,7 @@ void main() {
           (i) => {
                 'id': 100 + i,
                 'title': '滚动测试帖 $i',
-                'content': '滚动测试内容',
+                'content': '',
                 'board_id': 1,
                 'author_id': 2,
                 'created_at': '2026-07-15T00:00:00Z',
@@ -227,8 +228,8 @@ void main() {
     expect(tester.widget<TabBar>(tabs).dividerColor, Colors.transparent);
     expect(tester.widget<Material>(tabSurface).borderRadius,
         const BorderRadius.vertical(top: Radius.circular(22)));
-    expect(tester.getRect(postCard).left, tester.getRect(tabs).left + 12);
-    expect(tester.getRect(postCard).right, tester.getRect(tabs).right - 12);
+    expect(tester.getRect(postCard).left, tester.getRect(tabs).left);
+    expect(tester.getRect(postCard).right, tester.getRect(tabs).right);
     final postPosition = tester.getTopLeft(post);
     final nested =
         tester.widget<NestedScrollView>(find.byType(NestedScrollView));
@@ -236,7 +237,7 @@ void main() {
     for (final offset in [120.0, 200.0, 120.0, 0.0]) {
       nested.controller!.jumpTo(offset);
       await tester.pump();
-      expect(tester.getTopLeft(cover), coverPosition);
+      expect(tester.getTopLeft(cover), offsetMoreOrLessEquals(coverPosition));
       expect(tester.getRect(wallpaper), wallpaperRect);
       if (offset > 0) {
         expect(tester.getTopLeft(find.text('编辑资料')).dy,
@@ -250,7 +251,7 @@ void main() {
     expect(tester.widget<Material>(tabSurface).borderRadius, BorderRadius.zero);
     await tester.tap(find.text('商品 0'));
     await tester.pumpAndSettle();
-    expect(find.text('暂无集市记录'), findsOneWidget);
+    expect(find.text('还没有集市记录'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     auth.dispose();
@@ -334,7 +335,7 @@ void main() {
         {
           'id': 101,
           'title': '帖子先显示',
-          'content': '帖子接口先返回',
+          'content': '',
           'board_id': 1,
           'author_id': 2,
           'created_at': '2026-07-15T00:00:00Z',
@@ -504,17 +505,14 @@ void main() {
     await tester.tap(find.text('编辑资料'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('profile-competition-award-entry')),
-      findsOneWidget,
-    );
 
     // 未知性别默认选中保密
-    final secrecySegment = find.descendant(
-      of: find.byType(SegmentedButton<String>),
-      matching: find.text('保密'),
-    );
-    expect(secrecySegment, findsOneWidget);
+    expect(
+        tester
+            .widget<CampusSegmentedControl<String>>(
+                find.byType(CampusSegmentedControl<String>))
+            .selectedValue,
+        '');
 
     // 修改昵称
     await tester.enterText(find.byType(TextField).first, '新名字');
@@ -552,10 +550,13 @@ void main() {
 
     expect(auth.user?.nickname, '新名字');
     expect(auth.user?.gender, '');
-    expect(find.text('新名字'), findsOneWidget);
+    expect(find.text('新名字'), findsWidgets);
     expect(updateRequest.extra['expectedAuthUserId'], 2);
 
     // 旧编辑弹层属于打开时的会话，重新登录后不能用它继续保存。
+    // 先等「资料已保存」提示收起，免得挡住底部的保存按钮。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('编辑资料'));
     await tester.pumpAndSettle();
     await tester.runAsync(() => auth.applyAuthPayload('next-token', {

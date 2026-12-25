@@ -46,7 +46,7 @@ void main() {
     addTearDown(updateCoordinator.dispose);
   });
 
-  testWidgets('通知与后台页面展示状态概览与本地提醒说明', (tester) async {
+  testWidgets('通知与更新页面说明本地提醒不受推送开关影响', (tester) async {
     await tester.pumpWidget(
       _buildTestApp(
         auth: authProvider,
@@ -56,9 +56,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('通知与后台'), findsOneWidget);
-    expect(find.text('远程消息推送'), findsAtLeastNWidgets(1));
-    expect(find.text('本地消息提醒'), findsOneWidget);
-    expect(find.text('本地课程与考试提醒'), findsOneWidget);
+    expect(find.text('通知与更新'), findsOneWidget);
+    expect(find.text('消息推送'), findsOneWidget);
+    expect(find.textContaining('不受这个开关影响'), findsOneWidget);
   });
 }

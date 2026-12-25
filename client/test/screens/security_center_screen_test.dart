@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
 import 'package:shenliyuan/features/academic/data/academic_repository_impl.dart';
 import 'package:shenliyuan/features/academic/data/datasource/jiaowu_local_data_source.dart';
@@ -279,8 +280,8 @@ void main() {
       await _pump(tester, f, const AccountSecurityScreen(),
           theme: profile.theme, scale: profile.scale);
       await _capture(tester, 'account-${profile.name}');
-      await _scrollTo(tester, find.text('修改 APP 密码'), 250);
-      await tester.tap(find.text('修改 APP 密码'));
+      await _scrollTo(tester, find.text('修改密码'), 250);
+      await tester.tap(find.text('修改密码'));
       await tester.pumpAndSettle();
       expect(find.byType(AppAlertDialog), findsOneWidget);
       expect(tester.getSize(find.byType(FilledButton)).height,
@@ -294,18 +295,18 @@ void main() {
     final f = _Fixture()..respond = (_) => throw StateError('离线');
     await _pump(tester, f, const AccountSecurityScreen());
     expect(find.text('账号安全信息加载失败，请重试'), findsOneWidget);
-    expect(find.text('邮箱未绑定'), findsNothing);
+    expect(find.text('未绑定'), findsNothing);
     f.respond = null;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    expect(find.text('App 登录账号：ACCOUNT-7'), findsOneWidget);
+    expect(find.text('ACCOUNT-7'), findsOneWidget);
   });
 
   testWidgets('邮箱验证码校验、发送冷却与关闭恢复', (tester) async {
     final f = _Fixture();
     await _pump(tester, f, const AccountSecurityScreen());
-    await _scrollTo(tester, find.text('邮箱未绑定'), 250);
-    await tester.tap(find.text('邮箱未绑定'));
+    await _scrollTo(tester, find.widgetWithText(SettingsTile, '邮箱'), 250);
+    await tester.tap(find.widgetWithText(SettingsTile, '邮箱'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('发送验证码'));
     await tester.pumpAndSettle();
@@ -342,7 +343,7 @@ void main() {
     await refresh;
     await tester.pumpAndSettle();
     expect(find.textContaining('private-old'), findsNothing);
-    expect(find.text('App 登录账号：ACCOUNT-8'), findsOneWidget);
+    expect(find.text('ACCOUNT-8'), findsOneWidget);
   });
 
   for (final screen in [
@@ -393,8 +394,8 @@ void main() {
     final f = _Fixture();
     f.auth.operation = Completer<AuthResult>();
     await _pump(tester, f, const AccountSecurityScreen());
-    await _scrollTo(tester, find.text('修改 APP 密码'), 300);
-    await tester.tap(find.text('修改 APP 密码'));
+    await _scrollTo(tester, find.text('修改密码'), 300);
+    await tester.tap(find.text('修改密码'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'old-password');
     await tester.enterText(find.byType(TextFormField).at(1), 'new-password');
@@ -603,8 +604,8 @@ void main() {
   testWidgets('改密表单校验长度与数字验证码，旧弹层切号不可提交', (tester) async {
     final f = _Fixture();
     await _pump(tester, f, const AccountSecurityScreen());
-    await _scrollTo(tester, find.text('修改 APP 密码'), 300);
-    await tester.tap(find.text('修改 APP 密码'));
+    await _scrollTo(tester, find.text('修改密码'), 300);
+    await tester.tap(find.text('修改密码'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(1), 'x' * 33);
     await tester.tap(find.widgetWithText(FilledButton, '确认'));
@@ -619,8 +620,8 @@ void main() {
     expect(f.auth.passwordCalls, 0);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
-    await _scrollTo(tester, find.text('邮箱未绑定'), -200);
-    await tester.tap(find.text('邮箱未绑定'));
+    await _scrollTo(tester, find.widgetWithText(SettingsTile, '邮箱'), -200);
+    await tester.tap(find.widgetWithText(SettingsTile, '邮箱'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextFormField).at(0), 'synthetic@example.test');
@@ -638,8 +639,8 @@ void main() {
     final f = _Fixture();
     await _pump(tester, f, const AccountSecurityScreen(),
         theme: ThemeMode.dark, scale: 1.5);
-    await _scrollTo(tester, find.text('邮箱未绑定'), 300);
-    await tester.tap(find.text('邮箱未绑定'));
+    await _scrollTo(tester, find.widgetWithText(SettingsTile, '邮箱'), 300);
+    await tester.tap(find.widgetWithText(SettingsTile, '邮箱'));
     await tester.pumpAndSettle();
     tester.view.viewInsets =
         FakeViewPadding(bottom: 300 * tester.view.devicePixelRatio);
@@ -684,8 +685,8 @@ void main() {
   testWidgets('邮箱绑定与解绑提交中锁定，失败保留输入并可恢复', (tester) async {
     final f = _Fixture();
     await _pump(tester, f, const AccountSecurityScreen());
-    await _scrollTo(tester, find.text('邮箱未绑定'), 250);
-    await tester.tap(find.text('邮箱未绑定'));
+    await _scrollTo(tester, find.widgetWithText(SettingsTile, '邮箱'), 250);
+    await tester.tap(find.widgetWithText(SettingsTile, '邮箱'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextFormField).at(0), 'synthetic@example.test');
@@ -722,8 +723,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '解除'));
     await tester.pumpAndSettle();
     expect(f.auth.removeEmailCalls, 2);
-    await _scrollTo(tester, find.text('邮箱未绑定'), 200);
-    expect(find.text('邮箱未绑定'), findsOneWidget);
+    await _scrollTo(tester, find.widgetWithText(SettingsTile, '邮箱'), 200);
+    expect(find.widgetWithText(SettingsTile, '解除邮箱'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

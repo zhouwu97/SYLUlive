@@ -526,7 +526,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('安全保存登录凭据'), findsNothing);
+      expect(find.text('保存教务密码'), findsNothing);
       expect(find.text('断开本次会话'), findsNothing);
       expect(find.text('删除本机教务账号'), findsNothing);
       expect(find.text('服务器管理教务绑定'), findsNothing);

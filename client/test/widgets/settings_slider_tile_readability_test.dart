@@ -26,7 +26,6 @@ void main() {
                 body: ListView(padding: const EdgeInsets.all(16), children: [
               SettingsSection(children: [
                 SettingsSliderTile(
-                  icon: Icons.blur_on,
                   title: '毛玻璃强度',
                   subtitle: subtitle,
                   value: 1,

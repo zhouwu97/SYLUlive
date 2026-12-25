@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -6,14 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../features/academic/application/academic_session_controller.dart';
-import '../features/academic/domain/academic_repository.dart';
 import '../providers/auth_provider.dart';
 import '../services/publish_session_scope.dart';
 import '../widgets/security_session_guard.dart';
 import '../widgets/campus/campus_theme.dart';
 import '../widgets/settings/settings_page_scaffold.dart';
 import '../widgets/settings/settings_section.dart';
-import '../widgets/settings/settings_status_badge.dart';
 import '../widgets/settings/settings_tile.dart';
 import '../widgets/app_card.dart';
 
@@ -123,6 +122,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                               key: formKey,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
+                                spacing: 12,
                                 children: [
                                   TextFormField(
                                       key: emailKey,
@@ -179,7 +179,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                       enableSuggestions: false,
                                       autocorrect: false,
                                       decoration: const InputDecoration(
-                                          labelText: '当前 APP 密码'),
+                                          labelText: '当前密码'),
                                       validator: (value) =>
                                           value == null || value.isEmpty
                                               ? '请输入当前密码'
@@ -256,6 +256,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                               key: formKey,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
+                                spacing: 12,
                                 children: [
                                   const Text(
                                       '解除后将无法使用此邮箱登录或找回密码，请确认仍可使用其他登录方式。'),
@@ -266,7 +267,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                       enableSuggestions: false,
                                       autocorrect: false,
                                       decoration: const InputDecoration(
-                                          labelText: '当前 APP 密码'),
+                                          labelText: '当前密码'),
                                       validator: (value) =>
                                           value == null || value.isEmpty
                                               ? '请输入当前密码'
@@ -337,12 +338,13 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
               builder: (dialogContext, update) => PopScope(
                     canPop: !submitting,
                     child: AppAlertDialog(
-                      title: const Text('修改 APP 密码'),
+                      title: const Text('修改密码'),
                       content: SingleChildScrollView(
                           child: Form(
                               key: formKey,
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
+                                spacing: 12,
                                 children: [
                                   TextFormField(
                                       onChanged: (value) => oldPassword = value,
@@ -351,7 +353,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                       enableSuggestions: false,
                                       autocorrect: false,
                                       decoration: const InputDecoration(
-                                          labelText: '当前 APP 密码'),
+                                          labelText: '当前密码'),
                                       validator: (value) =>
                                           value == null || value.isEmpty
                                               ? '请输入当前密码'
@@ -363,7 +365,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                                       enableSuggestions: false,
                                       autocorrect: false,
                                       decoration: const InputDecoration(
-                                          labelText: '新 APP 密码'),
+                                          labelText: '新密码'),
                                       validator: (value) => value == null ||
                                               value.runes.length < 8 ||
                                               value.runes.length > 32
@@ -414,9 +416,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
   void _message(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(message)));
+      AppFeedback.info(message, context: context);
     }
   }
 
@@ -452,8 +452,6 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     }
 
     final localAcademic = context.watch<AcademicSessionController>();
-    final usesLocalAcademic =
-        localAcademic.sourceKind == AcademicSourceKind.local;
     final supportsGrades = localAcademic.capabilities.supportsGrades;
     final identity = localAcademic.identity;
     final user = context.watch<AuthProvider>().user;
@@ -463,129 +461,61 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         loginAccount.isNotEmpty ? loginAccount : 'App ID ${user?.id ?? ''}';
     final loginMethods =
         (_security?['login_methods'] as List? ?? user?.loginMethods ?? const [])
-            .map((method) => method == 'student_id' ? '原学号（兼容）' : '邮箱')
+            .map((method) => method == 'student_id' ? '学号' : '邮箱')
             .join('、');
 
     return SettingsPageScaffold(
       title: '账号与安全',
       onRefresh: _reload,
       children: [
-        // 顶部状态卡
         SettingsSection(
-          title: '状态卡',
+          title: '登录',
+          footer: loginMethods.isEmpty ? null : '可以用$loginMethods登录。',
           children: [
             SettingsTile(
-              icon: Icons.verified_user_outlined,
-              title: '当前教务账号',
-              subtitle: identity == null
-                  ? '尚未配置教务账号'
-                  : '${identity.providerId.displayName} · ${identity.studentId}',
-              trailing: SettingsStatusBadge(
-                label: identity == null ? '未配置' : '已配置',
-                type: identity != null
-                    ? SettingsStatusBadgeType.success
-                    : SettingsStatusBadgeType.neutral,
-              ),
-              showChevron: false,
+              title: 'App 账号',
+              value: accountLabel,
             ),
             SettingsTile(
-              icon: Icons.mark_email_read_outlined,
-              title: '安全邮箱状态',
-              subtitle: _emailBound ? _emailLabel : '请绑定邮箱，用于 App 登录与找回密码',
-              trailing: SettingsStatusBadge(
-                label: _emailBound ? '已绑定' : '未绑定',
-                type: _emailBound
-                    ? SettingsStatusBadgeType.success
-                    : SettingsStatusBadgeType.neutral,
-              ),
-              showChevron: false,
-            ),
-            SettingsTile(
-              icon: Icons.school_outlined,
-              title: '教务系统状态',
-              subtitle: usesLocalAcademic
-                  ? '本机直连教务，会话材料仅保存在设备安全存储或内存中'
-                  : '新身份路径只保存确认状态，旧兼容部署可能保存必要凭据',
-              trailing: SettingsStatusBadge(
-                label: localAcademic.isAuthenticated ? '已连接' : '未连接',
-                type: localAcademic.isAuthenticated
-                    ? SettingsStatusBadgeType.success
-                    : SettingsStatusBadgeType.neutral,
-              ),
-              showChevron: false,
-            ),
-          ],
-        ),
-
-        // 账号身份
-        SettingsSection(
-          title: '账号身份',
-          children: [
-            SettingsTile(
-              icon: Icons.badge_outlined,
-              title: 'App 登录账号：$accountLabel',
-              subtitle: '更换或解绑教务不会改变 App 登录账号',
-              showChevron: false,
-            ),
-            SettingsTile(
-              icon: Icons.email_outlined,
-              title: _emailBound ? '邮箱：$_emailLabel' : '邮箱未绑定',
-              subtitle: _emailBound ? '请使用邮箱和 App 密码登录' : '请完成邮箱验证，之后使用邮箱登录',
+              title: '邮箱',
+              value: _emailBound ? _emailLabel : '未绑定',
               onTap: _showEmailEditor,
+            ),
+            SettingsTile(
+              title: '修改密码',
+              onTap: _showChangePasswordDialog,
             ),
             if (_emailBound &&
                 (_security?['login_methods'] as List? ?? const [])
                     .contains('student_id'))
               SettingsTile(
-                icon: Icons.link_off_outlined,
                 title: '解除邮箱',
-                subtitle: '解除前需保留可用的其他登录方式',
                 onTap: _removeEmail,
                 danger: true,
               ),
           ],
         ),
-
-        // 登录与找回
         SettingsSection(
-          title: '登录与找回',
+          title: '教务',
+          footer: supportsGrades
+              ? '课表和成绩加密保存在这台手机上，离线也能看。更换教务账号不影响 App 账号。'
+              : '课表加密保存在这台手机上，离线也能看。更换教务账号不影响 App 账号。',
           children: [
             SettingsTile(
-              icon: Icons.key_outlined,
-              title: 'APP 登录方式',
-              subtitle: loginMethods.isNotEmpty ? loginMethods : '学号 / 邮箱',
-              showChevron: false,
-            ),
-            SettingsTile(
-              icon: Icons.password_outlined,
-              title: '修改 APP 密码',
-              subtitle: '更改沈理校园账号的登录密码',
-              onTap: _showChangePasswordDialog,
-            ),
-          ],
-        ),
-
-        // 教务连接
-        SettingsSection(
-          title: '教务连接',
-          children: [
-            SettingsTile(
-              icon: Icons.school_outlined,
-              title: '教务身份与本机连接',
-              subtitle: '管理本科、研究生教务账号和本机连接',
+              title: '教务账号',
+              subtitle: identity == null
+                  ? null
+                  : '${identity.providerId.displayName} · ${identity.studentId}',
+              value: identity == null
+                  ? '未绑定'
+                  : localAcademic.isAuthenticated
+                      ? '已连接'
+                      : '未连接',
               onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => const AcademicDataSettingsScreen()));
                 if (mounted) await _reload();
               },
-            ),
-            SettingsTile(
-              icon: Icons.hub_outlined,
-              title: '本机教务资料缓存',
-              subtitle: supportsGrades
-                  ? '课表、成绩按 App 账号隔离并加密缓存，用于离线查看'
-                  : '研究生课表按 App 账号和教务身份隔离并加密缓存，用于离线查看',
-              showChevron: false,
             ),
           ],
         ),
@@ -646,9 +576,7 @@ class _EmailCodeButtonState extends State<_EmailCodeButton> {
         if (_cooldown <= 0) timer.cancel();
       });
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(result.success ? '验证码已发送' : result.errorMessage ?? '发送失败')));
+    AppFeedback.error(result.success ? '验证码已发送' : result.errorMessage ?? '发送失败', context: context);
   }
 
   @override

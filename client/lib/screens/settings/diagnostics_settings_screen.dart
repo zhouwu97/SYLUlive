@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -198,28 +199,28 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
       return <String>[];
     }
     if (info.error != null && info.error!.contains('原生诊断读取失败')) {
-      return <String>['暂时无法读取原生推送状态'];
+      return <String>['暂时读不到推送状态'];
     }
 
     final issues = <String>[];
     if (info.registrationId == null || info.registrationId!.isEmpty) {
-      issues.add('未获取到设备 RegistrationID');
+      issues.add('还没连上推送服务');
     }
     if (!info.notificationsEnabled) {
-      issues.add('系统通知总开关已关闭');
+      issues.add('系统没有允许通知');
     }
     if (!info.privateMessageChannelExists) {
-      issues.add('私信通知渠道未建立');
+      issues.add('私信通知还没准备好');
     }
     if (info.privateMessageChannelBlocked) {
-      issues.add('私信通知渠道已被单独屏蔽');
+      issues.add('系统关闭了私信通知');
     }
     if (info.aliasLastStatus == '失败' ||
         info.storedAliasState == 'pending_bind') {
-      issues.add('设备 Alias 处于待绑定或失败状态');
+      issues.add('推送还没和账号关联');
     }
     if (info.error != null && !info.error!.contains('原生诊断读取失败')) {
-      issues.add('诊断过程出现异常');
+      issues.add('检查时出错');
     }
     return issues;
   }
@@ -251,21 +252,14 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
     }
 
     Clipboard.setData(ClipboardData(text: sb.toString()));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('诊断信息已复制到剪贴板（敏感 ID 已掩码）'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    AppFeedback.success('诊断信息已复制到剪贴板（敏感 ID 已掩码）', context: context);
   }
 
   Future<void> _handleRepairPush() async {
     if (_repairingPush) return;
     final auth = context.read<AuthProvider>();
     if (!auth.isLoggedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先登录账号，再进行远程推送修复')),
-      );
+      AppFeedback.info('请先登录账号，再进行远程推送修复', context: context);
       return;
     }
 
@@ -289,7 +283,6 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final auth = context.watch<AuthProvider>();
     final isLoggedIn = auth.isLoggedIn && auth.user != null;
     final info = _info;
@@ -306,53 +299,41 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
           const SettingsSection(
             children: [
               SettingsTile(
-                icon: Icons.sync_rounded,
-                title: '正在读取诊断状态...',
-                subtitle: '正在检查极光推送、通知权限与保活状态',
+                title: '正在检查…',
                 showChevron: false,
               ),
             ],
           )
         else if (info != null) ...[
           SettingsSection(
-            title: '诊断结论',
+            title: '检查结果',
             children: [
               if (isUnsupported)
-                SettingsTile(
-                  icon: Icons.info_outline_rounded,
-                  iconColor: AppThemeTokens.of(context).textSecondary,
-                  title: '当前平台不支持远程推送',
-                  subtitle: '课程和考试本地提醒仍可正常使用。仅 Android / iOS 移动端支持远程推送。',
-                  trailing: const SettingsStatusBadge(
+                const SettingsTile(
+                  title: '此设备不支持消息推送',
+                  subtitle: '课程和考试提醒仍可正常使用',
+                  trailing: SettingsStatusBadge(
                     label: '不支持',
                     type: SettingsStatusBadgeType.neutral,
                   ),
                   showChevron: false,
                 )
               else if (isOptedOut)
-                SettingsTile(
-                  icon: Icons.notifications_off_outlined,
-                  iconColor: AppThemeTokens.of(context).textSecondary,
-                  title: '远程推送未启用',
-                  subtitle: '你已主动关闭远程推送，这不是故障。可在通知与后台设置中开启。',
-                  trailing: const SettingsStatusBadge(
+                const SettingsTile(
+                  title: '消息推送已关闭',
+                  subtitle: '可以在“通知与更新”里打开',
+                  trailing: SettingsStatusBadge(
                     label: '未启用',
                     type: SettingsStatusBadgeType.neutral,
                   ),
                   showChevron: false,
                 )
               else
-                SettingsTile(
-                  icon: issues.isEmpty
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.warning_amber_rounded,
-                  iconColor: issues.isEmpty
-                      ? CampusTheme.green
-                      : CampusTheme.orange, // theme: fixed 诊断正常、需处理、警告状态色
+                SettingsTile( // theme: fixed 诊断正常、需处理、警告状态色
                   title:
                       issues.isEmpty ? '通知状态正常' : '发现 ${issues.length} 项需要处理',
                   subtitle:
-                      issues.isEmpty ? '系统通知权限正常，推送通道连接顺畅' : issues.join('；'),
+                      issues.isEmpty ? '能正常收到消息' : issues.join('；'),
                   trailing: SettingsStatusBadge(
                     label: issues.isEmpty ? '正常' : '需处理 (${issues.length})',
                     type: issues.isEmpty
@@ -366,13 +347,11 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
 
           // 快捷处理
           SettingsSection(
-            title: '快捷处理',
+            title: '处理',
             children: [
               if (isOptedOut)
                 SettingsTile(
-                  icon: Icons.notifications_active_outlined,
-                  title: '前往通知与后台设置',
-                  subtitle: '开启远程消息推送与相关通知权限',
+                  title: '去打开消息推送',
                   onTap: () {
                     Navigator.push(
                       context,
@@ -387,11 +366,7 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
                 if (!info.notificationsEnabled ||
                     info.privateMessageChannelBlocked)
                   SettingsTile(
-                    icon: Icons.settings_applications_outlined,
-                    title: '前往系统通知设置',
-                    subtitle: info.privateMessageChannelBlocked
-                        ? '调整私信通知渠道的独立开关与重要度'
-                        : '开启应用通知权限或解除私信渠道屏蔽',
+                    title: '去系统设置打开通知',
                     onTap: () {
                       if (info.privateMessageChannelBlocked) {
                         PushSettingsService.openNotificationChannelSettings(
@@ -404,9 +379,7 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
                   ),
                 if (!isLoggedIn && info.optedIn)
                   SettingsTile(
-                    icon: Icons.account_circle_outlined,
-                    title: '登录账号以同步推送状态',
-                    subtitle: '未登录状态下无法绑定极光 Alias 设备别名',
+                    title: '登录后才能收到消息',
                     onTap: () {
                       Navigator.push(
                         context,
@@ -419,16 +392,13 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
                   ),
                 if (isLoggedIn && info.optedIn && issues.isNotEmpty)
                   SettingsTile(
-                    icon: Icons.refresh_rounded,
-                    title: _repairingPush ? '正在重新注册...' : '重新注册与重新绑定',
-                    subtitle: '再次向极光推送登记当前设备与 Alias',
+                    title: _repairingPush ? '正在重新连接…' : '重新连接推送',
                     enabled: !_repairingPush,
                     onTap: _handleRepairPush,
                   ),
               ],
               SettingsTile(
-                icon: Icons.autorenew_rounded,
-                title: '刷新诊断数据',
+                title: '重新检查',
                 onTap: _loadDiagnostics,
               ),
             ],
@@ -436,37 +406,19 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
 
           // 详细技术信息 (ExpansionTile)
           SettingsSection(
-            title: '详细技术状态',
+            title: '技术信息',
             children: [
               Theme(
                 data: Theme.of(context).copyWith(
                   dividerColor: Colors.transparent,
                 ),
                 child: ExpansionTile(
-                  leading: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(
-                              0xFF1B3B36) // theme: fixed 技术诊断、运行日志、反馈入口识别色
-                          : const Color(
-                              0xFFE4F4F0), // theme: fixed 技术诊断、运行日志、反馈入口识别色
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: const Icon(
-                      Icons.bug_report_outlined,
-                      size: 22,
-                      color:
-                          CampusTheme.primary, // theme: fixed 技术诊断、运行日志、反馈入口识别色
-                    ),
-                  ),
                   title: const Text(
-                    '极光推送技术诊断参数',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    '推送技术参数',
+                    style: TextStyle(fontSize: 16),
                   ),
                   subtitle: const Text(
-                    '查看 RegistrationID、Alias 绑定日志与通道状态',
+                    '反馈问题时可以复制给我们',
                     style: TextStyle(fontSize: 12.5),
                   ),
                   childrenPadding: const EdgeInsets.symmetric(
@@ -530,15 +482,7 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
           title: '日志与反馈',
           children: [
             SettingsTile(
-              icon: Icons.history_rounded,
-              iconBgColor: isDark
-                  ? const Color(0xFF1A334E) // theme: fixed 诊断、日志、反馈入口识别色
-                  : const Color(0xFFE6F0FA), // theme: fixed 技术诊断、运行日志、反馈入口识别色
-              iconColor: isDark
-                  ? const Color(0xFF82B1FF) // theme: fixed 诊断、日志、反馈入口识别色
-                  : const Color(0xFF2A72D4), // theme: fixed 技术诊断、运行日志、反馈入口识别色
-              title: '运行诊断日志',
-              subtitle: '查看网络请求、推送事件与异常抓取记录',
+              title: '运行日志',
               onTap: () {
                 Navigator.push(
                   context,
@@ -549,15 +493,7 @@ class _DiagnosticsSettingsScreenState extends State<DiagnosticsSettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Icons.feedback_outlined,
-              iconBgColor: isDark
-                  ? const Color(0xFF3D2A1A) // theme: fixed 诊断、日志、反馈入口识别色
-                  : const Color(0xFFFDF0E6), // theme: fixed 技术诊断、运行日志、反馈入口识别色
-              iconColor: isDark
-                  ? const Color(0xFFFFB74D) // theme: fixed 诊断、日志、反馈入口识别色
-                  : const Color(0xFFE07A2B), // theme: fixed 技术诊断、运行日志、反馈入口识别色
-              title: '问题与建议反馈',
-              subtitle: '在线提交页面异常、功能建议或改进想法',
+              title: '反馈问题或建议',
               onTap: () {
                 Navigator.push(
                   context,

@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'dart:io';
@@ -29,7 +31,7 @@ class BackgroundPickerSheet extends StatefulWidget {
   });
 
   static Future<void> show(BuildContext context, {bool isLandscape = false}) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -165,11 +167,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('当前使用预览图，登录后重新选择可下载高清壁纸'),
-          ),
-        );
+        AppFeedback.info('当前使用预览图，登录后重新选择可下载高清壁纸', context: context);
       }
       return;
     }
@@ -191,9 +189,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
     if (!mounted || !ModalRoute.of(context)!.isCurrent) return;
     await _setBackground(themeProvider, isLandscape, source, fillScreen: true);
     if (mounted && source == wallpaperThumbnail(assetName)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已使用离线预览图，重新选择可重试高清下载')),
-      );
+      AppFeedback.success('已使用离线预览图，重新选择可重试高清下载', context: context);
     }
   }
 
@@ -224,7 +220,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
           AndroidUiSettings(
             toolbarTitle: '裁剪背景图片',
             toolbarColor: const Color(
-                0xFF147C72), // theme: fixed Android 原生裁剪工具栏，P1.5 真机时迁移
+                0xFF2A6FEB), // theme: fixed Android 原生裁剪工具栏，P1.5 真机时迁移
             toolbarWidgetColor:
                 Colors.white, // theme: fixed Android 原生裁剪工具栏，P1.5 真机时迁移
             initAspectRatio: CropAspectRatioPreset.original,
@@ -255,9 +251,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
       debugPrint('Pick gallery background failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('设置背景失败'),
-              backgroundColor: Colors.red), // theme: fixed 裁剪失败、删除背景危险操作语义色
+          const SnackBar(content: Text('设置背景失败')), // theme: fixed 裁剪失败、删除背景危险操作语义色
         );
       }
     }
@@ -356,7 +350,7 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
       ),
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.only(
         left: 20,
@@ -498,15 +492,15 @@ class _BackgroundPickerSheetState extends State<BackgroundPickerSheet> {
                                     child: Container(
                                       padding: const EdgeInsets.all(4),
                                       decoration: BoxDecoration(
-                                        color:
-                                            AppThemeTokens.of(context).primary,
+                                        color: AppThemeTokens.of(context)
+                                            .primaryFill,
                                         shape: BoxShape.circle,
                                       ),
                                       child: Icon(
                                         Icons.check_rounded,
                                         size: 14,
                                         color: AppThemeTokens.of(context)
-                                            .onPrimary,
+                                            .onPrimaryFill,
                                       ),
                                     ),
                                   ),

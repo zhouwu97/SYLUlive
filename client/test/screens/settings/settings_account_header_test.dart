@@ -42,7 +42,7 @@ void main() {
   testWidgets('展示 App 账号与未绑定专业保护', (tester) async {
     await tester.pumpWidget(_buildHeader(_user(loginAccount: 'user@example.com')));
 
-    expect(find.text('App 账号：user@example.com'), findsOneWidget);
+    expect(find.text('user@example.com'), findsOneWidget);
     expect(find.text('计算机科学与技术'), findsNothing);
   });
 

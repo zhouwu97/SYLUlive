@@ -85,10 +85,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('${provider.displayName} · CURRENT'), findsOneWidget);
         expect(find.textContaining('OLD-GRADUATE'), findsNothing);
-        await tester.scrollUntilVisible(find.text('App 登录账号：ORIGINAL'), 200);
-        expect(find.text('App 登录账号：ORIGINAL'), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('邮箱未绑定'), 150);
-        await tester.tap(find.text('邮箱未绑定'));
+        await tester.scrollUntilVisible(find.text('ORIGINAL'), 200);
+        expect(find.text('ORIGINAL'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('未绑定'), 150);
+        await tester.tap(find.text('未绑定'));
         await tester.pumpAndSettle();
         expect(find.text('绑定邮箱'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -152,7 +152,7 @@ void main() {
         child: const GoldenTestApp(
             home: Scaffold(body: SettingsAccountHeader()))));
     await tester.pumpAndSettle();
-    expect(find.text('App 账号：ORIGINAL'), findsOneWidget);
+    expect(find.text('ORIGINAL'), findsOneWidget);
     expect(find.textContaining('OLD-GRADUATE'), findsNothing);
   });
 }

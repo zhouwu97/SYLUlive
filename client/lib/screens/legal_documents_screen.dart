@@ -1,11 +1,14 @@
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_tile.dart';
 import '../widgets/app_page_background.dart';
 import '../legal/legal_documents.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/campus/campus_theme.dart';
+import '../widgets/fading_app_bar.dart';
 
 class LegalDocumentsScreen extends StatelessWidget {
   final String? initialDocumentId;
@@ -32,7 +35,7 @@ class LegalDocumentsScreen extends StatelessWidget {
         : LegalDocuments.byId(initialDocumentId!);
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, bg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, bg),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -40,33 +43,22 @@ class LegalDocumentsScreen extends StatelessWidget {
         centerTitle: true,
         title: Text(
           initial?.title ?? '协议与隐私政策',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
-      ),
+      )),
       body: initial == null
           ? ListView(
               addRepaintBoundaries: false,
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                AppCardSurface(
-                  decoration: BoxDecoration(
-                    color: isDark ? CampusTheme.darkCard : CampusTheme.card,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                  ),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < LegalDocuments.all.length; i++) ...[
-                        if (i > 0) const AppCardDivider(height: 1),
-                        ListTile(
-                          title: Text(LegalDocuments.all[i].title),
-                          subtitle: Text(LegalDocuments.all[i].summary),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => open(context,
-                              documentId: LegalDocuments.all[i].id),
-                        ),
-                      ],
-                    ],
-                  ),
+                SettingsSection(
+                  children: [
+                    for (final document in LegalDocuments.all)
+                      SettingsTile(
+                        title: document.title,
+                        subtitle: document.summary,
+                        onTap: () => open(context, documentId: document.id),
+                      ),
+                  ],
                 ),
               ],
             )

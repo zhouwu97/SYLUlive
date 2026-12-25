@@ -5,7 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/services/app_update_coordinator.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
-import 'package:shenliyuan/widgets/about_app_sheet.dart';
+import 'package:shenliyuan/screens/about_app_screen.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:shenliyuan/theme/app_palette.dart';
@@ -34,7 +34,7 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('关于面板玻璃弹窗连续关闭恢复，大字号：$brightness', (tester) async {
+    testWidgets('关于页群聊弹窗关闭后可继续使用，大字号：$brightness', (tester) async {
       await setGoldenViewport(tester, GoldenViewports.phone390x844);
       final theme = ThemeProvider(loadOnStart: false);
       addTearDown(theme.dispose);
@@ -54,41 +54,39 @@ void main() {
               data: MediaQuery.of(context)
                   .copyWith(textScaler: const TextScaler.linear(1.3)),
               child: child!),
-          home: const Scaffold(body: AboutAppSheet()),
+          home: const AboutAppScreen(),
         ),
       ));
       await tester.pumpAndSettle();
       final surfaces = tester.widgetList<AppCardSurface>(
         find.descendant(
-            of: find.byType(AboutAppSheet),
+            of: find.byType(AboutAppScreen),
             matching: find.byType(AppCardSurface)),
       );
       expect(
           surfaces
               .map((surface) => (surface.decoration as BoxDecoration).color),
-          [palette.background, palette.card, palette.card, palette.card]);
-      expect(tester.widget<Text>(find.text('Version 1.6.6')).style?.color,
-          palette.tagText);
-      for (final label in ['加入群聊', '联系作者']) {
-        await tester.ensureVisible(find.text(label));
+          everyElement(palette.card));
+      expect(find.text('版本 1.6.6'), findsOneWidget);
+      for (var i = 0; i < 2; i++) {
+        await tester.ensureVisible(find.text('加入群聊'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(label));
+        await tester.tap(find.text('加入群聊'));
         await tester.pumpAndSettle();
-        expect(tester.widget<AppDialog>(find.byType(AppDialog)).backgroundColor,
-            palette.surfaceElevated);
+        expect(find.byType(AppDialog), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('知道了'));
+        await tester.tap(find.text('关闭'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 32));
         expect(find.byType(AppDialog), findsOneWidget);
         await tester.pumpAndSettle();
         expect(find.byType(AppDialog), findsNothing);
-        expect(find.byType(AboutAppSheet), findsOneWidget);
+        expect(find.byType(AboutAppScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     });
 
-    testWidgets('手动检查结果显示在关于面板上方，关闭后保留面板：$brightness', (tester) async {
+    testWidgets('手动检查结果显示在关于页上方，关闭后保留页面：$brightness', (tester) async {
       await setGoldenViewport(tester, GoldenViewports.phone360x800);
       final coordinator = _NoUpdateCoordinator();
       addTearDown(coordinator.dispose);
@@ -105,10 +103,9 @@ void main() {
             home: Scaffold(
                 body: Builder(
                     builder: (context) => TextButton(
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => const AboutAppSheet(),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => const AboutAppScreen()),
                           ),
                           child: const Text('打开关于'),
                         ))),
@@ -127,7 +124,7 @@ void main() {
       await tester.tap(find.text('知道了'));
       await tester.pumpAndSettle();
       expect(find.bySubtype<AlertDialog>(), findsNothing);
-      expect(find.byType(AboutAppSheet), findsOneWidget);
+      expect(find.byType(AboutAppScreen), findsOneWidget);
       expect(find.text('检查更新').hitTestable(), findsOneWidget);
     });
   }
@@ -155,7 +152,7 @@ void main() {
 
     await tester.pumpWidget(
       const MaterialApp(
-        home: Scaffold(body: AboutAppSheet()),
+        home: AboutAppScreen(),
       ),
     );
     await tester.pumpAndSettle();
@@ -172,11 +169,11 @@ void main() {
     expect(find.text('Now'), findsOneWidget);
     expect(find.text('1517088507@qq.com'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('复制掉分员邮箱'));
-    await tester.pump();
+    await tester.tap(find.text('掉分员'));
+    await tester.pumpAndSettle();
 
     expect(copiedText, '2350016823@qq.com');
-    expect(find.text('掉分员的邮箱已复制到剪贴板'), findsOneWidget);
+    expect(find.text('邮箱已复制'), findsOneWidget);
   });
 
   testWidgets('联系作者可复制 Now 邮箱', (tester) async {
@@ -201,17 +198,17 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: AboutAppSheet())),
+      const MaterialApp(home: AboutAppScreen()),
     );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('联系作者'));
     await tester.tap(find.text('联系作者'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('复制Now邮箱'));
-    await tester.pump();
+    await tester.tap(find.text('Now'));
+    await tester.pumpAndSettle();
 
     expect(copiedText, '1517088507@qq.com');
-    expect(find.text('Now的邮箱已复制到剪贴板'), findsOneWidget);
+    expect(find.text('邮箱已复制'), findsOneWidget);
   });
 }

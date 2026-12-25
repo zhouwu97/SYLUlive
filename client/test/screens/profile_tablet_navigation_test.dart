@@ -109,7 +109,7 @@ class _Adapter implements HttpClientAdapter {
       final post = {
         'id': market ? 202 : 201,
         'title': market ? '主页测试商品' : '主页测试帖子',
-        'content': '对齐测试内容',
+        'content': '',
         'board_id': market ? 2 : 1,
         'author_id': 70,
         'created_at': '2026-10-08T00:00:00Z',
@@ -247,18 +247,18 @@ void main() {
     expect(find.byType(MyContentScreen), findsOneWidget);
     expect(tester.getTopLeft(find.byType(MyContentScreen)).dx, 492);
     expect(h.rootKey.currentState!.canPop(), isFalse);
-    await _tapEntry(tester, '关注的人');
+    await _tapEntry(tester, '关注');
     expect(find.byType(MyContentScreen), findsNothing);
-    expect(find.text('暂无关注'), findsOneWidget);
-    await _tapEntry(tester, '关注我的');
+    expect(find.text('还没有关注的人'), findsOneWidget);
+    await _tapEntry(tester, '粉丝');
     expect(
         tester
             .widget<SocialListScreen>(find.byType(SocialListScreen))
             .initialIndex,
         1);
-    expect(find.text('暂无粉丝'), findsOneWidget);
-    await _tapEntry(tester, '关注的人');
-    expect(find.text('暂无关注'), findsOneWidget);
+    expect(find.text('还没有粉丝'), findsOneWidget);
+    await _tapEntry(tester, '关注');
+    expect(find.text('还没有关注的人'), findsOneWidget);
     expect(tester.state(find.byType(ProfileScreen)), same(masterState));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -270,7 +270,7 @@ void main() {
   testWidgets('右侧路由不能遮掉左侧我的主页的读屏和触控入口', (tester) async {
     final handle = tester.ensureSemantics();
     await _show(tester);
-    await _tapEntry(tester, '关注的人');
+    await _tapEntry(tester, '关注');
     final labels = <String>[];
     void collect(SemanticsNode node) {
       labels.add(node.label);
@@ -282,10 +282,10 @@ void main() {
 
     collect(tester
         .binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!);
-    expect(labels.any((label) => label.contains('关注的人')), isTrue);
-    expect(labels.any((label) => label.contains('关注我的')), isTrue);
+    expect(labels.any((label) => label.contains('关注')), isTrue);
+    expect(labels.any((label) => label.contains('粉丝')), isTrue);
     expect(labels.any((label) => label.contains('关注与粉丝')), isTrue);
-    expect(_entry('关注我的').hitTestable(), findsOneWidget);
+    expect(_entry('粉丝').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     handle.dispose();
   });
@@ -299,7 +299,7 @@ void main() {
             .first)
         .position;
     final offset = position.pixels;
-    await tester.tap(find.text('界面设置'));
+    await tester.tap(find.text('界面'));
     await tester.pumpAndSettle();
     expect(find.byType(AppearanceSettingsScreen), findsOneWidget);
     expect(tester.getTopLeft(find.byType(AppearanceSettingsScreen)).dx, 492);
@@ -324,11 +324,11 @@ void main() {
         widget is Image && widget.image is AspectPreservingResizeImage);
     expect(wallpaper, findsOneWidget);
     expect(find.descendant(of: _detail(), matching: wallpaper), findsNothing);
-    await tester.tap(find.text('界面设置'));
+    await tester.tap(find.text('界面'));
     await tester.pumpAndSettle();
     expect(wallpaper, findsOneWidget);
     expect(find.descendant(of: _detail(), matching: wallpaper), findsNothing);
-    expect(find.text('字体大小'), findsOneWidget);
+    expect(find.text('外观模式'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -387,7 +387,7 @@ void main() {
       final h =
           await _show(tester, size: size, rail: size.width < 600 ? 0 : 112);
       await tester.pumpAndSettle();
-      await _tapEntry(tester, '关注的人');
+      await _tapEntry(tester, '关注');
       expect(h.rootKey.currentState!.canPop(), isTrue);
       expect(_master(), findsNothing);
       expect(find.byType(SocialListScreen), findsOneWidget);
@@ -400,15 +400,16 @@ void main() {
 
   testWidgets('分栏收窄再展开保留详情实例、选中标签和左侧滚动', (tester) async {
     await _show(tester);
-    await _tapEntry(tester, '关注的人');
-    await tester.tap(find.text('粉丝'));
+    await _tapEntry(tester, '关注');
+    await tester.tap(
+        find.descendant(of: _detail(), matching: find.text('粉丝')));
     await tester.pumpAndSettle();
     final detailState = tester.state(find.byType(SocialListScreen));
     for (final size in [const Size(800, 1000), const Size(1280, 800)]) {
       await setGoldenViewport(tester, size);
       await tester.pumpAndSettle();
       expect(tester.state(find.byType(SocialListScreen)), same(detailState));
-      expect(find.text('暂无粉丝'), findsOneWidget);
+      expect(find.text('还没有粉丝'), findsOneWidget);
       expect(_master(), size.width < 952 ? findsNothing : findsOneWidget);
     }
     await setGoldenViewport(tester, const Size(600, 800));
@@ -423,7 +424,7 @@ void main() {
   testWidgets('右侧加载、失败和重试不覆盖我的主页', (tester) async {
     final adapter = _Adapter()..socialPending = Completer<ResponseBody>();
     await _show(tester, adapter: adapter);
-    await tester.tap(_entry('关注的人'));
+    await tester.tap(_entry('关注'));
     await _advance(tester);
     expect(
         find.descendant(
@@ -436,7 +437,7 @@ void main() {
     expect(find.text('获取关注列表失败，请稍后重试'), findsOneWidget);
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    expect(find.text('暂无关注'), findsOneWidget);
+    expect(find.text('还没有关注的人'), findsOneWidget);
     expect(_entry('分栏测试'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -449,7 +450,7 @@ void main() {
   ]) {
     testWidgets('会话变化清空右侧详情 $transition', (tester) async {
       final h = await _show(tester, admin: transition == 'revoke');
-      await _tapEntry(tester, '关注的人');
+      await _tapEntry(tester, '关注');
       if (transition == 'switch') h.auth.changeSession(id: 71);
       if (transition == 'logout') h.auth.changeSession(login: false);
       if (transition == 'same-account-login') h.auth.changeSession();
@@ -467,7 +468,7 @@ void main() {
       ..socialPending = Completer<ResponseBody>()
       ..unreadPending = Completer<ResponseBody>();
     final h = await _show(tester, adapter: adapter);
-    await tester.tap(_entry('关注的人'));
+    await tester.tap(_entry('关注'));
     await _advance(tester);
     final socialPending = adapter.socialPending!;
     final unreadPending = adapter.unreadPending!;
@@ -484,7 +485,7 @@ void main() {
     unreadPending.complete(adapter.response({'count': 88}));
     await tester.pumpAndSettle();
     expect(find.text('旧账号内容'), findsNothing);
-    expect(find.text('88条新通知'), findsNothing);
+    expect(find.text('88 条新通知'), findsNothing);
     expect(find.text('选择左侧功能查看详情'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -497,7 +498,7 @@ void main() {
       for (final glass in [false, true]) {
         await h.theme.setFrostedGlass(glass);
         await tester.pumpAndSettle();
-        expect(find.text('界面设置'), findsOneWidget);
+        expect(find.text('界面'), findsOneWidget);
         expect(tester.getRect(_master()).right, tester.getRect(_detail()).left);
         expect(tester.takeException(), isNull);
       }
@@ -506,7 +507,7 @@ void main() {
 
   testWidgets('其他根标签启用时，我的详情不会截获系统返回', (tester) async {
     final h = await _show(tester);
-    await _tapEntry(tester, '关注的人');
+    await _tapEntry(tester, '关注');
     currentHomeTabIndex.value = 0;
     await tester.pumpAndSettle();
     expect(

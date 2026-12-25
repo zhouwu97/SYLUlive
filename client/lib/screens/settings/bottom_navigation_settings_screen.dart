@@ -86,7 +86,6 @@ class _BottomNavigationSettingsScreenState
                   '选择「关」可使用普通悬浮$navigationName。')),
           SettingsSection(title: '玻璃材质', children: [
             SettingsTile(
-              icon: Icons.water_drop_outlined,
               title: '清透材质',
               subtitle: '减少雾化与着色，让背景更清晰地透过$navigationName',
               trailing: SettingsSwitch(
@@ -102,7 +101,6 @@ class _BottomNavigationSettingsScreenState
           SettingsSection(title: '动画强度', children: [
             SettingsSliderTile(
               key: const ValueKey('bottom-nav-intensity'),
-              icon: Icons.animation_outlined,
               title: '材质跟随强度',
               subtitle: '调节形变与回弹幅度',
               value: activeIntensity,
@@ -115,7 +113,6 @@ class _BottomNavigationSettingsScreenState
             ),
             if (_saveFailed)
               SettingsTile(
-                icon: Icons.error_outline_rounded,
                 title: '液态效果设置未保存',
                 subtitle: '当前效果仍有效，点击重试保存',
                 onTap: () => _saveEffect((theme) =>
@@ -124,28 +121,16 @@ class _BottomNavigationSettingsScreenState
               ),
           ]),
           SettingsSection(title: '效果预设', children: [
-            RadioGroup<BottomNavPerformanceMode>(
-              groupValue: activeMode,
-              onChanged: (mode) {
-                if (mode != null) {
-                  _saveEffect(
-                      (theme) => theme.setBottomNavPerformanceMode(mode));
-                }
-              },
-              child: Column(children: [
-                for (final mode in BottomNavPerformanceMode.values)
-                  _BottomNavPerformanceOption(
-                      mode: mode,
-                      selected: activeMode == mode,
-                      onTap: () => _saveEffect(
-                          (theme) => theme.setBottomNavPerformanceMode(mode))),
-              ]),
-            ),
+            for (final mode in BottomNavPerformanceMode.values)
+              _BottomNavPerformanceOption(
+                  mode: mode,
+                  selected: activeMode == mode,
+                  onTap: () => _saveEffect(
+                      (theme) => theme.setBottomNavPerformanceMode(mode))),
           ]),
           if (kDebugMode)
             SettingsSection(title: '高级视觉特效', children: [
               SettingsTile(
-                  icon: Icons.tune_rounded,
                   title: 'Liquid Glass Reference QA',
                   subtitle: '开发专用纹理与光学对照页',
                   onTap: () => Navigator.of(context).push(

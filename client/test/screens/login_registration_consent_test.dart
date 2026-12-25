@@ -43,32 +43,24 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('没有账号？去注册'));
+    await tester.tap(find.text('注册'));
     await tester.pumpAndSettle();
 
-    final agreement = find.byKey(const ValueKey('registration-user-agreement'));
-    final privacy = find.byKey(const ValueKey('registration-privacy-policy'));
-
-    expect(find.byKey(const ValueKey('registration-consent-panel')),
-        findsOneWidget);
+    final agreement = find.byKey(const ValueKey('registration-agreement'));
     expect(agreement, findsOneWidget);
-    expect(privacy, findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('registration-edu-consent')), findsNothing);
-    expect(find.textContaining('6 项'), findsNothing);
+    expect(find.textContaining('《用户协议》'), findsOneWidget);
+    expect(find.textContaining('教务授权'), findsNothing);
 
-    await tester.ensureVisible(agreement);
+    // 没勾选协议时不发验证码，并说明原因。
+    await tester.enterText(find.byType(TextField).last, 'new@example.test');
+    await tester.tap(find.text('发送验证码'));
+    await tester.pumpAndSettle();
+    expect(find.text('请先阅读并同意用户协议和隐私政策'), findsOneWidget);
+
     await tester.tap(agreement);
-    await tester.ensureVisible(privacy);
-    await tester.tap(privacy);
     await tester.pump();
     expect(tester.widget<Checkbox>(agreement).value, isTrue);
-    expect(tester.widget<Checkbox>(privacy).value, isTrue);
-
-    expect(agreement, findsOneWidget);
-    expect(privacy, findsOneWidget);
-    expect(tester.widget<Checkbox>(agreement).value, isTrue);
-    expect(tester.widget<Checkbox>(privacy).value, isTrue);
+    expect(find.text('请先阅读并同意用户协议和隐私政策'), findsNothing);
     expect(find.text('毕业人员注册'), findsNothing);
     expect(tester.takeException(), isNull);
   });

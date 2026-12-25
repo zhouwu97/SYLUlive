@@ -1,14 +1,17 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/admin_security_service.dart';
 import '../services/publish_session_scope.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/security_session_guard.dart';
+import '../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 安全中心操作记录：谁在什么时间结案、标误报、封禁或解除了哪条事件／来源。
 /// 只读，管理员可见；完整管理日志仍只对超级管理员开放。
@@ -117,8 +120,7 @@ class _AdminSecurityLogsScreenState extends State<AdminSecurityLogsScreen> {
       });
     } catch (_) {
       if (mounted && _owns(session) && generation == _generation) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('加载更多失败，请重试')));
+        AppFeedback.error('加载更多失败，请重试', context: context);
       }
     } finally {
       if (_owns(session) && generation == _generation) {
@@ -136,8 +138,8 @@ class _AdminSecurityLogsScreenState extends State<AdminSecurityLogsScreen> {
   Widget _buildPage(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('操作记录')),
-      body: RefreshIndicator(
+      appBar: FadingAppBar(child: AppBar(title: const Text('操作记录'))),
+      body: AppRefreshIndicator(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -175,7 +177,7 @@ class _AdminSecurityLogsScreenState extends State<AdminSecurityLogsScreen> {
                                   style: theme.textTheme.titleSmall?.copyWith(
                                       color:
                                           log.action == 'security_block_created'
-                                              ? AppColors.danger
+                                              ? AppThemeTokens.of(context).error
                                               : null)),
                               Text(
                                   log.adminName.isEmpty

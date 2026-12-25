@@ -112,7 +112,7 @@ void main() {
           DefaultTextStyle.of(tester.element(find.text('知道了')))
               .style
               .fontFamily,
-          'NotoSansCJKsc');
+          'Roboto');
       expect(auth.isLoggedIn, isFalse);
       expect(auth.calls, 1);
       await _save(tester, capture, 'login-$profile-cooldown');
@@ -155,7 +155,7 @@ void main() {
     final template = tester.widget<SelectableText>(find.byType(SelectableText));
     expect(
         DefaultTextStyle.of(tester.element(find.text('关闭'))).style.fontFamily,
-        'NotoSansCJKsc');
+        'Roboto');
     expect(template.data, contains(_account));
     expect(template.data, isNot(contains('edited@example.invalid')));
     await tester.tap(find.text('复制申诉信息'));

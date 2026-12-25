@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/settings/settings_effect_option.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/settings/bottom_navigation_settings_screen.dart';
@@ -150,7 +151,7 @@ void main() {
             .widget<ClipRRect>(
                 find.byKey(const ValueKey('bottom-nav-preview-card')))
             .borderRadius,
-        BorderRadius.circular(24));
+        BorderRadius.circular(28));
     await tester.tap(find.byKey(const ValueKey('bottom-nav-item-4')));
     await tester.pumpAndSettle();
     expect(
@@ -224,8 +225,11 @@ void main() {
       expect(find.byType(LiquidBottomNav), liquid ? findsOneWidget : findsNothing);
       expect(find.byType(FloatingBottomNav), liquid ? findsNothing : findsOneWidget);
       expect(find.textContaining('当前效果：$label'), findsOneWidget);
-      expect(tester.widget<RadioGroup<BottomNavPerformanceMode>>(
-        find.byType(RadioGroup<BottomNavPerformanceMode>)).groupValue,
+      expect(tester
+            .widgetList<SettingsEffectOption<BottomNavPerformanceMode>>(
+                find.byType(SettingsEffectOption<BottomNavPerformanceMode>))
+            .singleWhere((option) => option.selected)
+            .value,
         liquid ? BottomNavPerformanceMode.highQuality : BottomNavPerformanceMode.off);
       expect(tester.widget<SettingsSliderTile>(
         find.byKey(const ValueKey('bottom-nav-intensity'))).value, liquid ? 1 : 0);
@@ -252,7 +256,6 @@ void main() {
     expect(find.byType(LiquidBottomNav), findsOneWidget);
     expect(find.text('标准底栏'), findsNothing);
     expect(find.text('悬浮底栏'), findsNothing);
-    expect(find.byType(RadioGroup<BottomNavStyle>), findsNothing);
     expect(theme.bottomNavShaderEnabled, isTrue);
     expect(theme.bottomNavAnimationIntensity, 1);
     await tester.tap(find.byKey(const ValueKey('bottom-nav-item-4')));

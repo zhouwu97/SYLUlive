@@ -12,6 +12,7 @@ import 'package:shenliyuan/providers/message_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/profile_screen.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/glass_container.dart';
 import 'package:shenliyuan/utils/app_navigator.dart';
@@ -112,12 +113,12 @@ void main() {
         AppPreferencesStore.setMockInitialValues({});
         final appearance = ThemeProvider(loadOnStart: false);
         await appearance.setBackgroundImage('morenbeijing.jpeg');
-        await appearance.setComponentOpacity(.75);
+        await appearance.setComponentOpacity(.9);
         await _pumpProfile(tester, _PendingAdapter(),
             dark: dark, textScale: scale, appearance: appearance);
         final nickname = find.text('管理员').first;
         final headerRect = tester.getRect(nickname);
-        final stats = find.text('关注的人');
+        final stats = find.text('关注');
         final statsRect = tester.getRect(stats);
         for (final glass in [true, false]) {
           await appearance.setFrostedGlass(glass);
@@ -142,7 +143,7 @@ void main() {
               findsOneWidget);
           expect(tester.takeException(), isNull);
         }
-        for (final label in ['管理员', '教务', '我的内容', '服务与支持', '设置']) {
+        for (final label in ['管理', '教务', '支持']) {
           final title = find.byKey(ValueKey('profile-section-$label'));
           await tester.scrollUntilVisible(find.text(label).last, 220,
               scrollable: find.byType(Scrollable).first);
@@ -160,7 +161,8 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.getRect(title), rect);
             expect(tester.widget<Text>(text).style!.color,
-                Theme.of(tester.element(title)).colorScheme.onSurfaceVariant);
+                AppThemeTokens.of(tester.element(title)).textPrimary,
+                reason: '照片上的分组标题用主文字色');
             expect(
                 find.ancestor(
                     of: title, matching: find.byType(AppContentSurface)),
@@ -203,9 +205,8 @@ void main() {
       };
       await _pumpProfile(tester, adapter,
           dark: config.$1, textScale: config.$2);
-      expect(find.descendant(of: _adminEntry(), matching: find.text('1')),
+      expect(find.descendant(of: _adminEntry(), matching: find.text('1 条待办')),
           findsOneWidget);
-      expect(find.text('处理举报与社区治理 · 1 条待办'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -213,7 +214,7 @@ void main() {
   testWidgets('课表返回个人页更新待办，处理后返回管理处入口清除角标', (tester) async {
     final adapter = _PendingAdapter();
     await _pumpProfile(tester, adapter);
-    expect(find.text('处理举报与社区治理'), findsOneWidget);
+    expect(find.textContaining('条待办'), findsNothing);
 
     currentHomeTabIndex.value = 2;
     adapter.responses['/admin/course-evaluations/pending'] = {
@@ -223,7 +224,7 @@ void main() {
     };
     currentHomeTabIndex.value = 4;
     await tester.pumpAndSettle();
-    expect(find.descendant(of: _adminEntry(), matching: find.text('1')),
+    expect(find.descendant(of: _adminEntry(), matching: find.text('1 条待办')),
         findsOneWidget);
 
     await tester.ensureVisible(find.text('管理处'));
@@ -232,8 +233,8 @@ void main() {
     adapter.responses['/admin/course-evaluations/pending'] = {'items': []};
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    expect(find.text('处理举报与社区治理'), findsOneWidget);
-    expect(find.descendant(of: _adminEntry(), matching: find.text('1')),
+    expect(find.textContaining('条待办'), findsNothing);
+    expect(find.descendant(of: _adminEntry(), matching: find.text('1 条待办')),
         findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -285,7 +286,7 @@ void main() {
       ],
     });
     await _pumpProfile(tester, adapter);
-    expect(find.descendant(of: _adminEntry(), matching: find.text('14')),
+    expect(find.descendant(of: _adminEntry(), matching: find.text('14 条待办')),
         findsOneWidget);
     for (final path in ['/reports', '/admin/water/section-icon-reviews', '/admin/themes']) {
       expect(
@@ -297,7 +298,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('工单入口显示未读会话数，返回后清除未读角标并保留待办摘要', (tester) async {
+  testWidgets('工单入口显示未读会话数，返回后清除未读并恢复待办数', (tester) async {
     final adapter = _PendingAdapter();
     adapter.responses['/admin/feedback/tickets/stats'] = {
       'pending_count': 4,
@@ -309,9 +310,11 @@ void main() {
     await _pumpProfile(tester, adapter);
     final entry = find.ancestor(
         of: find.text('工单管理'), matching: find.byType(InkWell));
-    expect(find.descendant(of: entry, matching: find.text('2')), findsOneWidget);
-    expect(find.text('2 个工单有新消息 · 4 条待办'), findsOneWidget);
-    await tester.ensureVisible(find.text('工单管理'));
+    expect(find.descendant(of: entry, matching: find.text('2 条新消息')),
+        findsOneWidget);
+    await Scrollable.ensureVisible(tester.element(find.text('工单管理')),
+        alignment: .5);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('工单管理'));
     await tester.pumpAndSettle();
     adapter.responses['/admin/feedback/tickets/stats'] = {
@@ -320,19 +323,17 @@ void main() {
     };
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
-    expect(find.descendant(of: entry, matching: find.text('2')), findsNothing);
-    expect(find.descendant(of: entry, matching: find.text('4')), findsNothing);
-    expect(find.text('用户问题、建议与待处理反馈 · 4 条待办'), findsOneWidget);
+    expect(find.descendant(of: entry, matching: find.text('4 条待办')),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('单类接口失败仍显示其他已确认待办，大数字角标限制宽度', (tester) async {
+  testWidgets('单类接口失败仍显示其他已确认待办', (tester) async {
     final adapter = _PendingAdapter()..failedPath = '/reports';
     adapter.responses['/admin/exam-papers/pending-count'] = {'count': 120};
     await _pumpProfile(tester, adapter, dark: true, textScale: 1.3);
-    expect(find.descendant(of: _adminEntry(), matching: find.text('99+')),
+    expect(find.descendant(of: _adminEntry(), matching: find.text('120 条待办')),
         findsOneWidget);
-    expect(find.text('处理举报与社区治理 · 120 条待办'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

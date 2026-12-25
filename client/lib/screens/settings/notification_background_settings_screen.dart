@@ -1,4 +1,3 @@
-import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +13,6 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/campus/campus_theme.dart';
 import '../../widgets/settings/settings_page_scaffold.dart';
 import '../../widgets/settings/settings_section.dart';
-import '../../widgets/settings/settings_status_badge.dart';
 import '../../widgets/settings/settings_switch.dart';
 import '../../widgets/settings/settings_tile.dart';
 
@@ -48,7 +46,6 @@ class _NotificationBackgroundSettingsScreenState
   bool _hideRecentsBusy = false;
 
   RemotePushUiStatus _pushStatus = RemotePushUiStatus.loading;
-  String? _pushErrorMessage;
   final AppUpdatePreferences _updatePreferences = AppUpdatePreferences();
   AppUpdatePreferencesSnapshot? _updatePreferencesSnapshot;
   bool _betaUpdatesBusy = false;
@@ -91,7 +88,7 @@ class _NotificationBackgroundSettingsScreenState
         AppFeedback.error('设置已保存，检查更新失败，请下拉重试', context: context);
       }
     } catch (_) {
-      if (mounted) AppFeedback.error('保存 Beta 通知设置失败，请重试', context: context);
+      if (mounted) AppFeedback.error('保存失败，请重试', context: context);
     } finally {
       if (mounted) setState(() => _betaUpdatesBusy = false);
     }
@@ -165,7 +162,6 @@ class _NotificationBackgroundSettingsScreenState
     final previousStatus = _pushStatus;
     setState(() {
       _pushStatus = RemotePushUiStatus.loading;
-      _pushErrorMessage = null;
     });
 
     final auth = context.read<AuthProvider>();
@@ -184,14 +180,14 @@ class _NotificationBackgroundSettingsScreenState
     if (!result.success) {
       setState(() => _pushStatus = previousStatus);
       AppFeedback.error(
-        result.errorMessage ?? '关闭远程推送失败',
+        result.errorMessage ?? '关闭推送失败',
         context: context,
       );
       return;
     }
 
     AppFeedback.success(
-      '已关闭远程推送，课程和考试提醒不受影响',
+      '已关闭消息推送',
       context: context,
     );
     await _loadPushState();
@@ -255,22 +251,19 @@ class _NotificationBackgroundSettingsScreenState
           builder: (ctx) => Theme(
             data: dialogTheme,
             child: AppAlertDialog(
-              title: const Text('后台保活推荐设置'),
+              title: const Text('允许后台运行'),
               content: const SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '为了保证私信接收和后台通知即时送达，建议在系统设置中完成以下配置：',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
+                    Text('想让私信及时送达，请在系统设置里完成这三步：'),
                     SizedBox(height: 12),
-                    Text('1. 电池优化：设置为“不限制”或“无限制”；'),
+                    Text('1. 电池：选“无限制”'),
                     SizedBox(height: 6),
-                    Text('2. 自启动管理：开启“允许自启动”；'),
+                    Text('2. 自启动：打开'),
                     SizedBox(height: 6),
-                    Text('3. 最近任务锁定：在多任务界面给本应用加锁。'),
+                    Text('3. 最近任务：给沈理校园加锁'),
                   ],
                 ),
               ),
@@ -285,7 +278,7 @@ class _NotificationBackgroundSettingsScreenState
                     Navigator.of(ctx, rootNavigator: true)
                         .pop(_KeepAliveGuideAction.openSettings);
                   },
-                  child: const Text('前往系统设置'),
+                  child: const Text('去设置'),
                 ),
               ],
             ),
@@ -294,78 +287,28 @@ class _NotificationBackgroundSettingsScreenState
         _KeepAliveGuideAction.later;
   }
 
-  Widget _buildPushStatusBadge() {
-    switch (_pushStatus) {
-      case RemotePushUiStatus.loading:
-        return const SettingsStatusBadge(
-          label: '检查中',
-          type: SettingsStatusBadgeType.neutral,
-        );
-      case RemotePushUiStatus.ready:
-        return const SettingsStatusBadge(
-          label: '已开启',
-          type: SettingsStatusBadgeType.success,
-        );
-      case RemotePushUiStatus.permissionDenied:
-        return const SettingsStatusBadge(
-          label: '权限受限',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.registrationFailed:
-        return const SettingsStatusBadge(
-          label: '注册失败',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.configuring:
-        return const SettingsStatusBadge(
-          label: '待绑定',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.channelUnavailable:
-        return const SettingsStatusBadge(
-          label: '渠道待建立',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.channelBlocked:
-        return const SettingsStatusBadge(
-          label: '渠道已屏蔽',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.diagnosticsUnavailable:
-        return const SettingsStatusBadge(
-          label: '诊断受阻',
-          type: SettingsStatusBadgeType.warning,
-        );
-      case RemotePushUiStatus.disabled:
-        return const SettingsStatusBadge(
-          label: '未开启',
-          type: SettingsStatusBadgeType.neutral,
-        );
-    }
-  }
+  /// 正常时不解释，只在需要用户处理时说明原因。
+  String? _pushProblem() => switch (_pushStatus) {
+        RemotePushUiStatus.loading ||
+        RemotePushUiStatus.ready ||
+        RemotePushUiStatus.disabled =>
+          null,
+        RemotePushUiStatus.permissionDenied => '系统没有允许通知，点这里去打开',
+        RemotePushUiStatus.registrationFailed => '暂时没连上推送服务，请稍后重试',
+        RemotePushUiStatus.configuring => '正在开通，稍后会自动完成',
+        RemotePushUiStatus.channelUnavailable => '私信通知还没准备好，重新打开 App 试试',
+        RemotePushUiStatus.channelBlocked => '系统关闭了私信通知，点这里去打开',
+        RemotePushUiStatus.diagnosticsUnavailable => '暂时读不到状态，下拉刷新试试',
+      };
 
-  String _buildPushSubtitle() {
-    switch (_pushStatus) {
-      case RemotePushUiStatus.loading:
-        return '正在读取极光推送与通道注册状态...';
-      case RemotePushUiStatus.ready:
-        return '已建立极光注册与私信推送通道';
-      case RemotePushUiStatus.permissionDenied:
-        return '极光推送已开启，但系统通知权限已被禁用';
-      case RemotePushUiStatus.registrationFailed:
-        return _pushErrorMessage ?? '向极光服务端注册设备失败，请稍后重试';
-      case RemotePushUiStatus.configuring:
-        return '设备已注册，当前 Alias 处于待绑定状态';
-      case RemotePushUiStatus.channelUnavailable:
-        return '设备已注册，私信通知渠道尚未建立';
-      case RemotePushUiStatus.channelBlocked:
-        return '设备已注册，但私信通知渠道已被系统设置单独屏蔽';
-      case RemotePushUiStatus.diagnosticsUnavailable:
-        return '暂时无法读取原生推送状态，请刷新重试';
-      case RemotePushUiStatus.disabled:
-        return '仅接收本地提醒；远程私信通知已暂停';
-    }
-  }
+  VoidCallback? _pushFix() => switch (_pushStatus) {
+        RemotePushUiStatus.permissionDenied =>
+          PushSettingsService.openAppNotificationSettings,
+        RemotePushUiStatus.channelBlocked => () =>
+            PushSettingsService.openNotificationChannelSettings(
+                'private_message'),
+        _ => null,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -376,9 +319,10 @@ class _NotificationBackgroundSettingsScreenState
         _pushStatus == RemotePushUiStatus.configuring ||
         _pushStatus == RemotePushUiStatus.channelUnavailable ||
         _pushStatus == RemotePushUiStatus.channelBlocked;
+    final updates = _updatePreferencesSnapshot;
 
     return SettingsPageScaffold(
-      title: '通知与后台',
+      title: '通知与更新',
       onRefresh: () async {
         await _loadKeepAliveStatus();
         await _loadPushState();
@@ -389,168 +333,99 @@ class _NotificationBackgroundSettingsScreenState
         }
       },
       children: [
-        // 远程推送
         SettingsSection(
-          title: '远程消息推送',
+          footer: supportsJPush
+              ? '私信、评论和系统通知。课程和考试提醒由手机本地发出，不受这个开关影响。'
+              : '课程和考试提醒由手机本地发出，仍可正常使用。',
           children: [
-            if (!supportsJPush)
-              SettingsTile(
-                icon: Icons.notifications_off_outlined,
-                iconColor: AppThemeTokens.of(context).textSecondary,
-                title: '远程推送',
-                subtitle: '当前平台不支持极光远程推送（仅移动端 App 支持）',
-                trailing: const SettingsStatusBadge(
-                  label: '不支持',
-                  type: SettingsStatusBadgeType.neutral,
-                ),
-                showChevron: false,
-              )
-            else
-              SettingsTile(
-                icon: Icons.notifications_outlined,
-                iconColor: isPushActive
-                    ? AppThemeTokens.of(context).primary
-                    : AppThemeTokens.of(context).textSecondary,
-                title: '远程消息推送',
-                subtitle: _buildPushSubtitle(),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildPushStatusBadge(),
-                    const SizedBox(width: 8),
-                    SettingsSwitch(
+            SettingsTile(
+              title: '消息推送',
+              subtitle: _pushProblem(),
+              value: supportsJPush ? null : '此设备不支持',
+              onTap: _pushFix(),
+              trailing: supportsJPush
+                  ? SettingsSwitch(
                       value: isPushActive,
                       onChanged: _pushStatus == RemotePushUiStatus.loading
                           ? null
                           : _handlePushToggle,
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-
-        // 智能课表提醒
-        const SettingsSection(
-          title: '本地消息提醒',
-          children: [
-            SettingsTile(
-              icon: Icons.event_available_outlined,
-              iconColor: CampusTheme.green, // theme: fixed 本地提醒有效状态色
-              title: '本地课程与考试提醒',
-              subtitle: '基于应用本地常驻任务生成，不受远程推送开关影响',
-              trailing: SettingsStatusBadge(
-                label: '始终有效',
-                type: SettingsStatusBadgeType.success,
-              ),
-              showChevron: false,
+                    )
+                  : null,
             ),
           ],
         ),
-
-        if (PlatformCapabilities.current.supportsInAppPackageInstall)
-          SettingsSection(
-            title: '应用更新',
-            children: [
-              if (_updatePreferencesError != null)
-                SettingsTile(
-                  icon: Icons.refresh,
-                  title: _updatePreferencesError!,
-                  onTap: _loadUpdatePreferences,
-                ),
-              SettingsTile(
-                icon: Icons.science_outlined,
-                title: '接收 Beta 测试版通知',
-                subtitle: _betaUpdatesBusy
-                    ? '正在更新通知设置…'
-                    : '功能更丰富，但仍在测试，不建议小白用户下载；由你选择下载或关闭通知',
-                maxSubtitleLines: 3,
-                trailing: SettingsSwitch(
-                  value: _updatePreferencesSnapshot?.betaUpdates ?? false,
-                  onChanged:
-                      _updatePreferencesSnapshot == null || _betaUpdatesBusy
-                          ? null
-                          : _setBetaUpdates,
-                ),
-              ),
-              SettingsTile(
-                icon: Icons.download_for_offline_outlined,
-                title: '自动静默下载更新',
-                subtitle: '发现正式版更新后在后台准备安装包，Beta 测试版需手动下载',
-                maxSubtitleLines: 3,
-                trailing: SettingsSwitch(
-                  value: _updatePreferencesSnapshot?.silentDownload ?? true,
-                  onChanged: _updatePreferencesSnapshot == null
-                      ? null
-                      : _setSilentDownload,
-                ),
-              ),
-              SettingsTile(
-                icon: Icons.wifi_outlined,
-                title: '仅 WLAN 自动下载',
-                subtitle: '静默下载不会消耗移动数据',
-                trailing: SettingsSwitch(
-                  value: _updatePreferencesSnapshot?.wifiOnly ?? true,
-                  onChanged:
-                      _updatePreferencesSnapshot == null ? null : _setWifiOnly,
-                ),
-              ),
-              SettingsTile(
-                icon: Icons.cloud_download_outlined,
-                title: '允许后台继续下载',
-                subtitle: '切到桌面或锁屏后仍由系统继续下载',
-                trailing: SettingsSwitch(
-                  value: _updatePreferencesSnapshot?.backgroundDownload ?? true,
-                  onChanged: _updatePreferencesSnapshot == null
-                      ? null
-                      : _setBackgroundDownload,
-                ),
-              ),
-              SettingsTile(
-                icon: Icons.system_update_alt_outlined,
-                title: '当前更新状态',
-                subtitle:
-                    _updateStatusText(context.watch<AppUpdateCoordinator>()),
-                showChevron: false,
-              ),
-            ],
-          ),
-
-        // 后台保活服务 (Android 专用)
         if (_keepAliveStatus.supported)
           SettingsSection(
-            title: '后台保活服务 (Android)',
+            title: '后台',
             children: [
               SettingsTile(
-                icon: Icons.bolt_outlined,
-                iconColor: _keepAliveStatus.enabled
-                    ? AppThemeTokens.of(context).primary
-                    : AppThemeTokens.of(context).textSecondary,
-                title: '开启前台保活服务',
-                subtitle: _keepAliveStatus.serviceRunning
-                    ? '前台服务正在运行中'
-                    : (_keepAliveStatus.enabled
-                        ? '服务已开启，等待系统拉起'
-                        : '关闭后可能导致私信推送延迟'),
+                title: '后台常驻',
+                subtitle: _keepAliveStatus.enabled &&
+                        !_keepAliveStatus.serviceRunning
+                    ? '已开启，等待系统启动'
+                    : '打开后私信更及时',
                 trailing: SettingsSwitch(
                   value: _keepAliveStatus.enabled,
                   onChanged: _keepAliveBusy ? null : _setKeepAliveEnabled,
                 ),
               ),
               SettingsTile(
-                icon: Icons.visibility_off_outlined,
                 title: '从最近任务隐藏',
-                subtitle: '在多任务截图中隐藏本应用卡片',
                 trailing: SettingsSwitch(
                   value: _keepAliveStatus.hideRecentsEnabled,
                   onChanged: _hideRecentsBusy ? null : _setHideRecentsEnabled,
                 ),
               ),
               SettingsTile(
-                icon: Icons.settings_applications_outlined,
-                title: '系统保活指南',
-                subtitle: '包含电池无限制设置、允许自启动等提示',
+                title: '允许后台运行',
                 onTap: _openKeepAliveGuide,
+              ),
+            ],
+          ),
+        if (PlatformCapabilities.current.supportsInAppPackageInstall)
+          SettingsSection(
+            title: '更新',
+            children: [
+              if (_updatePreferencesError != null)
+                SettingsTile(
+                  title: _updatePreferencesError!,
+                  onTap: _loadUpdatePreferences,
+                ),
+              SettingsTile(
+                title: '自动下载更新',
+                trailing: SettingsSwitch(
+                  value: updates?.silentDownload ?? true,
+                  onChanged: updates == null ? null : _setSilentDownload,
+                ),
+              ),
+              SettingsTile(
+                title: '仅 WLAN 下载',
+                trailing: SettingsSwitch(
+                  value: updates?.wifiOnly ?? true,
+                  onChanged: updates == null ? null : _setWifiOnly,
+                ),
+              ),
+              SettingsTile(
+                title: '切到后台时继续下载',
+                trailing: SettingsSwitch(
+                  value: updates?.backgroundDownload ?? true,
+                  onChanged: updates == null ? null : _setBackgroundDownload,
+                ),
+              ),
+              SettingsTile(
+                title: '接收测试版',
+                subtitle: '更早用到新功能，可能不稳定',
+                trailing: SettingsSwitch(
+                  value: updates?.betaUpdates ?? false,
+                  onChanged: updates == null || _betaUpdatesBusy
+                      ? null
+                      : _setBetaUpdates,
+                ),
+              ),
+              SettingsTile(
+                title: '更新包',
+                value:
+                    _updateStatusText(context.watch<AppUpdateCoordinator>()),
               ),
             ],
           ),
@@ -562,19 +437,19 @@ class _NotificationBackgroundSettingsScreenState
     final status = coordinator.downloadStatus;
     switch (status.state) {
       case AppUpdateDownloadState.ready:
-        return '更新包已准备完成';
+        return '已下载';
       case AppUpdateDownloadState.downloading:
       case AppUpdateDownloadState.queued:
       case AppUpdateDownloadState.verifying:
         return status.totalBytes > 0
-            ? '正在后台下载 ${(status.progress * 100).toStringAsFixed(0)}%'
-            : '正在后台下载';
+            ? '正在下载 ${(status.progress * 100).toStringAsFixed(0)}%'
+            : '正在下载';
       case AppUpdateDownloadState.paused:
-        return '下载已暂停，等待网络或手动继续';
+        return '已暂停';
       case AppUpdateDownloadState.failed:
-        return '下载失败，可稍后重试或使用 GitHub Releases';
+        return '下载失败';
       case AppUpdateDownloadState.idle:
-        return '无更新包正在下载';
+        return '没有下载任务';
     }
   }
 }

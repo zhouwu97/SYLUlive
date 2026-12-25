@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/settings/settings_effect_option.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/settings/bottom_navigation_settings_screen.dart';
@@ -203,9 +204,10 @@ void main() {
     expect(tester.state(_slider), same(state));
     expect(
         tester
-            .widget<RadioGroup<BottomNavPerformanceMode>>(
-                find.byType(RadioGroup<BottomNavPerformanceMode>))
-            .groupValue,
+            .widgetList<SettingsEffectOption<BottomNavPerformanceMode>>(
+                find.byType(SettingsEffectOption<BottomNavPerformanceMode>))
+            .singleWhere((option) => option.selected)
+            .value,
         BottomNavPerformanceMode.off);
     await gesture.moveTo(Offset(rect.right, rect.center.dy));
     await tester.pumpAndSettle();

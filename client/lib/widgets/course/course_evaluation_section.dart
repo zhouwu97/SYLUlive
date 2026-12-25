@@ -10,7 +10,7 @@ import '../app_card.dart';
 
 /// 课表课程详情中的教师评价入口。
 ///
-/// 放在课程详情周次/备注之后，不包裹原有课程信息为新卡片。
+/// 放在课程详情最后的「课程评价」分组卡片里，标题由宿主提供。
 /// 网络失败只在本区域内显示可重试错误，不影响课表主体信息。
 ///
 /// 状态支持：loading、error/retry、无匹配、已匹配、
@@ -107,59 +107,42 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
     final subColor = AppThemeTokens.of(context).textSecondary;
     final isLoggedIn = context.watch<AuthProvider>().user != null;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 8),
-        const AppCardDivider(),
-        const SizedBox(height: 12),
-        Row(
+    return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.rate_review_outlined,
-                size: 18, color: Theme.of(context).primaryColor),
-            const SizedBox(width: 8),
-            Text(
-              '课程评价',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.bold,
-                color: AppThemeTokens.of(context).textPrimary,
-              ),
-            ),
+            if (!isLoggedIn)
+              _hintRow(isDark, '登录后可评价课程与教师', subColor)
+            else if (_loading)
+              _hintRow(
+                isDark,
+                '正在获取课程信息…',
+                subColor,
+                trailing: const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else if (_error != null)
+              _hintRow(
+                isDark,
+                _error!,
+                subColor,
+                trailing: TextButton.icon(
+                  onPressed: _resolve,
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: const Text('重试', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              )
+            else
+              _buildStatus(isDark, subColor),
           ],
-        ),
-        const SizedBox(height: 10),
-        if (!isLoggedIn)
-          _hintRow(isDark, '登录后可评价课程与教师', subColor)
-        else if (_loading)
-          _hintRow(
-            isDark,
-            '正在获取课程信息…',
-            subColor,
-            trailing: const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          )
-        else if (_error != null)
-          _hintRow(
-            isDark,
-            _error!,
-            subColor,
-            trailing: TextButton.icon(
-              onPressed: _resolve,
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('重试', style: TextStyle(fontSize: 12)),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-          )
-        else
-          _buildStatus(isDark, subColor),
-      ],
-    );
+        ));
   }
 
   Widget _buildStatus(bool isDark, Color? subColor) {
@@ -211,9 +194,8 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
         isDark,
         icon: Icons.verified_outlined,
         title: '学科已收录：$subjectName',
-        subtitle: result.teachers.isEmpty
-            ? '该学科暂无该教师，提交评价后将由管理员审核'
-            : '请确认授课教师后提交评价',
+        subtitle:
+            result.teachers.isEmpty ? '该学科暂无该教师，提交评价后将由管理员审核' : '请确认授课教师后提交评价',
         actionText: '评价教师',
         onTap: _openForm,
       );
@@ -240,7 +222,8 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
           isDark,
           statusLabel: '已发布',
           statusColor: AppThemeTokens.of(context).success,
-          title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
+          title:
+              '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: submission.comment.trim().isEmpty
               ? '评价已发布至学科榜'
               : submission.comment,
@@ -253,7 +236,8 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
           isDark,
           statusLabel: '待审核',
           statusColor: Colors.blue,
-          title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
+          title:
+              '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: submission.willCreateSubject
               ? '将创建新学科「${submission.proposedCourseName.isNotEmpty ? submission.proposedCourseName : submission.courseName}」，等待管理员审核'
               : '等待管理员审核',
@@ -266,7 +250,8 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
           isDark,
           statusLabel: '需修改',
           statusColor: AppThemeTokens.of(context).warning,
-          title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
+          title:
+              '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: submission.reviewReason.trim().isEmpty
               ? '评价被驳回，请修改后重新提交'
               : '驳回原因：${submission.reviewReason}',
@@ -279,7 +264,8 @@ class _CourseEvaluationSectionState extends State<CourseEvaluationSection> {
           isDark,
           statusLabel: '已废弃',
           statusColor: Colors.grey,
-          title: '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
+          title:
+              '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
           subtitle: '该评价已被新提交替代或已废弃',
           star: submission.star,
           actionText: '重新评价',

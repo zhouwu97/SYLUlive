@@ -1,7 +1,6 @@
-import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
-import '../course_colors.dart';
+import '../sheet_parts.dart';
 import 'package:flutter/material.dart';
 
 /// 课程详情与本地调整 BottomSheet（升级版）
@@ -95,373 +94,223 @@ class CourseDetailSheet extends StatelessWidget {
     final isNeedsReview =
         relatedOverride?.status == ScheduleOverrideStatus.needsReview;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        child: SafeArea(
-          top: false,
-          child: TimetableSurface(
-            followCardOpacity: false,
-            surfaceOpacity: 1,
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
+    final overrideId = course.overrideId ?? relatedOverride?.id;
+    final adjusted = course.isOverridden || relatedOverride != null;
+
+    return SheetFrame(
+      children: [
+        SheetCourseTitle(
+          course,
+          child: _buildSourceBadge(tokens, isCustom, course.isOverridden),
+        ),
+        if (isNeedsReview) _buildReviewNotice(context, relatedOverride!),
+        // 没有数据的字段不展示。
+        SheetGroup(
+          children: [
+            SheetRow(
+              icon: Icons.access_time_rounded,
+              title: '时间',
+              value: '周$wdn 第${course.startSection}-${course.endSection}节',
+              valueNote: sectionClock(course.startSection, course.endSection),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+            SheetRow(
+              icon: Icons.date_range_rounded,
+              title: '周次',
+              value: WeekFormatter.format(course.weeks, prefixWithDi: true),
+            ),
+            if (course.location?.isNotEmpty == true)
+              SheetRow(
+                icon: Icons.location_on_outlined,
+                title: '教室',
+                value: course.location,
+              ),
+            if (course.teacher?.isNotEmpty == true)
+              SheetRow(
+                icon: Icons.person_outline_rounded,
+                title: '教师',
+                value: course.teacher,
+              ),
+            if (course.courseCode.isNotEmpty && course.courseCode != 'CUSTOM')
+              SheetRow(
+                icon: Icons.tag_rounded,
+                title: '课程代码',
+                value: course.courseCode,
+              ),
+            if (course.teachingClassId?.isNotEmpty == true)
+              SheetRow(
+                icon: Icons.class_outlined,
+                title: '教学班',
+                value: course.teachingClassId,
+              ),
+            if (course.note?.isNotEmpty == true)
+              SheetRow(
+                icon: Icons.notes_rounded,
+                title: '备注',
+                value: course.note,
+              ),
+          ],
+        ),
+        if (course.hasConflict)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Row(
               children: [
-                // 顶部拖拽把手
-                const Center(
-                  child: AppSheetHandle(),
+                Icon(Icons.warning_amber_rounded,
+                    size: 18, color: tokens.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    course.hasConflictAtWeek(currentAcademicWeek)
+                        ? '当前周（第$currentAcademicWeek周）存在课程时间冲突'
+                        : (course.conflictWeeks.isNotEmpty
+                            ? '第${(course.conflictWeeks.toList()..sort()).join('、')}周存在课程时间冲突'
+                            : '当前时间段存在课程时间冲突'),
+                    style: TextStyle(fontSize: 13, color: tokens.warning),
+                  ),
                 ),
-                const SizedBox(height: 16),
-
-                // 标题行与颜色条
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 26,
-                      margin: const EdgeInsets.only(top: 2),
-                      decoration: BoxDecoration(
-                        color: getCourseColor(course.name,
-                                palette: tokens.coursePalette,
-                                slots: CourseColorSlots.of(context),
-                                courseCode: course.courseCode,
-                                location: course.location)
-                            .withValues(alpha: 1),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            course.name,
-                            style: TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.bold,
-                              color: tokens.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          _buildSourceBadge(
-                              tokens, isCustom, course.isOverridden),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // 教务源变更警告（needsReview，Section 10）
-                if (isNeedsReview) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: tokens.warningSurface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: tokens.warning.withValues(alpha: 0.5)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.notification_important_rounded,
-                                color: tokens.warning, size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              '教务课表已经发生变化',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: tokens.warning,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '你之前为这节课设置过本地调整，当前学校课表与调整创建时已不一致。',
-                          style: TextStyle(
-                              fontSize: 12, color: tokens.textSecondary),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: tokens.primaryFill,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                              ),
-                              onPressed: onConfirmOverride == null
-                                  ? null
-                                  : () async {
-                                      if (relatedOverride != null) {
-                                        await onConfirmOverride!(
-                                            relatedOverride.id);
-                                        if (context.mounted) {
-                                          Navigator.pop(context);
-                                        }
-                                      }
-                                    },
-                              child: const Text('重新确认',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                            const SizedBox(width: 10),
-                            OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: tokens.error,
-                                side: BorderSide(color: tokens.error),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                              ),
-                              onPressed: onRestoreOverride == null
-                                  ? null
-                                  : () async {
-                                      if (relatedOverride != null) {
-                                        await onRestoreOverride!(
-                                            relatedOverride.id);
-                                        if (context.mounted) {
-                                          Navigator.pop(context);
-                                        }
-                                      }
-                                    },
-                              child: const Text('删除本地调整',
-                                  style: TextStyle(fontSize: 12)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // 详细信息条目（没有数据的字段不展示，Section 16）
-                if (course.teacher != null && course.teacher!.isNotEmpty)
-                  _buildDetailRow(
-                      Icons.person_outline, '教师', course.teacher!, tokens),
-                if (course.location != null && course.location!.isNotEmpty)
-                  _buildDetailRow(Icons.location_on_outlined, '教室',
-                      course.location!, tokens),
-                _buildDetailRow(
-                  Icons.access_time,
-                  '时间',
-                  '周$wdn 第${course.startSection}-${course.endSection}节',
-                  tokens,
-                ),
-                _buildDetailRow(
-                  Icons.date_range,
-                  '周次',
-                  WeekFormatter.format(course.weeks, prefixWithDi: true),
-                  tokens,
-                ),
-                if (course.courseCode.isNotEmpty &&
-                    course.courseCode != 'CUSTOM')
-                  _buildDetailRow(Icons.tag, '课程代码', course.courseCode, tokens),
-                if (course.teachingClassId != null &&
-                    course.teachingClassId!.isNotEmpty)
-                  _buildDetailRow(Icons.class_outlined, '教学班',
-                      course.teachingClassId!, tokens),
-                if (course.note != null && course.note!.isNotEmpty)
-                  _buildDetailRow(
-                      Icons.note_outlined, '备注', course.note!, tokens),
-
-                // 冲突警告指示 (Section 21)
-                if (course.hasConflict) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: tokens.isDark
-                          ? const Color(0xFF382312) // theme: fixed 课程冲突警告色
-                          : const Color(0xFFFFEDD5), // theme: fixed 课程冲突警告色
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.warning_amber_rounded,
-                            size: 18, color: tokens.warning),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            course.hasConflictAtWeek(currentAcademicWeek)
-                                ? '当前周（第$currentAcademicWeek周）存在课程时间冲突'
-                                : (course.conflictWeeks.isNotEmpty
-                                    ? '第${(course.conflictWeeks.toList()..sort()).join('、')}周存在课程时间冲突'
-                                    : '当前时间段存在课程时间冲突'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.isDark
-                                  ? Colors.amber[300]
-                                  : Colors.orange[900],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-                const Divider(),
-                const SizedBox(height: 12),
-
-                // 操作按钮区 (Section 16 & 17 & 23)
-                if (isCustom) ...[
-                  // 自定义课程：编辑 / 删除
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      TextButton.icon(
-                        icon: Icon(Icons.edit_outlined, color: tokens.primary),
-                        label: Text('编辑课程',
-                            style: TextStyle(color: tokens.primary)),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onEditCustomCourse?.call();
-                        },
-                      ),
-                      TextButton.icon(
-                        icon: Icon(Icons.delete_outline, color: tokens.error),
-                        label:
-                            Text('删除课程', style: TextStyle(color: tokens.error)),
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onDeleteCustomCourse?.call();
-                        },
-                      ),
-                    ],
-                  ),
-                ] else if (course.isOverridden || relatedOverride != null) ...[
-                  // 已调整课程：继续调整 / 恢复原安排
-                  Row(
-                    children: [
-                      if (onAdjust != null)
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: tokens.primary,
-                              side: BorderSide(color: tokens.primary),
-                            ),
-                            icon: const Icon(Icons.edit_calendar_outlined,
-                                size: 18),
-                            label: const Text('继续调整'),
-                            onPressed: () => _applyChange(
-                                context, onAdjust!, relatedOverride),
-                          ),
-                        ),
-                      if (onAdjust != null && onRestoreOverride != null)
-                        const SizedBox(width: 12),
-                      if (onRestoreOverride != null)
-                        Expanded(
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: tokens.tagBackground,
-                              foregroundColor: tokens.textPrimary,
-                            ),
-                            icon: const Icon(Icons.restore_rounded, size: 18),
-                            label: const Text('恢复原安排'),
-                            onPressed: () async {
-                              final overrideId =
-                                  course.overrideId ?? relatedOverride?.id;
-                              if (overrideId != null) {
-                                try {
-                                  await onRestoreOverride!(overrideId);
-                                  if (context.mounted) {
-                                    Navigator.pop(context, true);
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          e
-                                              .toString()
-                                              .replaceAll('Exception: ', '')
-                                              .replaceAll('StateError: ', ''),
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              }
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ] else if (onAdjust != null) ...[
-                  // 时间与教室统一在同一条调整流程中完成。
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: tokens.primaryFill,
-                        foregroundColor: tokens.onPrimaryFill,
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                      ),
-                      icon: const Icon(Icons.edit_calendar_rounded, size: 18),
-                      label: const Text('调整课程安排'),
-                      onPressed: () =>
-                          _applyChange(context, onAdjust!, relatedOverride),
-                    ),
-                  ),
-                ],
-
-                if (!isCustom && onEditInfo != null)
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.edit_outlined),
-                      label: Text(hasInfoEdits ? '修改课程信息 · 已修改' : '修改课程信息'),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        onEditInfo!();
-                      },
-                    ),
-                  ),
-                if (!isCustom && onCancel != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SizedBox(
-                      width: onEditInfo == null ? null : double.infinity,
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('删除课程'),
-                        style:
-                            TextButton.styleFrom(foregroundColor: tokens.error),
-                        onPressed: () =>
-                            _applyChange(context, onCancel!, relatedOverride),
-                      ),
-                    ),
-                  ),
-
-                // 评价区（仅正式教务课程展示）
-                if (!isCustom && evaluationBuilder != null) ...[
-                  const SizedBox(height: 16),
-                  evaluationBuilder!(context),
-                ],
               ],
             ),
           ),
+        if (!isCustom && onAdjust != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SheetPrimaryButton(
+              adjusted ? '继续调整' : '调整课程安排',
+              onPressed: () =>
+                  _applyChange(context, onAdjust!, relatedOverride),
+            ),
+          ),
+        if (isCustom ||
+            onEditInfo != null ||
+            onCancel != null ||
+            (adjusted && onRestoreOverride != null))
+          SheetGroup(
+            children: [
+              if (isCustom) ...[
+                SheetRow(
+                  icon: Icons.edit_outlined,
+                  title: '编辑课程',
+                  onTap: () {
+                    Navigator.pop(context);
+                    onEditCustomCourse?.call();
+                  },
+                ),
+                SheetRow(
+                  icon: Icons.delete_outline_rounded,
+                  title: '删除课程',
+                  destructive: true,
+                  onTap: () {
+                    Navigator.pop(context);
+                    onDeleteCustomCourse?.call();
+                  },
+                ),
+              ] else ...[
+                if (adjusted && onRestoreOverride != null)
+                  SheetRow(
+                    icon: Icons.restore_rounded,
+                    title: '恢复原安排',
+                    onTap: overrideId == null
+                        ? null
+                        : () => _restore(context, overrideId),
+                  ),
+                if (onEditInfo != null)
+                  SheetRow(
+                    icon: Icons.edit_outlined,
+                    title: hasInfoEdits ? '修改课程信息 · 已修改' : '修改课程信息',
+                    onTap: () {
+                      Navigator.pop(context);
+                      onEditInfo!();
+                    },
+                  ),
+                if (onCancel != null)
+                  SheetRow(
+                    icon: Icons.delete_outline_rounded,
+                    title: '删除课程',
+                    destructive: true,
+                    onTap: () =>
+                        _applyChange(context, onCancel!, relatedOverride),
+                  ),
+              ],
+            ],
+          ),
+        // 评价区（仅正式教务课程展示）
+        if (!isCustom && evaluationBuilder != null)
+          SheetGroup(
+            title: '课程评价',
+            children: [evaluationBuilder!(context)],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _restore(BuildContext context, String overrideId) async {
+    try {
+      await onRestoreOverride!(overrideId);
+      if (context.mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e
+              .toString()
+              .replaceAll('Exception: ', '')
+              .replaceAll('StateError: ', '')),
         ),
+      );
+    }
+  }
+
+  /// 学校课表变了，之前的本地调整需要重新确认。
+  Widget _buildReviewNotice(BuildContext context, ScheduleOverride rule) {
+    final tokens = TimetableColors.of(context);
+    Future<void> act(Future<void> Function(String) action) async {
+      await action(rule.id);
+      if (context.mounted) Navigator.pop(context);
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      margin: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(
+        color: tokens.warningSurface,
+        borderRadius: BorderRadius.circular(TimetableShape.of(context).lg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '教务课表已经发生变化',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: tokens.warning,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '你之前为这节课设置过本地调整，当前学校课表与调整创建时已不一致。',
+            style: TextStyle(
+                fontSize: 13, height: 1.5, color: tokens.textSecondary),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: tokens.error),
+                onPressed: onRestoreOverride == null
+                    ? null
+                    : () => act(onRestoreOverride!),
+                child: const Text('删除本地调整'),
+              ),
+              TextButton(
+                onPressed: onConfirmOverride == null
+                    ? null
+                    : () => act(onConfirmOverride!),
+                child: const Text('重新确认'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -501,40 +350,6 @@ class CourseDetailSheet extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: textColor,
         ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(
-    IconData icon,
-    String label,
-    String value,
-    TimetableColors tokens,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: tokens.textSecondary),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 68,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: tokens.textSecondary),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: tokens.textPrimary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

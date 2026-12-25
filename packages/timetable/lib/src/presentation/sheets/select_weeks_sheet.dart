@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
-import '../../theme/sheet_handle.dart';
+import '../sheet_parts.dart';
 import '../week_grid.dart';
+import '../week_header.dart';
 import 'package:flutter/foundation.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
@@ -102,181 +103,94 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
     final tokens = TimetableColors.of(context);
     final actual = _selected.toList()..sort();
 
-    return SafeArea(
-      top: false,
-      child: TimetableSurface(
-        followCardOpacity: false,
-        surfaceOpacity: 1,
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+    return SheetFrame(
+      busy: widget.saving,
+      error: widget.saveError,
+      header: SheetHeader(
+        title: widget.deleting ? '删除本地课程' : '调整课程安排',
+        subtitle: widget.deleting ? null : '第 1 步，共 3 步',
+        onCancel: widget.saving
+            ? null
+            : widget.onBack ?? () => Navigator.pop(context),
+      ),
+      actions: [
+        SheetPrimaryButton(
+          widget.saving
+              ? '正在删除…'
+              : widget.deleting
+                  ? '删除所选周次'
+                  : '下一步：选择目标时间',
+          destructive: widget.deleting,
+          onPressed: actual.isEmpty || widget.saving
+              ? null
+              : () => widget.onNext(_selected),
         ),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ],
+      children: [
+        SheetCourseTitle(
+          widget.course,
+          child: Text(
+            '周${timetableWeekdayNames[widget.course.weekday - 1]} '
+            '第${widget.course.startSection}-${widget.course.endSection}节 · '
+            '${WeekFormatter.format(widget.course.weeks, prefixWithDi: true)}',
+            style: TextStyle(fontSize: 13, color: tokens.textSecondary),
+          ),
         ),
-        child: AbsorbPointer(
-            absorbing: widget.saving,
-            child: SingleChildScrollView(
-                child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Center(
-                  child: AppSheetHandle(),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.deleting ? '删除本地课程' : '调整课程安排 (1/3)',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.close,
-                          color: tokens.textSecondary, size: 20),
-                      onPressed: widget.onBack ?? () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-                Text(
-                  widget.course.name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.primary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '当前时间：周${widget.course.weekday} 第${widget.course.startSection}-${widget.course.endSection}节  ·  课程周次：${WeekFormatter.format(widget.course.weeks, prefixWithDi: true)}',
-                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
-                ),
-                const SizedBox(height: 16),
-                if (widget.deleting) ...[
-                  Text('仅删除本机所选周次的这次上课安排，不影响学校教务课表。可从课表菜单“已删除课程”恢复教务原安排。',
-                      style:
-                          TextStyle(fontSize: 13, color: tokens.textSecondary)),
-                  const SizedBox(height: 16),
-                ],
-                const Divider(),
-                const SizedBox(height: 12),
-                Text(
-                  '修改范围',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (label, weeks) in [
-                      (
-                        '仅本周 (第${widget.currentAcademicWeek}周)',
-                        _onlyCurrentWeek
-                      ),
-                      ('本周起', _fromCurrentWeek),
-                      ('全部周次', _courseWeeks),
-                    ])
-                      _QuickPick(
-                        label: label,
-                        selected:
-                            weeks.isNotEmpty && setEquals(weeks, _selected),
-                        onTap: () => setState(() => _selected = weeks),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                WeekGrid(
-                  maxWeek: math.max(
-                      widget.totalTeachingWeeks ?? 0, _courseWeeks.reduce(math.max)),
-                  weeks: _selected,
-                  enabledWeeks: _courseWeeks,
-                  showSummary: false,
-                  onChanged: (week, on) => setState(() => _selected = on
-                      ? {..._selected, week}
-                      : _selected.difference({week})),
-                ),
-                const SizedBox(height: 16),
-                // 实际影响提示 (Section 14)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: tokens.tagBackground,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        SheetGroup(
+          title: widget.deleting ? '删除范围' : '修改范围',
+          footer: widget.deleting
+              ? '只删除本机上所选周次的这次课，不影响学校教务课表。可以从课表菜单「已删除课程」恢复。'
+              : null,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Text(
-                        '实际影响周次',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.textSecondary,
+                      for (final (label, weeks) in [
+                        (
+                          '仅本周 (第${widget.currentAcademicWeek}周)',
+                          _onlyCurrentWeek
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        actual.isEmpty
-                            ? '所选范围内该课程不上课（实际影响 0 周）'
-                            : '第 ${actual.join('、')} 周（共 ${actual.length} 周）',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: actual.isEmpty ? tokens.error : tokens.primary,
+                        ('本周起', _fromCurrentWeek),
+                        ('全部周次', _courseWeeks),
+                      ])
+                        _QuickPick(
+                          label: label,
+                          selected:
+                              weeks.isNotEmpty && setEquals(weeks, _selected),
+                          onTap: () => setState(() => _selected = weeks),
                         ),
-                      ),
                     ],
                   ),
-                ),
-                if (widget.saveError != null) ...[
-                  const SizedBox(height: 12),
-                  Semantics(
-                      liveRegion: true,
-                      child: Text(widget.saveError!,
-                          style: TextStyle(color: tokens.error))),
-                ],
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      textStyle: Theme.of(context).textTheme.labelLarge,
-                      backgroundColor:
-                          widget.deleting ? tokens.error : tokens.primaryFill,
-                      foregroundColor: tokens.onPrimaryFill,
-                    ),
-                    onPressed: actual.isEmpty || widget.saving
-                        ? null
-                        : () => widget.onNext(_selected),
-                    child: Text(
-                        widget.saving
-                            ? '正在删除…'
-                            : widget.deleting
-                                ? '删除所选周次'
-                                : '下一步：选择目标时间',
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 14),
+                  WeekGrid(
+                    maxWeek: math.max(widget.totalTeachingWeeks ?? 0,
+                        _courseWeeks.reduce(math.max)),
+                    weeks: _selected,
+                    enabledWeeks: _courseWeeks,
+                    showSummary: false,
+                    onChanged: (week, on) => setState(() => _selected = on
+                        ? {..._selected, week}
+                        : _selected.difference({week})),
                   ),
-                ),
-              ],
-            ))),
-      ),
+                ],
+              ),
+            ),
+            SheetRow(
+              title: '实际影响周次',
+              value: actual.isEmpty
+                  ? '没有选中上课的周'
+                  : '${WeekFormatter.format(actual, prefixWithDi: true)}（共 ${actual.length} 周）',
+              valueColor: actual.isEmpty ? tokens.error : null,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

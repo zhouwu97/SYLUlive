@@ -152,7 +152,7 @@ void main() {
       expect(find.text('调整课程安排'), findsOneWidget);
       await tester.tap(find.text('调整课程安排'));
       await tester.pumpAndSettle();
-      expect(find.text('调整课程安排 (1/3)'), findsOneWidget);
+      expect(find.text('第 1 步，共 3 步'), findsOneWidget);
     });
 
     testWidgets('本地调整课程展示「教务课表 + 本地调整」以及「继续调整」「恢复原安排」', (tester) async {
@@ -224,12 +224,12 @@ void main() {
 
       await tester.tap(find.text('继续调整'));
       await tester.pumpAndSettle();
-      expect(find.text('调整课程安排 (1/3)'), findsOneWidget);
+      expect(find.text('第 1 步，共 3 步'), findsOneWidget);
     });
   });
 
   group('ConfirmChangeSheet 确认与冲突提示测试 (Section 20)', () {
-    testWidgets('无冲突时展示「未发现课程冲突」和「确认修改」', (tester) async {
+    testWidgets('无冲突时展示「未发现课程冲突」和「保存修改」', (tester) async {
       const course = CourseBlock(
         id: 101,
         courseCode: '080123',
@@ -262,11 +262,10 @@ void main() {
       );
 
       expect(find.text('未发现课程冲突'), findsOneWidget);
-      expect(find.text('确认修改'), findsOneWidget);
-      expect(find.text('返回修改'), findsNothing);
+      expect(find.text('保存修改'), findsOneWidget);
     });
 
-    testWidgets('发现冲突时展示「发现时间冲突」及「返回修改」「保留冲突并保存」', (tester) async {
+    testWidgets('发现冲突时展示「发现时间冲突」及「上一步」「保留冲突并保存」', (tester) async {
       const course = CourseBlock(
         id: 101,
         courseCode: '080123',
@@ -308,7 +307,7 @@ void main() {
 
       expect(find.text('发现时间冲突'), findsOneWidget);
       expect(find.textContaining('已有课程：高频电子线路'), findsOneWidget);
-      expect(find.text('返回修改'), findsOneWidget);
+      expect(find.text('上一步'), findsOneWidget);
       expect(find.text('保留冲突并保存'), findsOneWidget);
     });
   });
@@ -340,7 +339,7 @@ void main() {
     expect(find.text('继续调整'), findsNothing);
     await tester.tap(find.text('调整课程安排'));
     await tester.pumpAndSettle();
-    expect(find.text('第 10 周（共 1 周）'), findsOneWidget);
+    expect(find.text('第10周（共 1 周）'), findsOneWidget);
   });
 
   testWidgets('课程详情删除单周后关闭，记录入口恢复原安排', (tester) async {

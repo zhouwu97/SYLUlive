@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -132,7 +134,10 @@ Future<void> _toConfirmation(WidgetTester tester, {String? captureName}) async {
   _expectOpaqueSheet(tester);
   await tester.tap(find.byKey(const ValueKey('reschedule-target-week')));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('第 8 周').last);
+  await tester.drag(
+      find.byType(CupertinoPicker), const Offset(0, 42 + kTouchSlop));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('完成'));
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('下一步：冲突检查与确认'));
   await tester.pumpAndSettle();
@@ -169,9 +174,9 @@ void main() {
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       expect(find.text('未发现课程冲突'), findsOneWidget);
-      await tester.ensureVisible(find.text('合并并确认修改'));
+      await tester.ensureVisible(find.text('合并并保存'));
       await _capture(tester, '${profile.$1}-confirm');
-      await tester.tap(find.text('合并并确认修改'));
+      await tester.tap(find.text('合并并保存'));
       await tester.pumpAndSettle();
       expect(find.byType(CourseAdjustmentSheet), findsNothing);
       expect(provider.overrides.single.weekOffset, -1);
@@ -188,8 +193,8 @@ void main() {
     await _toConfirmation(tester);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('合并并确认修改'));
-    await tester.tap(find.text('合并并确认修改'));
+    await tester.ensureVisible(find.text('合并并保存'));
+    await tester.tap(find.text('合并并保存'));
     await tester.pump();
     expect(find.text('正在保存…'), findsOneWidget);
     expect(
@@ -204,10 +209,10 @@ void main() {
     expect(find.text('保存调整失败，请重试：设备未能写入课表快照'), findsOneWidget);
     expect(find.byType(CourseAdjustmentSheet), findsOneWidget);
     expect(provider.overrides, isEmpty);
-    await tester.ensureVisible(find.text('合并并确认修改'));
+    await tester.ensureVisible(find.text('合并并保存'));
     await _capture(tester, 'save-error');
     files.pending = null;
-    await tester.tap(find.text('合并并确认修改'));
+    await tester.tap(find.text('合并并保存'));
     await tester.pumpAndSettle();
     expect(provider.overrides, hasLength(1));
     expect(find.byType(CourseAdjustmentSheet), findsNothing);
@@ -216,16 +221,16 @@ void main() {
   testWidgets('返回上一步保留原周次和目标周次草稿', (tester) async {
     await _open(tester);
     await _toConfirmation(tester);
-    await tester.tap(find.byTooltip('返回修改'));
+    await tester.tap(find.text('上一步'));
     await tester.pumpAndSettle();
-    expect(find.text('第 8 周'), findsOneWidget);
-    await tester.tap(find.byTooltip('返回上一步'));
+    expect(find.text('第8周'), findsOneWidget);
+    await tester.tap(find.text('上一步'));
     await tester.pumpAndSettle();
     expect(find.text('实际影响周次'), findsOneWidget);
-    expect(find.text('第 9 周（共 1 周）'), findsOneWidget);
+    expect(find.text('第9周（共 1 周）'), findsOneWidget);
     await tester.tap(find.text('下一步：选择目标时间'));
     await tester.pumpAndSettle();
-    expect(find.text('第 8 周'), findsOneWidget);
+    expect(find.text('第8周'), findsOneWidget);
   });
 
   testWidgets('保存期间切换账号，旧操作不覆盖新会话内存', (tester) async {
@@ -234,8 +239,8 @@ void main() {
     await _toConfirmation(tester);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('合并并确认修改'));
-    await tester.tap(find.text('合并并确认修改'));
+    await tester.ensureVisible(find.text('合并并保存'));
+    await tester.tap(find.text('合并并保存'));
     await tester.pump();
     provider.clearAllUserState();
     files.pending!.complete(true);
@@ -273,7 +278,7 @@ void main() {
     ))));
     await tester.tap(find.text('仅本周 (第7周)'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('实际影响 0 周'), findsOneWidget);
+    expect(find.textContaining('没有选中上课的周'), findsOneWidget);
     expect(
         tester
             .widget<FilledButton>(
@@ -324,7 +329,7 @@ void main() {
   ]) {
     testWidgets('本地删除单周、查看记录并恢复 ${profile.$1}', (tester) async {
       final provider = await _open(tester, deleting: true, mode: profile.$2, scale: profile.$3);
-      expect(find.text('第 9 周（共 1 周）'), findsOneWidget);
+      expect(find.text('第9周（共 1 周）'), findsOneWidget);
       await _capture(tester, 'cancel-${profile.$1}');
       await tester.ensureVisible(find.text('删除所选周次'));
       await tester.tap(find.text('删除所选周次'));
@@ -354,7 +359,7 @@ void main() {
     files.pending!.complete(false);
     await tester.pumpAndSettle();
     expect(find.textContaining('删除失败，请重试'), findsOneWidget);
-    expect(find.text('第 9 周（共 1 周）'), findsOneWidget);
+    expect(find.text('第9周（共 1 周）'), findsOneWidget);
     await _capture(tester, 'cancel-save-error');
     files.pending = null;
     await tester.tap(find.text('删除所选周次'));
@@ -408,7 +413,7 @@ void main() {
     ));
     await tester.tap(find.text('打开删除'));
     await tester.pumpAndSettle();
-    expect(find.text('第 13 周（共 1 周）'), findsOneWidget);
+    expect(find.text('第13周（共 1 周）'), findsOneWidget);
     await tester.tap(find.text('删除所选周次'));
     await tester.pumpAndSettle();
     expect(provider.courses.single.weeks, [12, 14]);

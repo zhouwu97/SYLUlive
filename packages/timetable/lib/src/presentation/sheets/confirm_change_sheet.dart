@@ -2,6 +2,9 @@ import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
 
+import '../sheet_parts.dart';
+import '../week_header.dart';
+
 /// 调课第三步：确认源周次、目标周次、合并方式及真实冲突。
 class ConfirmChangeSheet extends StatelessWidget {
   final CourseBlock course;
@@ -47,12 +50,9 @@ class ConfirmChangeSheet extends StatelessWidget {
     this.fromEndSection,
   });
 
-  static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-
   @override
   Widget build(BuildContext context) {
     final tokens = TimetableColors.of(context);
-    final text = Theme.of(context).textTheme;
     final sourceWeeks = affectedWeeks.toList()..sort();
     final targetWeeks = sourceWeeks.map((w) => w + weekOffset).toList();
     final matches =
@@ -63,138 +63,155 @@ class ConfirmChangeSheet extends StatelessWidget {
     final hasConflict = conflicts.isNotEmpty ||
         (conflictResult.hasConflict && conflictResult.conflicts.isEmpty);
 
-    Widget arrangement(
-            String label, List<int> weeks, int weekday, int start, int end) =>
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label,
-              style: text.labelLarge?.copyWith(color: tokens.textSecondary)),
-          const SizedBox(height: 4),
-          Text(WeekFormatter.format(weeks, prefixWithDi: true),
-              style: text.bodyMedium),
-          Text('周${_weekdays[weekday - 1]} 第$start-$end节',
-              style: text.bodyMedium),
-        ]);
+    final small =
+        TextStyle(fontSize: 13, height: 1.5, color: tokens.textSecondary);
 
-    return SafeArea(
-      top: false,
-      child: TimetableSurface(
-        followCardOpacity: false,
-        surfaceOpacity: 1,
-        padding: EdgeInsets.fromLTRB(
-            20, 16, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
-        decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.vertical(
-                top: Radius.circular(TimetableShape.of(context).sheet))),
-        child: SingleChildScrollView(
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
+    Widget arrangement(
+        String label, List<int> weeks, int weekday, int start, int end,
+        {String? room, bool strong = false}) {
+      final style = TextStyle(
+        fontSize: 15,
+        height: 1.5,
+        fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+        color: strong ? tokens.textPrimary : tokens.textSecondary,
+      );
+      final clock = sectionClock(start, end);
+      return Expanded(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              IconButton(
-                  tooltip: '返回修改',
-                  onPressed: saving ? null : onBack ?? onBackToEdit,
-                  icon: const Icon(Icons.arrow_back)),
-              Expanded(child: Text('确认修改 (3/3)', style: text.titleMedium)),
-              IconButton(
-                  tooltip: '关闭调课',
-                  onPressed:
-                      saving ? null : onClose ?? () => Navigator.pop(context),
-                  icon: const Icon(Icons.close)),
-            ]),
-            const SizedBox(height: 12),
-            Text(course.name,
-                style: text.titleSmall?.copyWith(color: tokens.primary)),
-            const SizedBox(height: 16),
-            arrangement(
-                '原时间',
-                sourceWeeks,
-                fromWeekday ?? course.weekday,
-                fromStartSection ?? course.startSection,
-                fromEndSection ?? course.endSection),
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Icon(Icons.arrow_downward)),
-            arrangement(
-                '新时间', targetWeeks, toWeekday, toStartSection, toEndSection),
-            if (toRoom?.isNotEmpty == true)
-              Text('教室：$toRoom', style: text.bodyMedium),
-            const SizedBox(height: 12),
-            Text('原周次的所选安排将移除，其他周次按原安排显示。',
-                style: text.bodySmall?.copyWith(color: tokens.textSecondary)),
-            if (matches.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('目标时间已有同一课程', style: text.titleSmall),
+            Text(label,
+                style: small.copyWith(
+                    color: strong ? tokens.primary : tokens.textSecondary)),
+            const SizedBox(height: 2),
+            Text(WeekFormatter.format(weeks, prefixWithDi: true), style: style),
+            Text('周${timetableWeekdayNames[weekday - 1]} 第$start-$end节',
+                style: style),
+            if (clock.isNotEmpty) Text(clock, style: small),
+            if (room?.isNotEmpty == true) Text(room!, style: small),
+          ],
+        ),
+      );
+    }
+
+    return SheetFrame(
+      busy: saving,
+      error: saveError,
+      header: SheetHeader(
+        title: '确认修改',
+        subtitle: '第 3 步，共 3 步',
+        cancelLabel: '上一步',
+        onCancel: saving ? null : onBack ?? onBackToEdit,
+        action: '取消',
+        strongAction: false,
+        onAction: saving ? null : onClose ?? () => Navigator.pop(context),
+      ),
+      actions: [
+        SheetPrimaryButton(
+          saving
+              ? '正在保存…'
+              : hasConflict
+                  ? '保留冲突并保存'
+                  : replaceSameCourse && matches.isNotEmpty
+                      ? '合并并保存'
+                      : '保存修改',
+          onPressed: saving ? null : onConfirm,
+        ),
+      ],
+      children: [
+        SheetGroup(
+          title: course.name,
+          footer: '原周次的所选安排将移除，其他周次按原安排显示。',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  arrangement(
+                      '原时间',
+                      sourceWeeks,
+                      fromWeekday ?? course.weekday,
+                      fromStartSection ?? course.startSection,
+                      fromEndSection ?? course.endSection,
+                      room: course.location),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Icon(Icons.arrow_forward_rounded,
+                        size: 20, color: tokens.textTertiary),
+                  ),
+                  arrangement('新时间', targetWeeks, toWeekday, toStartSection,
+                      toEndSection,
+                      room: toRoom, strong: true),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (matches.isNotEmpty)
+          SheetGroup(
+            title: '目标时间已有同一课程',
+            children: [
               CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 6),
                 value: replaceSameCourse,
                 onChanged: saving || onReplacementChanged == null
                     ? null
                     : (value) => onReplacementChanged!(value ?? false),
-                title: const Text('合并同一课程的原安排'),
-                subtitle: const Text('仅合并同一课程且时间完全相同的原安排，目标位置显示一次；恢复原安排时一并还原。'),
+                title: Text('合并同一课程的原安排',
+                    style: TextStyle(fontSize: 16, color: tokens.textPrimary)),
+                subtitle: Text('只合并时间完全相同的那次，目标位置显示一次；恢复原安排时一并还原。',
+                    style: small),
               ),
             ],
-            const SizedBox(height: 16),
-            Row(children: [
-              Icon(
-                  hasConflict
-                      ? Icons.warning_amber_rounded
-                      : Icons.check_circle_outline,
-                  color: hasConflict ? tokens.warning : tokens.success),
-              const SizedBox(width: 8),
-              Expanded(
-                  child: Text(hasConflict ? '发现时间冲突' : '未发现课程冲突',
-                      style: text.titleSmall?.copyWith(
-                          color:
-                              hasConflict ? tokens.warning : tokens.success))),
-            ]),
-            for (final conflict in conflicts)
-              Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                      '${WeekFormatter.format(conflict.conflictingWeeks.toList(), prefixWithDi: true)} '
-                      '周${_weekdays[conflict.weekday - 1]} 第${conflict.startSection}-${conflict.endSection}节 '
-                      '已有课程：${conflict.existingCourseName}',
-                      style: text.bodySmall)),
-            if (hasConflict)
-              Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text('继续保存后，重叠的课程会同时保留并标注冲突。', style: text.bodySmall)),
-            if (saveError != null)
-              Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Semantics(
-                      liveRegion: true,
-                      child: Text(saveError!,
-                          style:
-                              text.bodyMedium?.copyWith(color: tokens.error)))),
-            const SizedBox(height: 20),
-            SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                    style: FilledButton.styleFrom(textStyle: text.labelLarge),
-                    onPressed: saving ? null : onConfirm,
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(saving
-                            ? '正在保存…'
-                            : hasConflict
-                                ? '保留冲突并保存'
-                                : replaceSameCourse && matches.isNotEmpty
-                                    ? '合并并确认修改'
-                                    : '确认修改')))),
-            if (hasConflict)
-              SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                      onPressed: saving ? null : onBackToEdit,
-                      child: const Text('返回修改'))),
+          ),
+        SheetGroup(
+          footer: hasConflict ? '继续保存后，重叠的课程会同时保留并标注冲突。' : null,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    hasConflict
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle_outline_rounded,
+                    size: 20,
+                    color: hasConflict ? tokens.warning : tokens.success,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          hasConflict ? '发现时间冲突' : '未发现课程冲突',
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1.25,
+                            color:
+                                hasConflict ? tokens.warning : tokens.success,
+                          ),
+                        ),
+                        for (final conflict in conflicts)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              '${WeekFormatter.format(conflict.conflictingWeeks.toList(), prefixWithDi: true)} '
+                              '周${timetableWeekdayNames[conflict.weekday - 1]} 第${conflict.startSection}-${conflict.endSection}节 '
+                              '已有课程：${conflict.existingCourseName}',
+                              style: small,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-        )),
-      ),
+        ),
+      ],
     );
   }
 }

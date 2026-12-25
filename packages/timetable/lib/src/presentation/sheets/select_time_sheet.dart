@@ -1,5 +1,7 @@
-import '../../theme/app_haptics.dart';
-import '../../theme/sheet_handle.dart';
+import 'dart:math' as math;
+
+import '../sheet_parts.dart';
+import '../week_header.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
@@ -95,36 +97,6 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
   late int _weekOffset;
   late TextEditingController _roomController;
 
-  static const _switchDuration = Duration(milliseconds: 180);
-  static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-
-  /// 根据当前课程的真实节次范围生成候选项；研究生课表可能超过本科 12 节。
-  List<({String label, int start, int end})> _availableSections() {
-    final maxSection =
-        [12, widget.course.endSection].reduce((a, b) => a > b ? a : b);
-    final sections = <({String label, int start, int end})>[];
-    for (var start = 1; start <= maxSection; start += 2) {
-      final end = start + 1 <= maxSection ? start + 1 : start;
-      sections.add((
-        label: '$start${end == start ? '' : '-$end'}节',
-        start: start,
-        end: end
-      ));
-    }
-    // 保留当前非标准范围，避免编辑已有单节或三节课程时无法回显。
-    final current = (
-      label: '${widget.course.startSection}-${widget.course.endSection}节',
-      start: widget.course.startSection,
-      end: widget.course.endSection
-    );
-    if (!sections.any(
-        (item) => item.start == current.start && item.end == current.end)) {
-      sections.add(current);
-    }
-    sections.sort((a, b) => a.start.compareTo(b.start));
-    return sections;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -146,285 +118,136 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
     super.dispose();
   }
 
+  Future<void> _pickWeek(List<int> weeks) async {
+    final first = 1 - weeks.first;
+    final last = widget.totalTeachingWeeks - weeks.last;
+    final picked = await showSheetWheel(context, '调到哪一周', columns: [
+      [
+        for (var offset = first; offset <= last; offset++)
+          '${_format([
+                for (final week in weeks) week + offset
+              ])}${offset == 0 ? '（不变）' : ''}',
+      ],
+    ], initial: [
+      _weekOffset - first
+    ]);
+    if (picked != null && mounted) {
+      setState(() => _weekOffset = first + picked.first);
+    }
+  }
+
+  static String _format(List<int> weeks) =>
+      WeekFormatter.format(weeks, prefixWithDi: true);
+
   @override
   Widget build(BuildContext context) {
     final tokens = TimetableColors.of(context);
-    final sortedWeeks = widget.affectedWeeks.toList()..sort();
-    final sections = _availableSections();
+    final course = widget.course;
+    final weeks = widget.affectedWeeks.toList()..sort();
+    final small = TextStyle(fontSize: 13, color: tokens.textSecondary);
 
-    return SafeArea(
-      top: false,
-      child: TimetableSurface(
-        followCardOpacity: false,
-        surfaceOpacity: 1,
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+    return SheetFrame(
+      header: SheetHeader(
+        title: '调整课程安排',
+        subtitle: '第 2 步，共 3 步',
+        cancelLabel: '上一步',
+        onCancel: widget.onBack ?? () => Navigator.pop(context),
+        action: '取消',
+        strongAction: false,
+        onAction: widget.onClose ?? () => Navigator.pop(context),
+      ),
+      actions: [
+        SheetPrimaryButton(
+          '下一步：冲突检查与确认',
+          onPressed: () {
+            final room = _roomController.text.trim();
+            widget.onNext(
+              _selectedWeekday,
+              _selectedStartSection,
+              _selectedEndSection,
+              room.isNotEmpty ? room : null,
+              _weekOffset,
+            );
+          },
         ),
-        decoration: BoxDecoration(
-          color: tokens.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Center(
-                child: AppSheetHandle(),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: '返回上一步',
-                    icon: Icon(Icons.arrow_back, color: tokens.textSecondary),
-                    onPressed: widget.onBack ?? () => Navigator.pop(context),
-                  ),
-                  Expanded(
-                    child: Text(
-                      '调整课程安排 (2/3)',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: tokens.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭调课',
-                    icon: Icon(Icons.close,
-                        color: tokens.textSecondary, size: 20),
-                    onPressed: widget.onClose ?? () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-              Text(
-                '调整课程：${widget.course.name}',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.primary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '调整范围：第 ${sortedWeeks.join('、')} 周  ·  原时间：周${widget.course.weekday} 第${widget.course.startSection}-${widget.course.endSection}节',
-                style: TextStyle(fontSize: 12, color: tokens.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                key: const ValueKey('reschedule-target-week'),
-                initialValue: _weekOffset,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '目标起始周'),
-                items: [
-                  for (var offset = 1 - sortedWeeks.first;
-                      offset <= widget.totalTeachingWeeks - sortedWeeks.last;
-                      offset++)
-                    DropdownMenuItem(
-                        value: offset,
-                        child: Text(
-                            '第 ${sortedWeeks.first + offset} 周${offset == 0 ? '（周次不变）' : ''}')),
-                ],
-                onChanged: (offset) =>
-                    setState(() => _weekOffset = offset ?? 0),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                  '目标周次：第 ${sortedWeeks.map((w) => w + _weekOffset).join('、')} 周；所选原周次将整体平移，保持原有间隔。',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: tokens.textSecondary)),
-              const SizedBox(height: 16),
-              Text(
-                '目标星期',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: List.generate(7, (i) {
-                  final day = i + 1;
-                  final isSelected = _selectedWeekday == day;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      AppHaptics.tick();
-                      setState(() => _selectedWeekday = day);
-                    },
-                    child: AnimatedContainer(
-                      duration: _switchDuration,
-                      width: 44,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? tokens.primaryFill
-                            : tokens.inputBackground,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color:
-                              isSelected ? tokens.primaryFill : tokens.outline,
-                        ),
-                      ),
-                      child: Text(
-                        _weekdays[i],
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected
-                              ? tokens.onPrimaryFill
-                              : tokens.textPrimary,
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '目标节次',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: sections.map((sec) {
-                  final isSelected = _selectedStartSection == sec.start &&
-                      _selectedEndSection == sec.end;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      AppHaptics.tick();
-                      setState(() {
-                        _selectedStartSection = sec.start;
-                        _selectedEndSection = sec.end;
-                      });
-                    },
-                    child: AnimatedContainer(
-                      duration: _switchDuration,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? tokens.primaryFill
-                            : tokens.inputBackground,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color:
-                              isSelected ? tokens.primaryFill : tokens.outline,
-                        ),
-                      ),
-                      child: Text(
-                        sec.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: isSelected
-                              ? tokens.onPrimaryFill
-                              : tokens.textPrimary,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '教室 (选填)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _roomController,
-                style: TextStyle(color: tokens.textPrimary, fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: '如：XX-430 或 A-108',
-                  hintStyle: TextStyle(color: tokens.textDisabled),
-                  filled: true,
-                  fillColor: tokens.inputBackground,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: tokens.outline),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // 新时间预览 (Section 19)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: tokens.tagBackground,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.schedule, size: 20, color: tokens.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: Text(
-                      '新时间：周${_weekdays[_selectedWeekday - 1]} 第$_selectedStartSection-$_selectedEndSection节',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.primary,
-                      ),
-                    )),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    textStyle: Theme.of(context).textTheme.labelLarge,
-                    backgroundColor: tokens.primaryFill,
-                    foregroundColor: tokens.onPrimaryFill,
-                  ),
-                  onPressed: () {
-                    final room = _roomController.text.trim();
-                    widget.onNext(
-                      _selectedWeekday,
-                      _selectedStartSection,
-                      _selectedEndSection,
-                      room.isNotEmpty ? room : null,
-                      _weekOffset,
-                    );
-                  },
-                  child: const Text('下一步：冲突检查与确认',
-                      style:
-                          TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
+      ],
+      children: [
+        SheetCourseTitle(
+          course,
+          child: Text(
+            '原时间：${_format(weeks)} 周${timetableWeekdayNames[course.weekday - 1]} '
+            '第${course.startSection}-${course.endSection}节',
+            style: small,
           ),
         ),
-      ),
+        SheetGroup(
+          title: '新时间',
+          footer: weeks.length > 1 ? '选中的几周一起平移，间隔不变。' : null,
+          children: [
+            SheetRow(
+              key: const ValueKey('reschedule-target-week'),
+              title: '周次',
+              value:
+                  '${_format([for (final week in weeks) week + _weekOffset])}'
+                  '${_weekOffset == 0 ? '（不变）' : ''}',
+              onTap: () => _pickWeek(weeks),
+            ),
+            SheetRow(
+              title: '星期',
+              value: '周${timetableWeekdayNames[_selectedWeekday - 1]}',
+              onTap: () async {
+                final picked = await showSheetWheel(context, '星期', columns: [
+                  [for (final day in timetableWeekdayNames) '周$day'],
+                ], initial: [
+                  _selectedWeekday - 1
+                ]);
+                if (picked != null && mounted) {
+                  setState(() => _selectedWeekday = picked.first + 1);
+                }
+              },
+            ),
+            SheetRow(
+              title: '节次',
+              value: '第 ${_selectedStartSection == _selectedEndSection ? _selectedStartSection : '$_selectedStartSection–$_selectedEndSection'} 节',
+              valueNote:
+                  sectionClock(_selectedStartSection, _selectedEndSection),
+              onTap: () async {
+                // 研究生课表可能超过本科 12 节。
+                final picked = await showSectionWheel(context,
+                    maxSection: math.max(12, course.endSection),
+                    start: _selectedStartSection,
+                    end: _selectedEndSection);
+                if (picked != null && mounted) {
+                  setState(() {
+                    _selectedStartSection = picked.start;
+                    _selectedEndSection = picked.end;
+                  });
+                }
+              },
+            ),
+          ],
+        ),
+        SheetGroup(
+          title: '教室',
+          children: [
+            TextField(
+              controller: _roomController,
+              style: TextStyle(fontSize: 16, color: tokens.textPrimary),
+              decoration: InputDecoration(
+                hintText: '可选，如：XX-430',
+                hintStyle: TextStyle(color: tokens.textTertiary),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

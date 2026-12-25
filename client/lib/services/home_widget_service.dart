@@ -1,6 +1,8 @@
+import 'package:timetable/timetable_week.dart' show assignCourseColorSlots;
 import '../features/academic/storage/academic_auxiliary_ownership.dart';
 import '../features/academic/domain/academic_provider.dart';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +12,7 @@ import 'package:timetable/timetable_core.dart'
 import '../features/theme_pack/theme_appearance.dart';
 import '../features/theme_pack/theme_widget_palette.dart';
 import '../models/home_widget_config.dart';
+import '../models/schedule_color_option.dart';
 import '../providers/course_schedule_provider.dart';
 import '../theme/app_palette.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -48,10 +51,20 @@ class HomeWidgetPreviewData {
   const HomeWidgetPreviewData({
     this.subtitle = '',
     this.items = const [],
+    this.nextLabel = '',
+    this.next = const [],
+    this.over = false,
   });
 
   final String subtitle;
   final List<HomeWidgetPreviewItem> items;
+
+  /// 今天没课时，下一个有课的日子和那天的课。
+  final String nextLabel;
+  final List<HomeWidgetPreviewItem> next;
+
+  /// 整张课表后面都没有课了；此时 [next] 是最近的考试。
+  final bool over;
 }
 
 class HomeWidgetInstalledCounts {
@@ -91,7 +104,15 @@ class HomeWidgetInstalledCounts {
   }
 }
 
-enum HomeWidgetPinStatus { requested, unsupported, rejected, failed }
+enum HomeWidgetPinStatus {
+  requested,
+  unsupported,
+  rejected,
+
+  /// 小米关闭了“桌面快捷方式”权限，要用户到系统设置里打开。
+  permissionRequired,
+  failed,
+}
 
 class HomeWidgetPinResult {
   const HomeWidgetPinResult(this.status, {this.message});
@@ -174,8 +195,11 @@ class HomeWidgetService {
       // 旧默认标题会写入偏好，升级时保留用户自定义的其他标题。
       const oldDefaults = {'沈理院课表', '沈理院', 'shenliyuan'};
       if (savedTitle == null || oldDefaults.contains(title)) {
-        await prefs.setString(titleKey,
-            title == null || title.isEmpty || oldDefaults.contains(title) ? kind.defaultTitle : title);
+        await prefs.setString(
+            titleKey,
+            title == null || title.isEmpty || oldDefaults.contains(title)
+                ? kind.defaultTitle
+                : title);
       }
       if (!prefs.containsKey(fontSizeKey)) {
         await prefs.setString(
@@ -289,14 +313,20 @@ class HomeWidgetService {
           ? _date(provider.semesterStart!)
           : null;
 
+      final slots = assignCourseColorSlots(
+          provider.courses.map((course) => course.name), coursePalette.length);
+      final chosenColor = _readChosenCourseColor(prefs);
       final courses = [
         for (final course in provider.courses)
-          course.toWidgetData(color: ThemeWidgetPalette.resolveCourseHex(
-            course.name,
-            palette: coursePalette,
-            courseCode: course.courseCode,
-            location: course.location,
-          )),
+          course.toWidgetData(
+              color: chosenColor ??
+                  ThemeWidgetPalette.resolveCourseHex(
+                    course.name,
+                    palette: coursePalette,
+                    courseCode: course.courseCode,
+                    location: course.location,
+                    slots: slots,
+                  )),
       ];
 
       final payload = {
@@ -498,6 +528,7 @@ class HomeWidgetService {
           'requested' => HomeWidgetPinStatus.requested,
           'unsupported' => HomeWidgetPinStatus.unsupported,
           'rejected' => HomeWidgetPinStatus.rejected,
+          'permissionRequired' => HomeWidgetPinStatus.permissionRequired,
           _ => HomeWidgetPinStatus.failed,
         },
         message: message,
@@ -535,70 +566,76 @@ class HomeWidgetService {
         final version = data['schema_version'];
         if (version == 2) {
           final now = DateTime.now();
-          final weekday = now.weekday;
-          final semesterStartStr = data['semester_start']?.toString();
-          int? academicWeek;
-          if (semesterStartStr != null && semesterStartStr.isNotEmpty) {
-            final parts =
-                semesterStartStr.split('-').map(int.tryParse).toList();
-            if (parts.length == 3 && parts.every((p) => p != null)) {
-              final start = DateTime(parts[0]!, parts[1]!, parts[2]!);
-              final today = DateTime(now.year, now.month, now.day);
-              academicWeek = teachingWeekFor(today, semesterStart: start);
-            }
+          final today = DateTime(now.year, now.month, now.day);
+          DateTime? semesterStart;
+          final parts = data['semester_start']
+                  ?.toString()
+                  .split('-')
+                  .map(int.tryParse)
+                  .toList() ??
+              const [];
+          if (parts.length == 3 && parts.every((p) => p != null)) {
+            semesterStart = DateTime(parts[0]!, parts[1]!, parts[2]!);
           }
-          final weekName = ['', '一', '二', '三', '四', '五', '六', '日'][weekday];
-          final weekText = academicWeek == null ? '' : '第$academicWeek周 ';
-          final date = '${now.month}.${now.day} $weekText周$weekName';
-
-          final rawCourses = (data['courses'] as List<dynamic>? ?? const []);
-          final matchingCourses = <Map<String, dynamic>>[];
-          for (final item in rawCourses) {
-            if (item is! Map<String, dynamic>) continue;
-            final courseWeekday = (item['weekday'] as num?)?.toInt() ?? 0;
-            if (courseWeekday != weekday) continue;
-            final weeks = (item['weeks'] as List<dynamic>?)
-                    ?.map((e) => (e as num?)?.toInt() ?? 0)
-                    .where((w) => w > 0)
-                    .toList() ??
-                const <int>[];
-            if (academicWeek != null &&
-                weeks.isNotEmpty &&
-                !weeks.contains(academicWeek)) {
-              continue;
-            }
-            matchingCourses.add(item);
+          int? weekOf(DateTime day) => semesterStart == null
+              ? null
+              : teachingWeekFor(day, semesterStart: semesterStart);
+          final rawCourses = (data['courses'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .toList();
+          if (rawCourses.isEmpty) return const HomeWidgetPreviewData();
+          List<int> weeksOf(Map<String, dynamic> course) => [
+                for (final week
+                    in course['weeks'] as List<dynamic>? ?? const [])
+                  if (week is num && week > 0) week.toInt(),
+              ];
+          List<HomeWidgetPreviewItem> coursesOn(DateTime day) {
+            final week = weekOf(day);
+            final courses = rawCourses.where((course) {
+              final weeks = weeksOf(course);
+              return (course['weekday'] as num?)?.toInt() == day.weekday &&
+                  (week == null || weeks.isEmpty || weeks.contains(week));
+            }).toList()
+              ..sort((a, b) => ((a['start_section'] as num?)?.toInt() ?? 0)
+                  .compareTo((b['start_section'] as num?)?.toInt() ?? 0));
+            return courses.map(_previewCourse).toList();
           }
-          matchingCourses.sort((a, b) {
-            final startA = (a['start_section'] as num?)?.toInt() ?? 0;
-            final startB = (b['start_section'] as num?)?.toInt() ?? 0;
-            return startA.compareTo(startB);
-          });
 
+          String weekday(DateTime day) =>
+              '周${const ['一', '二', '三', '四', '五', '六', '日'][day.weekday - 1]}';
+          final week = weekOf(today);
+          final subtitle =
+              '${weekday(today)}${week == null ? '' : ' · 第 $week 周'}';
+          final items = coursesOn(today);
+          if (items.isNotEmpty) {
+            return HomeWidgetPreviewData(subtitle: subtitle, items: items);
+          }
+
+          // 与 CourseData.kt 的 nextDay 同一规则：找到最后一个有课的周为止。
+          final lastWeek = rawCourses.expand(weeksOf).fold(0, math.max);
+          for (var offset = 1;; offset++) {
+            final day = DateTime(today.year, today.month, today.day + offset);
+            final dayWeek = weekOf(day);
+            if (offset > 6 && (dayWeek == null || dayWeek > lastWeek)) break;
+            final next = coursesOn(day);
+            if (next.isEmpty) continue;
+            return HomeWidgetPreviewData(
+              subtitle: subtitle,
+              nextLabel: offset == 1
+                  ? '明天'
+                  : offset <= 6
+                      ? weekday(day)
+                      : '${day.month} 月 ${day.day} 日',
+              next: next,
+            );
+          }
           return HomeWidgetPreviewData(
-            subtitle: date,
-            items: matchingCourses.map((course) {
-              final startSection =
-                  (course['start_section'] as num?)?.toInt() ?? 1;
-              final endSection =
-                  (course['end_section'] as num?)?.toInt() ?? startSection;
-              final startIndex =
-                  (startSection - 1).clamp(0, scheduleSectionStarts.length - 1);
-              final endIndex =
-                  (endSection - 1).clamp(0, scheduleSectionEnds.length - 1);
-              final time = '${scheduleSectionStarts[startIndex]}-'
-                  '${scheduleSectionEnds[endIndex]}';
-              final location = course['location']?.toString() ?? '';
-              final teacher = course['teacher']?.toString() ?? '';
-              return HomeWidgetPreviewItem(
-                title: course['name']?.toString() ?? '',
-                primaryDetail: time,
-                secondaryDetail: [location, teacher]
-                    .where((value) => value.isNotEmpty)
-                    .join(' · '),
-                color: course['color']?.toString() ?? '#3B82F6',
-              );
-            }).toList(),
+            subtitle: subtitle,
+            over: true,
+            next: (await getPreviewData(HomeWidgetKind.exam))
+                .items
+                .where((exam) => exam.badge != '已结束')
+                .toList(),
           );
         }
         if (version == 1) {
@@ -608,13 +645,10 @@ class HomeWidgetService {
             items: courses.map((item) {
               final course = item as Map<String, dynamic>;
               final location = course['location']?.toString() ?? '';
-              final teacher = course['teacher']?.toString() ?? '';
               return HomeWidgetPreviewItem(
                 title: course['name']?.toString() ?? '',
                 primaryDetail: course['time']?.toString() ?? '',
-                secondaryDetail: [location, teacher]
-                    .where((value) => value.isNotEmpty)
-                    .join(' · '),
+                secondaryDetail: location,
                 color: course['color']?.toString() ?? '#3B82F6',
               );
             }).toList(),
@@ -637,9 +671,8 @@ class HomeWidgetService {
           final exam = item as Map<String, dynamic>;
           return HomeWidgetPreviewItem(
             title: exam['name']?.toString() ?? '',
-            primaryDetail: [exam['date'], exam['time']]
-                .where((value) => value?.toString().isNotEmpty ?? false)
-                .join(' '),
+            primaryDetail: _examTime(
+                exam['date']?.toString() ?? '', exam['time']?.toString() ?? ''),
             secondaryDetail: exam['location']?.toString() ?? '',
             badge: exam['countdown']?.toString() ?? '',
           );
@@ -651,22 +684,61 @@ class HomeWidgetService {
     }
   }
 
-  static List<Color> _readActiveCoursePalette(AppPreferencesStore prefs) {
+  static HomeWidgetPreviewItem _previewCourse(Map<String, dynamic> course) {
+    final startSection = (course['start_section'] as num?)?.toInt() ?? 1;
+    final endSection = (course['end_section'] as num?)?.toInt() ?? startSection;
+    final startIndex =
+        (startSection - 1).clamp(0, scheduleSectionStarts.length - 1);
+    final endIndex = (endSection - 1).clamp(0, scheduleSectionEnds.length - 1);
+    return HomeWidgetPreviewItem(
+      title: course['name']?.toString() ?? '',
+      primaryDetail: '${scheduleSectionStarts[startIndex]}-'
+          '${scheduleSectionEnds[endIndex]}',
+      secondaryDetail: course['location']?.toString() ?? '',
+      color: course['color']?.toString() ?? '#3B82F6',
+    );
+  }
+
+  static Map<String, dynamic>? _readAppearanceData(AppPreferencesStore prefs) {
     final raw = prefs.getString('theme_appearance_v1');
-    if (raw == null || raw.isEmpty) {
-      return AppPalette.defaults(Brightness.light).coursePalette;
-    }
+    if (raw == null || raw.isEmpty) return null;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) {
-        return AppPalette.defaults(Brightness.light).coursePalette;
-      }
-      return ThemeWidgetPalette.coursePaletteFromAppearance(
-        ThemeAppearance(decoded),
-      );
+      return jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) {
-      return AppPalette.defaults(Brightness.light).coursePalette;
+      return null;
     }
+  }
+
+  static List<Color> _readActiveCoursePalette(AppPreferencesStore prefs) {
+    final data = _readAppearanceData(prefs);
+    if (data != null) {
+      try {
+        return ThemeWidgetPalette.coursePaletteFromAppearance(
+          ThemeAppearance(data),
+        );
+      } catch (_) {
+        // 损坏的外观数据按默认色板处理。
+      }
+    }
+    return AppPalette.defaults(Brightness.light).coursePalette;
+  }
+
+  /// 课表设置里自选的「课程块颜色」；按课程配色时返回 null。
+  /// 取值规则与 ThemeProvider.scheduleCourseColorPreference 一致。
+  static String? _readChosenCourseColor(AppPreferencesStore prefs) {
+    final data = _readAppearanceData(prefs);
+    if (data?['_mode'] == 'clean') return null;
+    final settings = data?['courseSettings'] as Map?;
+    final option = ScheduleColorOption.fromStorage(
+        settings == null && data?['colors'] == null
+            ? prefs.getString('schedule_course_color')
+            : settings?['courseColor'] as String?);
+    return switch (option) {
+      ScheduleColorOption.theme => null,
+      // 小组件只有一条细色条，白色、深色会和底色混在一起，用中性灰代替。
+      ScheduleColorOption.white || ScheduleColorOption.dark => '#9CA3AF',
+      _ => ThemeWidgetPalette.formatRgbHex(option.color!),
+    };
   }
 
   /// 在启动、应用主题和恢复外观时写入 widget_app_palette_v1，重算已存课程色板并触发两个小部件更新。
@@ -720,17 +792,26 @@ class HomeWidgetService {
               decoded['courses'] is List) {
             final palette =
                 ThemeWidgetPalette.coursePaletteFromAppearance(appearance);
+            // 与 App 课表同一套防撞色分配和自选颜色，换主题后两边仍一致。
+            final slots = assignCourseColorSlots([
+              for (final item in decoded['courses'] as List)
+                if (item is Map<String, dynamic>)
+                  item['name']?.toString() ?? '',
+            ], palette.length);
+            final chosenColor = _readChosenCourseColor(prefs);
             final updatedCourses = [
               for (final item in decoded['courses'] as List)
                 if (item is Map<String, dynamic>)
                   {
                     ...item,
-                    'color': ThemeWidgetPalette.resolveCourseHex(
-                      item['name']?.toString() ?? '',
-                      palette: palette,
-                      courseCode: item['course_code']?.toString(),
-                      location: item['location']?.toString(),
-                    ),
+                    'color': chosenColor ??
+                        ThemeWidgetPalette.resolveCourseHex(
+                          item['name']?.toString() ?? '',
+                          palette: palette,
+                          courseCode: item['course_code']?.toString(),
+                          location: item['location']?.toString(),
+                          slots: slots,
+                        ),
                   }
                 else
                   item,
@@ -804,6 +885,14 @@ class HomeWidgetService {
 
   static String _time(DateTime value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+  /// 「2026-12-28」「08:00-10:00」显示成「12 月 28 日 08:00」。
+  static String _examTime(String date, String time) {
+    final day = DateTime.tryParse(date);
+    return '${day == null ? date : '${day.month} 月 ${day.day} 日'} '
+            '${time.split('-').first}'
+        .trim();
+  }
 
   static String _countdown(DateTime examDateTime, DateTime now) {
     final examDate = DateTime(

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:layout_marginTop="15dp">
+    <ImageView
+        android:id="@+id/iv_row_bar"
+        android:layout_width="4dp"
+        android:layout_height="match_parent"
+        android:layout_marginVertical="1dp"
+        android:layout_marginEnd="10dp"
+        android:scaleType="fitXY"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_item_bar" />
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_weight="1">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tv_row_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="大学物理"
+                android:textColor="#16181D"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tv_row_trailing"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="13:00"
+                android:textColor="#16181D"
+                android:textSize="14sp"
+                android:fontFamily="sans-serif-medium" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="4dp">
+            <TextView
+                android:id="@+id/tv_row_detail"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="B204"
+                android:textColor="#5C5D66"
+                android:textSize="12.5sp" />
+            <TextView
+                android:id="@+id/tv_row_trailing_detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="14:40"
+                android:textColor="#8A8B94"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -21,6 +21,8 @@ enum HomeWidgetSharedStore {
             "exam_theme": "widget_exam_theme",
             "course_title": "widget_course_title",
             "exam_title": "widget_exam_title",
+            "course_font_size": "widget_course_font_size",
+            "exam_font_size": "widget_exam_font_size",
         ]
         for (argument, key) in stringKeys {
             if let value = arguments[argument] as? String {

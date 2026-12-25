@@ -1,103 +1,43 @@
 package com.example.shenliyuan
 
-/**
- * RemoteViews 使用的语义字号角色。
- *
- * standard 与现有 XML 基线一致，确保旧用户升级后视觉尺寸基本不变；
- * EXTRA_LARGE 会配合高可读布局调整信息密度，字号仍统一从这里解析。
- */
+/** 小组件字号（sp）。标准档即设计稿尺寸，其余三档整体缩放。Flutter 预览用同一张表。 */
 data class HomeWidgetTypography(
-    val titleSp: Float,
-    val subtitleSp: Float,
-    val primarySp: Float,
-    val secondarySp: Float,
-    val tertiarySp: Float,
-    val badgeSp: Float,
-    val emptySp: Float,
+    val labelSp: Float,
+    val nameSp: Float,
+    /** 放不下一行的长名称。 */
+    val longNameSp: Float,
+    val examNameSp: Float,
+    val countSp: Float,
+    val line1Sp: Float,
+    val bodySp: Float,
+    val rowNameSp: Float,
+    val rowDetailSp: Float,
 ) {
+    /** 桌面给的高度不够时整体缩小。 */
+    fun scaled(factor: Float) = HomeWidgetTypography(
+        labelSp * factor,
+        nameSp * factor,
+        longNameSp * factor,
+        examNameSp * factor,
+        countSp * factor,
+        line1Sp * factor,
+        bodySp * factor,
+        rowNameSp * factor,
+        rowDetailSp * factor,
+    )
+
     companion object {
-        fun resolve(
-            size: NativeHomeWidgetSize,
-            fontSize: NativeHomeWidgetFontSize,
-        ): HomeWidgetTypography {
-            return when (size) {
-                NativeHomeWidgetSize.SIZE_2X2 -> when (fontSize) {
-                    NativeHomeWidgetFontSize.SMALL -> HomeWidgetTypography(
-                        titleSp = 12f,
-                        subtitleSp = 8f,
-                        primarySp = 10f,
-                        secondarySp = 8f,
-                        tertiarySp = 8f,
-                        badgeSp = 7f,
-                        emptySp = 10f,
-                    )
-                    NativeHomeWidgetFontSize.STANDARD -> HomeWidgetTypography(
-                        titleSp = 13f,
-                        subtitleSp = 9f,
-                        primarySp = 11f,
-                        secondarySp = 9f,
-                        tertiarySp = 8f,
-                        badgeSp = 8f,
-                        emptySp = 11f,
-                    )
-                    NativeHomeWidgetFontSize.LARGE -> HomeWidgetTypography(
-                        titleSp = 14f,
-                        subtitleSp = 10f,
-                        primarySp = 12f,
-                        secondarySp = 10f,
-                        tertiarySp = 9f,
-                        badgeSp = 9f,
-                        emptySp = 12f,
-                    )
-                    NativeHomeWidgetFontSize.EXTRA_LARGE -> HomeWidgetTypography(
-                        titleSp = 15f,
-                        subtitleSp = 11f,
-                        primarySp = 16f,
-                        secondarySp = 13f,
-                        tertiarySp = 13f,
-                        badgeSp = 11f,
-                        emptySp = 14f,
-                    )
-                }
-                NativeHomeWidgetSize.SIZE_4X2 -> when (fontSize) {
-                    NativeHomeWidgetFontSize.SMALL -> HomeWidgetTypography(
-                        titleSp = 13f,
-                        subtitleSp = 9f,
-                        primarySp = 11f,
-                        secondarySp = 8f,
-                        tertiarySp = 7f,
-                        badgeSp = 7f,
-                        emptySp = 11f,
-                    )
-                    NativeHomeWidgetFontSize.STANDARD -> HomeWidgetTypography(
-                        titleSp = 14f,
-                        subtitleSp = 10f,
-                        primarySp = 12f,
-                        secondarySp = 9f,
-                        tertiarySp = 8f,
-                        badgeSp = 8f,
-                        emptySp = 12f,
-                    )
-                    NativeHomeWidgetFontSize.LARGE -> HomeWidgetTypography(
-                        titleSp = 15f,
-                        subtitleSp = 11f,
-                        primarySp = 13f,
-                        secondarySp = 10f,
-                        tertiarySp = 9f,
-                        badgeSp = 9f,
-                        emptySp = 13f,
-                    )
-                    NativeHomeWidgetFontSize.EXTRA_LARGE -> HomeWidgetTypography(
-                        titleSp = 16f,
-                        subtitleSp = 11f,
-                        primarySp = 18f,
-                        secondarySp = 14f,
-                        tertiarySp = 13f,
-                        badgeSp = 12f,
-                        emptySp = 14f,
-                    )
-                }
+        fun resolve(fontSize: NativeHomeWidgetFontSize): HomeWidgetTypography {
+            val factor = when (fontSize) {
+                NativeHomeWidgetFontSize.SMALL -> 0.9f
+                NativeHomeWidgetFontSize.STANDARD -> 1f
+                NativeHomeWidgetFontSize.LARGE -> 1.1f
+                NativeHomeWidgetFontSize.EXTRA_LARGE -> 1.2f
             }
+            val scaled = HomeWidgetTypography(12f, 21f, 16f, 17f, 42f, 15f, 13f, 15f, 12.5f)
+                .scaled(factor)
+            // 倒计时数字已经够大，放大字号时把高度让给课程名和时间。
+            return if (factor > 1f) scaled.copy(countSp = 42f / factor) else scaled
         }
     }
 }

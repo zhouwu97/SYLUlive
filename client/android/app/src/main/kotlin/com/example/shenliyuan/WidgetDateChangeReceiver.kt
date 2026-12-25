@@ -12,6 +12,7 @@ import android.util.Log
  * - Intent.ACTION_DATE_CHANGED (跨过凌晨 00:00)
  * - Intent.ACTION_TIME_SET (手动调整时间)
  * - Intent.ACTION_TIMEZONE_CHANGED (时区切换)
+ * - HomeWidgetRegistry.scheduleNextRefresh 设的上下课闹钟
  */
 class WidgetDateChangeReceiver : BroadcastReceiver() {
     companion object {

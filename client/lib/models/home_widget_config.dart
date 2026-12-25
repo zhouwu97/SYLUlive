@@ -83,8 +83,8 @@ enum HomeWidgetSize {
       };
 
   String get label => switch (this) {
-        HomeWidgetSize.size2x2 => '2×2 紧凑版',
-        HomeWidgetSize.size4x2 => '4×2 列表版',
+        HomeWidgetSize.size2x2 => '2×2',
+        HomeWidgetSize.size4x2 => '4×2',
       };
 }
 
@@ -154,125 +154,33 @@ class HomeWidgetPreferenceKeys {
       'widget_${kind.storageName}_frosted_glass';
 }
 
-/// Flutter 预览与 Android RemoteViews 共用的语义字号角色。
-///
-/// 这里只描述文字大小，不携带任何布局尺寸，确保切换字号不会改变
-/// 小组件结构、条目高度、色条位置和内容顺序。
+/// 小组件字号。标准档即设计稿尺寸，其余三档整体缩放；与原生小组件用同一张表。
 class HomeWidgetTypography {
-  const HomeWidgetTypography({
-    required this.title,
-    required this.subtitle,
-    required this.primary,
-    required this.secondary,
-    required this.tertiary,
-    required this.badge,
-    required this.empty,
-  });
+  const HomeWidgetTypography._(this._factor);
 
-  final double title;
-  final double subtitle;
-  final double primary;
-  final double secondary;
-  final double tertiary;
-  final double badge;
-  final double empty;
+  final double _factor;
 
-  static HomeWidgetTypography resolve(
-    HomeWidgetSize size,
-    HomeWidgetFontSize fontSize,
-  ) {
-    final isWide = size == HomeWidgetSize.size4x2;
-    return switch ((isWide, fontSize)) {
-      (false, HomeWidgetFontSize.small) => const HomeWidgetTypography(
-          title: 12,
-          subtitle: 8,
-          primary: 10,
-          secondary: 8,
-          tertiary: 8,
-          badge: 7,
-          empty: 10,
-        ),
-      (false, HomeWidgetFontSize.standard) => const HomeWidgetTypography(
-          title: 13,
-          subtitle: 9,
-          primary: 11,
-          secondary: 9,
-          tertiary: 8,
-          badge: 8,
-          empty: 11,
-        ),
-      (false, HomeWidgetFontSize.large) => const HomeWidgetTypography(
-          title: 14,
-          subtitle: 10,
-          primary: 12,
-          secondary: 10,
-          tertiary: 9,
-          badge: 9,
-          empty: 12,
-        ),
-      (false, HomeWidgetFontSize.extraLarge) => const HomeWidgetTypography(
-          title: 15,
-          subtitle: 11,
-          primary: 16,
-          secondary: 13,
-          tertiary: 13,
-          badge: 11,
-          empty: 14,
-        ),
-      (true, HomeWidgetFontSize.small) => const HomeWidgetTypography(
-          title: 13,
-          subtitle: 9,
-          primary: 11,
-          secondary: 8,
-          tertiary: 7,
-          badge: 7,
-          empty: 11,
-        ),
-      (true, HomeWidgetFontSize.standard) => const HomeWidgetTypography(
-          title: 14,
-          subtitle: 10,
-          primary: 12,
-          secondary: 9,
-          tertiary: 8,
-          badge: 8,
-          empty: 12,
-        ),
-      (true, HomeWidgetFontSize.large) => const HomeWidgetTypography(
-          title: 15,
-          subtitle: 11,
-          primary: 13,
-          secondary: 10,
-          tertiary: 9,
-          badge: 9,
-          empty: 13,
-        ),
-      (true, HomeWidgetFontSize.extraLarge) => const HomeWidgetTypography(
-          title: 16,
-          subtitle: 11,
-          primary: 18,
-          secondary: 14,
-          tertiary: 13,
-          badge: 12,
-          empty: 14,
-        ),
-    };
-  }
-}
+  double get label => 12 * _factor;
+  double get name => 21 * _factor;
 
-/// 超大字号使用专用高可读布局；其他字号保持现有布局。
-class HomeWidgetContentPolicy {
-  const HomeWidgetContentPolicy._();
+  /// 放不下一行的长名称。
+  double get longName => 16 * _factor;
+  double get examName => 17 * _factor;
 
-  static bool usesHighReadabilityLayout(HomeWidgetFontSize fontSize) =>
-      fontSize == HomeWidgetFontSize.extraLarge;
+  /// 倒计时数字已经够大，放大字号时把高度让给课程名和时间。
+  double get count => _factor > 1 ? 42 : 42 * _factor;
+  double get line1 => 15 * _factor;
+  double get body => 13 * _factor;
+  double get rowName => 15 * _factor;
+  double get rowDetail => 12.5 * _factor;
 
-  static int previewItemCount(
-    HomeWidgetSize size,
-    HomeWidgetFontSize fontSize,
-  ) {
-    if (!usesHighReadabilityLayout(fontSize)) return 2;
-    return 2;
-  }
+  static HomeWidgetTypography resolve(HomeWidgetFontSize fontSize) =>
+      HomeWidgetTypography._(switch (fontSize) {
+        HomeWidgetFontSize.small => .9,
+        HomeWidgetFontSize.standard => 1,
+        HomeWidgetFontSize.large => 1.1,
+        HomeWidgetFontSize.extraLarge => 1.2,
+      });
 }
 
 class HomeWidgetThemePalette {
@@ -292,11 +200,31 @@ class HomeWidgetThemePalette {
   final Color accent;
   final Color border;
 
+  /// 半透明底会透出壁纸，次要文字各加深一档才读得清；规则与原生小组件一致。
+  HomeWidgetThemePalette _onGlass() => HomeWidgetThemePalette(
+        background: background.withAlpha(ThemeWidgetPalette.frostedAlphaByte),
+        primaryText: primaryText,
+        secondaryText: Color.lerp(secondaryText, primaryText, .5)!,
+        mutedText: Color.lerp(secondaryText, primaryText, .3)!,
+        accent: Color.lerp(accent, primaryText, .15)!,
+        border: primaryText.withAlpha(0x1F),
+      );
+
   static HomeWidgetThemePalette resolve(
     HomeWidgetTheme theme, {
     required Brightness systemBrightness,
     String? appPaletteJson,
     bool frostedGlass = false,
+  }) {
+    final palette = _resolveSolid(theme,
+        systemBrightness: systemBrightness, appPaletteJson: appPaletteJson);
+    return frostedGlass ? palette._onGlass() : palette;
+  }
+
+  static HomeWidgetThemePalette _resolveSolid(
+    HomeWidgetTheme theme, {
+    required Brightness systemBrightness,
+    String? appPaletteJson,
   }) {
     if (theme == HomeWidgetTheme.appTheme) {
       final raw = appPaletteJson ??
@@ -306,7 +234,6 @@ class HomeWidgetThemePalette {
       final fromApp = ThemeWidgetPalette.resolveStored(
         raw,
         systemBrightness: systemBrightness,
-        frostedGlass: frostedGlass,
       );
       if (fromApp != null) return fromApp;
     }
@@ -320,18 +247,18 @@ class HomeWidgetThemePalette {
 
     return switch (resolved) {
       HomeWidgetTheme.dark => const HomeWidgetThemePalette(
-          background: Color(0xF21F2937),
-          primaryText: Color(0xFFF9FAFB),
-          secondaryText: Color(0xFFD1D5DB),
-          mutedText: Color(0xFF9CA3AF),
-          accent: Color(0xFF60A5FA),
-          border: Color(0xFF374151),
+          background: Color(0xFF1E2126),
+          primaryText: Color(0xFFF2F3F5),
+          secondaryText: Color(0xFFB4B6BE),
+          mutedText: Color(0xFF8E919B),
+          accent: Color(0xFF7AB0FF),
+          border: Color(0xFF33373F),
         ),
       HomeWidgetTheme.campusBlue => const HomeWidgetThemePalette(
-          background: Color(0xF2EFF6FF),
+          background: Color(0xFFEFF6FF),
           primaryText: Color(0xFF1E3A8A),
           secondaryText: Color(0xFF475569),
-          mutedText: Color(0xFF94A3B8),
+          mutedText: Color(0xFF64748B),
           accent: Color(0xFF3B82F6),
           border: Color(0xFFBFDBFE),
         ),
@@ -339,12 +266,12 @@ class HomeWidgetThemePalette {
       HomeWidgetTheme.system ||
       HomeWidgetTheme.appTheme =>
         const HomeWidgetThemePalette(
-          background: Color(0xF2FFFFFF),
-          primaryText: Color(0xFF111827),
-          secondaryText: Color(0xFF4B5563),
-          mutedText: Color(0xFF9CA3AF),
-          accent: Color(0xFF3B82F6),
-          border: Color(0xFFE5E7EB),
+          background: Color(0xFFFFFFFF),
+          primaryText: Color(0xFF16181D),
+          secondaryText: Color(0xFF5C5D66),
+          mutedText: Color(0xFF8A8B94),
+          accent: Color(0xFF2A6FEB),
+          border: Color(0xFFE9E9EE),
         ),
     };
   }

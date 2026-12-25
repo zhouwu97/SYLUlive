@@ -3,6 +3,10 @@ package com.example.shenliyuan
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * 考试小组件数据模型。
@@ -35,7 +39,10 @@ data class WidgetExamData(
         val time: String,
         val location: String,
         val countdown: String,
-    )
+    ) {
+        val start: String get() = time.substringBefore("-").trim()
+        val end: String get() = time.substringAfter("-", "").trim()
+    }
 }
 
 /**
@@ -61,7 +68,7 @@ object ExamDataReader {
         }
     }
 
-    private fun parse(raw: String): WidgetExamData {
+    fun parse(raw: String, now: Calendar = Calendar.getInstance()): WidgetExamData {
         val normalized = raw.trim()
         val (title, arr) = if (normalized.startsWith("[")) {
             "考试日程" to JSONArray(normalized)
@@ -75,52 +82,47 @@ object ExamDataReader {
         for (i in 0 until arr.length()) {
             val c = arr.getJSONObject(i)
             val dateStr = c.optString("date", "")
-            var dynamicCountdown = c.optString("countdown", "")
-            try {
-                if (dateStr.isNotEmpty()) {
-                    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-                    val examDate = sdf.parse(dateStr)
-                    if (examDate != null) {
-                        val today = java.util.Calendar.getInstance()
-                        today.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        today.set(java.util.Calendar.MINUTE, 0)
-                        today.set(java.util.Calendar.SECOND, 0)
-                        today.set(java.util.Calendar.MILLISECOND, 0)
-
-                        val examCal = java.util.Calendar.getInstance()
-                        examCal.time = examDate
-                        examCal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                        examCal.set(java.util.Calendar.MINUTE, 0)
-                        examCal.set(java.util.Calendar.SECOND, 0)
-                        examCal.set(java.util.Calendar.MILLISECOND, 0)
-
-                        val diffDays = java.util.concurrent.TimeUnit.MILLISECONDS.toDays(
-                            examCal.timeInMillis - today.timeInMillis
-                        )
-
-                        dynamicCountdown = when {
-                            diffDays == 0L -> "今天"
-                            diffDays == 1L -> "明天"
-                            diffDays == 2L -> "后天"
-                            diffDays > 2L -> "${diffDays}天后"
-                            diffDays < 0L -> "已结束"
-                            else -> ""
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                // fallback to the countdown string provided by flutter if parsing fails
+            val time = c.optString("time", "")
+            val days = daysUntil(dateStr, now)
+            // 考完的不再占位置，让下一场顶上来。
+            val endMinutes = minutesOfDay(time.substringAfter("-", ""))
+            if (days != null && (days < 0 ||
+                    days == 0L && endMinutes != null && now.minutesOfDay() >= endMinutes)
+            ) {
+                continue
+            }
+            val countdown = when (days) {
+                null -> c.optString("countdown", "")
+                0L -> "今天"
+                1L -> "明天"
+                2L -> "后天"
+                else -> "${days}天后"
             }
 
             exams.add(WidgetExamData.Exam(
                 name = c.optString("name", ""),
                 date = dateStr,
-                time = c.optString("time", ""),
+                time = time,
                 location = c.optString("location", ""),
-                countdown = dynamicCountdown,
+                countdown = countdown,
             ))
         }
 
-        return WidgetExamData(title = title, exams = exams)
+        return WidgetExamData(title = title, exams = exams.sortedBy { "${it.date} ${it.time}" })
+    }
+
+    private fun daysUntil(date: String, now: Calendar): Long? {
+        val examDate = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(date) ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+        val today = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return TimeUnit.MILLISECONDS.toDays(examDate.time - today.timeInMillis)
     }
 }

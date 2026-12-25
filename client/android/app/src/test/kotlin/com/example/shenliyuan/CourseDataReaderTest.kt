@@ -32,7 +32,7 @@ class CourseDataReaderTest {
 
         val data = CourseDataReader.parse(json, cal)
 
-        assertEquals("9.7 第3周 周一", data.date)
+        assertEquals("周一 · 第 3 周", data.date)
         assertEquals(1, data.courses.size)
         assertEquals("数学", data.courses.single().name)
     }
@@ -88,7 +88,7 @@ class CourseDataReaderTest {
 
         val data = CourseDataReader.parse(json, cal)
         assertEquals("沈理院课表", data.title)
-        assertEquals("8.28 第1周 周五", data.date)
+        assertEquals("周五 · 第 1 周", data.date)
         // 只有“数字图像处理”匹配第1周周五，“大学物理”为第2-4周，“高等数学”为周四
         assertEquals(1, data.courses.size)
         assertEquals("数字图像处理", data.courses[0].name)
@@ -166,7 +166,7 @@ class CourseDataReaderTest {
         }
 
         val data = CourseDataReader.parse(json, cal)
-        assertEquals("8.28 周五", data.date)
+        assertEquals("周五", data.date)
         assertEquals(1, data.courses.size)
         assertEquals("常驻课程", data.courses[0].name)
     }
@@ -196,7 +196,7 @@ class CourseDataReaderTest {
         }
 
         val staleData = CourseDataReader.parse(jsonYesterday, calToday)
-        assertEquals("暂无今日数据", staleData.date)
+        assertTrue(staleData.missing)
         assertTrue(staleData.courses.isEmpty())
 
         val jsonToday = """
@@ -218,8 +218,103 @@ class CourseDataReaderTest {
         """.trimIndent()
 
         val todayData = CourseDataReader.parse(jsonToday, calToday)
-        assertEquals("8.28 第1周 周五", todayData.date)
+        assertEquals("周五", todayData.date)
         assertEquals(1, todayData.courses.size)
         assertEquals("今日课程", todayData.courses[0].name)
+    }
+
+    private val week = """{"schema_version":2,"semester_start":"2026-08-24","courses":[
+        {"name":"高等数学","weekday":4,"start_section":3,"end_section":4,"weeks":[],"location":"A310"},
+        {"name":"大学物理","weekday":4,"start_section":5,"end_section":6,"weeks":[],"location":"B204"},
+        {"name":"大学英语","weekday":5,"start_section":1,"end_section":2,"weeks":[],"location":"C105"}]}"""
+
+    /** 2026-08-27 是周四。 */
+    private fun content(day: Int, hour: Int, minute: Int): HomeWidgetContent {
+        val now = Calendar.getInstance().apply { set(2026, Calendar.AUGUST, day, hour, minute, 0) }
+        return HomeWidgetContent.ofCourses(CourseDataReader.parse(week, now), now)
+    }
+
+    @Test
+    fun `小组件随时间显示下一节、正在上课和没课`() {
+        content(27, 9, 59).let {
+            assertEquals("下一节", it.label)
+            assertEquals("高等数学", it.name)
+            assertEquals("10:00 - 11:40", it.line2)
+            assertEquals("今天还有 1 节", it.asideTitle)
+            assertTrue(it.footerShowsNextRow)
+        }
+        content(27, 10, 0).let {
+            assertEquals("正在上课", it.label)
+            assertEquals("到 11:40 下课", it.line2)
+        }
+        content(27, 11, 40).let {
+            assertEquals("下一节", it.label)
+            assertEquals("大学物理", it.name)
+            assertEquals("后面没有课了", it.asideTitle)
+        }
+        content(27, 14, 40).let {
+            assertEquals("今天上完了", it.name)
+            assertEquals("下次上课 明天", it.line2)
+            assertEquals("明天 · 1 节课", it.asideTitle)
+            assertEquals("08:00 C105", it.rows.single().footerDetail)
+        }
+        content(28, 12, 0).let {
+            assertEquals("今天上完了", it.name)
+            assertEquals("下次上课 周四", it.line2)
+            assertEquals("周四 · 2 节课", it.asideTitle)
+            assertEquals(listOf("高等数学", "大学物理"), it.rows.map { row -> row.name })
+        }
+        assertEquals("今天没课", content(29, 12, 0).name)
+    }
+
+    @Test
+    fun `隔几周才有课时显示日期，课全部上完后显示考试，都没有就显示几号`() {
+        val raw = """{"schema_version":2,"semester_start":"2026-08-24","courses":[
+            {"name":"高等数学","weekday":4,"start_section":3,"end_section":4,"weeks":[1,4],"location":"A310"}]}"""
+        fun at(month: Int, day: Int, exams: String? = null): HomeWidgetContent {
+            val now = Calendar.getInstance().apply { set(2026, month, day, 12, 0, 0) }
+            val examData = exams?.let { ExamDataReader.parse(it, now) } ?: WidgetExamData()
+            return HomeWidgetContent.ofCourses(CourseDataReader.parse(raw, now), now, examData)
+        }
+        at(Calendar.AUGUST, 28).let {
+            assertEquals("今天没课", it.name)
+            assertEquals("9 月 17 日上课", it.line2)
+        }
+        val exams = """{"schema_version":2,"exams":[
+            {"name":"大学英语","date":"2026-09-21","time":"13:30-15:30","location":"B204"}]}"""
+        at(Calendar.SEPTEMBER, 18, exams).let {
+            assertEquals("课上完了", it.name)
+            assertEquals("3 天后考试", it.line2)
+            assertEquals("9 月 21 日 13:30", it.rows.single().footerDetail.replace("09", "9"))
+        }
+        at(Calendar.SEPTEMBER, 18).let {
+            assertEquals("18", it.day)
+            assertEquals("9 月 · 周五", it.label)
+            assertEquals("第 4 周", it.note)
+            assertEquals("后面没课了", it.name)
+        }
+    }
+
+    @Test
+    fun `考试按时间取最近一场，考完的自动让位`() {
+        val raw = """{"schema_version":2,"exams":[
+            {"name":"大学英语","date":"2026-12-30","time":"13:30-15:30","location":"B204"},
+            {"name":"高等数学","date":"2026-12-25","time":"08:00-10:00","location":"A310"}]}"""
+        fun at(hour: Int): HomeWidgetContent {
+            val now = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 25, hour, 0, 0) }
+            return HomeWidgetContent.ofExams(ExamDataReader.parse(raw, now))
+        }
+        assertEquals("高等数学", at(9).name)
+        assertEquals("今天" to "", at(9).count)
+        assertEquals("12 月 30 日 13:30\nB204", at(9).rows.single().detail)
+        assertEquals("大学英语", at(10).name)
+        assertEquals("5" to "天后", at(10).count)
+        val large = HomeWidgetContent.ofExams(
+            ExamDataReader.parse(raw, Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 25, 7, 0, 0) }),
+            largeText = true,
+        )
+        assertEquals("12 月 25 日", large.line1)
+        assertEquals("08:00 A310", large.line2)
+        assertEquals("12 月 30 日 13:30\nB204", large.rows.single().detail)
     }
 }

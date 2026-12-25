@@ -12,7 +12,8 @@ import 'theme_manifest.dart';
 /// 桌面小部件跟随 App 主题的配色换算与课程色板取色（契约 3.1）。
 abstract final class ThemeWidgetPalette {
   static const storageKey = 'widget_app_palette_v1';
-  static const frostedAlphaByte = 209; // round(0.82 * 255)
+  /// 毛玻璃底色的不透明度（72%），与 Android 的 widget_bg_glass_*.xml 一致。
+  static const frostedAlphaByte = 184;
 
   static String formatArgbHex(Color color) =>
       '#${color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
@@ -75,7 +76,6 @@ abstract final class ThemeWidgetPalette {
   static HomeWidgetThemePalette? resolveStored(
     String? rawJson, {
     required Brightness systemBrightness,
-    bool frostedGlass = false,
   }) {
     if (rawJson == null || rawJson.isEmpty) return null;
     try {
@@ -86,12 +86,8 @@ abstract final class ThemeWidgetPalette {
       if (variant is! Map) return null;
       Color parse(String key) =>
           ThemeContrast.parseColor(variant[key] as String);
-      final baseBg = parse('background');
-      final bg = frostedGlass
-          ? baseBg.withAlpha(frostedAlphaByte)
-          : baseBg.withAlpha(0xFF);
       return HomeWidgetThemePalette(
-        background: bg,
+        background: parse('background').withAlpha(0xFF),
         primaryText: parse('primaryText'),
         secondaryText: parse('secondaryText'),
         mutedText: parse('mutedText'),
@@ -129,9 +125,10 @@ abstract final class ThemeWidgetPalette {
     required List<Color> palette,
     String? courseCode,
     String? location,
+    Map<String, int> slots = const {},
   }) {
-    if (palette.isEmpty) return '#448AFF';
-    final idx = courseColorIndex(
+    if (palette.isEmpty) return '#3A7AED';
+    final idx = slots[name] ?? courseColorIndex(
       name,
       paletteLength: palette.length,
       courseCode: courseCode,

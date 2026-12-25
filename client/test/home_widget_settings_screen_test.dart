@@ -33,9 +33,9 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, '校园蓝').first);
+    await tester.tap(find.byKey(const ValueKey(HomeWidgetTheme.campusBlue)));
     // 不 pump：两个回调来自同一份旧 widget 树，验证第二次修改读取最新选择。
-    await tester.tap(find.widgetWithText(ChoiceChip, '超大').first);
+    await tester.tap(find.byKey(const ValueKey(HomeWidgetFontSize.extraLarge)));
     await tester.pumpAndSettle();
     final appearance =
         await HomeWidgetService.getAppearance(HomeWidgetKind.course);
@@ -70,15 +70,12 @@ void main() {
     await tester
         .pumpWidget(const MaterialApp(home: HomeWidgetSettingsScreen()));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, '校园蓝').first);
+    await tester.tap(find.byKey(const ValueKey(HomeWidgetTheme.campusBlue)));
     await tester.pumpAndSettle();
     final saved = await HomeWidgetService.getAppearance(HomeWidgetKind.course);
     expect(saved.theme, HomeWidgetTheme.campusBlue);
-    expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '校园蓝').first)
-            .selected,
-        isTrue);
+    // 只有选中的配色写出名字。
+    expect(find.text('校园蓝'), findsOneWidget);
   });
 
   for (final appGroupUnavailable in [false, true]) {
@@ -107,8 +104,9 @@ void main() {
       await tester
           .pumpWidget(const MaterialApp(home: HomeWidgetSettingsScreen()));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('同步全部小组件'), 400);
-      await tester.tap(find.text('同步全部小组件'));
+      await tester.ensureVisible(find.text('立即同步'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('立即同步'));
       await tester.pumpAndSettle();
       expect(find.text('全部桌面小组件已同步'), findsNothing);
       expect(
@@ -118,17 +116,13 @@ void main() {
                   ? '小组件共享存储不可用，请使用主 App 与小组件均具有相同 App Group 权限的签名重新安装'
                   : '小组件同步失败，请检查状态后重试')),
           findsOneWidget);
-      expect(
-          tester
-              .widget<FilledButton>(
-                  find.widgetWithText(FilledButton, '同步全部小组件'))
-              .onPressed,
-          isNotNull);
       failRefresh = false;
-      await tester.tap(find.text('同步全部小组件'));
+      // 失败提示条会短暂盖住底部的同步行，等它消失再重试。
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('立即同步'));
       await tester.pumpAndSettle();
       expect(find.text('全部桌面小组件已同步'), findsOneWidget);
-      expect(find.text('小组件状态：已同步'), findsOneWidget);
     });
   }
 
@@ -164,39 +158,31 @@ void main() {
               child: child!),
           home: const HomeWidgetSettingsScreen()));
       await tester.pumpAndSettle();
-      for (final theme in ['跟随系统', '浅色', '深色', '校园蓝']) {
-        await Scrollable.ensureVisible(
-            tester.element(find.widgetWithText(ChoiceChip, theme).first),
-            alignment: 0.5);
+      Future<void> tap(Object key) async {
+        final target = find.byWidgetPredicate(
+            (w) => w.key is ValueKey && (w.key as ValueKey).value == key);
+        await Scrollable.ensureVisible(tester.element(target), alignment: .5);
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ChoiceChip, theme).first);
+        await tester.tap(target);
         await tester.pumpAndSettle();
-        for (final font in ['小', '标准', '大', '超大']) {
-          await Scrollable.ensureVisible(
-              tester.element(find.widgetWithText(ChoiceChip, font).first),
-              alignment: 0.5);
-          await tester.pumpAndSettle();
-          await tester.tap(find.widgetWithText(ChoiceChip, font).first);
-          await tester.pumpAndSettle();
-          expect(
-              tester
-                  .widget<ChoiceChip>(
-                      find.widgetWithText(ChoiceChip, font).first)
-                  .selected,
-              isTrue);
-          expect(find.text('课程1'), findsOneWidget);
-          expect(find.text('课程2'), findsOneWidget);
-          expect(tester.takeException(), isNull, reason: '$theme / $font');
+      }
+
+      for (final theme in HomeWidgetTheme.values) {
+        await tap(theme);
+        expect(find.text(theme.label), findsOneWidget);
+        for (final font in HomeWidgetFontSize.values) {
+          await tap(font);
+          for (final size in HomeWidgetSize.values) {
+            await tap(size);
+            expect(find.text(size.label), findsOneWidget);
+            expect(find.text('课程1'), findsWidgets);
+            expect(tester.takeException(), isNull,
+                reason: '$theme / $font / $size');
+          }
         }
       }
-      await Scrollable.ensureVisible(tester.element(find.text('4×2').first),
-          alignment: 0.5);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('4×2').first);
-      await tester.pumpAndSettle();
-      expect(find.text('课程1'), findsOneWidget);
+      await tap(HomeWidgetSize.size4x2);
       expect(find.text('课程2'), findsOneWidget);
-      expect(tester.takeException(), isNull);
       await HomeWidgetService.updateAppearance(
           await HomeWidgetService.getAppearance(HomeWidgetKind.course));
     });
@@ -219,21 +205,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // ListView 只构建当前可视的第一张设置卡，第二张卡在滚动后按同一组件结构构建。
     expect(find.text('字号'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '小'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '标准'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '大'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, '超大'), findsOneWidget);
+    for (final fontSize in HomeWidgetFontSize.values) {
+      expect(find.text(fontSize.label), findsOneWidget);
+    }
     expect(find.byType(Slider), findsNothing);
 
-    final courseExtraLargeChip = find.widgetWithText(ChoiceChip, '超大').first;
-    expect(tester.widget<ChoiceChip>(courseExtraLargeChip).selected, isFalse);
+    final extraLarge =
+        find.byKey(const ValueKey(HomeWidgetFontSize.extraLarge));
 
-    await Scrollable.ensureVisible(tester.element(courseExtraLargeChip),
-        alignment: 0.5);
+    await Scrollable.ensureVisible(tester.element(extraLarge), alignment: 0.5);
     await tester.pumpAndSettle();
-    await tester.tap(courseExtraLargeChip);
+    await tester.tap(extraLarge);
     await tester.pumpAndSettle();
 
     expect(
@@ -244,7 +227,106 @@ void main() {
       (await HomeWidgetService.getAppearance(HomeWidgetKind.exam)).fontSize,
       HomeWidgetFontSize.standard,
     );
-    expect(tester.widget<ChoiceChip>(courseExtraLargeChip).selected, isTrue);
-    expect(find.textContaining('2×2 紧凑显示 2 条'), findsOneWidget);
+  });
+
+  testWidgets('小米没给桌面快捷方式权限时说明原因，开启后返回会接着添加', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    AppPreferencesStore.setMockInitialValues({});
+    var allowed = false;
+    var pins = 0;
+    const channel = MethodChannel('shenliyuan/widget');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      if (call.method != 'requestPinWidget') return null;
+      pins++;
+      return {'status': allowed ? 'requested' : 'permissionRequired'};
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    await tester
+        .pumpWidget(const MaterialApp(home: HomeWidgetSettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加到桌面'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('其他权限'), findsOneWidget);
+    await tester.tap(find.text('去开启'));
+    await tester.pumpAndSettle();
+    allowed = true;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(pins, 2);
+    expect(find.textContaining('已向桌面发送添加请求'), findsOneWidget);
+  });
+
+  testWidgets('没课时预览依次显示下一次的课、最近考试和几号', (tester) async {
+    await setGoldenViewport(tester, GoldenViewports.phone390x844);
+    const channel = MethodChannel('shenliyuan/widget');
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => null);
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    String date(DateTime day) => day.toIso8601String().substring(0, 10);
+    String courses(DateTime start, int week) => jsonEncode({
+          'schema_version': 2,
+          'semester_start': date(start),
+          'courses': [
+            {
+              'name': '高等数学',
+              'weekday': now.weekday,
+              'start_section': 1,
+              'end_section': 2,
+              'weeks': [week],
+              'location': '综A310',
+              'color': '#3A7AED',
+            }
+          ],
+        });
+    final exams = jsonEncode({
+      'schema_version': 2,
+      'exams': [
+        {
+          'name': '大学英语',
+          'date': '2099-12-30',
+          'time': '13:30-15:30',
+          'location': '综B204',
+          'countdown': '3天后',
+        }
+      ],
+    });
+    final over =
+        courses(DateTime(monday.year, monday.month, monday.day - 70), 1);
+    final next = DateTime(now.year, now.month, now.day + 14);
+    for (final (course, exam, texts) in [
+      (
+        courses(monday, 3),
+        exams,
+        ['今天没课', '${next.month} 月 ${next.day} 日上课', '高等数学', '08:00 综A310']
+      ),
+      (over, exams, ['课上完了', '3 天后考试', '大学英语', '12 月 30 日 13:30']),
+      (over, null, ['${now.day}', '后面没课了', '好好休息']),
+    ]) {
+      AppPreferencesStore.setMockInitialValues({
+        'widget_course_data': course,
+        if (exam != null) 'widget_exam_data': exam,
+      });
+      await tester.pumpWidget(MaterialApp(
+          key: UniqueKey(), home: const HomeWidgetSettingsScreen()));
+      await tester.pumpAndSettle();
+      for (final text in texts) {
+        expect(find.text(text), findsWidgets, reason: text);
+      }
+      expect(tester.takeException(), isNull);
+    }
   });
 }

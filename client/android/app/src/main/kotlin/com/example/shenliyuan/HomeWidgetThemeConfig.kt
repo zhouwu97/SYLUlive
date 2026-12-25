@@ -3,6 +3,9 @@ package com.example.shenliyuan
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
+import android.widget.RemoteViews
+import androidx.core.graphics.ColorUtils
 import org.json.JSONObject
 
 enum class NativeHomeWidgetKind(val storageName: String, val defaultTitle: String) {
@@ -55,8 +58,46 @@ data class HomeWidgetThemeConfig(
     val accentColor: Int,
     val dividerColor: Int,
     val backgroundTintColor: Int? = null,
+    /** 跟随系统时的浅色、深色两套配色；固定配色为空。 */
+    val dayNight: Pair<HomeWidgetThemeConfig, HomeWidgetThemeConfig>? = null,
 ) {
-    fun backgroundResource(frostedGlass: Boolean): Int = if (!frostedGlass) backgroundResource else when (resolvedTheme) {
+    /** 半透明底会透出壁纸，次要文字各加深一档才读得清。 */
+    private fun onGlass(): HomeWidgetThemeConfig = copy(
+        secondaryTextColor = ColorUtils.blendARGB(secondaryTextColor, primaryTextColor, 0.5f),
+        mutedTextColor = ColorUtils.blendARGB(secondaryTextColor, primaryTextColor, 0.3f),
+        accentColor = ColorUtils.blendARGB(accentColor, primaryTextColor, 0.15f),
+        dividerColor = ColorUtils.setAlphaComponent(primaryTextColor, 0x1F),
+        dayNight = dayNight?.let { it.first.onGlass() to it.second.onGlass() },
+    )
+
+    /**
+     * 设置颜色。跟随系统时把两套颜色一起交给桌面，App 没在运行，系统切换深浅色也立即变。
+     */
+    fun applyColor(
+        views: RemoteViews,
+        viewId: Int,
+        method: String,
+        pick: (HomeWidgetThemeConfig) -> Int,
+    ) {
+        if (dayNight != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorInt(viewId, method, pick(dayNight.first), pick(dayNight.second))
+        } else {
+            views.setInt(viewId, method, pick(this))
+        }
+    }
+
+    fun applyTextColor(
+        views: RemoteViews,
+        viewId: Int,
+        pick: (HomeWidgetThemeConfig) -> Int,
+    ) = applyColor(views, viewId, "setTextColor", pick)
+
+    fun backgroundResource(frostedGlass: Boolean): Int = if (
+        dayNight != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        // 同名资源在 drawable-night 里有深色版，由桌面按当前深浅色选取。
+        if (frostedGlass) R.drawable.widget_bg_glass_system else R.drawable.widget_bg_system
+    } else if (!frostedGlass) backgroundResource else when (resolvedTheme) {
         NativeHomeWidgetTheme.DARK -> R.drawable.widget_bg_glass_dark
         NativeHomeWidgetTheme.CAMPUS_BLUE -> R.drawable.widget_bg_glass_campus_blue
         else -> R.drawable.widget_bg_glass_light
@@ -64,6 +105,8 @@ data class HomeWidgetThemeConfig(
 
     companion object {
         private const val PREFS_NAME = "FlutterSharedPreferences"
+        /** 毛玻璃底色的不透明度（72%），与 widget_bg_glass_*.xml 一致。 */
+        const val GLASS_ALPHA = 184
         private const val APP_PALETTE_KEY = "flutter.widget_app_palette_v1"
 
         private fun isNightMode(context: Context): Boolean {
@@ -77,15 +120,15 @@ data class HomeWidgetThemeConfig(
             return Color.parseColor(trimmed)
         }
 
-        private fun resolveAppTheme(context: Context): HomeWidgetThemeConfig? {
+        private fun resolveAppTheme(context: Context, night: Boolean): HomeWidgetThemeConfig? {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val raw = prefs.getString(APP_PALETTE_KEY, null) ?: return null
             return try {
                 val root = JSONObject(raw)
-                val variantKey = if (isNightMode(context)) "dark" else "light"
+                val variantKey = if (night) "dark" else "light"
                 val variant = root.optJSONObject(variantKey) ?: return null
                 val bgRaw = parseArgbOrRgb(variant.getString("background"))
-                // 不透明度统一由 RemoteViews setImageAlpha 控制（毛玻璃 209，否则 255）。
+                // 不透明度统一由 RemoteViews setImageAlpha 控制（毛玻璃 GLASS_ALPHA，否则 255）。
                 val opaqueBg = bgRaw or (0xFF shl 24)
                 HomeWidgetThemeConfig(
                     resolvedTheme = NativeHomeWidgetTheme.APP_THEME,
@@ -102,37 +145,51 @@ data class HomeWidgetThemeConfig(
             }
         }
 
-        fun resolve(context: Context, theme: NativeHomeWidgetTheme): HomeWidgetThemeConfig {
-            if (theme == NativeHomeWidgetTheme.APP_THEME) {
-                resolveAppTheme(context)?.let { return it }
-            }
-
-            val resolved = if (theme == NativeHomeWidgetTheme.SYSTEM || theme == NativeHomeWidgetTheme.APP_THEME) {
-                if (isNightMode(context)) {
-                    NativeHomeWidgetTheme.DARK
-                } else {
-                    NativeHomeWidgetTheme.LIGHT
-                }
+        fun resolve(
+            context: Context,
+            theme: NativeHomeWidgetTheme,
+            frostedGlass: Boolean = false,
+        ): HomeWidgetThemeConfig {
+            val followsSystem = theme == NativeHomeWidgetTheme.SYSTEM ||
+                theme == NativeHomeWidgetTheme.APP_THEME
+            val config = if (followsSystem) {
+                val pair = dayNightPair(context, theme)
+                (if (isNightMode(context)) pair.second else pair.first).copy(dayNight = pair)
             } else {
-                theme
+                fixed(theme)
             }
+            return if (frostedGlass) config.onGlass() else config
+        }
 
-            return when (resolved) {
+        private fun dayNightPair(
+            context: Context,
+            theme: NativeHomeWidgetTheme,
+        ): Pair<HomeWidgetThemeConfig, HomeWidgetThemeConfig> {
+            if (theme == NativeHomeWidgetTheme.APP_THEME) {
+                val day = resolveAppTheme(context, night = false)
+                val night = resolveAppTheme(context, night = true)
+                if (day != null && night != null) return day to night
+            }
+            return fixed(NativeHomeWidgetTheme.LIGHT) to fixed(NativeHomeWidgetTheme.DARK)
+        }
+
+        private fun fixed(theme: NativeHomeWidgetTheme): HomeWidgetThemeConfig =
+            when (theme) {
                 NativeHomeWidgetTheme.DARK -> HomeWidgetThemeConfig(
                     resolvedTheme = NativeHomeWidgetTheme.DARK,
                     backgroundResource = R.drawable.widget_bg_dark,
-                    primaryTextColor = Color.parseColor("#F9FAFB"),
-                    secondaryTextColor = Color.parseColor("#D1D5DB"),
-                    mutedTextColor = Color.parseColor("#9CA3AF"),
-                    accentColor = Color.parseColor("#60A5FA"),
-                    dividerColor = Color.parseColor("#4B5563"),
+                    primaryTextColor = Color.parseColor("#F2F3F5"),
+                    secondaryTextColor = Color.parseColor("#B4B6BE"),
+                    mutedTextColor = Color.parseColor("#8E919B"),
+                    accentColor = Color.parseColor("#7AB0FF"),
+                    dividerColor = Color.parseColor("#33373F"),
                 )
                 NativeHomeWidgetTheme.CAMPUS_BLUE -> HomeWidgetThemeConfig(
                     resolvedTheme = NativeHomeWidgetTheme.CAMPUS_BLUE,
                     backgroundResource = R.drawable.widget_bg_campus_blue,
                     primaryTextColor = Color.parseColor("#1E3A8A"),
                     secondaryTextColor = Color.parseColor("#475569"),
-                    mutedTextColor = Color.parseColor("#94A3B8"),
+                    mutedTextColor = Color.parseColor("#64748B"),
                     accentColor = Color.parseColor("#3B82F6"),
                     dividerColor = Color.parseColor("#BFDBFE"),
                 )
@@ -141,14 +198,13 @@ data class HomeWidgetThemeConfig(
                 NativeHomeWidgetTheme.APP_THEME -> HomeWidgetThemeConfig(
                     resolvedTheme = NativeHomeWidgetTheme.LIGHT,
                     backgroundResource = R.drawable.widget_bg_light,
-                    primaryTextColor = Color.parseColor("#111827"),
-                    secondaryTextColor = Color.parseColor("#4B5563"),
-                    mutedTextColor = Color.parseColor("#9CA3AF"),
-                    accentColor = Color.parseColor("#3B82F6"),
-                    dividerColor = Color.parseColor("#E5E7EB"),
+                    primaryTextColor = Color.parseColor("#16181D"),
+                    secondaryTextColor = Color.parseColor("#5C5D66"),
+                    mutedTextColor = Color.parseColor("#8A8B94"),
+                    accentColor = Color.parseColor("#2A6FEB"),
+                    dividerColor = Color.parseColor("#E9E9EE"),
                 )
             }
-        }
     }
 }
 

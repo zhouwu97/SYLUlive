@@ -50,7 +50,7 @@ export function scheduleCard(context: common.Context, kind: string, dimension: n
   const data: CardData = {
     kind, title, subtitle: (now.getMonth() + 1) + '月' + now.getDate() + '日 周' + '一二三四五六日'.charAt(day - 1),
     rows: [], empty: course ? '今日无课' : '暂无待考科目',
-    background: frosted ? '#D1' + palette.background.slice(-6) : palette.background,
+    background: frosted ? '#B8' + palette.background.slice(-6) : palette.background,
     primary: palette.primaryText, secondary: palette.secondaryText,
     textSize: size === 'extraLarge' ? (wide ? 18 : 16) : (wide ? 12 : 11) +
       (size === 'small' ? -1 : size === 'large' ? 1 : 0)

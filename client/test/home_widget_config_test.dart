@@ -247,48 +247,14 @@ void main() {
       );
     });
 
-    test('Typography resolver 只改变字号角色，不改变尺寸档位语义', () {
-      final compact = HomeWidgetTypography.resolve(
-        HomeWidgetSize.size2x2,
-        HomeWidgetFontSize.standard,
-      );
-      final detailed = HomeWidgetTypography.resolve(
-        HomeWidgetSize.size4x2,
-        HomeWidgetFontSize.large,
-      );
-
-      expect(compact.title, 13);
-      expect(compact.primary, 11);
-      expect(detailed.title, 15);
-      expect(detailed.primary, 13);
-      expect(detailed.tertiary, 9);
-
-      final compactExtraLarge = HomeWidgetTypography.resolve(
-        HomeWidgetSize.size2x2,
-        HomeWidgetFontSize.extraLarge,
-      );
-      final detailedExtraLarge = HomeWidgetTypography.resolve(
-        HomeWidgetSize.size4x2,
-        HomeWidgetFontSize.extraLarge,
-      );
-      expect(compactExtraLarge.primary, 16);
-      expect(compactExtraLarge.tertiary, 13);
-      expect(detailedExtraLarge.primary, 18);
-      expect(detailedExtraLarge.secondary, 14);
-      expect(
-        HomeWidgetContentPolicy.previewItemCount(
-          HomeWidgetSize.size2x2,
-          HomeWidgetFontSize.extraLarge,
-        ),
-        2,
-      );
-      expect(
-        HomeWidgetContentPolicy.previewItemCount(
-          HomeWidgetSize.size4x2,
-          HomeWidgetFontSize.extraLarge,
-        ),
-        2,
-      );
+    test('字号档位越大，课程名、教室和时间越大', () {
+      final sizes =
+          HomeWidgetFontSize.values.map(HomeWidgetTypography.resolve).toList();
+      for (var i = 1; i < sizes.length; i++) {
+        expect(sizes[i].name, greaterThan(sizes[i - 1].name));
+        expect(sizes[i].line1, greaterThan(sizes[i - 1].line1));
+        expect(sizes[i].body, greaterThan(sizes[i - 1].body));
+      }
     });
   });
 
@@ -386,11 +352,11 @@ void main() {
       systemBrightness: Brightness.light,
     );
 
-    expect(light.primaryText, const Color(0xFF111827));
-    expect(light.secondaryText, const Color(0xFF4B5563));
-    expect(dark.background, const Color(0xF21F2937));
-    expect(dark.primaryText, const Color(0xFFF9FAFB));
-    expect(blue.background, const Color(0xF2EFF6FF));
+    expect(light.primaryText, const Color(0xFF16181D));
+    expect(light.secondaryText, const Color(0xFF5C5D66));
+    expect(dark.background, const Color(0xFF1E2126));
+    expect(dark.primaryText, const Color(0xFFF2F3F5));
+    expect(blue.background, const Color(0xFFEFF6FF));
     expect(blue.accent, const Color(0xFF3B82F6));
   });
 
@@ -458,7 +424,7 @@ void main() {
     expect(preview.items, hasLength(1));
     expect(preview.items.single.title, '今日课程');
     expect(preview.items.single.primaryDetail, '08:00-09:40');
-    expect(preview.items.single.secondaryDetail, '综A101 · 王老师');
+    expect(preview.items.single.secondaryDetail, '综A101');
   });
 
   test('小组件考试 schema v0 顶层数组仍可读取', () async {
@@ -479,6 +445,7 @@ void main() {
 
     expect(preview.items, hasLength(1));
     expect(preview.items.single.title, '兼容考试');
+    expect(preview.items.single.primaryDetail, '8 月 30 日 08:00');
   });
 
   group('桌面小组件考试数据账号隔离与退出清理', () {

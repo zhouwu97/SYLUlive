@@ -2,73 +2,218 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_light">
-
+    android:layout_height="match_parent">
     <ImageView
-        android:id="@+id/widget_bg_tint"
+        android:id="@+id/iv_widget_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_bg_tint_shape"
-        android:visibility="gone" />
-
+        android:src="@drawable/widget_bg_system" />
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="10dp">
-
-        <RelativeLayout
+        android:padding="16dp">
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="5dp">
-
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <ImageView
+                android:id="@+id/iv_widget_bar"
+                android:layout_width="4dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_item_bar" />
+            <TextView
+                android:id="@+id/tv_widget_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="下一节"
+                android:textColor="#5C5D66"
+                android:textSize="12sp"
+                android:fontFamily="sans-serif-medium" />
             <TextView
                 android:id="@+id/tv_widget_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_alignParentStart="true"
-                android:layout_centerVertical="true"
-                android:layout_toStartOf="@id/tv_widget_date"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="沈理校园"
-                android:textColor="#111827"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_widget_date"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_alignParentEnd="true"
-                android:layout_centerVertical="true"
-                android:layout_marginStart="4dp"
-                android:ellipsize="end"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
                 android:gravity="end"
+                android:ellipsize="end"
+                android:fallbackLineSpacing="false"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textColor="#4B5563"
-                android:textSize="9sp" />
-        </RelativeLayout>
-
-        <ListView
-            android:id="@+id/course_list_view"
+                android:text=""
+                android:textColor="#8A8B94"
+                android:textSize="12sp" />
+        </LinearLayout>
+        <FrameLayout
+            android:id="@+id/widget_top_space"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:overScrollMode="never" />
-
+            android:visibility="gone" />
         <TextView
-            android:id="@+id/empty_view"
+            android:id="@+id/tv_widget_day"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="( ╯' - ')╯ \n今天没有课啦"
-            android:textColor="#9CA3AF"
-            android:textSize="11sp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:fallbackLineSpacing="false"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="25"
+            android:textColor="#16181D"
+            android:textSize="60sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
+            android:id="@+id/tv_widget_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:fallbackLineSpacing="false"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="高等数学"
+            android:textColor="#16181D"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/tv_widget_line1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:ellipsize="end"
+            android:fallbackLineSpacing="false"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="A310"
+            android:textColor="#16181D"
+            android:textSize="15sp"
+            android:fontFamily="sans-serif-medium" />
+        <TextView
+            android:id="@+id/tv_widget_line2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:ellipsize="end"
+            android:fallbackLineSpacing="false"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="10:00 - 11:40"
+            android:textColor="#5C5D66"
+            android:textSize="13sp" />
+        <FrameLayout
+            android:id="@+id/widget_bottom_space"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="visible" />
+        <LinearLayout
+            android:id="@+id/widget_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <ImageView
+                android:id="@+id/widget_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1px"
+                android:background="#E9E9EE"
+                android:importantForAccessibility="no" />
+            <LinearLayout
+                android:id="@+id/widget_footer_line"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical">
+                <ImageView
+                    android:id="@+id/iv_widget_footer_dot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/widget_dot" />
+                <TextView
+                    android:id="@+id/tv_widget_note"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fallbackLineSpacing="false"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="大学物理"
+                    android:textColor="#5C5D66"
+                    android:textSize="12.5sp" />
+                <TextView
+                    android:id="@+id/tv_widget_footer_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:fallbackLineSpacing="false"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="13:00"
+                    android:textColor="#5C5D66"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/widget_footer_next"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="10dp"
+                android:visibility="gone">
+                <ImageView
+                    android:id="@+id/iv_widget_footer_bar"
+                    android:layout_width="4dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="8dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_item_bar" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:id="@+id/tv_widget_footer_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fallbackLineSpacing="false"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="#16181D"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                    <TextView
+                        android:id="@+id/tv_widget_footer_detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:ellipsize="end"
+                        android:fallbackLineSpacing="false"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="#5C5D66"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

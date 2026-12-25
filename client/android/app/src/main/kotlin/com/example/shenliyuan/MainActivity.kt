@@ -244,6 +244,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        SchoolSyncJob.detach(flutterEngine)
         catPhotoPicker?.dispose()
         catPhotoPicker = null
         liquidGlassGravity?.dispose()
@@ -395,6 +396,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        SchoolSyncJob.attach(this, flutterEngine)
         catPhotoPicker = CatPhotoPicker(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             "sylulive/cats/native_map", CatSightingMapFactory(flutterEngine.dartExecutor.binaryMessenger, lifecycle)
@@ -744,6 +746,9 @@ class MainActivity : FlutterActivity() {
                                     "message" to "当前桌面不支持应用内添加",
                                 ),
                             )
+                        } else if (LauncherIconManager.needsXiaomiShortcutPermission(this)) {
+                            // 小米默认拒绝且不提示，请求会被静默丢掉。
+                            result.success(mapOf("status" to "permissionRequired"))
                         } else {
                             val accepted = manager.requestPinAppWidget(
                                 ComponentName(this, variant.providerClass),

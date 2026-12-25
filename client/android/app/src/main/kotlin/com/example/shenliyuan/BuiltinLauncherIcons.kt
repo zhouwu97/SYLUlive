@@ -254,7 +254,7 @@ object LauncherIconManager {
         return mapOf("status" to if (accepted) "requested" else "rejected")
     }
 
-    private fun needsXiaomiShortcutPermission(context: Context): Boolean {
+    fun needsXiaomiShortcutPermission(context: Context): Boolean {
         val manufacturer = Build.MANUFACTURER ?: ""
         val brand = Build.BRAND ?: ""
         val isXiaomiFamily = listOf("xiaomi", "redmi", "poco").any {

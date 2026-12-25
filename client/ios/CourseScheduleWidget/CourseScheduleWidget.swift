@@ -12,56 +12,75 @@ struct WidgetPalette {
     let accent: Color
     let divider: Color
 
-    static func defaultCourse() -> WidgetPalette {
-        WidgetPalette(
-            background: Color.white,
-            primaryText: Color(hex: "1A1A2E"),
-            secondaryText: Color(hex: "6366F1"),
-            mutedText: Color(hex: "9CA3AF"),
-            accent: Color(hex: "6366F1"),
-            divider: Color(hex: "E5E7EB")
-        )
-    }
+    // 三套固定配色与 Android 小组件一致。
+    private static let light = WidgetPalette(
+        background: Color(hex: "FFFFFF"),
+        primaryText: Color(hex: "111827"),
+        secondaryText: Color(hex: "4B5563"),
+        mutedText: Color(hex: "9CA3AF"),
+        accent: Color(hex: "3B82F6"),
+        divider: Color(hex: "E5E7EB")
+    )
+    private static let dark = WidgetPalette(
+        background: Color(hex: "1F2937"),
+        primaryText: Color(hex: "F9FAFB"),
+        secondaryText: Color(hex: "D1D5DB"),
+        mutedText: Color(hex: "9CA3AF"),
+        accent: Color(hex: "60A5FA"),
+        divider: Color(hex: "4B5563")
+    )
+    private static let campusBlue = WidgetPalette(
+        background: Color(hex: "EFF6FF"),
+        primaryText: Color(hex: "1E3A8A"),
+        secondaryText: Color(hex: "475569"),
+        mutedText: Color(hex: "94A3B8"),
+        accent: Color(hex: "3B82F6"),
+        divider: Color(hex: "BFDBFE")
+    )
 
-    static func defaultExam() -> WidgetPalette {
-        WidgetPalette(
-            background: Color.white,
-            primaryText: Color(hex: "1A1A2E"),
-            secondaryText: Color(hex: "EC4899"),
-            mutedText: Color(hex: "9CA3AF"),
-            accent: Color(hex: "EC4899"),
-            divider: Color(hex: "FBCFE8")
-        )
-    }
-
-    static func resolve(
-        themeKey: String,
-        glassKey: String,
-        colorScheme: ColorScheme,
-        fallback: WidgetPalette
-    ) -> WidgetPalette {
+    /// 按小组件设置里的配色和毛玻璃开关取色。
+    static func resolve(kind: String, colorScheme: ColorScheme) -> WidgetPalette {
         let defaults = HomeWidgetSharedStore.open()
-        let theme = defaults?.string(forKey: themeKey) ?? "system"
-        guard theme == "appTheme",
-              let raw = defaults?.string(forKey: "widget_app_palette_v1"),
-              let data = raw.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return fallback
+        let system = colorScheme == .dark ? dark : light
+        let solid: WidgetPalette
+        switch defaults?.string(forKey: "widget_\(kind)_theme") {
+        case "light": solid = light
+        case "dark": solid = dark
+        case "campusBlue": solid = campusBlue
+        case "appTheme": solid = appTheme(defaults, colorScheme: colorScheme) ?? system
+        default: solid = system
         }
-        let variantName = colorScheme == .dark ? "dark" : "light"
-        guard let variant = json[variantName] as? [String: Any],
+        let frosted = defaults?.bool(forKey: "widget_\(kind)_frosted_glass") ?? false
+        return frosted ? solid.onGlass() : solid
+    }
+
+    /// 半透明底上次要文字加深一档，保证读得清。
+    private func onGlass() -> WidgetPalette {
+        WidgetPalette(
+            background: background.opacity(0.72),
+            primaryText: primaryText,
+            secondaryText: primaryText.opacity(0.85),
+            mutedText: secondaryText,
+            accent: accent,
+            divider: divider
+        )
+    }
+
+    private static func appTheme(_ defaults: UserDefaults?, colorScheme: ColorScheme) -> WidgetPalette? {
+        guard let raw = defaults?.string(forKey: "widget_app_palette_v1"),
+              let data = raw.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let variant = json[colorScheme == .dark ? "dark" : "light"] as? [String: Any],
               let bgHex = variant["background"] as? String,
               let primaryHex = variant["primaryText"] as? String,
               let secondaryHex = variant["secondaryText"] as? String,
               let mutedHex = variant["mutedText"] as? String,
               let accentHex = variant["accent"] as? String,
               let dividerHex = variant["divider"] as? String else {
-            return fallback
+            return nil
         }
-        let frosted = defaults?.bool(forKey: glassKey) ?? false
-        let baseBg = Color(hex: bgHex, overrideOpacity: frosted ? 0.82 : 1.0)
         return WidgetPalette(
-            background: baseBg,
+            background: Color(hex: bgHex, overrideOpacity: 1.0),
             primaryText: Color(hex: primaryHex),
             secondaryText: Color(hex: secondaryHex),
             mutedText: Color(hex: mutedHex),
@@ -69,6 +88,26 @@ struct WidgetPalette {
             divider: Color(hex: dividerHex)
         )
     }
+}
+
+/// 小组件设置里的字号档位；超大字号只显示 2 条。
+struct WidgetFontScale {
+    let extraLarge: Bool
+    private let delta: CGFloat
+
+    init(kind: String) {
+        let raw = HomeWidgetSharedStore.open()?.string(forKey: "widget_\(kind)_font_size")
+        extraLarge = raw == "extraLarge"
+        switch raw {
+        case "small": delta = -1
+        case "large": delta = 1
+        case "extraLarge": delta = 4
+        default: delta = 0
+        }
+    }
+
+    func primary() -> CGFloat { 13 + delta }
+    func secondary() -> CGFloat { 11 + delta * 0.75 }
 }
 
 private struct ScheduleWidgetBackground: ViewModifier {
@@ -131,12 +170,8 @@ struct CourseScheduleWidgetEntryView: View {
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        let palette = WidgetPalette.resolve(
-            themeKey: "widget_course_theme",
-            glassKey: "widget_course_frosted_glass",
-            colorScheme: colorScheme,
-            fallback: .defaultCourse()
-        )
+        let palette = WidgetPalette.resolve(kind: "course", colorScheme: colorScheme)
+        let font = WidgetFontScale(kind: "course")
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(entry.title)
@@ -165,7 +200,7 @@ struct CourseScheduleWidgetEntryView: View {
                 .frame(maxWidth: .infinity)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(entry.courses.prefix(family == .systemSmall ? 2 : 5)) { course in
+                    ForEach(entry.courses.prefix(family == .systemSmall || font.extraLarge ? 2 : 5)) { course in
                         HStack(spacing: 8) {
                             Rectangle()
                                 .fill(Color(hex: course.color))
@@ -173,16 +208,16 @@ struct CourseScheduleWidgetEntryView: View {
                                 .cornerRadius(1.5)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(course.name)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(size: font.primary(), weight: .bold))
                                     .foregroundColor(palette.primaryText)
                                     .lineLimit(1)
                                 Text(course.time)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: font.secondary()))
                                     .foregroundColor(palette.secondaryText)
                             }
                             Spacer()
                             Text(course.location)
-                                .font(.system(size: 11))
+                                .font(.system(size: font.secondary()))
                                 .foregroundColor(palette.mutedText)
                                 .lineLimit(1)
                         }
@@ -263,15 +298,11 @@ struct ExamScheduleWidgetEntryView: View {
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        let palette = WidgetPalette.resolve(
-            themeKey: "widget_exam_theme",
-            glassKey: "widget_exam_frosted_glass",
-            colorScheme: colorScheme,
-            fallback: .defaultExam()
-        )
+        let palette = WidgetPalette.resolve(kind: "exam", colorScheme: colorScheme)
+        let font = WidgetFontScale(kind: "exam")
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("考试安排")
+                Text(HomeWidgetSharedStore.open()?.string(forKey: "widget_exam_title") ?? "考试日程")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(palette.primaryText)
                 Spacer()
@@ -289,7 +320,7 @@ struct ExamScheduleWidgetEntryView: View {
                     .frame(maxWidth: .infinity)
                 Spacer()
             } else {
-                ForEach(entry.exams.prefix(3)) { exam in
+                ForEach(entry.exams.prefix(font.extraLarge ? 2 : 3)) { exam in
                     HStack(spacing: 8) {
                         Rectangle()
                             .fill(palette.accent)
@@ -297,16 +328,16 @@ struct ExamScheduleWidgetEntryView: View {
                             .cornerRadius(1.5)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(exam.name)
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(size: font.primary(), weight: .bold))
                                 .foregroundColor(palette.primaryText)
                                 .lineLimit(1)
                             Text([exam.date, exam.time].filter { !$0.isEmpty }.joined(separator: " "))
-                                .font(.system(size: 11))
+                                .font(.system(size: font.secondary()))
                                 .foregroundColor(palette.secondaryText)
                         }
                         Spacer()
                         Text(exam.countdown)
-                            .font(.system(size: 11))
+                            .font(.system(size: font.secondary()))
                             .foregroundColor(palette.mutedText)
                     }
                 }

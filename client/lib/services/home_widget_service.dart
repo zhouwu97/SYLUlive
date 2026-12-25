@@ -733,12 +733,13 @@ class HomeWidgetService {
         settings == null && data?['colors'] == null
             ? prefs.getString('schedule_course_color')
             : settings?['courseColor'] as String?);
-    return switch (option) {
-      ScheduleColorOption.theme => null,
-      // 小组件只有一条细色条，白色、深色会和底色混在一起，用中性灰代替。
-      ScheduleColorOption.white || ScheduleColorOption.dark => '#9CA3AF',
-      _ => ThemeWidgetPalette.formatRgbHex(option.color!),
-    };
+    final color = option.color;
+    if (color == null) return null;
+    // 小组件只有一条细色条，太浅、太深会和底色混在一起，用中性灰代替。
+    final luminance = color.computeLuminance();
+    return luminance > .8 || luminance < .03
+        ? '#9CA3AF'
+        : ThemeWidgetPalette.formatRgbHex(color);
   }
 
   /// 在启动、应用主题和恢复外观时写入 widget_app_palette_v1，重算已存课程色板并触发两个小部件更新。

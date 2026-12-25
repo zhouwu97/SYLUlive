@@ -1,7 +1,7 @@
 part of '../course_schedule_provider.dart';
 
 mixin _ManualCourses on _ScheduleState {
-  /// 添加自定义课程到本地缓存
+  /// 添加自定义课程到本地缓存；单双周等不连续的安排用 [weeks] 逐周给出。
   Future<CourseBlock> addCustomCourse({
     required String name,
     required int weekday,
@@ -9,8 +9,10 @@ mixin _ManualCourses on _ScheduleState {
     required int endSection,
     required int startWeek,
     required int endWeek,
+    List<int>? weeks,
     String? teacher,
     String? location,
+    String? note,
   }) async {
     final generation = _contextGeneration;
     await _ensureTrustedSourceForMutation();
@@ -23,10 +25,11 @@ mixin _ManualCourses on _ScheduleState {
         weekday: weekday,
         startSection: startSection,
         endSection: endSection,
-        weeks: List.generate(endWeek - startWeek + 1, (i) => startWeek + i),
+        weeks: weeks ??
+            List.generate(endWeek - startWeek + 1, (i) => startWeek + i),
         teacher: teacher,
         location: location,
-        note: null,
+        note: note,
       ),
       DateTime.now().millisecondsSinceEpoch * 100 + _courses.length,
     );
@@ -129,6 +132,7 @@ mixin _ManualCourses on _ScheduleState {
     required int endSection,
     required int startWeek,
     required int endWeek,
+    List<int>? weeks,
     String? teacher,
     String? location,
     String? note,
@@ -143,11 +147,12 @@ mixin _ManualCourses on _ScheduleState {
 
     final oldCourse = _courses[idx];
     final oldWeeks = oldCourse.weeks;
-    final weeks = oldWeeks.isNotEmpty &&
+    final newWeeks = weeks ??
+        (oldWeeks.isNotEmpty &&
             oldWeeks.first == startWeek &&
             oldWeeks.last == endWeek
         ? oldWeeks
-        : List.generate(endWeek - startWeek + 1, (i) => startWeek + i);
+        : List.generate(endWeek - startWeek + 1, (i) => startWeek + i));
 
     final course = CourseBlock(
       id: oldCourse.id,
@@ -158,7 +163,7 @@ mixin _ManualCourses on _ScheduleState {
       weekday: weekday,
       startSection: startSection,
       endSection: endSection,
-      weeks: weeks,
+      weeks: newWeeks,
       color: oldCourse.color,
       note: note ?? oldCourse.note,
       periodOrder: oldCourse.periodOrder,

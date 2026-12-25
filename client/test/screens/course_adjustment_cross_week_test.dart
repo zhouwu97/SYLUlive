@@ -297,7 +297,7 @@ void main() {
     expect(selected, {8, 10});
   });
 
-  testWidgets('结束周可早于当前周，自动收拢开始周而不报错', (tester) async {
+  testWidgets('格子只能选有课的周，可以只留更早的一周', (tester) async {
     Set<int>? selected;
     await tester.pumpWidget(GoldenTestApp(
         home: Scaffold(body: SelectWeeksSheet(
@@ -306,11 +306,12 @@ void main() {
       totalTeachingWeeks: 20,
       onNext: (weeks) => selected = weeks,
     ))));
-    await tester.tap(find.byType(DropdownButton<int>).last);
-    await tester.pumpAndSettle();
-    expect(find.text('第 8 周').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('第 8 周').last);
-    await tester.pumpAndSettle();
+    // 默认从本周改起：第 9、10 周；第 7 周没课，点了不变。
+    for (final week in [9, 10, 8, 7]) {
+      await tester.tap(find.byKey(ValueKey('week-grid-$week')));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('下一步：选择目标时间'));
     await tester.tap(find.text('下一步：选择目标时间'));
     expect(selected, {8});
     expect(tester.takeException(), isNull);

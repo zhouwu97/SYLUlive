@@ -34,6 +34,7 @@ import '../services/course_reminder_service.dart';
 import '../services/app_resume_coordinator.dart';
 import '../utils/app_feedback.dart';
 import '../utils/app_navigator.dart' show currentHomeTabIndex;
+import 'package:timetable/timetable_theme.dart' show TimetableColors;
 import 'package:timetable/timetable_week.dart' hide CourseActionMenu;
 import '../widgets/course/course_action_menu.dart' show CourseActionMenu;
 import '../widgets/course/client_timetable_theme.dart';
@@ -668,6 +669,12 @@ class _CourseScheduleScreenState extends State<CourseScheduleScreen> {
       cardOpacity: _scheduleCardOpacity,
       textColor: _effectiveScheduleTextColor.color,
       courseColor: _effectiveScheduleCourseColor.color,
+      tintedText: _effectiveScheduleTextColor == ScheduleColorOption.tinted,
+      readableText: scheduleReadableText(
+        TimetableColors.of(context),
+        textColor: _effectiveScheduleTextColor,
+        courseColor: _effectiveScheduleCourseColor,
+      ),
       titleStyle: AppThemeStyle.of(context).title,
       emptyArt: ThemeStateArt(
         size: 88,

@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../timetable_theme.dart';
 import '../../core/schedule_periods.dart';
 import '../../theme/app_haptics.dart';
+import '../../theme/oklch.dart';
 import '../week_header.dart';
 import '../week_view.dart';
 import 'schedule_color_option.dart';
+import 'schedule_color_picker.dart';
+
+part 'schedule_appearance_screen.dart';
 
 class CourseScheduleSettingsSnapshot {
   const CourseScheduleSettingsSnapshot({
@@ -114,6 +118,15 @@ enum TimetableSettingsIcon {
   final IconData fallback;
 }
 
+/// 课表外观的一组取值，预览按它实时渲染。
+typedef ScheduleAppearance = ({
+  double fontScale,
+  double slotHeight,
+  double opacity,
+  ScheduleColorOption textColor,
+  ScheduleColorOption courseColor,
+});
+
 class CourseScheduleSettingsScreen extends StatefulWidget {
   const CourseScheduleSettingsScreen({
     super.key,
@@ -127,6 +140,8 @@ class CourseScheduleSettingsScreen extends StatefulWidget {
     this.iconBuilder,
     this.switchBuilder,
     this.wrapAppBar,
+    this.wrapPage,
+    this.previewBuilder,
   });
 
   final CourseScheduleSettingsSnapshot initialSnapshot;
@@ -150,6 +165,13 @@ class CourseScheduleSettingsScreen extends StatefulWidget {
   /// 宿主统一的顶栏外壳。
   final PreferredSizeWidget Function(PreferredSizeWidget appBar)? wrapAppBar;
 
+  /// 宿主统一的页面外壳（背景、课表主题），用于从这里打开的下一级页面。
+  final Widget Function(WidgetBuilder page)? wrapPage;
+
+  /// 用宿主里真实的课表做外观预览；没有课时返回 null，改用示例课程。
+  final Widget? Function(BuildContext context, ScheduleAppearance appearance)?
+      previewBuilder;
+
   @override
   State<CourseScheduleSettingsScreen> createState() =>
       _CourseScheduleSettingsScreenState();
@@ -159,8 +181,6 @@ class _CourseScheduleSettingsScreenState
     extends State<CourseScheduleSettingsScreen> {
   late CourseScheduleSettingsSnapshot _snapshot;
   bool _busy = false;
-
-  static String _percent(double value) => '${(value * 100).round()}%';
 
   Widget _switch(bool value, ValueChanged<bool>? onChanged) =>
       widget.switchBuilder?.call(value, onChanged) ??
@@ -220,63 +240,18 @@ class _CourseScheduleSettingsScreenState
     if (mounted) setState(() => _pendingReminder = null);
   }
 
-  /// 滑条松手后保存。不占用 [_busy]，连着调几项都能存上。
-  Future<void> _saveDisplay(Future<void> Function() save) async {
-    try {
-      await save();
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('没有保存成功，请重试');
-      await _reload();
-    }
-  }
-
-  ScheduleColorOption _displayColor(
-    BuildContext context, {
-    required bool forText,
-  }) =>
-      widget.readDisplayColor?.call(context, forText: forText) ??
-      (forText ? _snapshot.scheduleTextColor : _snapshot.scheduleCourseColor);
-
-  Future<void> _pickDisplayColor({required bool forText}) async {
-    final selected = await showTimetableSheet<ScheduleColorOption>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) {
-        final currentColor = _displayColor(context, forText: forText);
-        final tokens = TimetableColors.of(context);
-        return _OptionSheet(
-          title: forText ? '文字颜色' : '课程块颜色',
-          children: [
-            for (final option in ScheduleColorOption.values)
-              _OptionRow(
-                leading: option.color == null
-                    ? Icon(Icons.palette_rounded,
-                        size: 24, color: tokens.textSecondary)
-                    : Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: option.color,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: tokens.outline),
-                        ),
-                      ),
-                label: option == ScheduleColorOption.theme
-                    ? (forText ? '跟随主题' : '按课程配色')
-                    : option.label,
-                selected: option == currentColor,
-                onTap: () => Navigator.of(context).pop(option),
-              ),
-          ],
+  Future<void> _openAppearance() async {
+    final settings = widget;
+    final snapshot = _snapshot;
+    Widget page(BuildContext context) => _ScheduleAppearanceScreen(
+          settings: settings,
+          initialSnapshot: snapshot,
         );
-      },
-    );
-    if (!mounted || selected == null) return;
-    await _runAndRefresh(() => forText
-        ? widget.callbacks.updateScheduleTextColor(selected)
-        : widget.callbacks.updateScheduleCourseColor(selected));
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) =>
+          settings.wrapPage?.call(page) ?? Builder(builder: page),
+    ));
+    if (mounted) await _reload();
   }
 
   Future<void> _pickReminderMinutes() async {
@@ -308,8 +283,6 @@ class _CourseScheduleSettingsScreenState
     final baseTheme = Theme.of(context);
     final colors = TimetableColors.of(context);
     final pageBackground = widget.scaffoldBackgroundColor ?? colors.background;
-    final textColor = _displayColor(context, forText: true);
-    final courseColor = _displayColor(context, forText: false);
     final keepAlive = widget.callbacks.requestBackgroundKeepAlive;
 
     final appBar = AppBar(
@@ -407,86 +380,11 @@ class _CourseScheduleSettingsScreenState
                   title: '显示',
                   children: [
                     if (widget.displayHeader != null) widget.displayHeader!,
-                    _SchedulePreview(
-                      slotHeight: _snapshot.scheduleSlotHeight,
-                      fontScale: _snapshot.scheduleFontScale,
-                      opacity: _snapshot.scheduleCardOpacity,
-                      textColor: textColor.color,
-                      courseColor: courseColor.color,
-                    ),
-                    _CourseDisplaySliderTile(
-                      icon: _icon(TimetableSettingsIcon.fontsize),
-                      title: '字体大小',
-                      value: _snapshot.scheduleFontScale,
-                      min: 0.8,
-                      max: 1.5,
-                      divisions: 14,
-                      format: _percent,
-                      onChanged: (value) => setState(() {
-                        _snapshot = _copySnapshot(scheduleFontScale: value);
-                      }),
-                      onChangeEnd: (value) => _saveDisplay(
-                        () => widget.callbacks.updateScheduleFontScale(value),
-                      ),
-                    ),
-                    _CourseDisplaySliderTile(
-                      icon: _icon(TimetableSettingsIcon.height),
-                      title: '每节课高度',
-                      value: _snapshot.scheduleSlotHeight,
-                      min: _snapshot.minimumSlotHeight,
-                      max: _snapshot.maximumSlotHeight,
-                      divisions: (_snapshot.maximumSlotHeight -
-                              _snapshot.minimumSlotHeight)
-                          .round(),
-                      format: (value) =>
-                          _percent(value / _snapshot.defaultSlotHeight),
-                      onChanged: (value) => setState(() {
-                        _snapshot = _copySnapshot(scheduleSlotHeight: value);
-                      }),
-                      onChangeEnd: (value) => _saveDisplay(
-                        () => widget.callbacks.updateScheduleSlotHeight(value),
-                      ),
-                    ),
-                    _CourseDisplaySliderTile(
-                      icon: _icon(TimetableSettingsIcon.opacity),
-                      title: '课程块不透明度',
-                      value: _snapshot.scheduleCardOpacity,
-                      min: 0.1,
-                      max: 1,
-                      divisions: 18,
-                      format: _percent,
-                      onChanged: (value) => setState(() {
-                        _snapshot = _copySnapshot(scheduleCardOpacity: value);
-                      }),
-                      onChangeEnd: (value) => _saveDisplay(
-                        () => widget.callbacks.updateScheduleOpacity(value),
-                      ),
-                    ),
                     _CourseSettingsTile(
                       icon: _icon(TimetableSettingsIcon.swatch),
-                      title: '课程块颜色',
-                      value: courseColor == ScheduleColorOption.theme
-                          ? '按课程配色'
-                          : courseColor.label,
-                      valueSwatch: courseColor.color,
-                      onTap: () => _pickDisplayColor(forText: false),
-                    ),
-                    _CourseSettingsTile(
-                      icon: _icon(TimetableSettingsIcon.textcolor),
-                      title: '文字颜色',
-                      value: textColor == ScheduleColorOption.theme
-                          ? '跟随主题'
-                          : textColor.label,
-                      valueSwatch: textColor.color,
-                      onTap: () => _pickDisplayColor(forText: true),
-                    ),
-                    _CourseSettingsTile(
-                      icon: _icon(TimetableSettingsIcon.reset),
-                      title: '恢复默认显示',
-                      showChevron: false,
-                      onTap: () => _runAndRefresh(
-                        widget.callbacks.resetScheduleDisplay,
-                      ),
+                      title: '课表外观',
+                      subtitle: '颜色、字体大小和每节课高度',
+                      onTap: _openAppearance,
                     ),
                   ],
                 ),
@@ -521,33 +419,6 @@ class _CourseScheduleSettingsScreenState
           ),
         ),
       ),
-    );
-  }
-
-  CourseScheduleSettingsSnapshot _copySnapshot({
-    double? scheduleCardOpacity,
-    double? scheduleSlotHeight,
-    double? scheduleFontScale,
-  }) {
-    return CourseScheduleSettingsSnapshot(
-      courseCount: _snapshot.courseCount,
-      semesterStartText: _snapshot.semesterStartText,
-      reminderEnabled: _snapshot.reminderEnabled,
-      reminderAdvanceMinutes: _snapshot.reminderAdvanceMinutes,
-      reminderBusy: _snapshot.reminderBusy,
-      scheduledReminderCount: _snapshot.scheduledReminderCount,
-      backgroundKeepAliveSubtitle: _snapshot.backgroundKeepAliveSubtitle,
-      backgroundKeepAliveReady: _snapshot.backgroundKeepAliveReady,
-      backgroundKeepAliveSupported: _snapshot.backgroundKeepAliveSupported,
-      backgroundKeepAliveBusy: _snapshot.backgroundKeepAliveBusy,
-      scheduleCardOpacity: scheduleCardOpacity ?? _snapshot.scheduleCardOpacity,
-      scheduleSlotHeight: scheduleSlotHeight ?? _snapshot.scheduleSlotHeight,
-      scheduleFontScale: scheduleFontScale ?? _snapshot.scheduleFontScale,
-      scheduleTextColor: _snapshot.scheduleTextColor,
-      scheduleCourseColor: _snapshot.scheduleCourseColor,
-      defaultSlotHeight: _snapshot.defaultSlotHeight,
-      minimumSlotHeight: _snapshot.minimumSlotHeight,
-      maximumSlotHeight: _snapshot.maximumSlotHeight,
     );
   }
 }
@@ -594,10 +465,7 @@ class _CourseSettingsSection extends StatelessWidget {
                       Divider(
                         height: 1,
                         thickness: .5,
-                        // 预览占满整行，下面的线也通到头。
-                        indent: children[index - 1] is _SchedulePreview
-                            ? 0
-                            : _titleInset,
+                        indent: _titleInset,
                         color: tokens.divider,
                       ),
                     child,
@@ -623,7 +491,6 @@ class _CourseSettingsTile extends StatelessWidget {
     this.subtitle,
     this.value,
     this.valueColor,
-    this.valueSwatch,
     this.onTap,
     this.trailing,
     this.enabled = true,
@@ -636,8 +503,6 @@ class _CourseSettingsTile extends StatelessWidget {
   final String? value;
   final Color? valueColor;
 
-  /// 当前值前面的小色点。
-  final Color? valueSwatch;
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool enabled;
@@ -686,20 +551,8 @@ class _CourseSettingsTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (valueSwatch != null) ...[
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: valueSwatch,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: tokens.outline, width: .5),
-                      ),
-                    ),
-                  ],
                   if (value != null) ...[
-                    SizedBox(width: valueSwatch == null ? 12 : 6),
+                    const SizedBox(width: 12),
                     ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: MediaQuery.sizeOf(context).width * .42,
@@ -728,214 +581,6 @@ class _CourseSettingsTile extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _CourseDisplaySliderTile extends StatelessWidget {
-  const _CourseDisplaySliderTile({
-    required this.icon,
-    required this.title,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.format,
-    required this.onChanged,
-    required this.onChangeEnd,
-  });
-
-  static const double _thumbRadius = 11;
-
-  final Widget icon;
-  final String title;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final String Function(double value) format;
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = TimetableColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 11, bottom: 5),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                SizedBox.square(dimension: 30, child: icon),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(title,
-                      style: TextStyle(
-                          fontSize: 16,
-                          height: 1.35,
-                          color: tokens.textPrimary)),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  format(value),
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: tokens.contentSecondary,
-                    // 等宽数字，拖动时不左右跳。
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 轨道两端各内缩一个圆钮半径，往外让出来后正好对齐标题和数值。
-          Padding(
-            padding: const EdgeInsets.only(
-              left: _titleInset - _thumbRadius,
-              right: 16 - _thumbRadius,
-            ),
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                activeTrackColor: tokens.primary,
-                inactiveTrackColor: tokens.surfaceMuted,
-                activeTickMarkColor: Colors.transparent,
-                inactiveTickMarkColor: Colors.transparent,
-                thumbColor: Colors.white,
-                thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: _thumbRadius, elevation: 3),
-                overlayColor: Colors.transparent,
-                overlayShape:
-                    const RoundSliderOverlayShape(overlayRadius: _thumbRadius),
-              ),
-              child: SizedBox(
-                height: 36,
-                child: Slider(
-                  value: value,
-                  min: min,
-                  max: max,
-                  divisions: divisions,
-                  semanticFormatterCallback: (value) =>
-                      '$title ${format(value)}',
-                  onChanged: onChanged,
-                  onChangeEnd: onChangeEnd,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 课表前两节的缩影，按真实大小画，拖滑条、换颜色时立刻看到效果。
-class _SchedulePreview extends StatelessWidget {
-  const _SchedulePreview({
-    required this.slotHeight,
-    required this.fontScale,
-    required this.opacity,
-    required this.textColor,
-    required this.courseColor,
-  });
-
-  /// 高度固定，调「每节课高度」时下面的滑条不会跟着跑。
-  static const double _height = 164;
-  static const double _top = 10;
-
-  static const _samples = [
-    (day: 0, start: 0, span: 2, name: '高等数学', location: 'A-310', color: 0),
-    (day: 1, start: 0, span: 1, name: '大学英语', location: 'B-204', color: 1),
-    (day: 2, start: 1, span: 1, name: '体育', location: '体育馆', color: 4),
-    (day: 3, start: 0, span: 2, name: '程序设计', location: 'C-105', color: 2),
-    (day: 5, start: 0, span: 2, name: '大学物理', location: 'A-118', color: 5),
-  ];
-
-  final double slotHeight;
-  final double fontScale;
-  final double opacity;
-  final Color? textColor;
-  final Color? courseColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = TimetableColors.of(context);
-    return Semantics(
-      label: '课表预览',
-      child: ExcludeSemantics(
-        child: RepaintBoundary(
-          child: ClipRect(
-            child: SizedBox(
-              height: _height,
-              child: LayoutBuilder(builder: (context, constraints) {
-                final column = (constraints.maxWidth - timeColumnWidth) / 7;
-                return Stack(
-                  children: [
-                    for (var i = 0; _top + i * slotHeight < _height; i++) ...[
-                      Positioned(
-                        left: 0,
-                        top: _top + i * slotHeight,
-                        width: timeColumnWidth,
-                        height: slotHeight,
-                        child: Center(
-                          child: Text(
-                            '${i + 1}\n${scheduleSectionStarts[i]}\n${scheduleSectionEnds[i]}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 11,
-                                height: 1.3,
-                                color: tokens.textSecondary),
-                          ),
-                        ),
-                      ),
-                      if (i > 0)
-                        Positioned(
-                          left: timeColumnWidth,
-                          right: 0,
-                          top: _top + i * slotHeight - .5,
-                          height: .5,
-                          child: ColoredBox(color: tokens.timetableGrid),
-                        ),
-                    ],
-                    for (final sample in _samples)
-                      Positioned(
-                        left: timeColumnWidth + sample.day * column + 1.5,
-                        width: column - 3,
-                        top: _top + sample.start * slotHeight,
-                        height: sample.span * slotHeight - 2,
-                        child: _card(tokens, sample, column),
-                      ),
-                  ],
-                );
-              }),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _card(
-    TimetableColors tokens,
-    ({int day, int start, int span, String name, String location, int color})
-        sample,
-    double column,
-  ) {
-    final palette = tokens.coursePalette;
-    final color = courseColor ?? palette[sample.color % palette.length];
-    return TimetableCourseCard(
-      columnWidth: column,
-      height: sample.span * slotHeight - 2,
-      name: sample.name,
-      location: sample.location,
-      color: color,
-      opacity: opacity,
-      textColor: textColor == null
-          ? tokens.courseCardText
-          : readableCourseText(tokens, textColor!, color, opacity),
-      fontScale: fontScale,
     );
   }
 }
@@ -1016,13 +661,11 @@ class _OptionRow extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.leading,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -1030,8 +673,6 @@ class _OptionRow extends StatelessWidget {
     return ListTile(
       selected: selected,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-      minLeadingWidth: 24,
-      leading: leading,
       title: Text(label),
       titleTextStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
           fontSize: 16,

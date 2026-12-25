@@ -105,66 +105,92 @@ extension _ScheduleCourseEditor on _CourseScheduleScreenState {
     final termId = sc.currentTerm.id;
     final json = TextEditingController();
     final classLabel = TextEditingController();
-    try {
-      await showTimetableCourseEditor(
-        context,
-        editCourse: editCourse,
-        currentWeek: sc.getAcademicWeek(_weekStart) ?? 1,
-        maxWeek: sc.currentTerm.maxWeek,
-        maxSection: sc.periodSlotCount < 12 ? 12 : sc.periodSlotCount,
-        isCurrent: () =>
-            mounted &&
-            generation == sc.contextGeneration &&
-            termId == sc.currentTerm.id,
-        scopeChangedMessage: '账号或学期已切换，请关闭后重新打开课表',
-        dialogBuilder: AppAlertDialog.new,
-        onSave: (draft) async {
-          if (editCourse == null) {
-            await sc.addCustomCourse(
-                name: draft.name,
-                weekday: draft.weekday,
-                startSection: draft.startSection,
-                endSection: draft.endSection,
-                startWeek: draft.weeks.first,
-                endWeek: draft.weeks.last,
-                teacher: draft.teacher,
-                location: draft.location);
-          } else {
-            await sc.editCustomCourse(
-                id: editCourse.id,
-                name: draft.name,
-                weekday: draft.weekday,
-                startSection: draft.startSection,
-                endSection: draft.endSection,
-                startWeek: draft.weeks.first,
-                endWeek: draft.weeks.last,
-                teacher: draft.teacher,
-                location: draft.location,
-                note: draft.note);
-          }
-        },
-        onSaved: () {
-          if (!mounted || generation != sc.contextGeneration) return;
-          unawaited(_syncCourseReminders(sc).catchError((Object _) {}));
-          _redraw(() => _hasCache = true);
-        },
-        importTab: (
-          content: LegacyCourseJsonPanel(
-              jsonController: json, classController: classLabel),
-          action: (ctx) => FilledButton(
-                onPressed: () {
-                  if (mounted && generation == sc.contextGeneration) {
-                    _handleAiImport(ctx, json.text);
-                  }
-                },
-                child: const Text('解析并导入'),
-              ),
+    await showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      // 填了一半时误触外面不丢内容，用「取消」关闭。
+      isDismissible: false,
+      enableDrag: false,
+      constraints: const BoxConstraints(maxWidth: 560),
+      backgroundColor: AppThemeTokens.of(context).background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => ClientTimetableTheme(
+        child: TimetableCourseEditor(
+          editCourse: editCourse,
+          maxWeek: sc.currentTerm.maxWeek,
+          maxSection: sc.periodSlotCount < 12 ? 12 : sc.periodSlotCount,
+          isCurrent: () =>
+              mounted &&
+              generation == sc.contextGeneration &&
+              termId == sc.currentTerm.id,
+          onDispose: () {
+            json.dispose();
+            classLabel.dispose();
+          },
+          scopeChangedMessage: '账号或学期已切换，请关闭后重新打开课表',
+          overlaps: (draft) => [
+            for (final c in sc.courses)
+              if (c.id != editCourse?.id &&
+                  c.weekday == draft.weekday &&
+                  c.startSection <= draft.endSection &&
+                  c.endSection >= draft.startSection &&
+                  draft.weeks.any(c.isActiveInWeek))
+                c,
+          ],
+          onAiImport: () => _openNoticeImport(sc),
+          onSave: (draft) async {
+            if (editCourse == null) {
+              await sc.addCustomCourse(
+                  name: draft.name,
+                  weekday: draft.weekday,
+                  startSection: draft.startSection,
+                  endSection: draft.endSection,
+                  startWeek: draft.weeks.first,
+                  endWeek: draft.weeks.last,
+                  weeks: draft.weeks,
+                  teacher: draft.teacher,
+                  location: draft.location,
+                  note: draft.note);
+            } else {
+              await sc.editCustomCourse(
+                  id: editCourse.id,
+                  name: draft.name,
+                  weekday: draft.weekday,
+                  startSection: draft.startSection,
+                  endSection: draft.endSection,
+                  startWeek: draft.weeks.first,
+                  endWeek: draft.weeks.last,
+                  weeks: draft.weeks,
+                  teacher: draft.teacher,
+                  location: draft.location,
+                  note: draft.note ?? '');
+            }
+          },
+          onSaved: () {
+            if (!mounted || generation != sc.contextGeneration) return;
+            AppFeedback.success(editCourse == null ? '课程已添加' : '课程已更新',
+                context: this.context);
+            unawaited(_syncCourseReminders(sc).catchError((Object _) {}));
+            _redraw(() => _hasCache = true);
+          },
+          importTab: (
+            content: LegacyCourseJsonPanel(
+                jsonController: json, classController: classLabel),
+            action: (ctx) => FilledButton(
+                  onPressed: () {
+                    if (mounted && generation == sc.contextGeneration) {
+                      _handleAiImport(ctx, json.text);
+                    }
+                  },
+                  child: const Text('解析并导入'),
+                ),
+          ),
         ),
-      );
-    } finally {
-      json.dispose();
-      classLabel.dispose();
-    }
+      ),
+    );
   }
 
   // ====== 课程详情 ======

@@ -1,3 +1,4 @@
+import '../../theme/app_haptics.dart';
 import '../../theme/sheet_handle.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
@@ -94,6 +95,7 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
   late int _weekOffset;
   late TextEditingController _roomController;
 
+  static const _switchDuration = Duration(milliseconds: 180);
   static const _weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
   /// 根据当前课程的真实节次范围生成候选项；研究生课表可能超过本科 12 节。
@@ -257,8 +259,12 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                   final isSelected = _selectedWeekday == day;
                   return InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => setState(() => _selectedWeekday = day),
-                    child: Container(
+                    onTap: () {
+                      AppHaptics.tick();
+                      setState(() => _selectedWeekday = day);
+                    },
+                    child: AnimatedContainer(
+                      duration: _switchDuration,
                       width: 44,
                       height: 44,
                       alignment: Alignment.center,
@@ -304,11 +310,15 @@ class _SelectTimeSheetState extends State<SelectTimeSheet> {
                       _selectedEndSection == sec.end;
                   return InkWell(
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() {
-                      _selectedStartSection = sec.start;
-                      _selectedEndSection = sec.end;
-                    }),
-                    child: Container(
+                    onTap: () {
+                      AppHaptics.tick();
+                      setState(() {
+                        _selectedStartSection = sec.start;
+                        _selectedEndSection = sec.end;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: _switchDuration,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 10),
                       decoration: BoxDecoration(

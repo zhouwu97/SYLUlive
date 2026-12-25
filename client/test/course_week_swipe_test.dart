@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
+import 'package:timetable/timetable_week.dart' show TimetableCourseEditor;
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
@@ -336,16 +337,18 @@ void main() {
         const Color(0xFF6D4C9A));
     expect(_courseDecoration(tester, '高等数学').color, const Color(0xFFD2D4FF));
     await _openDisplaySettings(tester);
-    expect(find.text('跟随主题'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('课程块颜色'), 100,
-        scrollable: _settingsScrollable());
-    expect(find.text('按课程配色'), findsOneWidget);
+    final cocoa = ScheduleColorOption.of(const Color(0xFF4A3426));
+    expect(theme.scheduleTextColorPreference, ScheduleColorOption.theme);
+    expect(theme.scheduleCourseColorPreference, ScheduleColorOption.theme);
     await _openDisplayColorPicker(tester, '文字颜色');
+    final swatch = find.byKey(ValueKey('schedule-swatch-${cocoa.name}'));
+    await tester.ensureVisible(swatch);
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('橙色').last);
+      await tester.tap(swatch);
       await tester.pumpAndSettle();
     });
-    expect(find.text('橙色'), findsOneWidget);
+    expect(theme.scheduleTextColorPreference, cocoa);
     expect(
         (await AppPreferencesStore.getInstance())
             .getString('schedule_text_color'),
@@ -355,10 +358,10 @@ void main() {
     await tester.runAsync(() => theme.startTrial(
         installed: installed, groups: ThemeGroup.defaultApply));
     await tester.pumpAndSettle();
-    expect(find.text('跟随主题'), findsOneWidget);
+    expect(theme.scheduleTextColorPreference, ScheduleColorOption.theme);
     await tester.runAsync(theme.endTrial);
     await tester.pumpAndSettle();
-    expect(find.text('橙色'), findsOneWidget);
+    expect(theme.scheduleTextColorPreference, cocoa);
     expect(
         (await AppPreferencesStore.getInstance())
             .getString(ThemeProvider.appearanceKey),
@@ -366,14 +369,13 @@ void main() {
     await tester.runAsync(
         () => theme.applyInstalledTheme(installed, ThemeGroup.defaultApply));
     await tester.pumpAndSettle();
-    expect(find.text('跟随主题'), findsOneWidget);
+    expect(theme.scheduleTextColorPreference, ScheduleColorOption.theme);
     await tester.runAsync(theme.restorePreviousAppearance);
     await tester.pumpAndSettle();
-    expect(find.text('橙色'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(theme.scheduleTextColorPreference, cocoa);
+    await _closeDisplaySettings(tester);
     expect(tester.widget<Text>(find.text('高等数学')).style!.color,
-        ScheduleColorOption.orange.color);
+        cocoa.color);
     expect(tester.takeException(), isNull);
     await _disposeCourse(tester, page);
   });
@@ -386,8 +388,9 @@ void main() {
         tester.widget<Text>(find.text('高等数学')).style!.color;
 
     await _openDisplaySettings(tester);
-    // 字体大小和每节课高度默认都是 100%。
-    expect(find.text('100%'), findsNWidgets(2));
+    await tester.scrollUntilVisible(find.text('字体大小'), 100,
+        scrollable: _settingsScrollable());
+    await tester.pumpAndSettle();
     final fontTile = find
         .ancestor(
           of: find.text('字体大小'),
@@ -400,8 +403,8 @@ void main() {
     await tester.tapAt(
         Offset(sliderRect.left + sliderRect.width * .75, sliderRect.center.dy));
     await tester.pumpAndSettle();
-    await _selectDisplayColor(tester, '文字颜色', '深色');
-    await _selectDisplayColor(tester, '课程块颜色', '蓝色');
+    await _selectDisplayColor(tester, '文字颜色', 'dark');
+    await _selectDisplayColor(tester, '课程块颜色', '#8E98A8');
     await _captureDisplay(tester, 'settings-custom');
 
     final prefs = await AppPreferencesStore.getInstance();
@@ -412,15 +415,14 @@ void main() {
     };
     expect(saved['schedule_font_scale'], greaterThan(1));
     expect(saved['schedule_text_color'], 'dark');
-    expect(saved['schedule_course_color'], 'blue');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(saved['schedule_course_color'], '#8E98A8');
+    await _closeDisplaySettings(tester);
     expect(tester.widget<Text>(find.text('高等数学')).style!.fontSize,
         closeTo(defaultSize * (saved['schedule_font_scale']! as double), .001));
     expect(tester.widget<Text>(find.text('高等数学')).style!.color,
         ScheduleColorOption.dark.color);
     expect(_courseDecoration(tester, '高等数学').color,
-        ScheduleColorOption.blue.color);
+        const Color(0xFF8E98A8));
     await _captureDisplay(tester, 'course-custom');
     await _disposeCourse(tester, page);
 
@@ -435,8 +437,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('恢复默认显示'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _closeDisplaySettings(tester);
     expect(tester.widget<Text>(find.text('高等数学')).style!.fontSize, defaultSize);
     expect(
         tester.widget<Text>(find.text('高等数学')).style!.color, defaultTextColor);
@@ -483,22 +484,21 @@ void main() {
     await _disposeCourse(tester, page);
   });
 
-  testWidgets('颜色保存失败显示原选择并可重试，取消选择不保存', (tester) async {
+  testWidgets('颜色保存失败显示原选择并可重试', (tester) async {
     final page = await _pumpCourse(tester);
     final prefs = _FailingSchedulePreferences();
     AppPreferencesStore.setCustomInstance(prefs);
     await _openDisplaySettings(tester);
-    await _selectDisplayColor(tester, '文字颜色', '深色');
-    expect(find.text('操作失败，请重试'), findsOneWidget);
-    expect(find.text('跟随主题'), findsOneWidget);
+    await _selectDisplayColor(tester, '文字颜色', 'dark');
+    expect(find.text('没有保存成功，请重试'), findsOneWidget);
+    expect(
+        tester.getSemantics(
+            find.byKey(const ValueKey('schedule-swatch-theme'))),
+        matchesSemantics(label: '默认，跟随主题', isButton: true, isSelected: true,
+            hasSelectedState: true, hasTapAction: true));
     expect(prefs.getString('schedule_text_color'), isNull);
     prefs.fail = false;
-    await _selectDisplayColor(tester, '文字颜色', '深色');
-    expect(prefs.getString('schedule_text_color'), 'dark');
-    await tester.tap(find.text('文字颜色'));
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(20, 80));
-    await tester.pumpAndSettle();
+    await _selectDisplayColor(tester, '文字颜色', 'dark');
     expect(prefs.getString('schedule_text_color'), 'dark');
     expect(tester.takeException(), isNull);
     await _disposeCourse(tester, page);
@@ -640,25 +640,49 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('添加自定义课程'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('添加'));
-    await tester.pump();
-    expect(find.text('请输入课程名称'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '添加'))
+            .onPressed,
+        isNull,
+        reason: '没填课名不能添加');
     await tester.enterText(find.byType(TextField).first, '手动补课');
+    await tester.scrollUntilVisible(find.text('单周'), 120,
+        scrollable: find
+            .descendant(
+                of: find.byType(TimetableCourseEditor),
+                matching: find.byType(Scrollable))
+            .first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('单周'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('week-grid-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('week-grid-1')));
+    await tester.pumpAndSettle();
     store.pendingWrite = Completer<bool>();
     final writesBefore = store.writes;
     await tester.tap(find.text('添加'));
     await tester.pump();
-    expect(find.text('正在保存…'), findsOneWidget);
+    expect(find.text('保存中'), findsOneWidget);
     expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '正在保存…'))
+            .widget<TextButton>(find.widgetWithText(TextButton, '保存中'))
             .onPressed,
         isNull);
     expect(store.writes, writesBefore + 1);
     store.pendingWrite!.complete(false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.drag(
+        find
+            .descendant(
+                of: find.byType(TimetableCourseEditor),
+                matching: find.byType(ListView))
+            .first,
+        const Offset(0, 1000));
+    await tester.pumpAndSettle();
     expect(find.textContaining('保存失败，请重试'), findsOneWidget);
     expect(page.scheduleProvider.courses.any((c) => c.name == '手动补课'), isFalse);
     expect(
@@ -667,9 +691,12 @@ void main() {
     store.pendingWrite = null;
     await tester.tap(find.text('添加'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(page.scheduleProvider.courses.where((c) => c.name == '手动补课'),
-        hasLength(1));
+    expect(find.byType(TimetableCourseEditor), findsNothing);
+    final added = page.scheduleProvider.courses
+        .singleWhere((c) => c.name == '手动补课');
+    expect(added.weeks, [
+      for (var w = 3; w <= page.scheduleProvider.currentTerm.maxWeek; w += 2) w
+    ]);
     expect(tester.takeException(), isNull);
     await _disposeCourse(tester, page);
   });
@@ -1505,10 +1532,7 @@ void main() {
 }
 
 Finder _settingsScrollable() => find
-    .descendant(
-      of: find.byType(CourseScheduleSettingsScreen),
-      matching: find.byType(Scrollable),
-    )
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
     .first;
 
 Future<void> _openDisplaySettings(WidgetTester tester) async {
@@ -1516,9 +1540,19 @@ Future<void> _openDisplaySettings(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('课表设置'));
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(find.text('字体大小'), 250,
+  await tester.scrollUntilVisible(find.text('课表外观'), 250,
       scrollable: _settingsScrollable());
   await tester.pumpAndSettle();
+  await tester.tap(find.text('课表外观'));
+  await tester.pumpAndSettle();
+}
+
+/// 从课表外观退回课表。
+Future<void> _closeDisplaySettings(WidgetTester tester) async {
+  for (var i = 0; i < 2; i++) {
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _selectDisplayColor(
@@ -1526,8 +1560,11 @@ Future<void> _selectDisplayColor(
   String title,
   String color,
 ) async {
-  await _openDisplayColorPicker(tester, title);
-  await tester.tap(find.text(color).last);
+  final swatch = find.byKey(ValueKey('schedule-swatch-$color'));
+  if (swatch.evaluate().isEmpty) await _openDisplayColorPicker(tester, title);
+  await tester.ensureVisible(swatch);
+  await tester.pumpAndSettle();
+  await tester.tap(swatch);
   await tester.pumpAndSettle();
 }
 

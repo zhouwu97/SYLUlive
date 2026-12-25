@@ -5,7 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timetable/timetable_settings.dart';
 
 CourseScheduleSettingsSnapshot _snapshot(int courseCount,
-        {bool reminderEnabled = false}) =>
+        {bool reminderEnabled = false,
+        ScheduleColorOption courseColor = ScheduleColorOption.theme}) =>
     CourseScheduleSettingsSnapshot(
       courseCount: courseCount,
       semesterStartText: '未设置',
@@ -20,6 +21,7 @@ CourseScheduleSettingsSnapshot _snapshot(int courseCount,
       scheduleCardOpacity: .55,
       scheduleSlotHeight: 72,
       defaultSlotHeight: 72,
+      scheduleCourseColor: courseColor,
     );
 
 CourseScheduleSettingsCallbacks _callbacks({
@@ -27,6 +29,7 @@ CourseScheduleSettingsCallbacks _callbacks({
   bool showHostActions = false,
   Future<void> Function(bool)? toggleReminder,
   Future<void> Function(double)? updateFontScale,
+  Future<void> Function(ScheduleColorOption)? updateCourseColor,
 }) {
   Future<void> action() async {}
 
@@ -45,7 +48,7 @@ CourseScheduleSettingsCallbacks _callbacks({
     updateScheduleSlotHeight: (_) => action(),
     updateScheduleFontScale: updateFontScale ?? (_) => action(),
     updateScheduleTextColor: (_) => action(),
-    updateScheduleCourseColor: (_) => action(),
+    updateScheduleCourseColor: updateCourseColor ?? (_) => action(),
     resetScheduleDisplay: action,
   );
 }
@@ -154,10 +157,12 @@ void main() {
         ),
       ),
     );
+    await tester.tap(find.text('课表外观'));
+    await tester.pumpAndSettle();
     double previewSize() =>
         tester.widget<Text>(find.text('高等数学')).style!.fontSize!;
     final before = previewSize();
-    final slider = find.byType(Slider).first;
+    final slider = find.byType(Slider).last;
     final drag = await tester.startGesture(tester.getCenter(slider));
     await drag.moveBy(const Offset(60, 0));
     await tester.pump();
@@ -168,5 +173,59 @@ void main() {
     expect(saved, hasLength(1));
     expect(find.text('没有保存成功，请重试'), findsOneWidget);
     expect(previewSize(), before);
+  });
+
+  testWidgets('颜色在原地展开选择；自定义拖动中只更新预览，松手才保存', (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var saved = ScheduleColorOption.theme;
+    var writes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CourseScheduleSettingsScreen(
+          initialSnapshot: _snapshot(2),
+          callbacks: _callbacks(
+            reload: () async => _snapshot(2, courseColor: saved),
+            updateCourseColor: (value) async {
+              writes++;
+              saved = value;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('课表外观'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('schedule-swatch-white')), findsNothing);
+    await tester.tap(find.text('课程块颜色'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey('schedule-swatch-white')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('白色'), findsOneWidget);
+    expect(saved, ScheduleColorOption.theme);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    await tester.tap(find.byKey(const ValueKey('schedule-swatch-white')));
+    await tester.pumpAndSettle();
+    expect(saved, ScheduleColorOption.white);
+    // 白底上默认的白字要自动换成看得清的颜色。
+    expect(tester.widget<Text>(find.text('高等数学')).style!.color,
+        isNot(Colors.white));
+
+    await tester.tap(find.byKey(const ValueKey('schedule-swatch-custom')));
+    await tester.pumpAndSettle();
+    final before = writes;
+    final strip = find.byKey(const ValueKey('schedule-custom-hue'));
+    final drag = await tester.startGesture(tester.getCenter(strip));
+    await drag.moveBy(const Offset(30, 0));
+    await drag.moveBy(const Offset(40, 0));
+    await tester.pump();
+    expect(writes, before);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(writes, before + 1);
+    expect(saved.name, startsWith('#'));
+    expect(ScheduleColorOption.fromStorage(saved.name), saved);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -10,13 +10,15 @@ import '../widgets/app_art_icon.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/fading_app_bar.dart';
 import '../widgets/course/client_timetable_theme.dart';
+import '../widgets/course/schedule_appearance_preview.dart';
 import '../widgets/settings/settings_switch.dart';
 
 export 'package:timetable/timetable_settings.dart'
     show
         CourseScheduleSettingsCallbacks,
         CourseScheduleSettingsSnapshot,
-        ScheduleColorOption;
+        ScheduleColorOption,
+        scheduleReadableText;
 
 class CourseScheduleSettingsScreen extends StatelessWidget {
   const CourseScheduleSettingsScreen({
@@ -75,6 +77,12 @@ class CourseScheduleSettingsScreen extends StatelessWidget {
             switchBuilder: (value, onChanged) =>
                 SettingsSwitch(value: value, onChanged: onChanged),
             wrapAppBar: (appBar) => FadingAppBar(child: appBar),
+            wrapPage: (page) => AppPageBackground(
+              builder: (_) => ClientTimetableTheme(
+                child: Builder(builder: page),
+              ),
+            ),
+            previewBuilder: scheduleAppearancePreview,
             syncSettings: context.watch<SchoolSync?>()?.supported == true
                 ? ListTile(
                     leading: const Icon(Icons.sync),

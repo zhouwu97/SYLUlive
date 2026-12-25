@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import '../../theme/sheet_handle.dart';
+import '../week_grid.dart';
+import 'package:flutter/foundation.dart';
 import 'package:timetable/timetable_theme.dart';
 import 'package:timetable/timetable_core.dart';
 import 'package:flutter/material.dart';
@@ -59,11 +63,8 @@ class SelectWeeksSheet extends StatefulWidget {
 }
 
 class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
-  bool _onlyCurrentWeek = false;
-  late int _startWeek;
-  late int _endWeek;
-  late Set<int> _courseWeeks;
-  Set<int>? _initialSelection;
+  late final Set<int> _courseWeeks;
+  late Set<int> _selected;
 
   @override
   void initState() {
@@ -72,54 +73,34 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
         ? widget.sourceWeeks!
         : widget.course.weeks.isNotEmpty
             ? widget.course.weeks.toSet()
-            : Set<int>.from(List.generate(
-                widget.totalTeachingWeeks ?? widget.currentAcademicWeek,
-                (i) => i + 1,
-              ));
-    final sortedWeeks = _courseWeeks.toList()..sort();
-    final firstWeek = sortedWeeks.first;
-    final lastWeek = sortedWeeks.last;
-
-    final initial = widget.initialAffectedWeeks
-        ?.where(_courseWeeks.contains)
-        .toList()
-      ?..sort();
-    _startWeek = initial?.isNotEmpty == true ? initial!.first : firstWeek;
-    _endWeek = initial?.isNotEmpty == true ? initial!.last : lastWeek;
-    _initialSelection = initial?.isNotEmpty == true ? initial!.toSet() : null;
-
-    // 如果当前周在课程周次范围内，默认指定范围从当前周开始
-    if (initial == null || initial.isEmpty) {
-      if (_courseWeeks.contains(widget.currentAcademicWeek)) {
-        _startWeek = widget.currentAcademicWeek;
-        if (_startWeek > _endWeek) _endWeek = _startWeek;
-      }
-    }
-    if (initial?.length == 1 && initial!.single == widget.currentAcademicWeek) {
-      _onlyCurrentWeek = true;
-    }
+            : {
+                for (var w = 1;
+                    w <=
+                        (widget.totalTeachingWeeks ??
+                            widget.currentAcademicWeek);
+                    w++)
+                  w
+              };
+    final initial =
+        widget.initialAffectedWeeks?.intersection(_courseWeeks) ?? const {};
+    // 没有草稿时，本周有课就从本周改起，否则选全部。
+    _selected = initial.isNotEmpty
+        ? initial
+        : _courseWeeks.contains(widget.currentAcademicWeek)
+            ? _fromCurrentWeek
+            : _courseWeeks;
   }
 
-  Set<int> get _userSelectedWeeks {
-    if (_onlyCurrentWeek) {
-      return {widget.currentAcademicWeek};
-    }
-    // 返回或编辑草稿时保留精确集合；用户改动范围后才按区间重新选择。
-    if (_initialSelection != null) return _initialSelection!;
-    final set = <int>{};
-    for (var w = _startWeek; w <= _endWeek; w++) {
-      set.add(w);
-    }
-    return set;
-  }
+  Set<int> get _onlyCurrentWeek =>
+      _courseWeeks.intersection({widget.currentAcademicWeek});
 
-  Set<int> get _actualAffectedWeeks =>
-      _userSelectedWeeks.intersection(_courseWeeks);
+  Set<int> get _fromCurrentWeek =>
+      _courseWeeks.where((w) => w >= widget.currentAcademicWeek).toSet();
 
   @override
   Widget build(BuildContext context) {
     final tokens = TimetableColors.of(context);
-    final actual = _actualAffectedWeeks.toList()..sort();
+    final actual = _selected.toList()..sort();
 
     return SafeArea(
       top: false,
@@ -197,76 +178,37 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // 仅本周
-                RadioGroup<bool>(
-                  groupValue: _onlyCurrentWeek,
-                  onChanged: (value) =>
-                      setState(() => _onlyCurrentWeek = value ?? false),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    RadioListTile<bool>(
-                      value: true,
-                      activeColor: tokens.primary,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('仅本周 (第${widget.currentAcademicWeek}周)',
-                          style: TextStyle(
-                              color: tokens.textPrimary, fontSize: 14)),
-                    ),
-                    // 指定范围
-                    RadioListTile<bool>(
-                      value: false,
-                      activeColor: tokens.primary,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('指定周次范围',
-                          style: TextStyle(
-                              color: tokens.textPrimary, fontSize: 14)),
-                    ),
-                  ]),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (label, weeks) in [
+                      (
+                        '仅本周 (第${widget.currentAcademicWeek}周)',
+                        _onlyCurrentWeek
+                      ),
+                      ('本周起', _fromCurrentWeek),
+                      ('全部周次', _courseWeeks),
+                    ])
+                      _QuickPick(
+                        label: label,
+                        selected:
+                            weeks.isNotEmpty && setEquals(weeks, _selected),
+                        onTap: () => setState(() => _selected = weeks),
+                      ),
+                  ],
                 ),
-                if (!_onlyCurrentWeek) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: '返回课程详情',
-                        icon:
-                            Icon(Icons.arrow_back, color: tokens.textSecondary),
-                        onPressed:
-                            widget.onClose ?? () => Navigator.pop(context),
-                      ),
-                      Expanded(
-                        child: _buildWeekDropdown(
-                          label: '开始周',
-                          value: _startWeek,
-                          tokens: tokens,
-                          onChanged: (val) {
-                            if (val == null) return;
-                            setState(() {
-                              _startWeek = val;
-                              _initialSelection = null;
-                              if (_endWeek < _startWeek) _endWeek = _startWeek;
-                            });
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildWeekDropdown(
-                          label: '结束周',
-                          value: _endWeek,
-                          tokens: tokens,
-                          onChanged: (val) {
-                            if (val == null) return;
-                            setState(() {
-                              _endWeek = val;
-                              _initialSelection = null;
-                              if (_startWeek > _endWeek) _startWeek = _endWeek;
-                            });
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                const SizedBox(height: 12),
+                WeekGrid(
+                  maxWeek: math.max(
+                      widget.totalTeachingWeeks ?? 0, _courseWeeks.reduce(math.max)),
+                  weeks: _selected,
+                  enabledWeeks: _courseWeeks,
+                  showSummary: false,
+                  onChanged: (week, on) => setState(() => _selected = on
+                      ? {..._selected, week}
+                      : _selected.difference({week})),
+                ),
                 const SizedBox(height: 16),
                 // 实际影响提示 (Section 14)
                 Container(
@@ -321,7 +263,7 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
                     ),
                     onPressed: actual.isEmpty || widget.saving
                         ? null
-                        : () => widget.onNext(_actualAffectedWeeks),
+                        : () => widget.onNext(_selected),
                     child: Text(
                         widget.saving
                             ? '正在删除…'
@@ -337,49 +279,48 @@ class _SelectWeeksSheetState extends State<SelectWeeksSheet> {
       ),
     );
   }
+}
 
-  Widget _buildWeekDropdown({
-    required String label,
-    required int value,
-    required TimetableColors tokens,
-    required ValueChanged<int?> onChanged,
-  }) {
-    final maxWeek = widget.totalTeachingWeeks ??
-        (_courseWeeks.isEmpty
-            ? value
-            : _courseWeeks.reduce((a, b) => a > b ? a : b));
-    final items = List.generate(maxWeek, (i) => i + 1);
+/// 一键选好常用的几周。
+class _QuickPick extends StatelessWidget {
+  const _QuickPick({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: TextStyle(fontSize: 12, color: tokens.textSecondary)),
-        const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: tokens.inputBackground,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: tokens.outline),
+            color: selected ? tokens.primaryFill : tokens.surfaceMuted,
+            borderRadius: BorderRadius.circular(18),
           ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<int>(
-              value: value,
-              isExpanded: true,
-              dropdownColor: tokens.surface.withValues(alpha: 1),
-              style: TextStyle(color: tokens.textPrimary, fontSize: 14),
-              items: items.map((w) {
-                return DropdownMenuItem<int>(
-                  value: w,
-                  child: Text('第 $w 周'),
-                );
-              }).toList(),
-              onChanged: onChanged,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? tokens.onPrimaryFill : tokens.textPrimary,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

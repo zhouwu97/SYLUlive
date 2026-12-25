@@ -24,10 +24,11 @@ void main() {
 
   test('课表透明度和高度只属于课表显示，不再属于桌面小组件', () {
     final settings = source('../packages/timetable/lib/src/presentation/settings/course_schedule_settings_screen.dart');
+    final appearance = source('../packages/timetable/lib/src/presentation/settings/schedule_appearance_screen.dart');
     final schedule = source('lib/screens/course_schedule_screen.dart');
-    expect(settings, contains("title: '显示'"));
-    expect(settings, contains("title: '课程块不透明度'"));
-    expect(settings, contains("title: '每节课高度'"));
+    expect(settings, contains("title: '课表外观'"));
+    expect(appearance, contains("title: '课程块不透明度'"));
+    expect(appearance, contains("title: '每节课高度'"));
     expect(settings, contains("title: '桌面小组件'"));
     expect(settings, isNot(contains('桌面小组件外观')));
     expect(schedule, isNot(contains('_showOpacitySheet')));

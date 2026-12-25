@@ -1,330 +1,701 @@
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart'
+    show CupertinoPicker, CupertinoSlidingSegmentedControl;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../timetable_core.dart';
+import '../../timetable_theme.dart';
+import '../theme/app_haptics.dart';
+import '../theme/sheet_handle.dart';
+import 'week_grid.dart';
 import 'week_header.dart';
 
-typedef CourseEditorDialogBuilder = Widget Function({
-  Widget? title,
-  Widget? content,
-  List<Widget>? actions,
-});
+/// 添加或编辑自定义课程的整页卡片：取消 · 标题 · 添加，星期和节次用滚轮选，
+/// 上课周直接点格子。放在宿主的底部面板里。
+class TimetableCourseEditor extends StatefulWidget {
+  const TimetableCourseEditor({
+    super.key,
+    this.editCourse,
+    required this.maxSection,
+    required this.maxWeek,
+    required this.isCurrent,
+    required this.onSave,
+    this.onSaved,
+    this.overlaps,
+    this.onAiImport,
+    this.importTab,
+    this.onDispose,
+    this.scopeChangedMessage = '课表已切换，请关闭后重新打开',
+  });
 
-Future<void> showTimetableCourseEditor(
-  BuildContext context, {
-  CourseBlock? editCourse,
-  required int maxSection,
-  required int currentWeek,
-  required int maxWeek,
-  required bool Function() isCurrent,
-  required Future<void> Function(CustomCourseDraft draft) onSave,
-  VoidCallback? onSaved,
-  ({Widget content, WidgetBuilder action})? importTab,
-  String scopeChangedMessage = '课表已切换，请关闭后重新打开',
-  CourseEditorDialogBuilder dialogBuilder = AlertDialog.new,
-}) {
-  final nameCtrl = TextEditingController(text: editCourse?.name ?? '');
-  final teacherCtrl = TextEditingController(text: editCourse?.teacher ?? '');
-  final locationCtrl = TextEditingController(
-    text: editCourse?.location ?? '',
-  );
-  final noteCtrl = TextEditingController(text: editCourse?.note ?? '');
-  int weekday = editCourse?.weekday ?? DateTime.now().weekday;
-  int startSection = editCourse?.startSection ?? 1;
-  int endSection = editCourse?.endSection ?? 2;
-  bool manualSaving = false;
-  String? manualError;
-  int startWeek = (editCourse?.weeks.isNotEmpty == true
-          ? editCourse!.weeks.first
-          : currentWeek)
-      .clamp(1, maxWeek);
-  int endWeek = editCourse?.weeks.isNotEmpty == true
-      ? editCourse!.weeks.last
-      : (startWeek + 15).clamp(startWeek, maxWeek);
+  final CourseBlock? editCourse;
+  final int maxSection;
+  final int maxWeek;
+  final bool Function() isCurrent;
+  final Future<void> Function(CustomCourseDraft draft) onSave;
 
-  bool importing = false;
+  /// 保存成功、面板关上之后。
+  final VoidCallback? onSaved;
 
-  final courseDialog = DialogRoute<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (ctx, setDialogState) {
-        return PopScope(
-            canPop: !manualSaving,
-            child: dialogBuilder(
-              title: Text(editCourse == null ? '添加自定义课程' : '编辑自定义课程'),
-              content: AbsorbPointer(
-                  absorbing: manualSaving,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// 与草稿撞时间的已有课程。
+  final List<CourseBlock> Function(CustomCourseDraft draft)? overlaps;
+
+  /// 只在添加时提供：关掉本面板，改用图片或通知识别。
+  final VoidCallback? onAiImport;
+  final ({Widget content, WidgetBuilder action})? importTab;
+
+  /// 面板退场动画结束、内容移除后调用，宿主在这里释放 [importTab] 的控制器。
+  final VoidCallback? onDispose;
+  final String scopeChangedMessage;
+
+  @override
+  State<TimetableCourseEditor> createState() => _TimetableCourseEditorState();
+}
+
+class _TimetableCourseEditorState extends State<TimetableCourseEditor> {
+  late final _course = widget.editCourse;
+  late final _name = TextEditingController(text: _course?.name);
+  late final _room = TextEditingController(text: _course?.location);
+  late final _teacher = TextEditingController(text: _course?.teacher);
+  late final _note = TextEditingController(text: _course?.note);
+  late int _weekday = _course?.weekday ?? DateTime.now().weekday;
+  late int _start = _course?.startSection ?? 1;
+  late int _end = _course?.endSection ?? 2;
+  late final Set<int> _all = {for (var w = 1; w <= widget.maxWeek; w++) w};
+
+  /// 课程没写周次表示每周都上。
+  late Set<int> _weeks =
+      _course?.weeks.isNotEmpty == true ? _course!.weeks.toSet() : _all;
+
+  /// 0 每周、1 单周、2 双周、3 自定义。
+  late int _pattern = _patternOf(_weeks);
+
+  /// 自定义的周单独记住，切到别的再切回来还是原样。
+  late Set<int> _custom = _pattern == 3 ? _weeks : const {};
+  bool _importing = false;
+  bool _saving = false;
+  String? _error;
+
+  Set<int> _preset(int pattern) => switch (pattern) {
+        0 => _all,
+        1 => _all.where((w) => w.isOdd).toSet(),
+        2 => _all.where((w) => w.isEven).toSet(),
+        _ => _custom,
+      };
+
+  int _patternOf(Set<int> weeks) {
+    for (var pattern = 0; pattern < 3; pattern++) {
+      if (setEquals(weeks, _preset(pattern))) return pattern;
+    }
+    return 3;
+  }
+
+  bool get _ready =>
+      _name.text.trim().isNotEmpty && _weeks.isNotEmpty && !_saving;
+
+  static String? _text(TextEditingController controller) {
+    final text = controller.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  CustomCourseDraft get _draft => (
+        name: _name.text.trim(),
+        weekday: _weekday,
+        startSection: _start,
+        endSection: _end,
+        weeks: _weeks.toList()..sort(),
+        teacher: _text(_teacher),
+        location: _text(_room),
+        note: _text(_note),
+      );
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _room, _teacher, _note]) {
+      controller.dispose();
+    }
+    widget.onDispose?.call();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!widget.isCurrent()) {
+      setState(() => _error = widget.scopeChangedMessage);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(_draft);
+      if (!mounted) return;
+      if (!widget.isCurrent()) throw StateError(widget.scopeChangedMessage);
+      AppHaptics.success();
+      Navigator.pop(context);
+      widget.onSaved?.call();
+    } catch (error) {
+      if (!mounted) return;
+      AppHaptics.error();
+      setState(() {
+        _saving = false;
+        _error = '保存失败，请重试：${error.toString().replaceAll('Bad state: ', '')}';
+      });
+    }
+  }
+
+  Future<void> _wheel(
+    String title,
+    List<List<String>> columns,
+    List<int> initial,
+    void Function(List<int> value) done,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final picked = await showTimetableSheet<List<int>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) =>
+          _WheelSheet(title: title, columns: columns, initial: initial),
+    );
+    if (picked != null && mounted) setState(() => done(picked));
+  }
+
+  String get _clock => _end > scheduleSectionEnds.length
+      ? ''
+      : '${scheduleSectionStarts[_start - 1]}–${scheduleSectionEnds[_end - 1]}';
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    final title = _course == null ? '添加课程' : '编辑课程';
+    return PopScope(
+      canPop: !_saving,
+      child: Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .9 -
+              MediaQuery.viewInsetsOf(context).bottom * .9,
+          child: Column(
+            children: [
+              const AppSheetHandle(margin: EdgeInsets.only(top: 10)),
+              _SheetHeader(
+                title: title,
+                onCancel: _saving ? null : () => Navigator.pop(context),
+                action: _importing
+                    ? null
+                    : _saving
+                        ? '保存中'
+                        : _course == null
+                            ? '添加'
+                            : '保存',
+                onAction: _ready ? _save : null,
+              ),
+              Expanded(
+                child: AbsorbPointer(
+                  absorbing: _saving,
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                        16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                    children: [
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(_error!,
+                                style: TextStyle(
+                                    fontSize: 13, color: tokens.error)),
+                          ),
+                        ),
+                      if (_course == null && widget.importTab != null) ...[
+                        _segments(
+                          tokens,
+                          const ['手动添加', '粘贴 JSON'],
+                          _importing ? 1 : 0,
+                          (value) => setState(() => _importing = value == 1),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      if (_importing) ...[
+                        widget.importTab!.content,
+                        const SizedBox(height: 16),
+                        widget.importTab!.action(context),
+                      ] else
+                        ..._form(tokens),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _form(TimetableColors tokens) {
+    final overlaps = widget.overlaps?.call(_draft) ?? const [];
+    return [
+      if (_course == null && widget.onAiImport != null)
+        _Group(children: [
+          _Row(
+            title: '从图片或通知识别',
+            subtitle: '截图、照片、补课通知都可以',
+            onTap: () {
+              Navigator.pop(context);
+              widget.onAiImport!();
+            },
+          ),
+        ]),
+      _Group(children: [
+        _field(tokens, _name, '课程名称，如：高等数学', strong: true),
+        _field(tokens, _room, '教室（可选），如：综A101'),
+        _field(tokens, _teacher, '教师（可选），如：张老师'),
+      ]),
+      _Group(
+        title: '时间',
+        children: [
+          _Row(
+            title: '星期',
+            value: '周${timetableWeekdayNames[_weekday - 1]}',
+            onTap: () => _wheel(
+              '星期',
+              [
+                [for (final day in timetableWeekdayNames) '周$day'],
+              ],
+              [_weekday - 1],
+              (value) => _weekday = value.first + 1,
+            ),
+          ),
+          _Row(
+            title: '节次',
+            value: '第 ${_start == _end ? _start : '$_start–$_end'} 节  $_clock',
+            onTap: () {
+              final sections = [
+                for (var s = 1; s <= math.max(widget.maxSection, _end); s++)
+                  '第 $s 节'
+              ];
+              _wheel(
+                '开始和结束节次',
+                [sections, sections],
+                [_start - 1, _end - 1],
+                (value) {
+                  _start = value.first + 1;
+                  _end = math.max(_start, value.last + 1);
+                },
+              );
+            },
+          ),
+        ],
+      ),
+      AnimatedSize(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: overlaps.isEmpty
+            ? const SizedBox(width: double.infinity)
+            : Padding(
+                key: const ValueKey('course-editor-overlap'),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Text(
+                  '和${overlaps.map((c) => '「${c.name}」').toSet().join('、')}'
+                  '时间重叠，仍可保存，课表上会显示为冲突。',
+                  style: TextStyle(
+                      fontSize: 13, height: 1.45, color: tokens.warning),
+                ),
+              ),
+      ),
+      _Group(
+        title: '上课周',
+        footer: '点一格切换，按住横向滑动可以连着选',
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              children: [
+                _segments(
+                  tokens,
+                  const ['每周', '单周', '双周', '自定义'],
+                  _pattern,
+                  (value) => setState(() {
+                    _pattern = value;
+                    _weeks = _preset(value);
+                  }),
+                ),
+                const SizedBox(height: 12),
+                WeekGrid(
+                  maxWeek: math.max(widget.maxWeek,
+                      _weeks.isEmpty ? 1 : _weeks.reduce(math.max)),
+                  weeks: _weeks,
+                  onChanged: (week, on) => setState(() {
+                    _pattern = 3;
+                    _weeks = on ? {..._weeks, week} : _weeks.difference({week});
+                    _custom = _weeks;
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      _Group(title: '备注', children: [
+        _field(tokens, _note, '可选', maxLines: 3),
+      ]),
+    ];
+  }
+
+  Widget _segments(TimetableColors tokens, List<String> labels, int selected,
+          ValueChanged<int> onChanged) =>
+      SizedBox(
+        width: double.infinity,
+        child: CupertinoSlidingSegmentedControl<int>(
+          groupValue: selected,
+          backgroundColor: tokens.surfaceMuted,
+          thumbColor: tokens.isDark ? tokens.outline : tokens.card,
+          onValueChanged: (value) {
+            if (value == null || value == selected) return;
+            AppHaptics.tick();
+            onChanged(value);
+          },
+          children: {
+            for (final (index, label) in labels.indexed)
+              index: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+          },
+        ),
+      );
+
+  Widget _field(
+    TimetableColors tokens,
+    TextEditingController controller,
+    String hint, {
+    bool strong = false,
+    int maxLines = 1,
+  }) =>
+      TextField(
+        controller: controller,
+        minLines: 1,
+        maxLines: maxLines,
+        textInputAction:
+            maxLines == 1 ? TextInputAction.next : TextInputAction.newline,
+        // 有没有课名决定右上角能不能点。
+        onChanged: strong ? (_) => setState(() {}) : null,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+          color: tokens.textPrimary,
+        ),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(
+              fontWeight: FontWeight.w400, color: tokens.textTertiary),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        ),
+      );
+}
+
+/// 面板顶栏：取消 · 标题 · 确认。
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({
+    required this.title,
+    required this.onCancel,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String title;
+  final VoidCallback? onCancel;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    Widget button(String label, VoidCallback? onPressed,
+            {bool strong = false}) =>
+        TextButton(
+          onPressed: onPressed,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(72, 44),
+            foregroundColor: strong ? tokens.primary : tokens.textSecondary,
+            disabledForegroundColor: tokens.textDisabled,
+            textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 16,
+                fontWeight: strong ? FontWeight.w600 : FontWeight.w400),
+          ),
+          child: Text(label),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      child: Row(
+        children: [
+          button('取消', onCancel),
+          Expanded(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
+          if (action case final action?)
+            button(action, onAction, strong: true)
+          else
+            const SizedBox(width: 72),
+        ],
+      ),
+    );
+  }
+}
+
+class _Group extends StatelessWidget {
+  const _Group({this.title, this.footer, required this.children});
+
+  final String? title;
+  final String? footer;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    final small = TextStyle(fontSize: 13, color: tokens.textSecondary);
+    final radius = BorderRadius.circular(TimetableShape.of(context).lg);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 7),
+              child: Text(title!, style: small),
+            ),
+          Material(
+            color: tokens.card,
+            borderRadius: radius,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (index, child) in children.indexed) ...[
+                  if (index > 0)
+                    Divider(
+                        height: 1,
+                        thickness: .5,
+                        indent: 16,
+                        color: tokens.divider),
+                  child,
+                ],
+              ],
+            ),
+          ),
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 7, 16, 0),
+              child: Text(footer!, style: small),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.title,
+    this.subtitle,
+    this.value,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style:
+                          TextStyle(fontSize: 16, color: tokens.textPrimary)),
+                  if (subtitle != null)
+                    Text(subtitle!,
+                        style: TextStyle(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: tokens.textSecondary)),
+                ],
+              ),
+            ),
+            if (value != null)
+              Flexible(
+                flex: 3,
+                child: Text(
+                  value!,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: tokens.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            const SizedBox(width: 3),
+            Icon(Icons.chevron_right_rounded, size: 21, color: tokens.chevron),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 滚轮选择：取消 · 标题 · 完成，点「完成」才生效，每过一格轻震一下。
+class _WheelSheet extends StatefulWidget {
+  const _WheelSheet({
+    required this.title,
+    required this.columns,
+    required this.initial,
+  });
+
+  final String title;
+  final List<List<String>> columns;
+  final List<int> initial;
+
+  @override
+  State<_WheelSheet> createState() => _WheelSheetState();
+}
+
+class _WheelSheetState extends State<_WheelSheet> {
+  late final _wheels = [
+    for (final index in widget.initial)
+      FixedExtentScrollController(initialItem: index),
+  ];
+
+  @override
+  void dispose() {
+    for (final wheel in _wheels) {
+      wheel.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = TimetableColors.of(context);
+    return Material(
+      color: tokens.surface,
+      borderRadius: BorderRadius.vertical(
+          top: Radius.circular(TimetableShape.of(context).sheet)),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppSheetHandle(margin: EdgeInsets.only(top: 10)),
+            _SheetHeader(
+              title: widget.title,
+              onCancel: () => Navigator.pop(context),
+              action: '完成',
+              onAction: () => Navigator.pop(
+                  context, [for (final wheel in _wheels) wheel.selectedItem]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+              child: SizedBox(
+                height: 210,
+                child: Stack(
+                  children: [
+                    Center(
+                      child: Container(
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceMuted,
+                          borderRadius: BorderRadius.circular(
+                              TimetableShape.of(context).md),
+                        ),
+                      ),
+                    ),
+                    Row(
                       children: [
-                        if (editCourse == null && importTab != null) ...[
-                          SegmentedButton<bool>(
-                            showSelectedIcon: false,
-                            segments: const [
-                              ButtonSegment(value: false, label: Text('手动添加')),
-                              ButtonSegment(
-                                  value: true, label: Text('粘贴 JSON')),
-                            ],
-                            selected: {importing},
-                            onSelectionChanged: (Set<bool> newSelection) {
-                              setDialogState(() {
-                                importing = newSelection.first;
-                              });
-                            },
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-                        if (!importing) ...[
-                          // 手动添加视图
-                          TextField(
-                            controller: nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '课程名称',
-                              hintText: '如：高等数学',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          // 星期几
-                          DropdownButtonFormField<int>(
-                            initialValue: weekday,
-                            decoration: const InputDecoration(labelText: '星期'),
-                            items: List.generate(7, (i) => i + 1)
-                                .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d,
+                        for (final (index, labels) in widget.columns.indexed)
+                          Expanded(
+                            child: CupertinoPicker(
+                              scrollController: _wheels[index],
+                              itemExtent: 42,
+                              diameterRatio: 1.5,
+                              squeeze: 1.1,
+                              selectionOverlay: null,
+                              backgroundColor: Colors.transparent,
+                              // iOS 的滚轮自带震动。
+                              onSelectedItemChanged: (_) {
+                                if (defaultTargetPlatform !=
+                                    TargetPlatform.iOS) {
+                                  AppHaptics.tick();
+                                }
+                              },
+                              children: [
+                                for (final label in labels)
+                                  Center(
                                     child: Text(
-                                        '周${timetableWeekdayNames[d - 1]}'),
+                                      label,
+                                      style: TextStyle(
+                                        fontFamily: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.fontFamily,
+                                        fontSize: 19,
+                                        color: tokens.textPrimary,
+                                      ),
+                                    ),
                                   ),
-                                )
-                                .toList(),
-                            onChanged: (v) =>
-                                setDialogState(() => weekday = v ?? 1),
-                          ),
-                          const SizedBox(height: 12),
-                          // 节次
-                          Row(
-                            children: [
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                  initialValue: startSection,
-                                  decoration:
-                                      const InputDecoration(labelText: '开始节次'),
-                                  items: List.generate(maxSection, (i) => i + 1)
-                                      .map(
-                                        (s) => DropdownMenuItem(
-                                          value: s,
-                                          child: Text('第$s节'),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) {
-                                    setDialogState(() {
-                                      startSection = v ?? 1;
-                                      if (endSection < startSection) {
-                                        endSection = startSection;
-                                      }
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                  initialValue: endSection,
-                                  decoration:
-                                      const InputDecoration(labelText: '结束节次'),
-                                  items: List.generate(maxSection, (i) => i + 1)
-                                      .where((s) => s >= startSection)
-                                      .map(
-                                        (s) => DropdownMenuItem(
-                                          value: s,
-                                          child: Text('第$s节'),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) => setDialogState(
-                                    () => endSection = v ?? startSection,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          // 周次范围
-                          Row(
-                            children: [
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                  initialValue: startWeek.clamp(1, maxWeek),
-                                  decoration:
-                                      const InputDecoration(labelText: '开始周'),
-                                  items: List.generate(maxWeek, (i) => i + 1)
-                                      .map((w) {
-                                    return DropdownMenuItem(
-                                      value: w,
-                                      child: Text('第$w周'),
-                                    );
-                                  }).toList(),
-                                  onChanged: (v) {
-                                    setDialogState(() {
-                                      startWeek = v ?? 1;
-                                      if (endWeek < startWeek) {
-                                        endWeek = startWeek;
-                                      }
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                  initialValue:
-                                      endWeek.clamp(startWeek, maxWeek),
-                                  decoration:
-                                      const InputDecoration(labelText: '结束周'),
-                                  items: List.generate(maxWeek, (i) => i + 1)
-                                      .where((w) => w >= startWeek)
-                                      .map(
-                                        (w) => DropdownMenuItem(
-                                          value: w,
-                                          child: Text('第$w周'),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) => setDialogState(
-                                      () => endWeek = v ?? startWeek),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: teacherCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '教师（可选）',
-                              hintText: '如：张老师',
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: locationCtrl,
-                            decoration: const InputDecoration(
-                              labelText: '教室（可选）',
-                              hintText: '如：综A101',
-                            ),
-                          ),
-                          if (editCourse != null) ...[
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: noteCtrl,
-                              maxLines: 3,
-                              decoration:
-                                  const InputDecoration(labelText: '备注'),
-                            ),
-                          ],
-                        ] else
-                          importTab!.content,
                       ],
                     ),
-                  )),
-              actions: [
-                if (manualError != null)
-                  SizedBox(
-                      width: double.infinity,
-                      child: Semantics(
-                          liveRegion: true,
-                          child: Text(manualError!,
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                      color:
-                                          Theme.of(ctx).colorScheme.error)))),
-                TextButton(
-                  onPressed:
-                      manualSaving ? null : () => Navigator.pop(dialogCtx),
-                  child: const Text('取消'),
+                  ],
                 ),
-                if (!importing)
-                  FilledButton(
-                    onPressed: manualSaving
-                        ? null
-                        : () async {
-                            if (!isCurrent()) {
-                              setDialogState(
-                                  () => manualError = scopeChangedMessage);
-                              return;
-                            }
-                            if (nameCtrl.text.trim().isEmpty) {
-                              setDialogState(() => manualError = '请输入课程名称');
-                              return;
-                            }
-                            setDialogState(() {
-                              manualSaving = true;
-                              manualError = null;
-                            });
-                            try {
-                              await onSave((
-                                name: nameCtrl.text.trim(),
-                                weekday: weekday,
-                                startSection: startSection,
-                                endSection: endSection,
-                                weeks: [
-                                  for (var w = startWeek; w <= endWeek; w++) w
-                                ],
-                                teacher: teacherCtrl.text.trim().isEmpty
-                                    ? null
-                                    : teacherCtrl.text.trim(),
-                                location: locationCtrl.text.trim().isEmpty
-                                    ? null
-                                    : locationCtrl.text.trim(),
-                                note: noteCtrl.text.trim(),
-                              ));
-                              if (!dialogCtx.mounted) return;
-                              if (!isCurrent()) {
-                                throw StateError(scopeChangedMessage);
-                              }
-                              Navigator.pop(dialogCtx);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                        editCourse == null ? '课程已添加' : '课程已更新'),
-                                  ),
-                                );
-                                onSaved?.call();
-                              }
-                            } catch (e) {
-                              if (dialogCtx.mounted) {
-                                setDialogState(() => manualError =
-                                    '保存失败，请重试：${e.toString().replaceAll('Bad state: ', '')}');
-                              }
-                            } finally {
-                              if (dialogCtx.mounted) {
-                                setDialogState(() => manualSaving = false);
-                              }
-                            }
-                          },
-                    child: Text(manualSaving
-                        ? '正在保存…'
-                        : editCourse == null
-                            ? '添加'
-                            : '保存'),
-                  ),
-                if (importing) importTab!.action(dialogCtx),
-              ],
-            ));
-      },
-    ),
-  );
-  Navigator.of(context, rootNavigator: true).push(courseDialog);
-  // popped 早于退出动画结束；等 Route 移除后才释放输入控制器。
-  return courseDialog.completed.then((_) {
-    nameCtrl.dispose();
-    teacherCtrl.dispose();
-    locationCtrl.dispose();
-    noteCtrl.dispose();
-  });
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -571,6 +572,92 @@ void main() {
     await provider.restoreManualAppearance();
     expect(provider.backgroundImage, 'after.jpg');
     expect(provider.componentOpacity, .85);
+  });
+
+  for (final prewarmed in [false, true]) {
+    test('更新后沙盒目录变化仍恢复主题图片和撤回快照 prewarmed=$prewarmed', () async {
+      provider.dispose();
+      final preferences = _FailingPreferences();
+      AppPreferencesStore.setCustomInstance(preferences);
+      final oldContainer = Directory(path.join(temp.path, 'old-container'));
+      final oldRoot = Directory(path.join(oldContainer.path, 'Documents', 'themes'));
+      final oldStore = ThemePackStore(directory: oldRoot);
+      provider = ThemeProvider(loadOnStart: false, themePackStore: oldStore);
+      await provider.loadThemeForTesting();
+      final first = await provider.installTheme(_pack(wallpaper: true, navigation: true));
+      await provider.applyInstalledTheme(first, ThemeGroup.applicable);
+      final installed = await provider.installTheme(_pack(suffix: '2', wallpaper: true, navigation: true));
+      await provider.applyInstalledTheme(installed, ThemeGroup.applicable);
+      final header = await provider.adoptDecorationImage(
+          path.join(installed.directory, 'wallpaper', 'paper.png'), ThemeAssetKind.header);
+      await provider.updateHeaderDecoration(Brightness.light, 'me', {
+        'background': {'image': header},
+      });
+      await preferences.setString('background_image', header);
+      await preferences.setString('landscape_background_image', File(header).uri.toString());
+      provider.dispose();
+      final newContainer = Directory(path.join(temp.path, 'new-container'));
+      await oldContainer.rename(newContainer.path);
+      final newRoot = Directory(path.join(newContainer.path, 'Documents', 'themes'));
+      final relocatedHeader = path.join(newRoot.path, path.relative(header, from: oldRoot.path));
+      preferences.fail = !prewarmed;
+      provider = ThemeProvider(loadOnStart: prewarmed,
+          themePackStore: ThemePackStore(directory: newRoot));
+      if (!prewarmed) await provider.loadThemeForTesting();
+      if (!prewarmed) {
+        await expectLater(provider.installedThemes(), throwsA(isA<FileSystemException>()));
+        expect(await File(relocatedHeader).exists(), isTrue);
+        preferences.fail = false;
+      }
+      await provider.installedThemes();
+      final snapshots = [provider.appearance, ThemeAppearance(jsonDecode(
+          preferences.getString(ThemeProvider.previousAppearanceKey)!) as Map<String, dynamic>)];
+      for (final snapshot in snapshots) {
+        final files = snapshot.paths.where(path.isAbsolute).toList();
+        expect(files, isNotEmpty, reason: snapshot.data.toString());
+        for (final file in files) {
+          expect(await File(file).exists(), isTrue, reason: '更新后仍须读取主题资源：$file');
+          expect(path.isWithin(newRoot.path, file), isTrue);
+        }
+      }
+      expect(preferences.getString('background_image'), relocatedHeader);
+      expect(preferences.getString('landscape_background_image'), relocatedHeader);
+      await provider.retryThemeFileCleanup();
+      expect(await File(relocatedHeader).exists(), isTrue);
+      await provider.restorePreviousAppearance();
+      expect(await File(provider.backgroundImage!).exists(), isTrue);
+    });
+  }
+
+  test('沙盒目录变化后恢复已切走模式的主题和预设壁纸', () async {
+    provider.dispose();
+    final preferences = _FailingPreferences();
+    AppPreferencesStore.setCustomInstance(preferences);
+    final oldDocuments = Directory(path.join(temp.path, 'old', 'Documents'));
+    provider = ThemeProvider(loadOnStart: false, themePackStore: ThemePackStore(
+        directory: Directory(path.join(oldDocuments.path, 'themes'))));
+    await provider.loadThemeForTesting();
+    final installed = await provider.installTheme(_pack(wallpaper: true));
+    await provider.applyInstalledTheme(installed, ThemeGroup.applicable);
+    await provider.switchAppearanceMode(AppAppearanceMode.clean);
+    final preset = File(path.join(oldDocuments.path, 'remote_preset.png'));
+    await preset.writeAsBytes([1]);
+    await preferences.setString('background_image', preset.path);
+    provider.dispose();
+    await oldDocuments.parent.rename(path.join(temp.path, 'new'));
+    final documents = path.join(temp.path, 'new', 'Documents');
+    provider = ThemeProvider(loadOnStart: false, themePackStore: ThemePackStore(
+        directory: Directory(path.join(documents, 'themes'))));
+    await provider.loadThemeForTesting();
+    await provider.installedThemes();
+    expect(preferences.getString('background_image'),
+        path.join(documents, 'remote_preset.png'));
+    expect(await provider.switchAppearanceMode(AppAppearanceMode.theme), isTrue);
+    final files = provider.appearance.paths.where(path.isAbsolute).toList();
+    expect(files, isNotEmpty);
+    for (final file in files) {
+      expect(await File(file).exists(), isTrue, reason: file);
+    }
   });
 
   test('原手动本地壁纸迁入受管目录，连续应用和重启后恢复仍保留原图', () async {

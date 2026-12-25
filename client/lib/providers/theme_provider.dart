@@ -2548,8 +2548,61 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }));
   }
 
+  /// 必须先于清理执行，否则失效路径指向的资源会被当成无引用文件删除。
+  /// 保存失败时内存仍保留旧路径，下次整理会重新恢复。
+  Future<void> _relocateThemePaths(AppPreferencesStore prefs) async {
+    final relocated = await themePacks.relocatedPaths(_protectedThemePaths);
+    if (relocated.isEmpty) return;
+    ThemeAppearance relocate(ThemeAppearance value) => relocated.entries.fold(
+        value, (next, entry) => next.replacePath(entry.key, entry.value));
+
+    final current = relocate(_appearance);
+    final savedModes = {..._savedModes};
+    _savedModes.updateAll((_, value) => relocate(value));
+    if ((current.data.isNotEmpty || _savedModes.isNotEmpty) &&
+        !await _saveAppearance(prefs, current)) {
+      _savedModes.addAll(savedModes);
+      throw const FileSystemException('当前主题资源路径未能恢复');
+    }
+    _appearance = current;
+    if (_previousAppearance != null) {
+      final previous = relocate(_previousAppearance!);
+      if (!await prefs.setString(
+          previousAppearanceKey,
+          jsonEncode({
+            ...previous.data,
+            if (_previousMode != null) '_mode': _previousMode!.name,
+          }))) {
+        throw const FileSystemException('上一个外观资源路径未能恢复');
+      }
+      _previousAppearance = previous;
+    }
+    for (final pair in [
+      (_backgroundImageKey, _backgroundImage),
+      (_landscapeBackgroundImageKey, _landscapeBackgroundImage),
+    ]) {
+      final restored = relocated[pair.$2];
+      if (restored == null) continue;
+      if (!await prefs.setString(pair.$1, restored)) {
+        throw const FileSystemException('壁纸资源路径未能恢复');
+      }
+      if (pair.$1 == _backgroundImageKey) {
+        _backgroundImage = restored;
+      } else {
+        _landscapeBackgroundImage = restored;
+      }
+    }
+    // 启动时按旧路径发起的加载可能还没结束，同一字体会复用它的失败结果，
+    // 所以没加载成功时再按新路径加载一次。
+    final font = _appearance.group(ThemeGroup.font);
+    if (await ThemeFontRegistry.ensureLoaded(font) == null) {
+      await ThemeFontRegistry.ensureLoaded(font);
+    }
+  }
+
   Future<void> _initializeThemeFiles(AppPreferencesStore prefs) async {
     if (_themeFilesInitialized) return;
+    await _relocateThemePaths(prefs);
     await themePacks.clearStaging(
       keepIncomingPath: ThemeIncomingCoordinator.instance.current?.filePath,
     );

@@ -33,6 +33,36 @@ class ThemePackStore {
       Directory(
           path.join((await getApplicationDocumentsDirectory()).path, 'themes'));
 
+  /// iOS 覆盖安装会更换沙盒 UUID，已保存的绝对路径随之失效。
+  /// 返回受管资源的旧路径到当前 Documents 下新路径的对应关系。
+  Future<Map<String, String>> relocatedPaths(Iterable<String> values) async {
+    final documents = (await directory).parent.path;
+    const marker = '/Documents/';
+    final replacements = <String, String>{};
+    for (final value in values.toSet()) {
+      final local = value.startsWith('file://')
+          ? File.fromUri(Uri.parse(value)).path
+          : value;
+      final normalized = local.replaceAll('\\', '/');
+      final index = normalized.lastIndexOf(marker);
+      if (index < 0 || !path.isAbsolute(local)) continue;
+      final relative = normalized.substring(index + marker.length);
+      if (!relative.startsWith('themes/installed/') &&
+          !relative.startsWith('themes/user/') &&
+          !relative.startsWith('wallpapers/custom/') &&
+          !(relative.startsWith('remote_') && !relative.contains('/'))) {
+        continue;
+      }
+      final restored =
+          path.normalize(path.joinAll([documents, ...relative.split('/')]));
+      if (restored != path.normalize(local) &&
+          path.isWithin(documents, restored)) {
+        replacements[value] = restored;
+      }
+    }
+    return replacements;
+  }
+
   Future<List<InstalledTheme>> list() async {
     final root = await directory;
     final file = File(path.join(root.path, 'index.json'));

@@ -198,8 +198,8 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   VoidCallback? _unregisterResumeRefresh;
   bool _followingExpanded = false;
 
-  /// 正在显示占位的列表，内容第一次出来时淡入。
-  final _revealFeedModes = <String>{};
+  /// 本次打开过的列表。
+  final _openedFeedPages = <int>{};
   Post? _selectedPost;
   int? _selectedUserId;
   bool _detailHandlesBack = false;
@@ -414,6 +414,9 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     AppHaptics.tick();
     final startVisual = _feedVisualIndex;
     final oldIndex = _feed.currentModeIndex;
+    // 惯性还没停就点标签：停在眼前的位置，切回来才对得上。
+    final leaving = _feedScrollControllers[_feed.feedMode]!;
+    if (leaving.hasClients) leaving.jumpTo(leaving.offset);
     unawaited(_persistCommunityState());
 
     _feed.switchMode(mode);

@@ -87,7 +87,8 @@ class _FeedExposureTrackerState extends State<FeedExposureTracker> {
   @override
   Widget build(BuildContext context) {
     return VisibilityDetector(
-      key: ValueKey('feed-exposure-${widget.post.id}'),
+      // 同一帖子会同时在几个列表里，检测器按 key 全局记录，要分开。
+      key: ValueKey('feed-exposure-${widget.feedKind}-${widget.post.id}'),
       onVisibilityChanged: _onVisibilityChanged,
       child: widget.child,
     );

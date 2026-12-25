@@ -5,11 +5,12 @@ extension _FeedList on _ShuitieScreenState {
     _scheduleRestoredScroll();
     // 沉浸页头的大图只跟随一个列表，换列表时直接切换。
     final slide = immersive ? null : _feedSlide;
-    final pages = {
+    final shown = {
       _feed.currentModeIndex,
       if (slide != null) ...[slide.from, slide.to],
-    }.toList()
-      ..sort();
+    };
+    _openedFeedPages.addAll(shown);
+    final pages = _openedFeedPages.toList()..sort();
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: _handleFeedSwipeStart,
@@ -34,22 +35,30 @@ extension _FeedList on _ShuitieScreenState {
             key: _feedPagerKey,
             fit: StackFit.expand,
             children: [
+              // 看过的列表只隐藏不销毁，切回来还是原来的位置和图片。
               for (final index in pages)
-                _FeedPage(
-                  key: ValueKey('feed-page-${kFeedModes[index].key}'),
-                  index: index,
-                  slide: slide,
-                  position: _feedVisualIndexListenable,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(maxWidth: _homeFeedMaxWidth),
-                      child: _buildFeedModeList(
-                        isDark,
-                        kFeedModes[index].key,
-                        kFeedModes[index],
-                        kFeedModes[index].remoteSort ?? 'all',
-                        immersive: immersive,
+                Offstage(
+                  key: ValueKey('feed-slot-${kFeedModes[index].key}'),
+                  offstage: !shown.contains(index),
+                  child: TickerMode(
+                    enabled: shown.contains(index),
+                    child: _FeedPage(
+                      key: ValueKey('feed-page-${kFeedModes[index].key}'),
+                      index: index,
+                      slide: shown.contains(index) ? slide : null,
+                      position: _feedVisualIndexListenable,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints:
+                              const BoxConstraints(maxWidth: _homeFeedMaxWidth),
+                          child: _buildFeedModeList(
+                            isDark,
+                            kFeedModes[index].key,
+                            kFeedModes[index],
+                            kFeedModes[index].remoteSort ?? 'all',
+                            immersive: immersive,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -207,10 +216,7 @@ extension _FeedList on _ShuitieScreenState {
                                     .hasLoadedFor(1, sort: sort))))
                       SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            _revealFeedModes.add(mode);
-                            return _buildFeedSkeleton();
-                          },
+                          (context, index) => _buildFeedSkeleton(),
                           childCount: 3,
                         ),
                       )
@@ -262,75 +268,66 @@ extension _FeedList on _ShuitieScreenState {
                           final isSelected = _selectedPost?.id == post.id &&
                               _selectedUserId == null &&
                               _useSplitLayout;
-                          final reveal = _revealFeedModes.contains(mode);
-                          if (reveal && index == 0) {
-                            WidgetsBinding.instance.addPostFrameCallback(
-                                (_) => _revealFeedModes.remove(mode));
-                          }
-                          return ContentReveal(
-                            index: index,
-                            enabled: reveal,
-                            child: DecoratedBox(
-                              position: DecorationPosition.foreground,
-                              decoration: BoxDecoration(
-                                border: isSelected
-                                    ? Border(
-                                        left: BorderSide(
-                                          color: AppThemeTokens.of(context)
-                                              .primary,
-                                          width: 3,
-                                        ),
-                                      )
-                                    : null,
+                          return DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              border: isSelected
+                                  ? Border(
+                                      left: BorderSide(
+                                        color: AppThemeTokens.of(context)
+                                            .primary,
+                                        width: 3,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            child: FeedExposureTracker(
+                              post: post,
+                              feedKind: sort,
+                              position: index,
+                              algorithmVersion:
+                                  PostCacheService.expectedAlgorithmVersion(
+                                boardId: 1,
+                                sort: sort,
                               ),
-                              child: FeedExposureTracker(
-                                post: post,
-                                feedKind: sort,
-                                position: index,
-                                algorithmVersion:
-                                    PostCacheService.expectedAlgorithmVersion(
-                                  boardId: 1,
-                                  sort: sort,
-                                ),
-                                sessionService: _feedSessionService,
-                                eventService: _feedEventService,
-                                child: ThemeOrnamented(
-                                  slot: 'postCard',
-                                  inset: 36,
-                                  child: CommunityPostCard(
-                                    post: post,
-                                    onAuthorTap: _openUserInSplit,
-                                    onPostAction: (action) =>
-                                        _handlePostAction(latest(), action),
-                                    allowNotInterested: sort == 'all',
-                                    onCommentTap: (commentPost) {
-                                      if (_useSplitLayout) {
-                                        _openPostInSplit(commentPost,
-                                            scrollToReplies: true);
-                                      } else {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PostDetailScreen(
-                                              postId: commentPost.id,
-                                              isMarket: false,
-                                              initialPost: commentPost,
-                                              scrollToReplies: true,
-                                            ),
+                              sessionService: _feedSessionService,
+                              eventService: _feedEventService,
+                              child: ThemeOrnamented(
+                                slot: 'postCard',
+                                inset: 36,
+                                child: CommunityPostCard(
+                                  post: post,
+                                  onAuthorTap: _openUserInSplit,
+                                  onPostAction: (action) =>
+                                      _handlePostAction(latest(), action),
+                                  allowNotInterested: sort == 'all',
+                                  onCommentTap: (commentPost) {
+                                    if (_useSplitLayout) {
+                                      _openPostInSplit(commentPost,
+                                          scrollToReplies: true);
+                                    } else {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => PostDetailScreen(
+                                            postId: commentPost.id,
+                                            isMarket: false,
+                                            initialPost: commentPost,
+                                            scrollToReplies: true,
                                           ),
-                                        );
-                                      }
-                                    },
-                                    onTap: () {
-                                      if (_useSplitLayout) {
-                                        _openPostInSplit(latest(),
-                                            feedKind: sort, position: index);
-                                      } else {
-                                        _openFeedDetail(latest(),
-                                            sort: sort, position: index);
-                                      }
-                                    },
-                                  ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  onTap: () {
+                                    if (_useSplitLayout) {
+                                      _openPostInSplit(latest(),
+                                          feedKind: sort, position: index);
+                                    } else {
+                                      _openFeedDetail(latest(),
+                                          sort: sort, position: index);
+                                    }
+                                  },
                                 ),
                               ),
                             ),

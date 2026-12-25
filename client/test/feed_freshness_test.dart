@@ -174,6 +174,35 @@ void main() {
     await _dispose(tester, page);
   });
 
+  testWidgets('惯性没停就切走，切回来停在离开时的位置', (tester) async {
+    final page = await _pumpFeed(tester, firstCount: 1);
+    double offset() => tester
+        .state<ScrollableState>(find
+            .descendant(
+              of: find.byKey(const ValueKey('feed-page-all')),
+              matching: find.byType(Scrollable),
+            )
+            .first)
+        .position
+        .pixels;
+
+    await tester.flingFrom(
+        const Offset(200, 600), const Offset(0, -200), 1500);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('最新'));
+    final left = offset();
+    expect(left, greaterThan(200));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-page-all')), findsNothing);
+
+    await tester.tap(find.text('综合'));
+    await tester.pumpAndSettle();
+    expect(offset(), left);
+
+    await _dispose(tester, page);
+  });
+
   testWidgets('列表在顶部时后台探测直接温和应用，不显示浮条', (tester) async {
     final page = await _pumpFeed(tester, firstCount: 1);
 

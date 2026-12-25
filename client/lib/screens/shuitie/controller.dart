@@ -123,8 +123,8 @@ class _ShuitieController extends ChangeNotifier {
     if (previousSort != null) {
       _posts().clearPendingFreshSnapshot(boardId: 1, sort: previousSort);
     }
-    _refreshFeedMode(mode);
     feedMode = mode;
+    _refreshFeedMode(mode);
     freshnessBannerVisible = false;
   }
 
@@ -216,7 +216,8 @@ class _ShuitieController extends ChangeNotifier {
     }
 
     if (hasLoaded) {
-      unawaited(postProvider.refresh(boardId: 1, sort: sort));
+      // 已往下刷过的列表只提示有更新，不直接换掉正在看的内容。
+      unawaited(_probeFeedFreshness());
     } else {
       unawaited(postProvider.loadPosts(boardId: 1, sort: sort));
     }

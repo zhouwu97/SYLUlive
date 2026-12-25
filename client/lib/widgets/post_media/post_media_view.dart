@@ -439,6 +439,8 @@ class PostMediaView extends StatelessWidget {
       cacheKey: access.isAuthorized ? access.cacheKeyFor(selection.url) : null,
       httpHeaders: access.isAuthorized ? access.httpHeaders : null,
       imageUrl: selection.url,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
       width: double.infinity,
       height: double.infinity,
       fit: fit,

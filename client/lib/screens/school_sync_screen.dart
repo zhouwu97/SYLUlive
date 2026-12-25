@@ -3,109 +3,129 @@ import 'package:provider/provider.dart';
 import '../services/school_sync.dart';
 import '../services/course_reminder_service.dart';
 import '../providers/course_schedule_provider.dart';
+import '../theme/app_theme_tokens.dart';
 import '../widgets/app_dialog.dart';
-import '../widgets/app_page_background.dart';
+import '../widgets/motion/busy_label.dart';
+import '../widgets/settings/settings_page_scaffold.dart';
+import '../widgets/settings/settings_section.dart';
+import '../widgets/settings/settings_switch.dart';
+import '../widgets/settings/settings_tile.dart';
 
 class SchoolSyncScreen extends StatelessWidget {
   const SchoolSyncScreen({super.key});
   static Future<void> open(BuildContext context) => Navigator.push(
       context, MaterialPageRoute(builder: (_) => const SchoolSyncScreen()));
+
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<SchoolSync>();
     final sc = context.watch<CourseScheduleProvider>();
     final active = sync.ready && !sync.busy;
-    return AppPageBackground(
-        builder: (context) => Scaffold(
-            backgroundColor: AppPageBackground.color(
-                context, Theme.of(context).scaffoldBackgroundColor),
-            appBar: AppBar(title: const Text('教务同步')),
-            body: SafeArea(
-                child: ListView(padding: const EdgeInsets.all(16), children: [
-              Text('上次更新 · ${sync.last}',
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              if (sync.status.isNotEmpty) Text(sync.status),
-              if (!sync.ready && !sync.busy) const Text('请先连接本科教务并开启本机资料保存。'),
-              if (sync.busy) const LinearProgressIndicator(),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                  onPressed: sync.busy
-                      ? null
-                      : () async {
-                          if (!sync.ready) await sync.restore();
-                          if (sync.ready) await sync.run(force: true);
-                        },
-                  icon: const Icon(Icons.sync),
-                  label: Text(sync.ready ? '立即同步' : '重试')),
-              const SizedBox(height: 12),
-              const Text(
-                  '自动更新当前学期，每日首次打开或间隔 6 小时检查。手动同步更新所选课表和当期考试，查看存档时跳过课表。'),
-              for (final entry in const {
-                'courses': '自动更新课表',
-                'tests': '自动更新考试安排',
-                'background': '允许系统后台更新',
-                'courseAlert': '课程变更提醒',
-                'examAlert': '考试变更提醒',
-                'conflictAlert': '冲突提醒'
-              }.entries)
-                SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(entry.value),
-                    value: sync.enabled(entry.key),
-                    onChanged:
-                        active ? (v) => sync.setOption(entry.key, v) : null),
-              if (sc.courses.any((c) => c.hasConflict)) ...[
-                const Divider(),
-                Text('课程冲突', style: Theme.of(context).textTheme.titleMedium),
-                const Text('默认保留全部安排。点开课程可单独处理冲突周，编辑请进入课表中的课程详情。'),
-                for (final c in sc.courses.where((c) => c.hasConflict))
-                  ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(
-                          '${c.source == "manual" ? "手动" : "教务"} · ${c.name}'),
-                      subtitle: Text(
-                          '周${c.weekday} 第${c.startSection}–${c.endSection}节 ${c.location ?? ""}'),
-                      children: [
-                        for (final week in c.conflictWeeks)
-                          ListTile(
-                              title: Text('第$week周'),
-                              trailing: c.isOverridden
-                                  ? const Text('请从调课详情处理')
-                                  : TextButton(
-                                      onPressed: active
-                                          ? () => _remove(context, sc, c, week)
-                                          : null,
-                                      child: Text(c.source == 'manual'
-                                          ? '删除这一次'
-                                          : '隐藏这一次')))
-                      ]),
-              ],
-              const Divider(),
-              Row(children: [
-                Expanded(
-                    child: Text('更新记录',
-                        style: Theme.of(context).textTheme.titleMedium)),
-                if (sync.unread)
-                  TextButton(
-                      onPressed:
-                          active ? () => sync.setOption('unread', false) : null,
-                      child: const Text('标为已读'))
-              ]),
-              if (sync.history.isEmpty) const Text('暂无变更'),
-              for (final log in sync.history)
-                ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(log.substring(0, 16)),
-                    subtitle: Text(log.substring(18).split('\n').first,
-                        maxLines: 2, overflow: TextOverflow.ellipsis),
-                    children: [
-                      Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(log.substring(18)))
+    if (sync.ready && sync.unread) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => sync.markRead());
+    }
+    SettingsTile option(String key, String title) => SettingsTile(
+        title: title,
+        trailing: SettingsSwitch(
+            value: sync.enabled(key),
+            onChanged: sync.ready ? (v) => sync.setOption(key, v) : null));
+    final conflicts = sc.courses.where((c) => c.hasConflict).toList();
+    final status = !sync.ready && !sync.busy && sync.status.isEmpty
+        ? '请先连接本科教务，并开启本机资料保存'
+        : sync.status;
+
+    return SettingsPageScaffold(title: '教务同步', children: [
+      SettingsSection(children: [
+        SettingsTile(
+            title: '上次更新',
+            value: sync.last,
+            subtitle: status,
+            maxSubtitleLines: 4),
+      ]),
+      FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          onPressed: sync.busy
+              ? null
+              : () async {
+                  if (!sync.ready) await sync.restore();
+                  if (sync.ready) await sync.run(force: true);
+                },
+          child: BusyLabel(label: sync.ready ? '立即同步' : '重试', busy: sync.busy)),
+      const SizedBox(height: 18),
+      SettingsSection(
+          title: '自动更新',
+          footer: '每天第一次打开，或距上次满 6 小时，会检查当前学期。',
+          children: [
+            option('courses', '课表'),
+            option('tests', '考试安排'),
+            option('background', '允许后台更新'),
+          ]),
+      SettingsSection(title: '变动提醒', children: [
+        option('courseAlert', '课程变动'),
+        option('examAlert', '考试变动'),
+        option('conflictAlert', '时间冲突'),
+      ]),
+      if (conflicts.isNotEmpty)
+        SettingsSection(
+            title: '课程冲突',
+            footer: '默认两门都保留，点开可以单独处理冲突的那一周。',
+            children: [
+              for (final c in conflicts)
+                _expansion(
+                    context,
+                    '${c.source == "manual" ? "手动" : "教务"} · ${c.name}',
+                    '周${c.weekday} 第${c.startSection}–${c.endSection}节 ${c.location ?? ""}',
+                    [
+                      for (final week in c.conflictWeeks)
+                        SettingsTile(
+                            title: '第$week周',
+                            trailing: c.isOverridden
+                                ? const Text('请从调课详情处理')
+                                : TextButton(
+                                    onPressed: active
+                                        ? () => _remove(context, sc, c, week)
+                                        : null,
+                                    child: Text(c.source == 'manual'
+                                        ? '删除这一次'
+                                        : '隐藏这一次')))
                     ]),
-            ]))));
+            ]),
+      SettingsSection(title: '更新记录', children: [
+        if (sync.history.isEmpty) const SettingsTile(title: '暂无变动'),
+        for (final log in sync.history)
+          _expansion(context, log.substring(0, 16),
+              log.substring(18).split('\n').first, [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(log.substring(18),
+                      style: const TextStyle(fontSize: 14, height: 1.5))),
+            )
+          ]),
+      ]),
+    ]);
   }
+
+  Widget _expansion(BuildContext context, String title, String subtitle,
+          List<Widget> children) =>
+      Material(
+        color: Colors.transparent,
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+          title: Text(title, style: const TextStyle(fontSize: 16)),
+          subtitle: Text(subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: AppThemeTokens.of(context).textSecondary)),
+          children: children,
+        ),
+      );
 
   Future<void> _remove(BuildContext context, CourseScheduleProvider sc,
       CourseBlock c, int week) async {

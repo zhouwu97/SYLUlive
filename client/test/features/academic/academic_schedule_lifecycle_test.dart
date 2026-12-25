@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:shenliyuan/widgets/settings/settings_switch.dart';
 import 'package:shenliyuan/features/academic/data/datasource/jiaowu_local_data_source.dart';
 import 'package:shenliyuan/features/academic/data/provider_academic_repository.dart';
 import 'package:shenliyuan/services/school_sync.dart';
@@ -168,6 +169,7 @@ void main() {
     response = Future.value('{}');
     expect(await refresh(), isFalse);
     expect(ExamScheduleRepository.school.single.location, 'B');
+    expect(sync.unread, isTrue);
     final key = GlobalKey();
     await tester.pumpWidget(MultiProvider(
         providers: [
@@ -180,6 +182,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('立即同步'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // 打开更新记录即已读，课表顶部不再提示。
+    expect(sync.unread, isFalse);
+    // 拨一个开关时其余开关保持可用，不会一起禁用再恢复。
+    final saving = sync.setOption('conflictAlert', false);
+    await tester.pump();
+    expect(sync.busy, isFalse);
+    expect(
+        tester
+            .widgetList<SettingsSwitch>(find.byType(SettingsSwitch))
+            .every((item) => item.onChanged != null),
+        isTrue);
+    await saving;
+    await sync.restore();
+    expect(sync.enabled('conflictAlert'), isFalse);
+    expect(sync.unread, isFalse);
     const output = String.fromEnvironment('SCHEDULE_QA_OUTPUT');
     if (output.isNotEmpty) {
       final boundary =
@@ -194,7 +211,9 @@ void main() {
     }
     response = Future.value(body('C'));
     await tester.tap(find.text('立即同步'));
+    await sync.setOption('courseAlert', false);
     await finishSync();
+    expect(sync.enabled('courseAlert'), isFalse);
     await tester.pumpAndSettle();
     expect(ExamScheduleRepository.school.single.location, 'C');
     expect(find.textContaining('考试安排格式异常'), findsNothing);
@@ -222,7 +241,8 @@ void main() {
     expect(schedule.courses.every((c) => c.conflictWeeks.single == 3), isTrue);
     await tester.pumpAndSettle();
     final custom = find.text('手动 · 手动实验');
-    await tester.ensureVisible(custom);
+    await tester.scrollUntilVisible(custom, 120);
+    await tester.pumpAndSettle();
     await tester.tap(custom);
     await tester.pumpAndSettle();
     final action = find.text('删除这一次');

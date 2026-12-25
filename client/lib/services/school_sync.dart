@@ -210,30 +210,51 @@ class SchoolSync extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// 开关先生效再写盘，不占用 [busy]，其他开关不会跟着禁用；写入失败才退回原值。
   Future<void> setOption(String key, bool value) async {
-    if (!ready || busy) return;
+    if (!ready || enabled(key) == value) return;
     final epoch = _epoch;
-    busy = true;
+    _data = {..._data, key: value};
     notifyListeners();
     try {
-      final next = {..._data, key: value};
-      if (await schedule.syncStore!.saveSyncData(next) !=
-          ScheduleWriteResult.persisted) {
-        throw StateError('save');
-      }
-      if (epoch != _epoch) return;
-      _data = next;
-      if (key == 'background' || key == 'courses' || key == 'tests') {
+      if (!await _persist(const {})) throw StateError('save');
+      if (epoch == _epoch &&
+          (key == 'background' || key == 'courses' || key == 'tests')) {
         await _register();
       }
     } catch (_) {
-      if (epoch == _epoch) status = '设置保存失败，请重试';
-    } finally {
-      if (epoch == _epoch) {
-        busy = false;
-        notifyListeners();
+      if (epoch != _epoch) return;
+      status = '设置保存失败，请重试';
+      // 已读只影响提示，存不下也不再弹回未读。
+      if (key != 'unread' && enabled(key) == value) {
+        _data = {..._data, key: !value};
       }
+      notifyListeners();
     }
+  }
+
+  /// 打开更新记录即视为看过，课表顶部的提示随之消失。
+  void markRead() {
+    if (ready && unread) unawaited(setOption('unread', false));
+  }
+
+  Future<void> _writes = Future.value();
+
+  /// 写入排队并合并当时最新的设置，同步期间拨动的开关不会被旧值盖掉。
+  Future<bool> _persist(Map<String, dynamic> changes) {
+    final epoch = _epoch;
+    final result = _writes.then((_) async {
+      if (epoch != _epoch) return false;
+      final saved =
+          await schedule.syncStore!.saveSyncData({..._data, ...changes});
+      if (saved != ScheduleWriteResult.persisted || epoch != _epoch) {
+        return false;
+      }
+      _data = {..._data, ...changes};
+      return true;
+    });
+    _writes = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
   @override
@@ -331,7 +352,7 @@ class SchoolSync extends ChangeNotifier with WidgetsBindingObserver {
     busy = true;
     status = '正在同步教务';
     notifyListeners();
-    final next = {..._data};
+    final next = <String, dynamic>{};
     final changes = <String>[], results = <String>[];
     bool alert = false;
     bool updated = false;
@@ -480,12 +501,11 @@ class SchoolSync extends ChangeNotifier with WidgetsBindingObserver {
               .toList();
           next['unread'] = true;
         }
-        if (await schedule.syncStore!.saveSyncData(next) !=
-            ScheduleWriteResult.persisted) {
+        if (!await _persist(next)) {
+          if (!current()) return false;
           throw StateError('save');
         }
         if (!current()) return false;
-        _data = next;
         if (next['exam_$label'] == now.toIso8601String()) {
           _publish();
           final items = await ExamScheduleRepository().load();

@@ -44,7 +44,7 @@ class AppComposerBar extends StatelessWidget {
     this.disabledSendColor,
     this.disabledSendIconColor,
     this.dividerColor,
-    this.decorate = true,
+    this.capsule = false,
     this.leadingIcon = Icons.add_rounded,
   });
 
@@ -75,7 +75,10 @@ class AppComposerBar extends StatelessWidget {
   final Color? disabledSendColor;
   final Color? disabledSendIconColor;
   final Color? dividerColor;
-  final bool decorate;
+
+  /// 评论用的样式：图片、表情和发送都收进一个胶囊，点进去才出现发送；
+  /// 底面由外层页面提供。
+  final bool capsule;
   final IconData leadingIcon;
   final Key? composerKey;
   final Key? leadingKey;
@@ -118,178 +121,206 @@ class AppComposerBar extends StatelessWidget {
             ? AppColors.disabledControlTextDark
             : AppColors.disabledControlTextLight);
 
+    final leading = SizedBox(
+      key: leadingKey,
+      width: 44,
+      height: 44,
+      child: Center(
+        child: IconButton(
+          tooltip: leadingTooltip,
+          onPressed: onLeadingPressed,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          icon: leadingLoading
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: effectiveEnabledSendColor,
+                  ),
+                )
+              : Icon(
+                  leadingIcon,
+                  size: capsule ? 22 : 24,
+                  color: effectiveIconColor,
+                ),
+        ),
+      ),
+    );
+    final emoji = SizedBox(
+      key: emojiKey,
+      width: 44,
+      height: 44,
+      child: IconButton(
+        tooltip: emojiPanelVisible ? '打开键盘' : '选择表情',
+        onPressed: onEmojiPressed,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        icon: Icon(
+          emojiPanelVisible
+              ? Icons.keyboard_alt_outlined
+              : Icons.sentiment_satisfied_alt_outlined,
+          size: capsule ? 22 : 21,
+          color: effectiveIconColor,
+        ),
+      ),
+    );
+    // 单行时正好撑满 44 高的胶囊，文字与两侧图标居中。
+    final textStyle = capsule
+        ? const TextStyle(fontSize: 15.5, height: 22 / 15.5)
+        : const TextStyle();
+    final field = Focus(
+      onKeyEvent: onKeyEvent,
+      child: Container(
+        key: inputContainerKey,
+        constraints: const BoxConstraints(minHeight: 44),
+        child: TextField(
+          key: inputKey,
+          controller: textController,
+          focusNode: focusNode,
+          onTap: onInputTap,
+          inputFormatters: inputFormatters,
+          enabled: fieldEnabled,
+          readOnly: readOnly,
+          style: textStyle.copyWith(color: effectiveInputTextColor),
+          minLines: 1,
+          maxLines: 4,
+          textInputAction: TextInputAction.newline,
+          decoration: InputDecoration(
+            hintText: hintText,
+            isDense: true,
+            visualDensity: capsule ? VisualDensity.standard : null,
+            filled: !capsule,
+            fillColor: effectiveInputFillColor,
+            hintStyle: textStyle.copyWith(color: effectiveHintColor),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 44,
+              maxWidth: 48,
+              minHeight: 44,
+              maxHeight: 44,
+            ),
+            suffixIcon: capsule ? null : emoji,
+            border: capsule
+                ? InputBorder.none
+                : OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(22),
+                    borderSide: BorderSide.none,
+                  ),
+            contentPadding: capsule
+                ? const EdgeInsets.fromLTRB(16, 11, 4, 11)
+                : const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          ),
+        ),
+      ),
+    );
+    final send = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: textController,
+      builder: (context, value, _) {
+        final sendEnabled = !sending && canSend(value);
+        final reduceMotion =
+            MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        final size = capsule ? 34.0 : 44.0;
+        return SizedBox(
+          key: sendContainerKey,
+          width: 44,
+          height: 44,
+          child: Center(
+            child: AnimatedScale(
+              scale: sendEnabled ? 1.0 : 0.94,
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
+              curve: Curves.easeOutCubic,
+              child: IconButton.filled(
+                key: sendKey,
+                tooltip: sendTooltip,
+                onPressed: sendEnabled ? onSend : null,
+                padding: EdgeInsets.zero,
+                constraints: BoxConstraints(minWidth: size, minHeight: size),
+                style: IconButton.styleFrom(
+                  fixedSize: Size.square(size),
+                  minimumSize: Size.square(size),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: sendEnabled
+                      ? effectiveEnabledSendColor
+                      : effectiveDisabledSendColor,
+                  foregroundColor: sendEnabled
+                      ? effectiveEnabledSendIconColor
+                      : effectiveDisabledSendIconColor,
+                  disabledBackgroundColor: effectiveDisabledSendColor,
+                  disabledForegroundColor: effectiveDisabledSendIconColor,
+                ),
+                icon: sending
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: effectiveEnabledSendIconColor,
+                        ),
+                      )
+                    : Icon(Icons.send_rounded, size: capsule ? 17 : 20),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (capsule) {
+      return Padding(
+        key: composerKey,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: effectiveInputFillColor,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: field),
+                leading,
+                emoji,
+                ListenableBuilder(
+                  listenable: Listenable.merge([focusNode, textController]),
+                  builder: (context, _) => focusNode.hasFocus ||
+                          emojiPanelVisible ||
+                          sending ||
+                          canSend(textController.value)
+                      ? send
+                      : const SizedBox(width: 2),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return AppCardSurface(
       key: composerKey,
       followCardOpacity: false,
       blur: 0,
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-      decoration: decorate
-          ? BoxDecoration(
-              borderRadius: BorderRadius.zero,
-              color: effectiveShellColor,
-              border: Border(
-                top: BorderSide(
-                  color: effectiveDividerColor,
-                  width: 1.0,
-                ),
-              ),
-            )
-          : null,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.zero,
+        color: effectiveShellColor,
+        border: Border(
+          top: BorderSide(color: effectiveDividerColor, width: 1.0),
+        ),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          SizedBox(
-            key: leadingKey,
-            width: 44,
-            height: 44,
-            child: Center(
-              child: IconButton(
-                tooltip: leadingTooltip,
-                onPressed: onLeadingPressed,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(
-                  minWidth: 44,
-                  minHeight: 44,
-                ),
-                icon: leadingLoading
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: effectiveEnabledSendColor,
-                        ),
-                      )
-                    : Icon(
-                        leadingIcon,
-                        size: 24,
-                        color: effectiveIconColor,
-                      ),
-              ),
-            ),
-          ),
+          leading,
           const SizedBox(width: 4),
-          Expanded(
-            child: Focus(
-              onKeyEvent: onKeyEvent,
-              child: Container(
-                key: inputContainerKey,
-                constraints: const BoxConstraints(minHeight: 44),
-                child: TextField(
-                  key: inputKey,
-                  controller: textController,
-                  focusNode: focusNode,
-                  onTap: onInputTap,
-                  inputFormatters: inputFormatters,
-                  enabled: fieldEnabled,
-                  readOnly: readOnly,
-                  style: TextStyle(color: effectiveInputTextColor),
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(
-                    hintText: hintText,
-                    isDense: true,
-                    filled: true,
-                    fillColor: effectiveInputFillColor,
-                    hintStyle: TextStyle(
-                      color: effectiveHintColor,
-                    ),
-                    suffixIconConstraints: const BoxConstraints(
-                      minWidth: 44,
-                      maxWidth: 48,
-                      minHeight: 44,
-                      maxHeight: 44,
-                    ),
-                    suffixIcon: SizedBox(
-                      key: emojiKey,
-                      width: 44,
-                      height: 44,
-                      child: IconButton(
-                        tooltip: emojiPanelVisible ? '打开键盘' : '选择表情',
-                        onPressed: onEmojiPressed,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 44,
-                        ),
-                        icon: Icon(
-                          emojiPanelVisible
-                              ? Icons.keyboard_alt_outlined
-                              : Icons.sentiment_satisfied_alt_outlined,
-                          size: 21,
-                          color: effectiveIconColor,
-                        ),
-                      ),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: field),
           const SizedBox(width: 6),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: textController,
-            builder: (context, value, _) {
-              final sendEnabled = !sending && canSend(value);
-              final reduceMotion =
-                  MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-              return SizedBox(
-                key: sendContainerKey,
-                width: 44,
-                height: 44,
-                child: Center(
-                  child: AnimatedScale(
-                    scale: sendEnabled ? 1.0 : 0.94,
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 140),
-                    curve: Curves.easeOutCubic,
-                    child: IconButton.filled(
-                      key: sendKey,
-                      tooltip: sendTooltip,
-                      onPressed: sendEnabled ? onSend : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 44,
-                        minHeight: 44,
-                      ),
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size(44, 44),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: sendEnabled
-                            ? effectiveEnabledSendColor
-                            : effectiveDisabledSendColor,
-                        foregroundColor: sendEnabled
-                            ? effectiveEnabledSendIconColor
-                            : effectiveDisabledSendIconColor,
-                        disabledBackgroundColor: effectiveDisabledSendColor,
-                        disabledForegroundColor: effectiveDisabledSendIconColor,
-                      ),
-                      icon: sending
-                          ? SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.5,
-                                color: effectiveEnabledSendIconColor,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.send_rounded,
-                              size: 20,
-                            ),
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
+          send,
         ],
       ),
     );

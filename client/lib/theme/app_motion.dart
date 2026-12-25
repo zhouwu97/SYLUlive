@@ -16,6 +16,9 @@ abstract final class AppMotion {
   // Overlay / Sheet / Dialog。
   static const overlay = Duration(milliseconds: 240);
 
+  /// 底部弹层收起；打开与页面同档，用 [page]。
+  static const sheetExit = Duration(milliseconds: 200);
+
   // 页面空间关系与首次内容建立。
   static const page = Duration(milliseconds: 280);
   static const reveal = Duration(milliseconds: 320);

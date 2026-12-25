@@ -15,6 +15,7 @@ import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/screens/campus_map_tab_page.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
+import '../helpers/glass_tone.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'package:shenliyuan/features/theme_pack/installed_themes_screen.dart';
 import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
@@ -99,7 +100,7 @@ PreparedThemePack _pack(
       };
     }
     if (material) {
-      json[mode]['componentOpacity'] = mode == 'light' ? .8 : .95;
+      json[mode]['componentOpacity'] = mode == 'light' ? .9 : .95;
       json[mode]['frostedGlass'] = {
         'enabled': true,
         'strength': mode == 'light' ? .3 : .7
@@ -339,12 +340,12 @@ void main() {
     expect(provider.bottomNavClearMaterial, isTrue);
     expect(provider.bottomNavShaderEnabled, isTrue);
     expect(provider.backgroundMode, AppBackgroundMode.custom);
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     expect(provider.frostedGlassStrength, .3);
     expect(provider.frostedGlassCustomStrength, .3);
-    expect(provider.customComponentOpacityLevel, closeTo(.8, .0001));
+    expect(provider.customComponentOpacityLevel, closeTo(.9, .0001));
     await provider.setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     expect(provider.frostedGlassStrength, .3);
     await provider.setThemeMode(ThemeMode.dark);
     expect(provider.componentOpacity, .95);
@@ -368,7 +369,7 @@ void main() {
     await provider.applyInstalledTheme(detailed, ThemeGroup.applicable);
     await provider.applyInstalledTheme(simple, {ThemeGroup.colors});
     expect(provider.backgroundImage, contains(detailed.directory));
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     await provider.applyInstalledTheme(simple, ThemeGroup.applicable);
     expect(provider.backgroundImage, isNull);
     expect(provider.isCleanBackgroundMode, isTrue);
@@ -378,7 +379,7 @@ void main() {
     expect(provider.appearance.group(ThemeGroup.navigation)!['icons'], isEmpty);
     await provider.restorePreviousAppearance();
     expect(provider.backgroundImage, contains(detailed.directory));
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     expect(provider.bottomNavStyle, BottomNavStyle.liquidGlass);
   });
 
@@ -499,7 +500,7 @@ void main() {
     expect(adopted, contains(path.join('themes', 'user')));
     expect(adopted, isNot(photo.path));
     expect(provider.isThemeVersionActive(installed.manifest.id, 1), isTrue);
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     expect(provider.bottomNavStyle, BottomNavStyle.liquidGlass);
     expect((await provider.installedThemes()).length, 1);
     await photo.delete();
@@ -519,7 +520,7 @@ void main() {
 
   test('经典默认主题恢复原始配色与布局，覆盖手动背景，保留设备偏好并支持撤回和重启', () async {
     await provider.setBackgroundImage('morenbeijing.jpeg');
-    await provider.setComponentOpacity(.8);
+    await provider.setComponentOpacity(.9);
     await provider.setThemeMode(ThemeMode.dark);
     final installed = await provider.installTheme(
         _pack(wallpaper: true, material: true, navigation: true));
@@ -560,7 +561,7 @@ void main() {
 
   test('撤回快照不读取后来的手动偏好；恢复手动外观使用最新手动值', () async {
     await provider.setBackgroundImage('before.jpg');
-    await provider.setComponentOpacity(.9);
+    await provider.setComponentOpacity(.93);
     final theme =
         await provider.installTheme(_pack(wallpaper: true, material: true));
     await provider.applyInstalledTheme(theme, ThemeGroup.applicable);
@@ -568,7 +569,7 @@ void main() {
     await provider.setComponentOpacity(.85);
     await provider.restorePreviousAppearance();
     expect(provider.backgroundImage, 'before.jpg');
-    expect(provider.componentOpacity, .9);
+    expect(provider.componentOpacity, .93);
     await provider.restoreManualAppearance();
     expect(provider.backgroundImage, 'after.jpg');
     expect(provider.componentOpacity, .85);
@@ -690,13 +691,13 @@ void main() {
         await provider.installTheme(_pack(material: true, navigation: true));
     await provider.applyInstalledTheme(theme, ThemeGroup.applicable);
     await provider.setThemeMode(ThemeMode.light);
-    expect(provider.effectiveComponentOpacity, .8);
+    expect(provider.componentOpacityLevel, .9);
     expect(provider.frostedGlass, isTrue);
     expect(provider.canCustomizeCardMaterial, isTrue);
-    await provider.setComponentOpacity(.86);
-    expect(provider.customComponentOpacityLevel, .86);
+    await provider.setComponentOpacity(.91);
+    expect(provider.customComponentOpacityLevel, .91);
     await provider.setThemeMode(ThemeMode.dark);
-    expect(provider.effectiveComponentOpacity, .95);
+    expect(provider.componentOpacityLevel, .95);
     expect(provider.frostedGlassStrength, .7);
     await provider.setBottomNavAnimationIntensity(.4);
     expect(provider.bottomNavStyle, BottomNavStyle.liquidGlass);
@@ -704,7 +705,7 @@ void main() {
         isNotNull);
     expect(provider.hasThemeColors, isTrue);
     await provider.setThemeMode(ThemeMode.light);
-    expect(provider.effectiveComponentOpacity, .86);
+    expect(provider.componentOpacityLevel, .91);
   });
 
   test('存储失败不应用一半外观，队列失败后可重试且只保留一个上次快照', () async {
@@ -728,7 +729,7 @@ void main() {
     await provider.applyInstalledTheme(theme, ThemeGroup.defaultApply);
     expect(provider.hasThemeColors, isTrue);
     expect(provider.bottomNavPerformanceMode, BottomNavPerformanceMode.off);
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
     expect(provider.frostedGlassStrength, .3);
     expect(
         preferences.getString(ThemeProvider.previousAppearanceKey), isNotNull);
@@ -761,7 +762,7 @@ void main() {
     await preferences.entered.future;
     final edits = [
       provider.setBackgroundBlur(13),
-      provider.setComponentOpacityLevel(.55),
+      provider.setComponentOpacityLevel(.92),
       provider.setFrostedGlassStrength(.05),
     ];
     preferences.hold!.complete();
@@ -772,7 +773,7 @@ void main() {
     await restarted.loadThemeForTesting();
     for (final settings in [provider, restarted]) {
       expect(settings.backgroundBlur, 13);
-      expect(settings.componentOpacityLevel, .55);
+      expect(settings.componentOpacityLevel, .92);
       expect(settings.frostedGlassStrength, .05);
     }
   });
@@ -796,7 +797,7 @@ void main() {
     expect(provider.buildAppTheme(Brightness.light).colorScheme.primary,
         const Color(0xFFA02080));
     expect(provider.backgroundImage, contains(a.directory));
-    expect(provider.componentOpacity, .8);
+    expect(provider.componentOpacity, .9);
   });
 
   test('分享安装包后可重新校验，重复安装不覆盖旧版本', () async {
@@ -882,7 +883,7 @@ void main() {
         final tint = Color.lerp(palette.card, palette.primaryContainer, .32)!;
         for (final glass in [false, true]) {
           await tester.runAsync(() => provider.setFrostedGlass(glass));
-          for (final opacity in [0.0, .42, 1.0]) {
+          for (final opacity in [.88, .94, 1.0]) {
             await tester
                 .runAsync(() => provider.setComponentOpacityLevel(opacity));
             await tester.pumpAndSettle();
@@ -892,8 +893,12 @@ void main() {
             try {
               final data = (await tester.runAsync(() => image.toByteData()))!;
               final offset = (80 * image.width + 130) * 4;
-              final expected =
-                  Color.alphaBlend(tint.withValues(alpha: opacity), Colors.red);
+              final expected = Color.alphaBlend(
+                  tint.withValues(alpha: provider.effectiveComponentOpacity),
+                  glass
+                      ? glassTone(Colors.red,
+                          dark: brightness == Brightness.dark)
+                      : Colors.red);
               for (final (channel, value) in [
                 (0, expected.r),
                 (1, expected.g),
@@ -1105,7 +1110,7 @@ void main() {
     expect(find.textContaining('theme_app_too_old'), findsOneWidget);
     expect((await tester.runAsync(provider.installedThemes))!, isEmpty);
   });
-  testWidgets('纯色主题材质下删除弹窗保持实色，取消保留列表和资源', (tester) async {
+  testWidgets('主题开毛玻璃时删除弹窗同为玻璃，取消保留列表和资源', (tester) async {
     late InstalledTheme installed;
     await tester.runAsync(() async {
       installed = await provider.installTheme(_pack(material: true));
@@ -1128,12 +1133,7 @@ void main() {
     expect(find.textContaining('将从本机主题列表移除'), findsOneWidget);
     final dialog = find.byType(AppAlertDialog);
     expect(find.descendant(of: dialog, matching: activeBackdropFilters()),
-        findsNothing);
-    final surface = find.descendant(
-        of: dialog, matching: find.byType(AppCardMaterial));
-    final material = tester.widget<Material>(
-        find.descendant(of: surface, matching: find.byType(Material)).first);
-    expect(material.color!.a, 1);
+        findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(find.text('测试主题'), findsOneWidget);
@@ -1274,8 +1274,11 @@ void main() {
           brightness: brightness,
           scale: 1.5));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('导入、导出与恢复'));
+      await tester.tap(find.text('导入、导出与恢复'));
+      await tester.pumpAndSettle();
       expect(find.text('恢复上一个外观'), findsOneWidget);
-      final original = find.byKey(const ValueKey('theme-original-default'));
+      final original = find.text('恢复经典外观');
       await tester.ensureVisible(original);
       await tester.runAsync(() async {
         await tester.tap(original);
@@ -1382,7 +1385,7 @@ void main() {
       {ThemeGroup.wallpapers, ThemeGroup.navigation},
     );
     await provider.setThemeMode(ThemeMode.light);
-    await provider.setComponentOpacity(.42);
+    await provider.setComponentOpacity(.92);
     await provider.setScheduleColorPreference(text: true, value: ScheduleColorOption.purple);
     await provider.setScheduleColorPreference(text: false, value: ScheduleColorOption.green);
     expect(provider.currentAppearanceSummary, contains('混搭外观'));
@@ -1420,7 +1423,7 @@ void main() {
           .preset,
       AppShapePreset.rounded,
     );
-    expect(cleanProvider.effectiveComponentOpacity, .42);
+    expect(cleanProvider.componentOpacityLevel, .92);
     final palette = cleanProvider.buildAppTheme(Brightness.light).extension<AppPalette>()!;
     expect(palette.courseCardText, ScheduleColorOption.purple.color);
     expect(palette.coursePalette, everyElement(ScheduleColorOption.green.color));
@@ -1614,6 +1617,10 @@ void main() {
     expect(find.textContaining('测试主题 v1'), findsOneWidget);
 
     await tester.runAsync(() async {
+      await tester.tap(find.text('导入、导出与恢复'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('导出当前外观'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

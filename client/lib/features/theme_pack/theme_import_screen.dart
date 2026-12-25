@@ -9,7 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../providers/theme_provider.dart';
 import '../../theme/app_theme_tokens.dart';
-import '../../widgets/about_app_sheet.dart';
+import '../../screens/about_app_screen.dart';
 import '../../widgets/app_card.dart';
 
 
@@ -25,6 +25,7 @@ import 'theme_pack_store.dart';
 
 import 'theme_trial_banner.dart';
 import 'theme_workshop_samples.dart';
+import '../../widgets/fading_app_bar.dart';
 
 
 class ThemeImportScreen extends StatefulWidget {
@@ -376,14 +377,14 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: FadingAppBar(child: AppBar(
           title: Text(
             widget.installed == null ? '导入主题' : '应用主题',
             style: TextStyle(
               fontFamily: Theme.of(context).textTheme.titleLarge?.fontFamily,
             ),
           ),
-        ),
+        )),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
@@ -431,6 +432,7 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                         ),
                         const SizedBox(height: 10),
                         FilledButton.tonalIcon(
+                          style: AppThemeTokens.of(context).tonalButton,
                           onPressed: _reading || _saving ? null : _pick,
                           icon: const Icon(Icons.file_open_outlined),
                           label: const Text('选择主题文件'),
@@ -480,12 +482,11 @@ class _ThemeImportScreenState extends State<ThemeImportScreen> {
                   ),
                 if (_requiresUpdate)
                   TextButton.icon(
-                    onPressed: () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: Colors.transparent,
-                      builder: (_) => const AboutAppSheet(),
-                    ),
+                    onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                      builder: (_) => const AboutAppScreen()),
+                ),
                     icon: const Icon(Icons.system_update),
                     label: const Text('检查更新'),
                   ),

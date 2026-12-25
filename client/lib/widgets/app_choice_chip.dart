@@ -3,10 +3,10 @@ import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
-import '../theme/app_radius.dart';
+import '../theme/app_theme_tokens.dart';
 import 'app_card.dart';
 
-/// 筛选芯片使用同一卡片材质；保留选中、禁用、焦点和原有点击区域。
+/// 列表上方的筛选胶囊：平时与卡片同色，选中为墨色；保留禁用、焦点和原有点击区域。
 class AppChoiceChip extends ChoiceChip {
   const AppChoiceChip({
     super.key,
@@ -48,6 +48,12 @@ class AppChoiceChip extends ChoiceChip {
     final glass = !AppSolidSurfaceScope.isActive(context) &&
         context.watch<ThemeProvider?>()?.frostedGlass == true;
     final theme = Theme.of(context);
+    final tokens = AppThemeTokens.of(context);
+    // 放在白色卡片里时换成浅灰底，不然看不出边界。
+    final idleColor = backgroundColor ??
+        (context.findAncestorWidgetOfExactType<AppCardSurface>() == null
+            ? tokens.card
+            : tokens.surfaceMuted);
     final states = <WidgetState>{
       if (selected) WidgetState.selected,
       if (onSelected == null) WidgetState.disabled
@@ -55,25 +61,14 @@ class AppChoiceChip extends ChoiceChip {
     final surface = color?.resolve(states) ??
         (onSelected == null ? disabledColor : null) ??
         (selected
-            ? selectedColor ??
-                theme.chipTheme.selectedColor ??
-                theme.colorScheme.secondaryContainer
-            : backgroundColor ??
-                theme.chipTheme.backgroundColor ??
-                theme.colorScheme.surface);
+            ? selectedColor ?? tokens.textPrimary
+            : idleColor);
     final chipShape = WidgetStateProperty.resolveAs<OutlinedBorder?>(
             shape ?? theme.chipTheme.shape, states) ??
-        (theme.useMaterial3
-            ? const RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(AppRadius.sm)))
-            : const StadiumBorder());
+        const StadiumBorder();
     final originalSide = WidgetStateProperty.resolveAs<BorderSide?>(
             side ?? theme.chipTheme.side, states) ??
-        (chipShape.side != BorderSide.none
-            ? chipShape.side
-            : theme.useMaterial3 && !selected
-                ? const BorderSide()
-                : BorderSide.none);
+        chipShape.side;
     final density = (visualDensity ?? theme.visualDensity).baseSizeAdjustment;
     final padded = (materialTapTargetSize ?? theme.materialTapTargetSize) ==
         MaterialTapTargetSize.padded;
@@ -102,7 +97,16 @@ class AppChoiceChip extends ChoiceChip {
               child: ChoiceChip(
                 avatar: avatar,
                 label: label,
-                labelStyle: labelStyle,
+                labelStyle: labelStyle ??
+                    TextStyle(
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: onSelected == null
+                          ? tokens.textDisabled
+                          : selected
+                              ? tokens.card
+                              : tokens.textPrimary,
+                    ),
                 labelPadding: labelPadding,
                 onSelected: onSelected,
                 selected: selected,
@@ -118,9 +122,9 @@ class AppChoiceChip extends ChoiceChip {
                 color: glass
                     ? const WidgetStatePropertyAll(Colors.transparent)
                     : color,
-                selectedColor: selectedColor,
+                selectedColor: selectedColor ?? tokens.textPrimary,
                 disabledColor: disabledColor,
-                backgroundColor: backgroundColor,
+                backgroundColor: idleColor,
                 padding: padding,
                 visualDensity: visualDensity,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -131,7 +135,7 @@ class AppChoiceChip extends ChoiceChip {
                     glass ? Colors.transparent : selectedShadowColor,
                 surfaceTintColor: glass ? Colors.transparent : surfaceTintColor,
                 iconTheme: iconTheme,
-                showCheckmark: showCheckmark,
+                showCheckmark: showCheckmark ?? false,
                 checkmarkColor: checkmarkColor,
                 avatarBorder: avatarBorder,
                 avatarBoxConstraints: avatarBoxConstraints,

@@ -2,7 +2,6 @@ import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:path/path.dart' as path;
@@ -14,7 +13,6 @@ import 'package:shenliyuan/services/root_page_state_service.dart';
 import 'package:shenliyuan/theme/app_text_scaler.dart';
 import '../features/theme_pack/launcher_icon_service.dart';
 import '../config/wallpaper_catalog.dart';
-import '../services/full_app_font.dart';
 import '../features/theme_pack/theme_appearance.dart';
 import '../features/theme_pack/theme_appearance_exporter.dart';
 import '../features/theme_pack/theme_font_registry.dart';
@@ -208,13 +206,17 @@ abstract final class DevicePerformanceDetector {
   }
 }
 
-/// 简洁模式（clean mode）下的暖色底色规范。
-///
-/// 亮色：页面底用暖白，卡片保持纯白，卡片边框用青灰。
-/// 暗色：深色表面遵循全局 Token。
-const Color kCleanWarmBackgroundLight = Color(0xFFFFFAF4);
-const Color kCleanWarmCardBorderLight = Color(0xFFE2EFEA);
-const Color kCleanWarmBackgroundDark = Color(0xFF111315);
+/// 默认外观的页面底色，与 AppPalette 的 background 一致：浅灰底配白卡，深色底配深灰卡。
+const Color kCleanBackgroundLight = Color(0xFFF2F2F7);
+const Color kCleanBackgroundDark = Color(0xFF14161A);
+
+/// 壁纸上内容卡片的不透明度下限，再低正文就压不住图片。旧偏好和主题包里更低的值按下限显示。
+const double kMinCardOpacity = .88;
+
+/// 开毛玻璃时底色按模糊强度变透，否则近九成的底色会把模糊完全盖住。
+/// 背景已经糊开，文字不会压在清晰的图案上：88% 的卡片在满强度时画成约 50%。
+double glassCardOpacity(double opacity, double strength) =>
+    opacity * (1 - .43 * strength.clamp(0.0, 1.0));
 
 class ThemeTrialSession {
   const ThemeTrialSession({
@@ -319,7 +321,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   );
   static const String _defaultPhoneWallpaper = 'morenbeijing.jpeg';
 
-  static const bool _defaultPredictiveBack = false;
+  static const bool _defaultPredictiveBack = true;
   static const double _defaultBackgroundBlur = 0.0;
   static const bool _defaultFrostedGlass = false;
 
@@ -350,7 +352,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   FrostedGlassPerformanceMode _frostedGlassPerformanceMode =
       FrostedGlassPerformanceMode.off;
   double _frostedGlassCustomStrength = .65;
-  double _customComponentOpacityLevel = .65;
+  double _customComponentOpacityLevel = .94;
   Future<void>? _cardAppearanceWrites;
   int _pendingAppearanceOperations = 0;
   int _appearanceRevision = 0;
@@ -434,12 +436,14 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 界面百分比直接对应底色不透明度，已有偏好保留实际底色。
   double get componentOpacityLevel => componentOpacity.isFinite
-      ? componentOpacity.clamp(0.0, 1.0)
+      ? componentOpacity.clamp(kMinCardOpacity, 1.0)
       : 1.0;
 
   /// 显式主题材质按变体绘制；原手动材质仅在自定义背景下生效。
-  double get effectiveComponentOpacity =>
-      canCustomizeCardMaterial ? componentOpacityLevel : 1.0;
+  double get effectiveComponentOpacity => !canCustomizeCardMaterial
+      ? 1.0
+      : glassCardOpacity(
+          componentOpacityLevel, frostedGlass ? frostedGlassStrength : 0);
 
   // 排队保存滑块时立即暂停滤镜，保留上一个模式的强度。
   bool get frostedGlass => _simple || _switchingToClean
@@ -584,7 +588,6 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   BottomNavStyle get bottomNavStyle {
-    if (_simple) return BottomNavStyle.normal;
     final style = _navigationGroup?['style'] == null
         ? _bottomNavStyle
         : BottomNavStyleStorage.fromStorage(_navigationGroup!['style'] as String)!;
@@ -607,6 +610,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       isLoaded && !_bottomNavSetupHintDismissed && !_bottomNavSetupHintSeen;
   bool get showThemeStoreSetupHint =>
       isLoaded && !_themeStoreSetupHintDismissed && !_themeStoreSetupHintSeen;
+  // 滚到文字上时标签要认得清：把下面的字糊开，再垫一层底色。
   double get bottomNavBlur => bottomNavClearMaterial ? 0 : 2;
   double? get bottomNavTint => bottomNavClearMaterial ? .06 : .26;
   DevicePerformanceLevel get devicePerformanceLevel =>
@@ -638,8 +642,8 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   (double, double) _frostedGlassPreset(FrostedGlassPerformanceMode mode) =>
       switch (mode) {
         FrostedGlassPerformanceMode.off => (0.0, 1.0),
-        FrostedGlassPerformanceMode.highPerformance => (.35, .75),
-        FrostedGlassPerformanceMode.highQuality => (1.0, 0.0),
+        FrostedGlassPerformanceMode.highPerformance => (.35, kMinCardOpacity),
+        FrostedGlassPerformanceMode.highQuality => (1.0, kMinCardOpacity),
         FrostedGlassPerformanceMode.custom => (
             _frostedGlassCustomStrength,
             _customComponentOpacityLevel,
@@ -655,10 +659,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (s == 0.0 && (o - 1.0).abs() < .0001) {
       return FrostedGlassPerformanceMode.off;
     }
-    if ((s - .35).abs() < .0001 && (o - .75).abs() < .0001) {
+    if ((s - .35).abs() < .0001 && (o - kMinCardOpacity).abs() < .0001) {
       return FrostedGlassPerformanceMode.highPerformance;
     }
-    if ((s - 1.0).abs() < .0001 && o.abs() < .0001) {
+    if ((s - 1.0).abs() < .0001 && (o - kMinCardOpacity).abs() < .0001) {
       return FrostedGlassPerformanceMode.highQuality;
     }
     return FrostedGlassPerformanceMode.custom;
@@ -715,14 +719,14 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
             customOpacity.isFinite &&
             customOpacity >= 0 &&
             customOpacity <= 1.0
-        ? (customOpacity * 100).round() / 100
-        : .65;
+        ? _roundPercent(customOpacity.clamp(kMinCardOpacity, 1.0))
+        : .94;
 
     if (_modeForFrostedGlass(
             _frostedGlassCustomStrength, _customComponentOpacityLevel) !=
         FrostedGlassPerformanceMode.custom) {
       _frostedGlassCustomStrength = .65;
-      _customComponentOpacityLevel = .65;
+      _customComponentOpacityLevel = .94;
     }
 
     final glassMode = prefs.getString(_frostedGlassPerformanceModeKey);
@@ -1035,8 +1039,8 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<bool> setComponentOpacityLevel(double value) {
     if (!value.isFinite) return Future<bool>.value(false);
-    final level = (value.clamp(0.0, 1.0) * 100).round() / 100;
-    return setComponentOpacity(level);
+    return setComponentOpacity(
+        _roundPercent(value.clamp(kMinCardOpacity, 1.0)));
   }
 
   /// 保存底色偏好，界面滑块通过 [setComponentOpacityLevel] 按百分比取整。
@@ -1585,7 +1589,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
   String? get themeStorageWarning => _themeStorageWarning;
   String get currentAppearanceSummary {
-    if (_simple) return '默认配色 · 实色卡片 · 标准导航';
+    if (_simple) return '默认配色 · 实色卡片 · 悬浮底栏';
     if (_trial != null) {
       return '试用中：${_trial!.manifest.name} · v${_trial!.manifest.version}';
     }
@@ -1652,6 +1656,11 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     return (slots[slot] ?? slots['global']) as Map<String, dynamic>?;
   }
 
+  /// 主题包专门给二级页面配了壁纸。
+  bool get hasSecondaryThemeWallpaper =>
+      usesThemeWallpapers &&
+      (_wallpaperGroup![_appearanceMode] as Map)['secondary'] != null;
+
   /// 当前明暗模式下所有已设置的壁纸槽位，供主壳预解码。
   Iterable<Map<String, dynamic>> get themeWallpaperSlots {
     if (!usesThemeWallpapers) return const [];
@@ -1663,42 +1672,11 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     ];
   }
 
-  String? _fullFont;
-  bool _downloadingFont = false;
-  bool get fullFontInstalled => _fullFont != null;
-  bool get downloadingFont => _downloadingFont;
-
-  Future<void> _restoreFullFont() async {
-    try {
-      final family = await FullAppFont.restore();
-      if (family == null || _disposed || fullFontInstalled) return;
-      _fullFont = family;
-      notifyListeners();
-    } catch (_) {
-      // 本机字库不可读时保留内置常用字，允许用户重新下载。
-    }
-  }
-
-  Future<void> installFullFont() async {
-    if (_downloadingFont || fullFontInstalled) return;
-    _downloadingFont = true;
-    notifyListeners();
-    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10)));
-    try {
-      _fullFont = await FullAppFont.download(dio);
-    } finally {
-      dio.close();
-      _downloadingFont = false;
-      if (!_disposed) notifyListeners();
-    }
-  }
-
   ThemeData buildAppTheme(Brightness brightness) =>
-      appearance.buildTheme(brightness, defaultFont: _fullFont);
+      appearance.buildTheme(brightness);
 
   void _readThemePreferences(AppPreferencesStore prefs) {
     if (_appearanceLoaded) return;
-    unawaited(_restoreFullFont());
     final current = prefs.getString(appearanceKey);
     final previous = prefs.getString(previousAppearanceKey);
     if (current != null) {

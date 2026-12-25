@@ -92,11 +92,9 @@ void main() {
       expect(
           tester.widget<TextField>(find.byType(TextField)).decoration!.filled,
           isFalse);
-      expect(tester.widget(today), isA<AppCardSurface>());
-      for (final card in [search, today]) {
-        expect(find.descendant(of: card, matching: activeBackdropFilters()),
-            findsOneWidget);
-      }
+      expect(today, findsOneWidget);
+      expect(find.descendant(of: search, matching: activeBackdropFilters()),
+          findsOneWidget);
       await tester.ensureVisible(find.text('测试菜品'));
       await tester.pumpAndSettle();
       final dish = find

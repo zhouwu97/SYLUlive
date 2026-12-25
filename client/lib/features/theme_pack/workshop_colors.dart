@@ -367,7 +367,7 @@ extension _ColorEditor on _ThemeWorkshopScreenState {
                 );
               }
             },
-            child: const Text('确定'),
+            child: const Text('完成'),
           ),
         ],
       ),

@@ -7,12 +7,14 @@ import 'package:flutter/rendering.dart';
 
 import '../../models/post.dart';
 import '../../models/user.dart';
+import '../../providers/theme_provider.dart' show glassCardOpacity, kMinCardOpacity;
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_theme_style.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/campus/campus_header.dart';
 import '../../widgets/floating_bottom_nav.dart';
+import '../../widgets/frosted_glass.dart';
 import '../../widgets/liquid_bottom_nav.dart';
 import '../../widgets/market_post_card.dart';
 import '../../widgets/opacity_safe_backdrop_filter.dart';
@@ -171,13 +173,15 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     final modeMat = (matGroup != null && matGroup['legacy'] != true)
         ? matGroup[mode] as Map?
         : null;
-    final cardOpacity = (modeMat?['componentOpacity'] as num? ?? 1.0)
-        .toDouble()
-        .clamp(0.0, 1.0);
     final frostMap = modeMat?['frostedGlass'] as Map?;
     final frostStrength = frostMap?['enabled'] == true
         ? ((frostMap?['strength'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0)
         : 0.0;
+    final cardOpacity = glassCardOpacity(
+        (modeMat?['componentOpacity'] as num? ?? 1.0)
+            .toDouble()
+            .clamp(kMinCardOpacity, 1.0),
+        frostStrength);
 
     final navigation = widget.appearance.group(ThemeGroup.navigation);
     final navImages = themeNavigationImages(
@@ -372,8 +376,8 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                             onPressed: () => widget.onFocusTarget
                                 ?.call(WorkshopFocusTarget.icons),
                             shape: const CircleBorder(),
-                            backgroundColor: tokens.primary,
-                            foregroundColor: tokens.onPrimary,
+                            backgroundColor: tokens.primaryFill,
+                            foregroundColor: tokens.onPrimaryFill,
                             child: const Icon(Icons.edit_rounded),
                           ),
                         ),
@@ -572,6 +576,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           if (buttonLabel != null) ...[
             const SizedBox(height: 12),
             FilledButton.tonal(
+              style: AppThemeTokens.of(context).tonalButton,
               onPressed: () {},
               child: Text(buttonLabel),
             ),
@@ -613,7 +618,6 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
               child: IgnorePointer(
                 child: PostCard(
                   post: _sampleFeedPost,
-                  variant: PostCardVariant.homeFeed,
                   disableAuthorNavigation: true,
                 ),
               ),
@@ -841,7 +845,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                         Text(
                           stat.$1,
                           style: TextStyle(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             fontSize: 16,
                             color: tokens.textPrimary,
                           ),
@@ -865,14 +869,12 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           title: '设置样例',
           children: [
             SettingsTile(
-              icon: Icons.palette_outlined,
               title: '界面与主题设置',
               subtitle: '语义颜色与圆角自动同步到所有设置分组卡片',
               onTap: () =>
                   widget.onFocusTarget?.call(WorkshopFocusTarget.colors),
             ),
             SettingsTile(
-              icon: Icons.notifications_none_rounded,
               title: '消息通知提醒',
               subtitle: '课程与考试提醒处于开启状态',
               onTap: () {},
@@ -1010,10 +1012,8 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           borderRadius: radius,
           child: OpacitySafeBackdropFilter(
             enabled: frostStrength > 0,
-            filter: ui.ImageFilter.blur(
-              sigmaX: 10 * frostStrength,
-              sigmaY: 10 * frostStrength,
-            ),
+            filter: glassBlurFilter(24 * frostStrength,
+                dark: Theme.of(context).brightness == Brightness.dark),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: surface.withValues(alpha: opacity),
@@ -1305,7 +1305,7 @@ class ThemeWorkshopWidgetPreviewPanel extends StatelessWidget {
                 '还有 14 天',
                 style: TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: palette.primary,
                 ),
               ),

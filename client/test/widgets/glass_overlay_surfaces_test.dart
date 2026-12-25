@@ -13,6 +13,7 @@ import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_choice_chip.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
+import 'package:shenliyuan/widgets/glass_panel.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/course/course_term_switch_sheet.dart';
 import 'package:shenliyuan/widgets/course/course_semester_start_picker.dart';
@@ -126,7 +127,7 @@ void main() {
                                         value: 'two', child: Text('第二项')),
                                   ]),
                           TextButton(
-                              onPressed: () => showDialog<void>(
+                              onPressed: () => showAppDialog<void>(
                                   context: context,
                                   builder: (ctx) => AppAlertDialog(
                                           title: const Text('检查更新'),
@@ -184,6 +185,11 @@ void main() {
           find.ancestor(
               of: find.text('可用项'), matching: find.byType(AppCardMaterial)),
           findsNothing);
+      expect(
+          find.descendant(
+              of: find.byType(GlassPanel), matching: activeBackdropFilters()),
+          findsOneWidget,
+          reason: '菜单用玻璃底，且只模糊一次');
       await _capture(tester, capture, 'menu-$profile');
       await tester.tap(find.text('禁用项'));
       await tester.pumpAndSettle();
@@ -197,8 +203,8 @@ void main() {
       final dialog = find.byType(AppDialog);
       expect(dialog, findsOneWidget);
       expect(find.descendant(of: dialog, matching: activeBackdropFilters()),
-          findsNothing,
-          reason: '弹窗覆盖层固定实色，不套用卡片毛玻璃');
+          findsOneWidget,
+          reason: '整个弹窗只模糊一次');
       await tester.enterText(find.byType(TextField), '测试输入');
       await _capture(tester, capture, 'dialog-$profile');
       await tester.tap(find.text('关闭'));
@@ -208,9 +214,8 @@ void main() {
       expect(find.text('切换学期'), findsOneWidget);
       expect(
           find.descendant(
-              of: find.byType(CourseTermSwitchSheet),
-              matching: activeBackdropFilters()),
-          findsNothing);
+              of: find.byType(GlassPanel), matching: activeBackdropFilters()),
+          findsOneWidget);
       await _capture(tester, capture, 'term-$profile');
       Navigator.pop(tester.element(find.text('切换学期')));
       await tester.pumpAndSettle();
@@ -224,7 +229,8 @@ void main() {
           find.descendant(
               of: calendarSurface, matching: activeBackdropFilters()),
           findsNothing,
-          reason: '日期选择器弹层独立于卡片毛玻璃，保持实色底面');
+          reason: '模糊由外层面板负责，内容不再叠一层');
+      expect(find.byType(GlassPanel), findsOneWidget);
       await _capture(tester, capture, 'calendar-$profile');
       await theme.setFrostedGlass(false);
       await tester.pumpAndSettle();

@@ -25,7 +25,6 @@ Widget _drawer(VoidCallback onGrades) => HomeServiceDrawer(
       checkedIn: false,
       streakDays: 0,
       checkInLoading: false,
-      showCheckInDot: false,
       announcements: const [],
       unreadAnnouncements: const [],
       onCheckIn: () {},
@@ -36,6 +35,7 @@ Widget _drawer(VoidCallback onGrades) => HomeServiceDrawer(
       onOpenExamSchedule: () {},
       onOpenFeedback: () {},
       onOpenWaterSectionDirectory: () {},
+      onOpenPolls: () {},
     );
 
 Widget _scroller(bool lazy) {
@@ -190,7 +190,7 @@ void main() {
               'background-$dark-$layout-$fill');
           if (!fill) {
             final base =
-                dark ? kCleanWarmBackgroundDark : kCleanWarmBackgroundLight;
+                dark ? kCleanBackgroundDark : kCleanBackgroundLight;
             final expected = Color.alphaBlend(
                     dark
                         ? Colors.black.withValues(alpha: .35)
@@ -245,7 +245,7 @@ void main() {
       final surface =
           find.descendant(of: selector, matching: find.byType(AppCardSurface));
       expect(surface, findsOneWidget);
-      expect(tester.getSize(surface).height, 48);
+      expect(tester.getSize(surface).height, 44);
       final mask = profile == 'dark'
           ? Colors.black.withValues(alpha: .35)
           : Colors.white.withValues(alpha: .25);
@@ -342,24 +342,26 @@ void main() {
         await tester.pump();
         await edge.moveBy(const Offset(0, -140));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(scroll.position.pixels, offset);
-        expect(await _pixels(tester, capture, sample, '$kind-$profile-held'),
-            before);
+        expect(scroll.position.pixels, greaterThan(offset), reason: '滑到头有回弹');
+        if (kind != 'drawer') expect(activeBackdropFilters(), findsWidgets);
         await edge.up();
         await tester.pumpAndSettle();
+        expect(scroll.position.pixels, offset);
         expect(
             await _pixels(tester, capture, sample, '$kind-$profile-released'),
             before);
 
         if (kind == 'drawer') {
           expect(tester.getSize(find.byType(CustomBackgroundLayer)).width, 390);
-          expect(find.byType(AppCardDivider), findsNWidgets(4));
+          expect(find.byType(AppCardDivider), findsNWidgets(6));
           expect(
               find.descendant(
                   of: find.byType(AppCardDivider),
                   matching: find.byType(DecoratedBox)),
-              findsNWidgets(4),
+              findsNWidgets(6),
               reason: '抽屉内固定实色表面保留分割线绘制');
+          await tester.ensureVisible(find.text('成绩查询'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('成绩查询'));
           expect(gradeTaps, 1);
         }

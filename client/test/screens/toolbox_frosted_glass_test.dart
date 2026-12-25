@@ -9,7 +9,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/screens/toolbox_screen.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
-import 'package:shenliyuan/widgets/glass_container.dart';
+import 'package:shenliyuan/widgets/app_scroll_behavior.dart';
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
 import '../helpers/load_test_fonts.dart';
@@ -43,8 +43,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(activeBackdropFilters(), findsNothing);
-    expect(find.text('二课分查询'), findsOneWidget);
-    expect(find.text('更多工具'), findsOneWidget);
+    expect(find.text('二课分'), findsOneWidget);
+    expect(find.text('常用网站'), findsOneWidget);
   });
 
   testWidgets('毛玻璃开启时 Toolbox 卡片包含 BackdropFilter', (tester) async {
@@ -57,8 +57,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(activeBackdropFilters(), findsWidgets);
-    expect(find.text('二课分查询'), findsOneWidget);
-    expect(find.text('更多工具'), findsOneWidget);
+    expect(find.text('二课分'), findsOneWidget);
+    expect(find.text('常用网站'), findsOneWidget);
   });
 
   for (final profile in ['light', 'dark', 'large-text', 'wide-phone']) {
@@ -82,7 +82,10 @@ void main() {
             textScaler: profile == 'large-text'
                 ? GoldenTextProfile.large.scaler
                 : TextScaler.noScaling,
-            home: const ToolboxScreen(),
+            // 与正式入口一致：毛玻璃下关闭系统拉伸，避免材质被拉出白边。
+            home: const ScrollConfiguration(
+                behavior: AppScrollBehavior(frostedGlass: true),
+                child: ToolboxScreen()),
           ),
         ),
       ));
@@ -97,12 +100,14 @@ void main() {
       await tester.pumpAndSettle();
       final card = find
           .ancestor(
-              of: find.text('考试日程'), matching: find.byType(GlassContainer))
+              of: find.text('考试'), matching: find.byType(AppCardSurface))
           .first;
       final rect = tester.getRect(card);
-      final sample = Offset(rect.right - 24, rect.center.dy);
       Future<List<int>> pixels(String state) async {
         return (await tester.runAsync(() async {
+          // 取卡片右侧留白并跟着卡片走，页面回弹时始终落在卡片底色上。
+          final current = tester.getRect(card);
+          final sample = Offset(current.right - 3, current.center.dy);
           final boundary = capture.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
           final image = await boundary.toImage();
@@ -133,8 +138,9 @@ void main() {
       await gesture.moveBy(const Offset(0, 120));
       await tester.pump(const Duration(milliseconds: 100));
       final during = await pixels('drag');
+      // 卡片移动后透出的壁纸位置不同，只允许这部分色差。
       for (var i = 0; i < 4; i++) {
-        expect(during[i], closeTo(before[i], 3), reason: '滚动不能切换材质或透明度');
+        expect(during[i], closeTo(before[i], 30), reason: '滚动不能切换材质或透明度');
       }
       await gesture.up();
       await tester.pumpAndSettle();
@@ -150,7 +156,7 @@ void main() {
         expect(scroll.position.pixels, greaterThan(0));
         final scrolling = await pixels('scrolling');
         for (var i = 0; i < 4; i++) {
-          expect(scrolling[i], closeTo(before[i], 3));
+          expect(scrolling[i], closeTo(before[i], 30));
         }
         await scrollGesture.up();
         await tester.pumpAndSettle();
@@ -158,11 +164,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(await pixels('returned'), before);
       }
-      final material =
-          find.descendant(of: card, matching: find.byType(AppCardSurface));
       final fill = find
           .descendant(
-              of: material,
+              of: card,
               matching: find.byWidgetPredicate(
                 (widget) =>
                     widget is DecoratedBox &&
@@ -172,22 +176,23 @@ void main() {
           .first;
       BoxDecoration decoration() =>
           tester.widget<DecoratedBox>(fill).decoration as BoxDecoration;
-      expect(decoration().color!.a, closeTo(.925, 0.01));
-      expect(decoration().border, isNull);
-      await theme.setComponentOpacity(.85);
+      expect(decoration().color!.a, closeTo(glassCardOpacity(.925, 1), 0.01));
+      // 玻璃卡片只有一道细亮边。
+      expect((decoration().border! as Border).top.width, .8);
+      await theme.setComponentOpacity(.9);
       await tester.pumpAndSettle();
-      expect(decoration().color!.a, closeTo(.85, 0.01));
+      expect(decoration().color!.a, closeTo(glassCardOpacity(.9, 1), 0.01));
       for (final strength in [.35, 0.0, 1.0]) {
         await theme.setFrostedGlassStrength(strength);
         await tester.pumpAndSettle();
-        expect(decoration().color!.a, closeTo(.85, 0.01));
+        expect(decoration().color!.a, closeTo(glassCardOpacity(.9, strength), 0.01));
         expect(find.byWidgetPredicate((widget) => widget is BackdropFilter && widget.enabled),
             strength == 0 ? findsNothing : findsWidgets);
       }
       await theme.setFrostedGlass(false);
       await tester.pumpAndSettle();
       expect(activeBackdropFilters(), findsNothing);
-      expect(decoration().color!.a, closeTo(.85, .01));
+      expect(decoration().color!.a, closeTo(.9, .01));
       await theme.setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.off);
       await tester.pumpAndSettle();
       expect(decoration().color!.a, 1);

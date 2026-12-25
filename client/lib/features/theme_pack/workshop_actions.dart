@@ -8,14 +8,14 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
     final (installed, drafts) = options;
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
 
-    final chosen = await showModalBottomSheet<Object>(
+    final chosen = await showAppModalBottomSheet<Object>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         return AppCardSurface(
           decoration: BoxDecoration(
             color: Theme.of(sheetCtx).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             child: ListView(
@@ -215,9 +215,7 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
         await provider.applyEditedAppearance(appearance, groups);
         if (!mounted) return;
         _editor.applied(appearance);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('主题已应用')),
-        );
+        AppFeedback.success('主题已应用', context: context);
         return;
       }
       final appVer = widget.appVersion ?? await _resolveAppVersion();
@@ -281,9 +279,7 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
             await file.writeAsBytes(bytes, flush: true);
           }
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('已保存 $fileName')),
-            );
+            AppFeedback.success('已保存 $fileName', context: context);
           }
         }
       }

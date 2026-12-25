@@ -371,7 +371,7 @@ void main() {
                 ? Offset(rect.right - 8, rect.bottom - 8)
                 : Offset(rect.right - 12, rect.top + 12),
             outside: Offset(12, rect.top + 12));
-        expect(activeBackdropFilters(), findsNothing);
+        expect(activeBackdropFilters(), findsOneWidget);
         _expectNoFilterUnderFade();
       }
       await tester.pumpAndSettle();

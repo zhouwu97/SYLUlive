@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_spacing.dart';
-import '../../theme/app_text_styles.dart';
 import '../app_card.dart';
 
-/// 液态底栏与毛玻璃共用的预设行，放在对应的 RadioGroup 内。
+/// 液态底栏与毛玻璃共用的预设行。
 class SettingsEffectOption<T> extends StatelessWidget {
   const SettingsEffectOption({
     super.key,
@@ -26,8 +25,11 @@ class SettingsEffectOption<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
+    final opacity = enabled ? 1.0 : .5;
     return Semantics(
       button: true,
+      inMutuallyExclusiveGroup: true,
       selected: selected,
       enabled: enabled,
       label: '$title，$description',
@@ -37,27 +39,39 @@ class SettingsEffectOption<T> extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                horizontal: AppSpacing.lg, vertical: 10),
             child: Row(children: [
-              Radio<T>(value: value, enabled: enabled),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Text(title,
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: (AppThemeTokens.of(context).textPrimary)
-                          .withValues(alpha: enabled ? 1 : .5),
-                    )),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          height: 1.35,
+                          color:
+                              tokens.textPrimary.withValues(alpha: opacity),
+                        )),
+                    const SizedBox(height: 1),
+                    Text(description,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: appContentSecondaryColor(
+                                  context, tokens.textSecondary)
+                              .withValues(alpha: opacity),
+                        )),
+                  ],
+                ),
               ),
-              Flexible(
-                flex: 2,
-                child: Text(description,
-                    textAlign: TextAlign.end,
-                    style: AppTextStyles.labelMedium.copyWith(
-                      color: appContentSecondaryColor(
-                              context, AppThemeTokens.of(context).textSecondary)
-                          .withValues(alpha: enabled ? 1 : .5),
-                    )),
+              const SizedBox(width: AppSpacing.md),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 22,
+                color: (selected ? tokens.primary : tokens.textTertiary)
+                    .withValues(alpha: opacity),
               ),
             ]),
           ),

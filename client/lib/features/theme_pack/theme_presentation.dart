@@ -515,7 +515,7 @@ class ThemeHeaderFrame extends StatelessWidget {
           inHeroPane ||
           context.findAncestorWidgetOfExactType<ThemeHeroPane>() != null) &&
       ThemePresentationOverride.maybeOf(context) == null &&
-      ModalRoute.of(context)?.isFirst != false;
+      ModalRoute.isFirstOf(context) != false;
 }
 
 /// 首页（home）信息流顶部主题页头：仅在配置了 home 布局或装饰时渲染，默认路径高度为 0。
@@ -603,7 +603,7 @@ class HomeThemedHeaderBanner extends StatelessWidget {
                       '沈理社区',
                       style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         color: tokens.textPrimary,
                       ),
                     ),
@@ -626,7 +626,7 @@ class HomeThemedHeaderBanner extends StatelessWidget {
                     textAlign: layout.textAlign,
                     style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       color: tokens.textPrimary,
                     ),
                   ),

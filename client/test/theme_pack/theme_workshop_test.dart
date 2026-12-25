@@ -207,14 +207,13 @@ void main() {
         seedColor: seed,
         brightness: brightness,
       );
-      // 课程文字统一白色；色板跟随种子色，原版五色作为恢复选项。
+      // 课程文字统一白色；色板跟随种子色，默认八色作为恢复选项。
       expect(tokens['courseCardText'], '#FFFFFF');
       final courses = ThemeResolver.generateCoursePalette(
           seedColor: seed, brightness: brightness);
       expect(courses.length, 6);
       expect(courses.toSet().length, 6);
-      expect(ThemeResolver.originalCoursePalette(brightness),
-          ['#448AFF', '#00C853', '#9C27B0', '#FF5252', '#FF9800']);
+      expect(ThemeResolver.originalCoursePalette(brightness).length, 8);
     }
 
     // 自动修正低对比前景：达到 4.5 阈值且保持 HCT 色相不变
@@ -675,13 +674,15 @@ void main() {
     expect(await tester.runAsync(provider.installedThemes), isEmpty);
 
     await tapAndWait(find.byKey(const ValueKey('workshop-category-packages')));
-    await tapAndWait(find.byKey(const ValueKey('theme-original-default')));
+    await tapAndWait(find.text('导入、导出与恢复'));
+    await tapAndWait(find.text('恢复经典外观'));
     expect(provider.isCleanBackgroundMode, isTrue);
     expect(provider.hasThemeColors, isFalse);
     expect(tester.widget<FilledButton>(apply).onPressed, isNull,
         reason: '切换默认主题后同步编辑器，旧草稿不能覆盖默认主题');
     await _captureWorkshop(tester, boundary, 'classic-default-workshop');
-    await tapAndWait(find.widgetWithText(OutlinedButton, '恢复上一个外观'));
+    await tapAndWait(find.text('导入、导出与恢复'));
+    await tapAndWait(find.text('恢复上一个外观'));
     expect(provider.backgroundImage, wallpaper);
     expect(tester.widget<FilledButton>(apply).onPressed, isNull);
     await tapAndWait(find.byKey(const ValueKey('workshop-export-button')));

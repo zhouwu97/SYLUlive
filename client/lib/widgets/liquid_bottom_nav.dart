@@ -19,8 +19,8 @@ class LiquidBottomNav extends StatefulWidget {
   static const icons = [
     Icons.home_rounded,
     Icons.storefront_rounded,
-    Icons.calendar_month_rounded,
-    Icons.apartment_rounded,
+    Icons.calendar_view_week_rounded,
+    Icons.school_rounded,
     Icons.person_rounded
   ];
   const LiquidBottomNav({

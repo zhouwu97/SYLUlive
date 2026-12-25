@@ -32,25 +32,25 @@ void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
   tearDown(() => AppPreferencesStore.setCustomInstance(null));
 
-  test('不透明度百分比对应实际底色，支持全透明并跨重启恢复', () async {
+  test('不透明度百分比对应实际底色，低于 88% 按下限并跨重启恢复', () async {
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
     await theme.setBackgroundImage('morenbeijing.jpeg');
     final prefs = await AppPreferencesStore.getInstance();
     for (final (level, opacity) in [
-      (-1.0, 0.0),
-      (0.0, 0.0),
-      (.25, .25),
-      (.42, .42),
-      (.5, .5),
-      (.75, .75),
+      (-1.0, .88),
+      (0.0, .88),
+      (.25, .88),
+      (.88, .88),
+      (.92, .92),
+      (.95, .95),
       (1.0, 1.0),
       (2.0, 1.0),
     ]) {
       expect(await theme.setComponentOpacityLevel(level), isTrue);
       expect(theme.componentOpacity, opacity);
       expect(theme.effectiveComponentOpacity, opacity);
-      expect(theme.componentOpacityLevel, level.clamp(0.0, 1.0));
+      expect(theme.componentOpacityLevel, opacity);
       expect(prefs.getDouble('background_transparency'), opacity);
       final restored = ThemeProvider(loadOnStart: false);
       addTearDown(restored.dispose);
@@ -66,12 +66,12 @@ void main() {
   });
 
   for (final (stored, level) in [
-    (.1, .1),
-    (.75, .75),
-    (.875, .875),
+    (.1, .88),
+    (.75, .88),
+    (.9, .9),
     (.95, .95),
     (1.0, 1.0),
-    (-.1, 0.0),
+    (-.1, .88),
     (1.2, 1.0),
     (double.nan, 1.0),
     (double.infinity, 1.0),
@@ -104,21 +104,22 @@ void main() {
     final theme = ThemeProvider();
     addTearDown(theme.dispose);
     expect(theme.componentOpacity, .1);
-    expect(theme.effectiveComponentOpacity, .1);
+    expect(theme.effectiveComponentOpacity, .88);
     for (final glass in [true, false]) {
       await theme.setFrostedGlass(glass);
-      expect(theme.effectiveComponentOpacity, .1);
+      expect(theme.effectiveComponentOpacity,
+          glass ? glassCardOpacity(.88, 1) : .88);
     }
     await theme.setCleanBackgroundMode();
     expect(theme.effectiveComponentOpacity, 1);
     await theme.trySetCustomBackgroundMode();
-    expect(theme.effectiveComponentOpacity, .1);
+    expect(theme.effectiveComponentOpacity, .88);
     expect(await theme.setComponentOpacity(.2), isTrue);
     final restored = ThemeProvider(loadOnStart: false);
     addTearDown(restored.dispose);
     await restored.loadThemeForTesting();
     expect(restored.componentOpacity, .2);
-    expect(restored.effectiveComponentOpacity, .2);
+    expect(restored.effectiveComponentOpacity, .88);
     final prefs = await AppPreferencesStore.getInstance();
     expect(prefs.getDouble('background_transparency'), .2);
   });
@@ -238,15 +239,16 @@ void main() {
     await theme.setBackgroundImage('morenbeijing.jpeg');
     for (final (mode, level, expected, strength) in [
       (FrostedGlassPerformanceMode.off, 1.0, 1.0, 0.0),
-      (FrostedGlassPerformanceMode.highPerformance, .75, .75, .35),
-      (FrostedGlassPerformanceMode.highQuality, 0.0, 0.0, 1.0),
+      (FrostedGlassPerformanceMode.highPerformance, .88, .88, .35),
+      (FrostedGlassPerformanceMode.highQuality, .88, .88, 1.0),
     ]) {
       await theme.setComponentOpacity(.43);
       store.opacityWrites.clear();
       await theme.setFrostedGlassPerformanceMode(mode);
       expect(theme.componentOpacityLevel, level);
       expect(theme.componentOpacity, expected);
-      expect(theme.effectiveComponentOpacity, expected);
+      expect(theme.effectiveComponentOpacity,
+          glassCardOpacity(expected, strength));
       expect(theme.frostedGlassStrength, strength);
       expect(theme.frostedGlassPerformanceMode, mode);
       expect(store.getDouble('background_transparency'), expected);
@@ -270,18 +272,18 @@ void main() {
     await freshTheme.setBackgroundImage('morenbeijing.jpeg');
     await freshTheme
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
-    expect(freshTheme.componentOpacityLevel, closeTo(.65, 1e-6));
-    expect(freshTheme.componentOpacity, closeTo(.65, 1e-12));
+    expect(freshTheme.componentOpacityLevel, closeTo(.94, 1e-6));
+    expect(freshTheme.componentOpacity, closeTo(.94, 1e-12));
     expect(freshTheme.frostedGlassStrength, .65);
 
-    await freshTheme.setComponentOpacityLevel(.5);
+    await freshTheme.setComponentOpacityLevel(.92);
     await freshTheme.setFrostedGlassStrength(.65);
     await freshTheme
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.highQuality);
     await freshTheme
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
-    expect(freshTheme.componentOpacityLevel, .5);
-    expect(freshTheme.componentOpacity, .5);
+    expect(freshTheme.componentOpacityLevel, .92);
+    expect(freshTheme.componentOpacity, .92);
     expect(freshTheme.frostedGlassStrength, .65);
 
     await theme.setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.off);
@@ -301,14 +303,14 @@ void main() {
     await theme.setBackgroundImage('morenbeijing.jpeg');
     final preset = theme.setFrostedGlassPerformanceMode(
         FrostedGlassPerformanceMode.highPerformance);
-    final manual = theme.setComponentOpacityLevel(.46);
-    expect(theme.componentOpacity, .46);
+    final manual = theme.setComponentOpacityLevel(.93);
+    expect(theme.componentOpacity, .93);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     await Future<void>.delayed(Duration.zero);
     store.writes.single.$2.complete(true);
     expect(await preset, isTrue);
     expect(await manual, isTrue);
-    expect(store.getDouble('background_transparency'), .46);
+    expect(store.getDouble('background_transparency'), .93);
     expect(store.getDouble('frosted_glass_strength'), .35);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
   });
@@ -328,7 +330,7 @@ void main() {
       final enabled = theme.frostedGlass;
       expect(theme.frostedGlassPerformanceMode, preset);
 
-      await theme.setComponentOpacityLevel(.46);
+      await theme.setComponentOpacityLevel(.93);
       expect(
           theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
       expect(theme.frostedGlassStrength, strength);
@@ -338,7 +340,7 @@ void main() {
       await restored.loadThemeForTesting();
       expect(restored.frostedGlassPerformanceMode,
           FrostedGlassPerformanceMode.custom);
-      expect(restored.componentOpacity, .46);
+      expect(restored.componentOpacity, .93);
       expect(restored.frostedGlassStrength, strength);
       expect(restored.frostedGlass, enabled);
 
@@ -359,7 +361,7 @@ void main() {
       double.infinity,
       -.1,
       1.2,
-      .35,
+      .45,
       1.0,
       .51
     ]) {
@@ -377,17 +379,22 @@ void main() {
           ? (custom * 100).round() / 100
           : .65;
       expect(theme.frostedGlassStrength, expectedCustom);
-      expect(theme.componentOpacityLevel, closeTo(expectedCustom, 1e-6));
+      final expectedOpacity = custom == .45 || custom == .51
+          ? kMinCardOpacity
+          : custom == 1.0
+              ? 1.0
+              : .94;
+      expect(theme.componentOpacityLevel, closeTo(expectedOpacity, 1e-6));
       await theme.setFrostedGlassStrength(.51);
-      await theme.setComponentOpacityLevel(.51);
+      await theme.setComponentOpacityLevel(.91);
       final restored = ThemeProvider(loadOnStart: false);
       await restored.loadThemeForTesting();
       expect(restored.frostedGlassStrength, .51);
-      expect(restored.componentOpacityLevel, closeTo(.51, 1e-6));
+      expect(restored.componentOpacityLevel, closeTo(.91, 1e-6));
       await restored
           .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
       expect(restored.frostedGlassStrength, .51);
-      expect(restored.componentOpacityLevel, closeTo(.51, 1e-6));
+      expect(restored.componentOpacityLevel, closeTo(.91, 1e-6));
       theme.dispose();
       restored.dispose();
     }
@@ -397,23 +404,23 @@ void main() {
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
     await theme.setBackgroundImage('morenbeijing.jpeg');
-    await theme.setComponentOpacityLevel(.75);
+    await theme.setComponentOpacityLevel(.88);
     await theme.setFrostedGlassStrength(.5);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     await theme.setFrostedGlassStrength(.35);
     expect(theme.frostedGlassPerformanceMode,
         FrostedGlassPerformanceMode.highPerformance);
     expect(theme.frostedGlassCustomStrength, .5);
-    expect(theme.customComponentOpacityLevel, .75);
+    expect(theme.customComponentOpacityLevel, .88);
 
     await theme
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     expect(theme.frostedGlassStrength, .5);
-    expect(theme.componentOpacityLevel, closeTo(.75, 1e-6));
+    expect(theme.componentOpacityLevel, closeTo(.88, 1e-6));
 
     // 0% 模糊也是合法的自定义组合，恢复时保持关闭模糊。
-    await theme.setComponentOpacityLevel(.4);
+    await theme.setComponentOpacityLevel(.9);
     await theme.setFrostedGlassStrength(0);
     await theme.setFrostedGlassPerformanceMode(
         FrostedGlassPerformanceMode.highQuality);
@@ -424,22 +431,22 @@ void main() {
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
     expect(restored.frostedGlass, isFalse);
     expect(restored.frostedGlassStrength, 0);
-    expect(restored.componentOpacityLevel, closeTo(.4, 1e-6));
+    expect(restored.componentOpacityLevel, closeTo(.9, 1e-6));
     expect(
         restored.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
   });
 
-  test('旧版记成预设值的自定义记忆回退到默认 65%', () async {
+  test('旧版记成预设值的自定义记忆回退到默认组合', () async {
     AppPreferencesStore.setMockInitialValues({
       'background_mode': 'custom',
       'frosted_glass_custom_strength': .35,
-      'custom_component_opacity_level': .75,
+      'custom_component_opacity_level': .88,
     });
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
     await theme.loadThemeForTesting();
     expect(theme.frostedGlassCustomStrength, .65);
-    expect(theme.customComponentOpacityLevel, .65);
+    expect(theme.customComponentOpacityLevel, .94);
   });
 
   test('手动零强度关闭并跨重启恢复，不重设卡片不透明度', () async {
@@ -448,24 +455,24 @@ void main() {
     await theme.setBackgroundImage('morenbeijing.jpeg');
     await theme.setFrostedGlassPerformanceMode(
         FrostedGlassPerformanceMode.highQuality);
-    await theme.setComponentOpacityLevel(.43);
+    await theme.setComponentOpacityLevel(.93);
     await theme.setFrostedGlassStrength(.004);
     expect(theme.frostedGlassStrength, 0);
     expect(theme.frostedGlass, isFalse);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
-    expect(theme.componentOpacity, .43);
+    expect(theme.componentOpacity, .93);
     final restored = ThemeProvider(loadOnStart: false);
     addTearDown(restored.dispose);
     await restored.loadThemeForTesting();
     expect(restored.frostedGlass, isFalse);
     expect(
         restored.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
-    expect(restored.componentOpacity, .43);
+    expect(restored.componentOpacity, .93);
     await restored.setFrostedGlassStrength(.35);
     expect(restored.frostedGlassPerformanceMode,
         FrostedGlassPerformanceMode.custom);
     expect(restored.frostedGlass, isTrue);
-    expect(restored.componentOpacity, .43);
+    expect(restored.componentOpacity, .93);
   });
 
   test('旧零强度自定义记录在同步和异步加载后均匹配关闭', () async {

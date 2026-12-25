@@ -4,9 +4,6 @@ import '../app_card.dart';
 
 /// 专用的全宽 Slider 设置项组件 (支持 valueText / valueLabel 兼容)
 class SettingsSliderTile extends StatefulWidget {
-  final IconData? icon;
-  final Color? iconColor;
-  final Color? iconBgColor;
   final String title;
   final String? subtitle;
   final double value;
@@ -22,9 +19,6 @@ class SettingsSliderTile extends StatefulWidget {
 
   const SettingsSliderTile({
     super.key,
-    this.icon,
-    this.iconColor,
-    this.iconBgColor,
     required this.title,
     this.subtitle,
     required this.value,
@@ -69,7 +63,6 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppThemeTokens.of(context).primary;
 
     final value = _dragValue ?? widget.value;
@@ -79,11 +72,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
         widget.valueText ??
         widget.valueLabel ??
         '';
-    final effectiveIconColor = widget.iconColor ?? primaryColor;
-    final effectiveIconBgColor = widget.iconBgColor ??
-        (isDark
-            ? AppThemeTokens.of(context).primary.withValues(alpha: 0.15)
-            : AppThemeTokens.of(context).primaryContainer);
+    final tokens = AppThemeTokens.of(context);
 
     return Opacity(
       opacity: widget.enabled ? 1.0 : 0.5,
@@ -94,22 +83,6 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
           children: [
             Row(
               children: [
-                if (widget.icon != null) ...[
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: effectiveIconBgColor,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Icon(
-                      widget.icon,
-                      size: 22,
-                      color: effectiveIconColor,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,9 +90,8 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                       Text(
                         widget.title,
                         style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: AppThemeTokens.of(context).textPrimary,
+                          fontSize: 16,
+                          color: tokens.textPrimary,
                         ),
                       ),
                       if (widget.subtitle != null) ...[
@@ -127,7 +99,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                         Text(
                           widget.subtitle!,
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: appContentSecondaryColor(context,
                                 AppThemeTokens.of(context).textSecondary),
                           ),
@@ -141,39 +113,44 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: primaryColor,
+                      fontSize: 15,
+                      color: appContentSecondaryColor(
+                          context, tokens.textSecondary),
                     ),
                   ),
                 ],
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 4,
                 activeTrackColor: primaryColor,
-                inactiveTrackColor: isDark
-                    ? Colors.white.withValues(alpha: 0.15)
-                    : const Color(0xFFE5E0D8), // theme: fixed — 未选中轨道的中性对照色
-                thumbColor: primaryColor,
-                overlayColor: primaryColor.withValues(alpha: 0.12),
+                activeTickMarkColor: Colors.transparent,
+                inactiveTickMarkColor: tokens.textDisabled,
+                inactiveTrackColor: tokens.surfaceMuted,
+                thumbColor: Colors.white,
+                overlayColor: Colors.transparent,
                 thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 9,
-                  elevation: 2,
+                  enabledThumbRadius: 11,
+                  elevation: 3,
                 ),
+                // 外圈与圆钮同大：轨道两端对齐标题和数值，圆钮在尽头也整个可按。
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
               ),
-              child: Slider(
-                value: value,
-                min: widget.min,
-                max: widget.max,
-                divisions: widget.divisions,
-                semanticFormatterCallback: widget.semanticFormatterCallback,
-                onChangeStart:
-                    widget.applyOnRelease ? (v) => _dragValue = v : null,
-                onChanged: widget.enabled ? _change : null,
-                onChangeEnd: widget.applyOnRelease ? _finish : null,
+              child: SizedBox(
+                height: 36,
+                child: Slider(
+                  value: value,
+                  min: widget.min,
+                  max: widget.max,
+                  divisions: widget.divisions,
+                  semanticFormatterCallback: widget.semanticFormatterCallback,
+                  onChangeStart:
+                      widget.applyOnRelease ? (v) => _dragValue = v : null,
+                  onChanged: widget.enabled ? _change : null,
+                  onChangeEnd: widget.applyOnRelease ? _finish : null,
+                ),
               ),
             ),
           ],

@@ -171,12 +171,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final primary = FilledButton.icon(
       onPressed: _busy ? null : _act,
       style: FilledButton.styleFrom(
-        foregroundColor: colors.onPrimary,
-        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimaryFill,
+        backgroundColor: colors.primaryFill,
         minimumSize: const Size.fromHeight(48),
         visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
       icon: Icon(
           external

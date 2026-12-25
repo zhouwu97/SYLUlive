@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import 'package:provider/provider.dart';
 
@@ -7,7 +8,6 @@ import '../../providers/auth_provider.dart';
 import '../../screens/account_security_screen.dart';
 import '../../screens/login_screen.dart';
 import '../cached_avatar.dart';
-import 'settings_status_badge.dart';
 import '../app_card.dart';
 
 /// 设置页账号摘要卡片组件 (恢复大气舒展样式)
@@ -16,7 +16,6 @@ class SettingsAccountHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final auth = context.watch<AuthProvider>();
     final isLoggedIn = auth.isLoggedIn && auth.user != null;
     final user = auth.user;
@@ -24,14 +23,11 @@ class SettingsAccountHeader extends StatelessWidget {
     String title;
     String subtitle;
     String? avatarUrl;
-    bool isEmailBound = false;
 
     if (isLoggedIn && user != null) {
       title = user.nickname.trim().isNotEmpty ? user.nickname.trim() : '沈理用户';
-      isEmailBound = user.emailBound;
-
       subtitle = user.loginAccount.isNotEmpty
-          ? 'App 账号：${user.loginAccount}'
+          ? user.loginAccount
           : 'App ID ${user.id}';
       if (user.avatar.trim().isNotEmpty) {
         avatarUrl = ApiConstants.fullUrl(user.avatar.trim());
@@ -43,27 +39,13 @@ class SettingsAccountHeader extends StatelessWidget {
     }
 
     return AppCardSurface(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 18),
       decoration: BoxDecoration(
         color: AppThemeTokens.of(context).card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : AppThemeTokens.of(context).divider,
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.025),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -90,11 +72,11 @@ class SettingsAccountHeader extends StatelessWidget {
               child: Row(
                 children: [
                   SizedBox(
-                    width: 54,
-                    height: 54,
+                    width: 60,
+                    height: 60,
                     child: CachedAvatar(
                       imageUrl: avatarUrl,
-                      radius: 27,
+                      radius: 30,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -107,8 +89,8 @@ class SettingsAccountHeader extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w600,
                             color: AppThemeTokens.of(context).textPrimary,
                           ),
                         ),
@@ -118,28 +100,11 @@ class SettingsAccountHeader extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppThemeTokens.of(context).textSecondary,
+                            fontSize: 14,
+                            color: appContentSecondaryColor(
+                                context, AppThemeTokens.of(context).textSecondary),
                           ),
                         ),
-                        if (isLoggedIn) ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const SettingsStatusBadge(
-                                label: 'App 账号',
-                                type: SettingsStatusBadgeType.neutral,
-                              ),
-                              const SizedBox(width: 6),
-                              SettingsStatusBadge(
-                                label: isEmailBound ? '邮箱已绑定' : '未绑定邮箱',
-                                type: isEmailBound
-                                    ? SettingsStatusBadgeType.success
-                                    : SettingsStatusBadgeType.neutral,
-                              ),
-                            ],
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -147,11 +112,7 @@ class SettingsAccountHeader extends StatelessWidget {
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 22,
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.3)
-                        : AppThemeTokens.of(context)
-                            .textSecondary
-                            .withValues(alpha: 0.5),
+                    color: AppThemeTokens.of(context).chevron,
                   ),
                 ],
               ),

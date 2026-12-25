@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -20,6 +21,8 @@ import 'theme_manifest.dart';
 import 'theme_pack_codec.dart';
 import 'theme_store_repository.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class AdminThemeReviewScreen extends StatefulWidget {
   const AdminThemeReviewScreen({
@@ -191,16 +194,12 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
         session: session!,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已下架《${item.name}》')),
-        );
+        AppFeedback.success('已下架《${item.name}》', context: context);
         await _load();
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        AppFeedback.info(e.toString(), context: context);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -213,7 +212,7 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
     final authorized = _ownsSession(auth, _session);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('主题审核'),
         bottom: TabBar(
           controller: _tabController,
@@ -222,7 +221,7 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
             Tab(text: '已上架 (${_approved.length})'),
           ],
         ),
-      ),
+      )),
       body: !authorized
           ? const Center(child: Text('需要有效的管理员会话才能操作主题审核'))
           : _loading && _pending.isEmpty && _approved.isEmpty
@@ -235,6 +234,7 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                           Text(_error!),
                           const SizedBox(height: 8),
                           FilledButton.tonal(
+                            style: AppThemeTokens.of(context).tonalButton,
                             onPressed: _load,
                             child: const Text('重试'),
                           ),
@@ -244,11 +244,11 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                   : TabBarView(
                       controller: _tabController,
                       children: [
-                        RefreshIndicator(
+                        AppRefreshIndicator(
                           onRefresh: _load,
                           child: _buildPendingList(),
                         ),
-                        RefreshIndicator(
+                        AppRefreshIndicator(
                           onRefresh: _load,
                           child: _buildApprovedList(),
                         ),
@@ -346,10 +346,9 @@ class _AdminThemeReviewScreenState extends State<AdminThemeReviewScreen>
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      color: tokens.textTertiary,
-                    ),
+                    child: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                   ),
                 ],
               ),
@@ -732,11 +731,7 @@ class _AdminThemeReviewDetailScreenState
       _startedPrivateTrialHere = true;
       if (mounted) {
         setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('已开启跨页面试用，可返回各页签检查效果，顶部横条可随时结束'),
-          ),
-        );
+        AppFeedback.success('已开启跨页面试用，可返回各页签检查效果，顶部横条可随时结束', context: context);
       }
     } catch (e) {
       if (mounted) setState(() => _error = '加载私有待审主题包失败：$e');
@@ -770,11 +765,7 @@ class _AdminThemeReviewDetailScreenState
         session: session,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(approve ? '已审核通过并上架' : '已拒绝该主题投稿'),
-        ),
-      );
+      AppFeedback.success(approve ? '已审核通过并上架' : '已拒绝该主题投稿', context: context);
       unawaited(Navigator.of(context).maybePop(true));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -867,9 +858,9 @@ class _AdminThemeReviewDetailScreenState
     final layoutMap = manifestMap?['layout'] as Map?;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text('审核《${sub.name}》v${sub.version}'),
-      ),
+      )),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
@@ -916,6 +907,7 @@ class _AdminThemeReviewDetailScreenState
                         )
                       else
                         FilledButton.tonalIcon(
+                          style: AppThemeTokens.of(context).tonalButton,
                           key: const ValueKey('admin-theme-start-trial'),
                           onPressed: _loadingTrial ? null : _startPrivateTrial,
                           icon: const Icon(Icons.play_arrow_rounded, size: 18),

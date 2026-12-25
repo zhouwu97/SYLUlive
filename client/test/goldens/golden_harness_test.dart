@@ -108,7 +108,7 @@ void main() {
       await first;
     });
 
-    testWidgets('theme provides production CJK font family', (tester) async {
+    testWidgets('theme uses the platform system font', (tester) async {
       await tester.pumpWidget(
         const GoldenTestApp(
           home: Text('渲染测试', style: TextStyle(fontSize: 16)),
@@ -116,7 +116,7 @@ void main() {
       );
 
       final context = tester.element(find.text('渲染测试'));
-      expect(Theme.of(context).textTheme.bodyMedium?.fontFamily, 'NotoSansCJKsc');
+      expect(Theme.of(context).textTheme.bodyMedium?.fontFamily, 'Roboto');
       expect(tester.takeException(), isNull);
     });
   });

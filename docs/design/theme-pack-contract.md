@@ -75,7 +75,7 @@ UTF-8 编码，大小不超过 64KB。
 | `tokens` | object | 是 | 第 3 节的全部 Token 都要给出。值为 `#RRGGBB`；标注了"可透明"的 Token 也可以用 `#AARRGGBB` |
 | `coursePalette` | string[] | 是 | 5–12 个 `#RRGGBB` |
 | `wallpapers` | object | 否 | 键为 `global`、`home`、`schedule`、`me`、`secondary`，值为壁纸对象或 null |
-| `componentOpacity` | number | 否 | 0–1.0，默认 1.0。百分比直接对应卡片底色不透明度；明暗两套分别生效，系统切换明暗时随之切换。低于 0.75 的主题包需将 `minAppVersion` 设为支持该范围的客户端版本 |
+| `componentOpacity` | number | 否 | 0–1.0，默认 1.0。百分比直接对应卡片底色不透明度；明暗两套分别生效，系统切换明暗时随之切换。低于 0.75 的主题包需将 `minAppVersion` 设为支持该范围的客户端版本。客户端显示时下限为 0.88，更低的值仍可导入，按 0.88 绘制；开启毛玻璃时，再按 `frostedGlass.strength` 变透：实际不透明度 = 该值 ×（1 − 0.43 × 强度）；课表课程块不受此限 |
 | `frostedGlass` | object | 否 | `{ "enabled": bool, "strength": 0–1 }` |
 | `cardStyle` | object | 否 | 共享卡片样式，见 2.7 节；省略时保留当前组件默认样式 |
 | `decorations` | object | 否 | 三个页头的背景图与贴纸，见 2.8 节；明暗分别生效 |
@@ -128,7 +128,7 @@ UTF-8 编码，大小不超过 64KB。
 - 字体只替换 App 正文所用的字体（`ThemeData.fontFamily`）。
 - 等宽字体（代码、日志等处显式写着 `fontFamily: 'monospace'` 的地方）不受影响。
 - 字号和文字缩放仍由用户的字号设置决定，主题不改变它们。
-- 字体里缺少的字形，按顺序回退到内置的 `NotoSansCJKsc` 和表情字体。
+- 字体里缺少的字形交给系统字体显示。默认外观不带字体，直接用手机系统字体。
 - 桌面小部件不使用主题字体：Android 的 RemoteViews 不能加载 App 私有目录中的字体文件。
 
 ### 2.6 `launcherIcon`
@@ -173,7 +173,7 @@ UTF-8 编码，大小不超过 64KB。
 | `borderWidth` | 0–2，单位 dp；颜色只读取 cardBorder；省略时沿用组件默认描边 |
 | `shadow` | `none`、`soft`、`medium`；省略时沿用组件默认阴影。soft 为黑色 8%／12%（亮／暗），offset (0,2)、blur 8；medium 为黑色 12%／18%，offset (0,4)、blur 16；spread 均为 0 |
 
-作用对象是首批范围中的共享内容卡片、帖子卡片、商品卡片和 AI 内容卡片。课程色块、输入控件、弹层、系统控件及用户图片不套用这组卡片几何参数；它们仍读取各自的 Token 和 AppShape。componentOpacity 只影响容器底面，不给文字、商品照片、头像和操作按钮整体加透明度。
+作用对象是首批范围中的共享内容卡片、帖子卡片、商品卡片和 AI 内容卡片。课程色块、输入控件、弹层、系统控件及用户图片不套用这组卡片几何参数；它们仍读取各自的 Token 和 AppShape。componentOpacity 只影响容器底面，不给文字、商品照片、头像和操作按钮整体加透明度。 首页、版块、搜索、个人主页的帖子列表和帖子详情固定为实色底，不随 componentOpacity 与毛玻璃变化，也不透出壁纸。
 
 平板分栏课表在课表区域绘制 `schedule` 壁纸，横屏优先使用 `landscape`。今日概览和周网格之间与外缘留出壁纸区域。今日概览与周网格容器使用 `componentOpacity`、`frostedGlass`、`cardStyle` 和 `cardArt`。概览内的课程色块使用 `coursePalette` 和 `courseCardText`。
 
@@ -264,51 +264,51 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 
 | Token | 用途 | 默认亮色 | 默认暗色 | 可透明 |
 | --- | --- | --- | --- | --- |
-| `primary` | 主强调色、选中态 | `#147C72` | `#7ED6C5` | |
-| `onPrimary` | 主强调色上的内容 | `#FFFFFF` | `#0F2622` | |
-| `primaryContainer` | 弱强调表面 | `#EAF6F3` | `#162B28` | |
-| `onPrimaryContainer` | 弱强调表面上的内容 | `#0F635B` | `#7ED6C5` | |
-| `background` | 页面底色 | `#FFFAF4` | `#111315` | |
-| `surface` | 次级表面 | `#FFFFFF` | `#1A1D1F` | |
-| `surfaceElevated` | 浮层、弹窗 | `#FFFFFF` | `#232729` | |
-| `surfaceMuted` | 弱化表面 | `#F2F3F1` | `#24282A` | |
-| `card` | 卡片 | `#FFFFFF` | `#1A1D1F` | |
-| `cardBorder` | 卡片描边 | `#E2EFEA` | `#303638` | ✓ |
-| `textPrimary` | 正文 | `#1F2328` | `#F2F4F3` | |
-| `textSecondary` | 次要文字 | `#747B82` | `#A7AFAB` | |
-| `textTertiary` | 辅助文字 | `#9AA1A1` | `#8E9894` | |
-| `textDisabled` | 禁用文字 | `#B8BDBA` | `#5A615D` | |
-| `divider` | 分割线 | `#E8EEE9` | `#252A2C` | ✓ |
-| `outline` | 控件描边 | `#E2EFEA` | `#303638` | ✓ |
-| `inputFill` | 输入框 | `#F2F3F1` | `#24282A` | |
-| `inputFillFocused` | 输入框（聚焦） | `#EFF4F1` | `#2B3033` | |
-| `searchFill` | 搜索框 | `#F1F2F0` | `#24282A` | |
-| `tagBackground` | 标签底色 | `#EEF2F0` | `#282D30` | |
-| `tagText` | 标签文字 | `#147C72` | `#90D5C7` | |
+| `primary` | 主强调色、选中态 | `#2A6FEB` | `#7AB0FF` | |
+| `onPrimary` | 主强调色上的内容 | `#FFFFFF` | `#0B1F3F` | |
+| `primaryContainer` | 弱强调表面 | `#E4EEFE` | `#22314A` | |
+| `onPrimaryContainer` | 弱强调表面上的内容 | `#1F5FCC` | `#9CC3FF` | |
+| `background` | 页面底色 | `#F2F2F7` | `#14161A` | |
+| `surface` | 次级表面 | `#FFFFFF` | `#1E2126` | |
+| `surfaceElevated` | 浮层、弹窗 | `#FFFFFF` | `#272B31` | |
+| `surfaceMuted` | 弱化表面 | `#EDEDF1` | `#2B2F36` | |
+| `card` | 卡片 | `#FFFFFF` | `#1E2126` | |
+| `cardBorder` | 卡片描边 | `#F2F2F7` | `#1E2126` | ✓ |
+| `textPrimary` | 正文 | `#16181D` | `#F2F4F3` | |
+| `textSecondary` | 次要文字 | `#5C5D66` | `#ADAEB6` | |
+| `textTertiary` | 辅助文字 | `#6C6D77` | `#8F9099` | |
+| `textDisabled` | 禁用文字 | `#B8B8C0` | `#5C5E66` | |
+| `divider` | 分割线 | `#E4E4EA` | `#31343A` | ✓ |
+| `outline` | 控件描边 | `#DCDCE3` | `#3A3E46` | ✓ |
+| `inputFill` | 输入框 | `#EDEDF1` | `#2B2F36` | |
+| `inputFillFocused` | 输入框（聚焦） | `#E8EDF6` | `#323843` | |
+| `searchFill` | 搜索框 | `#E4E4EA` | `#2B2F36` | |
+| `tagBackground` | 标签底色 | `#EDEDF1` | `#2B2F36` | |
+| `tagText` | 标签文字 | `#1F5FCC` | `#9CC3FF` | |
 | `navBackground` | 底栏与侧栏 | `#9EEDF0F5` | `#B8252A32` | ✓ |
-| `navSelected` | 底栏选中项 | `#1765DA` | `#84BAFF` | |
-| `navUnselected` | 底栏未选中项 | `#4B525E` | `#D1D5DB` | |
-| `appBarBackground` | 顶栏 | `#F4FBF8` | `#0E1513` | ✓ |
-| `appBarForeground` | 顶栏内容 | `#161D1C` | `#DDE4E1` | |
-| `bubbleIncoming` | 收到的消息气泡 | `#F0F1EF` | `#262A2C` | |
-| `bubbleIncomingText` | 收到的消息文字 | `#1F2328` | `#F2F4F3` | |
-| `bubbleOutgoing` | 发出的消息气泡 | `#76C4FF` | `#80C4FC` | |
-| `bubbleOutgoingText` | 发出的消息文字 | `#1F2328` | `#111315` | |
-| `feedSectionSurface` | 首页版块角标 | `#E8F5F1` | `#162B28` | |
-| `feedFeaturedSurface` | 精华角标底色 | `#FFF3E0` | `#3A2A18` | |
-| `feedFeaturedText` | 精华角标文字 | `#D97706` | `#F2B15A` | |
+| `navSelected` | 底栏选中项 | `#1F5FCC` | `#9CC3FF` | |
+| `navUnselected` | 底栏未选中项 | `#16181D` | `#F2F4F3` | |
+| `appBarBackground` | 顶栏 | `#F2F2F7` | `#14161A` | ✓ |
+| `appBarForeground` | 顶栏内容 | `#16181D` | `#F2F4F3` | |
+| `bubbleIncoming` | 收到的消息气泡 | `#EDEDF1` | `#2B2F36` | |
+| `bubbleIncomingText` | 收到的消息文字 | `#16181D` | `#F2F4F3` | |
+| `bubbleOutgoing` | 发出的消息气泡 | `#2A6FEB` | `#2F6FE8` | |
+| `bubbleOutgoingText` | 发出的消息文字 | `#FFFFFF` | `#FFFFFF` | |
+| `feedSectionSurface` | 首页版块角标 | `#E4EEFE` | `#22314A` | |
+| `feedFeaturedSurface` | 精华角标底色 | `#FFF3DD` | `#3A2A18` | |
+| `feedFeaturedText` | 精华角标文字 | `#9A5B00` | `#F2B15A` | |
 | `courseCardText` | 本周课程卡片文字 | `#FFFFFF` | `#FFFFFF` | |
 | `timetableGrid` | 课表网格线 | `#0D000000` | `#33FFFFFF` | ✓ |
 | `timetableToday` | 课表"今天"列 | `#00000000` | `#00000000` | ✓ |
 
 默认值来源：`textDisabled` 取禁用文字色；顶栏取默认 `ColorScheme` 的 `surface` 与 `onSurface`；`feedSectionSurface` 暗色取 `brandSurfaceDark`。导航取液态底栏的选中、未选中文字和非着色器表面，表面 alpha 分别为 0.62、0.72。课表网格取横线（亮色为简洁模式），没有“今天”列底色，取透明。
 
-**默认值与对比度规则的关系**：默认的 `textSecondary` 亮色值 `#747B82`，在 `card`（`#FFFFFF`）上的对比度为 4.29，在 `background`（`#FFFAF4`）上为 4.13；默认的 `tagText` 亮色值 `#147C72` 在 `tagBackground`（`#EEF2F0`）上的对比度为 4.47，均达不到第 5 节要求的 4.5。
+**默认值与对比度规则的关系**：默认的 `textSecondary`、`textTertiary` 和 `tagText` 在 `card` 与 `background` 上都不低于第 5 节要求的 4.5。深色实心按钮另用 `#2F6FE8` 配白字（`AppPalette.primaryFill`），不属于 Token；主题包的按钮仍取 `primary` 与 `onPrimary`。
 
 - 内置默认外观保留既有显示效果。本周课程卡片沿用白字，默认外观不经过商城的对比度检查。
 - 官方主题"沈理青"把亮色 `textSecondary` 改为 `#6E757C`（在 `card` 上为 4.67，在 `background` 上为 4.5），亮色 `tagText` 改为 `#107A70`（原值对比度 4.47）。
 
-**默认课程色板**：`#448AFF`、`#00C853`、`#9C27B0`、`#FF5252`、`#FF9800`，即 `courseColors` 的现值。课程卡片的颜色等于 `色板[hash % 长度]` 以 0.45 的不透明度显示，这个规则保持不变。
+**默认课程色板**：`#3A7AED`、`#259F56`、`#9A60CF`、`#E24947`、`#E3770E`、`#0E9A94`、`#D54E82`、`#7173D4`，即 `defaultCoursePalette`，与 App 的图标、版块识别色相同。课程卡片的颜色等于 `色板[hash % 长度]` 以 0.45 的不透明度显示，这个规则保持不变。
 
 **主题不能修改的颜色**：
 
@@ -328,8 +328,8 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | `accent` | `primary` |
 | `divider` | `divider` |
 
-- 小部件开启了毛玻璃时，`background` 以 0.82 的不透明度绘制；没有开启时，完全不透明。
-- 课表小部件中每门课的颜色，与 App 课表使用同一个 `coursePalette` 和同一套取色规则。
+- 小部件开启了毛玻璃时，`background` 以 0.72 的不透明度绘制，`secondaryText` 与 `primaryText` 各取一半混合，`mutedText` 改用 `secondaryText` 向 `primaryText` 混入 30%，`accent` 向 `primaryText` 混入 15%；没有开启时，完全不透明。
+- 课表小部件中每门课的颜色，与 App 课表使用同一个 `coursePalette` 和同一套取色规则；用户在课表设置里自选了课程块颜色时，小部件的色条也用它。白色和深色在小部件底色上看不清，改用中性灰。
 
 ### 3.2 内置备选桌面图标
 

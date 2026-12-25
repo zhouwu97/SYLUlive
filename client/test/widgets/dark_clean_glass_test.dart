@@ -88,9 +88,9 @@ void main() {
         }
       }
 
-      await check(.925);
-      await settings.setComponentOpacity(.8375);
-      await check(.8375);
+      await check(glassCardOpacity(.925, 1));
+      await settings.setComponentOpacity(.9);
+      await check(glassCardOpacity(.9, 1));
       await settings.setCleanBackgroundMode();
       await check(1);
       expect(activeBackdropFilters(), findsNothing);

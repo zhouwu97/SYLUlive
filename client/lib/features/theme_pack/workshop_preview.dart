@@ -204,7 +204,7 @@ extension _LivePreview on _ThemeWorkshopScreenState {
           fullscreenDialog: true,
           builder: (_) => StatefulBuilder(
             builder: (routeContext, updatePreview) => Scaffold(
-              appBar: AppBar(title: const Text('全屏预览')),
+              appBar: FadingAppBar(child: AppBar(title: const Text('全屏预览'))),
               body: SafeArea(
                 top: false,
                 child: Padding(

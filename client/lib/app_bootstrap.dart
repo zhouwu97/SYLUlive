@@ -1,8 +1,13 @@
+import 'package:timetable/timetable_week.dart'
+    show CourseColorSlots, assignCourseColorSlots;
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'features/academic/data/academic_account_config_client.dart';
 import 'features/academic_transfer/academic_transfer_payload.dart';
 import 'screens/academic_transfer/academic_transfer_screen.dart';
 import 'features/emoji/application/emoji_recent_manager.dart';
 import 'dart:async';
+import 'services/school_sync.dart';
+import 'screens/school_sync_screen.dart';
 import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart'
@@ -102,6 +107,7 @@ import 'platform/platform_bootstrap.dart';
 import 'platform/platform_capabilities.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/app_crash_fallback.dart';
+import 'widgets/glass_capsule.dart';
 import 'widgets/global_background_wrapper.dart';
 import 'widgets/app_scroll_behavior.dart';
 import 'widgets/startup_recovery_screen.dart';
@@ -114,6 +120,8 @@ import 'features/theme_pack/theme_trial_banner.dart';
 import 'platform/contracts/preferences_store.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
+import 'utils/page_transitions.dart';
+import 'widgets/motion/image_viewer_route.dart';
 
 export 'widgets/global_background_wrapper.dart'
     show
@@ -300,6 +308,7 @@ Future<void> appBootstrap() async {
   await runZonedGuarded<Future<void>>(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      trackImageTaps();
       _appRecoveryRetry = null;
       // 在任何本地数据库或平台服务初始化前先挂载最小壳，确保失败时有可见 UI。
       runApp(
@@ -994,6 +1003,13 @@ Future<void> _ensurePrivateMessageNotificationsReady() {
       await systemNotificationClient.initialize(
         onNotificationTap: (payload) {
           if (payload.isEmpty) return;
+          if (payload['type'] == 'school_sync') {
+            final context = appNavigatorKey.currentContext;
+            if (context != null && context.read<SchoolSync?>()?.ready == true) {
+              unawaited(SchoolSyncScreen.open(context));
+            }
+            return;
+          }
           try {
             final target =
                 privateMessageTargetFromLocalPayload(jsonEncode(payload));
@@ -1620,6 +1636,13 @@ class MyApp extends StatelessWidget {
               edu.studentId,
             ),
         ),
+        ChangeNotifierProvider<SchoolSync>(
+          lazy: false,
+          create: (context) => SchoolSync(
+              context.read<AuthProvider>(),
+              context.read<AcademicSessionController>(),
+              context.read<CourseScheduleProvider>()),
+        ),
         ChangeNotifierProxyProvider<AuthProvider, TeacherProvider>(
           create: (_) => TeacherProvider(dio),
           update: (_, auth, provider) =>
@@ -2085,24 +2108,30 @@ class _AppContent extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       theme: themeProvider.buildAppTheme(Brightness.light).copyWith(
+        actionIconTheme:
+            themeProvider.frostedGlass ? glassBackIconTheme : null,
         pageTransitionsTheme: PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: themeProvider.predictiveBack
-                ? const PredictiveBackPageTransitionsBuilder()
-                : const FadeUpwardsPageTransitionsBuilder(),
+            TargetPlatform.android: AppPageTransitionsBuilder(
+              backGesture: themeProvider.predictiveBack,
+              freezeUnderneath: themeProvider.frostedGlass,
+            ),
           },
         ),
         // 没有主题配色时保留简洁模式暖白；其余路径沿用生成的 ThemeData。
         scaffoldBackgroundColor: !themeProvider.hasThemeColors && themeProvider.isCleanBackgroundMode
-            ? kCleanWarmBackgroundLight
+            ? kCleanBackgroundLight
             : null,
       ),
       darkTheme: themeProvider.buildAppTheme(Brightness.dark).copyWith(
+        actionIconTheme:
+            themeProvider.frostedGlass ? glassBackIconTheme : null,
         pageTransitionsTheme: PageTransitionsTheme(
           builders: {
-            TargetPlatform.android: themeProvider.predictiveBack
-                ? const PredictiveBackPageTransitionsBuilder()
-                : const FadeUpwardsPageTransitionsBuilder(),
+            TargetPlatform.android: AppPageTransitionsBuilder(
+              backGesture: themeProvider.predictiveBack,
+              freezeUnderneath: themeProvider.frostedGlass,
+            ),
           },
         ),
       ),
@@ -2121,7 +2150,19 @@ class _AppContent extends StatelessWidget {
           child: AppUpdateGate(
             navigatorKey: appNavigatorKey,
             child: ThemeTrialBannerHost(
-              child: child ?? const SizedBox.shrink(),
+              // 放在导航器之上，课表、考试和校园页取到同一套课程颜色。
+              child: Builder(
+                builder: (context) => CourseColorSlots(
+                  slots: assignCourseColorSlots(
+                    context
+                        .watch<CourseScheduleProvider>()
+                        .courses
+                        .map((course) => course.name),
+                    AppThemeTokens.of(context).coursePalette.length,
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             ),
           ),
         );

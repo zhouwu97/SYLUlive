@@ -1,6 +1,10 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/baked_image_filter.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
@@ -38,7 +42,7 @@ void main() {
     await tester.pumpWidget(_buildWrapper(theme));
     await tester.pump();
 
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(find.byType(BakedImageFilter), findsNothing);
     expect(find.byType(Image), findsNothing);
   });
 
@@ -54,10 +58,10 @@ void main() {
 
     expect(theme.shouldShowCustomBackground, isTrue);
     // 填满模式：1 张 cover 图 + 1 个外层 ImageFiltered
-    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.byType(BakedImageFilter), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(ImageFiltered),
+        of: find.byType(BakedImageFilter),
         matching: find.byType(Image),
       ),
       findsOneWidget,
@@ -74,13 +78,54 @@ void main() {
     await tester.pump();
 
     // 旧非铺满配置也应自动放大，避免画布留白或重复叠图。
-    expect(find.byType(ImageFiltered), findsOneWidget);
-    final filtered = find.byType(ImageFiltered);
+    expect(find.byType(BakedImageFilter), findsOneWidget);
+    final filtered = find.byType(BakedImageFilter);
     expect(
       find.descendant(of: filtered, matching: find.byType(Image)),
       findsOneWidget,
     );
     expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.cover);
+  });
+
+  testWidgets('背景内容变化后重新存图，尺寸和颜色与内容一致', (tester) async {
+    final capture = GlobalKey();
+    Future<int> red(Color color) async {
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(devicePixelRatio: 3),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: capture,
+              child: BakedImageFilter(
+                sigma: 40,
+                filterOf: (sigma) => ui.ImageFilter.blur(
+                    sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
+                // 边长带小数时，边缘也不能混进空白像素。
+                child: ColoredBox(
+                    color: color,
+                    child: const SizedBox(width: 300.3, height: 200.3)),
+              ),
+            ),
+          ),
+        ),
+      ));
+      return (await tester.runAsync(() async {
+        final image = await (capture.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary)
+            .toImage(pixelRatio: 1);
+        final bytes = (await image.toByteData())!;
+        // 右下角：低分辨率存图放大后仍要铺满。
+        final value = bytes
+            .getUint8(((image.height - 2) * image.width + image.width - 2) * 4);
+        image.dispose();
+        return value;
+      }))!;
+    }
+
+    expect(await red(const Color(0xFFFF0000)), closeTo(255, 2));
+    expect(await red(const Color(0xFF400000)), closeTo(64, 2));
   });
 
   testWidgets('blur 为 0 时不创建 ImageFiltered', (tester) async {
@@ -92,7 +137,7 @@ void main() {
     await tester.pumpWidget(_buildWrapper(theme));
     await tester.pump();
 
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(find.byType(BakedImageFilter), findsNothing);
     // 背景图仍正常渲染
     expect(find.byType(Image), findsOneWidget);
   });
@@ -107,7 +152,7 @@ void main() {
     await tester.pump();
 
     expect(theme.backgroundBlur, 20);
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(find.byType(BakedImageFilter), findsNothing);
   });
 
   testWidgets('自定义背景首次启用时默认没有高斯模糊', (tester) async {
@@ -121,7 +166,7 @@ void main() {
     await tester.pumpWidget(_buildWrapper(theme));
     await tester.pump();
 
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(find.byType(BakedImageFilter), findsNothing);
   });
 
   test('背景解码尺寸在横竖屏与 cover/contain 下保持原图比例', () {

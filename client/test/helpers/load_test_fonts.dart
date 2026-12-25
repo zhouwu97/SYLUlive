@@ -14,7 +14,10 @@ Future<void> loadTestFonts() {
 
 Future<void> _loadFonts() async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final loader = FontLoader('NotoSansCJKsc')
-    ..addFont(rootBundle.load('assets/fonts/NotoSansCJKsc-Regular.otf'));
-  await loader.load();
+  // 正式界面用系统字体，测试平台对应 Roboto；个别测试仍直接指定 NotoSansCJKsc。
+  for (final family in ['Roboto', 'NotoSansCJKsc']) {
+    final loader = FontLoader(family)
+      ..addFont(rootBundle.load('assets/fonts/NotoSansCJKsc-Regular.otf'));
+    await loader.load();
+  }
 }

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import '../../helpers/active_backdrop_filters.dart';
@@ -15,29 +14,6 @@ import 'package:shenliyuan/theme/app_text_scaler.dart';
 import 'package:shenliyuan/widgets/settings/settings_slider_tile.dart';
 import 'package:shenliyuan/widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
-
-class _FontDownloadTheme extends ThemeProvider {
-  _FontDownloadTheme() : super(loadOnStart: false);
-
-  final pending = Completer<void>();
-  int attempts = 0;
-
-  @override
-  bool get downloadingFont => attempts == 1 && !pending.isCompleted;
-  @override
-  bool get fullFontInstalled => attempts == 2;
-
-  @override
-  Future<void> installFullFont() async {
-    attempts++;
-    notifyListeners();
-    if (attempts == 1) {
-      await pending.future;
-      notifyListeners();
-      throw const FormatException();
-    }
-  }
-}
 
 class _BlurStore extends MemoryPreferencesStore {
   int writes = 0;
@@ -132,33 +108,6 @@ void main() {
     await themeProvider.loadThemeForTesting();
   });
 
-  testWidgets('完整字库只在点击后下载，下载中禁用重复操作，失败后可重试', (tester) async {
-    final theme = _FontDownloadTheme();
-    addTearDown(theme.dispose);
-    await tester.pumpWidget(_buildTestApp(auth: authProvider, theme: theme));
-    final title = find.text('完整中文字库');
-    await tester.scrollUntilVisible(
-      title,
-      240,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(theme.attempts, 0);
-    await tester.tap(title);
-    await tester.pump();
-    expect(find.textContaining('正在下载'), findsOneWidget);
-    await tester.tap(title);
-    expect(theme.attempts, 1);
-    theme.pending.complete();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('仍可使用常用字库'), findsOneWidget);
-    await tester.tap(find.text('重试'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('已下载，可离线使用'), findsOneWidget);
-    await tester.tap(title);
-    expect(theme.attempts, 2);
-  });
-
   testWidgets('平板界面设置显示侧边导航入口，旋转及收窄后名称和摘要同步', (tester) async {
     await tester
         .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
@@ -174,7 +123,7 @@ void main() {
       await tester.scrollUntilVisible(entry, 200,
           scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
-      expect(tester.widget<SettingsTile>(entry).subtitle,
+      expect(tester.widget<SettingsTile>(entry).value,
           side ? '液态玻璃侧栏 · 高画质' : '液态玻璃底栏 · 高画质');
       expect(tester.takeException(), isNull);
     }
@@ -189,45 +138,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('界面设置'), findsOneWidget);
+    expect(find.text('界面'), findsOneWidget);
     expect(find.text('实时预览'), findsOneWidget);
     expect(find.text('简洁模式'), findsOneWidget);
     expect(find.text('自定义模式'), findsOneWidget);
     expect(find.text('主题模式'), findsOneWidget);
-    expect(find.text('深色模式'), findsOneWidget);
+    expect(find.text('深色'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('文字显示'),
+      find.text('文字'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('文字显示'), findsOneWidget);
+    expect(find.text('文字'), findsOneWidget);
     expect(find.text('字体大小'), findsOneWidget);
     expect(find.text('标准 100%'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('交互与视觉效果'),
+      find.text('布局与手势'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('交互与视觉效果'), findsOneWidget);
+    expect(find.text('布局与手势'), findsOneWidget);
     expect(find.text('预测性返回手势'), findsOneWidget);
     expect(find.text('毛玻璃卡片'), findsNothing);
     expect(find.text('毛玻璃特效'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('选择背景图片'),
+      find.text('背景图片'),
       240,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('选择背景图片'), findsOneWidget);
+    expect(find.text('背景图片'), findsOneWidget);
 
     await _scrollToSlider(
       tester,
-      titleFinder: find.text('背景高斯模糊'),
+      titleFinder: find.text('背景模糊'),
     );
 
-    expect(find.text('背景高斯模糊'), findsOneWidget);
+    expect(find.text('背景模糊'), findsOneWidget);
     expect(find.text('组件卡片不透明度'), findsNothing);
     await tester.scrollUntilVisible(find.text('卡片外观'), 140,
         scrollable: find.byType(Scrollable).first);
@@ -250,7 +199,7 @@ void main() {
     await themeProvider.setCleanBackgroundMode();
     await tester.pumpAndSettle();
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-        kCleanWarmBackgroundLight);
+        kCleanBackgroundLight);
     expect(themeProvider.backgroundImage, 'morenbeijing.jpeg');
     await themeProvider.trySetCustomBackgroundMode();
     await tester.pumpAndSettle();
@@ -261,7 +210,7 @@ void main() {
 
   testWidgets('预测性返回开关保留，卡片外观入口集中管理参数和四档开关', (tester) async {
     await themeProvider.setBackgroundImage('morenbeijing.jpeg');
-    expect(themeProvider.predictiveBack, isFalse);
+    expect(themeProvider.predictiveBack, isTrue);
     expect(themeProvider.frostedGlass, isFalse);
 
     await tester.pumpWidget(
@@ -299,9 +248,9 @@ void main() {
     await tester.tap(predictiveSwitch);
     await tester.pumpAndSettle();
 
-    expect(themeProvider.predictiveBack, isTrue);
+    expect(themeProvider.predictiveBack, isFalse);
     final prefs = await AppPreferencesStore.getInstance();
-    expect(prefs.getBool('predictive_back_enabled'), isTrue);
+    expect(prefs.getBool('predictive_back_enabled'), isFalse);
 
     await tester.scrollUntilVisible(find.text('卡片外观'), 140,
         scrollable: find.byType(Scrollable).first);
@@ -327,7 +276,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('毛玻璃卡片'), findsNothing);
-    expect(find.text('不透明度 75% · 高性能'), findsOneWidget);
+    expect(find.text('毛玻璃 · 高性能'), findsOneWidget);
   });
 
   testWidgets('卡片外观入口展示预设及不透明度并打开统一设置页', (tester) async {
@@ -339,14 +288,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('卡片外观'), 200);
     await tester.pumpAndSettle();
-    expect(find.text('不透明度 75% · 高性能'), findsOneWidget);
+    expect(find.text('毛玻璃 · 高性能'), findsOneWidget);
     await tester.tap(find.text('卡片外观'));
     await tester.pumpAndSettle();
     expect(find.text('毛玻璃强度'), findsOneWidget);
     expect(find.text('卡片不透明度'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('不透明度 75% · 高性能'), findsOneWidget);
+    expect(find.text('毛玻璃 · 高性能'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -398,16 +347,16 @@ void main() {
     // 简洁模式下仍能看到模糊滑块，但处于禁用态
     final blurSlider = await _scrollToSlider(
       tester,
-      titleFinder: find.text('背景高斯模糊'),
+      titleFinder: find.text('背景模糊'),
     );
     expect(blurSlider.onChanged, isNull);
     expect(
-      find.text('选择背景图片后可调节模糊程度'),
+      find.text('选择背景图片后可调节'),
       findsOneWidget,
     );
   });
 
-  testWidgets('选择自定义背景后模糊滑块启用并切换提示文案', (tester) async {
+  testWidgets('选择自定义背景后模糊滑块启用并去掉提示文案', (tester) async {
     await themeProvider.setBackgroundImage(
       'background_test.jpg',
       fillScreen: true,
@@ -423,12 +372,12 @@ void main() {
 
     final blurSlider = await _scrollToSlider(
       tester,
-      titleFinder: find.text('背景高斯模糊'),
+      titleFinder: find.text('背景模糊'),
     );
     expect(blurSlider.onChanged, isNotNull);
     expect(
-      find.text('仅模糊自定义背景图片，不影响文字、卡片和按钮'),
-      findsOneWidget,
+      find.text('选择背景图片后可调节'),
+      findsNothing,
     );
   });
 
@@ -440,9 +389,9 @@ void main() {
     await tester
         .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
     await tester.pumpAndSettle();
-    await _scrollToSlider(tester, titleFinder: find.text('背景高斯模糊'));
+    await _scrollToSlider(tester, titleFinder: find.text('背景模糊'));
     final slider = find.descendant(
-        of: find.widgetWithText(SettingsSliderTile, '背景高斯模糊'),
+        of: find.widgetWithText(SettingsSliderTile, '背景模糊'),
         matching: find.byType(Slider));
     var notifications = 0;
     themeProvider.addListener(() => notifications++);
@@ -474,7 +423,7 @@ void main() {
     await tester
         .pumpWidget(_buildTestApp(auth: authProvider, theme: themeProvider));
     final slider =
-        await _scrollToSlider(tester, titleFinder: find.text('背景高斯模糊'));
+        await _scrollToSlider(tester, titleFinder: find.text('背景模糊'));
     slider.onChanged!(13);
     await tester.pumpAndSettle();
     expect(find.text('背景模糊未保存'), findsOneWidget);
@@ -502,10 +451,10 @@ void main() {
 
     await _scrollToSlider(
       tester,
-      titleFinder: find.text('背景高斯模糊'),
+      titleFinder: find.text('背景模糊'),
     );
     final finder = find.ancestor(
-      of: find.text('背景高斯模糊'),
+      of: find.text('背景模糊'),
       matching: find.byType(SettingsSliderTile),
     );
 
@@ -559,7 +508,7 @@ void main() {
     await tester.scrollUntilVisible(entry, 200,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    String? summary() => tester.widget<SettingsTile>(entry).subtitle;
+    String? summary() => tester.widget<SettingsTile>(entry).value;
     expect(summary(), '悬浮底栏');
     await themeProvider.setBottomNavAnimationIntensity(.35);
     await tester.pumpAndSettle();

@@ -15,7 +15,7 @@ extension _EditorControls on _ThemeWorkshopScreenState {
       selected: selected,
       child: Material(
         color: selected
-            ? colors.primary
+            ? tokens.primaryFill
             : colors.surfaceContainerHighest.withValues(alpha: .5),
         borderRadius: BorderRadius.circular(selected ? 20 : 12),
         clipBehavior: Clip.antiAlias,
@@ -25,7 +25,8 @@ extension _EditorControls on _ThemeWorkshopScreenState {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: minHeight),
             child: Center(
-              child: builder(selected ? colors.onPrimary : tokens.textPrimary),
+              child:
+                  builder(selected ? tokens.onPrimaryFill : tokens.textPrimary),
             ),
           ),
         ),
@@ -164,7 +165,6 @@ extension _EditorControls on _ThemeWorkshopScreenState {
   }
 
   Widget _rowValue(String text) {
-    final tokens = AppThemeTokens.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -176,7 +176,8 @@ extension _EditorControls on _ThemeWorkshopScreenState {
           ),
         ),
         Icon(Icons.chevron_right_rounded,
-            size: 20, color: tokens.textSecondary),
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
       ],
     );
   }
@@ -186,7 +187,7 @@ extension _EditorControls on _ThemeWorkshopScreenState {
       Icon(data, size: 19, color: AppThemeTokens.of(context).textPrimary);
 
   Widget _rowSwitch(bool value, ValueChanged<bool> onChanged) =>
-      Switch(value: value, onChanged: onChanged);
+      Switch(value: value, onChanged: AppHaptics.ticked(onChanged));
 
   Widget _rowDivider() => Divider(
         height: 1,

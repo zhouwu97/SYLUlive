@@ -15,8 +15,10 @@ import 'package:shenliyuan/features/theme_pack/theme_pack_codec.dart';
 import 'package:shenliyuan/features/theme_pack/theme_pack_store.dart';
 import 'package:shenliyuan/features/theme_pack/theme_widget_palette.dart';
 import 'package:shenliyuan/models/home_widget_config.dart';
+import 'package:shenliyuan/models/schedule_color_option.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
+import 'package:shenliyuan/services/home_widget_service.dart';
 import 'package:shenliyuan/theme/app_palette.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -155,7 +157,7 @@ void main() {
       ),
     );
 
-    // 2. 合法字体导入并应用后，ThemeData.fontFamily 为 theme_font_<id>_<version>，回退首项为 NotoSansCJKsc
+    // 2. 合法字体导入并应用后，ThemeData.fontFamily 为 theme_font_<id>_<version>，缺字交给系统字体
     const fontThemeId = '00000000-0000-4000-8000-000000000052';
     final goodManifest = themeFixture(id: fontThemeId, version: 3)
       ..['font'] = {
@@ -186,7 +188,7 @@ void main() {
     const expectedFamily = 'theme_font_${fontThemeId}_3';
     final lightTheme = provider.buildAppTheme(Brightness.light);
     expect(lightTheme.textTheme.bodyMedium?.fontFamily, expectedFamily);
-    expect(lightTheme.textTheme.bodyMedium?.fontFamilyFallback?.first, 'NotoSansCJKsc');
+    expect(lightTheme.textTheme.bodyMedium?.fontFamilyFallback, isNull);
     expect(lightTheme.appBarTheme.titleTextStyle?.fontFamily, expectedFamily);
     // 等宽样式保持不变
     const monoStyle = TextStyle(fontFamily: 'monospace');
@@ -205,16 +207,15 @@ void main() {
       expectedFamily,
     );
 
-    // 4. 恢复默认外观后回到 NotoSansCJKsc
+    // 4. 恢复默认外观后回到系统字体（测试平台为 Roboto）
     await restarted.restoreManualAppearance();
     expect(
       restarted.buildAppTheme(Brightness.light).textTheme.bodyMedium?.fontFamily,
-      'NotoSansCJKsc',
+      'Roboto',
     );
-    expect(AppTheme.defaultFontFallback.first, 'NotoSansCJKsc');
   });
 
-  test('桌面小部件：契约 3.1 颜色映射、毛玻璃 0.82 不透明度、应用与恢复同步及主题课程色板', () async {
+  test('桌面小部件：契约 3.1 颜色映射、毛玻璃 0.6 不透明度、应用与恢复同步及主题课程色板', () async {
     // 1. 默认 palette 与自定义 palette 逐项核对契约 3.1 映射
     final defaultLight = AppPalette.defaults(Brightness.light);
     final defaultPayload =
@@ -302,7 +303,7 @@ void main() {
       'divider': '#FFD0E0F0',
     });
 
-    // 2. 毛玻璃不透明度：开启为 209 (0.82)，关闭为 255 (1.0)
+    // 2. 毛玻璃不透明度：开启为 184 (0.72)，关闭为 255 (1.0)
     final glassResolved = HomeWidgetThemePalette.resolve(
       HomeWidgetTheme.appTheme,
       systemBrightness: Brightness.light,
@@ -315,7 +316,7 @@ void main() {
       appPaletteJson: rawPalette,
       frostedGlass: false,
     );
-    expect((glassResolved.background.a * 255.0).round(), 209);
+    expect((glassResolved.background.a * 255.0).round(), 184);
     expect((solidResolved.background.a * 255.0).round(), 255);
 
     // 3. 课程颜色使用主题色板，且触发了原生 updateWidget 通道
@@ -358,6 +359,37 @@ void main() {
       widgetCalls.where((c) => c.method == 'updateWidget'),
       isNotEmpty,
     );
+  });
+
+  test('桌面小部件：色条跟随课表设置里自选的课程块颜色，按课程配色时不撞色', () async {
+    await prefs.setString(
+      'widget_course_data',
+      jsonEncode({
+        'schema_version': 2,
+        'courses': [
+          // 两个课名的字码和相同，只按课名取色会撞色。
+          for (final name in ['大学物理', '物理大学'])
+            {'name': name, 'weekday': 1, 'color': '#448AFF'},
+        ],
+      }),
+    );
+    final provider = await newProvider();
+    addTearDown(provider.dispose);
+
+    Future<List<Object?>> colorsFor(ScheduleColorOption option) async {
+      await provider.setScheduleColorPreference(text: false, value: option);
+      await HomeWidgetService.syncThemeAppearance(provider.appearance,
+          prefs: prefs);
+      final data = jsonDecode(prefs.getString('widget_course_data')!) as Map;
+      return [for (final course in data['courses'] as List) course['color']];
+    }
+
+    expect(await colorsFor(ScheduleColorOption.purple),
+        ['#7E22CE', '#7E22CE']);
+    // 白色色条在浅色小组件上看不见，用中性灰。
+    expect(await colorsFor(ScheduleColorOption.white),
+        ['#9CA3AF', '#9CA3AF']);
+    expect((await colorsFor(ScheduleColorOption.theme)).toSet(), hasLength(2));
   });
 
   test('桌面图标：未勾选不调通道、勾选保留当前 themed 调用 setDesired、恢复默认不改动图标', () async {

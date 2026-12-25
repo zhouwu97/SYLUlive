@@ -1,6 +1,5 @@
 import '../helpers/active_backdrop_filters.dart';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -38,7 +37,7 @@ int _filterLayers(Layer layer) {
 void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
 
-  testWidgets('100% 与原滤镜逐像素一致，35% 缩放各方向 sigma，0% 不提交模糊层', (tester) async {
+  testWidgets('强度按比例缩放模糊半径，0% 不提交模糊层', (tester) async {
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
     await theme.setBackgroundImage('morenbeijing.jpeg');
@@ -65,11 +64,11 @@ void main() {
                     borderRadius: BorderRadius.circular(16),
                     child: original
                         ? BackdropFilter(
-                            filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 20),
+                            filter: glassBlurFilter(48, dark: false),
                             blendMode: BlendMode.src,
                             child: content,
                           )
-                        : const FrostedGlass(sigmaY: 20, child: content),
+                        : const FrostedGlass(sigma: 20, child: content),
                   ),
                 ),
               ]),
@@ -85,7 +84,7 @@ void main() {
     await theme.setFrostedGlassStrength(.35);
     await tester.pump();
     expect(tester.widget<BackdropFilter>(activeBackdropFilters()).filter,
-        ui.ImageFilter.blur(sigmaX: 3.5, sigmaY: 7));
+        glassBlurFilter(20 * 2.4 * .35, dark: false));
     await theme.setFrostedGlassStrength(0);
     await tester.pump();
     expect(activeBackdropFilters(), findsNothing);
@@ -97,7 +96,7 @@ void main() {
   });
 
   for (final kind in ['surface', 'material', 'card']) {
-    testWidgets('$kind 调整强度保留材质颜色、形状和内容尺寸', (tester) async {
+    testWidgets('$kind 调整强度只改变底色通透度，保留色相、形状和内容尺寸', (tester) async {
       final theme = ThemeProvider(loadOnStart: false);
       addTearDown(theme.dispose);
       await theme.setBackgroundImage('morenbeijing.jpeg');
@@ -138,12 +137,15 @@ void main() {
                     .first)
                 .color!;
         geometry ??= rect;
-        shape ??= currentShape;
-        color ??= currentColor;
+        color ??= currentColor.withValues(alpha: 1);
         expect(rect, geometry);
-        expect(currentShape, shape);
-        expect(currentColor, color);
-        expect(currentColor.a, closeTo(.925, .01));
+        // 玻璃态只多一道细亮边，圆角不变。
+        final outline = (currentShape as RoundedRectangleBorder)
+            .copyWith(side: BorderSide.none);
+        shape ??= outline;
+        expect(outline, shape);
+        expect(currentColor.withValues(alpha: 1), color);
+        expect(currentColor.a, closeTo(glassCardOpacity(.925, strength), .01));
         if (strength == 0) {
           expect(activeBackdropFilters(), findsNothing);
         } else {

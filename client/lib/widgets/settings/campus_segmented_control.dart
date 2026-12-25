@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../theme/app_theme_tokens.dart';
+import '../../theme/app_haptics.dart';
+import '../../theme/app_motion.dart';
 import '../app_card.dart';
+import '../app_tab_bar_surface.dart';
+import '../motion/spring.dart';
 
 class CampusSegmentItem<T> {
   final T value;
@@ -29,28 +33,113 @@ class CampusSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCardSurface(
-      height: 48,
-      padding: const EdgeInsets.all(4),
+      height: 44,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: AppThemeTokens.of(context).surfaceMuted,
-        borderRadius: BorderRadius.circular(16),
+        color: AppThemeTokens.of(context).searchFill,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: items.map((item) {
-          final isSelected = item.value == selectedValue;
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: isSelected,
-              label: item.label,
-              child: _CampusSegmentButton<T>(
-                item: item,
-                isSelected: isSelected,
-                onTap: () => onSelectionChanged(item.value),
-              ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _SlidingThumb(
+            count: items.length,
+            index: items.indexWhere((item) => item.value == selectedValue),
+          ),
+          Row(
+            children: items.map((item) {
+              final isSelected = item.value == selectedValue;
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: isSelected,
+                  label: item.label,
+                  child: _CampusSegmentButton<T>(
+                    item: item,
+                    isSelected: isSelected,
+                    onTap: () {
+                      if (!isSelected) AppHaptics.tick();
+                      onSelectionChanged(item.value);
+                    },
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 选中的白块，切换时滑过去；连着点也从当前位置接着走。
+class _SlidingThumb extends StatefulWidget {
+  const _SlidingThumb({required this.count, required this.index});
+
+  final int count;
+
+  /// 没有选中项时为 -1，不显示白块。
+  final int index;
+
+  @override
+  State<_SlidingThumb> createState() => _SlidingThumbState();
+}
+
+class _SlidingThumbState extends State<_SlidingThumb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _position;
+
+  @override
+  void initState() {
+    super.initState();
+    _position = AnimationController.unbounded(
+        vsync: this, value: widget.index.toDouble());
+  }
+
+  @override
+  void didUpdateWidget(_SlidingThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index == oldWidget.index) return;
+    final target = widget.index.toDouble();
+    if (oldWidget.index < 0 ||
+        widget.index < 0 ||
+        AppMotion.reducedMotion(context)) {
+      _position.value = target;
+    } else {
+      _position.springTo(target);
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.index < 0) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: _position,
+      builder: (context, child) => FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: 1 / widget.count,
+        child: FractionalTranslation(
+            translation: Offset(_position.value, 0), child: child),
+      ),
+      child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: raisedSegmentColor(AppThemeTokens.of(context)),
+              borderRadius: BorderRadius.circular(11),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.05),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-          );
-        }).toList(),
+            child: const SizedBox.expand(),
       ),
     );
   }
@@ -95,9 +184,9 @@ class __CampusSegmentButtonState<T> extends State<_CampusSegmentButton<T>> {
       },
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(11),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(11),
           onTap: widget.onTap,
           focusColor:
               AppThemeTokens.of(context).primary.withValues(alpha: 0.15),
@@ -105,28 +194,14 @@ class __CampusSegmentButtonState<T> extends State<_CampusSegmentButton<T>> {
               AppThemeTokens.of(context).primary.withValues(alpha: 0.08),
           splashColor:
               AppThemeTokens.of(context).primary.withValues(alpha: 0.12),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeInOut,
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: widget.isSelected
-                  ? AppThemeTokens.of(context).surfaceElevated
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(11),
               border: _isFocused
                   ? Border.all(
                       color: AppThemeTokens.of(context).primary,
                       width: 2,
                     )
-                  : null,
-              boxShadow: widget.isSelected
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
                   : null,
             ),
             child: Center(
@@ -135,10 +210,8 @@ class __CampusSegmentButtonState<T> extends State<_CampusSegmentButton<T>> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight:
-                      widget.isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: widget.isSelected
-                      ? (AppThemeTokens.of(context).primary)
-                      : (AppThemeTokens.of(context).textSecondary),
+                      widget.isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: AppThemeTokens.of(context).textPrimary,
                 ),
               ),
             ),

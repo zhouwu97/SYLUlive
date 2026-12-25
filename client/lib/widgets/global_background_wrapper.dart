@@ -14,6 +14,8 @@ import '../features/theme_pack/theme_hero_layer.dart';
 import '../features/theme_pack/theme_presentation.dart';
 import '../features/theme_pack/themed_wallpaper_layer.dart';
 import '../theme/app_theme_tokens.dart';
+import 'baked_image_filter.dart';
+import 'frosted_glass.dart';
 import '../services/wallpaper_prefetch_service.dart';
 
 final GlobalKey<BackgroundWrapperState> backgroundWrapperKey =
@@ -24,7 +26,8 @@ class SharedPageBackground extends InheritedWidget {
   const SharedPageBackground({super.key, required super.child});
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SharedPageBackground>() != null;
+      context.dependOnInheritedWidgetOfExactType<SharedPageBackground>() !=
+      null;
 
   @override
   bool updateShouldNotify(SharedPageBackground oldWidget) => false;
@@ -76,12 +79,35 @@ class CustomBackgroundLayer extends StatelessWidget {
     this.canvasSize,
     this.scheduleLeftInset = 0,
     this.wallpaperSlot,
+    this.soft,
   });
 
   /// 首页在 Scaffold 调整键盘避让前传入窗口尺寸，壁纸不随内容区收缩重裁切。
   final Size? canvasSize;
   final double scheduleLeftInset;
   final String? wallpaperSlot;
+
+  /// 二级页只留壁纸的色彩和明暗，人物不会从卡片缝里露出来，分组小字也看得清。
+  /// 默认跟随路由层级；主题包专门给二级页配了壁纸时照原样画。
+  final bool? soft;
+
+  static bool _softByRoute(BuildContext context, ThemeProvider theme) {
+    if (ModalRoute.isFirstOf(context) != false) return false;
+    return !theme.hasSecondaryThemeWallpaper;
+  }
+
+  /// 当前页面的背景是柔化过的壁纸。压在上面的卡片不用再实时模糊一遍。
+  static bool isSoft(BuildContext context) {
+    final theme = context.watch<ThemeProvider?>();
+    return theme != null &&
+        theme.shouldShowCustomBackground &&
+        _softByRoute(context, theme) &&
+        ModalRoute.opaqueOf(context) == true &&
+        context
+                .findAncestorWidgetOfExactType<GlobalBackgroundWrapper>()
+                ?.wallpaperSlot ==
+            null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,14 +119,20 @@ class CustomBackgroundLayer extends StatelessWidget {
     final wallpaper = themed
         ? ThemedWallpaperLayer(
             settings: themeProvider.themeWallpaperFor(
-                secondary: ModalRoute.of(context)?.isFirst == false,
+                secondary: ModalRoute.isFirstOf(context) == false,
                 slotOverride: wallpaperSlot),
             backdrop: themeProvider.themeBackdrop)
         : custom
-        ? _buildBackgroundImageLayer(context, themeProvider, isDark)
-        : themeProvider.hasThemeColors
-            ? ColoredBox(color: AppThemeTokens.of(context).background)
-            : _buildCleanBackground(isDark);
+            ? _buildBackgroundImageLayer(context, themeProvider, isDark)
+            : themeProvider.hasThemeColors
+                ? ColoredBox(color: AppThemeTokens.of(context).background)
+                : _buildCleanBackground(isDark);
+    if (custom &&
+        canvasSize == null &&
+        wallpaperSlot == null &&
+        (soft ?? _softByRoute(context, themeProvider))) {
+      return _SoftBackdrop(child: wallpaper);
+    }
     final layer = scheduleLeftInset > 0 && themed
         ? ColoredBox(
             color: AppThemeTokens.of(context).background,
@@ -191,6 +223,23 @@ class CustomBackgroundLayer extends StatelessWidget {
               ? Colors.black.withValues(alpha: 0.35)
               : Colors.white.withValues(alpha: 0.25),
         ),
+        // 顶部渐隐到页面底色，状态栏和页头在任何照片上都看得清。
+        Align(
+          alignment: Alignment.topCenter,
+          child: Container(
+            height: MediaQuery.viewPaddingOf(context).top + 56,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  AppThemeTokens.of(context).background.withValues(alpha: .7),
+                  AppThemeTokens.of(context).background.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -226,7 +275,7 @@ class CustomBackgroundLayer extends StatelessWidget {
       errorBuilder: (_, __, ___) {
         handleDecodeError();
         return Container(
-          color: isDark ? const Color(0xFF131720) : const Color(0xFFF4F6FB),
+          color: isDark ? const Color(0xFF14161A) : const Color(0xFFF2F2F7),
         );
       },
     );
@@ -236,11 +285,9 @@ class CustomBackgroundLayer extends StatelessWidget {
 
     final scale = 1.0 + effectiveBlur / 300.0;
     return ClipRect(
-      child: ImageFiltered(
-        imageFilter: ImageFilter.blur(
-          sigmaX: effectiveBlur,
-          sigmaY: effectiveBlur,
-        ),
+      child: BakedImageFilter(
+        sigma: effectiveBlur,
+        filterOf: (sigma) => ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: Transform.scale(scale: scale, child: imageLayer),
       ),
     );
@@ -249,8 +296,33 @@ class CustomBackgroundLayer extends StatelessWidget {
   Widget _buildCleanBackground(bool isDark) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: isDark ? kCleanWarmBackgroundDark : kCleanWarmBackgroundLight,
+        color: isDark ? kCleanBackgroundDark : kCleanBackgroundLight,
       ),
+    );
+  }
+}
+
+class _SoftBackdrop extends StatelessWidget {
+  const _SoftBackdrop({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return RepaintBoundary(
+      child: Stack(fit: StackFit.expand, children: [
+        BakedImageFilter(
+          sigma: 46,
+          filterOf: (sigma) =>
+              glassBlurFilter(sigma, dark: dark, tileMode: TileMode.clamp),
+          child: child,
+        ),
+        ColoredBox(
+          color: AppThemeTokens.of(context)
+              .background
+              .withValues(alpha: dark ? .45 : .30),
+        ),
+      ]),
     );
   }
 }

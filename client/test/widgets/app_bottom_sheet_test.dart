@@ -6,6 +6,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import '../helpers/golden_viewport.dart';
 
 void main() {
@@ -49,15 +50,16 @@ void main() {
           ));
           await tester.tap(find.text('打开'));
           await tester.pumpAndSettle();
-          expect(
-              tester
-                  .widget<BottomSheet>(find.byType(BottomSheet))
-                  .showDragHandle,
-              isTrue);
-          // 底部弹层独立于卡片不透明度与毛玻璃，始终保持实色底面。
-          expect(activeBackdropFilters(), findsNothing);
           final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
-          expect(sheet.backgroundColor?.a ?? 1.0, closeTo(1.0, .005));
+          // 默认背景没有可透的内容，仍用实色；玻璃面板自带拖动条。
+          final frosted = glass && !clean;
+          expect(sheet.showDragHandle, !frosted);
+          expect(find.byType(AppSheetHandle),
+              frosted ? findsOneWidget : findsNothing);
+          expect(activeBackdropFilters(),
+              frosted ? findsOneWidget : findsNothing);
+          expect(sheet.backgroundColor?.a ?? 1.0,
+              closeTo(frosted ? 0 : 1, .005));
           await tester.tap(find.text('选择'));
           await tester.pumpAndSettle();
           expect(selected, 42);

@@ -50,7 +50,7 @@ class ThemeCreationGuideScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('主题制作指南')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('主题制作指南'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

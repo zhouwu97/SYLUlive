@@ -7,6 +7,12 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
   final bool frostedGlass;
 
+  /// 拉伸效果关掉后改用回弹，滑到头仍然有反馈。
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => frostedGlass
+      ? const BouncingScrollPhysics(parent: RangeMaintainingScrollPhysics())
+      : super.getScrollPhysics(context);
+
   @override
   bool shouldNotify(covariant AppScrollBehavior oldDelegate) =>
       frostedGlass != oldDelegate.frostedGlass;

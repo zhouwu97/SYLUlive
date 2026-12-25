@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/baked_image_filter.dart';
 
 class ThemedWallpaperLayer extends StatelessWidget {
   const ThemedWallpaperLayer(
@@ -128,8 +129,9 @@ class ThemedWallpaperLayer extends StatelessWidget {
       );
     }
     if (blur > 0) {
-      image = ImageFiltered(
-        imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+      image = BakedImageFilter(
+        sigma: blur,
+        filterOf: (sigma) => ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: image,
       );
     }

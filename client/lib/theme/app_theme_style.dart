@@ -233,9 +233,17 @@ class ThemeOrnamentSpec {
 
 /// 给卡片挂上主题角饰：不占布局、不响应点击、不进语义树；没有配置时原样返回 [child]。
 class ThemeOrnamented extends StatelessWidget {
-  const ThemeOrnamented({super.key, required this.slot, required this.child});
+  const ThemeOrnamented({
+    super.key,
+    required this.slot,
+    required this.child,
+    this.inset = 0,
+  });
 
   final String slot;
+
+  /// 水平方向再往里收的距离，用来让开卡片角上的按钮。
+  final double inset;
   final Widget child;
 
   @override
@@ -268,8 +276,8 @@ class ThemeOrnamented extends StatelessWidget {
           key: ValueKey('theme-ornament-$slot'),
           top: top ? spec.dy : null,
           bottom: top ? null : spec.dy,
-          left: left ? spec.dx : null,
-          right: left ? null : spec.dx,
+          left: left ? spec.dx + inset : null,
+          right: left ? null : spec.dx + inset,
           child: IgnorePointer(child: ExcludeSemantics(child: art)),
         ),
       ],

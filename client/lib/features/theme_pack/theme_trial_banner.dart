@@ -202,8 +202,8 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
                   FilledButton(
                     onPressed: _busy ? null : () => _apply(provider),
                     style: FilledButton.styleFrom(
-                      backgroundColor: tokens.primary,
-                      foregroundColor: tokens.onPrimary,
+                      backgroundColor: tokens.primaryFill,
+                      foregroundColor: tokens.onPrimaryFill,
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),

@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +21,7 @@ import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/app_popup_menu.dart';
 import '../../widgets/global_background_wrapper.dart';
 import '../../widgets/opacity_safe_backdrop_filter.dart';
 import 'launcher_icon_service.dart';
@@ -36,6 +38,8 @@ import 'theme_resolver.dart';
 import 'theme_section.dart';
 import 'theme_submission_screen.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 part 'workshop_draft.dart';
 part 'workshop_export.dart';
@@ -535,7 +539,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
       child: GlobalBackgroundWrapper(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: AppBar(
+          appBar: FadingAppBar(child: AppBar(
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
@@ -577,7 +581,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                 onPressed: canApply ? () => _runPackAction('apply') : null,
                 child: const Text('应用'),
               ),
-              PopupMenuButton<String>(
+              AppPopupMenuButton<String>(
                 enabled: !_editor._exporting && !_editor._loadingStartPoints,
                 tooltip: '主题设置选项',
                 onSelected: (action) {
@@ -600,7 +604,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                 ],
               ),
             ],
-          ),
+          )),
           body: SafeArea(
             top: false,
             child: Center(

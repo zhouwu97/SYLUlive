@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/baked_image_filter.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/widgets/app_page_background.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
+
+import '../helpers/active_backdrop_filters.dart';
 
 void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
@@ -117,6 +121,38 @@ void main() {
     expect(find.byType(CustomBackgroundLayer), findsNothing);
   });
 
+  testWidgets('二级页列表里的卡片不实时模糊，列表外的固定栏仍然模糊', (tester) async {
+    final theme = ThemeProvider(loadOnStart: false);
+    addTearDown(theme.dispose);
+    await theme.setBackgroundImage('morenbeijing.jpeg');
+    await theme.setFrostedGlass(true);
+    final navigator = GlobalKey<NavigatorState>();
+    Widget page(BuildContext _) => AppPageBackground(
+          builder: (_) => Scaffold(
+            body: ListView(children: [
+              AppCardSurface(
+                  key: const ValueKey('row'), child: const Text('列表卡片')),
+            ]),
+            bottomNavigationBar: AppCardSurface(
+                key: const ValueKey('bar'), child: const Text('固定栏')),
+          ),
+        );
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: theme,
+      child: MaterialApp(
+          navigatorKey: navigator, home: Builder(builder: page)),
+    ));
+    await tester.pumpAndSettle();
+    Finder blurOf(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)), matching: activeBackdropFilters());
+    expect(blurOf('row'), findsOneWidget, reason: '一级页的壁纸是清晰的');
+
+    navigator.currentState!.push(MaterialPageRoute<void>(builder: page));
+    await tester.pumpAndSettle();
+    expect(blurOf('row'), findsNothing);
+    expect(blurOf('bar'), findsOneWidget);
+  });
+
   testWidgets('共享背景同时覆盖普通二级页和直接绘制背景的分栏页面', (tester) async {
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
@@ -139,13 +175,13 @@ void main() {
     final scope = find.byType(SharedPageBackground);
     expect(find.text('共享背景页面'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
-    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(find.byType(BakedImageFilter), findsOneWidget);
     expect(
         find.descendant(of: scope, matching: find.byType(Image)), findsNothing);
     await theme.setCleanBackgroundMode();
     await tester.pumpAndSettle();
     expect(find.byType(Image), findsNothing);
-    expect(find.byType(ImageFiltered), findsNothing);
+    expect(find.byType(BakedImageFilter), findsNothing);
     expect(find.text('共享背景页面'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

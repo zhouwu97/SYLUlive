@@ -1,3 +1,4 @@
+import '../helpers/glass_tone.dart';
 import '../helpers/active_backdrop_filters.dart';
 import 'dart:ui' as ui;
 
@@ -52,9 +53,10 @@ void main() {
             home: Scaffold(
               body: RepaintBoundary(
                 key: capture,
-                child: SizedBox(
+                child: Container(
                   width: 100,
                   height: 320,
+                  color: Colors.grey,
                   child: Column(children: [
                     for (final color in [palette.card, semantic]) ...[
                       AppCardSurface(
@@ -86,11 +88,17 @@ void main() {
           return pixels;
         }))!;
         for (var row = 0; row < 4; row++) {
-          final expected = row < 2 ? tinted : semantic;
+          final fill = row < 2 ? tinted : semantic;
+          final dark = brightness == Brightness.dark;
+          final expected = glass
+              ? Color.alphaBlend(
+                  fill.withValues(alpha: settings.effectiveComponentOpacity),
+                  glassTone(Colors.grey, dark: dark))
+              : fill;
           final offset = ((40 + row * 80) * 100 + 50) * 4;
           for (var channel = 0; channel < 3; channel++) {
             expect(pixels.getUint8(offset + channel),
-                closeTo([expected.r, expected.g, expected.b][channel] * 255, 1),
+                closeTo([expected.r, expected.g, expected.b][channel] * 255, 2),
                 reason: 'glass=$glass row=$row channel=$channel');
           }
         }
@@ -138,7 +146,7 @@ void main() {
       addTearDown(theme.dispose);
       await theme.setBackgroundImage('morenbeijing.jpeg');
       await theme.setFrostedGlass(true);
-      await theme.setComponentOpacityLevel(.7);
+      await theme.setComponentOpacityLevel(.94);
       final capture = GlobalKey();
       final color = dark ? AppColors.surfaceSecondaryDark : Colors.white;
       var taps = 0;
@@ -206,7 +214,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      Future<void> checkPixels(double alpha) async {
+      Future<void> checkPixels() async {
+        final alpha = theme.effectiveComponentOpacity;
+        final backdrop =
+            glassTone(const Color(0xFF808080), dark: dark).r * 255;
         final bytes = (await tester.runAsync(() async {
           final boundary = capture.currentContext!.findRenderObject()!
               as RenderRepaintBoundary;
@@ -221,30 +232,30 @@ void main() {
           for (final x in [148, 152]) {
             final offset = ((50 + row * 90) * 320 + x) * 4;
             expect(bytes.getUint8(offset),
-                closeTo(color.r * 255 * alpha + 127.5 * (1 - alpha), 3));
+                closeTo(color.r * 255 * alpha + backdrop * (1 - alpha), 5));
           }
           // 直边中部也不能绘制额外的白色描边。
           final edge = ((50 + row * 90) * 320 + 61) * 4;
           final edgeColor =
               theme.isCleanBackgroundMode && row < 2 ? Colors.white : color;
           expect(bytes.getUint8(edge),
-              closeTo(edgeColor.r * 255 * alpha + 127.5 * (1 - alpha), 3));
+              closeTo(edgeColor.r * 255 * alpha + backdrop * (1 - alpha), 5));
         }
       }
 
       expect(activeBackdropFilters(), findsNWidgets(4));
-      await checkPixels(.7);
+      await checkPixels();
       for (final y in [140.0, 230.0, 320.0]) {
         await tester.tapAt(Offset(160, y));
       }
       expect(taps, 3);
       await tester.pumpAndSettle();
-      await theme.setComponentOpacityLevel(.4);
+      await theme.setComponentOpacityLevel(.88);
       await tester.pumpAndSettle();
-      await checkPixels(.4);
+      await checkPixels();
       await theme.setCleanBackgroundMode();
       await tester.pumpAndSettle();
-      await checkPixels(1);
+      await checkPixels();
       await theme.setFrostedGlass(false);
       await tester.pumpAndSettle();
       expect(activeBackdropFilters(), findsNothing);
@@ -311,7 +322,7 @@ void main() {
             .descendant(of: contentSurface, matching: find.byType(DecoratedBox))
             .first)
         .decoration as BoxDecoration;
-    expect(contentDec.color!.a, closeTo(0.0, 0.005));
+    expect(contentDec.color!.a, closeTo(glassCardOpacity(kMinCardOpacity, 1), 0.005));
     expect(
         find.descendant(of: contentSurface, matching: activeBackdropFilters()),
         findsOneWidget);

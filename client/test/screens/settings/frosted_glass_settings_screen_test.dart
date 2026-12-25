@@ -58,7 +58,7 @@ void main() {
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
     await theme.setBackgroundImage('morenbeijing.jpeg');
-    await theme.setComponentOpacity(.7);
+    await theme.setComponentOpacity(.9);
     await tester.pumpWidget(_app(theme));
     await tester.pumpAndSettle();
     expect(find.text('卡片外观'), findsOneWidget);
@@ -68,21 +68,21 @@ void main() {
     expect(find.byType(Switch), findsNothing);
     expect(find.byType(SettingsEffectOption<FrostedGlassPerformanceMode>),
         findsNWidgets(4));
-    expect(find.textContaining('强度越高越柔和'), findsOneWidget);
-    expect(find.text('调节卡片底色的通透程度'), findsOneWidget);
-    expect(find.textContaining('使用实色卡片'), findsOneWidget);
-    expect(find.textContaining('轻度雾化背景'), findsOneWidget);
-    expect(find.textContaining('加深背景雾化'), findsOneWidget);
-    expect(find.text('自行调整卡片不透明度与背景模糊强度'), findsOneWidget);
+    expect(find.text('强度越高，背景越模糊，卡片也越透'), findsOneWidget);
+    expect(find.text('数值越低，越能看到背景'), findsOneWidget);
+    expect(find.text('不模糊，卡片接近实色'), findsOneWidget);
+    expect(find.text('轻度模糊，卡片稍微透出背景'), findsOneWidget);
+    expect(find.text('背景完全糊开，卡片通透'), findsOneWidget);
+    expect(find.text('用上面两个滑块自己调'), findsOneWidget);
     expect(tester.widget<Slider>(_slider('card-opacity')).onChanged, isNotNull);
-    expect(theme.componentOpacity, .7);
+    expect(theme.componentOpacity, .9);
     expect(_slider('card-blur-strength'), findsOneWidget);
     expect(tester.widget<Slider>(_slider('card-blur-strength')).value, 0);
     await _choose(tester, '高性能');
     expect(theme.frostedGlass, isTrue);
     expect(theme.frostedGlassStrength, .35);
-    expect(theme.componentOpacity, .75);
-    expect(tester.widget<Slider>(_slider('card-opacity')).value, .75);
+    expect(theme.componentOpacity, .88);
+    expect(tester.widget<Slider>(_slider('card-opacity')).value, .88);
     expect(tester.widget<Slider>(_slider('card-opacity')).onChanged, isNotNull);
     await tester.ensureVisible(_slider('card-opacity'));
     await tester.pumpAndSettle();
@@ -95,9 +95,10 @@ void main() {
         theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     expect(
         tester
-            .widget<RadioGroup<FrostedGlassPerformanceMode>>(
-                find.byType(RadioGroup<FrostedGlassPerformanceMode>))
-            .groupValue,
+            .widgetList<SettingsEffectOption<FrostedGlassPerformanceMode>>(
+                find.byType(SettingsEffectOption<FrostedGlassPerformanceMode>))
+            .singleWhere((option) => option.selected)
+            .value,
         FrostedGlassPerformanceMode.custom);
     tester.widget<Slider>(_slider('card-blur-strength')).onChanged!(.62);
     await tester.pumpAndSettle();
@@ -105,8 +106,8 @@ void main() {
         theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     await _choose(tester, '高画质');
     expect(theme.frostedGlassStrength, 1);
-    expect(theme.componentOpacity, 0);
-    expect(tester.widget<Slider>(_slider('card-opacity')).value, 0);
+    expect(theme.componentOpacity, .88);
+    expect(tester.widget<Slider>(_slider('card-opacity')).value, .88);
     await _choose(tester, '自定义');
     expect(theme.frostedGlassStrength, .62);
     expect(theme.componentOpacity, opacity);
@@ -155,10 +156,10 @@ void main() {
                 .first)
             .decoration as BoxDecoration)
         .color!;
-    for (final opacity in [.4, .8]) {
+    for (final opacity in [.9, .96]) {
       tester.widget<Slider>(_slider('card-opacity')).onChanged!(opacity);
       await tester.pumpAndSettle();
-      expect(surface().a, closeTo(opacity, .01));
+      expect(surface().a, closeTo(theme.effectiveComponentOpacity, .01));
       expect(
           theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
       for (final strength in [0.0, .35, 1.0]) {
@@ -166,7 +167,7 @@ void main() {
             .widget<Slider>(_slider('card-blur-strength'))
             .onChanged!(strength);
         await tester.pumpAndSettle();
-        expect(surface().a, closeTo(opacity, .01));
+        expect(surface().a, closeTo(glassCardOpacity(opacity, strength), .01));
       }
     }
     await _choose(tester, '关');
@@ -176,22 +177,23 @@ void main() {
             (widget) => widget is BackdropFilter && widget.enabled),
         findsNothing);
     expect(theme.componentOpacity, 1);
-    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.45);
+    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.93);
     await tester.pumpAndSettle();
-    expect(surface().a, closeTo(.45, .01));
+    expect(surface().a, closeTo(.93, .01));
     expect(theme.frostedGlass, isFalse);
     expect(
         tester
-            .widget<RadioGroup<FrostedGlassPerformanceMode>>(
-                find.byType(RadioGroup<FrostedGlassPerformanceMode>))
-            .groupValue,
+            .widgetList<SettingsEffectOption<FrostedGlassPerformanceMode>>(
+                find.byType(SettingsEffectOption<FrostedGlassPerformanceMode>))
+            .singleWhere((option) => option.selected)
+            .value,
         FrostedGlassPerformanceMode.custom);
     expect(
         find.byWidgetPredicate(
             (widget) => widget is BackdropFilter && widget.enabled),
         findsNothing);
     await _choose(tester, '高性能');
-    expect(surface().a, closeTo(.75, .01));
+    expect(surface().a, closeTo(glassCardOpacity(.88, .35), .01));
     expect(theme.frostedGlassStrength, .35);
     expect(tester.takeException(), isNull);
   });
@@ -224,9 +226,10 @@ void main() {
     expect(tester.state(slider), same(state));
     expect(
         tester
-            .widget<RadioGroup<FrostedGlassPerformanceMode>>(
-                find.byType(RadioGroup<FrostedGlassPerformanceMode>))
-            .groupValue,
+            .widgetList<SettingsEffectOption<FrostedGlassPerformanceMode>>(
+                find.byType(SettingsEffectOption<FrostedGlassPerformanceMode>))
+            .singleWhere((option) => option.selected)
+            .value,
         FrostedGlassPerformanceMode.off);
     await gesture.moveTo(Offset(rect.right, rect.center.dy));
     await tester.pumpAndSettle();
@@ -295,12 +298,12 @@ void main() {
     await tester.pumpAndSettle();
     store.failedKeys
         .addAll(['background_transparency', 'frosted_glass_strength']);
-    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.55);
+    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.92);
     tester.widget<Slider>(_slider('card-blur-strength')).onChanged!(.62);
     await tester.pumpAndSettle();
     expect(find.text('不透明度未保存'), findsOneWidget);
     expect(find.text('毛玻璃设置未保存'), findsOneWidget);
-    expect(theme.componentOpacity, .55);
+    expect(theme.componentOpacity, .92);
     expect(theme.frostedGlassStrength, .62);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     store.failedKeys.remove('frosted_glass_strength');
@@ -310,7 +313,7 @@ void main() {
     store.failedKeys.clear();
     await _choose(tester, '不透明度未保存');
     expect(find.text('不透明度未保存'), findsNothing);
-    expect(store.getDouble('background_transparency'), .55);
+    expect(store.getDouble('background_transparency'), .92);
     expect(store.getDouble('frosted_glass_strength'), .62);
     expect(theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     expect(tester.takeException(), isNull);
@@ -322,7 +325,7 @@ void main() {
     await theme.setBackgroundImage('morenbeijing.jpeg');
     await theme
         .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
-    await theme.setComponentOpacity(.43);
+    await theme.setComponentOpacity(.93);
     await theme.setCleanBackgroundMode();
     await tester.pumpWidget(_app(theme));
     await tester.pumpAndSettle();
@@ -340,7 +343,7 @@ void main() {
     await _choose(tester, '高性能');
     expect(theme.frostedGlass, isFalse);
     expect(theme.frostedGlassStrength, .65);
-    expect(theme.componentOpacity, .43);
+    expect(theme.componentOpacity, .93);
     final prefs = await AppPreferencesStore.getInstance();
     expect(prefs.getBool('frosted_glass_enabled'), isTrue);
     expect(prefs.getDouble('frosted_glass_strength'), .65);
@@ -352,7 +355,7 @@ void main() {
     expect(
         theme.frostedGlassPerformanceMode, FrostedGlassPerformanceMode.custom);
     expect(theme.frostedGlassStrength, .65);
-    expect(theme.componentOpacity, .43);
+    expect(theme.componentOpacity, .93);
     expect(tester.takeException(), isNull);
   });
 
@@ -396,20 +399,20 @@ void main() {
     await tester.pumpAndSettle();
     store.failedKeys.add('background_transparency');
     await _choose(tester, '自定义');
-    expect(theme.componentOpacityLevel, closeTo(.65, 1e-6));
-    expect(theme.componentOpacity, closeTo(.65, 1e-12));
+    expect(theme.componentOpacityLevel, closeTo(.94, 1e-6));
+    expect(theme.componentOpacity, closeTo(.94, 1e-12));
     expect(theme.frostedGlassStrength, .65);
     expect(find.text('毛玻璃设置未保存'), findsOneWidget);
-    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.46);
+    tester.widget<Slider>(_slider('card-opacity')).onChanged!(.93);
     tester.widget<Slider>(_slider('card-blur-strength')).onChanged!(.6);
     await tester.pumpAndSettle();
     expect(find.text('毛玻璃设置未保存'), findsOneWidget);
     expect(find.text('不透明度未保存'), findsOneWidget);
     store.failedKeys.clear();
     await _choose(tester, '毛玻璃设置未保存');
-    expect(theme.componentOpacity, .46);
+    expect(theme.componentOpacity, .93);
     expect(theme.frostedGlassStrength, .6);
-    expect(store.getDouble('background_transparency'), .46);
+    expect(store.getDouble('background_transparency'), .93);
     expect(store.getDouble('frosted_glass_strength'), .6);
     expect(find.text('毛玻璃设置未保存'), findsNothing);
     await _choose(tester, '不透明度未保存');

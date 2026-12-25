@@ -478,7 +478,11 @@ void main() {
     );
     await tester.tap(find.text('前往主题设置'));
     await tester.pumpAndSettle();
-    expect(find.text('界面设置'), findsOneWidget);
+    expect(find.text('界面'), findsOneWidget);
+    await tester.ensureVisible(find.text('导入、导出与恢复'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导入、导出与恢复'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('恢复上一个外观'));
     await _settleIo(tester);
     expect(themeProvider.hasThemeColors, isFalse);
@@ -686,7 +690,7 @@ void main() {
     final auth = _TestAuth(dio)..active = null;
     final boundary = GlobalKey();
     await themeProvider.setBackgroundImage('morenbeijing.jpeg');
-    await themeProvider.setComponentOpacity(.8);
+    await themeProvider.setComponentOpacity(.9);
     await tester.pumpWidget(_wrapWithProviders(
       auth: auth,
       themeProvider: themeProvider,
@@ -703,7 +707,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(themeProvider.effectiveComponentOpacity, .8);
+    expect(themeProvider.effectiveComponentOpacity, .9);
 
     pending.complete();
     await _settleIo(tester);
@@ -716,7 +720,7 @@ void main() {
     await tester.tap(find.text('应用'));
     await _settleIo(tester);
     expect(find.text('默认主题未能应用，请重试。'), findsOneWidget);
-    expect(themeProvider.effectiveComponentOpacity, .8);
+    expect(themeProvider.effectiveComponentOpacity, .9);
 
     prefs.failAppearanceWrite = false;
     ScaffoldMessenger.of(tester.element(classic)).clearSnackBars();

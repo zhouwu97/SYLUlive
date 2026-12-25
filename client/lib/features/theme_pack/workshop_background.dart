@@ -131,12 +131,13 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
             icon: Icons.opacity_rounded,
             title: '卡片不透明度',
             subtitle: '调节卡片底面的不透明程度',
-            value: '${(v.componentOpacity * 100).round()}%',
+            value:
+                '${(v.componentOpacity.clamp(kMinCardOpacity, 1.0) * 100).round()}%',
             slider: Slider(
-              value: v.componentOpacity.clamp(0.0, 1.0),
-              min: 0.0,
+              value: v.componentOpacity.clamp(kMinCardOpacity, 1.0),
+              min: kMinCardOpacity,
               max: 1.0,
-              divisions: 100,
+              divisions: 12,
               onChanged: (val) => _editor._mutate(
                 () => v.componentOpacity = (val * 100).round() / 100,
               ),

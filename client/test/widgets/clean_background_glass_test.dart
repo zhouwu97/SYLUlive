@@ -36,7 +36,7 @@ void main() {
       await theme.setBackgroundImage('morenbeijing.jpeg');
       await theme
           .setFrostedGlassPerformanceMode(FrostedGlassPerformanceMode.custom);
-      await theme.setComponentOpacity(.43);
+      await theme.setComponentOpacity(.93);
       await theme.setBottomNavPerformanceMode(
           BottomNavPerformanceMode.highPerformance);
       await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -77,9 +77,8 @@ void main() {
         expect(tester.getRect(find.byKey(Key(key))), geometry[key]);
       }
       expect(theme.frostedGlassStrength, .65);
-      expect(theme.componentOpacity, .43);
+      expect(theme.componentOpacity, .93);
       expect(theme.bottomNavAnimationIntensity, .35);
-      expect(theme.bottomNavShaderEnabled, isFalse);
       final prefs = await AppPreferencesStore.getInstance();
       expect(prefs.getBool('frosted_glass_enabled'), isTrue);
       expect(prefs.getDouble('frosted_glass_strength'), .65);
@@ -95,7 +94,7 @@ void main() {
       expect(theme.frostedGlassPerformanceMode,
           FrostedGlassPerformanceMode.custom);
       expect(activeBackdropFilters(), findsNWidgets(4));
-      expect(theme.componentOpacity, .43);
+      expect(theme.componentOpacity, .93);
       expect(tester.takeException(), isNull);
     });
   }

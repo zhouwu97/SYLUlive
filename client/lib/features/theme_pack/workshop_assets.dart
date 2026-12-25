@@ -124,13 +124,13 @@ extension _AssetEditor on _ThemeWorkshopScreenState {
             mainAxisSize: MainAxisSize.min,
             children: [
               FilledButton.tonal(
-                style: compact,
+                style: compact.merge(AppThemeTokens.of(context).tonalButton),
                 onPressed: () => _pickNavIcon(slot, 'normal'),
                 child: const Text('常态'),
               ),
               const SizedBox(width: 6),
               FilledButton.tonal(
-                style: compact,
+                style: compact.merge(AppThemeTokens.of(context).tonalButton),
                 onPressed: () => _pickNavIcon(slot, 'selected'),
                 child: const Text('选中'),
               ),

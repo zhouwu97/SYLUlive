@@ -21,7 +21,7 @@ class LiquidGlassSwitch extends StatefulWidget {
     this.compare = false,
     this.intensity = 1,
     this.onOpticsReadyChanged,
-    this.activeColor = const Color(0xff2ad34d),
+    this.activeColor = const Color(0xff34c759),
   });
 
   final bool value;
@@ -243,8 +243,8 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                       FocusHighlightMode.traditional,
               onColor: widget.activeColor,
               offColor: theme.brightness == Brightness.dark
-                  ? const Color(0xff5b586a)
-                  : const Color(0xffcfcbd3),
+                  ? const Color(0xff3f434c)
+                  : const Color(0xffe3e3e8),
               compare: widget.compare,
               dpr: MediaQuery.devicePixelRatioOf(context),
             ),
@@ -269,8 +269,8 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                 inactiveTrackColor: highContrast
                     ? null
                     : theme.brightness == Brightness.dark
-                        ? const Color(0xff5b586a)
-                        : const Color(0xffcfcbd3),
+                        ? const Color(0xff3f434c)
+                        : const Color(0xffe3e3e8),
                 activeThumbColor: highContrast ? null : Colors.white,
                 inactiveThumbColor: highContrast ? null : Colors.white,
                 trackOutlineColor: highContrast

@@ -41,19 +41,6 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   int _themeSaveGeneration = 0;
   int _blurGeneration = 0;
 
-  Future<void> _installFullFont() async {
-    if (!mounted) return;
-    try {
-      await context.read<ThemeProvider>().installFullFont();
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('字库下载失败，仍可使用常用字库'),
-        action: SnackBarAction(label: '重试', onPressed: _installFullFont),
-      ));
-    }
-  }
-
   Future<void> _saveBlur(double value) async {
     final theme = context.read<ThemeProvider>();
     final generation = ++_blurGeneration;
@@ -399,7 +386,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
       ),
     );
     return SettingsPageScaffold(
-      title: '界面设置',
+      title: '界面',
       children: [
         // 模式选择置于可变高度的主题摘要之前，切换后按钮保持原位。
         SettingsSection(
@@ -421,15 +408,15 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
         if (widget.showThemeFirst) themeSection,
         _buildLivePreviewCard(context, themeProvider),
         SettingsSection(
-          title: '配色模式',
+          title: '深浅色',
           showCard: false,
           children: [
             CampusSegmentedControl<ThemeMode>(
               key: const ValueKey('appearance-theme-mode'),
               items: const [
                 CampusSegmentItem(value: ThemeMode.system, label: '跟随系统'),
-                CampusSegmentItem(value: ThemeMode.light, label: '浅色模式'),
-                CampusSegmentItem(value: ThemeMode.dark, label: '深色模式'),
+                CampusSegmentItem(value: ThemeMode.light, label: '浅色'),
+                CampusSegmentItem(value: ThemeMode.dark, label: '深色'),
               ],
               selectedValue: themeProvider.themeMode,
               onSelectionChanged: (mode) =>
@@ -440,12 +427,10 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
 
         if (!widget.showThemeFirst) themeSection,
         SettingsSection(
-          title: '文字显示',
+          title: '文字',
           children: [
             SettingsSliderTile(
-              icon: Icons.format_size_rounded,
               title: '字体大小',
-              subtitle: '调整应用内文字大小，系统字体设置继续叠加，最大显示为 150%',
               value: AppFontSizePreset.values
                   .indexOf(themeProvider.fontSizePreset)
                   .toDouble(),
@@ -460,57 +445,15 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 AppFontSizePreset.values[value.round().clamp(0, 5)],
               ),
             ),
-            SettingsTile(
-              icon: Icons.font_download_outlined,
-              title: '完整中文字库',
-              subtitle: themeProvider.fullFontInstalled
-                  ? '已下载，可离线使用。主题自带字体优先'
-                  : themeProvider.downloadingFont
-                      ? '正在下载，完成后自动生效'
-                      : '已内置常用字。点此下载完整字库（16.4 MB）',
-              onTap:
-                  themeProvider.fullFontInstalled || themeProvider.downloadingFont
-                      ? null
-                      : _installFullFont,
-              trailing: themeProvider.downloadingFont
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(themeProvider.fullFontInstalled
-                      ? Icons.check_rounded
-                      : Icons.download_rounded),
-            ),
           ],
         ),
 
-        // 交互与视觉效果
         SettingsSection(
-          title: '交互与视觉效果',
-          children: [
-            if (Platform.isAndroid ||
-                Theme.of(context).platform == TargetPlatform.android)
-              SettingsTile(
-                icon: Icons.swipe_right_alt_rounded,
-                title: '预测性返回手势',
-                subtitle: 'Android 14+ 返回时预览上一页，默认关闭',
-                trailing: SettingsSwitch(
-                  value: themeProvider.predictiveBack,
-                  onChanged: themeProvider.setPredictiveBack,
-                ),
-              ),
-          ],
-        ),
-
-        // 自定义背景设置
-        SettingsSection(
-          title: '自定义背景偏好',
+          title: '背景与卡片',
           children: [
             SettingsTile(
-              icon: Icons.image_outlined,
-              title: '选择背景图片',
-              subtitle: themeProvider.hasAnyBackground
-                  ? '已配置自定义壁纸，点击重选或调整'
-                  : '尚未选择背景图，点击打开壁纸库',
+              title: '背景图片',
+              value: themeProvider.hasAnyBackground ? '已设置' : '未设置',
               onTap: () {
                 BackgroundPickerSheet.show(
                   context,
@@ -519,11 +462,8 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               },
             ),
             SettingsSliderTile(
-              icon: Icons.blur_on_rounded,
-              title: '背景高斯模糊',
-              subtitle: customBackgroundActive
-                  ? '仅模糊自定义背景图片，不影响文字、卡片和按钮'
-                  : '选择背景图片后可调节模糊程度',
+              title: '背景模糊',
+              subtitle: customBackgroundActive ? null : '选择背景图片后可调节',
               value: themeProvider.backgroundBlur,
               min: 0,
               max: 30,
@@ -533,17 +473,12 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               enabled: customBackgroundActive,
               onChanged: _saveBlur,
             ),
-          ],
-        ),
-
-        SettingsSection(
-          title: '卡片',
-          children: [
             SettingsTile(
-              icon: Icons.tune_rounded,
               title: '卡片外观',
-              subtitle: '不透明度 ${(themeProvider.componentOpacityLevel * 100).round()}% · '
-                  '${themeProvider.frostedGlass ? themeProvider.frostedGlassPresetLabel : '毛玻璃关闭'}',
+              subtitle:
+                  themeProvider.frostedGlass
+                      ? '毛玻璃 · ${themeProvider.frostedGlassPresetLabel}'
+                      : '不透明度 ${(themeProvider.componentOpacityLevel * 100).round()}% · 毛玻璃关闭',
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => const FrostedGlassSettingsScreen(),
               )),
@@ -551,14 +486,12 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
           ],
         ),
 
-        // 底栏采用独立二级页：样式、动效和设备性能策略在同一处完成配置。
         SettingsSection(
-          title: navigationTitle,
+          title: '布局与手势',
           children: [
             SettingsTile(
-              icon: Icons.navigation_outlined,
               title: navigationTitle,
-              subtitle: _bottomNavSummary(themeProvider,
+              value: _bottomNavSummary(themeProvider,
                   sideNavigation: sideNavigation),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
@@ -566,22 +499,24 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 ),
               ),
             ),
-          ],
-        ),
-
-        SettingsSection(
-          title: '布局与页头装饰',
-          children: [
             SettingsTile(
-              icon: Icons.dashboard_customize_outlined,
-              title: '页头模板、贴纸与卡片样式',
-              subtitle: '调整首页、校园、我的页头模板、背景贴纸及内容卡片描边与阴影',
+              title: '页头、贴纸与卡片样式',
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const ThemeLayoutDecorationScreen(),
                 ),
               ),
             ),
+            if (Platform.isAndroid ||
+                Theme.of(context).platform == TargetPlatform.android)
+              SettingsTile(
+                title: '预测性返回手势',
+                subtitle: '侧滑时露出完整的上一页，需安卓 14',
+                trailing: SettingsSwitch(
+                  value: themeProvider.predictiveBack,
+                  onChanged: themeProvider.setPredictiveBack,
+                ),
+              ),
           ],
         ),
       ],

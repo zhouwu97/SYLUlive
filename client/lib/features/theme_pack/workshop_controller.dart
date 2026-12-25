@@ -75,7 +75,9 @@ class _WorkshopController extends ChangeNotifier {
     final material = appearance.group(ThemeGroup.material);
     if (material == null || material['legacy'] == true) {
       for (final variant in [draft.light, draft.dark]) {
-        variant.componentOpacity = provider.effectiveComponentOpacity;
+        variant.componentOpacity = provider.canCustomizeCardMaterial
+            ? provider.componentOpacityLevel
+            : 1.0;
         variant.frostedEnabled = provider.frostedGlass;
         variant.frostedStrength = provider.frostedGlassStrength;
       }

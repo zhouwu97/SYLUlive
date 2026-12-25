@@ -1,3 +1,5 @@
+import '../../widgets/app_action_sheet.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,7 +10,6 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../providers/theme_provider.dart';
-import '../../widgets/app_card.dart';
 import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_tile.dart';
 import 'installed_themes_screen.dart';
@@ -17,7 +18,6 @@ import 'theme_appearance_exporter.dart';
 import 'theme_appearance.dart';
 import 'theme_beta_notice.dart';
 import 'theme_import_screen.dart';
-import 'theme_layout_decoration_screen.dart';
 import 'theme_manifest.dart';
 import 'theme_store_screen.dart';
 import 'theme_submission_screen.dart';
@@ -85,45 +85,61 @@ class _ThemeSectionState extends State<ThemeSection> {
     }
   }
 
+  /// 不常用的主题操作收在这里，主题分组只留常用入口。
+  Future<void> _showMore(
+    ThemeProvider provider, {
+    required bool canRestorePrevious,
+    required bool canRestoreDefault,
+  }) async {
+    final action = await showAppActionSheet<String>(
+      context: context,
+      title: '导入、导出与恢复',
+      actions: [
+        const AppSheetAction('import', '导入主题', icon: Icons.file_open_rounded),
+        const AppSheetAction('export', '导出当前外观',
+            icon: Icons.ios_share_rounded),
+        const AppSheetAction('submissions', '我的投稿',
+            icon: Icons.assignment_ind_rounded),
+        if (canRestorePrevious)
+          const AppSheetAction('previous', '恢复上一个外观',
+              icon: Icons.undo_rounded),
+        const AppSheetAction('original', '恢复经典外观',
+            icon: Icons.history_rounded),
+        if (canRestoreDefault)
+          const AppSheetAction('default',
+              ThemeBetaNotice.enabled ? '恢复默认外观' : '恢复手动外观',
+              icon: Icons.settings_backup_restore_rounded),
+      ],
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'import':
+        _open(const ThemeImportScreen());
+      case 'export':
+        await _showExportOptions(provider);
+      case 'submissions':
+        _open(const MyThemeSubmissionsScreen());
+      case 'previous':
+        await _change((theme) => theme.restorePreviousAppearance());
+      case 'original':
+        await _change((theme) => theme.applyOriginalDefaultAppearance());
+      case 'default':
+        await _change(_restoreDefaultAppearance);
+    }
+  }
+
   Future<void> _showExportOptions(ThemeProvider provider) async {
     if (_busy) return;
     final box = context.findRenderObject() as RenderBox?;
     final origin =
         box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-    final action = await showModalBottomSheet<String>(
+    final action = await showAppActionSheet<String>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        final colors = Theme.of(sheetContext).colorScheme;
-        return AppCardSurface(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.share_outlined),
-                    title: const Text('系统分享'),
-                    subtitle: const Text('通过聊天或系统分享面板发送 .sltheme'),
-                    onTap: () => Navigator.of(sheetContext).pop('share'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.save_alt_outlined),
-                    title: const Text('保存到文件'),
-                    subtitle: const Text('将当前混搭外观保存为本机 .sltheme 文件'),
-                    onTap: () => Navigator.of(sheetContext).pop('save'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      title: '导出当前外观',
+      actions: const [
+        AppSheetAction('share', '分享给别人', icon: Icons.share_rounded),
+        AppSheetAction('save', '保存到文件', icon: Icons.save_alt_rounded),
+      ],
     );
     if (!mounted || action == null) return;
     setState(() {
@@ -179,9 +195,7 @@ class _ThemeSectionState extends State<ThemeSection> {
             await target.writeAsBytes(bytes, flush: true);
           }
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('已导出 $fileName')),
-            );
+            AppFeedback.success('已导出 $fileName', context: context);
           }
         }
       }
@@ -192,173 +206,51 @@ class _ThemeSectionState extends State<ThemeSection> {
     }
   }
 
-  Widget _actionButton({
-    required BuildContext context,
-    required IconData icon,
-    required String label,
-    required VoidCallback? onPressed,
-  }) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        backgroundColor:
-            context.read<ThemeProvider>().effectiveComponentOpacity < 1
-                ? Theme.of(context).colorScheme.surface.withValues(alpha: .8)
-                : null,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      icon: Icon(icon, size: 16),
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          fontFamily: Theme.of(context).textTheme.labelLarge?.fontFamily,
-        ),
-      ),
-    );
-  }
+  void _open(Widget page) => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>();
+    final canRestorePrevious = !_busy && theme.hasPreviousAppearance;
+    final canRestoreDefault = !_busy &&
+        (theme.persistedAppearance.data.isNotEmpty || theme.isInTrial);
     return SettingsSection(
       title: '主题',
       children: [
         SettingsTile(
-          icon: Icons.auto_awesome_outlined,
           title: '当前外观',
           subtitle: theme.currentAppearanceSummary,
-          showChevron: false,
-          maxSubtitleLines: 2,
           enabled: !_busy,
         ),
         SettingsTile(
-          key: const ValueKey('theme-original-default'),
-          icon: Icons.palette_outlined,
-          title: '默认主题（经典）',
-          subtitle: '使用主题商城上线前的配色、纯色背景和默认布局',
+          title: '主题商城',
           enabled: !_busy,
-          onTap: () =>
-              _change((provider) => provider.applyOriginalDefaultAppearance()),
+          onTap: () => _open(const ThemeStoreScreen()),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _actionButton(
-                  context: context,
-                  icon: Icons.storefront_outlined,
-                  label: '主题商城',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const ThemeStoreScreen(),
-                            ),
-                          ),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.assignment_ind_outlined,
-                  label: '我的投稿',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const MyThemeSubmissionsScreen(),
-                            ),
-                          ),
-                ),
-                if (widget.onEditTheme != null)
-                  _actionButton(
-                    context: context,
-                    icon: Icons.construction_outlined,
-                    label: '编辑主题',
-                    onPressed: _busy ? null : widget.onEditTheme,
-                  ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.palette_outlined,
-                  label: '本机主题',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const InstalledThemesScreen(),
-                            ),
-                          ),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.file_open_outlined,
-                  label: '导入主题',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<bool>(
-                              builder: (_) => const ThemeImportScreen(),
-                            ),
-                          ),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.apps_rounded,
-                  label: '桌面图标',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const LauncherIconSettingsScreen(),
-                            ),
-                          ),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.dashboard_customize_outlined,
-                  label: '布局与装饰',
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const ThemeLayoutDecorationScreen(),
-                            ),
-                          ),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.ios_share_outlined,
-                  label: '导出当前外观',
-                  onPressed: _busy ? null : () => _showExportOptions(theme),
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.undo_rounded,
-                  label: '恢复上一个外观',
-                  onPressed: !_busy && theme.hasPreviousAppearance
-                      ? () =>
-                          _change((provider) => provider.restorePreviousAppearance())
-                      : null,
-                ),
-                _actionButton(
-                  context: context,
-                  icon: Icons.settings_backup_restore,
-                  label: ThemeBetaNotice.enabled ? '恢复默认外观' : '恢复手动外观',
-                  onPressed: !_busy &&
-                          (theme.persistedAppearance.data.isNotEmpty ||
-                              theme.isInTrial)
-                      ? () => _change(_restoreDefaultAppearance)
-                      : null,
-                ),
-              ],
-            ),
+        SettingsTile(
+          title: '本机主题',
+          enabled: !_busy,
+          onTap: () => _open(const InstalledThemesScreen()),
+        ),
+        if (widget.onEditTheme != null)
+          SettingsTile(
+            title: '编辑主题',
+            enabled: !_busy,
+            onTap: widget.onEditTheme,
+          ),
+        SettingsTile(
+          title: '桌面图标',
+          enabled: !_busy,
+          onTap: () => _open(const LauncherIconSettingsScreen()),
+        ),
+        SettingsTile(
+          title: '导入、导出与恢复',
+          enabled: !_busy,
+          onTap: () => _showMore(
+            theme,
+            canRestorePrevious: canRestorePrevious,
+            canRestoreDefault: canRestoreDefault,
           ),
         ),
         if (_busy) const LinearProgressIndicator(),

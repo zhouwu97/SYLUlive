@@ -1,153 +1,172 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
-import '../campus/campus_theme.dart';
+import '../app_art_icon.dart';
 import '../app_card.dart';
 
-/// 标准设置列表项组件 (恢复舒适高档间距与图标尺寸)
+/// 分组列表的一行：图标、标题、说明、右侧的值和箭头。
+///
+/// 只有入口页传 [art] 显示插画图标；二级页的设置行只有文字，左缘对齐。
 class SettingsTile extends StatelessWidget {
-  final IconData? icon;
+  final AppArt? art;
   final Widget? customIcon;
   final String title;
   final String? subtitle;
+
+  /// 右侧灰色的当前值，例如「首页」「1 条新通知」。
+  final String? value;
+
+  /// 需要处理时给当前值换成提醒色。
+  final Color? valueColor;
+
+  /// 未读数，大于 0 时在右侧显示红色数字角标。
+  final int badge;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool enabled;
   final bool danger;
-  final Color? iconColor;
-  final Color? iconBgColor;
   final bool showChevron;
   final int maxSubtitleLines;
 
   const SettingsTile({
     super.key,
-    this.icon,
+    this.art,
     this.customIcon,
     required this.title,
     this.subtitle,
+    this.value,
+    this.valueColor,
+    this.badge = 0,
     this.trailing,
     this.onTap,
     this.enabled = true,
     this.danger = false,
-    this.iconColor,
-    this.iconBgColor,
     this.showChevron = true,
     this.maxSubtitleLines = 2,
   });
 
+  bool get hasLeading => art != null || customIcon != null;
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppThemeTokens.of(context);
+    final secondary = appContentSecondaryColor(context, tokens.textSecondary);
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
 
-    final effectiveIconColor = danger
-        ? CampusTheme.red
-        : (iconColor ?? (AppThemeTokens.of(context).primary));
+    final leading = customIcon ??
+        (art == null ? null : AppArtIcon(art!));
 
-    final effectiveIconBgColor = danger
-        ? CampusTheme.red.withValues(alpha: 0.1)
-        : (iconBgColor ??
-            (isDark
-                ? AppThemeTokens.of(context).primary.withValues(alpha: 0.15)
-                : AppThemeTokens.of(context).primaryContainer));
-
-    final titleColor =
-        danger ? CampusTheme.red : (AppThemeTokens.of(context).textPrimary);
-
-    final subtitleColor = appContentSecondaryColor(
-        context, AppThemeTokens.of(context).textSecondary);
-
-    Widget? leadingWidget;
-    if (customIcon != null) {
-      leadingWidget = customIcon;
-    } else if (icon != null) {
-      leadingWidget = Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: effectiveIconBgColor,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: Icon(
-          icon,
-          size: 22,
-          color: effectiveIconColor,
-        ),
-      );
-    }
-
-    Widget? trailingWidget = trailing;
-    if (trailingWidget == null && onTap != null && showChevron) {
-      trailingWidget = Icon(
-        Icons.chevron_right_rounded,
-        size: 20,
-        color: appContentSecondaryColor(
-            context,
-            isDark
-                ? Colors.white.withValues(alpha: 0.3)
-                : AppThemeTokens.of(context)
-                    .textSecondary
-                    .withValues(alpha: 0.5)),
-      );
-    }
-
-    final tileContent = Container(
-      constraints: const BoxConstraints(minHeight: 62),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+    final content = Container(
+      constraints: const BoxConstraints(minHeight: 54),
+      padding: const EdgeInsets.fromLTRB(16, 3, 12, 3),
       child: Row(
         children: [
-          if (leadingWidget != null) ...[
-            leadingWidget,
-            const SizedBox(width: 14),
-          ],
+          if (leading != null) ...[leading, const SizedBox(width: 12)],
           Expanded(
-            child: Column(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: titleColor,
+                    fontSize: 16,
+                    height: 1.35,
+                    color: danger ? tokens.error : tokens.textPrimary,
                   ),
                 ),
-                if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2.5),
+                if (hasSubtitle)
                   Text(
                     subtitle!,
                     maxLines: maxSubtitleLines,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
-                      height: 1.28,
-                      color: subtitleColor,
+                      fontSize: 13,
+                      height: 1.4,
+                      color: secondary,
                     ),
                   ),
-                ],
               ],
             ),
+            ),
           ),
-          if (trailingWidget != null) ...[
-            const SizedBox(width: 8),
-            trailingWidget,
+          if (value != null && value!.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .4,
+              ),
+              child: Text(
+                value!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15, color: valueColor ?? secondary),
+              ),
+            ),
+          ],
+          if (badge > 0) ...[
+            const SizedBox(width: 12),
+            Semantics(
+              label: '$badge 条未读',
+              excludeSemantics: true,
+              child: Container(
+                height: 20,
+                constraints: const BoxConstraints(minWidth: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.unread,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  badge > 99 ? '99+' : '$badge',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (trailing == null && onTap != null && showChevron) ...[
+            const SizedBox(width: 3),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 21,
+              color: tokens.chevron,
+            ),
           ],
         ],
       ),
     );
 
     if (!enabled || onTap == null) {
-      return Opacity(
-        opacity: enabled ? 1.0 : 0.5,
-        child: tileContent,
-      );
+      return Opacity(opacity: enabled ? 1.0 : 0.5, child: content);
     }
-
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: tileContent,
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
+
+  /// 分组内的分隔线：有图标时从文字左侧开始，不穿过图标。
+  static List<Widget> divided(List<Widget> rows) => [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0)
+            AppCardDivider(
+              height: 1,
+              thickness: .5,
+              indent: switch (rows[i]) {
+                SettingsTile(hasLeading: true) => 60,
+                _ => 16,
+              },
+            ),
+          rows[i],
+        ],
+      ];
 }

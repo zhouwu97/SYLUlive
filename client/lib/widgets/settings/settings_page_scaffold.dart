@@ -6,10 +6,15 @@ import '../campus/campus_theme.dart';
 import '../app_page_background.dart';
 import '../global_background_wrapper.dart';
 import '../liquid_glass/liquid_glass_scene.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../fading_app_bar.dart';
 
-/// 统一的设置中心页面脚手架 (恢复 18dp 标准舒服边距)
+/// 统一的设置中心页面脚手架 (左右留白 16)
 class SettingsPageScaffold extends StatelessWidget {
   final String title;
+
+  /// 顶栏居中的切换控件，传入后代替文字标题。
+  final Widget? titleWidget;
   final List<Widget> children;
   final List<Widget>? actions;
   final Future<void> Function()? onRefresh;
@@ -20,6 +25,7 @@ class SettingsPageScaffold extends StatelessWidget {
   const SettingsPageScaffold({
     super.key,
     required this.title,
+    this.titleWidget,
     required this.children,
     this.actions,
     this.onRefresh,
@@ -33,11 +39,6 @@ class SettingsPageScaffold extends StatelessWidget {
     final wallpaper = AppPageBackground.showsWallpaper(context);
     final pageBg =
         wallpaper ? Colors.transparent : CampusTheme.pageBackground(context);
-    // 透明度很低时只弱化设置页的壁纸，不改变主题卡片参数和壁纸预览。
-    final backdrop = wallpaper
-        ? AppThemeTokens.of(context).background.withValues(
-            alpha: .72 * (1 - appearance!.effectiveComponentOpacity))
-        : pageBg;
 
     Widget content = Center(
       child: ConstrainedBox(
@@ -48,8 +49,8 @@ class SettingsPageScaffold extends StatelessWidget {
             parent: BouncingScrollPhysics(),
           ),
           padding: const EdgeInsets.only(
-            left: 18,
-            right: 18,
+            left: 16,
+            right: 16,
             top: 8,
             bottom: 24,
           ),
@@ -59,7 +60,7 @@ class SettingsPageScaffold extends StatelessWidget {
     );
 
     if (onRefresh != null) {
-      content = RefreshIndicator(
+      content = AppRefreshIndicator(
         onRefresh: onRefresh!,
         color: AppThemeTokens.of(context).primary,
         child: content,
@@ -68,17 +69,17 @@ class SettingsPageScaffold extends StatelessWidget {
 
     final page = Scaffold(
       backgroundColor: pageBg,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         flexibleSpace: appBarBackground ?? const PhotoHeaderBackdrop(),
-        title: Text(
+        centerTitle: titleWidget == null ? null : true,
+        title: titleWidget ?? Text(
           title,
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: FontWeight.w600,
             color: AppThemeTokens.of(context).textPrimary,
           ),
         ),
-        centerTitle: false,
         backgroundColor: pageBg,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -87,7 +88,7 @@ class SettingsPageScaffold extends StatelessWidget {
           color: AppThemeTokens.of(context).textPrimary,
         ),
         actions: actions,
-      ),
+      )),
       body: SafeArea(
         top: false,
         child: content,
@@ -98,7 +99,7 @@ class SettingsPageScaffold extends StatelessWidget {
       child: LiquidGlassScene(
         background: Stack(fit: StackFit.expand, children: [
           if (appearance != null) const CustomBackgroundLayer(),
-          ColoredBox(color: backdrop),
+          if (!wallpaper) ColoredBox(color: pageBg),
         ]),
         overlay: BackdropGroup(child: page),
       ),

@@ -103,11 +103,11 @@ void main() {
     _expectSelection(tester, ThemeMode.system);
 
     for (final (label, mode) in [
-      ('深色模式', ThemeMode.dark),
+      ('深色', ThemeMode.dark),
       ('跟随系统', ThemeMode.system),
-      ('浅色模式', ThemeMode.light),
-      ('深色模式', ThemeMode.dark),
-      ('浅色模式', ThemeMode.light),
+      ('浅色', ThemeMode.light),
+      ('深色', ThemeMode.dark),
+      ('浅色', ThemeMode.light),
       ('跟随系统', ThemeMode.system),
     ]) {
       await _choose(tester, label);
@@ -157,8 +157,8 @@ void main() {
     await tester.pumpAndSettle();
     await _showSelector(tester);
     for (final (label, mode, key) in [
-      ('浅色模式', ThemeMode.light, LogicalKeyboardKey.enter),
-      ('深色模式', ThemeMode.dark, LogicalKeyboardKey.space),
+      ('浅色', ThemeMode.light, LogicalKeyboardKey.enter),
+      ('深色', ThemeMode.dark, LogicalKeyboardKey.space),
     ]) {
       final item = find.descendant(of: _selector, matching: find.text(label));
       Focus.of(tester.element(item)).requestFocus();
@@ -179,7 +179,7 @@ void main() {
     await tester.pumpWidget(_app(theme));
     await tester.pumpAndSettle();
     await _showSelector(tester);
-    await _choose(tester, '深色模式');
+    await _choose(tester, '深色');
     expect(find.text('配色已切换，但未能保存，请重试'), findsOneWidget);
     store.fail = false;
     await tester.tap(find.text('重试'));
@@ -199,7 +199,7 @@ void main() {
     await tester.pumpWidget(_app(theme));
     await tester.pumpAndSettle();
     await _showSelector(tester);
-    await _choose(tester, '深色模式');
+    await _choose(tester, '深色');
     await tester.pumpWidget(const MaterialApp(home: Text('已离开设置')));
     pending.complete();
     await tester.pumpAndSettle();
@@ -217,10 +217,10 @@ void main() {
     await tester.pumpWidget(_app(theme));
     await tester.pumpAndSettle();
     await _showSelector(tester);
-    await _choose(tester, '深色模式');
+    await _choose(tester, '深色');
     store.fail = false;
-    await _choose(tester, '浅色模式');
-    await _choose(tester, '深色模式');
+    await _choose(tester, '浅色');
+    await _choose(tester, '深色');
     pending.complete();
     await tester.pumpAndSettle();
     _expectSelection(tester, ThemeMode.dark);
@@ -251,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
       await _showSelector(tester);
       _expectSelection(tester, mode);
-      for (final label in ['跟随系统', '浅色模式', '深色模式']) {
+      for (final label in ['跟随系统', '浅色', '深色']) {
         expect(find.text(label).hitTestable(), findsOneWidget);
       }
       expect(tester.takeException(), isNull);

@@ -442,7 +442,6 @@ class _LauncherIconSettingsScreenState extends State<LauncherIconSettingsScreen>
               ),
               if (isAndroid && state.supportsThemedMonochrome)
                 SettingsTile(
-                  icon: Icons.tonality_outlined,
                   title: '跟随系统主题色',
                   subtitle: 'Android 13+ 开启系统“主题图标”时以单色剪影显示',
                   showChevron: false,
@@ -462,7 +461,6 @@ class _LauncherIconSettingsScreenState extends State<LauncherIconSettingsScreen>
               title: '当前主题自定义图标',
               children: [
                 SettingsTile(
-                  icon: Icons.add_to_home_screen_outlined,
                   title: '用主题图标添加桌面快捷方式',
                   subtitle: '在桌面创建带主题专属图标的启动快捷方式，不影响原有入口',
                   enabled: !_busy,

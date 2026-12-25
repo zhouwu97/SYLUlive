@@ -1,3 +1,5 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -20,6 +22,9 @@ import 'theme_manifest.dart';
 import 'theme_pack_codec.dart';
 import 'theme_pack_store.dart';
 import 'theme_store_repository.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class ThemeSubmissionScreen extends StatefulWidget {
   const ThemeSubmissionScreen({
@@ -286,18 +291,16 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
     final installed = await provider.installedThemes();
     if (!mounted) return;
     if (installed.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('当前没有已安装的本机主题')),
-      );
+      AppFeedback.success('当前没有已安装的本机主题', context: context);
       return;
     }
-    final picked = await showModalBottomSheet<InstalledTheme>(
+    final picked = await showAppModalBottomSheet<InstalledTheme>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AppCardSurface(
         decoration: BoxDecoration(
           color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SafeArea(
           child: ListView(
@@ -379,11 +382,8 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
         rightsConfirmed: _rightsConfirmed,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('《${created.name}》v${created.version} 已提交审核'),
-        ),
-      );
+      AppHaptics.success();
+      AppFeedback.success('《${created.name}》v${created.version} 已提交审核', context: context);
       unawaited(Navigator.of(context).maybePop(created));
     } on ThemeStoreApiException catch (e) {
       if (!mounted) return;
@@ -430,7 +430,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
     final tagsFull = _selectedTags.length >= 5;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('投稿主题')),
+      appBar: FadingAppBar(child: AppBar(title: const Text('投稿主题'))),
       body: !auth.isLoggedIn
           ? const Center(child: Text('请先登录后再投稿主题'))
           : Column(
@@ -646,12 +646,12 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                     ),
                                   ),
                                   value: _officialSource,
-                                  onChanged: _submitting
+                                  onChanged: AppHaptics.ticked(_submitting
                                       ? null
                                       : (val) => setState(() {
                                             _officialSource = val;
                                             _regenerateIdempotencyKey();
-                                          }),
+                                          })),
                                 ),
                               ],
                             ],
@@ -1082,9 +1082,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
       if (mounted) await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString())),
-        );
+        AppFeedback.info(e.toString(), context: context);
       }
     } finally {
       if (mounted) setState(() => _busyAction = false);
@@ -1111,7 +1109,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('我的主题投稿'),
         actions: [
           if (auth.isLoggedIn)
@@ -1139,7 +1137,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
             Tab(text: '已撤回'),
           ],
         ),
-      ),
+      )),
       body: !auth.isLoggedIn
           ? const Center(child: Text('请登录后查看我的主题投稿'))
           : _loading && _items.isEmpty
@@ -1152,6 +1150,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
                           Text(_error!),
                           const SizedBox(height: 8),
                           FilledButton.tonal(
+                            style: AppThemeTokens.of(context).tonalButton,
                             onPressed: _load,
                             child: const Text('重试'),
                           ),
@@ -1162,7 +1161,7 @@ class _MyThemeSubmissionsScreenState extends State<MyThemeSubmissionsScreen>
                       controller: _tabController,
                       children: [
                         for (var tab = 0; tab < 4; tab++)
-                          RefreshIndicator(
+                          AppRefreshIndicator(
                             onRefresh: _load,
                             child: _buildTabList(_filtered(tab)),
                           ),

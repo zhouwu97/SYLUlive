@@ -238,8 +238,10 @@ void main() {
         }
         await _frame(tester, capture, '$kind-$profile-solid');
         if (hasAttachment) {
-          await tester.ensureVisible(find.text('前往浏览器下载'));
-          await tester.tap(find.text('前往浏览器下载'));
+          final open = find.textContaining(
+              kind == 'attachment' ? '前往浏览器下载' : '附件地址无效');
+          await tester.ensureVisible(open);
+          await tester.tap(open);
           await tester.pumpAndSettle();
           expect(
               external.opened,

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../app_card.dart';
 import '../liquid_glass/liquid_glass_scene.dart';
 import 'settings_page_scaffold.dart';
+import 'settings_tile.dart';
 
 /// 设置页分组卡片组件
 class SettingsSection extends StatelessWidget {
@@ -10,41 +12,35 @@ class SettingsSection extends StatelessWidget {
   final List<Widget> children;
   final bool showCard;
 
+  /// 分组下方的一句说明，整组共用，不必每行都解释。
+  final String? footer;
+
   const SettingsSection({
     super.key,
     this.title,
     required this.children,
     this.showCard = true,
+    this.footer,
   });
 
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final List<Widget> cardItems = [];
-    for (int i = 0; i < children.length; i++) {
-      cardItems.add(children[i]);
-      if (i < children.length - 1) {
-        cardItems.add(
-          const AppCardDivider.inset(),
-        );
-      }
-    }
+    final radius = BorderRadius.circular(AppShape.of(context).lg);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (title != null && title!.trim().isNotEmpty) ...[
             Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 6),
+              padding: const EdgeInsets.only(left: 16, top: 4, bottom: 7),
               child: Text(
                 title!,
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
                   color: appContentSecondaryColor(
                       context, AppThemeTokens.of(context).textSecondary),
                 ),
@@ -63,31 +59,29 @@ class SettingsSection extends StatelessWidget {
                         glassSource: LiquidGlassScene.maybeOf(context),
                         decoration: BoxDecoration(
                           color: AppThemeTokens.of(context).card,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : AppThemeTokens.of(context).divider,
-                          ),
-                          boxShadow: isDark
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color:
-                                        Colors.black.withValues(alpha: 0.025),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
+                          borderRadius: radius,
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: radius,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            children: cardItems,
+                            children: SettingsTile.divided(children),
                           ),
                         ),
                       )),
+            ),
+          if (footer != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                footer!,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: appContentSecondaryColor(
+                      context, AppThemeTokens.of(context).textSecondary),
+                ),
+              ),
             ),
         ],
       ),

@@ -1,3 +1,5 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -15,6 +17,8 @@ import 'theme_import_screen.dart';
 import 'theme_pack_store.dart';
 import 'theme_store_repository.dart';
 import 'theme_store_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class InstalledThemesScreen extends StatefulWidget {
   const InstalledThemesScreen({super.key, this.repository});
@@ -119,9 +123,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
       if (await ThemeDownloads.selectDirectory() && mounted) await _load();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请选择 Download/沈理校园/主题 文件夹')),
-        );
+        AppFeedback.info('请选择 Download/沈理校园/主题 文件夹', context: context);
       }
     } finally {
       if (mounted) setState(() => _selectingDirectory = false);
@@ -164,9 +166,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
     try {
       await context.read<ThemeProvider>().applyOriginalDefaultAppearance();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已应用默认主题（经典）')),
-        );
+        AppFeedback.success('已应用默认主题（经典）', context: context);
       }
     } catch (_) {
       if (mounted) setState(() => _error = '默认主题未能应用，请重试。');
@@ -231,13 +231,9 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
             await target.writeAsBytes(bytes, flush: true);
           }
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(savedToDownloads
+            AppFeedback.success(savedToDownloads
                     ? '已保存到 ${ThemeDownloads.directory}'
-                    : '已保存 $fileName'),
-              ),
-            );
+                    : '已保存 $fileName', context: context);
             if (savedToDownloads) await _loadDownloads(_generation);
           }
         }
@@ -263,11 +259,11 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('本机主题')),
+        appBar: FadingAppBar(child: AppBar(title: const Text('本机主题'))),
         body: Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
-                child: RefreshIndicator(
+                child: AppRefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
                       padding: const EdgeInsets.all(18),
@@ -307,7 +303,9 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
                           ListTile(
                             leading: const Icon(Icons.folder_zip_outlined),
                             title: Text(file.name),
-                            trailing: const Icon(Icons.chevron_right),
+                            trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                             onTap: _busy ? null : () => _open(null, file),
                           ),
                         if (_error != null) ...[

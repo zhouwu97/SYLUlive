@@ -98,17 +98,17 @@ void main() {
                   .first)
               .decoration as BoxDecoration)
           .color!;
-      expect(surface().a, closeTo(.925, 0.01));
-      await theme.setComponentOpacity(.85);
+      expect(surface().a, closeTo(glassCardOpacity(.925, 1), 0.01));
+      await theme.setComponentOpacity(.9);
       await tester.pump();
-      expect(surface().a, closeTo(.85, 0.01));
+      expect(surface().a, closeTo(glassCardOpacity(.9, 1), 0.01));
       await theme.setCleanBackgroundMode();
       await tester.pump();
       expect(surface().a, 1);
       await theme.trySetCustomBackgroundMode();
       await theme.setFrostedGlass(false);
       await tester.pump();
-      expect(surface().a, closeTo(.85, .01));
+      expect(surface().a, closeTo(.9, .01));
       expect(activeBackdropFilters(), findsNothing);
     });
   }

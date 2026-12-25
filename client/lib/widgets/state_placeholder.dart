@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme_style.dart';
+import '../theme/app_theme_tokens.dart';
 
 import '../theme/app_motion.dart';
 import 'app_card.dart';
@@ -55,8 +56,7 @@ class StatePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? Colors.white60 : const Color(0xFF847A74);
+    final tokens = AppThemeTokens.of(context);
 
     return Center(
       child: AppContentSurface.card(
@@ -92,9 +92,7 @@ class StatePlaceholder extends StatelessWidget {
                     width: circleSize,
                     height: circleSize,
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: 0.07)
-                          : const Color(0xFFF3EFEA),
+                      color: tokens.surfaceMuted,
                       shape: BoxShape.circle,
                     ),
                     child: loading
@@ -106,7 +104,7 @@ class StatePlaceholder extends StatelessWidget {
                                   CircularProgressIndicator(strokeWidth: 2.4),
                             ),
                           )
-                        : Icon(icon, size: compact ? 28 : 32, color: accent),
+                        : Icon(icon, size: compact ? 28 : 32, color: tokens.textSecondary),
                   ),
                   ),
                   SizedBox(
@@ -123,7 +121,7 @@ class StatePlaceholder extends StatelessWidget {
                     style: TextStyle(
                       fontSize: compact ? 15 : 17,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : const Color(0xFF332D2A),
+                      color: tokens.textPrimary,
                       height: 1.4,
                     ),
                   ),
@@ -134,8 +132,8 @@ class StatePlaceholder extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
-                        color: appContentSecondaryColor(context,
-                            isDark ? Colors.white54 : const Color(0xFF847A74)),
+                        color: appContentSecondaryColor(
+                            context, tokens.textSecondary),
                         height: 1.5,
                       ),
                     ),
@@ -143,6 +141,7 @@ class StatePlaceholder extends StatelessWidget {
                   if (showAction) ...[
                     const SizedBox(height: 18),
                     FilledButton.tonal(
+                      style: AppThemeTokens.of(context).tonalButton,
                       onPressed: onAction,
                       child: Text(actionLabel!),
                     ),

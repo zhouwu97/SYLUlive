@@ -40,13 +40,13 @@ void main() {
     expect(provider.startupDestination, StartupDestinationMode.timetable);
   });
 
-  test('新用户默认关闭预测性返回和毛玻璃，背景模糊为 0', () async {
+  test('新用户默认开启预测性返回、关闭毛玻璃，背景模糊为 0', () async {
     AppPreferencesStore.setMockInitialValues({});
     await AppPreferencesStore.getInstance();
 
     final provider = ThemeProvider();
 
-    expect(provider.predictiveBack, isFalse);
+    expect(provider.predictiveBack, isTrue);
     expect(provider.frostedGlass, isFalse);
     expect(provider.backgroundBlur, 0);
     expect(provider.liquidGlass, isTrue);
@@ -54,7 +54,7 @@ void main() {
 
   test('显式保存的预测性返回和毛玻璃设置不会被默认值覆盖', () async {
     AppPreferencesStore.setMockInitialValues({
-      'predictive_back_enabled': true,
+      'predictive_back_enabled': false,
       'frosted_glass_enabled': true,
       'background_blur': 16.0,
     });
@@ -62,7 +62,7 @@ void main() {
     await AppPreferencesStore.getInstance();
     final provider = ThemeProvider();
 
-    expect(provider.predictiveBack, isTrue);
+    expect(provider.predictiveBack, isFalse);
     expect(provider.frostedGlass, isFalse, reason: '简洁模式不能应用已保存的毛玻璃');
     expect(provider.backgroundBlur, 16);
     final prefs = await AppPreferencesStore.getInstance();

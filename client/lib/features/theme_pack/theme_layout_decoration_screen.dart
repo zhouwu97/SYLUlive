@@ -12,6 +12,7 @@ import '../../widgets/app_dialog.dart';
 import '../../widgets/campus/campus_header.dart';
 import 'theme_manifest.dart';
 import 'theme_presentation.dart';
+import '../../widgets/fading_app_bar.dart';
 
 /// 壁纸与页头背景共用的几何及色彩矩阵调节面板（工坊与设置页共用）。
 class ThemeImageAdjustmentsEditor extends StatelessWidget {
@@ -544,7 +545,7 @@ class _ThemeHeaderDecorationEditorState
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('确定'),
+            child: const Text('完成'),
           ),
         ],
       ),
@@ -845,9 +846,9 @@ class _ThemeLayoutDecorationScreenState
         _slots.firstWhere((e) => e.$1 == _selectedSlot).$2;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('布局与页头装饰'),
-      ),
+      )),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

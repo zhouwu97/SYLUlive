@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -15,6 +16,7 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/app_popup_menu.dart';
 import '../../widgets/report_sheet.dart';
 import '../../services/publish_session_scope.dart';
 import '../../widgets/security_session_guard.dart';
@@ -25,6 +27,8 @@ import 'theme_pack_store.dart';
 import 'theme_store_repository.dart';
 import 'theme_submission_screen.dart';
 import 'theme_workshop_samples.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 abstract final class ThemeShareLink {
   static final RegExp _uuidExpr = RegExp(
@@ -210,9 +214,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
       });
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('加载更多主题失败，请重试')),
-        );
+        AppFeedback.error('加载更多主题失败，请重试', context: context);
       }
     } finally {
       if (mounted && generation == _loadGeneration) {
@@ -252,9 +254,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         return;
       }
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已下架《${item.name}》，本机已安装副本保留')),
-      );
+      AppFeedback.success('已下架《${item.name}》，本机已安装副本保留', context: context);
       await _refreshAll();
     } catch (error) {
       if (!mounted ||
@@ -262,9 +262,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         return;
       }
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('下架失败：$error，请重试')),
-      );
+      AppFeedback.error('下架失败：$error，请重试', context: context);
     } finally {
       if (mounted) setState(() => _removingTheme = false);
     }
@@ -317,15 +315,11 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
       if (!mounted || confirmed != true) return;
       await provider.applyOriginalDefaultAppearance();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已应用默认主题（经典）')),
-        );
+        AppFeedback.success('已应用默认主题（经典）', context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('默认主题未能应用，请重试。')),
-        );
+        AppFeedback.info('默认主题未能应用，请重试。', context: context);
       }
     } finally {
       if (mounted) setState(() => _applyingOriginal = false);
@@ -341,7 +335,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
     final repo = _repo();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         titleSpacing: 8,
         title: const Text('主题商城'),
         actions: [
@@ -367,7 +361,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
+              ).merge(AppThemeTokens.of(context).tonalButton),
               onPressed: _storeDisabled
                   ? null
                   : () async {
@@ -386,8 +380,8 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             ),
           ),
         ],
-      ),
-      body: RefreshIndicator(
+      )),
+      body: AppRefreshIndicator(
         onRefresh: _refreshAll,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -511,6 +505,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                       Text(_error!),
                       const SizedBox(height: 8),
                       FilledButton.tonal(
+                        style: AppThemeTokens.of(context).tonalButton,
                         key: const ValueKey('theme-store-retry'),
                         onPressed: _refreshAll,
                         child: const Text('重试'),
@@ -758,15 +753,14 @@ class _TagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.primary : Colors.transparent,
+        color: selected ? tokens.primaryFill : Colors.transparent,
         shape: StadiumBorder(
           side: BorderSide(
-            color: selected ? colors.primary : tokens.cardBorder,
+            color: selected ? tokens.primaryFill : tokens.cardBorder,
           ),
         ),
         child: InkWell(
@@ -779,7 +773,7 @@ class _TagPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? colors.onPrimary : tokens.textSecondary,
+                color: selected ? tokens.onPrimaryFill : tokens.textSecondary,
               ),
             ),
           ),
@@ -924,7 +918,7 @@ class _CatalogBadge extends StatelessWidget {
     final tokens = AppThemeTokens.of(context);
     final colors = Theme.of(context).colorScheme;
     final (Color bg, Color fg, IconData? icon) = switch (label) {
-      '可更新' => (colors.primary, colors.onPrimary, Icons.arrow_upward_rounded),
+      '可更新' => (tokens.primaryFill, tokens.onPrimaryFill, Icons.arrow_upward_rounded),
       '已安装' => (tokens.card, tokens.success, Icons.check_rounded),
       '官方' => (tokens.card, colors.primary, Icons.verified_rounded),
       _ => (tokens.card, tokens.textPrimary, null),
@@ -1269,28 +1263,20 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
       await provider.applyInstalledTheme(installed, ThemeGroup.defaultApply);
       await _refreshLocalInstallState();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已应用《${item.name}》')),
-        );
+        AppFeedback.success('已应用《${item.name}》', context: context);
       }
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) return;
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('下载失败，请检查网络后重试')),
-        );
+        AppFeedback.error('下载失败，请检查网络后重试', context: context);
       }
     } on ThemePackError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        AppFeedback.info(e.message, context: context);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('安装主题失败，请重试')),
-        );
+        AppFeedback.error('安装主题失败，请重试', context: context);
       }
     } finally {
       if (mounted) setState(() => _busyAction = false);
@@ -1331,24 +1317,16 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
         groups: ThemeGroup.defaultApply,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('正在试用《${item.name}》，离开此页后仍可跨页面体验'),
-          ),
-        );
+        AppFeedback.info('正在试用《${item.name}》，离开此页后仍可跨页面体验', context: context);
       }
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) return;
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('下载试用包失败，请重试')),
-        );
+        AppFeedback.error('下载试用包失败，请重试', context: context);
       }
     } on ThemePackError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        AppFeedback.info(e.message, context: context);
       }
     } finally {
       if (mounted) setState(() => _busyAction = false);
@@ -1370,11 +1348,11 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
       MaterialPageRoute<void>(
         builder: (ctx) => Scaffold(
           backgroundColor: Colors.black,
-          appBar: AppBar(
+          appBar: FadingAppBar(child: AppBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
             title: const Text('预览大图'),
-          ),
+          )),
           body: PageView.builder(
             controller: PageController(initialPage: initialIndex),
             itemCount: urls.length,
@@ -1404,11 +1382,11 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     final item = _item;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text(item?.name ?? '主题详情'),
         actions: [
           if (item != null)
-            PopupMenuButton<String>(
+            AppPopupMenuButton<String>(
               key: const ValueKey('theme-detail-more-menu'),
               onSelected: (action) {
                 if (action == 'share') {
@@ -1427,7 +1405,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
               ],
             ),
         ],
-      ),
+      )),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _notFound
@@ -1450,6 +1428,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                           Text(_error!),
                           const SizedBox(height: 8),
                           FilledButton.tonal(
+                            style: AppThemeTokens.of(context).tonalButton,
                             onPressed: _loadDetail,
                             child: const Text('重试'),
                           ),
@@ -1576,7 +1555,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                           item.name,
                           style: const TextStyle(
                             fontSize: 20,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -1615,11 +1594,9 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                               ),
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_right,
-                            size: 18,
-                            color: tokens.textTertiary,
-                          ),
+                          Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                         ],
                       ),
                     ),
@@ -1758,12 +1735,13 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     final isActive =
         provider?.isThemeVersionActive(item.familyId, item.version) == true;
     if (isActive) {
-      return const SizedBox(
+      return SizedBox(
         width: double.infinity,
         child: FilledButton.tonal(
-          key: ValueKey('theme-detail-state-active'),
+          style: AppThemeTokens.of(context).tonalButton,
+          key: const ValueKey('theme-detail-state-active'),
           onPressed: null,
-          child: Text('已应用'),
+          child: const Text('已应用'),
         ),
       );
     }

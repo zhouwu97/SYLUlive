@@ -14,6 +14,8 @@ import 'package:shenliyuan/screens/campus_article_detail_screen.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/theme/app_spacing.dart';
+import 'package:shenliyuan/widgets/poll/poll_post_card.dart';
+import 'package:shenliyuan/widgets/settings/settings_tile.dart';
 
 import '../helpers/content_surface_fixtures.dart';
 import '../helpers/golden_test_app.dart';
@@ -102,18 +104,17 @@ void main() {
             'likes' => find.byType(ListTile).first,
             'social' => find.byType(TabBarView),
             'history' => find.byType(Dismissible).first,
-            'legal' => find.byType(ListTile).first,
+            'legal' => find.byType(SettingsTile).first,
             'document' => find.descendant(
                 of: find.byType(ListView), matching: find.text(document.title)),
             'article' => find.text('校园文章原布局'),
-            _ => find.text('非官方用户投票，结果仅代表参与用户的选择。'),
+            _ => find.byType(PollPostCard),
           };
           final rect = tester.getRect(target);
           final inset = switch (scene) {
-            'likes' => 16.0,
+            'likes' || 'history' || 'legal' => 16.0,
             'document' => 20.0 + AppSpacing.lg,
             'article' => AppSpacing.lg * 2,
-            'poll' => 16.0, // 与帖子详情正文、评论保持统一。
             _ => 0.0,
           };
           expect(rect.left - body.left, inset,
@@ -150,9 +151,6 @@ void main() {
                 .first);
             expect((surface.decoration! as BoxDecoration).borderRadius,
                 BorderRadius.circular(AppRadius.lg));
-          }
-          if (scene == 'poll') {
-            expect(tester.getRect(find.text('评论 1')).left - body.left, 16);
           }
           original ??= rect;
           expect(rect, original);

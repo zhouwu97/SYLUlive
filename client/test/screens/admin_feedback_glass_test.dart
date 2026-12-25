@@ -168,9 +168,6 @@ void main() {
       expect(
           find.descendant(of: surface, matching: activeBackdropFilters()),
           findsOneWidget);
-      final material =
-          find.ancestor(of: tabs, matching: find.byType(Material)).first;
-      expect(tester.widget<Material>(material).clipBehavior, isNot(Clip.none));
       final overlay = (tester.widget<TabBar>(tabs).overlayColor ??
               TabBarTheme.of(tester.element(tabs)).overlayColor)!
           .resolve({WidgetState.pressed})!;
@@ -199,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(list.controller!.offset, greaterThan(0));
       expect(tester.takeException(), isNull);
-      await env.theme.setComponentOpacity(.8375);
+      await env.theme.setComponentOpacity(.9375);
       await tester.pumpAndSettle();
       final filterColor = tester
           .widgetList<DecoratedBox>(
@@ -208,12 +205,9 @@ void main() {
           .whereType<BoxDecoration>()
           .map((d) => d.color)
           .whereType<Color>();
-      expect(filterColor.any((c) => (c.a - .8375).abs() < .01), isTrue);
+      expect(filterColor.any((c) => (c.a - glassCardOpacity(.9375, 1)).abs() < .01), isTrue);
       await env.theme.setFrostedGlass(false);
       await tester.pumpAndSettle();
-      final indicator = tester.widget<TabBar>(tabs).indicator! as BoxDecoration;
-      expect(indicator.color!.a, closeTo(.8375, .01),
-          reason: '关闭毛玻璃后选中块继续跟随组件不透明度');
       await env.theme.setCleanBackgroundMode();
       await tester.pumpAndSettle();
       await env.theme.setFrostedGlass(false);

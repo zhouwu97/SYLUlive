@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme_tokens.dart';
 import 'app_popup_menu.dart';
 
 class AppPopupAction {
@@ -8,30 +9,40 @@ class AppPopupAction {
   final bool danger;
   final bool enabled;
 
+  /// 单选菜单里的当前项，右侧打勾。
+  final bool selected;
+
   const AppPopupAction({
     required this.value,
     required this.label,
     required this.icon,
     this.danger = false,
     this.enabled = true,
+    this.selected = false,
   });
 }
 
 class AppActionPopupMenu extends StatelessWidget {
-  final Widget icon;
+  final Widget? icon;
+
+  /// 不用图标按钮时的触发控件，例如学期胶囊。
+  final Widget? child;
   final List<Object> entries;
   final ValueChanged<String> onSelected;
   final double width;
+  final String tooltip;
   final Offset offset;
   final Color? accentColor;
   final Color? dangerColor;
 
   const AppActionPopupMenu({
     super.key,
-    required this.icon,
+    this.icon,
+    this.child,
     required this.entries,
     required this.onSelected,
     this.width = 180,
+    this.tooltip = '更多操作',
     this.offset = const Offset(0, 8),
     this.accentColor,
     this.dangerColor,
@@ -39,29 +50,26 @@ class AppActionPopupMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF1E2226) : Colors.white;
-    final border =
-        isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE8E8E8);
-    final textColor = isDark ? Colors.white : const Color(0xFF222222);
-    final subColor = isDark ? Colors.white70 : const Color(0xFF666666);
-    final danger = dangerColor ?? const Color(0xFFE54848);
-    final accent = accentColor ?? const Color(0xFF147C72);
+    final tokens = AppThemeTokens.of(context);
+    final textColor = tokens.textPrimary;
+    final subColor = tokens.textSecondary;
+    final danger = dangerColor ?? tokens.error;
+    final accent =
+        accentColor ?? Theme.of(context).colorScheme.onSurfaceVariant;
 
     return AppPopupMenuButton<String>(
       padding: EdgeInsets.zero,
-      tooltip: '更多操作',
+      tooltip: tooltip,
       icon: icon,
       position: PopupMenuPosition.under,
       offset: offset,
-      color: bg,
+      color: tokens.surfaceElevated,
       surfaceTintColor: Colors.transparent,
-      elevation: 10,
-      shadowColor: Colors.black.withValues(alpha: 0.12),
+      elevation: 14,
+      shadowColor: Colors.black.withValues(alpha: .32),
       constraints: BoxConstraints.tightFor(width: width),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: border),
+        borderRadius: BorderRadius.circular(20),
       ),
       onSelected: onSelected,
       itemBuilder: (context) {
@@ -81,28 +89,34 @@ class AppActionPopupMenu extends StatelessWidget {
               PopupMenuItem<String>(
                 value: entry.value,
                 enabled: entry.enabled,
-                height: 44,
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: Row(
                   children: [
                     Icon(
                       entry.icon,
-                      size: 18,
+                      size: 20,
                       color: entry.danger ? danger : accent,
                     ),
-                    const SizedBox(width: 11),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         entry.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
-                          height: 1.1,
+                          fontSize: 15.5,
+                          height: 1.2,
                           color: itemColor,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
+                    if (entry.selected)
+                      Icon(
+                        Icons.check_rounded,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                   ],
                 ),
               ),
@@ -112,6 +126,7 @@ class AppActionPopupMenu extends StatelessWidget {
 
         return result;
       },
+      child: child,
     );
   }
 }

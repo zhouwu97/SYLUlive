@@ -19,7 +19,8 @@ class AppSolidSurfaceScope extends InheritedWidget {
   static bool isActive(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppSolidSurfaceScope>() !=
           null ||
-      ModalRoute.of(context) is PopupRoute;
+      // 只订阅「是否不透明」；订阅整个路由会让每张卡片在页面返回时重建。
+      ModalRoute.opaqueOf(context) == false;
 
   @override
   bool updateShouldNotify(covariant AppSolidSurfaceScope oldWidget) => false;
@@ -86,6 +87,13 @@ Gradient _glassGradient(
   return gradient.scale(opacity);
 }
 
+/// 玻璃卡片边缘的一圈细亮边，让半透明的卡片从背景里浮出来。
+BorderSide glassEdge(BuildContext context) => BorderSide(
+      width: .8,
+      color: Colors.white
+          .withValues(alpha: AppThemeTokens.of(context).isDark ? .10 : .62),
+    );
+
 /// 自绘操作栏的装饰线与 AppCardDivider 使用同一材质策略，保留边宽占位。
 Color appCardDividerColor(BuildContext context, Color color) =>
     !AppSolidSurfaceScope.isActive(context) &&
@@ -111,7 +119,10 @@ class AppCardDivider extends Divider {
   @override
   Widget build(BuildContext context) {
     if (!AppSolidSurfaceScope.isActive(context) &&
-        context.watch<ThemeProvider?>()?.frostedGlass == true) {
+        context.select<ThemeProvider?, bool>((theme) =>
+            theme != null &&
+            theme.frostedGlass &&
+            theme.canCustomizeCardMaterial)) {
       return SizedBox(height: height ?? DividerTheme.of(context).space ?? 16);
     }
     return super.build(context);
@@ -229,6 +240,19 @@ class _OuterCardShadowPainter extends BoxPainter {
 /// 所有内容卡片共用的材质。模糊开关与底面不透明度分别控制。
 ///
 /// 卡片只模糊背后的内容；文字、图标、封面和点击区域仍按原样绘制。
+/// 默认外观靠底色区分卡片，不画灰色细描边；选中、警示这类带颜色的描边保留。
+BoxBorder? _withoutHairline(BoxBorder? border) =>
+    // copyWith 忽略 null，用空边框覆盖原描边。
+    border is Border && border.isUniform && _isHairline(border.top)
+        ? const Border()
+        : border;
+
+bool _isHairline(BorderSide side) {
+  final color = side.color;
+  final channels = [color.r, color.g, color.b]..sort();
+  return side.width <= 1 && channels.last - channels.first < .06;
+}
+
 class AppCardSurface extends Container {
   /// Records only the material and artwork; controls remain outside the source.
   final LiquidGlassSceneSource? glassSource;
@@ -363,9 +387,10 @@ class AppCardSurface extends Container {
             image: box?.image,
             borderRadius: box?.shape == BoxShape.circle ? null : radius,
             shape: box?.shape ?? BoxShape.rectangle,
-            border:
-                (cardStyle?.borderWidth != null && cardStyle!.borderWidth! > 0)
-                    ? resolvedBorder
+            border: cardStyle?.borderWidth != null
+                ? (cardStyle!.borderWidth! > 0 ? resolvedBorder : null)
+                : box?.shape == BoxShape.circle || radius != BorderRadius.zero
+                    ? Border.fromBorderSide(glassEdge(context))
                     : null,
           )
         : plain.copyWith(
@@ -384,7 +409,10 @@ class AppCardSurface extends Container {
                     : alpha == 1
                         ? plain.gradient
                         : plain.gradient?.scale(alpha),
-            border: resolvedBorder ?? plain.border,
+            border: resolvedBorder ??
+                (settings?.canCustomizeCardMaterial == true
+                    ? plain.border
+                    : _withoutHairline(plain.border)),
             boxShadow:
                 outerShadows != null ? const <BoxShadow>[] : plain.boxShadow,
           );
@@ -406,8 +434,7 @@ class AppCardSurface extends Container {
         clipper: ShapeBorderClipper(shape: shape),
         child: FrostedGlass(
           enabled: glass,
-          sigmaX: blur * progress,
-          sigmaY: blur * progress,
+          sigma: blur * progress,
           // 材质只替换绘制，保留原 Container 的边框占位和显式内容间距。
           child: glassSource == null
               ? DecoratedBox(
@@ -519,7 +546,7 @@ class AppCard extends Card {
     final tokens = AppThemeTokens.of(context);
     var effectiveShape =
         glass && !preserveBorder && originalShape is OutlinedBorder
-            ? originalShape.copyWith(side: BorderSide.none)
+            ? originalShape.copyWith(side: glassEdge(context))
             : originalShape;
     if (!preserveBorder &&
         cardStyle?.borderWidth != null &&
@@ -537,8 +564,7 @@ class AppCard extends Card {
       clipper: ShapeBorderClipper(shape: effectiveShape),
       child: FrostedGlass(
         enabled: glass,
-        sigmaX: 10 * progress,
-        sigmaY: 10 * progress,
+        sigma: 10 * progress,
         child: Card(
           margin: EdgeInsets.zero,
           color: glass
@@ -632,7 +658,10 @@ class _AppCardMaterialState extends State<Material> {
             : RoundedRectangleBorder(
                 borderRadius: widget.borderRadius ?? BorderRadius.zero,
               ));
-    final shape = glass && originalShape is OutlinedBorder
+    final hairline = originalShape is OutlinedBorder &&
+        settings?.canCustomizeCardMaterial != true &&
+        _isHairline(originalShape.side);
+    final shape = (glass || hairline) && originalShape is OutlinedBorder
         ? originalShape.copyWith(side: BorderSide.none)
         : originalShape;
     final surface = widget.color ?? AppThemeTokens.of(context).card;
@@ -681,8 +710,7 @@ class _AppCardMaterialState extends State<Material> {
       clipper: ShapeBorderClipper(shape: shape),
       child: FrostedGlass(
         enabled: glass,
-        sigmaX: material.blur * progress,
-        sigmaY: material.blur * progress,
+        sigma: material.blur * progress,
         child: content,
       ),
     );

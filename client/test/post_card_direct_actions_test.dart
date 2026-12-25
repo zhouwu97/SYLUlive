@@ -87,7 +87,7 @@ void main() {
         home: Scaffold(
           body: ListView(
             children: [
-              PostCard(post: post, variant: PostCardVariant.homeFeed),
+              PostCard(post: post),
               SectionPostCard(
                 post: post.copyWith(
                   contentKind: 'poll',
@@ -101,14 +101,14 @@ void main() {
         ),
       ),
     ));
-    final homeShare = find.byIcon(Icons.ios_share_outlined);
+    final homeShare = find.byIcon(Icons.ios_share_rounded).first;
     await tester.tap(homeShare);
     await tester.pumpAndSettle();
     expect(find.text('分享失败，请稍后重试'), findsOneWidget);
 
     failShare = false;
     await tester.tap(homeShare);
-    final sectionShare = find.byIcon(Icons.ios_share_rounded);
+    final sectionShare = find.byIcon(Icons.ios_share_rounded).last;
     await tester.ensureVisible(sectionShare);
     await tester.tap(sectionShare);
     await tester.pumpAndSettle();
@@ -375,10 +375,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('测试内容'));
+    await tester.longPress(find.textContaining('测试内容'));
     await tester.pump();
 
-    expect(copiedText, '测试内容');
+    expect(copiedText, contains('测试内容'));
     expect(find.text('帖子正文已复制'), findsOneWidget);
     expect(onTapCount, 0);
   });
@@ -419,7 +419,7 @@ void main() {
           widget.text.toPlainText().contains('https://example.com'),
     );
     expect(linkText, findsOneWidget);
-    await tester.tap(linkText);
+    await tester.tapOnText(find.textRange.ofSubstring('https://example.com'));
     await tester.pumpAndSettle();
 
     expect(find.text('打开网页？'), findsOneWidget);

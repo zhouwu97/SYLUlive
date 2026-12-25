@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'dart:async';
 
@@ -15,6 +16,7 @@ import '../domain/emoji_pack_installation.dart';
 import '../domain/emoji_pack_manifest.dart';
 import 'emoji_ui.dart';
 import 'official_emoji_previews.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 ImageProvider _catalogThumbnail(EmojiPackCatalogRepository catalog,
     EmojiCatalogEntry entry, EmojiManifestAsset asset) {
@@ -196,7 +198,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
       bodyHasCardSurfaces: true,
       body: !_current
           ? const EmojiStateView(title: '账号已切换，请返回')
-          : RefreshIndicator(
+          : AppRefreshIndicator(
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -263,7 +265,9 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
               key: ValueKey('${entry.id}:${entry.version}:$_generation'),
               catalog: _catalog,
               entry: entry),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
           onTap: () => unawaited(_openPreview(entry))),
       if (entry.previewAssetIds.isNotEmpty)
         Padding(

@@ -4,8 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
-import 'package:shenliyuan/widgets/campus/campus_news_section_header.dart';
-import 'package:shenliyuan/widgets/campus/campus_service_grid.dart';
 import 'package:shenliyuan/widgets/settings/settings_section.dart';
 
 import '../helpers/golden_test_app.dart';
@@ -16,8 +14,6 @@ void main() {
   setUpAll(loadTestFonts);
   for (final scene in [
     'settings',
-    'services',
-    'news',
   ]) {
     for (final dark in [false, true]) {
       for (final scale in [1.0, 1.3]) {
@@ -29,30 +25,13 @@ void main() {
           addTearDown(appearance.dispose);
           await appearance.setBackgroundImage('morenbeijing.jpeg');
           await appearance.setComponentOpacity(.75);
-          var actions = 0;
-          void action() => actions++;
           final (captions, body) = switch (scene) {
             'settings' => (
                 ['偏好设置'],
                 const SettingsSection(
                     title: '偏好设置', children: [Text('保留原设置卡片')])
               ),
-            'services' => (
-                ['校园服务', '常用校园功能'],
-                CampusServiceGrid(
-                    isDark: dark,
-                    onEduTap: action,
-                    onCanteenTap: action,
-                    onRateTap: action,
-                    onTeamTap: action,
-                    onCatsTap: action,
-                    onMapTap: action,
-                    onCalendarTap: action)
-              ),
-            _ => (
-                ['校园资讯', '校园通知与赛事信息'],
-                CampusNewsSectionHeader(isDark: dark, onCompetitionTap: action)
-              ),
+            _ => throw StateError(scene),
           };
           await tester.pumpWidget(ChangeNotifierProvider.value(
             value: appearance,
@@ -82,15 +61,9 @@ void main() {
                       of: text, matching: find.byType(AppCardSurface)),
                   findsNothing);
             }
-            if (scene != 'news') {
-              expect(find.byType(AppCardSurface), findsWidgets,
-                  reason: '标题透明不应移除原有内容卡片');
-            }
+            expect(find.byType(AppCardSurface), findsWidgets,
+                reason: '标题透明不应移除原有内容卡片');
             expect(tester.takeException(), isNull);
-          }
-          if (scene == 'news') {
-            await tester.tap(find.text('竞赛'));
-            expect(actions, 1);
           }
         });
       }

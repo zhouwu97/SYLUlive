@@ -16,7 +16,6 @@ import 'package:shenliyuan/screens/notifications_screen.dart';
 import 'package:shenliyuan/screens/shuitie_screen.dart';
 import 'package:shenliyuan/services/reply_notification_state.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
-import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
@@ -83,42 +82,6 @@ void main() {
   // visibility_detector 在测试里用帧末回调而非内部 Timer，避免残留 pending timer。
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
 
-  testWidgets('首页搜索框响应毛玻璃开关并保留输入和清除', (tester) async {
-    final page = await _pumpFeed(tester);
-    await _pumpFrames(tester);
-    await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
-    await page.themeProvider.setFrostedGlass(true);
-    await _pumpFrames(tester);
-    final field = find.byKey(const ValueKey('feed-search-field'));
-    final surface =
-        find.ancestor(of: field, matching: find.byType(AppCardSurface));
-    expect(surface, findsOneWidget);
-    expect(tester.widget<TextField>(field).textAlignVertical,
-        TextAlignVertical.center);
-    expect(
-        (tester
-                    .getCenter(find.descendant(
-                        of: field, matching: find.byType(EditableText)))
-                    .dy -
-                tester.getCenter(surface).dy)
-            .abs(),
-        lessThanOrEqualTo(1));
-    expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-        findsOneWidget);
-    await tester.enterText(field, '课表');
-    await _pumpFrames(tester);
-    expect(tester.widget<TextField>(field).controller!.text, '课表');
-    await tester
-        .tap(find.descendant(of: surface, matching: find.byIcon(Icons.close)));
-    await _pumpFrames(tester);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    await page.themeProvider.setFrostedGlass(false);
-    await _pumpFrames(tester);
-    expect(find.descendant(of: surface, matching: activeBackdropFilters()),
-        findsNothing);
-    await _disposeFeed(tester, page);
-  });
-
   testWidgets('feed keeps loading state while the first request is pending',
       (tester) async {
     final gate = Completer<void>();
@@ -135,7 +98,8 @@ void main() {
     await page.themeProvider.setFrostedGlass(true);
     await _pumpFrames(tester, count: 2);
     expect(tester.getRect(skeleton), original);
-    expect(find.descendant(of: skeleton, matching: activeBackdropFilters()), findsOneWidget);
+    // 帖子固定为实色底，开了毛玻璃也一样。
+    expect(find.descendant(of: skeleton, matching: activeBackdropFilters()), findsNothing);
     await page.themeProvider.setFrostedGlass(false);
     await _pumpFrames(tester, count: 2);
     expect(tester.getRect(skeleton), original);
@@ -171,7 +135,9 @@ void main() {
     await _pumpFrames(tester);
 
     await tester.tap(find.text('关注'));
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
 
     expect(find.text('登录后查看关注动态'), findsOneWidget);
     expect(find.text('去登录'), findsOneWidget);
@@ -197,7 +163,9 @@ void main() {
     await _pumpFrames(tester);
 
     await tester.tap(find.text('最新'));
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(
       find.byKey(const ValueKey('home-reply-notification-reminder')),
       findsOneWidget,
@@ -248,7 +216,9 @@ void main() {
     await _pumpFrames(tester);
 
     await tester.tap(find.text('最新'));
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(
       find.byKey(const ValueKey('home-reply-notification-reminder')),
       findsNothing,

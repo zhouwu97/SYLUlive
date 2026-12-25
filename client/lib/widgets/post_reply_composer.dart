@@ -29,8 +29,8 @@ class PostReplyComposer extends StatefulWidget {
   static Future<bool> confirmResend(BuildContext context) =>
       AppFeedback.confirmDanger(
         context,
-        title: '请先核对上次评论',
-        message: '上次发送没有可用回执。请取消并刷新评论列表核对。继续会另发一条评论。',
+        title: '请先核对上次回复',
+        message: '上次发送没有可用回执。请取消并刷新回复列表核对。继续会另发一条回复。',
         confirmText: '已核对，另发一条',
       );
 
@@ -43,8 +43,6 @@ class PostReplyComposer extends StatefulWidget {
     required this.onNeedLogin,
     this.pickImage,
     this.preserveReplyTargetOnSuccess = false,
-    this.emojiPanelFallbackHeight,
-    this.emojiPanelMaxHeight,
     this.embedded = false,
     this.mentionReplies = const [],
   });
@@ -56,10 +54,8 @@ class PostReplyComposer extends StatefulWidget {
   final VoidCallback onNeedLogin;
   final PostReplyImagePicker? pickImage;
   final bool preserveReplyTargetOnSuccess;
-  final double? emojiPanelFallbackHeight;
-  final double? emojiPanelMaxHeight;
 
-  /// 弹层已有统一材质时，输入栏沿用父表面，避免叠加两次不透明度。
+  /// 页面已有统一底面时，输入栏沿用父表面，避免叠加两次不透明度。
   final bool embedded;
 
   /// 已加载的评论：输入 `@` 时优先推荐这些作者，再补全站用户搜索结果。
@@ -146,6 +142,12 @@ class _PostReplyComposerState extends State<PostReplyComposer>
     double keyboardInset,
   ) {
     final colors = AppThemeTokens.of(context);
+    final name = controller.replyToName?.trim() ?? '';
+    final target = '回复 @${name.isEmpty ? '同学' : name}';
+    // 回复页一直有回复对象，没在输入时只写在输入框的提示里。
+    final inThread = widget.preserveReplyTargetOnSuccess;
+    final showTarget = controller.parentReplyId != null &&
+        (!inThread || controller.isOpen || !controller.draft.isEmpty);
 
     return _shell(
       context,
@@ -153,15 +155,16 @@ class _PostReplyComposerState extends State<PostReplyComposer>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (controller.parentReplyId != null)
+          if (showTarget)
             Padding(
               key: const ValueKey('post-reply-target-banner'),
-              padding: const EdgeInsets.only(left: AppSpacing.lg),
+              padding:
+                  EdgeInsets.fromLTRB(AppSpacing.lg, inThread ? 10 : 0, 0, 0),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      '回复 @${controller.replyToName?.trim().isNotEmpty == true ? controller.replyToName!.trim() : '同学'}',
+                      target,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -169,16 +172,18 @@ class _PostReplyComposerState extends State<PostReplyComposer>
                           ),
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey('post-reply-clear-target'),
-                    tooltip: '取消回复对象，改为评论帖子',
-                    visualDensity: VisualDensity.standard,
-                    constraints:
-                        const BoxConstraints(minWidth: 44, minHeight: 44),
-                    onPressed:
-                        widget.sending ? null : controller.clearReplyTarget,
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
+                  // 回复页里换对象直接点另一条回复，不会变成评论帖子。
+                  if (!inThread)
+                    IconButton(
+                      key: const ValueKey('post-reply-clear-target'),
+                      tooltip: '取消回复对象，改为回复帖子',
+                      visualDensity: VisualDensity.standard,
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      onPressed:
+                          widget.sending ? null : controller.clearReplyTarget,
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
                 ],
               ),
             ),
@@ -216,7 +221,7 @@ class _PostReplyComposerState extends State<PostReplyComposer>
             inputFormatters: controller.inputFormatters,
             hintText: !widget.enabled
                 ? '登录后参与讨论'
-                : (controller.parentReplyId == null ? '写下你的想法...' : '写下回复...'),
+                : (inThread && !showTarget ? target : '发布你的回复'),
             leadingTooltip: controller.localImage == null ? '添加图片' : '更换图片',
             onLeadingPressed:
                 widget.sending || _pickingImage ? null : _pickImage,
@@ -226,29 +231,23 @@ class _PostReplyComposerState extends State<PostReplyComposer>
             canSend: (_) =>
                 widget.enabled && !widget.sending && !controller.draft.isEmpty,
             onSend: _submit,
-            sendTooltip: '发送评论',
+            sendTooltip: '发送回复',
             onInputTap: _activateInput,
             fieldEnabled: !widget.sending,
             readOnly: widget.sending || !widget.enabled,
             sending: widget.sending,
+            capsule: true,
+            leadingIcon: Icons.image_outlined,
             inputFillColor:
-                widget.enabled ? colors.inputFill : colors.surfaceMuted,
+                colors.textPrimary.withValues(alpha: colors.isDark ? .09 : .05),
             inputTextColor:
                 widget.enabled ? colors.textPrimary : colors.textSecondary,
-            hintColor: colors.textTertiary,
+            hintColor: colors.textSecondary,
+            iconColor: colors.textSecondary,
             enabledSendColor: colors.primary,
-            decorate: false,
           ),
           Builder(builder: (context) {
             final reduceMotion = MediaQuery.disableAnimationsOf(context);
-            final baseEmojiHeight = controller.hasObservedKeyboardHeight
-                ? controller.stableKeyboardHeight
-                : (widget.emojiPanelFallbackHeight ??
-                    controller.stableKeyboardHeight);
-            final emojiHeight = widget.emojiPanelMaxHeight != null
-                ? baseEmojiHeight.clamp(0.0, widget.emojiPanelMaxHeight!)
-                : baseEmojiHeight;
-
             final isKeyboardTakeover = !isEmoji &&
                 (keyboardInset > 0 ||
                     controller.bottomPanel == PostReplyBottomPanel.keyboard);
@@ -260,7 +259,7 @@ class _PostReplyComposerState extends State<PostReplyComposer>
               key: const ValueKey('post-reply-emoji-panel-container'),
               duration: duration,
               curve: Curves.easeOutCubic,
-              height: isEmoji ? emojiHeight : 0,
+              height: isEmoji ? controller.stableKeyboardHeight : 0,
               clipBehavior: Clip.hardEdge,
               decoration: const BoxDecoration(),
               child: Offstage(
@@ -419,7 +418,7 @@ class _PostReplyComposerState extends State<PostReplyComposer>
         border: Border(
           top: BorderSide(
             color: AppThemeTokens.of(context).divider,
-            width: 1.0,
+            width: .5,
           ),
         ),
       ),
@@ -430,6 +429,8 @@ class _PostReplyComposerState extends State<PostReplyComposer>
         left: bottomSafeArea,
         right: bottomSafeArea,
         bottom: bottomSafeArea,
+        // 全面屏手机可能不留底部安全区，别让输入框贴着屏幕边。
+        minimum: EdgeInsets.only(bottom: bottomSafeArea ? 12 : 0),
         child: child,
       ),
     );

@@ -138,7 +138,7 @@ void main() {
     final page = await _pumpFeed(tester, firstCount: 1);
 
     // 初始列表为旧帖。
-    expect(find.text('帖子 1'), findsOneWidget);
+    expect(find.text('帖子 1\n内容 1'), findsOneWidget);
 
     // 向上滚动列表（阅读位置离开顶部）。
     await tester.dragFrom(const Offset(200, 600), const Offset(0, -400));
@@ -151,25 +151,25 @@ void main() {
     await tester.pumpAndSettle();
 
     // 阅读位置不被替换：旧帖仍在，新帖未出现。
-    expect(find.text('新帖 100'), findsNothing);
-    expect(find.text('帖子 1'), findsNothing); // 已滚出顶部
-    expect(find.text('帖子 6'), findsOneWidget); // 当前位置内容未变
+    expect(find.text('新帖 100\n内容 100'), findsNothing);
+    expect(find.text('帖子 1\n内容 1'), findsNothing); // 已滚出顶部
+    expect(find.textContaining('帖子 '), findsWidgets); // 当前位置内容未变
 
     // 浮条出现。
     final banner = find.byKey(const ValueKey('feed-freshness-banner'));
     expect(banner, findsOneWidget);
-    final searchFinder = find.byKey(const ValueKey('feed-search-field'));
-    final searchRect = tester.getRect(searchFinder);
+    final topBarRect =
+        tester.getRect(find.byKey(const ValueKey('home-feed-top-bar')));
     final bannerRect = tester.getRect(banner);
-    expect(searchRect.overlaps(bannerRect), isFalse,
-        reason: '新鲜度提示应占用滚动流位置，不覆盖搜索框');
+    expect(topBarRect.overlaps(bannerRect), isFalse,
+        reason: '新鲜度提示不能压住顶栏');
 
     // 点击浮条：应用新快照并回到顶部。
     await tester.tap(banner);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('feed-freshness-banner')), findsNothing);
-    expect(find.text('新帖 100'), findsOneWidget, reason: '点击后应应用新内容并回顶');
+    expect(find.text('新帖 100\n内容 100'), findsOneWidget, reason: '点击后应应用新内容并回顶');
 
     await _dispose(tester, page);
   });
@@ -177,7 +177,7 @@ void main() {
   testWidgets('列表在顶部时后台探测直接温和应用，不显示浮条', (tester) async {
     final page = await _pumpFeed(tester, firstCount: 1);
 
-    expect(find.text('帖子 1'), findsOneWidget);
+    expect(find.text('帖子 1\n内容 1'), findsOneWidget);
 
     currentHomeTabIndex.value = 1;
     await tester.pump();
@@ -185,7 +185,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('feed-freshness-banner')), findsNothing);
-    expect(find.text('新帖 100'), findsOneWidget, reason: '顶部应直接应用新内容');
+    expect(find.text('新帖 100\n内容 100'), findsOneWidget, reason: '顶部应直接应用新内容');
 
     await _dispose(tester, page);
   });
@@ -193,13 +193,13 @@ void main() {
   testWidgets('下拉手动刷新仍立即应用且不出现浮条', (tester) async {
     final page = await _pumpFeed(tester, firstCount: 1);
 
-    expect(find.text('帖子 1'), findsOneWidget);
+    expect(find.text('帖子 1\n内容 1'), findsOneWidget);
 
     // 下拉触发 RefreshIndicator。
     await tester.dragFrom(const Offset(200, 200), const Offset(0, 300));
     await tester.pumpAndSettle();
 
-    expect(find.text('新帖 100'), findsOneWidget, reason: '手动刷新应直接应用');
+    expect(find.text('新帖 100\n内容 100'), findsOneWidget, reason: '手动刷新应直接应用');
     expect(find.byKey(const ValueKey('feed-freshness-banner')), findsNothing);
 
     await _dispose(tester, page);

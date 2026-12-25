@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/feedback_ticket.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../utils/app_feedback.dart';
 import '../utils/app_time.dart';
@@ -81,10 +80,10 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
         border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
+          color: isDark ? Colors.white12 : const Color(0xFFE4E4EA),
           width: 0.8,
         ),
       ),
@@ -94,10 +93,10 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
           initiallyExpanded: widget.initiallyExpanded,
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(bottom: 10),
-          leading: const Icon(
+          leading: Icon(
             Icons.monitor_heart_outlined,
             size: 18,
-            color: AppColors.brandPrimary,
+            color: Theme.of(context).colorScheme.primary,
           ),
           title: Row(
             children: [
@@ -233,7 +232,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
                       r.$2,
                       style: TextStyle(
                         fontSize: 12,
-                        color: isDark ? Colors.white : const Color(0xFF1F2328),
+                        color: isDark ? Colors.white : const Color(0xFF16181D),
                       ),
                     ),
                   ),
@@ -359,7 +358,9 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
     final isWarn = entry.level == 'warning';
     final badgeColor = isErr
         ? const Color(0xFFDC2626)
-        : (isWarn ? const Color(0xFFD97706) : AppColors.brandPrimary);
+        : (isWarn
+            ? const Color(0xFFD97706)
+            : Theme.of(context).colorScheme.primary);
     final timeStr = entry.ts > 0 ? _formatTimestamp(entry.ts) : '';
 
     return Container(
@@ -368,10 +369,10 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
       decoration: BoxDecoration(
         color: isDark
             ? Colors.black.withValues(alpha: 0.25)
-            : const Color(0xFFF8FAF9),
+            : const Color(0xFFF2F2F7),
         borderRadius: BorderRadius.circular(AppRadius.sm),
         border: Border.all(
-          color: isDark ? Colors.white10 : const Color(0xFFE2EFEA),
+          color: isDark ? Colors.white10 : const Color(0xFFE4E4EA),
         ),
       ),
       child: Column(
@@ -420,7 +421,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
             entry.summary,
             style: TextStyle(
               fontSize: 12,
-              color: isDark ? Colors.white : const Color(0xFF1F2328),
+              color: isDark ? Colors.white : const Color(0xFF16181D),
             ),
           ),
           if (entry.metaLine.isNotEmpty || entry.requestId.isNotEmpty) ...[
@@ -453,15 +454,16 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.copy,
-                              size: 12, color: AppColors.brandPrimary),
+                          Icon(Icons.copy,
+                              size: 12,
+                              color: Theme.of(context).colorScheme.primary),
                           const SizedBox(width: 3),
                           Text(
                             entry.requestId,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontFamily: 'monospace',
-                              color: AppColors.brandPrimary,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
                         ],
@@ -483,7 +485,7 @@ class _FeedbackDiagnosticsCardState extends State<FeedbackDiagnosticsCard> {
       decoration: BoxDecoration(
         color: isDark
             ? Colors.black.withValues(alpha: 0.25)
-            : const Color(0xFFF8FAF9),
+            : const Color(0xFFF2F2F7),
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(
@@ -620,16 +622,18 @@ class _ParsedDiagnostics {
         isEmpty: false,
         parseError: false,
         isV2: false,
-        appVersion:
-            fallbackAppVersion?.trim() ?? decoded['app_version']?.toString() ?? '',
+        appVersion: fallbackAppVersion?.trim() ??
+            decoded['app_version']?.toString() ??
+            '',
         buildNumber: fallbackBuildNumber?.trim() ??
             decoded['build_number']?.toString() ??
             '',
         deviceModel: fallbackDeviceModel?.trim() ??
             decoded['device_model']?.toString() ??
             '',
-        osVersion:
-            fallbackOsVersion?.trim() ?? decoded['os_version']?.toString() ?? '',
+        osVersion: fallbackOsVersion?.trim() ??
+            decoded['os_version']?.toString() ??
+            '',
         currentRoute: fallbackCurrentRoute?.trim() ??
             decoded['current_module']?.toString() ??
             '',
@@ -668,12 +672,10 @@ class _ParsedDiagnostics {
       isEmpty: false,
       parseError: false,
       isV2: true,
-      appVersion: env['app_version']?.toString() ??
-          fallbackAppVersion?.trim() ??
-          '',
-      buildNumber: env['build_number']?.toString() ??
-          fallbackBuildNumber?.trim() ??
-          '',
+      appVersion:
+          env['app_version']?.toString() ?? fallbackAppVersion?.trim() ?? '',
+      buildNumber:
+          env['build_number']?.toString() ?? fallbackBuildNumber?.trim() ?? '',
       deviceModel:
           env['device']?.toString() ?? fallbackDeviceModel?.trim() ?? '',
       osVersion: env['os']?.toString() ?? fallbackOsVersion?.trim() ?? '',

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../settings/campus_segmented_control.dart';
+
 enum GradeCenterSection { term, overview }
 
 class GradeCenterSectionTabs extends StatelessWidget {
@@ -13,39 +15,17 @@ class GradeCenterSectionTabs extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: SegmentedButton<GradeCenterSection>(
-        key: const ValueKey('grade_section_tabs'),
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment<GradeCenterSection>(
-            value: GradeCenterSection.term,
-            label: Text('学期成绩'),
-            icon: Icon(Icons.calendar_month_outlined, size: 17),
-          ),
-          ButtonSegment<GradeCenterSection>(
-            value: GradeCenterSection.overview,
-            label: Text('学业总览'),
-            icon: Icon(Icons.insights_outlined, size: 17),
-          ),
-        ],
-        selected: <GradeCenterSection>{selected},
-        onSelectionChanged: (selection) {
-          if (selection.isNotEmpty) onChanged(selection.first);
-        },
-        style: SegmentedButton.styleFrom(
-          selectedBackgroundColor: accent.withValues(alpha: isDark ? 0.2 : 0.1),
-          selectedForegroundColor: accent,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: CampusSegmentedControl<GradeCenterSection>(
+          key: const ValueKey('grade_section_tabs'),
+          items: const [
+            CampusSegmentItem(value: GradeCenterSection.term, label: '学期成绩'),
+            CampusSegmentItem(
+                value: GradeCenterSection.overview, label: '学业总览'),
+          ],
+          selectedValue: selected,
+          onSelectionChanged: onChanged,
         ),
-      ),
-    );
-  }
+      );
 }

@@ -5,9 +5,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/app_choice_chip.dart';
+import '../../widgets/settings/campus_segmented_control.dart';
 import '../../widgets/app_dialog.dart';
 import 'cat_api.dart';
 import 'cat_layout.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 class CatBallots extends StatefulWidget {
   const CatBallots({
@@ -180,6 +184,7 @@ class _CatBallotsState extends State<CatBallots> {
           _selected = page.items.first.myVote;
         });
       }
+      AppHaptics.success();
       catMessage(context, '投票已提交');
       widget.onChanged();
     } catch (error) {
@@ -236,7 +241,7 @@ class _CatBallotsState extends State<CatBallots> {
     return Column(
       children: [
         Expanded(
-          child: RefreshIndicator(
+          child: AppRefreshIndicator(
             onRefresh: _voting ? () async {} : _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -394,7 +399,7 @@ class _CatBallotsState extends State<CatBallots> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Row(
             children: [
               if (_index > 0) ...[
@@ -752,34 +757,17 @@ class _CatReceiptsState extends State<CatReceipts> {
                 children: [
                   Padding(
                     padding: catPadding.copyWith(bottom: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: ChoiceChip(
-                            label: const Center(child: Text('目击投稿')),
-                            selected: !_showSuggestions,
-                            showCheckmark: false,
-                            onSelected: (_) {
-                              if (!_showSuggestions) return;
-                              setState(() => _showSuggestions = false);
-                              _load();
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ChoiceChip(
-                            label: const Center(child: Text('资料建议')),
-                            selected: _showSuggestions,
-                            showCheckmark: false,
-                            onSelected: (_) {
-                              if (_showSuggestions) return;
-                              setState(() => _showSuggestions = true);
-                              _load();
-                            },
-                          ),
-                        ),
+                    child: CampusSegmentedControl<bool>(
+                      items: const [
+                        CampusSegmentItem(value: false, label: '目击投稿'),
+                        CampusSegmentItem(value: true, label: '资料建议'),
                       ],
+                      selectedValue: _showSuggestions,
+                      onSelectionChanged: (value) {
+                        if (_showSuggestions == value) return;
+                        setState(() => _showSuggestions = value);
+                        _load();
+                      },
                     ),
                   ),
                   if (!_showSuggestions)
@@ -799,7 +787,7 @@ class _CatReceiptsState extends State<CatReceipts> {
                               ('rejected', '未通过'),
                               ('unresolved', '未归档'),
                             ])
-                              ChoiceChip(
+                              AppChoiceChip(
                                 label: Text(title),
                                 selected: _filter == key,
                                 onSelected: (_) {
@@ -830,7 +818,7 @@ class _CatReceiptsState extends State<CatReceipts> {
       }
       return const CatStateView(title: '暂无投稿记录', icon: Icons.article_outlined);
     }
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -867,7 +855,7 @@ class _CatReceiptsState extends State<CatReceipts> {
       );
     }
     final tokens = AppThemeTokens.of(context);
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),

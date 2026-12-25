@@ -1,3 +1,4 @@
+import '../widgets/app_wheel_picker.dart';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -14,6 +15,7 @@ import '../utils/app_feedback.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/lottery/lottery_widgets.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 发布或编辑抽奖活动的全屏页。保存成功后 pop(true)。
 ///
@@ -114,21 +116,15 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
   Future<void> _pickCustomTime() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final now = _nowWall();
-    final date = await showDatePicker(
+    final time = await showAppDateTimePicker(
       context: context,
-      currentDate: now,
+      title: '开奖时间',
       initialDate: _drawTime.isBefore(now) ? now : _drawTime,
       firstDate: DateTime.utc(now.year, now.month, now.day),
-      lastDate: DateTime.utc(now.year, now.month, now.day + 365),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_drawTime),
+      lastDate: DateTime.utc(now.year, now.month, now.day + 365, 23, 59),
     );
     if (time == null || !mounted) return;
-    setState(() => _drawTime =
-        DateTime.utc(date.year, date.month, date.day, time.hour, time.minute));
+    setState(() => _drawTime = time);
   }
 
   Future<void> _pickImage() async {
@@ -152,9 +148,9 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: '裁剪奖品图 (3:2)',
-            toolbarColor: tokens.primary,
-            toolbarWidgetColor: tokens.onPrimary,
-            activeControlsWidgetColor: tokens.primary,
+            toolbarColor: tokens.primaryFill,
+            toolbarWidgetColor: tokens.onPrimaryFill,
+            activeControlsWidgetColor: tokens.primaryFill,
             backgroundColor: tokens.background,
             lockAspectRatio: true,
           ),
@@ -305,17 +301,16 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
     final ongoingTitle = widget.ongoingTitle;
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, tokens.background),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         leading: IconButton(
           tooltip: '关闭',
           icon: const Icon(Icons.close_rounded),
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
         ),
-        title: Text(_isEdit ? '编辑抽奖' : '发布抽奖',
-            style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(_isEdit ? '编辑抽奖' : '发布抽奖',),
         backgroundColor: AppPageBackground.color(context, Colors.transparent),
         elevation: 0,
-      ),
+      )),
       bottomNavigationBar: _buildBottomBar(busy),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -549,7 +544,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: tokens.textPrimary,
                   ),
                 ),
@@ -714,7 +709,7 @@ class _LotteryPublishScreenState extends State<LotteryPublishScreen> {
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: tokens.onPrimary),
+                              strokeWidth: 2, color: tokens.onPrimaryFill),
                         )
                       : Text(_isEdit ? '保存修改' : '发布抽奖',
                           style: const TextStyle(

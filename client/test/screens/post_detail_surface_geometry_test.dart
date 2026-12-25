@@ -6,11 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
-import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/post_reply_composer.dart';
-import 'package:shenliyuan/widgets/post_content_link_text.dart';
-import 'package:shenliyuan/widgets/post_media/post_media_view.dart';
 
 import '../helpers/active_backdrop_filters.dart';
 import '../helpers/content_surface_fixtures.dart';
@@ -86,74 +83,31 @@ void main() {
           for (final glass in [false, true, false]) {
             await theme.setFrostedGlass(glass);
             await tester.pumpAndSettle();
-            expect(activeBackdropFilters(), findsNothing,
-                reason: '帖子与集市详情的阅读区不采样壁纸，保留实色底面');
-            if (scene == 'post') {
-              tester
-                  .state<ScrollableState>(find.byType(Scrollable).first)
-                  .position
-                  .jumpTo(0);
-              await tester.pumpAndSettle();
-              final title = find.byWidgetPredicate(
-                  (w) => w is PostContentLinkText && w.text == '校园生活');
-              final surface = tester.widget<AppCardSurface>(find
-                  .ancestor(of: title, matching: find.byType(AppCardSurface))
-                  .first);
-              expect(surface.followCardOpacity, isFalse);
-              expect(surface.applyCardStyle, isTrue);
-              expect((surface.decoration! as BoxDecoration).borderRadius,
-                  BorderRadius.circular(AppRadius.lg),
-                  reason: '正文使用统一卡片圆角，切换材质不能改变圆角');
-            }
-            if (profile == 'phone-images' && scene == 'market-detail') {
-              final position = tester
-                  .state<ScrollableState>(find.byType(Scrollable).first)
-                  .position;
-              position.jumpTo(0);
-              await tester.pumpAndSettle();
-              final media = tester.getRect(find.byType(PostMediaView));
-              final title = find.byWidgetPredicate(
-                  (w) => w is PostContentLinkText && w.text == '校园生活');
-              final content = tester.getRect(find
-                  .ancestor(of: title, matching: find.byType(AppCardSurface))
-                  .first);
-              expect(content.top, media.bottom - 24,
-                  reason: '材质迁移必须保留商品正文覆盖图片底部的原有 24px 设计');
-            }
             final scroll = find.byType(Scrollable).first;
             final position = tester.state<ScrollableState>(scroll).position;
             position.jumpTo(position.maxScrollExtent);
             await tester.pumpAndSettle();
-            final empty = find.text('还没有评论，来说点什么吧');
+            final empty = find.text('还没有回复，来说点什么吧');
             final surface = find
                 .ancestor(of: empty, matching: find.byType(AppCardSurface))
                 .first;
             final rect = tester.getRect(surface);
-            if (scene == 'post' || scene == 'market-detail') {
-              final card = tester.widget<AppCardSurface>(surface);
-              expect(card.followCardOpacity, isFalse);
-              expect(card.applyCardStyle, isTrue);
-              expect((card.decoration! as BoxDecoration).borderRadius,
-                  BorderRadius.circular(AppRadius.lg));
-            }
             final composer = tester.getRect(find.byType(PostReplyComposer));
-            // 评论材质延伸到输入栏接缝（底部留白放在材质内），下拉时帖子图片不会从缝里露出。
-            expect(composer.top - rect.bottom, 0,
-                reason: '评论卡片必须填到输入栏，不能留下露出壁纸或图片的空带');
+            final reading =
+                scene == 'post' ? find.byType(CustomScrollView) : surface;
+            expect(find.descendant(of: reading, matching: activeBackdropFilters()),
+                findsNothing,
+                reason: '阅读区不采样壁纸，只有顶栏胶囊有模糊');
             if (scene == 'post') {
-              final action =
-                  find.byKey(const ValueKey('post-detail-action-bar'));
-              final dividers = find.descendant(
-                  of: action, matching: find.byType(AppCardDivider));
-              expect(dividers, findsOneWidget, reason: '操作栏只分隔正文，卡片底边不能再叠一条线');
-              final lines = find.descendant(
-                  of: action, matching: find.byType(DecoratedBox));
-              expect(lines, findsOneWidget);
-              final line = tester.getRect(lines);
-              final bar = tester.getRect(action);
-              expect(line.left, bar.left + 16);
-              expect(line.right, bar.right - 16);
-              expect(line.bottom, lessThan(bar.center.dy));
+              expect(
+                  find.ancestor(
+                      of: empty, matching: find.byType(AppCardSurface)),
+                  findsOneWidget,
+                  reason: '顶栏、正文、评论和输入栏共用同一层底');
+              expect(rect, Offset.zero & tester.getSize(find.byType(Scaffold)));
+              expect(composer.bottom, rect.bottom);
+            } else {
+              expect(composer.top, greaterThanOrEqualTo(rect.bottom));
             }
             if (before != null) expect(rect, before);
             before = rect;
@@ -198,7 +152,7 @@ void main() {
     fail = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    expect(find.text('还没有评论，来说点什么吧'), findsOneWidget);
+    expect(find.text('还没有回复，来说点什么吧'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

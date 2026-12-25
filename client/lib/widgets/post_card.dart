@@ -10,12 +10,8 @@ import '../providers/water_section_provider.dart';
 import '../screens/post_detail_screen.dart';
 import '../screens/user_home_screen.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_motion.dart';
-import '../theme/app_palette.dart';
-import '../features/theme_pack/theme_contrast.dart';
 import '../theme/app_theme_tokens.dart';
 import '../theme/app_spacing.dart';
-import '../theme/app_text_styles.dart';
 import '../utils/app_feedback.dart';
 import '../utils/post_clipboard.dart';
 import '../utils/post_media_access.dart';
@@ -25,9 +21,10 @@ import 'glass_container.dart';
 import 'post_content_link_text.dart';
 import 'post_media/post_media_view.dart';
 import 'feed/feed_post_action_menu.dart';
+import 'feed/feed_post_layout.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
-import 'app_card.dart';
+import 'motion/like_button.dart';
 
 const _ignoredLegacyTopicLabels = {'其他', '其它', '默认', '未分类', '综合'};
 
@@ -35,15 +32,11 @@ bool _isMeaningfulLegacyTopicLabel(String label) =>
     label.trim().isNotEmpty &&
     !_ignoredLegacyTopicLabels.contains(label.trim());
 
-enum PostCardVariant { standard, homeFeed }
-
 class PostCard extends StatefulWidget {
   final Post post;
-  final PostCardVariant variant;
   final VoidCallback? onTap;
   final bool showPrice;
   final bool showWarning;
-  final bool showCategoryBadge;
   final bool disableAuthorNavigation;
   final ValueChanged<int>? onAuthorTap;
 
@@ -59,11 +52,9 @@ class PostCard extends StatefulWidget {
   const PostCard({
     super.key,
     required this.post,
-    this.variant = PostCardVariant.standard,
     this.onTap,
     this.showPrice = false,
     this.showWarning = false,
-    this.showCategoryBadge = true,
     this.disableAuthorNavigation = false,
     this.onAuthorTap,
     this.onCommentTap,
@@ -77,18 +68,15 @@ class PostCard extends StatefulWidget {
   State<PostCard> createState() => _PostCardState();
 }
 
-class _PostCardState extends State<PostCard>
-    with AutomaticKeepAliveClientMixin {
+class _PostCardState extends State<PostCard> {
   static final _invisibleNicknameCharacters =
       RegExp(r'[\s\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF]');
 
-  bool _likePressed = false;
-  @override
-  bool get wantKeepAlive => true;
-
   /// 帖子状态统一从 Provider 读取；没有 Provider 的独立预览仍回退到入参快照。
   Post _displayPost(BuildContext context) {
-    return context.watch<PostProvider?>()?.postFor(widget.post.id) ??
+    // 只跟随这一条帖子，点赞别的帖子时不重建。
+    return context.select<PostProvider?, Post?>(
+            (provider) => provider?.postFor(widget.post.id)) ??
         widget.post;
   }
 
@@ -106,12 +94,6 @@ class _PostCardState extends State<PostCard>
     final provider = context.read<PostProvider>();
     final current = _readDisplayPost(context);
     if (provider.isLikePending(current.id)) return;
-    if (widget.variant == PostCardVariant.homeFeed && mounted) {
-      setState(() => _likePressed = true);
-      Future<void>.delayed(AppMotion.micro, () {
-        if (mounted) setState(() => _likePressed = false);
-      });
-    }
     await provider.toggleLikeOptimistic(current);
   }
 
@@ -148,7 +130,6 @@ class _PostCardState extends State<PostCard>
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final post = _displayPost(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
@@ -167,10 +148,20 @@ class _PostCardState extends State<PostCard>
             ? '未设置昵称'
             : nickname;
 
-    // 只统计真正具有有效地址的图片
     final validImageCount = post.images
         .where((image) => image.resolvedOriginUrl.trim().isNotEmpty)
         .length;
+
+    if (post.boardId == 1) {
+      return _buildFeedPost(
+        context,
+        post: post,
+        avatar: displayAvatar,
+        nickname: displayNickname,
+        isMine: isMyPost,
+        hasImages: validImageCount > 0,
+      );
+    }
 
     // 有图片时标题统一只显示一行
     final titleMaxLines = validImageCount > 0 ? 1 : 2;
@@ -181,17 +172,6 @@ class _PostCardState extends State<PostCard>
         : validImageCount > 1
             ? 2
             : 4;
-
-    if (widget.variant == PostCardVariant.homeFeed) {
-      return _buildHomeFeedCard(
-        context,
-        post: post,
-        isDark: isDark,
-        displayAvatar: displayAvatar,
-        displayNickname: displayNickname,
-        validImageCount: validImageCount,
-      );
-    }
 
     return GlassContainer(
       margin: EdgeInsets.only(bottom: isDesktop ? 14 : 8),
@@ -268,7 +248,7 @@ class _PostCardState extends State<PostCard>
                       AiBotIdentity(user: post.author),
                       SizedBox(height: isDesktop ? 2 : 0),
                       Text(
-                        _formatTime(post.createdAt),
+                        feedPostTime(post.createdAt),
                         style: TextStyle(
                           fontSize: isDesktop ? 12 : 10,
                           height: 1.1,
@@ -278,8 +258,6 @@ class _PostCardState extends State<PostCard>
                     ],
                   ),
                 ),
-                if (post.boardId == 1 && widget.showCategoryBadge)
-                  _buildCategoryTag(context, isDark, post),
                 if (widget.onPostAction != null) ...[
                   const SizedBox(width: 4),
                   FeedPostActionMenu(
@@ -346,14 +324,6 @@ class _PostCardState extends State<PostCard>
               SizedBox(height: isDesktop ? 12 : 6),
               _buildImageGrid(context, post),
             ],
-            if (post.boardId == 1 && !widget.showCategoryBadge) ...[
-              const SizedBox(height: 6),
-              _buildWaterInlineTag(context, isDark, post),
-            ],
-            if (post.boardId == 1 && post.waterSectionFeatured) ...[
-              const SizedBox(height: 6),
-              _buildSectionFeaturedStatus(isDark, post),
-            ],
             if ((widget.showPrice && post.price > 0) || widget.showWarning) ...[
               const SizedBox(height: 8),
               _buildPriceOrWarningTag(context, post),
@@ -372,446 +342,72 @@ class _PostCardState extends State<PostCard>
     );
   }
 
-  /// 首页专用信息流外观。标准卡片继续保留给个人主页、搜索和其他复用位置。
-  Widget _buildHomeFeedCard(
+  /// 普通帖子：没有标题，正文直接开头。
+  Widget _buildFeedPost(
     BuildContext context, {
     required Post post,
-    required bool isDark,
-    required String displayAvatar,
-    required String displayNickname,
-    required int validImageCount,
+    required String avatar,
+    required String nickname,
+    required bool isMine,
+    required bool hasImages,
   }) {
-    final colors = Theme.of(context).colorScheme;
     final labels = _waterLabels(context, post);
-    final surface = AppThemeTokens.of(context).card;
-    final border =
-        AppThemeTokens.of(context).divider;
-    final secondary = AppThemeTokens.of(context).textSecondary;
-    final contentMaxLines = validImageCount == 0 ? 3 : 2;
-    final hasUsefulTag = _isMeaningfulLegacyTopicLabel(labels.tagLabel);
-
-    return AppCardSurface(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(AppShape.of(context).md),
-        border: Border.all(
-          color: border.withValues(alpha: isDark ? 0.82 : 0.52),
-          width: 0.8,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(AppShape.of(context).md),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHomeAuthorRow(
-                  context,
-                  post: post,
-                  displayAvatar: displayAvatar,
-                  displayNickname: displayNickname,
-                  labels: labels,
-                ),
-                if (post.title.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (post.isActivePinned) ...[
-                        _buildPinnedBadge(false),
-                        const SizedBox(width: AppSpacing.xs),
-                      ],
-                      if (post.isFeatured) ...[
-                        _buildFeaturedBadge(
-                          false,
-                          label: '精华',
-                          subtle: true,
-                          isDark: isDark,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                      ] else if (post.waterSectionFeatured) ...[
-                        _buildFeaturedBadge(
-                          false,
-                          label: '版块精华',
-                          subtle: true,
-                          isDark: isDark,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                      ],
-                      Expanded(
-                        child: Text(
-                          post.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.feedTitle.copyWith(
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (post.content.trim().isNotEmpty) ...[
-                  SizedBox(
-                    height: post.title.isEmpty ? 0 : AppSpacing.xs,
-                  ),
-                  PostContentLinkText(
-                    text: post.content,
-                    maxLines: contentMaxLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.feedBody.copyWith(
-                      color: AppThemeTokens.of(context).textPrimary,
-                    ),
-                  ),
-                ],
-                if (hasUsefulTag) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '#${labels.tagLabel}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.feedTag.copyWith(
-                      color: AppThemeTokens.of(context).primary,
-                    ),
-                  ),
-                ],
-                if (validImageCount > 0) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  PostMediaView(
-                    images: post.images,
-                    variant: PostMediaVariant.homeFeed,
-                    onTap: widget.onTap,
-                    access: resolvePostMediaAccess(context, post),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.xs),
-                _buildHomeBottomMeta(context, post: post, secondary: secondary),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHomeAuthorRow(
-    BuildContext context, {
-    required Post post,
-    required String displayAvatar,
-    required String displayNickname,
-    required _WaterPostLabels labels,
-  }) {
-    final isMine = context.read<AuthProvider?>()?.user?.id == post.authorId;
-    final sectionLabel = labels.sectionLabel;
-    return Row(
-      children: [
-        SizedBox(
-          width: 44,
-          height: 44,
-          child: InkWell(
-            onTap: widget.disableAuthorNavigation
-                ? null
-                : () => _openAuthor(context),
-            customBorder: const CircleBorder(),
-            child: Center(
-              child: CachedAvatar(
-                radius: 18,
-                imageUrl: displayAvatar.isNotEmpty
-                    ? ApiConstants.fullUrl(displayAvatar)
-                    : null,
-                fallbackText: displayNickname,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: InkWell(
-            onTap: widget.disableAuthorNavigation
-                ? null
-                : () => _openAuthor(context),
-            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          displayNickname,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.feedAuthor.copyWith(
-                            color: AppThemeTokens.of(context).textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (sectionLabel.isNotEmpty) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        Flexible(
-                          child: _buildHomeSectionBadge(context, sectionLabel),
-                        ),
-                      ],
-                    ],
-                  ),
-                  AiBotIdentity(user: post.author),
-                  const SizedBox(height: 2),
-                  Text(
-                    _formatTime(post.createdAt),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.feedTime.copyWith(
-                      color: AppThemeTokens.of(context).textTertiary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        if (widget.onPostAction != null)
-          FeedPostActionMenu(
-            isMine: isMine,
-            isDark: Theme.of(context).brightness == Brightness.dark,
-            onAction: widget.onPostAction!,
-            allowNotInterested: widget.allowNotInterested,
-            allowHideAuthor: widget.allowHideAuthor,
-            allowReport: widget.allowReport,
-          ),
+    final author =
+        widget.disableAuthorNavigation ? null : () => _openAuthor(context);
+    final text = post.feedText;
+    return FeedPostLayout(
+      nickname: nickname,
+      avatar: avatar,
+      author: post.author,
+      meta: [
+        feedPostTime(post.createdAt),
+        if (labels.sectionLabel.isNotEmpty) labels.sectionLabel,
+        if (_isMeaningfulLegacyTopicLabel(labels.tagLabel)) labels.tagLabel,
+      ].join(' · '),
+      badges: [
+        if (post.isModeratedHidden)
+          FeedPostBadge.featured(context, '限制展示'),
+        if (post.isActivePinned) FeedPostBadge.pinned(context, '置顶'),
+        if (post.isFeatured)
+          FeedPostBadge.featured(context, '精华')
+        else if (post.waterSectionFeatured)
+          FeedPostBadge.featured(
+              context, post.homeFeaturedPending ? '首页推荐待审核' : '版块精华'),
       ],
-    );
-  }
-
-  Widget _buildHomeSectionBadge(BuildContext context, String label) {
-    final tokens = AppThemeTokens.of(context);
-    final fill = tokens.feedSectionSurface;
-    final text = ThemeContrast.ratio(tokens.tagText, fill) >= 4.5
-        ? tokens.tagText
-        : ThemeContrast.ratio(Colors.white, fill) >= 4.5
-        ? Colors.white
-        : Colors.black;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTextStyles.feedBadge.copyWith(color: text),
-      ),
-    );
-  }
-
-  Widget _buildHomeBottomMeta(
-    BuildContext context, {
-    required Post post,
-    required Color secondary,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildHomeMetaAction(
-            icon: Icons.visibility_outlined,
-            label: '${post.viewCount}',
-            color: secondary,
-          ),
-        ),
-        Expanded(
-          child: _buildHomeMetaAction(
-            key: const ValueKey('post-card-comment'),
-            icon: Icons.chat_bubble_outline_rounded,
-            label: '${post.replyCount}',
-            color: secondary,
-            onTap: _handleCommentTap,
-          ),
-        ),
-        Expanded(
-          child: _buildHomeMetaAction(
-            key: const ValueKey('post-card-like'),
-            icon: post.isLiked
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
-            label: '${post.likeCount}',
-            color: post.isLiked ? AppThemeTokens.of(context).primary : secondary,
-            onTap: _toggleLike,
-            scale: _likePressed ? 0.92 : 1,
-          ),
-        ),
-        Expanded(
-          child: _buildHomeMetaAction(
-            icon: Icons.ios_share_outlined,
-            label: '',
-            color: secondary,
-            onTap: () => sharePostLink(context, post),
-            alignEnd: true,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHomeMetaAction({
-    Key? key,
-    required IconData icon,
-    required String label,
-    required Color color,
-    VoidCallback? onTap,
-    double scale = 1,
-    bool alignEnd = false,
-  }) {
-    return Align(
-      alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-        child: SizedBox(
-          height: 44,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedScale(
-                  scale: scale,
-                  duration: AppMotion.micro,
-                  curve: AppMotion.standard,
-                  child: Icon(icon, size: 17, color: color),
-                ),
-                if (label.isNotEmpty) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    label,
-                    style: AppTextStyles.feedMeta.copyWith(color: color),
-                  ),
-                ],
-              ],
+      menu: widget.onPostAction == null
+          ? null
+          : FeedPostActionMenu(
+              isMine: isMine,
+              isDark: Theme.of(context).brightness == Brightness.dark,
+              onAction: widget.onPostAction!,
+              allowNotInterested: widget.allowNotInterested,
+              allowHideAuthor: widget.allowHideAuthor,
+              allowReport: widget.allowReport,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategoryTag(BuildContext context, bool isDark, Post post) {
-    final labels = _waterLabels(context, post);
-    final legacyTag =
-        _isMeaningfulLegacyTopicLabel(labels.tagLabel) ? labels.tagLabel : '';
-    final text = labels.sectionLabel.isNotEmpty && legacyTag.isNotEmpty
-        ? '${labels.sectionLabel} · $legacyTag'
-        : labels.sectionLabel;
-    if (text.isEmpty) return const SizedBox.shrink();
-    return Container(
-      height: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color:
-            AppThemeTokens.of(context).surfaceMuted,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-          color: AppThemeTokens.of(context).textSecondary,
-        ),
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  Widget _buildWaterInlineTag(BuildContext context, bool isDark, Post post) {
-    final tagLabel = _waterLabels(context, post).tagLabel;
-    if (!_isMeaningfulLegacyTopicLabel(tagLabel)) {
-      return const SizedBox.shrink();
-    }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color:
-              AppThemeTokens.of(context).surfaceMuted,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          '#$tagLabel',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: AppThemeTokens.of(context).textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionFeaturedStatus(bool isDark, Post post) {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      onTap: widget.onTap,
+      onLongPress: _copyPostContent,
+      onAuthorTap: author,
       children: [
-        _buildStatusPill(
-          icon: Icons.workspace_premium_rounded,
-          label: '已入版块精华',
-          color: const Color(0xFFD97706), // theme: fixed — 置顶、审核、点赞或等级的状态识别色
-          isDark: isDark,
-        ),
-        if (post.homeFeaturedPending)
-          _buildStatusPill(
-            icon: Icons.pending_actions_rounded,
-            label: '首页推荐待审核',
-            color: const Color(0xFF2563EB), // theme: fixed — 置顶、审核、点赞或等级的状态识别色
-            isDark: isDark,
-          ),
-      ],
-    );
-  }
-
-  Widget _buildStatusPill({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.18 : 0.10),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
+        if (text.isNotEmpty) FeedPostText(text),
+        if (hasImages) ...[
+          const SizedBox(height: AppSpacing.sm),
+          PostMediaView(
+            images: post.images,
+            variant: PostMediaVariant.homeFeed,
+            onTap: widget.onTap,
+            access: resolvePostMediaAccess(context, post),
           ),
         ],
-      ),
+        FeedPostActions(
+          replyCount: post.replyCount,
+          likeCount: post.likeCount,
+          viewCount: post.viewCount,
+          liked: post.isLiked,
+          onComment: _handleCommentTap,
+          onLike: _toggleLike,
+          onShare: () => sharePostLink(context, post),
+        ),
+      ],
     );
   }
 
@@ -840,21 +436,21 @@ class _PostCardState extends State<PostCard>
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.red.withValues(alpha: 0.15),
+          color: AppThemeTokens.of(context).error.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+          border: Border.all(color: AppThemeTokens.of(context).error.withValues(alpha: 0.3)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.warning, color: Colors.red, size: 16),
+            Icon(Icons.warning, color: AppThemeTokens.of(context).error, size: 16),
             const SizedBox(width: 6),
             Text(
               post.price > 0
                   ? '涉案金额 ¥${post.price.toStringAsFixed(0)}'
                   : '曝光举报',
-              style: const TextStyle(
-                color: Colors.red,
+              style: TextStyle(
+                color: AppThemeTokens.of(context).error,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
@@ -898,12 +494,12 @@ class _PostCardState extends State<PostCard>
     switch (type) {
       case 'sell':
         label = '出售';
-        color = Colors.green;
+        color = AppThemeTokens.of(context).success;
         icon = Icons.sell;
         break;
       case 'buy':
         label = '求购';
-        color = Colors.orange;
+        color = AppThemeTokens.of(context).warning;
         icon = Icons.shopping_cart;
         break;
       case 'proxy':
@@ -923,7 +519,7 @@ class _PostCardState extends State<PostCard>
         break;
       case 'exposure':
         label = '曝光';
-        color = Colors.red;
+        color = AppThemeTokens.of(context).error;
         icon = Icons.warning;
         break;
       default:
@@ -959,27 +555,7 @@ class _PostCardState extends State<PostCard>
   Widget _buildFeaturedBadge(
     bool isDesktop, {
     String label = '精华',
-    bool subtle = false,
-    bool isDark = false,
   }) {
-    if (subtle) {
-      return Container(
-        height: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppThemeTokens.of(context).feedFeaturedSurface,
-          borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-        ),
-        child: Text(
-          label,
-          style: AppTextStyles.feedBadge.copyWith(
-            color: AppThemeTokens.of(context).feedFeaturedText,
-          ),
-        ),
-      );
-    }
-
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isDesktop ? 7 : 6,
@@ -1087,134 +663,8 @@ class _PostCardState extends State<PostCard>
   Widget _buildImageGrid(BuildContext context, Post post) {
     return PostMediaView(
       images: post.images,
-      variant: widget.variant == PostCardVariant.homeFeed
-          ? PostMediaVariant.homeFeed
-          : PostMediaVariant.feed,
       access: resolvePostMediaAccess(context, post),
     );
-    /*
-    final validImages =
-        images.where((image) => image.url.trim().isNotEmpty).toList();
-    final count = validImages.length;
-    if (count == 0) return const SizedBox.shrink();
-    final imageUrls =
-        validImages.map((image) => ApiConstants.fullUrl(image.url)).toList();
-
-    if (count == 1) {
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final imageWidth = (constraints.maxWidth * 0.72).clamp(220.0, 300.0);
-          final imageHeight = (imageWidth * 0.68).clamp(170.0, 220.0);
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _openImageViewer(context, imageUrls, 0),
-                child: SizedBox(
-                  width: imageWidth,
-                  height: imageHeight,
-                  child: CachedNetworkImage(
-                    cacheManager: PostImageCache.manager,
-                    imageUrl: imageUrls[0],
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: Colors.grey[300]),
-                    errorWidget: (context, url, error) {
-                      Future.microtask(
-                          () => PostImageCache.manager.removeFile(url));
-                      return Container(
-                        color: Colors.grey[300],
-                        child: const Icon(Icons.broken_image,
-                            color: Colors.grey, size: 32),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 340),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: count == 2 ? 2 : 3,
-              mainAxisSpacing: 4,
-              crossAxisSpacing: 4,
-              childAspectRatio: 1,
-            ),
-            itemCount: count > 3 ? 3 : count,
-            itemBuilder: (context, index) {
-              if (index == 2 && count > 3) {
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _openImageViewer(context, imageUrls, 2),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CachedNetworkImage(
-                        cacheManager: PostImageCache.manager,
-                        imageUrl: imageUrls[index],
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) =>
-                            Container(color: Colors.grey[300]),
-                        errorWidget: (context, url, error) {
-                          Future.microtask(
-                              () => PostImageCache.manager.removeFile(url));
-                          return Container(color: Colors.grey[300]);
-                        },
-                      ),
-                      Container(
-                        color: Colors.black54,
-                        alignment: Alignment.center,
-                        child: Text(
-                          '+${count - 2}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _openImageViewer(context, imageUrls, index),
-                child: CachedNetworkImage(
-                  cacheManager: PostImageCache.manager,
-                  imageUrl: imageUrls[index],
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) => Container(color: Colors.grey[300]),
-                  errorWidget: (context, url, error) {
-                    Future.microtask(
-                        () => PostImageCache.manager.removeFile(url));
-                    return Container(
-                      color: Colors.grey[300],
-                      child: const Icon(Icons.broken_image),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    */
   }
 
   void _openAuthor(BuildContext context) {
@@ -1251,37 +701,18 @@ class _PostCardState extends State<PostCard>
         ),
         const Spacer(),
         // 点赞：原地点赞，不进入详情
-        InkWell(
+        LikeButton(
           key: const ValueKey('post-card-like'),
-          borderRadius: BorderRadius.circular(8),
+          liked: post.isLiked,
+          count: post.likeCount,
           onTap: _toggleLike,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  post.isLiked ? Icons.thumb_up : Icons.thumb_up_outlined,
-                  size: 16,
-                  color: post.isLiked
-                      ? const Color(0xFFFF6B6B) // theme: fixed — 置顶、审核、点赞或等级的状态识别色
-                      : (isDark
-                          ? AppColors.iconMutedDark
-                          : AppColors.iconMutedLight),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${post.likeCount}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: post.isLiked
-                        ? const Color(0xFFFF6B6B) // theme: fixed — 置顶、审核、点赞或等级的状态识别色
-                        : (AppThemeTokens.of(context).textSecondary),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          size: 16,
+          idleColor:
+              isDark ? AppColors.iconMutedDark : AppColors.iconMutedLight,
+          textStyle: const TextStyle(fontSize: 12),
+          gap: 4,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minHeight: 28,
         ),
         const SizedBox(width: 10),
         // 评论：进入详情并聚焦评论输入框
@@ -1339,15 +770,6 @@ class _PostCardState extends State<PostCard>
     );
   }
 
-  String _formatTime(DateTime dateTime) {
-    final now = DateTime.now();
-    final diff = now.difference(dateTime);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
-    if (diff.inHours < 24) return '${diff.inHours}小时前';
-    if (diff.inDays < 7) return '${diff.inDays}天前';
-    return '${dateTime.month}/${dateTime.day}';
-  }
 }
 
 class _WaterPostLabels {

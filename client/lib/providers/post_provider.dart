@@ -352,7 +352,8 @@ abstract class _PostState extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  void _replacePostInBoards(Post updated) {
+  /// [refreshFeed] 为 false 时列表不重建，由卡片自己跟随这条帖子（点赞等原位变化）。
+  void _replacePostInBoards(Post updated, {bool refreshFeed = true}) {
     _canonicalPosts[updated.id] = updated;
     for (final entry in _boards.entries) {
       final feedKey = entry.key;
@@ -379,7 +380,7 @@ abstract class _PostState extends ChangeNotifier {
         changed = true;
       }
       if (changed) {
-        board.revision++;
+        if (refreshFeed || !stillMatches) board.revision++;
         // 同步持久化到本地缓存，防止杀后台后数据倒退；Topic Feed 明确不落盘。
         _savePostsToCache(
           feedKey.boardId,

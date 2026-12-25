@@ -31,9 +31,9 @@ extension _Following on _ShuitieScreenState {
                         style: TextStyle(
                             fontSize: 14,
                             color: AppThemeTokens.of(context).textSecondary)),
-                    Icon(Icons.chevron_right,
-                        size: 16,
-                        color: AppThemeTokens.of(context).textSecondary),
+                    Icon(Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppThemeTokens.of(context).chevron),
                   ],
                 ),
               ),
@@ -76,7 +76,6 @@ extension _Following on _ShuitieScreenState {
                 padding: EdgeInsets.zero,
                 child: CommunityPostCard(
                   post: post,
-                  postVariant: PostCardVariant.homeFeed,
                   onAuthorTap: _openUserInSplit,
                   onPostAction: (action) => _handlePostAction(post, action),
                   allowNotInterested: false,
@@ -133,9 +132,9 @@ extension _Following on _ShuitieScreenState {
                         style: TextStyle(
                             fontSize: 14,
                             color: AppThemeTokens.of(context).textSecondary)),
-                    Icon(Icons.chevron_right,
-                        size: 16,
-                        color: AppThemeTokens.of(context).textSecondary),
+                    Icon(Icons.chevron_right_rounded,
+                    size: 18,
+                    color: AppThemeTokens.of(context).chevron),
                   ],
                 ),
               ),
@@ -229,7 +228,7 @@ extension _Following on _ShuitieScreenState {
       child: Row(
         children: [
           IconButton(
-            icon: Icon(Icons.arrow_back,
+            icon: Icon(Icons.arrow_back_ios_new_rounded,
                 color: AppThemeTokens.of(context).textPrimary),
             onPressed: () => _redraw(() => _followingExpanded = false),
           ),
@@ -288,9 +287,6 @@ extension _Following on _ShuitieScreenState {
               icon: const Icon(Icons.login, size: 18),
               label: const Text('去登录'),
               style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
             ),
           ],
@@ -345,9 +341,6 @@ extension _Following on _ShuitieScreenState {
               icon: const Icon(Icons.explore_outlined, size: 18),
               label: const Text('探索版块'),
               style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
             ),
           ],

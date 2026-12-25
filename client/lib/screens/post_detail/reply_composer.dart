@@ -7,7 +7,11 @@ extension _ReplyComposer on _PostDetailScreenState {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1B1F2A) : const Color(0xFFF7F8FA),
+          color: !_screen.isMarket
+              ? null
+              : isDark
+                  ? const Color(0xFF1B1F2A)
+                  : const Color(0xFFF7F8FA),
           border: Border(
             top: BorderSide(
               color: appCardDividerColor(
@@ -42,11 +46,8 @@ extension _ReplyComposer on _PostDetailScreenState {
       onSubmit: _sendReplyDraft,
       onNeedLogin: _openReplyLogin,
       mentionReplies: _timeline.replies,
+      embedded: !_screen.isMarket,
     );
-  }
-
-  Widget _buildWaterReplyBar(bool isDark) {
-    return _buildComposerBody(isDark);
   }
 
   Widget _buildReplyBar(bool isDark) {

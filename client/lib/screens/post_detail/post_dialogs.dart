@@ -141,14 +141,10 @@ class _PremiumInputDialogState extends State<_PremiumInputDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBackground = isDark ? const Color(0xFF1E1E2E) : Colors.white;
     final titleColor = isDark ? Colors.white : const Color(0xFF2D3142);
-    final accent = isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72);
+    final accent = isDark ? const Color(0xFF7AB0FF) : const Color(0xFF2A6FEB);
 
     return AppAlertDialog(
-      backgroundColor: dialogBackground,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(widget.title,
           style: TextStyle(
               color: titleColor, fontSize: 18, fontWeight: FontWeight.bold)),
@@ -181,10 +177,8 @@ class _PremiumInputDialogState extends State<_PremiumInputDialog> {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: accent,
+            backgroundColor: AppColors.brandFill(isDark),
             foregroundColor: Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
           child: Text(widget.confirmText),
@@ -208,15 +202,11 @@ class _PremiumOptionsDialog<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBackground = isDark ? const Color(0xFF1E1E2E) : Colors.white;
     final titleColor = isDark ? Colors.white : const Color(0xFF2D3142);
     final tileColor =
         isDark ? const Color(0x0AFFFFFF) : const Color(0x08000000);
 
     return AppAlertDialog(
-      backgroundColor: dialogBackground,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(title,
           style: TextStyle(
               color: titleColor, fontSize: 18, fontWeight: FontWeight.bold)),

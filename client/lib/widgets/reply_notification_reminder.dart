@@ -1,8 +1,9 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../config/api_constants.dart';
 import '../models/unread_reply_notification.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../services/publish_session_scope.dart';
@@ -55,16 +56,16 @@ class ReplyNotificationReminder extends StatelessWidget {
                   Container(
                     width: 6,
                     height: 6,
-                    decoration: const BoxDecoration(
-                      color: AppColors.brandPrimary,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  const Icon(
+                  Icon(
                     Icons.forum_outlined,
                     size: 18,
-                    color: AppColors.brandPrimary,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
@@ -89,11 +90,9 @@ class ReplyNotificationReminder extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: colors.onSurfaceVariant,
-                  ),
+                  Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                 ],
               ),
             ),
@@ -111,7 +110,7 @@ Future<void> showReplyNotificationList(
   required ValueChanged<UnreadReplyNotification> onSelected,
   Future<void> Function()? onMarkAllRead,
 }) async {
-  await showModalBottomSheet<void>(
+  await showAppModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
@@ -291,11 +290,9 @@ class _ReplyNotificationSheetContentState
                     ),
                   ),
                   const SizedBox(width: AppSpacing.xs),
-                  Icon(
-                    Icons.chevron_right,
+                  Icon(Icons.chevron_right_rounded,
                     size: 20,
-                    color: colors.onSurfaceVariant,
-                  ),
+                    color: AppThemeTokens.of(context).chevron),
                 ],
               ),
             ),

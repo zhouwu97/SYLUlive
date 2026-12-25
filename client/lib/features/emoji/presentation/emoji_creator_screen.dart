@@ -11,6 +11,7 @@ import '../domain/emoji_creator.dart';
 import 'emoji_session_state.dart';
 import 'emoji_submissions_screen.dart';
 import 'emoji_ui.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class EmojiCreatorScreen extends StatefulWidget {
   const EmojiCreatorScreen({super.key, this.store});
@@ -111,7 +112,7 @@ class _EmojiCreatorScreenState extends EmojiSessionState<EmojiCreatorScreen> {
         formLayout: true,
         body: !current
             ? permissionState
-            : RefreshIndicator(
+            : AppRefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -170,8 +171,7 @@ class _EmojiCreatorScreenState extends EmojiSessionState<EmojiCreatorScreen> {
                               onChanged: (_) => setState(() {}),
                               decoration: const InputDecoration(
                                   labelText: '创作介绍',
-                                  hintText: '介绍准备制作的内容、素材来源或已有作品',
-                                  border: OutlineInputBorder())),
+                                  hintText: '介绍准备制作的内容、素材来源或已有作品')),
                           CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
@@ -292,7 +292,7 @@ class _EmojiCreatorReviewState
       title: '表情创作者审核',
       body: !current
           ? permissionState
-          : RefreshIndicator(
+          : AppRefreshIndicator(
               onRefresh: _load,
               child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),

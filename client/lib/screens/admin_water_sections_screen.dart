@@ -7,6 +7,7 @@ import '../widgets/water_section/section_avatar.dart';
 import 'water_section_manage_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/state_placeholder.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminWaterSectionsScreen extends StatefulWidget {
   const AdminWaterSectionsScreen({super.key});
@@ -35,9 +36,9 @@ class _AdminWaterSectionsScreenState extends State<AdminWaterSectionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('水帖版块管理'),
-      ),
+      )),
       body: provider.isLoading && sections.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : sections.isEmpty
@@ -115,9 +116,6 @@ class _AdminWaterSectionsScreenState extends State<AdminWaterSectionsScreen> {
                       style: appGlassButtonStyle(
                           context,
                           ElevatedButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
                           )),
                       child: const Text('管理'),
                     ),

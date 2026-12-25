@@ -18,7 +18,7 @@ class _FakeAuthProvider extends Fake
 }
 
 void main() {
-  testWidgets('网格封面沿用普通卡片描边占位，切换毛玻璃不移动', (tester) async {
+  testWidgets('网格封面贴齐卡片边缘，切换毛玻璃不移动', (tester) async {
     AppPreferencesStore.setMockInitialValues({});
     final theme = ThemeProvider(loadOnStart: false);
     addTearDown(theme.dispose);
@@ -53,14 +53,14 @@ void main() {
     expect(surface.applyCardStyle, isTrue);
     final card = tester.getRect(find.byType(AppCardSurface));
     final cover = tester.getRect(find.byType(AspectRatio));
-    expect(cover.topLeft, card.topLeft + const Offset(1, 1));
-    expect(cover.width, card.width - 2);
+    expect(cover.topLeft, card.topLeft);
+    expect(cover.width, card.width);
     await tester.tap(find.text('测试商品'));
     expect(taps, 1);
     await theme.setFrostedGlass(false);
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byType(AspectRatio)),
-        card.topLeft + const Offset(1, 1));
+        card.topLeft);
     expect(tester.getRect(find.byType(AspectRatio)), cover);
     expect(activeBackdropFilters(), findsNothing);
     expect(tester.takeException(), isNull);

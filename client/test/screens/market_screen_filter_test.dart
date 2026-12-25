@@ -42,6 +42,43 @@ Widget _buildMarket(Dio dio) {
 }
 
 void main() {
+  testWidgets('按交易方式筛选会取完后续分页再过滤', (tester) async {
+    final dio = Dio();
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      final page = int.tryParse('${options.queryParameters['page']}') ?? 1;
+      handler.resolve(Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: {
+          'posts': [
+            for (var i = 0; i < (page == 1 ? 20 : 1); i++)
+              {
+                ..._marketPost(
+                    id: page * 100 + i, type: 'sell', title: '第$page页商品$i'),
+                'market_tags': page == 1 ? '急出' : '自提',
+              },
+          ],
+          'total': 21,
+          'session_id': null,
+        },
+      ));
+    }));
+
+    await tester.pumpWidget(_buildMarket(dio));
+    await tester.pumpAndSettle();
+    expect(find.text('第1页商品0'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('筛选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自提'));
+    await tester.pump();
+    await tester.tap(find.text('查看结果'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第2页商品0'), findsOneWidget);
+    expect(find.text('第1页商品0'), findsNothing);
+  });
+
   testWidgets('集市列表不展示已完成或过期的发布', (tester) async {
     final dio = Dio();
     dio.interceptors.add(
@@ -131,6 +168,8 @@ void main() {
     await tester.pumpWidget(_buildMarket(dio));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('搜索'));
+    await tester.pumpAndSettle();
     final search = find.byType(TextField);
     await tester.enterText(search, '自行车');
     await tester.pump(const Duration(milliseconds: 320));

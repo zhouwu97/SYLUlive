@@ -57,12 +57,13 @@ extension _SplitDetail on _ShuitieScreenState {
                             heroTag: null,
                             tooltip: '发布',
                             onPressed: widget.onPublish,
-                            backgroundColor: AppThemeTokens.of(context).primary,
+                            backgroundColor:
+                                AppThemeTokens.of(context).primaryFill,
                             elevation: 2,
                             shape: const CircleBorder(),
                             child: Icon(
                               Icons.edit_rounded,
-                              color: AppThemeTokens.of(context).onPrimary,
+                              color: AppThemeTokens.of(context).onPrimaryFill,
                               size: 22,
                             ),
                           ),

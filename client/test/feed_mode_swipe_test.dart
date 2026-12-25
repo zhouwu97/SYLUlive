@@ -63,6 +63,48 @@ void main() {
 
     await _disposeFeed(tester, page);
   });
+
+  testWidgets('横滑时两个列表首尾相接跟着手指走，往回甩则取消', (tester) async {
+    final page = await _pumpFeed(tester);
+    Finder list(String mode) => find.byKey(ValueKey('feed-page-$mode'));
+    double x(String mode) => tester
+        .getTopLeft(find.descendant(
+            of: list(mode), matching: find.byType(RepaintBoundary)).first)
+        .dx;
+    expect(list('featured'), findsNothing);
+
+    final drag = await tester.startGesture(const Offset(300, 400));
+    await drag.moveBy(const Offset(-40, 0));
+    await drag.moveBy(const Offset(-120, 0));
+    await tester.pump();
+    final dragged = x('all');
+    expect(dragged, lessThan(-100));
+    expect(x('featured'), closeTo(dragged + 400, .5));
+    await tester.pump(const Duration(milliseconds: 300));
+    await drag.up();
+    await tester.pump();
+    expect(x('featured'), closeTo(dragged + 400, .5), reason: '松手时不能跳位');
+    await tester.pumpAndSettle();
+    expect(x('featured'), 0);
+    expect(list('all'), findsNothing);
+
+    // 往左拖开后快速往右甩，留在原来的列表。
+    final back = await tester.startGesture(const Offset(300, 400));
+    await back.moveBy(const Offset(-40, 0),
+        timeStamp: const Duration(milliseconds: 50));
+    await back.moveBy(const Offset(-200, 0),
+        timeStamp: const Duration(milliseconds: 100));
+    for (var i = 1; i <= 4; i++) {
+      await back.moveBy(const Offset(25, 0),
+          timeStamp: Duration(milliseconds: 100 + i * 10));
+    }
+    await back.up(timeStamp: const Duration(milliseconds: 141));
+    await tester.pumpAndSettle();
+    expect(x('featured'), 0);
+    expect(_modeWeight(tester, '精华'), FontWeight.w700);
+
+    await _disposeFeed(tester, page);
+  });
 }
 
 FontWeight? _modeWeight(WidgetTester tester, String label) {

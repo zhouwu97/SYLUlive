@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 
@@ -10,6 +11,7 @@ import '../providers/auth_provider.dart';
 import '../config/api_constants.dart';
 import '../screens/image_viewer_screen.dart';
 import '../services/publish_session_scope.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 一次成功上传的图片：以服务端 file_id 为可信标识，url 供回显，previewBytes 供本地预览。
 class UploadedImage {
@@ -132,12 +134,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
         if (!ownsScope()) return;
         if (length > 10 * 1024 * 1024) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('图片大小不能超过 10MB'),
-                backgroundColor: Colors.red,
-              ),
-            );
+            AppFeedback.error('图片大小不能超过 10MB', context: context);
           }
           return;
         }
@@ -170,12 +167,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
           if (fileId <= 0) {
             // 服务端已私有化并按归属校验，file_id 缺失/0 一律视为上传失败。
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('图片上传失败'),
-                  backgroundColor: Colors.red,
-                ),
-              );
+              AppFeedback.error('图片上传失败', context: context);
             }
             return;
           }
@@ -197,12 +189,7 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
           if (ownsScope()) widget.onImagesUploaded(_uploadedImages);
         } else {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('图片上传失败'),
-                backgroundColor: Colors.red,
-              ),
-            );
+            AppFeedback.error('图片上传失败', context: context);
           }
         }
       }
@@ -218,25 +205,18 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
         } else if (e.response != null && e.response?.data != null) {
           errMsg = '服务器错误 ${e.response?.statusCode}';
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('上传失败: $errMsg'), backgroundColor: Colors.red),
-        );
+        AppFeedback.error('上传失败: $errMsg', context: context);
       }
     } on PlatformException catch (e) {
       if (mounted && ownsScope()) {
         final denied = e.code.contains('access_denied') ||
             e.code.contains('access_restricted');
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text(denied ? '无法访问相册或相机，请在系统设置中允许权限后重试' : '无法打开图片，请重试或更换图片'),
-        ));
+        AppFeedback.info(denied ? '无法访问相册或相机，请在系统设置中允许权限后重试' : '无法打开图片，请重试或更换图片', context: context);
       }
     } catch (e) {
       debugPrint('上传图片异常: ${e.runtimeType}');
       if (mounted && ownsScope()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('处理图片失败，请重试或更换图片')),
-        );
+        AppFeedback.error('处理图片失败，请重试或更换图片', context: context);
       }
     } finally {
       if (mounted && ownsScope()) {
@@ -281,16 +261,11 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
         _uploadedImages.map((e) => ApiConstants.fullUrl(e.url)).toList();
     final imageBytes =
         _uploadedImages.map((e) => e.previewBytes).toList(growable: false);
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(
+    openImageViewer(context, ImageViewerScreen(
           imageUrls: imageUrls,
           imageBytes: imageBytes,
           initialIndex: initialIndex,
-        ),
-      ),
-    );
+        ));
   }
 
   Widget _imageOrPlaceholder(UploadedImage image) {
@@ -465,9 +440,6 @@ class _ImageUploadWidgetState extends State<ImageUploadWidget> {
                 backgroundColor: Colors.white,
                 foregroundColor: primary,
                 visualDensity: VisualDensity.compact,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
               ),
               icon: _isUploading
                   ? const SizedBox(

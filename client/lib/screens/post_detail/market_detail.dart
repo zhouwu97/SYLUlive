@@ -40,54 +40,31 @@ extension _MarketDetail on _PostDetailScreenState {
                       ),
                       child: SingleChildScrollView(
                         controller: _marketScrollController,
-                        padding: const EdgeInsets.all(24),
+                        // 回复自带 16 的页边距，与上面的正文对齐到 24。
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 24),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildPostContentDismissWrapper(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildModerationBanner(isDark),
-                                  _buildMarketExpiryBanner(p, isDark),
-                                  if (p.title.isNotEmpty) ...[
-                                    PostContentLinkText(
-                                      text: p.title,
-                                      selectable: true,
-                                      style: TextStyle(
-                                        fontSize: 24,
-                                        fontWeight: FontWeight.bold,
-                                        color: colors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                  ],
-                                  if (p.price > 0) ...[
-                                    _buildMarketPrice(p.price, isDark),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: _buildPostContentDismissWrapper(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _buildMarketInfo(p, isDark),
+                                    const SizedBox(height: 20),
+                                    _buildMarketSellerRow(p,
+                                        color: colors.surfaceMuted),
+                                    if (_canUseOwnerMarketActions()) ...[
+                                      const SizedBox(height: 20),
+                                      _buildOwnerMarketActions(isDark),
+                                    ],
                                     const SizedBox(height: 16),
+                                    _buildActionBar(),
                                   ],
-                                  if (p.marketTags.isNotEmpty) ...[
-                                    _buildMarketTagWrap(p.marketTags),
-                                    const SizedBox(height: 16),
-                                  ],
-                                  PostContentLinkText(
-                                    text: p.content,
-                                    selectable: true,
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      height: 1.6,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  _buildMarketSellerRow(p),
-                                  if (_canUseOwnerMarketActions()) ...[
-                                    const SizedBox(height: 24),
-                                    _buildOwnerMarketActions(isDark),
-                                  ],
-                                  const SizedBox(height: 32),
-                                  _buildActionBar(),
-                                ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: 24),
@@ -96,9 +73,8 @@ extension _MarketDetail on _PostDetailScreenState {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  _buildCommentsHeader(isDark),
-                                  const SizedBox(height: 10),
-                                  _buildCompactReplies(isDark),
+                                  _buildCommentsHeader(),
+                                  _buildReplies(compact: true),
                                 ],
                               ),
                             ),
@@ -125,8 +101,8 @@ extension _MarketDetail on _PostDetailScreenState {
                   ? _buildMarketHeroImage(p)
                   : Container(
                       color: isDark
-                          ? const Color(0xFF131720)
-                          : kCleanWarmBackgroundLight,
+                          ? const Color(0xFF14161A)
+                          : kCleanBackgroundLight,
                       child: Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -163,89 +139,55 @@ extension _MarketDetail on _PostDetailScreenState {
             child: CustomScrollView(
               controller: _marketScrollController,
               slivers: [
-                SliverToBoxAdapter(
-                  child: p.images.isNotEmpty
-                      ? _buildPostContentDismissWrapper(
-                          child: _MarketImageOverlap(
-                            overlap: 24,
-                            child: _buildMarketHeroImage(p),
-                          ),
-                        )
-                      : SizedBox(
-                          height: MediaQuery.of(context).padding.top +
-                              kToolbarHeight,
-                        ),
-                ),
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: AppCardSurface(
-                    followCardOpacity: false,
-                    applyCardStyle: true,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: colors.card,
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                    ),
-                    padding: EdgeInsets.fromLTRB(
-                        16, p.images.isEmpty ? 24 : 36, 16, 0),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  sliver: SliverToBoxAdapter(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _buildPostContentDismissWrapper(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildModerationBanner(isDark),
-                              _buildMarketExpiryBanner(p, isDark),
-                              if (p.title.isNotEmpty) ...[
-                                PostContentLinkText(
-                                  text: p.title,
-                                  selectable: true,
-                                  style: TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              if (p.price > 0) ...[
-                                _buildMarketPrice(p.price, isDark),
+                              if (p.images.isNotEmpty) ...[
+                                _buildMarketHeroImage(p),
                                 const SizedBox(height: 16),
                               ],
-                              if (p.marketTags.isNotEmpty) ...[
-                                _buildMarketTagWrap(p.marketTags),
-                                const SizedBox(height: 16),
-                              ],
-                              PostContentLinkText(
-                                text: p.content,
-                                selectable: true,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  height: 1.6,
-                                  color: colors.textPrimary,
+                              AppContentSurface.card(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  child: _buildMarketInfo(p, isDark),
                                 ),
                               ),
-                              const SizedBox(height: 24),
+                              const SizedBox(height: 18),
                               _buildMarketSellerRow(p),
                               if (_canUseOwnerMarketActions()) ...[
-                                const SizedBox(height: 24),
+                                const SizedBox(height: 14),
                                 _buildOwnerMarketActions(isDark),
                               ],
-                              const SizedBox(height: 32),
+                              const SizedBox(height: 6),
                               _buildActionBar(),
+                              const SizedBox(height: 6),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
-                        KeyedSubtree(
+                        AppCardSurface(
                           key: _commentsSectionKey,
+                          followCardOpacity: false,
+                          applyCardStyle: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: colors.card,
+                            borderRadius:
+                                BorderRadius.circular(AppShape.of(context).lg),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildCommentsHeader(isDark),
-                              const SizedBox(height: 10),
-                              _buildCompactReplies(isDark),
+                              _buildCommentsHeader(),
+                              _buildReplies(compact: true),
                             ],
                           ),
                         ),
@@ -258,6 +200,46 @@ extension _MarketDetail on _PostDetailScreenState {
           ),
         ),
         _buildReplyBar(isDark),
+      ],
+    );
+  }
+
+  Widget _buildMarketInfo(Post p, bool isDark) {
+    final colors = AppThemeTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildModerationBanner(isDark),
+        _buildMarketExpiryBanner(p, isDark),
+        if (p.price > 0) ...[
+          _buildMarketPrice(p.price, isDark),
+          const SizedBox(height: 10),
+        ],
+        if (p.title.isNotEmpty)
+          PostContentLinkText(
+            text: p.title,
+            selectable: true,
+            style: TextStyle(
+              fontSize: 21,
+              height: 1.4,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+        const SizedBox(height: 8),
+        PostContentLinkText(
+          text: p.content,
+          selectable: true,
+          style: TextStyle(
+            fontSize: 16,
+            height: 1.7,
+            color: colors.textPrimary,
+          ),
+        ),
+        if (p.marketTags.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildMarketTagWrap(p.marketTags),
+        ],
       ],
     );
   }
@@ -277,7 +259,7 @@ extension _MarketDetail on _PostDetailScreenState {
         ],
       ),
       style: TextStyle(
-          fontSize: 32, fontWeight: FontWeight.w900, color: color, height: 1),
+          fontSize: 32, fontWeight: FontWeight.w700, color: color, height: 1),
     );
   }
 
@@ -316,7 +298,7 @@ extension _MarketDetail on _PostDetailScreenState {
     );
   }
 
-  Widget _buildMarketSellerRow(Post post) {
+  Widget _buildMarketSellerRow(Post post, {Color? color}) {
     final colors = AppThemeTokens.of(context);
     final contact = post.contact.trim();
     final contactLabel = marketContactTypeLabel(post.contactType);
@@ -324,13 +306,14 @@ extension _MarketDetail on _PostDetailScreenState {
         ? post.author!.nickname.trim()
         : '卖家';
 
-    return Container(
+    return AppCardSurface(
       key: const ValueKey('market-seller-row'),
+      followCardOpacity: false,
+      applyCardStyle: true,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Color.lerp(colors.card, colors.primaryContainer, .52),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.cardBorder.withValues(alpha: .55)),
+        color: color ?? colors.card,
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
       ),
       child: Row(
         children: [
@@ -370,12 +353,12 @@ extension _MarketDetail on _PostDetailScreenState {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '诚信 ${post.author?.creditScore ?? 100}% · ${_formatTime(post.createdAt)}',
+                  '诚信 ${post.author?.creditScore ?? 100}% · ${feedPostTime(post.createdAt)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                    color: colors.textSecondary,
                   ),
                 ),
               ],
@@ -394,9 +377,11 @@ extension _MarketDetail on _PostDetailScreenState {
                 );
               },
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                minimumSize: const Size(0, 36),
+                shape: const StadiumBorder(),
               ),
               icon: Icon(marketContactTypeIcon(post.contactType), size: 16),
               label: Text(

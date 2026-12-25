@@ -20,8 +20,6 @@ Widget _buildComposer({
   VoidCallback? onNeedLogin,
   PostReplySubmitCallback? onSubmit,
   PostReplyImagePicker? pickImage,
-  double? emojiPanelFallbackHeight,
-  double? emojiPanelMaxHeight,
   List<Reply> mentionReplies = const [],
 }) {
   return MaterialApp(
@@ -47,8 +45,6 @@ Widget _buildComposer({
             onSubmit: onSubmit ?? (_) async => true,
             onNeedLogin: onNeedLogin ?? () {},
             pickImage: pickImage,
-            emojiPanelFallbackHeight: emojiPanelFallbackHeight,
-            emojiPanelMaxHeight: emojiPanelMaxHeight,
             mentionReplies: mentionReplies,
           ),
         ],
@@ -84,7 +80,7 @@ Reply _mentionReply(
 }
 
 void main() {
-  testWidgets('评论栏默认完整显示但不自动聚焦', (tester) async {
+  testWidgets('评论栏平时只有输入框、图片和表情，点进去才出现发送', (tester) async {
     final controller = PostReplyComposerController();
     addTearDown(controller.dispose);
 
@@ -97,10 +93,12 @@ void main() {
     expect(
         find.byKey(const ValueKey('post-reply-emoji-button')), findsOneWidget);
     expect(
-        find.byKey(const ValueKey('post-reply-send-button')), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey('post-reply-collapsed-input')), findsNothing);
+        find.byKey(const ValueKey('post-reply-send-button')), findsNothing);
     expect(controller.focusNode.hasFocus, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('post-reply-input')));
+    await tester.pump();
+    await tester.pump();
 
     expect(
       tester.getSize(find.byKey(const ValueKey('post-reply-image-button'))),
@@ -144,6 +142,8 @@ void main() {
         textScaleFactor: 1.5,
       ),
     );
+    await tester.tap(find.byKey(const ValueKey('post-reply-input')));
+    await tester.pump();
     await tester.pump();
 
     expect(
@@ -953,61 +953,6 @@ void main() {
     expect(controller.inputHandoffActive, isFalse);
     expect(controller.showEmojiPanel, isFalse);
     expect(controller.bottomPanel, PostReplyBottomPanel.keyboard);
-  });
-
-  testWidgets('首次打开 Emoji 使用 emojiPanelFallbackHeight 约束高度（未弹过键盘时）',
-      (tester) async {
-    final controller = PostReplyComposerController();
-    addTearDown(controller.dispose);
-
-    expect(controller.hasObservedKeyboardHeight, isFalse);
-
-    await tester.pumpWidget(
-      _buildComposer(
-        controller: controller,
-        disableAnimations: true,
-        emojiPanelFallbackHeight: 230,
-        emojiPanelMaxHeight: 280,
-      ),
-    );
-
-    await tester.tap(find.byKey(const ValueKey('post-reply-emoji-button')));
-    await tester.pumpAndSettle();
-
-    expect(controller.showEmojiPanel, isTrue);
-    final panelSize = tester.getSize(
-      find.byKey(const ValueKey('post-reply-emoji-panel-container')),
-    );
-    expect(panelSize.height, 230);
-  });
-
-  testWidgets('键盘弹起后使用实际测量高度，但不超过 emojiPanelMaxHeight 约束', (tester) async {
-    final controller = PostReplyComposerController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      _buildComposer(
-        controller: controller,
-        disableAnimations: true,
-        emojiPanelFallbackHeight: 230,
-        emojiPanelMaxHeight: 280,
-      ),
-    );
-
-    // 模拟真实键盘弹出 320px
-    controller.updateKeyboardMetrics(320);
-    expect(controller.hasObservedKeyboardHeight, isTrue);
-    expect(controller.stableKeyboardHeight, 320);
-
-    // 切换到 Emoji 面板
-    await tester.tap(find.byKey(const ValueKey('post-reply-emoji-button')));
-    await tester.pumpAndSettle();
-
-    final panelSize = tester.getSize(
-      find.byKey(const ValueKey('post-reply-emoji-panel-container')),
-    );
-    // 320 受到 emojiPanelMaxHeight: 280 约束
-    expect(panelSize.height, 280);
   });
 
   testWidgets('Emoji 面板内部由 SafeArea 保护底部系统导航区', (tester) async {

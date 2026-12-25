@@ -24,6 +24,8 @@ extension _ReplyActions on _PostDetailScreenState {
             createdAt: DateTime.now(),
             author: user,
             parentReplyId: draft.parentReplyId,
+            replyToUserId: draft.replyToUserId,
+            replyToName: draft.replyToName ?? '',
           ),
           _post!.replyCount);
       context.read<PostProvider>().updatePostInCache(_post!);
@@ -62,12 +64,17 @@ extension _ReplyActions on _PostDetailScreenState {
     _redraw(() => _isSending = true);
     try {
       final created = await _createReplyFromDraft(draft);
+      if (created != null) {
+        AppHaptics.success();
+        _scheduleScrollToTarget(created.id, 3);
+      }
       return created != null;
     } on DioException catch (error) {
       if (mounted && _timeline.isCurrent) {
+        AppHaptics.error();
         AppFeedback.showSnackBar(
           context,
-          AppFeedback.dioErrorMessage(error, fallback: '评论发送失败'),
+          AppFeedback.dioErrorMessage(error, fallback: '回复发送失败'),
           isError: true,
         );
       }
@@ -75,7 +82,7 @@ extension _ReplyActions on _PostDetailScreenState {
     } catch (error) {
       if (mounted && _timeline.isCurrent) {
         AppFeedback.showSnackBar(
-            context, error is FormatException ? '评论结果待核对，请刷新后查看' : '评论发送失败',
+            context, error is FormatException ? '回复结果待核对，请刷新后查看' : '回复发送失败',
             isError: true);
       }
 
@@ -142,7 +149,7 @@ extension _ReplyActions on _PostDetailScreenState {
           children: [
             Text(
               lines.first,
-              style: const TextStyle(fontWeight: FontWeight.w800),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             for (final line in lines.skip(1)) ...[
               const SizedBox(height: 2),
@@ -195,7 +202,7 @@ extension _ReplyActions on _PostDetailScreenState {
   }) {
     if (_post?.status == 'moderated_hidden' ||
         _post?.viewerPermissions?.canComment == false) {
-      AppFeedback.showSnackBar(context, '该帖子已被限制展示，暂不可发表评论', isError: true);
+      AppFeedback.showSnackBar(context, '该帖子已被限制展示，暂不可回复', isError: true);
       return;
     }
     if (!context.read<AuthProvider>().isLoggedIn) {
@@ -214,56 +221,33 @@ extension _ReplyActions on _PostDetailScreenState {
     _replyComposerController.openRoot();
   }
 
-  void _showReplyActionSheet(Reply r, bool isOwn, bool isDark) {
-    showAppModalBottomSheet(
-      context: context,
-      backgroundColor: isDark ? const Color(0xFF1E1E32) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+  List<LongPressMenuItem> _replyMenu(Reply r, {VoidCallback? onDeleted}) {
+    final user = context.read<AuthProvider>().user;
+    final isOwn = user != null && user.id == r.authorId;
+    return [
+      LongPressMenuItem(
+        label: '复制',
+        icon: Icons.copy_outlined,
+        onTap: () {
+          Clipboard.setData(ClipboardData(text: r.content));
+          AppFeedback.showSnackBar(context, '已复制');
+        },
       ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(top: 12),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white24 : Colors.grey[300],
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            ListTile(
-              leading: Icon(
-                Icons.copy,
-                color: isDark ? Colors.white70 : Colors.black87,
-              ),
-              title: Text(
-                '复制',
-                style: TextStyle(
-                  color: isDark ? Colors.white70 : Colors.black87,
-                ),
-              ),
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: r.content));
-                Navigator.pop(ctx);
-                AppFeedback.showSnackBar(context, '已复制');
-              },
-            ),
-            if (isOwn)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('删除', style: TextStyle(color: Colors.red)),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await _deleteReply(r);
-                },
-              ),
-          ],
+      if (!isOwn)
+        LongPressMenuItem(
+          label: '举报',
+          icon: Icons.flag_outlined,
+          onTap: () =>
+              showReportSheet(context, targetId: r.id, targetType: 'reply'),
         ),
-      ),
-    );
+      if (isOwn || user?.isAdmin == true)
+        LongPressMenuItem(
+          label: '删除',
+          icon: Icons.delete_outline,
+          danger: true,
+          onTap: () => _deleteReply(r, onDeleted: onDeleted),
+        ),
+    ];
   }
 
   Future<void> _showStickerFavoriteAction(AppSticker sticker) async {
@@ -328,7 +312,7 @@ extension _ReplyActions on _PostDetailScreenState {
     }
   }
 
-  Future<void> _deleteReply(Reply r) async {
+  Future<void> _deleteReply(Reply r, {VoidCallback? onDeleted}) async {
     final confirmed = await AppFeedback.confirmDanger(
       context,
       title: '删除回复',
@@ -341,6 +325,14 @@ extension _ReplyActions on _PostDetailScreenState {
       await _dio.delete('/replies/${r.id}');
       if (mounted) {
         AppFeedback.showSnackBar(context, '已删除');
+        onDeleted?.call();
+        _timeline.forgetSent(r.id);
+        // 还有回复的评论会留下占位行，不收起。
+        if (r.childReplyCount == 0) {
+          _redraw(() => _removingReplyIds.add(r.id));
+          await Future<void>.delayed(CollapseRemoval.duration);
+          if (!mounted) return;
+        }
         // 重新拉取：删除根评论可能变成 tombstone，计数以服务端为准。
         _loadReplies();
       }

@@ -66,7 +66,7 @@ void main() {
     final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(
       snackBar.margin,
-      const EdgeInsets.fromLTRB(16, 0, 16, 50),
+      const EdgeInsets.fromLTRB(24, 0, 24, 54),
     );
   });
 
@@ -106,7 +106,7 @@ void main() {
     await tester.pump();
 
     expect(find.bySubtype<AlertDialog>(), findsOneWidget);
-    expect(find.text('QQ群号已复制到剪贴板'), findsOneWidget);
+    expect(find.text('已复制'), findsOneWidget);
   });
 
   testWidgets('群号复制反馈支持深色模式和较大字体', (tester) async {
@@ -148,7 +148,7 @@ void main() {
     await tester.pump();
 
     expect(find.bySubtype<AlertDialog>(), findsOneWidget);
-    expect(find.text('QQ群号已复制到剪贴板'), findsOneWidget);
+    expect(find.text('已复制'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

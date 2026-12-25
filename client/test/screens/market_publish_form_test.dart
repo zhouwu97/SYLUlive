@@ -363,11 +363,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Text>(find.text('自提')).style?.color,
-        const Color(0xFFFF7A45));
+        const Color(0xFF1F5FCC));
     expect(tester.widget<Text>(find.text('可小刀')).style?.color,
-        const Color(0xFFFF7A45));
+        const Color(0xFF1F5FCC));
     expect(tester.widget<Text>(find.text('急出')).style?.color,
-        const Color(0xFF747B82));
+        const Color(0xFF5C5D66));
   });
 
   testWidgets('编辑商品时回填联系方式类型和账号', (tester) async {

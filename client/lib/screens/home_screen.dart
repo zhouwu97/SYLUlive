@@ -24,10 +24,10 @@ import '../services/app_resume_coordinator.dart';
 import '../services/root_page_state_service.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme_tokens.dart';
-import '../theme/app_theme_style.dart';
 import '../utils/app_navigator.dart';
 import '../utils/app_feedback.dart';
 import '../utils/post_image_cache.dart';
+import '../widgets/publish_fab.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/bottom_nav_setup_hint.dart';
 import '../widgets/theme_store_setup_hint.dart';
@@ -51,6 +51,8 @@ import 'poll/poll_composer_screen.dart';
 import 'publish/publish_type_sheet.dart';
 import 'image_viewer_screen.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// 首页首屏请求结束后再检查更新，避免更新状态覆盖开屏与帖子加载过程。
 Future<void> loadInitialFeedBeforeUpdateCheck({
@@ -92,6 +94,27 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// 路由变化只重建这个空节点，不让整个主壳在每次打开、返回页面时重建。
+class _HomeRouteLink extends StatefulWidget {
+  const _HomeRouteLink({required this.onRoute});
+
+  final ValueChanged<ModalRoute<dynamic>?> onRoute;
+
+  @override
+  State<_HomeRouteLink> createState() => _HomeRouteLinkState();
+}
+
+class _HomeRouteLinkState extends State<_HomeRouteLink> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.onRoute(ModalRoute.of(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 class HomeTabKeepAliveStage extends StatelessWidget {
   const HomeTabKeepAliveStage({
     super.key,
@@ -107,7 +130,11 @@ class HomeTabKeepAliveStage extends StatelessWidget {
     return ClipRRect(
       child: IndexedStack(
         index: index,
-        children: children,
+        children: [
+          // IndexedStack 不会停掉隐藏页签里的动画，骨架屏会在后台一直刷帧。
+          for (final (i, child) in children.indexed)
+            TickerMode(enabled: i == index, child: child),
+        ],
       ),
     );
   }
@@ -137,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen>
   late final AnimationController _mainTabController;
   late final AnimationController _contentTabController;
   late final ValueNotifier<double> _mainVisualIndexListenable;
+  final _fabVisible = ValueNotifier(true);
   Animation<double>? _mainTabAnimation;
   double _mainAnimationStartVisualIndex = 0;
   double _mainAnimationEndVisualIndex = 0;
@@ -232,10 +260,7 @@ class _HomeScreenState extends State<HomeScreen>
   static const _announcementPollInterval = Duration(minutes: 15);
   static const _announcementRetryDelay = Duration(seconds: 15);
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
+  void _subscribeRoute(ModalRoute<dynamic>? route) {
     if (route is PageRoute<dynamic> && !identical(route, _subscribedRoute)) {
       if (_subscribedRoute != null) {
         appRouteObserver.unsubscribe(this);
@@ -428,6 +453,7 @@ class _HomeScreenState extends State<HomeScreen>
       ..dispose();
     _contentTabController.dispose();
     _mainVisualIndexListenable.dispose();
+    _fabVisible.dispose();
     _announcementTimer?.cancel();
     _announcementRetryTimer?.cancel();
     _initialUpdateFallbackTimer?.cancel();
@@ -754,13 +780,7 @@ class _HomeScreenState extends State<HomeScreen>
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: GestureDetector(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                ImageViewerScreen(imageUrls: [imageUrl], initialIndex: 0),
-          ),
-        ),
+        onTap: () => openImageViewer(context, ImageViewerScreen(imageUrls: [imageUrl], initialIndex: 0)),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: CachedNetworkImage(
@@ -1013,7 +1033,7 @@ class _HomeScreenState extends State<HomeScreen>
                         title,
                         style: TextStyle(
                           fontSize: 22,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color:
                               AppThemeTokens.of(context).textPrimary,
                         ),
@@ -1078,7 +1098,7 @@ class _HomeScreenState extends State<HomeScreen>
                           h1: TextStyle(
                               fontSize: 22,
                               height: 1.4,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               color: AppThemeTokens.of(context).textPrimary),
                           h2: TextStyle(
                               fontSize: 19,
@@ -1109,7 +1129,7 @@ class _HomeScreenState extends State<HomeScreen>
                       const Spacer(),
                       TextButton(
                         onPressed: () => Navigator.pop(ctx, 'dismiss'),
-                        child: const Text('我知道了'),
+                        child: const Text('知道了'),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton.icon(
@@ -1122,9 +1142,6 @@ class _HomeScreenState extends State<HomeScreen>
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
                         ),
                       ),
                     ],
@@ -1192,7 +1209,7 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             Text(
               a['title']?.toString() ?? '',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             Text(
@@ -1238,6 +1255,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _onTabTapped(int index) {
+    _fabVisible.value = true;
     final useSideRail = ResponsiveUtil.useSideNavigation(context);
     if (useSideRail) {
       _switchTab(index);
@@ -1469,6 +1487,7 @@ class _HomeScreenState extends State<HomeScreen>
             break;
           }
         }
+        AppHaptics.success();
         AppFeedback.success(
           globalAward == null ? '投票发布成功' : '投票发布成功 · 全站经验 +${globalAward.exp}',
           context: context,
@@ -1523,7 +1542,11 @@ class _HomeScreenState extends State<HomeScreen>
               SizedBox(width: useSideRail ? sideWidth : 0),
               Expanded(
                 child: BackdropGroup(
-                  child: ThemeHeroScrollListener(child: _buildTabContent()),
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (notification) =>
+                        PublishFab.handleScroll(_fabVisible, notification),
+                    child: ThemeHeroScrollListener(child: _buildTabContent()),
+                  ),
                 ),
               ),
             ]),
@@ -1551,12 +1574,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ThemeStoreSetupHint(
-                      eligible: !_restoringInitialDeepPage &&
-                          !_announcementDialogOpen),
-                  BottomNavSetupHint(
-                      eligible: !_restoringInitialDeepPage &&
-                          !_announcementDialogOpen),
+                  _buildSetupHint(),
                 ],
               ),
             ),
@@ -1587,38 +1605,13 @@ class _HomeScreenState extends State<HomeScreen>
       bottomNavigationBar: useSideRail
           ? null
           : Column(mainAxisSize: MainAxisSize.min, children: [
-              ThemeStoreSetupHint(
-                  eligible:
-                      !_restoringInitialDeepPage && !_announcementDialogOpen),
-              BottomNavSetupHint(
-                  eligible:
-                      !_restoringInitialDeepPage && !_announcementDialogOpen),
+              _buildSetupHint(),
               _buildNavigation(authProvider, Axis.horizontal),
             ]),
       floatingActionButton: _currentIndex == 0 && useBottomNav
-          ? Theme(
-              data: Theme.of(context).copyWith(
-                floatingActionButtonTheme:
-                    Theme.of(context).floatingActionButtonTheme.copyWith(
-                          sizeConstraints: const BoxConstraints.tightFor(
-                            width: 52,
-                            height: 52,
-                          ),
-                        ),
-              ),
-              child: ThemeOrnamented(
-                slot: 'fab',
-                child: FloatingActionButton(
-                  // 窄宽屏切换底栏/侧栏与路由返回叠加时，固定 heroTag 会触发重复 Hero 断言。
-                  heroTag: null,
-                  onPressed: () => _showPublishTypeSheet(context),
-                  backgroundColor: AppThemeTokens.of(context).primary,
-                  elevation: 2,
-                  shape: const CircleBorder(),
-                  child: Icon(Icons.edit_rounded,
-                      color: AppThemeTokens.of(context).onPrimary, size: 22),
-                ),
-              ),
+          ? PublishFab(
+              visible: _fabVisible,
+              onPressed: () => _showPublishTypeSheet(context),
             )
           : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -1626,6 +1619,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     return Stack(
       children: [
+        _HomeRouteLink(onRoute: _subscribeRoute),
         normalHome,
         if (_restoringInitialDeepPage)
           const Positioned.fill(
@@ -1634,6 +1628,14 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildSetupHint() {
+    final eligible = !_restoringInitialDeepPage && !_announcementDialogOpen;
+    return ThemeStoreSetupHint(
+      eligible: eligible,
+      next: BottomNavSetupHint(eligible: eligible),
     );
   }
 

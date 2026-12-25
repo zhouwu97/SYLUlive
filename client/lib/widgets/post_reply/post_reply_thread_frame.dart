@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../controllers/post_reply_composer_controller.dart';
+import '../../providers/theme_provider.dart';
 import '../../theme/app_motion.dart';
-import '../../theme/app_radius.dart';
-import '../../theme/app_spacing.dart';
-import '../app_card.dart';
+import '../../theme/app_theme_tokens.dart';
+import '../feed/post_detail_scaffold.dart';
+import '../global_background_wrapper.dart';
 
-/// 普通帖子和投票共用评论详情的材质、分区、拖拽及输入避让。
+/// 点开一条回复后的整页：上面是这条回复，下面是它的全部子回复。帖子和投票共用。
 class PostReplyThreadFrame extends StatefulWidget {
   const PostReplyThreadFrame({
     super.key,
@@ -15,6 +17,7 @@ class PostReplyThreadFrame extends StatefulWidget {
     required this.replyCount,
     required this.childrenSliver,
     required this.composer,
+    this.sentReplyId,
   });
 
   final PostReplyComposerController controller;
@@ -23,175 +26,86 @@ class PostReplyThreadFrame extends StatefulWidget {
   final Widget childrenSliver;
   final Widget composer;
 
+  /// 刚发出去的回复，排在最后；变化时滚到底让人看到它。
+  final int? sentReplyId;
+
   @override
   State<PostReplyThreadFrame> createState() => _PostReplyThreadFrameState();
 }
 
 class _PostReplyThreadFrameState extends State<PostReplyThreadFrame> {
-  final _sheetController = DraggableScrollableController();
-  bool _wasEmoji = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_handleComposerChanges);
-  }
+  final _scroll = ScrollController();
 
   @override
   void didUpdateWidget(PostReplyThreadFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_handleComposerChanges);
-      widget.controller.addListener(_handleComposerChanges);
-      _wasEmoji = widget.controller.showEmojiPanel;
+    if (widget.sentReplyId == null ||
+        widget.sentReplyId == oldWidget.sentReplyId) {
+      return;
     }
-  }
-
-  void _handleComposerChanges() {
-    final isEmoji = widget.controller.showEmojiPanel;
-    if (isEmoji &&
-        !_wasEmoji &&
-        _sheetController.isAttached &&
-        _sheetController.size < .90) {
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _sheetController.jumpTo(.92);
-      } else {
-        _sheetController.animateTo(.92,
-            duration: AppMotion.normal, curve: AppMotion.standard);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!_scroll.hasClients) return;
+      await _scroll.animateTo(_scroll.position.maxScrollExtent,
+          duration: AppMotion.page, curve: AppMotion.incoming);
+      // 列表按需构建，滚到时才知道真正的底部。
+      if (_scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
-    }
-    _wasEmoji = isEmoji;
+    });
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_handleComposerChanges);
-    _sheetController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        final mediaInset = MediaQuery.viewInsetsOf(context).bottom;
-        final keyboardInset = widget.controller.keyboardInset > mediaInset
-            ? widget.controller.keyboardInset
-            : mediaInset;
-        return Padding(
-          padding: EdgeInsets.only(
-              bottom: widget.controller.showEmojiPanel ? 0 : keyboardInset),
-          child: DraggableScrollableSheet(
-            controller: _sheetController,
-            initialChildSize: .72,
-            minChildSize: .50,
-            maxChildSize: .92,
-            expand: false,
-            builder: (context, scrollController) => AppCardSurface(
-              key: const ValueKey('reply-thread-surface'),
-              followCardOpacity: false,
+    final page = PostDetailScaffold(
+      title: '回复',
+      surfaceKey: const ValueKey('reply-thread-surface'),
+      composerController: widget.controller,
+      composer: widget.composer,
+      body: CustomScrollView(
+        controller: _scroll,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverToBoxAdapter(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF171B24) : Colors.white,
-                borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(AppRadius.lg)),
+                border: Border(
+                  bottom: BorderSide(
+                      color: AppThemeTokens.of(context).divider, width: .5),
+                ),
               ),
-              child: Column(
-                children: [
-                  _header(context, isDark),
-                  Expanded(
-                    child: CustomScrollView(
-                      controller: scrollController,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(AppSpacing.lg,
-                                AppSpacing.md, AppSpacing.lg, AppSpacing.lg),
-                            child: widget.parentReply,
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                            child: _relatedHeader(context, isDark)),
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg),
-                          sliver: widget.childrenSliver,
-                        ),
-                      ],
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: widget.parentReply,
+              ),
+            ),
+          ),
+          if (widget.replyCount > 0)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                child: Text(
+                  '${widget.replyCount} 条回复',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppThemeTokens.of(context).textSecondary,
                   ),
-                  widget.composer,
-                ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          widget.childrenSliver,
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        ],
+      ),
     );
+    return context.watch<ThemeProvider?>() == null
+        ? page
+        : GlobalBackgroundWrapper(child: page);
   }
-
-  Widget _header(BuildContext context, bool isDark) => Column(
-        children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: isDark ? Colors.white24 : Colors.grey[300],
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: Row(
-              children: [
-                const SizedBox(width: 48),
-                Expanded(
-                  child: Text('评论详情',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black87)),
-                ),
-                IconButton(
-                  tooltip: '关闭回复',
-                  visualDensity: VisualDensity.standard,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  color: isDark ? Colors.white54 : Colors.grey[600],
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          const AppCardDivider.inset(),
-        ],
-      );
-
-  Widget _relatedHeader(BuildContext context, bool isDark) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const AppCardDivider.inset(height: AppSpacing.sm),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text('相关回复共 ${widget.replyCount} 条',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: isDark ? Colors.white60 : Colors.grey[700])),
-                ),
-                Text('按时间',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: isDark ? Colors.white30 : Colors.grey[400])),
-              ],
-            ),
-          ),
-        ],
-      );
 }

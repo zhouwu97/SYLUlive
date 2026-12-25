@@ -24,20 +24,22 @@ extension _PostMenu on _PostDetailScreenState {
       title: Text(
         _marketTypeTitle(_post?.postType ?? ''),
         style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
           color: AppThemeTokens.of(context).textPrimary,
         ),
       ),
       actions: [
         if (_post != null)
-          _buildPostMoreMenu(
-            isDark: isDark,
-            canEdit: canEdit,
-            canDelete: canDelete,
-            isOwn: isOwn,
-            isAdmin: isAdmin,
-          ),
+          GlassCapsuleActions(children: [
+            _buildPostMoreMenu(
+              isDark: isDark,
+              canEdit: canEdit,
+              canDelete: canDelete,
+              isOwn: isOwn,
+              isAdmin: isAdmin,
+            ),
+          ]),
       ],
     );
   }
@@ -71,43 +73,6 @@ extension _PostMenu on _PostDetailScreenState {
     );
   }
 
-  /// 水帖分类与操作栏沿用当前页面背景。
-  PreferredSizeWidget _buildWaterAppBar(
-    bool isDark, {
-    required bool canEdit,
-    required bool canDelete,
-    required bool isOwn,
-    required bool isAdmin,
-    bool transparentBackground = false,
-  }) {
-    return AppBar(
-      flexibleSpace: const PhotoHeaderBackdrop(),
-      backgroundColor: transparentBackground
-          ? Colors.transparent
-          : AppThemeTokens.of(context).background,
-      surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: 0,
-      elevation: 0,
-      automaticallyImplyLeading: !_screen.hideBackButton,
-      leadingWidth: _screen.hideBackButton ? null : 56,
-      leading:
-          _screen.hideBackButton ? null : BackButton(onPressed: _screen.onBack),
-      titleSpacing: _screen.hideBackButton ? 16 : 0,
-      title: _buildWaterAppBarCategoryChip(isDark),
-      centerTitle: false,
-      actions: [
-        if (_post != null)
-          _buildPostMoreMenu(
-            isDark: isDark,
-            canEdit: canEdit,
-            canDelete: canDelete,
-            isOwn: isOwn,
-            isAdmin: isAdmin,
-          ),
-      ],
-    );
-  }
-
   Widget _buildPostMoreMenu({
     required bool isDark,
     required bool canEdit,
@@ -124,8 +89,7 @@ extension _PostMenu on _PostDetailScreenState {
       width: 188,
       offset: const Offset(0, 8),
       icon: const Icon(Icons.more_horiz_rounded),
-      accentColor: isDark ? const Color(0xFF7ED6C5) : const Color(0xFF147C72),
-      dangerColor: const Color(0xFFE54848),
+      dangerColor: const Color(0xFFC93434),
       entries: entries,
       onSelected: _handlePostMenuAction,
     );
@@ -424,38 +388,5 @@ extension _PostMenu on _PostDetailScreenState {
     }
 
     return entries;
-  }
-
-  Widget _buildWaterAppBarCategoryChip(bool isDark) {
-    final sectionSlug = _post?.postType ?? '';
-    final sectionProvider = context.watch<WaterSectionProvider?>();
-    final section =
-        sectionSlug.isNotEmpty ? sectionProvider?.getBySlug(sectionSlug) : null;
-    final label = section?.title ?? waterCategoryOf(sectionSlug)?.label ?? '水帖';
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _openWaterCategoryFromDetail,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color:
-                  isDark ? Colors.white.withValues(alpha: 0.8) : Colors.black87,
-            ),
-          ),
-          const SizedBox(width: 2),
-          Icon(
-            Icons.chevron_right,
-            size: 16,
-            color:
-                isDark ? Colors.white.withValues(alpha: 0.5) : Colors.black54,
-          ),
-        ],
-      ),
-    );
   }
 }

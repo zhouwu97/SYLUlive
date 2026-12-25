@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/settings/campus_segmented_control.dart';
 import 'package:shenliyuan/theme/app_spacing.dart';
 import '../helpers/emoji_surface_fixtures.dart';
 import 'package:shenliyuan/features/emoji/presentation/emoji_ui.dart';
@@ -67,8 +68,7 @@ void main() {
           });
         }
 
-        expect(
-            activeBackdropFilters(),
+        expect(activeBackdropFilters(),
             clean || scene == 'panel' ? findsNothing : findsWidgets,
             reason: '简洁模式与表情输入面板固定实色；官方/管理页内容卡片在自定义背景启用玻璃');
         expect(find.byType(AppCardMaterial), findsWidgets);
@@ -80,7 +80,8 @@ void main() {
         await captureFrame('initial');
         if (scene == 'management') {
           final tabSurface = find.ancestor(
-              of: find.text('收藏'), matching: find.byType(AppContentSurface));
+              of: find.text('收藏'),
+              matching: find.byType(CampusSegmentedControl<bool>));
           final tabsRect = tester.getRect(tabSurface);
           for (final label in ['收藏', '我的表情包', '收藏']) {
             await tester.tap(find.text(label));

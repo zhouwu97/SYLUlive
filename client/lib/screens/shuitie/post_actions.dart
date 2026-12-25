@@ -73,7 +73,8 @@ extension _PostActions on _ShuitieScreenState {
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('删除', style: TextStyle(color: AppColors.danger)),
+            child: Text('删除',
+                style: TextStyle(color: AppThemeTokens.of(context).error)),
           ),
         ],
       ),

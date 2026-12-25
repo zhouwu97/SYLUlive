@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
+import 'package:shenliyuan/models/reply.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
+import 'package:shenliyuan/screens/post_detail/reply_timeline.dart';
 import 'package:shenliyuan/screens/post_detail_screen.dart';
 
 /// 可控回复排序 Dio：hot 慢 / latest 快，用于验证 requestVersion。
@@ -196,6 +198,24 @@ Widget buildRaceApp(SortRaceDio dio) {
 }
 
 void main() {
+  test('自己刚发的回复重新拉取后仍排最前，切换排序后按服务器顺序', () async {
+    final timeline = ReplyTimeline(RaceAuthProvider(SortRaceDio()), 300);
+    addTearDown(timeline.dispose);
+    Reply mine(int id) => Reply(
+        id: id,
+        postId: 300,
+        authorId: 1,
+        content: '刚发的',
+        createdAt: DateTime(2026, 8, 2));
+    await timeline.load();
+    timeline.insertDraft(mine(-1), 1);
+    timeline.finishDraft(-1, mine(9));
+    await timeline.load();
+    expect(timeline.roots.map((r) => r.id), [9, 1]);
+    await timeline.load(order: 'latest');
+    expect(timeline.roots.map((r) => r.id), [1]);
+  });
+
   testWidgets('同一账号重新登录后，旧首屏请求不得覆盖新会话', (tester) async {
     final dio = SortRaceDio(hotDelay: const Duration(seconds: 2));
     await tester.pumpWidget(buildRaceApp(dio));
@@ -231,17 +251,17 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    const retry = '评论加载失败，点击重试';
+    const retry = '回复加载失败，点击重试';
     await tap(retry);
     expect(find.textContaining('热门第一条'), findsOneWidget);
-    await tap('加载更多评论');
+    await tap('加载更多回复');
     expect(find.textContaining('热门第一条'), findsOneWidget);
     await tap(retry);
     expect(dio.pageAttempts, 2);
     expect(find.textContaining('热门第一条'), findsOneWidget);
     expect(find.textContaining('下一页'), findsOneWidget);
     expect(find.textContaining('重复'), findsNothing);
-    expect(find.text('加载更多评论'), findsNothing);
+    expect(find.text('加载更多回复'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -275,7 +295,7 @@ void main() {
     // 打开排序弹层并切到 Latest
     await tester.tap(find.byKey(const ValueKey('reply-sort-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最新').last);
+    await tester.tap(find.text('最新回复').last);
     await tester.pumpAndSettle();
     expect(dio.latestRequests, greaterThanOrEqualTo(1));
     expect(find.textContaining('最新第一条'), findsOneWidget);
@@ -283,11 +303,11 @@ void main() {
     // 切到 Hot（慢请求），马上又切 Latest（快请求）
     await tester.tap(find.byKey(const ValueKey('reply-sort-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('热门').last);
+    await tester.tap(find.text('热门回复').last);
     await tester.pump(const Duration(milliseconds: 30));
     await tester.tap(find.byKey(const ValueKey('reply-sort-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最新').last);
+    await tester.tap(find.text('最新回复').last);
     await tester.pumpAndSettle();
 
     // 最终选择的是最新，必须显示最新内容（不能被慢的 hot 响应覆盖）
@@ -305,7 +325,7 @@ void main() {
     // 当前已是最新（默认 hot 后切一次），再切回 hot，只应多一次 replies 请求。
     await tester.tap(find.byKey(const ValueKey('reply-sort-selector')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最新').last);
+    await tester.tap(find.text('最新回复').last);
     await tester.pumpAndSettle();
     expect(dio.requestedSorts.length, repliesRequestsBefore + 1);
   });

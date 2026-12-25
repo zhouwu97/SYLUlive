@@ -6,6 +6,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/repositories/browsing_history_repository.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
+import 'package:shenliyuan/widgets/settings/settings_section.dart';
 
 import '../helpers/content_surface_fixtures.dart';
 import '../helpers/golden_test_app.dart';
@@ -37,7 +38,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      final card = find.byType(AppCardMaterial);
+      final card = find.byType(SettingsSection);
       final divider =
           find.descendant(of: card, matching: find.byType(AppCardDivider));
       expect(divider, findsOneWidget);
@@ -45,9 +46,6 @@ void main() {
       final lineRect = tester.getRect(divider);
       expect(lineRect.top, greaterThan(cardRect.top));
       expect(lineRect.bottom, lessThan(cardRect.bottom));
-      final line = tester.widget<AppCardDivider>(divider);
-      expect(line.indent, 16);
-      expect(line.endIndent, 16);
 
       await tester.tap(find.byTooltip('删除此条记录').first);
       await tester.pumpAndSettle();

@@ -92,7 +92,7 @@ mixin _PostLikes on _PostState {
       isLiked: targetLiked,
       likeCount: (post.likeCount + (targetLiked ? 1 : -1)).clamp(0, 1 << 30),
     );
-    _replacePostInBoards(optimistic);
+    _replacePostInBoards(optimistic, refreshFeed: false);
     notifyListeners();
 
     try {
@@ -114,7 +114,7 @@ mixin _PostLikes on _PostState {
         // 用服务端状态覆盖，而不是盲目回滚成本地旧快照。
         final reconciled = await _reconcilePost(postId);
         if (reconciled != null) {
-          _replacePostInBoards(reconciled);
+          _replacePostInBoards(reconciled, refreshFeed: false);
           notifyListeners();
           return LikeMutationResult.conflict(
             originalPost: post,
@@ -124,14 +124,14 @@ mixin _PostLikes on _PostState {
         }
       }
       // 网络错误或 reconcile 失败：回滚旧快照。
-      _replacePostInBoards(post);
+      _replacePostInBoards(post, refreshFeed: false);
       notifyListeners();
       return LikeMutationResult.failed(
         originalPost: post,
         optimisticPost: optimistic,
       );
     } catch (e) {
-      _replacePostInBoards(post);
+      _replacePostInBoards(post, refreshFeed: false);
       notifyListeners();
       return LikeMutationResult.failed(
         originalPost: post,

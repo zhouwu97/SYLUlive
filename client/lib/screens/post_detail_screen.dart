@@ -1,9 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -32,45 +31,49 @@ import '../services/post_reply_reads.dart';
 import '../services/publish_session_scope.dart';
 import '../services/reply_notification_session.dart';
 import '../services/root_page_state_service.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
+import '../theme/app_palette.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_theme_tokens.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/market_post_card.dart';
 import '../widgets/app_page_background.dart';
 import '../utils/app_feedback.dart';
 import '../utils/app_navigation.dart';
 import '../utils/app_navigator.dart';
-import '../utils/image_decode_size.dart';
 import '../utils/post_clipboard.dart';
 import '../utils/post_media_access.dart';
 import '../utils/responsive_util.dart';
-import '../widgets/ai_bot_identity.dart';
 import '../widgets/app_action_popup_menu.dart';
 import '../widgets/app_card.dart';
 import '../widgets/cached_avatar.dart';
 import '../widgets/emoji/sticker_catalog.dart';
+import '../widgets/feed/feed_post_layout.dart' show feedPostTime;
+import '../widgets/feed/post_detail_parts.dart';
+import '../widgets/feed/post_detail_scaffold.dart';
 import '../widgets/global_background_wrapper.dart';
-import '../widgets/market_post_card.dart';
 import '../widgets/post_content_link_text.dart';
 import '../widgets/post_media/post_media_view.dart';
 import '../widgets/post_reply/post_reply_list.dart';
 import '../widgets/post_reply/post_reply_thread_frame.dart';
-import '../widgets/post_reply/reply_image_media.dart';
-import '../widgets/post_reply/visible_reply_body.dart';
 import '../widgets/post_reply_composer.dart';
 import '../widgets/post_status_surface.dart';
 import '../widgets/report_sheet.dart';
 import '../widgets/responsive_content.dart';
 import 'create_post_screen.dart';
-import 'image_viewer_screen.dart';
 import 'poll/poll_detail_screen.dart';
 import 'post_detail/reply_timeline.dart';
 import 'team/team_recruitment_center_screen.dart';
 import 'team/team_recruitment_detail_screen.dart';
 import 'water_category_feed_route.dart';
+import '../widgets/motion/long_press_menu.dart';
+import '../widgets/motion/like_button.dart';
+import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
+import '../theme/app_haptics.dart';
 
 part 'post_detail/market_actions.dart';
 part 'post_detail/market_detail.dart';
-part 'post_detail/market_image_overlap.dart';
 part 'post_detail/moderation_banner.dart';
 part 'post_detail/post_collaboration.dart';
 part 'post_detail/post_dialogs.dart';
@@ -82,7 +85,6 @@ part 'post_detail/reply_content.dart';
 part 'post_detail/reply_list.dart';
 part 'post_detail/reply_navigation.dart';
 part 'post_detail/reply_thread.dart';
-part 'post_detail/reply_thread_content.dart';
 part 'post_detail/water_detail.dart';
 
 class PostDetailScreen extends StatefulWidget {
@@ -176,6 +178,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
   int? _activeTargetReplyId;
 
   final Map<int, GlobalKey> _replyKeys = {};
+  final _removingReplyIds = <int>{};
   final GlobalKey _commentsSectionKey = GlobalKey();
   final GlobalKey _marketComposerKey = GlobalKey();
   final ScrollController _marketScrollController = ScrollController();
@@ -456,7 +459,9 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
     }
     final provider = context.read<PostProvider>();
     if (provider.isLikePending(current.id)) return;
-    final result = await provider.toggleLikeOptimistic(current);
+    final request = provider.toggleLikeOptimistic(current);
+    _redraw(() => _post = provider.postFor(current.id) ?? current);
+    final result = await request;
     if (!mounted) return;
     _redraw(() {
       _post = switch (result.status) {
@@ -512,90 +517,63 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
     // 桌面分栏模式：复用外层共享背景，同时保留顶栏分类入口与更多菜单。
     final bool transparentMode = _screen.isDesktopSplitMode;
 
-    final page = PopScope(
-      canPop: true,
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: overlayStyle,
-        child: Scaffold(
-          resizeToAvoidBottomInset: false,
-          backgroundColor: transparentMode || customBackground
-              ? Colors.transparent
-              : AppThemeTokens.of(context).background,
-          appBar: _screen.isMarket
-              ? _buildMarketAppBar(
-                  isDark,
-                  canEdit: canEdit,
-                  canDelete: canDelete,
-                  isOwn: isOwn,
-                  isAdmin: isAdmin,
-                  transparentBackground: transparentMode || customBackground,
-                )
-              : _buildWaterAppBar(
-                  isDark,
-                  canEdit: canEdit,
-                  canDelete: canDelete,
-                  isOwn: isOwn,
-                  isAdmin: isAdmin,
-                  transparentBackground: transparentMode || customBackground,
-                ),
-          body: Stack(
-            children: [
-              if (_isLoading || _errorMessage != null || _post == null)
-                SafeArea(
-                  child: PostStatusSurface(
-                    isLoading: _isLoading,
-                    error: _errorMessage,
-                    onRetry: _loadPost,
-                  ),
-                )
-              else
-                _buildKeyboardAwareDetail(
-                  child: _screen.isMarket
-                      ? _buildMarketDetail(isDark)
-                      : Column(
-                          children: [
-                            Expanded(
-                              child: _buildInputDismissRegion(
-                                child: _buildWaterDetail(isDark),
-                              ),
-                            ),
-                            _buildWaterReplyBar(isDark),
-                          ],
-                        ),
-                ),
-            ],
-          ),
-        ),
+    final ready = !_isLoading && _errorMessage == null && _post != null;
+    final status = SafeArea(
+      child: PostStatusSurface(
+        isLoading: _isLoading,
+        error: _errorMessage,
+        onRetry: _loadPost,
+        plain: !_screen.isMarket,
       ),
+    );
+    final page = AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: _screen.isMarket
+          ? Scaffold(
+              resizeToAvoidBottomInset: false,
+              backgroundColor: transparentMode || customBackground
+                  ? Colors.transparent
+                  : AppThemeTokens.of(context).background,
+              appBar: _buildMarketAppBar(
+                isDark,
+                canEdit: canEdit,
+                canDelete: canDelete,
+                isOwn: isOwn,
+                isAdmin: isAdmin,
+                transparentBackground: transparentMode || customBackground,
+              ),
+              body: ready
+                  ? PostReplyKeyboardInset(
+                      controller: _replyComposerController,
+                      child: _buildMarketDetail(isDark),
+                    )
+                  : status,
+            )
+          : PostDetailScaffold(
+              title: '帖子',
+              hideBackButton: _screen.hideBackButton,
+              onBack: _screen.onBack,
+              menu: _post == null
+                  ? null
+                  : _buildPostMoreMenu(
+                      isDark: isDark,
+                      canEdit: canEdit,
+                      canDelete: canDelete,
+                      isOwn: isOwn,
+                      isAdmin: isAdmin,
+                    ),
+              composerController: _replyComposerController,
+              composer: ready ? _buildComposerBody(isDark) : null,
+              body: ready
+                  ? _buildInputDismissRegion(child: _buildWaterDetail(isDark))
+                  : status,
+            ),
     );
     return ChangeNotifierProvider<PostReplyReads?>.value(
       value: _postReads,
       child: backgroundSettings == null || transparentMode
           ? page
           : GlobalBackgroundWrapper(child: page),
-    );
-  }
-
-  /// Scaffold 不随 IME resize 时，由详情页自己为 Composer 预留键盘 viewport。
-  ///
-  /// Emoji 面板已经是 Composer 的自定义底部面板，此时不能再叠加系统
-  /// viewInsets；Emoji → Keyboard handoff 会在 IME 稳定后由 controller 接管。
-  Widget _buildKeyboardAwareDetail({required Widget child}) {
-    return AnimatedBuilder(
-      animation: _replyComposerActivity,
-      child: child,
-      builder: (context, child) {
-        final mediaInset = MediaQuery.viewInsetsOf(context).bottom;
-        final composerInset = _replyComposerController.keyboardInset;
-        final rawInset =
-            mediaInset > composerInset ? mediaInset : composerInset;
-        final bottomInset =
-            _replyComposerController.showEmojiPanel ? 0.0 : rawInset;
-        return Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: child,
-        );
-      },
     );
   }
 
@@ -629,7 +607,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
                   child: Semantics(
                     button: true,
                     enabled: active,
-                    label: '收起评论输入',
+                    label: '收起回复输入',
                     onTap: active
                         ? () =>
                             _replyComposerController.close(reason: 'content')
@@ -654,6 +632,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
   /// 评论输入激活时，下滑达到 56dp 收起键盘/表情面板但保留草稿。
   /// 严格限制为用户手势（dragDetails != null），忽略布局调整或系统自动滚动导致的位移。
   bool _handleDetailScrollNotification(ScrollNotification notification) {
+    if (!_screen.isMarket) _loadMoreNearEnd(notification);
     final panelVisible = _replyComposerController.isInputPanelVisible;
     if (notification is ScrollStartNotification) {
       _keyboardDownDrag = 0;
@@ -685,9 +664,18 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
     return false;
   }
 
-  void _openMention(Reply reply, String term) {
-    final userId = reply.mentionUserId(term);
-    if (userId != null) _openAuthorHome(userId);
+  /// 快滑到底时接着读下一页；失败后留给「点击重试」。
+  void _loadMoreNearEnd(ScrollNotification notification) {
+    if (notification is ScrollUpdateNotification &&
+        notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 600 &&
+        _timeline.hasMore &&
+        !_timeline.loading &&
+        !_timeline.loadingMore &&
+        !_timeline.failed) {
+      unawaited(_loadReplies(sort: _timeline.sort, loadMore: true));
+    }
   }
 
   void _openAuthorHome(int userId) {
@@ -697,15 +685,5 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
       return;
     }
     AppNavigation.openUserHome(context, userId: userId);
-  }
-
-  String _formatTime(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
-    if (diff.inHours < 24) return '${diff.inHours}小时前';
-    if (diff.inDays < 7) return '${diff.inDays}天前';
-    return '${dt.month}/${dt.day}';
   }
 }

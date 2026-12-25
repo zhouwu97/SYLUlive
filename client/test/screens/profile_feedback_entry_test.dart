@@ -159,7 +159,7 @@ Future<void> _pump(WidgetTester tester, _Api api,
     ),
   ));
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(find.text('创建工单'), 200,
+  await tester.scrollUntilVisible(find.text('我的工单'), 200,
       scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
 }
@@ -207,9 +207,9 @@ void main() {
         await _pump(tester, _Api(), dark: dark, scale: scale);
         await tester.ensureVisible(find.text('我的工单'));
         await tester.pumpAndSettle();
-        expect(find.text('反馈 Bug 或提交功能建议'), findsOneWidget);
-        expect(find.text('查看处理进度与管理员回复'), findsOneWidget);
         await _capture(tester, 'profile-$dark-$scale');
+        await tester.tap(find.text('我的工单'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('创建工单'));
         await tester.pumpAndSettle();
         expect(find.byType(FeedbackCreateScreen), findsOneWidget);
@@ -220,7 +220,8 @@ void main() {
     }
   }
 
-  for (final entry in ['创建工单', '我的工单']) {
+  {
+    const entry = '我的工单';
     testWidgets('未登录点击$entry先进入登录页且不请求工单接口', (tester) async {
       final api = _Api();
       await _pump(tester, api, loggedIn: false);
@@ -239,15 +240,15 @@ void main() {
     });
   }
 
-  testWidgets('未登录点击创建工单，登录成功后直接进入创建页', (tester) async {
+  testWidgets('未登录点击我的工单，登录成功后直接进入工单页', (tester) async {
     await _pump(tester, _Api(), loggedIn: false);
-    await tester.ensureVisible(find.text('创建工单'));
-    await tester.tap(find.text('创建工单'));
+    await tester.ensureVisible(find.text('我的工单'));
+    await tester.tap(find.text('我的工单'));
     await tester.pumpAndSettle();
     expect(find.text('登录测试页'), findsOneWidget);
     await tester.tap(find.text('模拟登录成功'));
     await tester.pumpAndSettle();
-    expect(find.byType(FeedbackCreateScreen), findsOneWidget);
+    expect(find.byType(FeedbackCenterScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -276,7 +277,6 @@ void main() {
         find.ancestor(of: description, matching: find.byType(AppInputSurface)),
         findsNothing,
         reason: '输入边框和字数统计由同一个输入框排版，不能再套装饰卡片');
-    expect(tester.widget<TextField>(description).decoration!.filled, isTrue);
     expect(tester.getTopLeft(find.text('0/1000')).dy,
         greaterThan(tester.getBottomLeft(find.byType(EditableText).at(1)).dy));
     await tester.enterText(find.byType(TextField).at(1), '版块内长期出现广告');
@@ -299,6 +299,8 @@ void main() {
   testWidgets('创建 Bug 工单失败保留内容，重试成功后可查看我的工单', (tester) async {
     final api = _Api();
     await _pump(tester, api);
+    await tester.tap(find.text('我的工单'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('创建工单'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), '课表无法刷新');
@@ -311,7 +313,7 @@ void main() {
     await tester.pump();
     expect(
         tester
-            .widget<ElevatedButton>(find.byType(ElevatedButton).last)
+            .widget<FilledButton>(find.byType(FilledButton).last)
             .onPressed,
         isNull);
     api.submission!.complete(api.response({'error': '暂时不可用'}, 503));
@@ -330,9 +332,10 @@ void main() {
     expect(submissions, hasLength(2));
     expect(submissions.last.data['type'], 'bug');
     expect(submissions.last.data['title'], '课表无法刷新');
-    expect(submissions.last.data['current_route'], '我的 / 创建工单');
     expect(submissions.last.headers['Idempotency-Key'],
         submissions.first.headers['Idempotency-Key']);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('我的工单'));
     api.failTickets = true;
     await tester.tap(find.text('我的工单'));

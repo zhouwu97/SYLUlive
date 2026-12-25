@@ -40,7 +40,7 @@ class SectionHeroHeader extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasCover = section.mobileCoverUrl.isNotEmpty;
     final backgroundColor =
-        isDark ? const Color(0xFF0D1117) : const Color(0xFFF7F8FA);
+        isDark ? const Color(0xFF14161A) : const Color(0xFFF7F8FA);
     // Hero 自身高度铺满全屏，下方内容由 bottomContentInset 提供可滚动空间，避免被 sheet 挡住
     final heroHeight = MediaQuery.sizeOf(context).height;
 
@@ -138,7 +138,7 @@ class SectionHeroHeader extends StatelessWidget {
           title,
           style: TextStyle(
             fontSize: 22,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
             color: textColor,
             height: 1.2,
           ),

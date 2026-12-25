@@ -16,6 +16,7 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
 import 'package:shenliyuan/controllers/post_reply_composer_controller.dart';
 import 'package:shenliyuan/widgets/post_reply_composer.dart';
+import 'package:shenliyuan/widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/post_reply/post_reply_thread_frame.dart';
 
 import 'helpers/golden_viewport.dart';
@@ -174,7 +175,7 @@ void main() {
         of: thread,
         matching: find.byKey(const ValueKey('post-reply-input')),
       );
-      final entry = find.textContaining('共 2 条回复');
+      final entry = find.byKey(const ValueKey('reply-thread-more'));
       await tester.ensureVisible(entry);
       await tester.tap(entry);
       await tester.pumpAndSettle();
@@ -187,10 +188,11 @@ void main() {
       if (systemBack) {
         await tester.binding.handlePopRoute();
       } else {
-        await tester.tap(find.byTooltip('关闭回复'));
+        await tester.tap(find.descendant(
+            of: thread, matching: find.byType(GlassBackButton)));
       }
       await tester.pump();
-      expect(thread, findsOneWidget, reason: '关闭后仍保留退出动画中的弹层');
+      expect(thread, findsOneWidget, reason: '关闭后仍保留退出动画中的页面');
       tester.view.viewInsets = const FakeViewPadding(bottom: 180);
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.takeException(), isNull);
@@ -204,7 +206,8 @@ void main() {
       expect(thread, findsOneWidget);
       expect(tester.widget<TextField>(input).focusNode, isNot(same(focus)));
       await tester.enterText(input, '重新打开后可输入');
-      await tester.tap(find.byTooltip('关闭回复'));
+      await tester.tap(find.descendant(
+            of: thread, matching: find.byType(GlassBackButton)));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -229,7 +232,7 @@ void main() {
       client: dio,
     ));
     await tester.pumpAndSettle();
-    final entry = find.textContaining('共 2 条回复');
+    final entry = find.byKey(const ValueKey('reply-thread-more'));
     await tester.ensureVisible(entry);
     await tester.tap(entry);
     await tester.pumpAndSettle();
@@ -248,7 +251,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(pendingSend, isNotNull);
 
-    await tester.tap(find.byTooltip('关闭回复'));
+    await tester.tap(find.descendant(
+            of: thread, matching: find.byType(GlassBackButton)));
     await tester.pumpAndSettle();
     expect(thread, findsNothing);
     pendingSend!.resolve(Response(
@@ -557,7 +561,7 @@ void main() {
     await tester.pump();
     expect(dismissSemantics().excluding, isFalse);
 
-    await tester.tapAt(tester.getCenter(find.text('测试内容')));
+    await tester.tapAt(tester.getCenter(find.text('测试帖子\n测试内容')));
     await tester.pumpAndSettle();
     expect(dismissSemantics().excluding, isTrue);
   });
@@ -585,7 +589,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tapAt(tester.getCenter(find.text('测试内容')));
+    await tester.tapAt(tester.getCenter(find.text('测试帖子\n测试内容')));
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(input);
@@ -616,7 +620,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppEmojiPanel), findsOneWidget);
 
-    await tester.tapAt(tester.getCenter(find.text('测试内容')));
+    await tester.tapAt(tester.getCenter(find.text('测试帖子\n测试内容')));
     await tester.pumpAndSettle();
 
     expect(find.byType(AppEmojiPanel), findsNothing);
@@ -705,7 +709,7 @@ void main() {
 
     expect(find.text('12'), findsWidgets);
     // 底部评论栏不再重复展示统计，使用帖子内容区的点赞入口。
-    await tester.tap(find.byIcon(Icons.thumb_up_outlined).first);
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
     await tester.pumpAndSettle();
 
     expect(find.text('13'), findsWidgets);

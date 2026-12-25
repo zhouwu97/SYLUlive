@@ -125,7 +125,7 @@ void main() {
     expect(reply.postId, 42);
     expect(reply.parentReplyId, 3);
     expect(reply.replyToName, '目标 同学');
-    expect(reply.displayContent, '回复 @目标 同学：你好');
+    expect(reply.displayContent, '@目标 同学 你好');
     expect(reply.authorId, 8);
     expect(reply.content, '你好');
     expect(reply.stickerId, 'abc');
@@ -144,9 +144,9 @@ void main() {
       content: '@目标 同学 你好',
       createdAt: DateTime(2026),
     );
-    expect(reply.displayContent, '回复 @目标 同学：你好');
+    expect(reply.displayContent, '@目标 同学 你好');
     expect(reply.copyWith(content: '', stickerId: 'sticker').displayContent,
-        '回复 @目标 同学：');
+        '@目标 同学 ');
   });
 
   test('旧回复缺少目标昵称时从明确的单词提及恢复对象且不重复显示', () {
@@ -158,8 +158,8 @@ void main() {
       content: '@张三 这是原来的回复',
       createdAt: DateTime(2026),
     );
-    expect(reply.replyTargetPrefix, '回复 @张三：');
-    expect(reply.displayContent, '回复 @张三：这是原来的回复');
+    expect(reply.replyTargetPrefix, '@张三 ');
+    expect(reply.displayContent, '@张三 这是原来的回复');
   });
 
   test('明确昵称元数据优先且支持空格，正文没有明确提及时保守回退', () {
@@ -172,12 +172,12 @@ void main() {
       content: '@目标 同学 这是回复',
       createdAt: DateTime(2026),
     );
-    expect(reply.displayContent, '回复 @目标 同学：这是回复');
+    expect(reply.displayContent, '@目标 同学 这是回复');
     expect(
         reply.copyWith(replyToName: '李四', content: '@张三 这是正文').displayContent,
-        '回复 @李四：@张三 这是正文');
+        '@李四 @张三 这是正文');
     expect(reply.copyWith(replyToName: '', content: '普通正文').displayContent,
-        '回复 @同学：普通正文');
+        '@同学 普通正文');
     final root = Reply(
         id: 5,
         postId: 2,

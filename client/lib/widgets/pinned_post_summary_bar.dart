@@ -1,18 +1,21 @@
-import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
-import '../models/post.dart';
-import 'app_card.dart';
 
+import '../models/post.dart';
+import '../theme/app_text_styles.dart';
+import '../theme/app_theme_tokens.dart';
+import 'app_bottom_sheet.dart';
+import 'app_card.dart';
+import 'feed/feed_post_layout.dart';
+
+/// 列表顶部的置顶帖一行，多条时点开选择。
 class PinnedPostSummaryBar extends StatelessWidget {
   final List<Post> posts;
-  final bool isDark;
   final ValueChanged<Post> onOpenPost;
   final String label;
 
   const PinnedPostSummaryBar({
     super.key,
     required this.posts,
-    required this.isDark,
     required this.onOpenPost,
     this.label = '置顶',
   });
@@ -20,104 +23,52 @@ class PinnedPostSummaryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) return const SizedBox.shrink();
+    final tokens = AppThemeTokens.of(context);
 
-    final first = posts.first;
-    final title = first.title.trim().isNotEmpty
-        ? first.title.trim()
-        : first.content.trim();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: () {
-          if (posts.length == 1) {
-            onOpenPost(first);
-          } else {
-            _showPinnedSheet(context);
-          }
-        },
-        child: AppCardSurface(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF171B24) : Colors.white,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : const Color(0xFFEDEFF3),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: const Color(0xFF7C5CE6)),
-                ),
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF7C5CE6),
-                    fontWeight: FontWeight.w700,
+    return AppCardSurface(
+      applyCardStyle: false,
+      themeArt: false,
+      followCardOpacity: false,
+      decoration: BoxDecoration(color: tokens.card),
+      foregroundDecoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => posts.length == 1
+              ? onOpenPost(posts.first)
+              : _showPinnedSheet(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                FeedPostBadge.pinned(context, label),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    posts.first.feedText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.feedBody
+                        .copyWith(color: tokens.textPrimary),
                   ),
                 ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white70 : const Color(0xFF8B8E98),
-                  ),
-                ),
-              ),
-              if (posts.length > 1) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.06)
-                        : const Color(0xFFF5F6F8),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '共${posts.length}条',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color:
-                              isDark ? Colors.white70 : const Color(0xFF222222),
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 17,
-                        color:
-                            isDark ? Colors.white70 : const Color(0xFF222222),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else
+                if (posts.length > 1) ...[
+                  const SizedBox(width: 8),
+                  Text('共${posts.length}条',
+                      style: AppTextStyles.feedMeta
+                          .copyWith(color: tokens.textSecondary)),
+                ],
                 Icon(
-                  Icons.chevron_right_rounded,
+                  posts.length > 1
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.chevron_right_rounded,
                   size: 20,
-                  color: isDark ? Colors.white38 : const Color(0xFFB2B5BD),
+                  color: tokens.textTertiary,
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -136,22 +87,11 @@ class PinnedPostSummaryBar extends StatelessWidget {
           separatorBuilder: (_, __) => const AppCardDivider(height: 1),
           itemBuilder: (context, index) {
             final post = posts[index];
-            final title = post.title.trim().isNotEmpty
-                ? post.title.trim()
-                : post.content.trim();
-
             return ListTile(
-              dense: true,
-              leading: const Text(
-                '置顶',
-                style: TextStyle(
-                  color: Color(0xFF7C5CE6),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               title: Text(
-                title,
-                maxLines: 1,
+                post.feedText,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
               onTap: () {

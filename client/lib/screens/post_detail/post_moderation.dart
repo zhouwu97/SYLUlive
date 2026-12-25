@@ -35,6 +35,7 @@ extension _PostModeration on _PostDetailScreenState {
     try {
       await _dio.post('/posts/${_screen.postId}/rectification-review');
       if (!mounted) return;
+      AppHaptics.success();
       AppFeedback.success('整改复审已提交，管理员审核通过后将恢复公开', context: context);
       await _loadPost();
     } on DioException catch (error) {
@@ -509,6 +510,7 @@ extension _PostModeration on _PostDetailScreenState {
       _redraw(() {
         _hasPendingFeaturedApp = true;
       });
+      AppHaptics.success();
       AppFeedback.showSnackBar(context, '精华申请已提交');
     } on DioException catch (e) {
       if (!mounted) return;

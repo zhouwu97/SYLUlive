@@ -7,6 +7,7 @@ import '../providers/theme_provider.dart';
 import '../widgets/image_upload_widget.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
@@ -148,19 +149,19 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // 简洁模式亮色下用暖白底；暗色与自定义背景模式沿用 colorScheme.surface。
     final pageBg = themeProvider.isCleanBackgroundMode && !isDark
-        ? kCleanWarmBackgroundLight
+        ? kCleanBackgroundLight
         : Theme.of(context).colorScheme.surface;
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('意见反馈'),
         elevation: 0,
         backgroundColor: AppPageBackground.color(context, pageBg),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const BackButtonIcon(),
           onPressed: () => Navigator.pop(context),
         ),
-      ),
+      )),
       body: AppContentSurface(
           child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
@@ -262,9 +263,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               child: ElevatedButton(
                 onPressed: _isSubmitting ? null : _submit,
                 style: ElevatedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
                 child: _isSubmitting
                     ? const SizedBox(

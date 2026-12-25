@@ -10,7 +10,6 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
 import 'package:shenliyuan/widgets/home_service_drawer.dart';
-import 'package:shenliyuan/widgets/app_card.dart';
 
 import '../helpers/golden_test_app.dart';
 import '../helpers/golden_viewport.dart';
@@ -83,8 +82,6 @@ void main() {
                     streakDays: 0,
                     checkInLoading: loading,
                     checkInError: error,
-                    showCheckInDot: false,
-                    waterSectionsLoading: loading,
                     announcements: const [],
                     unreadAnnouncements: const [],
                     onCheckIn: () {},
@@ -95,8 +92,8 @@ void main() {
                     onOpenGrades: () {},
                     onOpenExamSchedule: () {},
                     onOpenFeedback: () {},
-                    onOpenWaterSectionDirectory: () {},
-                    onOpenWaterSection: (_) => categoryTaps++,
+                    onOpenWaterSectionDirectory: () => categoryTaps++,
+                    onOpenPolls: () {},
                   ));
             }),
           )),
@@ -116,39 +113,26 @@ void main() {
       expect(find.byType(CustomBackgroundLayer), findsOneWidget);
       expect(activeBackdropFilters(), findsNothing);
       expect(find.text('暂无公告'), findsOneWidget);
-      final grid = find.byKey(const ValueKey('drawer-section-grid'));
-      expect(tester.widget<Container>(grid).decoration, isNull);
-      final tiles = find.descendant(
-          of: grid, matching: find.byType(AppCardSurface));
-      expect(tiles, findsNWidgets(4));
-      final tileRects = <Rect>[];
-      for (final tile in tiles.evaluate()) {
-        final card = find.byWidget(tile.widget);
-        tileRects.add(tester.getRect(card));
-        expect(find.ancestor(of: card, matching: find.byType(AppCardSurface)),
-            findsNothing,
-            reason: '每个入口只承载自己的底面，不能再有外层分组卡片');
-      }
+      final row = find.text('社区版块');
+      final rowRect = tester.getRect(row);
 
       await theme.setFrostedGlass(true);
       await tester.pumpAndSettle();
       // 侧边抽屉内部容器独立于卡片透明度与毛玻璃，固定实色展示。
       expect(activeBackdropFilters(), findsNothing);
-      expect(tiles.evaluate().map((e) => tester.getRect(find.byWidget(e.widget))),
-          tileRects);
+      expect(tester.getRect(row), rowRect);
       final scroll = tester
           .state<ScrollableState>(find.byType(Scrollable).first)
           .position;
       final originalOffset = scroll.pixels;
-      await tester.ensureVisible(find.text('新生求助'));
-      await tester.tap(find.text('新生求助'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
       expect(categoryTaps, 1);
       scroll.jumpTo(originalOffset);
       await tester.pumpAndSettle();
       await theme.setFrostedGlass(false);
       update(() => loading = true);
       await tester.pump();
-      expect(find.text('加载中'), findsOneWidget);
       expect(
           await _capture(tester, capture, 'drawer-$profile-loading'), expected);
       // 模拟异步签到请求失败，版块回退本地目录，重试仍可操作。
@@ -157,11 +141,10 @@ void main() {
         error = true;
       });
       await tester.pumpAndSettle();
-      await tester.tap(find.text('签到重试'));
+      await tester.tap(find.text('重试'));
       await tester.tap(find.text('工具箱'));
       expect(retries, 1);
       expect(toolboxTaps, 1);
-      expect(find.text('新生求助'), findsOneWidget);
       expect(
           await _capture(tester, capture, 'drawer-$profile-retry'), expected);
 

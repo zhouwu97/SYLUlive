@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../models/water_section_icon_review.dart';
 import '../providers/water_section_provider.dart';
 import '../config/api_constants.dart';
 import '../widgets/app_card.dart';
+import '../widgets/fading_app_bar.dart';
 
 class AdminWaterIconReviewScreen extends StatefulWidget {
   const AdminWaterIconReviewScreen({super.key});
@@ -44,8 +46,7 @@ class _AdminWaterIconReviewScreenState
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('加载失败: $e')));
+        AppFeedback.error('加载失败: $e', context: context);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -66,7 +67,6 @@ class _AdminWaterIconReviewScreenState
               controller: reasonController,
               decoration: const InputDecoration(
                 labelText: '处理原因（必填）',
-                border: OutlineInputBorder(),
               ),
               maxLines: 2,
             ),
@@ -80,8 +80,7 @@ class _AdminWaterIconReviewScreenState
           FilledButton(
             onPressed: () {
               if (reasonController.text.trim().isEmpty) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('必须填写处理原因')));
+                AppFeedback.info('必须填写处理原因', context: context);
                 return;
               }
               Navigator.pop(context, true);
@@ -108,13 +107,11 @@ class _AdminWaterIconReviewScreenState
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('处理成功')));
+      AppFeedback.success('处理成功', context: context);
       _loadReviews();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('处理失败: $e')));
+        AppFeedback.error('处理失败: $e', context: context);
       }
     }
   }
@@ -124,7 +121,7 @@ class _AdminWaterIconReviewScreenState
 
   Widget _buildPage(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: const Text('版块图标审核'),
         actions: [
           AppPopupMenuButton<String>(
@@ -142,7 +139,7 @@ class _AdminWaterIconReviewScreenState
             icon: const Icon(Icons.filter_list),
           ),
         ],
-      ),
+      )),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _reviews.isEmpty

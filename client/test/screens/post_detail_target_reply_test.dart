@@ -21,6 +21,7 @@ import 'package:shenliyuan/theme/app_theme.dart';
 import 'package:shenliyuan/widgets/emoji/app_emoji_panel.dart';
 import 'package:shenliyuan/widgets/emoji/sticker_catalog.dart';
 import 'package:shenliyuan/widgets/post_media/post_media_view.dart';
+import 'package:shenliyuan/widgets/post_reply/post_reply_thread_frame.dart';
 import 'package:shenliyuan/widgets/post_reply_composer.dart';
 import '../helpers/golden_viewport.dart';
 
@@ -445,6 +446,14 @@ class FakeDio extends Fake implements Dio {
                 "student_id": "4"
               },
               "created_at": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "id": 4,
+              "post_id": 100,
+              "parent_reply_id": 1,
+              "content": "Folded second level reply",
+              "author_id": 4,
+              "created_at": "2026-01-02T00:00:00.000Z"
             }
           ],
           'total': 33,
@@ -700,7 +709,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('评论线程保持实色并保留输入与关闭 dark=$dark', (tester) async {
+    testWidgets('回复页阅读区不采样壁纸，切换外观保留草稿 dark=$dark', (tester) async {
       await setGoldenViewport(tester, GoldenViewports.phone390x844);
       AppPreferencesStore.setMockInitialValues({});
       final appearance = ThemeProvider(loadOnStart: false);
@@ -722,11 +731,12 @@ void main() {
         home: PostDetailScreen(postId: post.id, initialPost: post),
       )));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('共 51 条回复'));
+      await tester.tap(find.byKey(const ValueKey('reply-thread-more')));
       await tester.pumpAndSettle();
       final surface = find.byKey(const ValueKey('reply-thread-surface'));
       expect(surface, findsOneWidget);
-      expect(find.descendant(of: surface, matching: activeBackdropFilters()), findsNothing);
+      final reading = find.descendant(of: surface, matching: find.byType(CustomScrollView));
+      expect(find.descendant(of: reading, matching: activeBackdropFilters()), findsNothing);
       final input = find.descendant(of: surface, matching: find.byType(PostReplyComposer));
       expect(tester.widget<PostReplyComposer>(input).embedded, isTrue);
       await tester.enterText(find.descendant(of: surface,
@@ -734,7 +744,7 @@ void main() {
       await tester.pump();
       await appearance.setFrostedGlass(false);
       await tester.pump();
-      expect(find.descendant(of: surface, matching: activeBackdropFilters()), findsNothing);
+      expect(find.descendant(of: reading, matching: activeBackdropFilters()), findsNothing);
       expect(find.text('保留草稿'), findsOneWidget);
       await appearance.setFrostedGlass(true);
       await appearance.setCleanBackgroundMode();
@@ -770,7 +780,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump(const Duration(milliseconds: 60));
     final batch = FakeDio.readTargets.cast<Map>().single;
-    expect(batch['ids'], unorderedEquals([5001, 5002]));
+    expect(batch['ids'], unorderedEquals([5001, 5002, 5003]));
     await tester.pump(const Duration(seconds: 1));
     expect(FakeDio.readTargets, hasLength(1));
   });
@@ -840,7 +850,7 @@ void main() {
         .expand((body) => body['ids'] as List)
         .toList();
     expect(readIds, contains(5003));
-    expect(readIds, isNot(contains(5002)));
+    expect(readIds, isNot(contains(5004)));
 
     // 断言滚动条确实发生了向下的滚动
     expect(scrollable.position.pixels, greaterThan(initialOffset));
@@ -856,10 +866,10 @@ void main() {
     expect(containerFinder, findsOneWidget);
 
     final AnimatedContainer container = tester.widget(containerFinder);
-    final BoxDecoration decoration = container.decoration as BoxDecoration;
+    final decoration = container.decoration! as BoxDecoration;
 
     // 断言初始处于高亮状态 (因为我们传了 targetReplyId=3，刚渲染完应该高亮)
-    expect(decoration.color, isNot(Colors.transparent));
+    expect(decoration.color!.a, greaterThan(0));
 
     // 快进 3 秒，等高亮定时器结束
     await tester.pump(const Duration(seconds: 3));
@@ -877,7 +887,7 @@ void main() {
         clearedContainer.decoration as BoxDecoration;
 
     // 断言高亮状态已消失
-    expect(clearedDecoration.color, Colors.transparent);
+    expect(clearedDecoration.color!.a, 0);
   });
 
   testWidgets('帖子详情正文使用统一可选组件并提供复制正文菜单', (tester) async {
@@ -977,7 +987,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Three images'), findsOneWidget);
+    expect(find.textContaining('Three images'), findsOneWidget);
     expect(find.byType(PostMediaView), findsOneWidget);
     expect(find.byType(AspectRatio), findsOneWidget);
   });
@@ -994,7 +1004,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Single image'), findsOneWidget);
+    expect(find.textContaining('Single image'), findsOneWidget);
     expect(find.byType(PostMediaView), findsOneWidget);
     expect(find.byType(GridView), findsNothing);
     expect(find.byType(ImageFiltered), findsNothing);
@@ -1015,7 +1025,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Two images'), findsOneWidget);
+    expect(find.textContaining('Two images'), findsOneWidget);
     expect(find.byType(PostMediaView), findsOneWidget);
     expect(find.byType(GridView), findsNothing);
     expect(
@@ -1149,10 +1159,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final sendButton = find.byKey(const ValueKey('post-reply-send-button'));
-    expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
+    expect(sendButton, findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('post-reply-emoji-button')));
     await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
 
     expect(find.byType(AppEmojiPanel), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('emoji-tab-face')));
@@ -1369,9 +1380,9 @@ void main() {
     await tester.pumpWidget(_postDetailTestApp(post));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('共 51 条回复'), findsOneWidget);
+    expect(find.byKey(const ValueKey('reply-thread-more')), findsOneWidget);
 
-    await tester.tap(find.textContaining('共 51 条回复'));
+    await tester.tap(find.byKey(const ValueKey('reply-thread-more')));
     await tester.pumpAndSettle();
 
     // 死锁修复：children 请求必须真正发出。
@@ -1379,7 +1390,7 @@ void main() {
     // loading=true 挡住，请求永远不发、spinner 永远转。
     expect(FakeDio.childrenRequestCount, 1);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('相关回复共 51 条'), findsOneWidget);
+    expect(find.text('51 条回复'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1417,7 +1428,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('评论详情'), findsOneWidget);
+      expect(find.byType(PostReplyThreadFrame), findsOneWidget);
       expect(find.textContaining('context-root'), findsOneWidget);
       final retry = find.text('加载失败，点击重试');
       expect(retry, findsOneWidget);

@@ -1,11 +1,10 @@
+import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 /// 集市发布类型选择器。
 class PublishTypeSelector extends StatelessWidget {
-  static const _accent = Color(0xFFFF7A45);
-
   final String currentType;
   final List<String>? allowedTypes;
   final ValueChanged<String> onChanged;
@@ -38,7 +37,7 @@ class PublishTypeSelector extends StatelessWidget {
     var selectedIndex = types.indexOf(currentType);
     if (selectedIndex < 0) selectedIndex = 0;
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) {
@@ -49,9 +48,9 @@ class PublishTypeSelector extends StatelessWidget {
           top: false,
           child: AppCardSurface(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF171B24) : Colors.white,
+              color: isDark ? const Color(0xFF1E2126) : Colors.white,
               borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(18)),
+                  const BorderRadius.vertical(top: Radius.circular(28)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -76,7 +75,7 @@ class PublishTypeSelector extends StatelessWidget {
                           onChanged(types[selectedIndex]);
                           Navigator.of(context).pop();
                         },
-                        child: const Text('确定'),
+                        child: const Text('完成'),
                       ),
                     ],
                   ),
@@ -117,7 +116,6 @@ class PublishTypeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentLabel = _labels[currentType] ?? '请选择';
 
     return Material(
@@ -126,52 +124,26 @@ class PublishTypeSelector extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: () => _showPicker(context),
         child: Container(
-          constraints: const BoxConstraints(minWidth: 112, minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : const Color(0xFFF2F3F7),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : colorScheme.outlineVariant.withValues(alpha: 0.55),
-            ),
-            boxShadow: [
-              if (!isDark)
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 10,
-                  offset: const Offset(0, 5),
-                ),
-            ],
-          ),
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.only(left: 12),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
                 child: Text(
                   currentLabel,
-                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: currentType.isEmpty
-                        ? colorScheme.onSurfaceVariant
-                        : _accent,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 16,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 4),
               Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 21,
-                color: currentType.isEmpty
-                    ? colorScheme.onSurfaceVariant
-                    : const Color(0xFF555B6B),
+                Icons.unfold_more_rounded,
+                size: 18,
+                color: colorScheme.onSurfaceVariant,
               ),
             ],
           ),

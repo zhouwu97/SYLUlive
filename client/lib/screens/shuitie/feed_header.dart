@@ -132,6 +132,11 @@ extension _FeedHeader on _ShuitieScreenState {
     if (!immersive) {
       return [
         SliverToBoxAdapter(
+          child: SizedBox(
+            height: MediaQuery.paddingOf(context).top + _homeControlsHeight,
+          ),
+        ),
+        SliverToBoxAdapter(
           child: HomeThemedHeaderBanner(feedModeLabel: config.label),
         ),
       ];
@@ -179,19 +184,7 @@ extension _FeedHeader on _ShuitieScreenState {
             top: topInset + math.max(0.0, heroHeight - offset),
             scrollOffset: offset,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: _buildHomeTopBar(isDark, immersive: true),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
-                child: _buildSearchBar(),
-              ),
-            ],
-          ),
+          child: _buildHomeTopBar(overArt: true),
         ),
       ),
     ];

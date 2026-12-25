@@ -533,6 +533,14 @@ class Post {
     );
   }
 
+  /// 帖子不再单独展示标题：旧帖的标题并到正文第一行，正文已含标题时不重复。
+  String get feedText {
+    final head = title.trim();
+    final body = content.trim();
+    if (head.isEmpty || body.startsWith(head)) return body;
+    return body.isEmpty ? head : '$head\n$body';
+  }
+
   String get firstImageUrl => images.isNotEmpty ? images.first.url : '';
 
   bool get isPoll => contentKind == 'poll' && pollMeta != null;

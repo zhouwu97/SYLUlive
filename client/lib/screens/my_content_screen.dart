@@ -1,6 +1,8 @@
+import '../theme/app_theme_tokens.dart';
+import '../widgets/grouped_list_row.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../theme/app_spacing.dart';
 import '../models/course_evaluation.dart';
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
@@ -26,6 +28,8 @@ import 'create_post_screen.dart';
 import 'poll/poll_composer_screen.dart';
 import 'my_canteen_reviews_screen.dart';
 import 'my_canteen_contributions_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
 
 /// 我的内容管理页面
 /// 查看并管理自己的帖子、集市物品、学科评价与食堂评价。
@@ -322,6 +326,8 @@ class _MyContentScreenState extends State<MyContentScreen>
     }
   }
 
+  final _removingIds = <int>{};
+
   Future<void> _deleteSelected() async {
     if (_selectedIds.isEmpty) {
       return;
@@ -340,6 +346,7 @@ class _MyContentScreenState extends State<MyContentScreen>
     }
 
     int deletedCount = 0;
+    final deletedIds = <int>{};
     final errors = <String>[];
 
     for (final id in _selectedIds.toList()) {
@@ -350,7 +357,7 @@ class _MyContentScreenState extends State<MyContentScreen>
         final deleted = await pollProvider.deletePoll(post!.pollMeta!.id);
         if (deleted) {
           deletedCount++;
-          _myPosts.removeWhere((p) => p.id == id);
+          deletedIds.add(id);
         } else {
           errors.add(pollProvider.mutationError(post.pollMeta!.id) ?? '删除投票失败');
         }
@@ -359,25 +366,24 @@ class _MyContentScreenState extends State<MyContentScreen>
       final result = await postProvider.deletePostDetailed(id);
       if (result.success) {
         deletedCount++;
-        _myPosts.removeWhere((p) => p.id == id);
-        _myMarketPosts.removeWhere((p) => p.id == id);
+        deletedIds.add(id);
       } else if (result.errorMessage != null) {
         errors.add(result.errorMessage!);
       }
     }
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            errors.isEmpty
+      setState(() => _removingIds.addAll(deletedIds));
+      await Future<void>.delayed(CollapseRemoval.duration);
+    }
+    _myPosts.removeWhere((p) => deletedIds.contains(p.id));
+    _myMarketPosts.removeWhere((p) => deletedIds.contains(p.id));
+    _removingIds.removeAll(deletedIds);
+    if (mounted) {
+      (errors.isEmpty && deletedCount > 0 ? AppFeedback.success : AppFeedback.error)(
+        errors.isEmpty
                 ? '已删除 $deletedCount 项'
-                : '已删除 $deletedCount 项，${errors.first}',
-          ),
-          backgroundColor:
-              errors.isEmpty && deletedCount > 0 ? Colors.green : Colors.red,
-        ),
-      );
+                : '已删除 $deletedCount 项，${errors.first}', context: context);
       if (mounted) {
         setState(() {
           _selectedIds.clear();
@@ -421,21 +427,40 @@ class _MyContentScreenState extends State<MyContentScreen>
     }
   }
 
-  Tab _contentTab(String label, int? count, double height, TextStyle countStyle) {
+  Tab _contentTab(String label, int? count) {
     final hasCount = count != null && count > 0;
     return Tab(
-      height: height,
       child: Semantics(
         label: hasCount ? '$label ($count)' : label,
         excludeSemantics: true,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, maxLines: 1, softWrap: false),
-            const SizedBox(height: AppSpacing.xs),
-            // 数量尚未返回时保留同一行高度，名称和指示线不随请求完成跳位。
-            Text(hasCount ? '$count' : ' ', style: countStyle),
-          ],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Text(label),
+              // 数量挂在名称右上角、不占宽度，加载出来时名称不会挪动。
+              if (hasCount)
+                Positioned(
+                  top: -3,
+                  right: 0,
+                  child: FractionalTranslation(
+                    translation: const Offset(1, 0),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: Text(
+                        '$count',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppThemeTokens.of(context).textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -448,19 +473,6 @@ class _MyContentScreenState extends State<MyContentScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final evaluationProvider = context.watch<CourseEvaluationProvider>();
     final evaluationCount = evaluationProvider.mineTotal;
-    final theme = Theme.of(context);
-    final labelStyle = theme.textTheme.labelLarge!;
-    final countStyle = theme.textTheme.labelSmall!
-        .copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final textScaler = MediaQuery.textScalerOf(context);
-    final tabHeight = (textScaler.scale(labelStyle.fontSize!) *
-                (labelStyle.height ?? 1.2) +
-            textScaler.scale(countStyle.fontSize!) *
-                (countStyle.height ?? 1.2) +
-            AppSpacing.xs +
-            AppSpacing.lg)
-        .ceilToDouble();
-
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
@@ -476,7 +488,7 @@ class _MyContentScreenState extends State<MyContentScreen>
         title: _isSelectionMode
             ? Text('已选择 ${_selectedIds.length} 项')
             : const Text('我的内容'),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           if (!_isSelectionMode &&
               _tabController.index == 3 &&
               authProvider.isLoggedIn)
@@ -487,10 +499,10 @@ class _MyContentScreenState extends State<MyContentScreen>
                     builder: (_) => const MyCanteenContributionsScreen()))),
           if (_isSelectionMode && _selectedIds.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.red),
+              icon: Icon(Icons.delete_outline, color: AppThemeTokens.of(context).error),
               onPressed: _deleteSelected,
             ),
-        ],
+        ])],
       ),
       body: Stack(
         children: [
@@ -499,28 +511,19 @@ class _MyContentScreenState extends State<MyContentScreen>
             child: Column(
               children: [
                 // Tab栏
-                AppTabBarSurface.rounded(
+                AppTabBarSurface(
                   child: TabBar(
                     controller: _tabController,
                     isScrollable: false,
                     tabAlignment: TabAlignment.fill,
-                    labelPadding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                    indicatorColor: Theme.of(context).primaryColor,
-                    indicatorWeight: 3,
-                    indicatorSize: TabBarIndicatorSize.tab,
-                    indicatorPadding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                    labelStyle: labelStyle.copyWith(fontWeight: FontWeight.w600),
-                    unselectedLabelStyle: labelStyle,
-                    dividerColor: Colors.transparent,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                     tabs: [
                       _contentTab(
-                          '我的帖子', _myPosts.length, tabHeight, countStyle),
+                          '我的帖子', _myPosts.length),
                       _contentTab(
-                          '我的集市', _myMarketPosts.length, tabHeight, countStyle),
-                      _contentTab('学科评价', evaluationCount, tabHeight, countStyle),
-                      _contentTab('食堂评价', _canteenReviewCount, tabHeight, countStyle),
+                          '我的集市', _myMarketPosts.length),
+                      _contentTab('学科评价', evaluationCount),
+                      _contentTab('食堂评价', _canteenReviewCount),
                     ],
                   ),
                 ),
@@ -577,9 +580,6 @@ class _MyContentScreenState extends State<MyContentScreen>
               icon: const Icon(Icons.refresh, size: 18),
               label: const Text('重试'),
               style: OutlinedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
             ),
           ],
@@ -608,15 +608,22 @@ class _MyContentScreenState extends State<MyContentScreen>
       );
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
         itemCount: posts.length,
         itemBuilder: (context, index) {
           final post = posts[index];
-          return _buildPostItem(post, isDark);
+          return GroupedListRow(
+            first: index == 0,
+            last: index == posts.length - 1,
+            child: CollapseRemoval(
+              removing: _removingIds.contains(post.id),
+              child: _buildPostItem(post, isDark),
+            ),
+          );
         },
       ),
     );
@@ -640,12 +647,7 @@ class _MyContentScreenState extends State<MyContentScreen>
       );
     }
     final isSelected = _selectedIds.contains(post.id);
-    return GlassContainer(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      borderRadius: 14,
-      blur: 8,
-      opacity: isDark ? 0.12 : 0.35,
+    return _tapRow(
       onTap: _isSelectionMode
           ? () => _toggleSelect(post.id)
           : () => _openPostDetail(post),
@@ -671,8 +673,8 @@ class _MyContentScreenState extends State<MyContentScreen>
                 Text(
                   post.title.isNotEmpty ? post.title : post.content,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                     color: isDark ? Colors.white : Colors.black87,
                   ),
                   maxLines: 2,
@@ -683,30 +685,30 @@ class _MyContentScreenState extends State<MyContentScreen>
                   children: [
                     Icon(
                       Icons.access_time,
-                      size: 12,
-                      color: isDark ? Colors.white38 : Colors.grey[500],
+                      size: 14,
+                      color: AppThemeTokens.of(context).textSecondary,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       _formatTime(post.createdAt),
                       style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? Colors.white38 : Colors.grey[500],
+                        fontSize: 13,
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                     ),
                     const SizedBox(width: 12),
                     if (post.images.isNotEmpty) ...[
                       Icon(
                         Icons.image,
-                        size: 12,
-                        color: isDark ? Colors.white38 : Colors.grey[500],
+                        size: 14,
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${post.images.length}',
                         style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.white38 : Colors.grey[500],
+                          fontSize: 13,
+                          color: AppThemeTokens.of(context).textSecondary,
                         ),
                       ),
                     ],
@@ -727,16 +729,35 @@ class _MyContentScreenState extends State<MyContentScreen>
                   ),
                   onPressed: () => _editPost(post),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  color: isDark ? Colors.white30 : Colors.grey[400],
-                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
               ],
             ),
         ],
       ),
     );
   }
+
+  Widget _tapRow({
+    Key? key,
+    Color? color,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+    required Widget child,
+  }) =>
+      ColoredBox(
+        key: key,
+        color: color ?? Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            child: child,
+          ),
+        ),
+      );
 
   Widget _buildModerationStatusChip(bool isDark) {
     final color = isDark ? const Color(0xFFFFC857) : const Color(0xFF9A6700);
@@ -746,19 +767,20 @@ class _MyContentScreenState extends State<MyContentScreen>
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.visibility_off_outlined, size: 11, color: color),
           const SizedBox(width: 4),
-          Text(
-            '已被限制展示 · 仅自己与管理员可见',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: color,
+          Flexible(
+            child: Text(
+              '已被限制展示 · 仅自己与管理员可见',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -773,15 +795,22 @@ class _MyContentScreenState extends State<MyContentScreen>
       return _buildEmptyState('暂无商品', '发布你的商品吧', Icons.store_outlined, isDark);
     }
 
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
         itemCount: posts.length,
         itemBuilder: (context, index) {
           final post = posts[index];
-          return _buildMarketItem(post, isDark);
+          return GroupedListRow(
+            first: index == 0,
+            last: index == posts.length - 1,
+            child: CollapseRemoval(
+              removing: _removingIds.contains(post.id),
+              child: _buildMarketItem(post, isDark),
+            ),
+          );
         },
       ),
     );
@@ -847,12 +876,7 @@ class _MyContentScreenState extends State<MyContentScreen>
             post.images.first,
             const ImageDecodeTarget(width: 120, height: 120),
           );
-    return GlassContainer(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      borderRadius: 14,
-      blur: 8,
-      opacity: isDark ? 0.12 : 0.35,
+    return _tapRow(
       onTap: _isSelectionMode
           ? () => _toggleSelect(post.id)
           : () => _openPostDetail(post, isMarket: true),
@@ -890,15 +914,18 @@ class _MyContentScreenState extends State<MyContentScreen>
                 Text(
                   post.title.isNotEmpty ? post.title : post.content,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                     color: isDark ? Colors.white : Colors.black87,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 6),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (post.price > 0) ...[
                       Text(
@@ -909,18 +936,16 @@ class _MyContentScreenState extends State<MyContentScreen>
                           color: Color(0xFFFF6B6B),
                         ),
                       ),
-                      const SizedBox(width: 10),
                     ],
                     _buildTypeTag(post.postType),
                     if (post.isMarketExpired || post.isMarketExpiring) ...[
-                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: (post.isMarketExpired
                                   ? Colors.redAccent
-                                  : Colors.orange)
+                                  : AppThemeTokens.of(context).warning)
                               .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(4),
                         ),
@@ -931,7 +956,7 @@ class _MyContentScreenState extends State<MyContentScreen>
                             fontWeight: FontWeight.w600,
                             color: post.isMarketExpired
                                 ? Colors.redAccent
-                                : Colors.orange[700],
+                                : AppThemeTokens.of(context).warning,
                           ),
                         ),
                       ),
@@ -943,15 +968,15 @@ class _MyContentScreenState extends State<MyContentScreen>
                   children: [
                     Icon(
                       Icons.access_time,
-                      size: 12,
-                      color: isDark ? Colors.white38 : Colors.grey[500],
+                      size: 14,
+                      color: AppThemeTokens.of(context).textSecondary,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       _formatTime(post.createdAt),
                       style: TextStyle(
-                        fontSize: 12,
-                        color: isDark ? Colors.white38 : Colors.grey[500],
+                        fontSize: 13,
+                        color: AppThemeTokens.of(context).textSecondary,
                       ),
                     ),
                   ],
@@ -971,10 +996,9 @@ class _MyContentScreenState extends State<MyContentScreen>
                   ),
                   onPressed: () => _editPost(post),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  color: isDark ? Colors.white30 : Colors.grey[400],
-                ),
+                Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
               ],
             ),
         ],
@@ -1022,12 +1046,12 @@ class _MyContentScreenState extends State<MyContentScreen>
           );
         }
 
-        return RefreshIndicator(
+        return AppRefreshIndicator(
           onRefresh: () => provider.loadMine(refresh: true),
           child: ListView.builder(
             controller: _evaluationScrollController,
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
             itemCount: provider.mine.length + (provider.mineHasMore ? 1 : 0),
             itemBuilder: (context, index) {
               if (index >= provider.mine.length) {
@@ -1049,7 +1073,11 @@ class _MyContentScreenState extends State<MyContentScreen>
                 );
               }
               final submission = provider.mine[index];
-              return _buildCourseEvaluationItem(submission, isDark);
+              return GroupedListRow(
+                first: index == 0,
+                last: index == provider.mine.length - 1,
+                child: _buildCourseEvaluationItem(submission, isDark),
+              );
             },
           ),
         );
@@ -1063,9 +1091,9 @@ class _MyContentScreenState extends State<MyContentScreen>
   ) {
     final isHighlighted = submission.id == _highlightEvaluationId;
     final isRestricted = submission.teacherRatingStatus.isNotEmpty && submission.teacherRatingStatus != 'normal';
-    final statusColor = isRestricted ? Colors.orange : switch (submission.status) {
-      CourseEvaluationStatus.published => Colors.green,
-      CourseEvaluationStatus.needsEdit => Colors.orange,
+    final statusColor = isRestricted ? AppThemeTokens.of(context).warning : switch (submission.status) {
+      CourseEvaluationStatus.published => AppThemeTokens.of(context).success,
+      CourseEvaluationStatus.needsEdit => AppThemeTokens.of(context).warning,
       CourseEvaluationStatus.pending => Colors.blue,
       CourseEvaluationStatus.superseded => Colors.grey,
     };
@@ -1084,18 +1112,12 @@ class _MyContentScreenState extends State<MyContentScreen>
       () => GlobalKey(),
     );
 
-    return GlassContainer(
+    return _tapRow(
       key: itemKey,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      borderRadius: 14,
-      blur: 8,
-      opacity: isDark ? 0.12 : 0.35,
-      borderColor: isHighlighted
-          ? Theme.of(context).primaryColor
-          : (isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : const Color(0xFFECEEF1)),
+      // 从通知点进来的那条用浅主色标出来。
+      color: isHighlighted
+          ? Theme.of(context).colorScheme.primary.withValues(alpha: .1)
+          : null,
       onTap: () => _editCourseEvaluation(submission),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1106,8 +1128,8 @@ class _MyContentScreenState extends State<MyContentScreen>
                 child: Text(
                   '${submission.subjectDisplayName} · ${submission.teacherDisplayName}',
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                     color: isDark ? Colors.white : Colors.black87,
                   ),
                   maxLines: 1,
@@ -1171,10 +1193,10 @@ class _MyContentScreenState extends State<MyContentScreen>
               width: double.infinity,
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.08),
+                color: AppThemeTokens.of(context).warning.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: Colors.orange.withValues(alpha: 0.3),
+                  color: AppThemeTokens.of(context).warning.withValues(alpha: 0.3),
                 ),
               ),
               child: Text(
@@ -1224,11 +1246,11 @@ class _MyContentScreenState extends State<MyContentScreen>
     switch (type) {
       case 'sell':
         label = '出售';
-        color = Colors.green;
+        color = AppThemeTokens.of(context).success;
         break;
       case 'buy':
         label = '求购';
-        color = Colors.orange;
+        color = AppThemeTokens.of(context).warning;
         break;
       case 'proxy':
         label = '办事';
@@ -1236,7 +1258,7 @@ class _MyContentScreenState extends State<MyContentScreen>
         break;
       case 'exposure':
         label = '曝光';
-        color = Colors.red;
+        color = AppThemeTokens.of(context).error;
         break;
       default:
         label = type.isNotEmpty ? type : '其他';

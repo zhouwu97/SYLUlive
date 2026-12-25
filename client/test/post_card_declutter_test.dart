@@ -103,8 +103,7 @@ Post _pollPost() {
   );
 }
 
-Future<void> _pumpPostCard(WidgetTester tester, Post post,
-    {PostCardVariant variant = PostCardVariant.standard}) async {
+Future<void> _pumpPostCard(WidgetTester tester, Post post) async {
   final dio = Dio();
   dio.interceptors.add(
     InterceptorsWrapper(
@@ -136,7 +135,7 @@ Future<void> _pumpPostCard(WidgetTester tester, Post post,
         ),
       ],
       child: MaterialApp(
-        home: Scaffold(body: PostCard(post: post, variant: variant)),
+        home: Scaffold(body: PostCard(post: post)),
       ),
     ),
   );
@@ -155,10 +154,9 @@ class _PollService extends PollService {
 void main() {
   for (final nickname in ['', ' \u200B\uFE02 ']) {
     testWidgets('首页为不可见昵称显示署名 ${nickname.runes.toList()}', (tester) async {
-      await _pumpPostCard(tester, _post(nickname: nickname),
-          variant: PostCardVariant.homeFeed);
+      await _pumpPostCard(tester, _post(nickname: nickname));
       expect(find.text('未设置昵称'), findsOneWidget);
-      expect(find.text('测试帖子标题'), findsOneWidget);
+      expect(find.text('测试帖子标题\n测试帖子内容正文'), findsOneWidget);
     });
   }
 
@@ -188,7 +186,7 @@ void main() {
     expect(find.text('精华'), findsOneWidget);
   });
 
-  testWidgets('投票卡片的校园投票身份只出现一次（不重复副标题）', (tester) async {
+  testWidgets('投票卡片只在时间后标一次投票身份', (tester) async {
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => PollProvider(_PollService()),
@@ -199,13 +197,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 右上角身份徽标保留。
-    expect(find.text('校园投票'), findsOneWidget);
-    // 副标题不再拼上「· 校园投票」，避免重复文案。
-    expect(
-      find.textContaining('· 校园投票'),
-      findsNothing,
-      reason: '副标题不应重复版块/身份描述',
-    );
+    expect(find.textContaining('· 投票'), findsOneWidget);
+    expect(find.text('校园投票'), findsNothing, reason: '时间后面已标明是投票');
   });
 }

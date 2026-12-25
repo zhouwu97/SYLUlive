@@ -17,6 +17,7 @@ extension _PostCollaboration on _PostDetailScreenState {
         data: {'reason': reason},
       );
       if (!mounted) return;
+      AppHaptics.success();
       AppFeedback.showSnackBar(context, '共同创作申请已提交');
     } on DioException catch (e) {
       if (!mounted) return;
@@ -148,6 +149,7 @@ extension _PostCollaboration on _PostDetailScreenState {
         'change_summary': summaryController.text.trim(),
       });
       if (!mounted) return;
+      AppHaptics.success();
       AppFeedback.showSnackBar(context, '修改版本已提交给原作者');
     } on DioException catch (e) {
       if (!mounted) return;

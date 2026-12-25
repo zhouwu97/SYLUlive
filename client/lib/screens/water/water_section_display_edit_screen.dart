@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +13,8 @@ import '../../models/water_section_icon_review.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/water_section_provider.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class WaterSectionDisplayEditScreen extends StatefulWidget {
   final WaterSection section;
@@ -262,6 +265,7 @@ class _WaterSectionDisplayEditScreenState
           setState(() {
             _pendingIconReview = review;
           });
+          AppHaptics.success();
           _showSnack('图标审核申请已提交，等待管理员审核');
         }
       }
@@ -300,8 +304,7 @@ class _WaterSectionDisplayEditScreenState
   }
 
   void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   Future<void> _submit() async {
@@ -351,9 +354,7 @@ class _WaterSectionDisplayEditScreenState
     if (!mounted) return;
     setState(() => _isSubmitting = false);
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('已保存版块展示设置')),
-      );
+      AppFeedback.success('已保存版块展示设置', context: context);
       Navigator.pop(context, true);
     } else {
       _showSnack(provider.error ?? '保存失败');
@@ -374,7 +375,7 @@ class _WaterSectionDisplayEditScreenState
       labelText: label,
       hintText: hint,
       filled: true,
-      fillColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      fillColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -401,7 +402,7 @@ class _WaterSectionDisplayEditScreenState
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1D21) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark
@@ -424,8 +425,8 @@ class _WaterSectionDisplayEditScreenState
             title,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF20232A),
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : const Color(0xFF16181D),
             ),
           ),
           if (subtitle != null) ...[
@@ -434,7 +435,7 @@ class _WaterSectionDisplayEditScreenState
               subtitle,
               style: TextStyle(
                 fontSize: 12,
-                color: isDark ? Colors.white54 : const Color(0xFF7B818C),
+                color: isDark ? Colors.white54 : const Color(0xFF5C5D66),
               ),
             ),
           ],
@@ -512,8 +513,8 @@ class _WaterSectionDisplayEditScreenState
                       title,
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.white : const Color(0xFF20232A),
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF16181D),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -682,7 +683,7 @@ class _WaterSectionDisplayEditScreenState
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF20232A),
+                        color: isDark ? Colors.white : const Color(0xFF16181D),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -691,8 +692,6 @@ class _WaterSectionDisplayEditScreenState
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 32),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
                       ),
                       child: _isUploadingAvatar
                           ? const SizedBox(
@@ -714,7 +713,7 @@ class _WaterSectionDisplayEditScreenState
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white : const Color(0xFF20232A),
+            color: isDark ? Colors.white : const Color(0xFF16181D),
           ),
         ),
         const SizedBox(height: 8),
@@ -768,7 +767,7 @@ class _WaterSectionDisplayEditScreenState
               '建议上传 16:9 或 3:4，系统自动适配',
               style: TextStyle(
                   fontSize: 12,
-                  color: isDark ? Colors.white54 : const Color(0xFF7B818C)),
+                  color: isDark ? Colors.white54 : const Color(0xFF5C5D66)),
             ),
             Row(
               children: [
@@ -787,8 +786,6 @@ class _WaterSectionDisplayEditScreenState
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 30),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
                   ),
                   child: _isUploadingCover
                       ? const SizedBox(
@@ -809,7 +806,7 @@ class _WaterSectionDisplayEditScreenState
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: isDark ? Colors.white : const Color(0xFF20232A),
+            color: isDark ? Colors.white : const Color(0xFF16181D),
           ),
         ),
         const SizedBox(height: 10),
@@ -885,7 +882,7 @@ class _WaterSectionDisplayEditScreenState
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : const Color(0xFF20232A),
+                color: isDark ? Colors.white : const Color(0xFF16181D),
               ),
             ),
             children: [
@@ -954,18 +951,17 @@ class _WaterSectionDisplayEditScreenState
 
   Widget _buildPageWithBackground(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF111315) : const Color(0xFFF9FAFB);
+    final bgColor = isDark ? const Color(0xFF14161A) : const Color(0xFFF9FAFB);
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, bgColor),
-      appBar: AppBar(
-        backgroundColor: AppPageBackground.color(context, isDark ? const Color(0xFF111315) : Colors.white),
+      appBar: FadingAppBar(child: AppBar(
+        backgroundColor: AppPageBackground.color(context, isDark ? const Color(0xFF14161A) : Colors.white),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: const BackButton(),
         title: const Text(
           '编辑版块展示',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         actions: [
           TextButton(
@@ -980,7 +976,7 @@ class _WaterSectionDisplayEditScreenState
                         color: _activeColor, fontWeight: FontWeight.w700)),
           ),
         ],
-      ),
+      )),
       body: SafeArea(
         child: Column(
           children: [
@@ -999,7 +995,7 @@ class _WaterSectionDisplayEditScreenState
             AppCardSurface(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF111315) : Colors.white,
+                color: isDark ? const Color(0xFF14161A) : Colors.white,
                 border: Border(
                   top: BorderSide(
                     color: isDark
@@ -1015,9 +1011,6 @@ class _WaterSectionDisplayEditScreenState
                   onPressed: _isSubmitting ? null : _submit,
                   style: FilledButton.styleFrom(
                     backgroundColor: _activeColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
                   ),
                   child: _isSubmitting
                       ? const SizedBox(

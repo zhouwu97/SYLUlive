@@ -24,6 +24,9 @@ final class ReplyTimeline extends ChangeNotifier {
   final PostReplyCache _cache;
   final likes = ReplyLikeState();
   final _optimistic = <int, Reply>{};
+
+  /// 这次打开帖子后自己发出的回复，排在最前面，不随热度重排跑掉。
+  final _sent = <int, Reply>{};
   int _version = 0;
   bool _closed = false;
   String? _cursor;
@@ -41,6 +44,8 @@ final class ReplyTimeline extends ChangeNotifier {
   bool get hasTotal => _serverTotal != null;
   int get total => (_serverTotal ?? 0) + _optimistic.length;
   bool get hasMore => _cursor != null;
+  bool isSent(Reply reply) => reply.id < 0 || _sent.containsKey(reply.id);
+  void forgetSent(int id) => _sent.remove(id);
   bool get isCurrent => !_closed && sessionOf(auth) == session;
   void observeThread(Iterable<Reply> replies, int version) {
     likes.observe(replies, version);
@@ -70,6 +75,7 @@ final class ReplyTimeline extends ChangeNotifier {
     if (order != null && order != sort) {
       sort = order;
       _cursor = null;
+      _sent.clear();
       _replace([]);
     }
     failed = false;
@@ -121,9 +127,12 @@ final class ReplyTimeline extends ChangeNotifier {
   }
 
   void _replace(List<Reply> items) {
+    final latest = {for (final r in items) r.id: r};
     replies = [
       ..._optimistic.values,
-      ...items.where((r) => !_optimistic.containsKey(r.id))
+      for (final r in _sent.values.toList().reversed) latest[r.id] ?? r,
+      ...items.where(
+          (r) => !_optimistic.containsKey(r.id) && !_sent.containsKey(r.id))
     ];
     roots = [];
     _children.clear();
@@ -167,9 +176,12 @@ final class ReplyTimeline extends ChangeNotifier {
   void finishDraft(int temporaryId, Reply? saved) {
     _optimistic.remove(temporaryId);
     final remaining = replies.where((r) => r.id != temporaryId).toList();
-    if (saved != null && !remaining.any((r) => r.id == saved.id)) {
-      remaining.insert(0, saved);
-      _serverTotal = (_serverTotal ?? 0) + 1;
+    if (saved != null) {
+      if (!remaining.any((r) => r.id == saved.id)) {
+        remaining.insert(0, saved);
+        _serverTotal = (_serverTotal ?? 0) + 1;
+      }
+      _sent[saved.id] = saved;
     }
     _replace(remaining);
     notifyListeners();

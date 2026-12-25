@@ -213,7 +213,7 @@ class _EmojiImportScreenState extends State<EmojiImportScreen> {
                     maxLength: 40,
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                        labelText: '表情包名称', border: OutlineInputBorder())),
+                        labelText: '表情包名称')),
                 EmojiSectionHeader(
                     title: '导入预览',
                     detail:

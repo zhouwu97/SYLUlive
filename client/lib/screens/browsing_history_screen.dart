@@ -1,7 +1,9 @@
+import '../widgets/settings/settings_section.dart';
+import '../widgets/state_placeholder.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/app_tab_bar_surface.dart';
-import '../widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -11,9 +13,10 @@ import '../models/campus_article.dart';
 import '../providers/auth_provider.dart';
 import '../repositories/browsing_history_repository.dart';
 import '../theme/app_theme_tokens.dart';
-import '../theme/app_radius.dart';
 import 'campus_article_detail_screen.dart';
 import 'post_detail_screen.dart';
+import 'package:shenliyuan/widgets/motion/collapse_removal.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 浏览记录页面（BrowsingHistoryScreen）
 class BrowsingHistoryScreen extends StatefulWidget {
@@ -101,6 +104,14 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
     return _allItems.where((i) => i.type == currentFilter).toList();
   }
 
+  Future<void> _collapseAndDelete(BrowsingHistoryItem item) async {
+    setState(() => _removing.add(item.id));
+    await Future<void>.delayed(CollapseRemoval.duration);
+    if (mounted) await _deleteItem(item);
+  }
+
+  final _removing = <String>{};
+
   Future<void> _deleteItem(BrowsingHistoryItem item) async {
     final auth = context.read<AuthProvider>();
     final userId = auth.user?.id.toString();
@@ -123,7 +134,6 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
     final confirm = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        backgroundColor: tokens.surface,
         title: Text('清空浏览记录', style: TextStyle(color: tokens.textPrimary)),
         content: Text(
           '确定要清空所有浏览记录吗？此操作无法撤销。',
@@ -201,18 +211,18 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, tokens.background),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text(
           '浏览记录',
           style: TextStyle(
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: FontWeight.w600,
             color: tokens.textPrimary,
           ),
         ),
-        backgroundColor: AppPageBackground.color(context, tokens.surface),
+        backgroundColor: AppPageBackground.color(context, tokens.background),
         elevation: 0,
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           if (_allItems.isNotEmpty)
             IconButton(
               icon: Icon(Icons.delete_sweep_outlined,
@@ -220,36 +230,14 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
               tooltip: '清空记录',
               onPressed: _confirmClearAll,
             ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: AppTabBarSurface(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: tokens.surface,
-              borderRadius: BorderRadius.zero,
-              border: Border(
-                  bottom: BorderSide(
-                      color:
-                          context.watch<ThemeProvider?>()?.frostedGlass == true
-                              ? Colors.transparent
-                              : tokens.divider)),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: false,
-              indicatorColor: tokens.primary,
-              labelColor: tokens.primary,
-              unselectedLabelColor: tokens.textSecondary,
-              labelStyle:
-                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              unselectedLabelStyle: const TextStyle(fontSize: 14),
-              tabs: _tabs.map((t) => Tab(text: t.label)).toList(),
-            ),
+        ])],
+        bottom: AppTabBarSurface(
+          child: TabBar(
+            controller: _tabController,
+            tabs: _tabs.map((t) => Tab(text: t.label)).toList(),
           ),
         ),
-      ),
+      )),
       body: _isLoading
           ? Center(child: CircularProgressIndicator(color: tokens.primary))
           : _buildList(tokens),
@@ -260,25 +248,10 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
     final items = _filteredItems;
 
     if (items.isEmpty) {
-      return Center(
-        child: AppCardSurface(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.history_toggle_off_rounded,
-                  size: 64, color: tokens.textSecondary),
-              const SizedBox(height: 16),
-              Text(
-                '暂无浏览记录',
-                style: TextStyle(fontSize: 15, color: tokens.textSecondary),
-              ),
-            ],
-          ),
-        ),
+      return const StatePlaceholder(
+        icon: Icons.history_rounded,
+        title: '还没看过什么',
+        subtitle: '看过的帖子和资讯会留在这里。',
       );
     }
 
@@ -292,36 +265,17 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
     return ListView.builder(
       addRepaintBoundaries:
           context.watch<ThemeProvider?>()?.frostedGlass != true,
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       itemCount: grouped.keys.length,
       itemBuilder: (context, groupIdx) {
         final dateHeader = grouped.keys.elementAt(groupIdx);
         final groupItems = grouped[dateHeader]!;
 
-        return AppCardMaterial(
-          color: tokens.surface,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
-                child: Text(
-                  dateHeader,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textSecondary,
-                  ),
-                ),
-              ),
-              for (var index = 0; index < groupItems.length; index++) ...[
-                if (index > 0) const AppCardDivider.inset(),
-                _buildItemTile(groupItems[index], tokens),
-              ],
-            ],
-          ),
+        return SettingsSection(
+          title: dateHeader,
+          children: [
+            for (final item in groupItems) _buildItemTile(item, tokens),
+          ],
         );
       },
     );
@@ -329,9 +283,11 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
 
   Widget _buildItemTile(BrowsingHistoryItem item, AppThemeTokens tokens) {
     final timeStr = DateFormat('HH:mm').format(item.viewedAt);
-    final isNews = item.type == BrowsingHistoryType.campusNews;
 
-    return Dismissible(
+    return CollapseRemoval(
+      key: ValueKey('history-row-${item.id}'),
+      removing: _removing.contains(item.id),
+      child: Dismissible(
       key: Key(item.id),
       direction: DismissDirection.endToStart,
       background: Container(
@@ -344,37 +300,9 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
       child: InkWell(
         onTap: () => _openDetail(item),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 类型标签（Section 30: 必须直接显示文字，不能只靠图标区别）
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isNews
-                      ? (tokens.isDark
-                          ? const Color(0xFF1E3A34)
-                          : const Color(0xFFE8F5F1))
-                      : (tokens.isDark
-                          ? const Color(0xFF2C253B)
-                          : const Color(0xFFF3EBF9)),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  item.type.label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: isNews
-                        ? tokens.primary
-                        : (tokens.isDark
-                            ? const Color(0xFFC084FC)
-                            : const Color(0xFF7C3AED)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
               // 标题与附加信息
               Expanded(
                 child: Column(
@@ -385,42 +313,26 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w500,
                         color: tokens.textPrimary,
-                        height: 1.3,
+                        height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        if (item.authorSnapshot != null &&
-                            item.authorSnapshot!.isNotEmpty) ...[
-                          Flexible(
-                            child: Text(
-                              item.authorSnapshot!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: tokens.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text('·',
-                              style: TextStyle(
-                                  color: tokens.textDisabled, fontSize: 12)),
-                          const SizedBox(width: 8),
-                        ],
-                        Text(
-                          timeStr,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        item.type.label,
+                        if (item.authorSnapshot?.isNotEmpty ?? false)
+                          item.authorSnapshot!,
+                        timeStr,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: tokens.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -429,12 +341,12 @@ class _BrowsingHistoryScreenState extends State<BrowsingHistoryScreen>
                 icon: Icon(Icons.close_rounded,
                     size: 18, color: tokens.textDisabled),
                 tooltip: '删除此条记录',
-                onPressed: () => _deleteItem(item),
+                onPressed: () => _collapseAndDelete(item),
               ),
             ],
           ),
         ),
       ),
-    );
+    ),);
   }
 }

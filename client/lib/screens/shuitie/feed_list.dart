@@ -3,7 +3,13 @@ part of '../shuitie_screen.dart';
 extension _FeedList on _ShuitieScreenState {
   Widget _buildFeedContent(bool isDark, {required bool immersive}) {
     _scheduleRestoredScroll();
-    final config = _feed.currentConfig;
+    // 沉浸页头的大图只跟随一个列表，换列表时直接切换。
+    final slide = immersive ? null : _feedSlide;
+    final pages = {
+      _feed.currentModeIndex,
+      if (slide != null) ...[slide.from, slide.to],
+    }.toList()
+      ..sort();
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: _handleFeedSwipeStart,
@@ -16,24 +22,39 @@ extension _FeedList on _ShuitieScreenState {
           commit: false,
         ));
       },
-      child: RefreshIndicator(
-        edgeOffset: immersive
-            ? MediaQuery.paddingOf(context).top + _homeControlsHeight
-            : 0,
+      child: AppRefreshIndicator(
+        edgeOffset: MediaQuery.paddingOf(context).top + _homeControlsHeight,
         onRefresh: () async {
           await _feed.refresh();
           await _feed.loadAnnouncements();
         },
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _homeFeedMaxWidth),
-            child: _buildFeedModeList(
-              isDark,
-              config.key,
-              config,
-              config.remoteSort ?? 'all',
-              immersive: immersive,
-            ),
+        child: ClipRect(
+          clipBehavior: slide == null ? Clip.none : Clip.hardEdge,
+          child: Stack(
+            key: _feedPagerKey,
+            fit: StackFit.expand,
+            children: [
+              for (final index in pages)
+                _FeedPage(
+                  key: ValueKey('feed-page-${kFeedModes[index].key}'),
+                  index: index,
+                  slide: slide,
+                  position: _feedVisualIndexListenable,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(maxWidth: _homeFeedMaxWidth),
+                      child: _buildFeedModeList(
+                        isDark,
+                        kFeedModes[index].key,
+                        kFeedModes[index],
+                        kFeedModes[index].remoteSort ?? 'all',
+                        immersive: immersive,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -177,13 +198,19 @@ extension _FeedList on _ShuitieScreenState {
                         hasScrollBody: false,
                         child: _buildFollowingPlaceholder(isDark),
                       )
-                    else if (isFeedLoading && posts.isEmpty)
+                    else if (posts.isEmpty &&
+                        (isFeedLoading ||
+                            // 只是被拖出来预览的列表还没开始加载。
+                            (mode != _feed.feedMode &&
+                                !context
+                                    .read<PostProvider>()
+                                    .hasLoadedFor(1, sort: sort))))
                       SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (context, index) => Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: _buildFeedSkeleton(isDark),
-                          ),
+                          (context, index) {
+                            _revealFeedModes.add(mode);
+                            return _buildFeedSkeleton();
+                          },
                           childCount: 3,
                         ),
                       )
@@ -202,12 +229,8 @@ extension _FeedList on _ShuitieScreenState {
                             ? _buildFollowingEmptyState(isDark)
                             : _buildEmptyState(
                                 isDark,
-                                title: _feed.searchQuery.isNotEmpty
-                                    ? '没有找到匹配帖子'
-                                    : '暂无帖子',
-                                subtitle: _feed.searchQuery.isNotEmpty
-                                    ? '目前只按帖子标题搜索，换个标题关键词试试'
-                                    : '发布第一条帖子吧',
+                                title: '暂无帖子',
+                                subtitle: '发布第一条帖子吧',
                                 onRetry: _feed.refresh,
                               ),
                       )
@@ -216,7 +239,6 @@ extension _FeedList on _ShuitieScreenState {
                         SliverToBoxAdapter(
                           child: PinnedPostSummaryBar(
                             posts: pinnedPosts,
-                            isDark: isDark,
                             label: '置顶',
                             onOpenPost: (post) {
                               if (_useSplitLayout) {
@@ -233,26 +255,34 @@ extension _FeedList on _ShuitieScreenState {
                       SliverList(
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final post = normalPosts[index];
+                          // 点赞不重建列表，点击时取这条帖子的最新状态。
+                          Post latest() =>
+                              context.read<PostProvider>().postFor(post.id) ??
+                              post;
                           final isSelected = _selectedPost?.id == post.id &&
                               _selectedUserId == null &&
                               _useSplitLayout;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Container(
-                              decoration: isSelected
-                                  ? BoxDecoration(
-                                      borderRadius: BorderRadius.circular(20),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Theme.of(context)
-                                              .primaryColor
-                                              .withValues(alpha: 0.15),
-                                          blurRadius: 20,
-                                          spreadRadius: 2,
+                          final reveal = _revealFeedModes.contains(mode);
+                          if (reveal && index == 0) {
+                            WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _revealFeedModes.remove(mode));
+                          }
+                          return ContentReveal(
+                            index: index,
+                            enabled: reveal,
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(
+                                border: isSelected
+                                    ? Border(
+                                        left: BorderSide(
+                                          color: AppThemeTokens.of(context)
+                                              .primary,
+                                          width: 3,
                                         ),
-                                      ],
-                                    )
-                                  : null,
+                                      )
+                                    : null,
+                              ),
                               child: FeedExposureTracker(
                                 post: post,
                                 feedKind: sort,
@@ -266,12 +296,12 @@ extension _FeedList on _ShuitieScreenState {
                                 eventService: _feedEventService,
                                 child: ThemeOrnamented(
                                   slot: 'postCard',
+                                  inset: 36,
                                   child: CommunityPostCard(
                                     post: post,
-                                    postVariant: PostCardVariant.homeFeed,
                                     onAuthorTap: _openUserInSplit,
                                     onPostAction: (action) =>
-                                        _handlePostAction(post, action),
+                                        _handlePostAction(latest(), action),
                                     allowNotInterested: sort == 'all',
                                     onCommentTap: (commentPost) {
                                       if (_useSplitLayout) {
@@ -292,14 +322,11 @@ extension _FeedList on _ShuitieScreenState {
                                       }
                                     },
                                     onTap: () {
-                                      if (_exitSearchInputMode()) {
-                                        return;
-                                      }
                                       if (_useSplitLayout) {
-                                        _openPostInSplit(post,
+                                        _openPostInSplit(latest(),
                                             feedKind: sort, position: index);
                                       } else {
-                                        _openFeedDetail(post,
+                                        _openFeedDetail(latest(),
                                             sort: sort, position: index);
                                       }
                                     },
@@ -425,11 +452,7 @@ extension _FeedList on _ShuitieScreenState {
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh, size: 18),
                 label: const Text('刷新试试'),
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: OutlinedButton.styleFrom(),
               ),
             ],
           ],
@@ -438,77 +461,85 @@ extension _FeedList on _ShuitieScreenState {
     );
   }
 
-  Widget _buildFeedSkeleton(bool isDark) {
-    final fill = AppThemeTokens.of(context).surfaceMuted;
-    final border = AppThemeTokens.of(context).divider;
-    Widget bar(double width, {double height = 12}) {
-      return Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: fill,
-          borderRadius: BorderRadius.circular(AppShape.of(context).sm),
-        ),
-      );
-    }
+  Widget _buildFeedSkeleton() {
+    final tokens = AppThemeTokens.of(context);
+    final fill = tokens.surfaceMuted;
+    Widget bar(double width, {double height = 12}) => Container(
+          width: width,
+          height: height,
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(AppShape.of(context).sm),
+          ),
+        );
 
     return AppCardSurface(
       key: const ValueKey('feed-skeleton-card'),
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppThemeTokens.of(context).card,
-        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
-        border: Border.all(color: border),
-      ),
-      child: Column(
+      applyCardStyle: false,
+      themeArt: false,
+      followCardOpacity: false,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: tokens.card),
+      child: SkeletonPulse(
+          child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  bar(92),
-                  const SizedBox(height: 6),
-                  bar(64, height: 10)
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          bar(220, height: 18),
-          const SizedBox(height: AppSpacing.sm),
-          bar(double.infinity),
-          const SizedBox(height: 6),
-          bar(180),
-          const SizedBox(height: AppSpacing.sm),
-          Container(
-            width: double.infinity,
-            height: 92,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(AppShape.of(context).md),
+          CircleAvatar(radius: 20, backgroundColor: fill),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bar(132),
+                bar(double.infinity),
+                bar(180),
+                Container(
+                  height: 132,
+                  decoration: BoxDecoration(
+                    color: fill,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              bar(38, height: 10),
-              bar(38, height: 10),
-              bar(38, height: 10),
-              bar(38, height: 10)
-            ],
-          ),
         ],
-      ),
+      )),
     );
   }
+}
+
+/// 滑动中的一个列表。两个列表始终首尾相接，隔着几个标签切换也只滑一屏。
+class _FeedPage extends StatelessWidget {
+  const _FeedPage({
+    super.key,
+    required this.index,
+    required this.slide,
+    required this.position,
+    required this.child,
+  });
+
+  final int index;
+  final ({int from, int to})? slide;
+  final ValueListenable<double> position;
+  final Widget child;
+
+  double _offset(double visual) {
+    final slide = this.slide;
+    if (slide == null) return 0;
+    final progress = (visual - slide.from) / (slide.to - slide.from);
+    final side = slide.to > slide.from ? 1 : -1;
+    return side * ((index == slide.to ? 1 : 0) - progress);
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: position,
+        child: RepaintBoundary(child: child),
+        builder: (context, visual, child) => FractionalTranslation(
+          translation: Offset(_offset(visual), 0),
+          child: child,
+        ),
+      );
 }

@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import '../../config/api_constants.dart';
 import '../../models/reply.dart';
 import '../../screens/image_viewer_screen.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/post_image_cache.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 /// 回复图片的分层预览组件。
 ///
@@ -45,15 +47,12 @@ class ReplyImageMedia extends StatelessWidget {
         final displaySize = _displaySize(image, maxSize);
         return GestureDetector(
           key: ValueKey('reply-image-${image.replyId}-${image.id}'),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ImageViewerScreen(
+          onTap: () => openImageViewer(
+              context,
+              ImageViewerScreen(
                 items: validImages.map(viewerItemFor).toList(growable: false),
                 initialIndex: index,
-              ),
-            ),
-          ),
+              )),
           onLongPress: onImageLongPress == null
               ? null
               : () => onImageLongPress!(imageUrls[index]),
@@ -191,10 +190,10 @@ class ReplyImageMedia extends StatelessWidget {
       fit: BoxFit.contain,
       memCacheWidth: selection.shouldResize ? target.width : null,
       memCacheHeight: selection.shouldResize ? target.height : null,
-      placeholder: (_, __) => SizedBox(
+      placeholder: (context, _) => SizedBox(
         width: width,
         height: height,
-        child: const ColoredBox(color: Color(0xFFEDEEF0)),
+        child: ColoredBox(color: AppThemeTokens.of(context).surfaceMuted),
       ),
       errorWidget: (_, __, ___) =>
           fallback.url.isNotEmpty && fallback.url != selection.url

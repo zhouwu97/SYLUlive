@@ -36,7 +36,7 @@ class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
 Map<String, dynamic> _post(int id, String title, DateTime createdAt) => {
       'id': id,
       'title': title,
-      'content': '内容 $id',
+      'content': '',
       'board_id': 1,
       'author_id': 1,
       'created_at': createdAt.toUtc().toIso8601String(),

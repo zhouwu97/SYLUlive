@@ -2,7 +2,7 @@ part of '../shuitie_screen.dart';
 
 class _ShuitieController extends ChangeNotifier {
   _ShuitieController(
-      this._auth, this._posts, this._feedScrollControllers, this._runSearch) {
+      this._auth, this._posts, this._feedScrollControllers) {
     final authProvider = _auth();
     _wasLoggedIn = authProvider.isLoggedIn;
     _lastAccountId = authProvider.user?.id;
@@ -11,7 +11,6 @@ class _ShuitieController extends ChangeNotifier {
   final AuthProvider Function() _auth;
   final PostProvider Function() _posts;
   final Map<String, ScrollController> _feedScrollControllers;
-  final Future<void> Function(String) _runSearch;
   bool _active = true;
 
   @override
@@ -44,8 +43,6 @@ class _ShuitieController extends ChangeNotifier {
   bool checkinStatusLoading = false;
   bool checkinStatusError = false;
   String feedMode = kFeedModes[kDefaultFeedModeIndex].key; // 'all'
-  String searchQuery = '';
-  List<Post> searchResults = [];
   bool checkedIn = false;
   int streakDays = 0;
   FeedModeConfig get currentConfig =>
@@ -226,8 +223,6 @@ class _ShuitieController extends ChangeNotifier {
   }
 
   List<Post> resolveVisiblePosts(List<Post> posts, String mode) {
-    if (searchQuery.isNotEmpty) return searchResults;
-
     // UX-2.8：排序/过滤权威在服务端（sort=time/all/featured/following）。
     // 客户端只做原样透传，不再做 3 天过滤、take(12) 或 createdAt 二次排序，
     // 避免“最新”时间线与服务端不一致。
@@ -248,10 +243,10 @@ class _ShuitieController extends ChangeNotifier {
     if (!_active) return;
     // 如果在刷新期间用户已切换了模式，丢弃本次结果，避免数据污染
     if (feedMode != modeAtStart) return;
-    if (searchQuery.isNotEmpty) {
-      await _runSearch(searchQuery);
-    }
   }
+
+  /// 从通知页回来后刷新铃铛红点和回复提醒。
+  Future<void> reloadUnreadReplies() => _loadUnreadReplyNotifications();
 
   Future<void> _loadUnreadReplyNotifications() async {
     final requestSerial = ++_unreadReplyLoadSerial;

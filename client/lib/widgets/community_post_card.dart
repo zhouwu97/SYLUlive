@@ -15,7 +15,6 @@ class CommunityPostCard extends StatelessWidget {
   final ValueChanged<Post>? onCommentTap;
   final bool disableAuthorNavigation;
   final PollCardVariant pollVariant;
-  final PostCardVariant postVariant;
 
   /// 卡片右上角操作菜单回调（FEED-3），透传给 PostCard / PollPostCard。
   final ValueChanged<FeedPostAction>? onPostAction;
@@ -32,7 +31,6 @@ class CommunityPostCard extends StatelessWidget {
     this.onCommentTap,
     this.disableAuthorNavigation = false,
     this.pollVariant = PollCardVariant.homeCompact,
-    this.postVariant = PostCardVariant.standard,
     this.onPostAction,
     this.allowNotInterested = true,
     this.allowHideAuthor = true,
@@ -43,6 +41,7 @@ class CommunityPostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (post.isPoll) {
       return PollPostCard(
+        key: ValueKey(post.id),
         post: post,
         onTap: onTap,
         onAuthorTap: disableAuthorNavigation ? null : onAuthorTap,
@@ -54,9 +53,10 @@ class CommunityPostCard extends StatelessWidget {
         allowReport: allowReport,
       );
     }
+    // 列表增删后不沿用别的帖子的点赞动画状态。
     return PostCard(
+      key: ValueKey(post.id),
       post: post,
-      variant: postVariant,
       onTap: onTap,
       onAuthorTap: onAuthorTap,
       onCommentTap: onCommentTap,

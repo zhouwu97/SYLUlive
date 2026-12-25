@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/features/theme_pack/theme_contrast.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -33,7 +34,7 @@ import '../helpers/load_test_fonts.dart';
 Map<String, dynamic> _post(int id, {bool market = true}) => {
       'id': id,
       'title': market ? '平板商品 $id' : '主页帖子 $id',
-      'content': '测试内容',
+      'content': '',
       'board_id': market ? 2 : 1,
       'post_type': market ? 'sell' : 'normal',
       'price': market ? 50 : null,
@@ -271,27 +272,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final list in [true, false]) {
-    testWidgets('集市卡片头像也在右栏打开作者 list=$list', (tester) async {
-      final h = await _show(tester);
-      await h.theme.setMarketIsListView(list);
-      await _advance(tester);
-      final avatar = find
-          .descendant(
-              of: find.byType(MarketPostCard).first,
-              matching: find.byType(CachedAvatar))
-          .first;
-      await tester.tap(avatar);
-      await _advance(tester);
-      expect(find.byType(UserHomeScreen), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(UserHomeScreen)).dx, 484);
-      expect(h.root.currentState!.canPop(), isFalse);
-      await tester.binding.handlePopRoute();
-      await _advance(tester);
-      expect(find.text('选择左侧商品查看详情'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  }
+  testWidgets('集市列表卡片头像也在右栏打开作者', (tester) async {
+    final h = await _show(tester);
+    await h.theme.setMarketIsListView(true);
+    await _advance(tester);
+    final avatar = find
+        .descendant(
+            of: find.byType(MarketPostCard).first,
+            matching: find.byType(CachedAvatar))
+        .first;
+    await tester.tap(avatar);
+    await _advance(tester);
+    expect(find.byType(UserHomeScreen), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(UserHomeScreen)).dx, 484);
+    expect(h.root.currentState!.canPop(), isFalse);
+    await tester.binding.handlePopRoute();
+    await _advance(tester);
+    expect(find.text('选择左侧商品查看详情'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('集市收窄再展开保留回复、焦点及列表滚动，窄屏返回恢复列表', (tester) async {
     await _show(tester,
@@ -405,6 +404,8 @@ void main() {
   testWidgets('集市搜索晚到响应不能回填新会话', (tester) async {
     final adapter = _Adapter()..searchGate = Completer<void>();
     final h = await _show(tester, adapter: adapter);
+    await tester.tap(find.byTooltip('搜索'));
+    await _advance(tester);
     await tester.enterText(find.byType(TextField), '旧会话');
     await _advance(tester);
     h.auth.changeSession(id: 3);
@@ -413,25 +414,25 @@ void main() {
     await _advance(tester);
     expect(find.text('平板商品 299'), findsNothing);
     expect(find.text('平板商品 201'), findsOneWidget);
-    expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    expect(find.text('旧会话'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('集市发布入口固定在列表上方，不遮住商品，游客仍需登录', (tester) async {
+  testWidgets('集市发布入口下滑收起、回到顶部恢复，游客仍需登录', (tester) async {
     final h = await _show(tester,
         size: const Size(360, 800),
         scale: 1.3,
         adapter: _Adapter()..posts = List.generate(12, (i) => _post(201 + i)));
     h.auth.changeSession(login: false);
     await _advance(tester);
-    final publish = find.text('发布');
+    final publish = find.byTooltip('发布').first;
     final list = find.descendant(
         of: find.byKey(const ValueKey('market-master-pane')),
         matching: find.byType(CustomScrollView));
     final position = tester.getRect(publish);
-    expect(position.bottom, lessThan(tester.getTopLeft(list).dy));
     await tester.drag(list, const Offset(0, -200));
+    await _advance(tester);
+    await tester.drag(list, const Offset(0, 400));
     await _advance(tester);
     expect(tester.getRect(publish), position);
     await tester.tap(publish);
@@ -468,11 +469,11 @@ void main() {
     await _show(tester, profile: true, dark: true);
     final follow = find.text('关注');
     final label = tester.widget<Text>(follow);
-    final scheme = Theme.of(tester.element(follow)).colorScheme;
+    final fill = AppThemeTokens.of(tester.element(follow)).primaryFill;
     final surface = tester.widget<Material>(find.ancestor(
       of: follow,
       matching: find.byWidgetPredicate(
-          (widget) => widget is Material && widget.color == scheme.primary),
+          (widget) => widget is Material && widget.color == fill),
     ));
     expect(ThemeContrast.ratio(label.style!.color!, surface.color!),
         greaterThanOrEqualTo(4.5));

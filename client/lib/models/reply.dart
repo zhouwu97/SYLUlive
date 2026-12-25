@@ -123,7 +123,8 @@ class Reply {
 
   bool get hasSticker => stickerId?.trim().isNotEmpty == true;
 
-  String get _displayReplyTargetName {
+  /// 回复对象的昵称，不知道时为空。
+  String get replyTargetName {
     final explicitName = replyToName.trim();
     if (explicitName.isNotEmpty || parentReplyId == null) return explicitName;
     // 旧版只约定开头的单词 @昵称；含空格的名字必须依赖明确元数据。
@@ -133,16 +134,18 @@ class Reply {
   /// 回复关系由元数据表达，正文不必包含 @；兼容旧版正文里的同名提及。
   String get replyTargetPrefix => parentReplyId == null
       ? ''
-      : '回复 @${_displayReplyTargetName.isEmpty ? '同学' : _displayReplyTargetName}：';
+      : '@${replyTargetName.isEmpty ? '同学' : replyTargetName} ';
 
-  String get displayContent {
-    final targetName = _displayReplyTargetName;
-    var body = hasTextContent ? content : '';
-    if (targetName.isNotEmpty && body.startsWith('@$targetName ')) {
-      body = body.substring(targetName.length + 2);
-    }
-    return '$replyTargetPrefix$body';
+  /// 去掉开头对回复对象的提及后的正文。
+  String get bodyContent {
+    final targetName = replyTargetName;
+    final body = hasTextContent ? content : '';
+    return targetName.isNotEmpty && body.startsWith('@$targetName ')
+        ? body.substring(targetName.length + 2)
+        : body;
   }
+
+  String get displayContent => '$replyTargetPrefix$bodyContent';
 
   bool get hasTextContent {
     final text = content.trim();

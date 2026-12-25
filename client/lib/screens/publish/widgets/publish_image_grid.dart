@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../../../theme/app_theme_tokens.dart';
 import '../../../config/api_constants.dart';
 import '../../../models/publish_image_item.dart';
+import '../../../theme/app_colors.dart';
 import '../../../theme/app_motion.dart';
 import 'dashed_outline.dart';
 import '../../../widgets/app_card.dart';
@@ -16,7 +18,8 @@ import '../../../providers/theme_provider.dart';
 /// 第一张标记「封面」。支持长按拖拽排序（Add 按钮不参与）。
 /// 空状态展示添加入口，水帖页渲染成单个虚线上传卡片。
 class PublishImageGrid extends StatelessWidget {
-  static const Color _marketAccent = Color(0xFFFF7A45);
+  static Color _marketAccent(bool isDark) =>
+      isDark ? const Color(0xFF7AB0FF) : AppColors.brandPrimary;
 
   final List<PublishImageItem> images;
   final bool canAddMore;
@@ -67,7 +70,7 @@ class PublishImageGrid extends StatelessWidget {
         child: SizedBox(
           width: tileSize,
           height: tileSize,
-          child: _buildAddCell(isDark),
+          child: _buildAddCell(context),
         ),
       );
     }
@@ -95,7 +98,7 @@ class PublishImageGrid extends StatelessWidget {
                 // ---- 添加入口：空状态在首位，有图片时在末尾；不参与排序 ----
                 final isAddSlot = (totalImages == 0) || (index == totalImages);
                 if (isAddSlot) {
-                  return _buildAddCell(isDark);
+                  return _buildAddCell(context);
                 }
 
                 final item = images[index];
@@ -252,8 +255,8 @@ class PublishImageGrid extends StatelessWidget {
                 color: hasImage
                     ? Colors.transparent
                     : isDark
-                        ? _marketAccent.withValues(alpha: 0.42)
-                        : _marketAccent.withValues(alpha: 0.28),
+                        ? _marketAccent(isDark).withValues(alpha: 0.42)
+                        : _marketAccent(isDark).withValues(alpha: 0.28),
                 radius: 18,
                 strokeWidth: 1.1,
                 dashLength: 6,
@@ -263,20 +266,20 @@ class PublishImageGrid extends StatelessWidget {
                   curve: Curves.easeOutCubic,
                   decoration: BoxDecoration(
                     color: isDark
-                        ? _marketAccent.withValues(alpha: 0.08)
+                        ? _marketAccent(isDark).withValues(alpha: 0.08)
                         : const Color(0xFFF8F8FF),
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: hasImage
                           ? Colors.transparent
-                          : _marketAccent.withValues(
+                          : _marketAccent(isDark).withValues(
                               alpha: isDark ? 0.10 : 0.06,
                             ),
                     ),
                     boxShadow: [
                       if (!isDark)
                         BoxShadow(
-                          color: _marketAccent.withValues(alpha: 0.07),
+                          color: _marketAccent(isDark).withValues(alpha: 0.07),
                           blurRadius: 18,
                           offset: const Offset(0, 8),
                         ),
@@ -462,30 +465,30 @@ class PublishImageGrid extends StatelessWidget {
             height: 52,
             decoration: BoxDecoration(
               color: isDark
-                  ? _marketAccent.withValues(alpha: 0.16)
-                  : _marketAccent.withValues(alpha: 0.08),
+                  ? _marketAccent(isDark).withValues(alpha: 0.16)
+                  : _marketAccent(isDark).withValues(alpha: 0.08),
               shape: BoxShape.circle,
               boxShadow: [
                 if (!isDark)
                   BoxShadow(
-                    color: _marketAccent.withValues(alpha: 0.10),
+                    color: _marketAccent(isDark).withValues(alpha: 0.10),
                     blurRadius: 14,
                     offset: const Offset(0, 7),
                   ),
               ],
             ),
-            child: const Icon(
+            child: Icon(
               Icons.photo_camera_rounded,
               size: 29,
-              color: _marketAccent,
+              color: _marketAccent(isDark),
             ),
           ),
           const SizedBox(height: 10),
           Text(
             addLabel,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
-              color: _marketAccent,
+              color: _marketAccent(isDark),
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -512,41 +515,27 @@ class PublishImageGrid extends StatelessWidget {
     );
   }
 
-  Widget _buildAddCell(bool isDark) {
+  Widget _buildAddCell(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
     return GestureDetector(
       onTap: onAdd,
-      child: DashedOutline(
-        color: isDark
-            ? _marketAccent.withValues(alpha: 0.55)
-            : _marketAccent.withValues(alpha: 0.34),
-        radius: _radius + 4,
-        child: AppCardSurface(
-          key: const ValueKey('publish-image-add-surface'),
-          decoration: BoxDecoration(
-            color: isDark
-                ? _marketAccent.withValues(alpha: 0.08)
-                : const Color(0xFFFFF0E8),
-            borderRadius: BorderRadius.circular(_radius + 4),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.add_a_photo_outlined,
-                size: compact ? 30 : 34,
-                color: _marketAccent,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                addLabel,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: _marketAccent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
+      child: AppCardSurface(
+        key: const ValueKey('publish-image-add-surface'),
+        decoration: BoxDecoration(
+          color: tokens.card,
+          borderRadius: BorderRadius.circular(_radius + 4),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_photo_alternate_rounded,
+                size: 28, color: tokens.textSecondary),
+            const SizedBox(height: 6),
+            Text(
+              addLabel,
+              style: TextStyle(fontSize: 13, color: tokens.textSecondary),
+            ),
+          ],
         ),
       ),
     );

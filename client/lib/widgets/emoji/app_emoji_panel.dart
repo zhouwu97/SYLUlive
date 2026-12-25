@@ -789,9 +789,6 @@ class _AppEmojiPanelState extends State<AppEmojiPanel> {
                   side: BorderSide(
                     color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 8,

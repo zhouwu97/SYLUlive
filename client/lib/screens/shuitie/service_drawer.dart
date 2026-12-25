@@ -1,30 +1,8 @@
 part of '../shuitie_screen.dart';
 
 extension _ServiceDrawer on _ShuitieScreenState {
-  void _openMessages() {
-    final auth = context.read<AuthProvider>();
-    if (!auth.isLoggedIn) {
-      Navigator.pushNamed(context, '/login');
-      return;
-    }
-    if (!PrivateChatPolicy.enabled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(PrivateChatPolicy.disabledHint)),
-      );
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const ChatListScreen()),
-    );
-  }
-
   void _openWaterSectionDirectoryKeepingPanel() {
     _openPageKeepingPanel(const WaterSectionDirectoryScreen());
-  }
-
-  void _openWaterSectionKeepingPanel(WaterSection section) {
-    _openPageKeepingPanel(WaterCategoryFeedRoute.fromSection(section));
   }
 
   /// 打开页面但不关闭校园服务侧边栏：直接在 rootNavigator 上 push，
@@ -120,7 +98,6 @@ extension _ServiceDrawer on _ShuitieScreenState {
                   checkInError: _feed.checkinStatusError && auth.isLoggedIn,
                   onRetryCheckIn: () =>
                       _feed.ensureCheckinStatusLoaded(force: true),
-                  showCheckInDot: _feed.showCheckInDot,
                   announcements: _feed.announcements,
                   unreadAnnouncements: _feed.unreadAnnouncements,
                   waterSections:
@@ -147,8 +124,8 @@ extension _ServiceDrawer on _ShuitieScreenState {
                   onOpenWaterSectionDirectory: () {
                     _openWaterSectionDirectoryKeepingPanel();
                   },
-                  onOpenWaterSection: (WaterSection section) {
-                    _openWaterSectionKeepingPanel(section);
+                  onOpenPolls: () {
+                    _openPageKeepingPanel(const PollCenterScreen());
                   },
                 );
               },

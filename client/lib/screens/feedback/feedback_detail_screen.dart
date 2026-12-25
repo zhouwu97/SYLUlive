@@ -20,6 +20,10 @@ import '../../services/publish_session_scope.dart';
 import '../image_viewer_screen.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/feedback_diagnostics_card.dart';
+import '../../theme/app_theme_tokens.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class FeedbackDetailScreen extends StatefulWidget {
   final int ticketId;
@@ -254,9 +258,11 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
   String _formatDateTime(DateTime value) {
     final dt = AppTime.toShanghai(value);
-    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    return '${_formatDay(dt)} ${_formatMessageTime(value)}';
   }
+
+  String _formatDay(DateTime dt) =>
+      '${dt.year == DateTime.now().year ? '' : '${dt.year} 年 '}${dt.month} 月 ${dt.day} 日';
 
   String _formatMessageTime(DateTime value) {
     final dt = AppTime.toShanghai(value);
@@ -476,7 +482,6 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               maxLines: 3,
               decoration: const InputDecoration(
                 hintText: '输入具体情况……',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -552,7 +557,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius:
             BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
@@ -573,7 +578,9 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 leading: const Icon(Icons.sync_alt, color: Colors.teal),
                 title: const Text('更新处理进度与状态'),
                 subtitle: Text('当前状态：${_ticket!.adminStatusDisplayName}'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showUpdateStatusDialog();
@@ -585,7 +592,9 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     color: Colors.orange),
                 title: const Text('请求用户补充信息'),
                 subtitle: const Text('结构化勾选截图、复现步骤等'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showRequestInfoDialog();
@@ -596,7 +605,9 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 leading: const Icon(Icons.flag_outlined, color: Colors.indigo),
                 title: const Text('设置优先级与负责人'),
                 subtitle: Text('当前优先级：${_ticket!.priority}'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showUpdatePriorityDialog();
@@ -658,7 +669,6 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     controller: noteController,
                     decoration: const InputDecoration(
                       hintText: '例如：内测版 v2.8.3 或 已定位问题',
-                      border: OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -773,7 +783,6 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                   maxLines: 2,
                   decoration: const InputDecoration(
                     hintText: '请输入具体指导说明……',
-                    border: OutlineInputBorder(),
                   ),
                 ),
               ],
@@ -955,12 +964,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
-          width: 0.8,
-        ),
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -980,15 +985,18 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.brandPrimary.withValues(alpha: 0.12),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Text(
                   _ticket!.statusLabel(isAdmin: widget.isAdmin),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.brandPrimary,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ),
@@ -1035,9 +1043,9 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                 dense: true,
                 title: Text(
                   '状态变迁记录 (${_history.length})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.brandPrimary,
+                    color: Theme.of(context).colorScheme.primary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1091,12 +1099,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
-          width: 0.8,
-        ),
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1105,11 +1109,14 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
             children: [
               CircleAvatar(
                 radius: 16,
-                backgroundColor: AppColors.brandPrimary.withValues(alpha: 0.15),
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.15),
                 child: Text(widget.isAdmin ? '用户' : '我',
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 13,
-                        color: AppColors.brandPrimary,
+                        color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.bold)),
               ),
               const SizedBox(width: 10),
@@ -1140,8 +1147,8 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               decoration: BoxDecoration(
                 color: isDark
                     ? Colors.white.withValues(alpha: 0.04)
-                    : const Color(0xFFF9FBFA),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+                    : const Color(0xFFF2F2F7),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1190,10 +1197,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
         return GestureDetector(
           onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ImageViewerScreen(
+            openImageViewer(context, ImageViewerScreen(
                   httpHeaders: {
                     'Authorization': 'Bearer ${auth.token}',
                   },
@@ -1204,9 +1208,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                       originalUrl: imgUrl,
                     ),
                   ],
-                ),
-              ),
-            );
+                ));
           },
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -1371,9 +1373,6 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                     backgroundColor: const Color(0xFFEA580C),
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
                   ),
                   child: const Text('立即补充信息'),
                 ),
@@ -1399,13 +1398,18 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               radius: 16,
               backgroundColor: msg.isUser
                   ? Color.alphaBlend(
-                      AppColors.brandPrimary.withValues(alpha: 0.15),
+                      Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.15),
                       Theme.of(context).colorScheme.surface)
                   : AppColors.brandPrimary,
               child: Text(msg.isUser ? '用户' : '官',
                   style: TextStyle(
                       fontSize: 11,
-                      color: msg.isUser ? AppColors.brandPrimary : Colors.white,
+                      color: msg.isUser
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.white,
                       fontWeight: FontWeight.bold)),
             ),
             const SizedBox(width: 8),
@@ -1416,12 +1420,12 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               decoration: BoxDecoration(
                 color: isOutgoing
                     ? AppColors.brandPrimary
-                    : (isDark ? const Color(0xFF1E2226) : Colors.white),
+                    : (isDark ? const Color(0xFF1E2126) : Colors.white),
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 border: !isOutgoing
                     ? Border.all(
                         color:
-                            isDark ? Colors.white12 : const Color(0xFFE2EFEA),
+                            isDark ? Colors.white12 : const Color(0xFFE4E4EA),
                       )
                     : null,
               ),
@@ -1441,7 +1445,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                             fontWeight: FontWeight.bold,
                             color: msg.isUser
                                 ? (isDark ? Colors.white70 : Colors.black54)
-                                : AppColors.brandPrimary,
+                                : Theme.of(context).colorScheme.primary,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -1460,7 +1464,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                       fontSize: 14,
                       color: isOutgoing
                           ? Colors.white
-                          : (isDark ? Colors.white : const Color(0xFF1F2328)),
+                          : (isDark ? Colors.white : const Color(0xFF16181D)),
                       height: 1.4,
                     ),
                   ),
@@ -1481,7 +1485,10 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                         decoration: BoxDecoration(
                           color: isOutgoing
                               ? Colors.white.withValues(alpha: 0.16)
-                              : AppColors.brandPrimary.withValues(alpha: 0.08),
+                              : Theme.of(context)
+                                  .colorScheme
+                                  .primary
+                                  .withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                         child: Row(
@@ -1492,7 +1499,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                               size: 14,
                               color: isOutgoing
                                   ? Colors.white
-                                  : AppColors.brandPrimary,
+                                  : Theme.of(context).colorScheme.primary,
                             ),
                             const SizedBox(width: 5),
                             Text(
@@ -1502,7 +1509,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                                 fontWeight: FontWeight.w600,
                                 color: isOutgoing
                                     ? Colors.white
-                                    : AppColors.brandPrimary,
+                                    : Theme.of(context).colorScheme.primary,
                               ),
                             ),
                           ],
@@ -1529,13 +1536,18 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               radius: 16,
               backgroundColor: msg.isUser
                   ? Color.alphaBlend(
-                      AppColors.brandPrimary.withValues(alpha: 0.15),
+                      Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.15),
                       Theme.of(context).colorScheme.surface)
                   : AppColors.brandPrimary,
               child: Text(msg.isUser ? '我' : '官',
                   style: TextStyle(
                       fontSize: 12,
-                      color: msg.isUser ? AppColors.brandPrimary : Colors.white,
+                      color: msg.isUser
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.white,
                       fontWeight: FontWeight.bold)),
             ),
           ],
@@ -1554,55 +1566,42 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: const Color(0xFFBBF7D0), width: 1.2),
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(Icons.check_circle_outline,
-                  color: Color(0xFF16A34A), size: 20),
+              Icon(Icons.check_circle_rounded,
+                  color: Color(0xFF16A34A), size: 22),
               SizedBox(width: 8),
               Text(
                 '问题已解决',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF15803D),
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             _ticket?.statusNote ?? '已完成修复并发布验证版本。请问你的问题是否已经解决？',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF166534)),
+            style: const TextStyle(fontSize: 14, height: 1.4),
           ),
           const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
+                child: FilledButton.tonal(
+                  style: AppThemeTokens.of(context).tonalButton,
                   onPressed: _reopenTicket,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFDC2626),
-                    side: const BorderSide(color: Color(0xFFFCA5A5)),
-                  ),
                   child: const Text('仍有问题'),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: _confirmResolved,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                  ),
                   child: const Text('确认解决'),
                 ),
               ),
@@ -1620,7 +1619,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
       return AppCardSurface(
         followCardOpacity: false,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         child: Row(
           children: [
             const Icon(Icons.lock_outline, size: 16, color: Colors.grey),
@@ -1643,7 +1642,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
       return AppCardSurface(
         followCardOpacity: false,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         child: Row(
           children: [
             const Icon(Icons.lock_outline, size: 16, color: Colors.grey),
@@ -1672,10 +1671,10 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
         MediaQuery.of(context).padding.bottom + 8,
       ),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E2226) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         border: Border(
           top: BorderSide(
-            color: isDark ? Colors.white12 : const Color(0xFFE8EEE9),
+            color: isDark ? Colors.white12 : const Color(0xFFE4E4EA),
             width: 0.8,
           ),
         ),
@@ -1756,7 +1755,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
             children: [
               IconButton(
                 icon: const Icon(Icons.add_photo_alternate_outlined),
-                color: AppColors.brandPrimary,
+                color: Theme.of(context).colorScheme.primary,
                 onPressed: _sending ? null : _pickAndUploadImage,
               ),
               Expanded(
@@ -1774,25 +1773,11 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
                       fontSize: 14,
                       color: isDark ? Colors.white38 : Colors.grey[400],
                     ),
-                    filled: true,
-                    fillColor: isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : const Color(0xFFF8FAF9),
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                        horizontal: 16, vertical: 10),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: BorderSide(
-                        color:
-                            isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      borderSide: BorderSide(
-                        color:
-                            isDark ? Colors.white12 : const Color(0xFFE2EFEA),
-                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
                     ),
                   ),
                 ),
@@ -1827,7 +1812,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius:
             BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
@@ -1852,8 +1837,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
 
   Widget _buildDateSeparator(DateTime value) {
     final dt = AppTime.toShanghai(value);
-    final label =
-        '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+    final label = _formatDay(dt);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -1888,21 +1872,20 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
     final themeProvider = context.watch<ThemeProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageBg = themeProvider.isCleanBackgroundMode && !isDark
-        ? const Color(0xFFFFFAF4)
+        ? const Color(0xFFF2F2F7)
         : Theme.of(context).colorScheme.surface;
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text(
           widget.isAdmin ? '工单处理详情' : '工单详情',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
         elevation: 0,
         backgroundColor: AppPageBackground.color(context, pageBg),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const BackButtonIcon(),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
@@ -1912,11 +1895,11 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               icon: const Icon(Icons.tune_rounded, size: 18),
               label: const Text('管理操作'),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.brandPrimary,
+                foregroundColor: Theme.of(context).colorScheme.primary,
               ),
             ),
         ],
-      ),
+      )),
       body: _loading
           ? const Center(
               child: SizedBox(
@@ -1942,7 +1925,7 @@ class _FeedbackDetailScreenState extends State<FeedbackDetailScreen>
               : Column(
                   children: [
                     Expanded(
-                      child: RefreshIndicator(
+                      child: AppRefreshIndicator(
                         onRefresh: () => _loadDetail(showLoading: false),
                         child: ListView(
                           controller: _scrollController,

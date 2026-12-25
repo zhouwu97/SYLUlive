@@ -6,11 +6,13 @@ import '../../widgets/app_page_background.dart';
 import '../../models/feedback_ticket.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
+import '../../theme/app_theme_tokens.dart';
 import 'feedback_create_screen.dart';
 import 'feedback_detail_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class FeedbackCenterScreen extends StatefulWidget {
   const FeedbackCenterScreen({super.key});
@@ -145,9 +147,9 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
   Color _getStatusColor(String status, bool isDark) {
     switch (status) {
       case 'pending':
-        return Colors.orange;
+        return AppThemeTokens.of(context).warning;
       case 'accepted':
-        return AppColors.brandPrimary;
+        return Theme.of(context).colorScheme.primary;
       case 'waiting_user':
         return const Color(0xFFE65100);
       case 'investigating':
@@ -157,7 +159,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
         return Colors.teal;
       case 'resolved':
       case 'closed':
-        return Colors.green;
+        return AppThemeTokens.of(context).success;
       default:
         return isDark ? Colors.white70 : Colors.grey;
     }
@@ -208,7 +210,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
     switch (type) {
       case 'bug':
         bg = isDark
-            ? Colors.red.withValues(alpha: 0.2)
+            ? AppThemeTokens.of(context).error.withValues(alpha: 0.2)
             : const Color(0xFFFFEEEE);
         fg = const Color(0xFFE53E3E);
         label = '问题反馈';
@@ -243,8 +245,8 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
   }
 
   Widget _buildTicketCard(FeedbackTicket ticket, bool isDark) {
-    final cardBg = isDark ? const Color(0xFF1E2226) : Colors.white;
-    final borderColor = isDark ? Colors.white12 : const Color(0xFFE8EEE9);
+    final cardBg = isDark ? const Color(0xFF1E2126) : Colors.white;
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFE4E4EA);
 
     return AppCardSurface(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -285,8 +287,8 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                         margin: const EdgeInsets.only(right: 6),
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                          color: Colors.red,
+                        decoration: BoxDecoration(
+                          color: AppThemeTokens.of(context).error,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -301,7 +303,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : const Color(0xFF1F2328),
+                    color: isDark ? Colors.white : const Color(0xFF16181D),
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -318,7 +320,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.04)
-                          : const Color(0xFFF8FAF9),
+                          : const Color(0xFFF2F2F7),
                       borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Text(
@@ -365,18 +367,14 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
     );
   }
 
-  Widget _buildTopBanner(bool isDark) {
+  Widget _buildTopBanner() {
+    final tokens = AppThemeTokens.of(context);
     return AppCardSurface(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color:
-            isDark ? const Color(0xFF1B2A27) : const Color(0xFFF0FDF8), // 清淡青绿底
+        color: tokens.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: isDark ? Colors.teal.shade900 : const Color(0xFFD1FAE5),
-          width: 0.8,
-        ),
       ),
       child: Row(
         children: [
@@ -389,7 +387,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF065F46),
+                    color: tokens.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -397,7 +395,7 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
                   '我们会持续跟进你的反馈',
                   style: TextStyle(
                     fontSize: 12,
-                    color: isDark ? Colors.white70 : const Color(0xFF047857),
+                    color: tokens.textSecondary,
                   ),
                 ),
               ],
@@ -418,14 +416,11 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
             style: appGlassButtonStyle(
                 context,
                 ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brandPrimary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: tokens.primaryFill,
+                  foregroundColor: tokens.onPrimaryFill,
                   elevation: 0,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
                   textStyle: TextStyle(
                     fontFamily:
                         Theme.of(context).textTheme.labelLarge?.fontFamily,
@@ -528,9 +523,9 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
     }
 
     final hasMore = _tabHasMore[tabIndex] ?? false;
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _loadTicketsForTab(tabIndex),
-      color: AppColors.brandPrimary,
+      color: Theme.of(context).colorScheme.primary,
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification.metrics.extentAfter < 300 &&
@@ -573,12 +568,12 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
     final themeProvider = context.watch<ThemeProvider>();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageBg = themeProvider.isCleanBackgroundMode && !isDark
-        ? const Color(0xFFFFFAF4)
+        ? const Color(0xFFF2F2F7)
         : Theme.of(context).colorScheme.surface;
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, pageBg),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: Text(
           '我的工单',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -590,50 +585,16 @@ class _FeedbackCenterScreenState extends State<FeedbackCenterScreen>
         elevation: 0,
         backgroundColor: AppPageBackground.color(context, pageBg),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const BackButtonIcon(),
           onPressed: () => Navigator.pop(context),
         ),
-      ),
+      )),
       body: Column(
         children: [
-          _buildTopBanner(isDark),
+          _buildTopBanner(),
           AppTabBarSurface(
-            height: 42,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : const Color(0xFFF1F5F3),
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
             child: TabBar(
               controller: _tabController,
-              automaticIndicatorColorAdjustment: false,
-              indicator: BoxDecoration(
-                color: (isDark ? const Color(0xFF262C33) : Colors.white)
-                    .withValues(
-                        alpha: themeProvider.shouldShowCustomBackground
-                            ? themeProvider.effectiveComponentOpacity
-                            : 1),
-                borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.transparent,
-              labelColor: isDark ? Colors.white : AppColors.brandPrimary,
-              unselectedLabelColor:
-                  isDark ? Colors.white54 : const Color(0xFF718096),
-              labelStyle:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-              unselectedLabelStyle: const TextStyle(fontSize: 13),
               tabs: _tabs.map((tab) => Tab(text: tab)).toList(),
             ),
           ),

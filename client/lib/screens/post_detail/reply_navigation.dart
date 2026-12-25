@@ -17,7 +17,7 @@ extension _ReplyNavigation on _PostDetailScreenState {
     }
 
     // 精确路径：目标不在已加载分页（第 6 页以后的根 / 第 51+ 条子回复）时，
-    // 用 context 接口拿目标与线程根，直接打开楼中楼 sheet 锚定目标，
+    // 用 context 接口拿目标与线程根，直接打开回复页锚定目标，
     // 不再盲翻分页页。
     final Reply target;
     final Reply root;
@@ -47,10 +47,10 @@ extension _ReplyNavigation on _PostDetailScreenState {
     if (!mounted || !session.isCurrent(auth)) {
       return;
     }
-    // 目标是根评论本身时打开线程 sheet；子回复目标则锚定到该条并高亮。
+    // 目标是根评论本身时打开回复页；子回复目标则锚定到该条并高亮。
     _timeline.observeThread([root, target], read);
     final anchored = target.parentReplyId != null;
-    await _showReplyThreadSheet(
+    await _openReplyThread(
       parentReply: root,
       anchorReply: anchored ? target : null,
     );

@@ -55,7 +55,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('https://example.com/download'));
+    await tester.longPress(find.textContaining('https://example.com/download'));
     await tester.pump();
 
     expect(copiedText, 'https://example.com/download');

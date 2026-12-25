@@ -9,7 +9,6 @@ import '../utils/share_position.dart';
 
 import '../platform/contracts/external_navigator.dart';
 import '../platform/contracts/text_boundary_resolver.dart';
-import '../theme/app_colors.dart';
 import '../utils/app_feedback.dart';
 import '../utils/smart_text_selection.dart';
 
@@ -91,8 +90,9 @@ class _PostContentLinkTextState extends State<PostContentLinkText> {
   bool _applyingSmartSelection = false;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 链接颜色取自主题，切换深浅色时要重建。
     _rebuildSpans();
   }
 
@@ -123,12 +123,12 @@ class _PostContentLinkTextState extends State<PostContentLinkText> {
     final spans = <TextSpan>[];
     var cursor = 0;
     final linkStyle = (widget.style ?? const TextStyle()).copyWith(
-      color: AppColors.brandPrimary,
+      color: Theme.of(context).colorScheme.primary,
       decoration: TextDecoration.underline,
-      decorationColor: AppColors.brandPrimary,
+      decorationColor: Theme.of(context).colorScheme.primary,
     );
     final highlightStyle = (widget.style ?? const TextStyle()).copyWith(
-      color: AppColors.brandPrimary,
+      color: Theme.of(context).colorScheme.primary,
       fontWeight: FontWeight.w500,
     );
 

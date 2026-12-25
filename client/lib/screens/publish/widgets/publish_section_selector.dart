@@ -2,16 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../models/water_section.dart';
 import '../../../theme/app_colors.dart';
-import '../../../theme/app_radius.dart';
-import '../../../theme/app_spacing.dart';
+import '../../../theme/app_palette.dart';
 import '../../../theme/app_text_styles.dart';
+import '../../../theme/app_theme_tokens.dart';
 import '../../../widgets/water_section/section_avatar.dart';
-import '../../../widgets/app_card.dart';
 
-/// Composer 顶部的一级版块选择器。
-///
-/// 普通 WaterSectionTag 不在这里展示；版块只表达“发布到哪里”，
-/// 话题由 PublishTopicSection 表达“正在说什么”。
+/// 发帖页正文下方的「发布到」一行，点开选择版块。
 class PublishSectionSelector extends StatelessWidget {
   final WaterSection section;
   final VoidCallback onTap;
@@ -24,148 +20,114 @@ class PublishSectionSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppThemeTokens.of(context);
     final accent = section.colorHex.isNotEmpty
-        ? colorHexToColor(section.colorHex, fallback: AppColors.brandPrimary)
-        : AppColors.brandPrimary;
+        ? colorHexToColor(section.colorHex, fallback: tokens.primary)
+        : tokens.primary;
+    final line = BorderSide(color: tokens.divider, width: .5);
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      child: Semantics(
-        button: true,
-        label: '发布到${section.title}',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '发布到',
-              style: AppTextStyles.titleMedium.copyWith(
-                fontSize: 16,
-                color: isDark
-                    ? AppColors.textPrimaryDark
-                    : AppColors.textPrimaryLight,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            InkWell(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          label: '发布到${section.title}',
+          excludeSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              child: AppCardSurface(
+              child: Container(
                 key: const ValueKey('publish-section-surface'),
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.brandSurfaceDark
-                      : AppColors.brandSurfaceLight,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: isDark
-                        ? AppColors.borderNormalDark
-                        : AppColors.borderSubtleLight,
-                  ),
+                  border: Border(top: line, bottom: line),
                 ),
                 child: Row(
                   children: [
-                    SectionAvatar(
-                      section: section,
-                      size: 28,
-                      radius: AppRadius.sm,
-                      accentColor: accent,
-                      isDark: isDark,
-                      showBorder: true,
-                      borderColor: accent.withValues(alpha: 0.18),
-                      borderWidth: 1,
+                    Text(
+                      '发布到',
+                      style: TextStyle(fontSize: 16, color: tokens.textPrimary),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
+                    const SizedBox(width: 16),
                     Expanded(
-                      child: Text(
-                        section.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.titleMedium.copyWith(
-                          fontSize: 16,
-                          color: isDark
-                              ? AppColors.textPrimaryDark
-                              : AppColors.textPrimaryLight,
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          SectionAvatar(
+                            section: section,
+                            size: 22,
+                            radius: 11,
+                            accentColor: accent,
+                            isDark: tokens.isDark,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              section.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.brandPrimary,
-                      size: 22,
-                    ),
+                    Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                   ],
                 ),
               ),
             ),
-            if (section.isSensitive) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _SensitiveNotice(
-                text: section.noticeText.trim().isNotEmpty
-                    ? section.noticeText.trim()
-                    : '请避免泄露个人隐私、联系方式或未经核实的信息',
-                isDark: isDark,
-              ),
-            ],
-          ],
+          ),
         ),
-      ),
+        if (section.isSensitive)
+          _SensitiveNotice(
+            text: section.noticeText.trim().isNotEmpty
+                ? section.noticeText.trim()
+                : '请避免泄露个人隐私、联系方式或未经核实的信息',
+          ),
+      ],
     );
   }
 }
 
 class _SensitiveNotice extends StatelessWidget {
   final String text;
-  final bool isDark;
 
-  const _SensitiveNotice({required this.text, required this.isDark});
+  const _SensitiveNotice({required this.text});
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark
+        color: tokens.isDark
             ? AppColors.warningSurfaceDark
             : AppColors.warningSurfaceLight,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
-          color: AppColors.warning.withValues(alpha: isDark ? 0.32 : 0.24),
-        ),
+        borderRadius: BorderRadius.circular(AppShape.of(context).md),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.info_outline_rounded,
             size: 16,
-            color: AppColors.warning,
+            color: AppThemeTokens.of(context).warning,
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: AppTextStyles.labelMedium.copyWith(
-                color: isDark
-                    ? AppColors.textSecondaryDark
-                    : AppColors.textSecondaryLight,
-                height: 1.4,
-              ),
+              style: AppTextStyles.labelMedium
+                  .copyWith(color: tokens.textSecondary, height: 1.4),
             ),
           ),
         ],

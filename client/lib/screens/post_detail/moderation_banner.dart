@@ -164,6 +164,7 @@ extension _ModerationBanner on _PostDetailScreenState {
               if ((permissions?.canSubmitRectification ?? isOwner) &&
                   !hasPendingRectification)
                 FilledButton.tonalIcon(
+                  style: AppThemeTokens.of(context).tonalButton,
                   onPressed: _submitRectificationReview,
                   icon: const Icon(Icons.fact_check_outlined, size: 18),
                   label: const Text('提交整改复审'),

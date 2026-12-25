@@ -17,7 +17,6 @@ import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/publish/water_post_composer.dart';
 import 'package:shenliyuan/screens/publish/widgets/publish_image_grid.dart';
 import 'package:shenliyuan/services/post_draft_service.dart';
-import 'package:shenliyuan/theme/app_colors.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
 class FakeAuthProvider extends Fake
@@ -353,7 +352,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(picker.limit, 2);
     expect(provider.uploadCalls, 9);
-    expect(find.text('9/9'), findsOneWidget);
     expect(find.text('图片大小不能超过 10MB'), findsNothing);
   });
 
@@ -447,52 +445,18 @@ void main() {
     await tester.pumpWidget(buildComposerTestApp(postProvider));
     await tester.pumpAndSettle();
 
-    expect(find.text('发布水帖'), findsOneWidget);
+    expect(find.text('写帖子'), findsOneWidget);
     expect(find.text('发布到'), findsOneWidget);
-    expect(find.text('版块'), findsNothing);
     expect(find.text('校园生活'), findsOneWidget);
-    expect(find.text('今天想分享什么？'), findsNothing);
-    expect(find.text('添加标题（选填）'), findsOneWidget);
-    expect(find.text('分享校园生活、提问或记录此时此刻···'), findsOneWidget);
-    expect(find.text('添加图片'), findsOneWidget);
-    expect(find.text('图片'), findsOneWidget);
-    expect(find.text('0/9'), findsOneWidget);
-    expect(find.text('0/2000字'), findsOneWidget);
-    expect(find.text('话题'), findsNothing);
+    expect(find.text('有什么想说的？'), findsOneWidget);
+    expect(find.byType(TextFormField), findsOneWidget, reason: '帖子没有标题');
     expect(find.text('添加话题'), findsNothing);
     expect(find.text('地点'), findsNothing);
     expect(find.text('发布'), findsOneWidget);
     expect(find.byIcon(Icons.post_add_outlined), findsNothing);
   });
 
-  testWidgets('composer aligns title and content font sizes with water detail',
-      (WidgetTester tester) async {
-    final postProvider = FakePostProvider();
-
-    await tester.pumpWidget(buildComposerTestApp(postProvider));
-    await tester.pumpAndSettle();
-
-    final titleEditable =
-        tester.widget<EditableText>(find.byType(EditableText).first);
-    final contentEditable =
-        tester.widget<EditableText>(find.byType(EditableText).last);
-    final titleHint = tester.widget<Text>(find.text('添加标题（选填）'));
-    final contentHint = tester.widget<Text>(find.text('分享校园生活、提问或记录此时此刻···'));
-    final pageTitle = tester.widget<Text>(find.text('发布水帖'));
-    final categoryTitle = tester.widget<Text>(find.text('发布到'));
-    final selectedCategory = tester.widget<Text>(find.text('校园生活'));
-
-    expect(pageTitle.style?.color, AppColors.textPrimaryLight);
-    expect(pageTitle.style?.fontSize, 17);
-    expect(categoryTitle.style?.fontSize, lessThanOrEqualTo(18));
-    expect(selectedCategory.style?.fontSize, lessThanOrEqualTo(18));
-    expect(titleEditable.style.fontSize, 18);
-    expect(titleHint.style?.fontSize, 18);
-    expect(contentEditable.style.fontSize, 15);
-    expect(contentHint.style?.fontSize, 15);
-  });
-
-  testWidgets('empty title with content publishes (title optional)',
+  testWidgets('content publishes without a title',
       (WidgetTester tester) async {
     final postProvider = FakePostProvider();
 
@@ -506,17 +470,16 @@ void main() {
     await tester.tap(find.text('发布'));
     await tester.pumpAndSettle();
 
-    expect(postProvider.createPostCalls, 1, reason: '标题可选，有正文即可发布');
+    expect(postProvider.createPostCalls, 1, reason: '有正文即可发布');
   });
 
-  testWidgets('missing content after title shows validation message',
+  testWidgets('missing content shows validation message',
       (WidgetTester tester) async {
     final postProvider = FakePostProvider();
 
     await tester.pumpWidget(buildComposerTestApp(postProvider));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).first, '食堂窗口推荐');
     await tester.tap(find.text('发布'));
     await tester.pump();
 
@@ -537,7 +500,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('12/2000字'), findsOneWidget);
+    expect(find.text('12/2000'), findsOneWidget);
   });
 
   testWidgets('content input enforces 2000 character limit',
@@ -548,37 +511,16 @@ void main() {
     await tester.pumpWidget(buildComposerTestApp(postProvider));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextFormField).first, '标题');
     await tester.enterText(find.byType(TextFormField).last, longContent);
     await tester.pump();
 
-    expect(find.text('2000/2000字'), findsOneWidget);
+    expect(find.text('2000/2000'), findsOneWidget);
 
     await tester.tap(find.text('发布'));
     await tester.pumpAndSettle();
 
     expect(postProvider.createPostCalls, 1);
     expect(postProvider.lastContent?.length, 2000);
-  });
-
-  testWidgets('submitting with title and content passes title to provider',
-      (WidgetTester tester) async {
-    final postProvider = FakePostProvider();
-
-    await tester.pumpWidget(buildComposerTestApp(postProvider));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextFormField).first, '食堂窗口推荐');
-    await tester.enterText(
-      find.byType(TextFormField).last,
-      '今天食堂二楼的窗口很好吃',
-    );
-    await tester.tap(find.text('发布'));
-    await tester.pumpAndSettle();
-
-    expect(postProvider.createPostCalls, 1);
-    expect(postProvider.lastTitle, '食堂窗口推荐');
-    expect(postProvider.lastContent, '今天食堂二楼的窗口很好吃');
   });
 
   testWidgets('publishing does not submit topics_json',
@@ -612,7 +554,7 @@ void main() {
       buildComposerTestApp(postProvider, editingPost: oldPost),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保存修改'));
+    await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 
     expect(postProvider.updatePostCalls, 1);

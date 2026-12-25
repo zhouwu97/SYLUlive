@@ -1,23 +1,23 @@
-import '../features/competition/competition_repository.dart';
 import '../theme/app_theme_tokens.dart';
-import 'package:shenliyuan/widgets/app_dialog.dart';
-import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import '../widgets/app_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import '../theme/app_motion.dart';
+import '../utils/app_feedback.dart';
+import '../utils/share_position.dart';
+import '../widgets/app_action_popup_menu.dart';
+import '../widgets/glass_capsule.dart';
+import '../widgets/profile_background_image.dart';
+import '../widgets/state_placeholder.dart';
+import 'profile/edit_profile_screen.dart';
 import '../widgets/ai_bot_identity.dart';
-import 'package:shenliyuan/utils/post_image_cache.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:dio/dio.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/global_background_wrapper.dart';
 import '../widgets/adaptive_detail_layout.dart';
 import '../providers/auth_provider.dart';
-import '../services/publish_session_scope.dart';
-import '../providers/theme_provider.dart';
 import '../config/api_constants.dart';
 import '../config/private_chat_policy.dart';
 import '../models/user.dart';
@@ -31,12 +31,15 @@ import '../widgets/cached_avatar.dart';
 import 'social_list_screen.dart';
 import 'image_viewer_screen.dart';
 import 'chat_detail_screen.dart';
-import 'competition/competition_award_screen.dart';
 
 import '../widgets/level_progress_pill.dart';
 import '../utils/app_navigation.dart';
 import '../features/theme_pack/theme_store_repository.dart';
 import '../features/theme_pack/theme_store_screen.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
+import '../theme/app_haptics.dart';
+import '../widgets/motion/spring_pop.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class UserHomeScreen extends StatefulWidget {
   final int? userId;
@@ -412,8 +415,8 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                 ? null
                 : BackButton(onPressed: widget.onBack)),
         body: Center(
-            child:
-                AppContentSurface.reading(child: Text(_errorMessage ?? '用户不存在或加载失败'))),
+            child: AppContentSurface.reading(
+                child: Text(_errorMessage ?? '用户不存在或加载失败'))),
       );
     }
 
@@ -461,12 +464,12 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     Color panelColor,
     double width,
   ) {
-    final contentPadding = EdgeInsets.symmetric(
+    final marketPadding = EdgeInsets.symmetric(
       horizontal: SharedPageBackground.of(context) ? 0 : 16,
       vertical: 16,
     );
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, pageBackground),
+      backgroundColor: pageBackground,
       body: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -492,33 +495,18 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                                 children: [
                                   _buildProfileBackground(context, user),
 
-                                  // 渐变遮罩
-                                  const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        stops: [0.0, 0.42, 1.0],
-                                        colors: [
-                                          Colors.transparent,
-                                          Color(
-                                              0x22000000), // theme: fixed 用户封面固定遮罩
-                                          Color(
-                                              0xDD000000), // theme: fixed 用户封面固定遮罩
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                                  const _CoverShade(),
 
                                   // 左上角返回
                                   Positioned(
                                     top: 12,
-                                    left: 12,
-                                    child: _buildCircleButton(
-                                      icon: Icons.arrow_back,
-                                      onTap: widget.onBack ??
-                                          () => Navigator.maybePop(context),
-                                    ),
+                                    left: 16,
+                                    child: _buildBackButton(),
+                                  ),
+                                  Positioned(
+                                    top: 12,
+                                    right: 16,
+                                    child: _buildMoreButton(user, isMe),
                                   ),
 
                                   // 底部覆盖资料
@@ -575,11 +563,9 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                       controller: _tabController,
                       children: [
                         _buildPostsList(
-                          padding: contentPadding,
+                          padding: const EdgeInsets.only(bottom: 16),
                         ),
-                        _buildMarketPostsList(
-                          padding: contentPadding,
-                        ),
+                        _buildMarketPostsList(padding: marketPadding),
                       ],
                     ),
                   ),
@@ -602,16 +588,16 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     double screenWidth,
   ) {
     final heroHeight = (screenWidth * 1.03).clamp(390.0, 480.0);
-    final tabHeight =
-        (MediaQuery.textScalerOf(context).scale(16) * 1.5 + 20)
-            .clamp(46.0, double.infinity);
+    final tabHeight = (MediaQuery.textScalerOf(context).scale(16) * 1.5 + 20)
+        .clamp(46.0, double.infinity);
     // 分栏内的卡片与标签栏共用左右边界，个人封面仍按原来的方式展示。
     final horizontalInset = SharedPageBackground.of(context) ? 0.0 : 12.0;
-    final contentPadding =
+    final marketPadding =
         EdgeInsets.fromLTRB(horizontalInset, 8, horizontalInset, 24);
+    final tokens = AppThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, panelColor),
-      body: RefreshIndicator(
+      backgroundColor: panelColor,
+      body: AppRefreshIndicator(
         onRefresh: () async {
           await _loadData();
         },
@@ -626,92 +612,94 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                 elevation: 0,
                 scrolledUnderElevation: 0,
                 surfaceTintColor: Colors.transparent,
-                backgroundColor: pageBackground,
-                toolbarHeight: 0,
+                backgroundColor: panelColor,
+                toolbarHeight: 56,
                 automaticallyImplyLeading: false,
-                flexibleSpace: FlexibleSpaceBar(
-                  collapseMode: CollapseMode.parallax,
-                  background: Builder(
-                    builder: (context) {
-                      final settings =
-                          context.dependOnInheritedWidgetOfExactType<
-                              FlexibleSpaceBarSettings>()!;
-                      // 抵消 FlexibleSpaceBar 的 1/4 视差，仅固定图片与遮罩；
-                      // 资料和按钮仍随原有折叠效果移动。
-                      final backgroundOffset =
-                          (settings.maxExtent - settings.currentExtent).clamp(
-                                0.0,
-                                settings.maxExtent - settings.minExtent,
-                              ) /
-                              4;
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // 背景图
-                          Transform.translate(
-                            offset: Offset(0, backgroundOffset),
-                            child: _buildProfileBackground(context, user),
+                titleSpacing: 12,
+                // 滑过封面后显示昵称，返回和更多始终保留。
+                title: Builder(
+                  builder: (context) => Row(
+                    children: [
+                      _buildBackButton(),
+                      Expanded(
+                        child: AnimatedOpacity(
+                          opacity: _coverCollapse(context) > .92 ? 1 : 0,
+                          duration: AppMotion.fast,
+                          child: Text(
+                            user.nickname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
                           ),
+                        ),
+                      ),
+                      _buildMoreButton(user, isMe),
+                    ],
+                  ),
+                ),
+                flexibleSpace: Builder(
+                  builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: (_coverCollapse(context) < .85 || isDark
+                            ? SystemUiOverlayStyle.light
+                            : SystemUiOverlayStyle.dark)
+                        .copyWith(
+                      statusBarColor: Colors.transparent,
+                      systemNavigationBarColor: Colors.transparent,
+                      systemNavigationBarIconBrightness:
+                          isDark ? Brightness.light : Brightness.dark,
+                    ),
+                    child: FlexibleSpaceBar(
+                      collapseMode: CollapseMode.parallax,
+                      background: Builder(
+                        builder: (context) {
+                          final settings =
+                              context.dependOnInheritedWidgetOfExactType<
+                                  FlexibleSpaceBarSettings>()!;
+                          // 抵消 FlexibleSpaceBar 的 1/4 视差，仅固定图片与遮罩；
+                          // 资料和按钮仍随原有折叠效果移动。
+                          final backgroundOffset =
+                              (settings.maxExtent - settings.currentExtent)
+                                      .clamp(
+                                    0.0,
+                                    settings.maxExtent - settings.minExtent,
+                                  ) /
+                                  4;
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // 背景图
+                              Transform.translate(
+                                offset: Offset(0, backgroundOffset),
+                                child: _buildProfileBackground(context, user),
+                              ),
 
-                          // 下部渐暗遮罩
-                          Transform.translate(
-                            offset: Offset(0, backgroundOffset),
-                            child: const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  stops: [0.0, 0.42, 1.0],
-                                  colors: [
-                                    Colors.transparent,
-                                    Color(0x22000000), // theme: fixed 用户封面固定遮罩
-                                    Color(0xDD000000), // theme: fixed 用户封面固定遮罩
-                                  ],
+                              Transform.translate(
+                                offset: Offset(0, backgroundOffset),
+                                child: const _CoverShade(),
+                              ),
+
+                              // 所有资料覆盖在背景图下半部分
+                              Positioned(
+                                left: 20,
+                                right: 20,
+                                bottom: tabHeight + 18,
+                                child: Opacity(
+                                  opacity: (1 - _coverCollapse(context) / .7)
+                                      .clamp(0.0, 1.0),
+                                  child:
+                                      _buildProfileOverlay(context, user, isMe),
                                 ),
                               ),
-                            ),
-                          ),
-
-                          // 顶部按钮行（返回 + 私信）
-                          Positioned(
-                            top: MediaQuery.of(context).padding.top + 8,
-                            left: 12,
-                            right: 12,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _buildCircleButton(
-                                  icon: Icons.arrow_back,
-                                  onTap: widget.onBack ??
-                                      () => Navigator.maybePop(context),
-                                ),
-                                if (!isMe && PrivateChatPolicy.enabled)
-                                  _buildCircleButton(
-                                    icon: Icons.mail_outline,
-                                    onTap: () {
-                                      _openPage(
-                                        MaterialPageRoute(
-                                          builder: (_) => ChatDetailScreen(
-                                            targetUser: user,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ),
-
-                          // 所有资料覆盖在背景图下半部分
-                          Positioned(
-                            left: 20,
-                            right: 20,
-                            bottom: tabHeight + 18,
-                            child: _buildProfileOverlay(context, user, isMe),
-                          ),
-                        ],
-                      );
-                    },
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
 
@@ -719,11 +707,11 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                   preferredSize: Size.fromHeight(tabHeight),
                   child: Builder(
                     builder: (context) {
-                      final settings = context.dependOnInheritedWidgetOfExactType<
-                          FlexibleSpaceBarSettings>()!;
+                      final settings =
+                          context.dependOnInheritedWidgetOfExactType<
+                              FlexibleSpaceBarSettings>()!;
                       final collapsed =
                           settings.currentExtent <= settings.minExtent + 1;
-                      final tokens = AppThemeTokens.of(context);
                       return Material(
                         key: const ValueKey('user-home-compact-tabs'),
                         color: panelColor,
@@ -801,8 +789,8 @@ class _UserHomeScreenState extends State<UserHomeScreen>
               TabBarView(
                 controller: _tabController,
                 children: [
-                  _buildPostsList(padding: contentPadding),
-                  _buildMarketPostsList(padding: contentPadding),
+                  _buildPostsList(padding: const EdgeInsets.only(bottom: 24)),
+                  _buildMarketPostsList(padding: marketPadding),
                 ],
               ),
             ],
@@ -810,6 +798,16 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         ),
       ),
     );
+  }
+
+  /// 封面折叠进度，0 为完全展开，1 为只剩顶栏和标签。
+  double _coverCollapse(BuildContext context) {
+    final settings =
+        context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+    final range = settings.maxExtent - settings.minExtent;
+    if (range <= 0) return 1;
+    return ((settings.maxExtent - settings.currentExtent) / range)
+        .clamp(0.0, 1.0);
   }
 
   Widget _buildPostsList({required EdgeInsets padding}) {
@@ -847,7 +845,11 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     }
 
     if (_posts.isEmpty) {
-      return const Center(child: AppContentSurface.reading(child: Text('暂无帖子')));
+      return const StatePlaceholder(
+        icon: Icons.edit_note_rounded,
+        title: '还没有发过帖子',
+        compact: true,
+      );
     }
 
     return ListView.builder(
@@ -902,7 +904,12 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     }
 
     if (_marketPosts.isEmpty) {
-      return const Center(child: AppContentSurface.reading(child: Text('暂无集市记录')));
+      return const StatePlaceholder(
+        icon: Icons.storefront_outlined,
+        title: '还没有集市记录',
+        subtitle: '发布的商品、求购和招领会收在这里',
+        compact: true,
+      );
     }
 
     return ListView.builder(
@@ -927,27 +934,34 @@ class _UserHomeScreenState extends State<UserHomeScreen>
   }) {
     final tokens = AppThemeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 4),
+    return Container(
+      padding:
+          EdgeInsets.fromLTRB(horizontalPadding, 12, horizontalPadding, 12),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.palette_outlined,
-                size: 16,
-                color: Theme.of(context).colorScheme.primary,
+          Text.rich(
+            TextSpan(
+              text: '主题作品',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: tokens.textPrimary,
               ),
-              const SizedBox(width: 6),
-              Text(
-                '主题作品 ${_publishedThemes.length}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
+              children: [
+                TextSpan(
+                  text: '  ${_publishedThemes.length}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: tokens.textSecondary,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -1011,9 +1025,9 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                           item.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ],
@@ -1028,88 +1042,69 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     );
   }
 
-  // ============ 顶部圆形按钮 ============
+  // ============ 顶部按钮 ============
 
-  Widget _buildCircleButton({
-    required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: const BoxDecoration(
-          color: Colors.black26,
-          shape: BoxShape.circle,
+  Widget _buildBackButton() => GlassBackButton(onPressed: widget.onBack);
+
+  Widget _buildMoreButton(User user, bool isMe) => GlassCapsule(
+        child: SizedBox.square(
+          dimension: 44,
+          child: AppActionPopupMenu(
+            icon: const Icon(Icons.more_horiz_rounded),
+            entries: [
+              if (!isMe && PrivateChatPolicy.enabled)
+                const AppPopupAction(
+                  value: 'chat',
+                  label: '发私信',
+                  icon: Icons.mail_outline_rounded,
+                ),
+              const AppPopupAction(
+                value: 'share',
+                label: '分享主页',
+                icon: Icons.ios_share_rounded,
+              ),
+              const AppPopupAction(
+                value: 'copy',
+                label: '复制昵称',
+                icon: Icons.content_copy_rounded,
+              ),
+            ],
+            onSelected: (value) async {
+              switch (value) {
+                case 'chat':
+                  await _openPage(MaterialPageRoute(
+                    builder: (_) => ChatDetailScreen(targetUser: user),
+                  ));
+                case 'share':
+                  await Share.share(
+                    '${user.nickname} 的沈理校园主页：'
+                    'https://sylulive.online/web/user/${user.id}',
+                    sharePositionOrigin: sharePosition(context),
+                  );
+                case 'copy':
+                  await Clipboard.setData(ClipboardData(text: user.nickname));
+                  if (mounted) {
+                    AppFeedback.success('已复制昵称', context: context);
+                  }
+              }
+            },
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: 20),
-      ),
-    );
-  }
+      );
 
   // ============ 主页背景图（单层原图，cover 裁切，无模糊）============
 
   Widget _buildProfileBackground(BuildContext context, User user) {
-    if (user.background.isEmpty) {
-      return Image.asset(
-        'assets/images/morenbeijing.jpeg',
-        width: double.infinity,
-        height: double.infinity,
-        fit: BoxFit.cover,
-      );
-    }
-
-    final originalUrl = ApiConstants.fullUrl(user.background);
-    final previewUrl = user.backgroundPreviewUrl.isNotEmpty
-        ? ApiConstants.fullUrl(user.backgroundPreviewUrl)
-        : originalUrl;
-    final imageWidth = (MediaQuery.sizeOf(context).width *
-            MediaQuery.devicePixelRatioOf(context))
-        .round()
-        .clamp(200, 1920);
-
-    Widget buildImage(String imageUrl, {bool allowOriginalFallback = false}) {
-      return CachedNetworkImage(
-        imageUrl: imageUrl,
-        cacheManager: widget.backgroundCacheManager ?? PostImageCache.manager,
-        width: double.infinity,
-        height: double.infinity,
-        fit: BoxFit.cover,
-        memCacheWidth: imageWidth,
-        alignment: Alignment.center,
-        placeholder: (_, __) => Container(
-          color: AppThemeTokens.of(context).surfaceMuted,
-        ),
-        errorWidget: (_, __, ___) {
-          if (allowOriginalFallback) {
-            return buildImage(originalUrl);
-          }
-          return Image.asset(
-            'assets/images/morenbeijing.jpeg',
-            fit: BoxFit.cover,
-          );
-        },
-      );
-    }
-
+    final image = ProfileBackgroundImage(
+      user: user,
+      cacheManager: widget.backgroundCacheManager,
+    );
+    if (user.background.isEmpty) return image;
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ImageViewerScreen(
-              imageUrls: [
-                ApiConstants.fullUrl(user.background),
-              ],
-            ),
-          ),
-        );
-      },
-      child: ClipRect(
-        child: buildImage(previewUrl,
-            allowOriginalFallback: previewUrl != originalUrl),
-      ),
+      onTap: () => openImageViewer(context, ImageViewerScreen(
+            imageUrls: [ApiConstants.fullUrl(user.background)],
+          )),
+      child: image,
     );
   }
 
@@ -1127,15 +1122,10 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             GestureDetector(
               onTap: () {
                 if (user.avatar.isNotEmpty) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ImageViewerScreen(
+                  openImageViewer(context, ImageViewerScreen(
                         items: [avatarViewerItem(user.avatar)],
                         initialIndex: 0,
-                      ),
-                    ),
-                  );
+                      ));
                 }
               },
               child: Container(
@@ -1161,7 +1151,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             if (isMe)
               _buildOverlayButton(
                 text: '编辑资料',
-                onPressed: () => _showEditSheet(context, user),
+                onPressed: () => _openEditProfile(user),
               )
             else
               _buildFollowButton(context, user),
@@ -1294,8 +1284,10 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     required VoidCallback onPressed,
   }) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(22),
+      // theme: fixed — 封面上的按钮，深底浅边保证任何照片上都看得清
+      color: const Color(0x4D000000),
+      shape: const StadiumBorder(side: BorderSide(color: Color(0x59FFFFFF))),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
         borderRadius: BorderRadius.circular(22),
@@ -1314,7 +1306,12 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     );
   }
 
-  Widget _buildFollowButton(BuildContext context, User user) {
+  Widget _buildFollowButton(BuildContext context, User user) => SpringPop(
+        active: user.isFollowing,
+        child: _buildFollowButtonContent(context, user),
+      );
+
+  Widget _buildFollowButtonContent(BuildContext context, User user) {
     if (user.isFollowing) {
       return _buildOverlayButton(
         text: '已关注',
@@ -1336,9 +1333,8 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         },
       );
     } else {
-      final colors = Theme.of(context).colorScheme;
       return Material(
-        color: colors.primary,
+        color: AppThemeTokens.of(context).primaryFill,
         borderRadius: BorderRadius.circular(22),
         child: InkWell(
           onTap: () async {
@@ -1346,6 +1342,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                   user.id,
                 );
             if (success && mounted && context.mounted) {
+              AppHaptics.light();
               setState(() {
                 _user!.isFollowing = true;
                 _user!.followersCount++;
@@ -1360,7 +1357,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             child: Text(
               '关注',
               style: TextStyle(
-                color: colors.onPrimary,
+                color: AppThemeTokens.of(context).onPrimaryFill,
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -1395,471 +1392,36 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     );
   }
 
-  // ---------------- 编辑资料悬浮窗 ----------------
-  void _showEditSheet(BuildContext context, User user) {
-    showAppDialog(
-      context: context,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        child: _EditProfileSheet(
+  void _openEditProfile(User user) => _openPage(
+        MaterialPageRoute(
+          builder: (_) => EditProfileScreen(
             user: user,
-            onCompetitionAwards: () {
-              final auth = context.read<AuthProvider>();
-              final accountID = auth.user?.id;
-              if (accountID == null) return;
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => CompetitionAwardScreen(
-                    repository: CompetitionRepository(auth.dio),
-                    accountKey: accountID,
-                  ),
-                ),
-              );
-            },
-            onSaved: () async {
-              _onProfileSaved();
-            }),
-      ),
-    );
-  }
-}
-
-class AnimatedCount extends StatelessWidget {
-  final int count;
-  final TextStyle style;
-
-  const AnimatedCount({super.key, required this.count, required this.style});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: count.toDouble()),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOutQuart,
-      builder: (context, value, child) {
-        return Text(value.toInt().toString(), style: style);
-      },
-    );
-  }
-}
-
-class _EditProfileSheet extends StatefulWidget {
-  final User user;
-  final Future<void> Function() onSaved;
-  final VoidCallback onCompetitionAwards;
-
-  const _EditProfileSheet({
-    required this.user,
-    required this.onSaved,
-    required this.onCompetitionAwards,
-  });
-
-  @override
-  State<_EditProfileSheet> createState() => _EditProfileSheetState();
-}
-
-class _EditProfileSheetState extends State<_EditProfileSheet> {
-  late TextEditingController _nicknameController;
-  late String _selectedGender;
-  bool _isSaving = false;
-  late final PublishSessionScope _editingSession;
-
-  @override
-  void initState() {
-    super.initState();
-    _nicknameController = TextEditingController(text: widget.user.nickname);
-    _editingSession = PublishSessionScope(
-        accountId: widget.user.id,
-        accountSessionEpoch: context.read<AuthProvider>().accountSessionEpoch);
-    _selectedGender = switch (widget.user.gender) {
-      'male' || 'female' => widget.user.gender,
-      _ => '',
-    };
-  }
-
-  @override
-  void dispose() {
-    _nicknameController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickAndUploadBackground() async {
-    final auth = context.read<AuthProvider>();
-    if (!_canEdit(auth)) return;
-    final session = _editingSession;
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked == null ||
-        !mounted ||
-        !session.owns(
-            userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-      return;
-    }
-
-    final cropped = await ImageCropper().cropImage(
-      sourcePath: picked.path,
-      maxWidth: 1920,
-      maxHeight: 1920,
-      compressQuality: 85,
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: '调整背景图',
-          toolbarColor: Colors.black,
-          toolbarWidgetColor: Colors.white,
-          statusBarLight: false,
-          backgroundColor: Colors.black,
-          lockAspectRatio: false,
-        ),
-        IOSUiSettings(
-          title: '调整背景图',
-          aspectRatioLockEnabled: false,
-          resetAspectRatioEnabled: true,
-        ),
-      ],
-    );
-
-    if (cropped == null) return;
-
-    if (!mounted ||
-        !session.owns(
-            userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-      return;
-    }
-
-    try {
-      setState(() => _isSaving = true);
-      final croppedBytes = await cropped.readAsBytes();
-      session.ensure(
-          userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-      final croppedName =
-          'background_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          croppedBytes,
-          filename: croppedName,
-          contentType: DioMediaType('image', 'jpeg'),
-        ),
-      });
-      final uploadRes = await auth.dio.post('/upload',
-          data: formData, options: Options(extra: session.requestExtra));
-      session.ensure(
-          userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-      if (uploadRes.statusCode == 200 && uploadRes.data['url'] != null) {
-        final url = uploadRes.data['url'] as String;
-        final response = await auth.dio.put('/user/background',
-            data: {'background': url},
-            options: Options(extra: session.requestExtra));
-        session.ensure(
-            userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-
-        await auth.applyProfileResponse(
-          Map<String, dynamic>.from(response.data),
-          request: response.requestOptions,
-        );
-        session.ensure(
-            userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-        await widget.onSaved();
-        if (mounted &&
-            session.owns(
-                userId: auth.user?.id,
-                sessionEpoch: auth.accountSessionEpoch)) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('背景更换成功')));
-        }
-      } else {
-        debugPrint('上传失败 (${uploadRes.statusCode})');
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(
-            const SnackBar(content: Text('背景图上传失败，请稍后重试')),
-          );
-        }
-      }
-    } on DioException catch (e) {
-      debugPrint(
-        '背景上传 DioException: type=${e.type}, status=${e.response?.statusCode}',
-      );
-      if (mounted &&
-          session.owns(
-              userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          const SnackBar(content: Text('背景图上传失败，请稍后重试')),
-        );
-      }
-    } catch (e) {
-      debugPrint('背景上传异常: ${e.runtimeType}');
-      if (mounted &&
-          session.owns(
-              userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          const SnackBar(content: Text('背景图上传失败，请稍后重试')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-  }
-
-  Future<void> _saveProfile() async {
-    final newNickname = _nicknameController.text.trim();
-    if (newNickname.isEmpty) return;
-    final auth = context.read<AuthProvider>();
-    if (!_canEdit(auth)) return;
-    final session = _editingSession;
-
-    setState(() => _isSaving = true);
-    try {
-      final response = await auth.dio.put(
-        '/user/profile',
-        data: {'nickname': newNickname, 'gender': _selectedGender},
-        options: Options(extra: session.requestExtra),
-      );
-      session.ensure(
-          userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-
-      await auth.applyProfileResponse(
-        Map<String, dynamic>.from(response.data),
-        request: response.requestOptions,
-      );
-      session.ensure(
-          userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch);
-      await widget.onSaved();
-      if (mounted &&
-          session.owns(
-              userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('资料已保存')));
-      }
-    } catch (e) {
-      if (mounted &&
-          session.owns(
-              userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('保存失败: $e')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-  }
-
-  bool _canEdit(AuthProvider auth) {
-    if (auth.isLoggedIn &&
-        _editingSession.owns(
-            userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
-      return true;
-    }
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(const SnackBar(content: Text('登录状态已变化，请关闭后重新编辑资料')));
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: 420,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.82,
-      ),
-      child: AppCardSurface(
-        key: const ValueKey('edit-profile-surface'),
-        decoration: BoxDecoration(
-          color: AppThemeTokens.of(context).surfaceElevated,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
-              blurRadius: 20,
-              spreadRadius: 5,
-            ),
-          ],
-        ),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 12,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+            onSaved: () async => _onProfileSaved(),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 拖动条
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppThemeTokens.of(context).textTertiary,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                '编辑资料',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppThemeTokens.of(context).textPrimary,
-                ),
-              ),
-              const SizedBox(height: 24),
+        ),
+      );
+}
 
-              // 更改背景
-              InkWell(
-                onTap: _isSaving ? null : _pickAndUploadBackground,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: context
-                                .watch<ThemeProvider?>()
-                                ?.shouldShowCustomBackground ==
-                            true
-                        ? Colors.transparent
-                        : AppThemeTokens.of(context).surfaceMuted,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.image, color: Colors.blue),
-                      const SizedBox(width: 12),
-                      const Expanded(child: Text('更改主页背景图')),
-                      Icon(Icons.chevron_right,
-                          color: AppThemeTokens.of(context).textTertiary),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+/// 封面遮罩：顶部压暗托住状态栏，下半部渐深托住资料文字。
+class _CoverShade extends StatelessWidget {
+  const _CoverShade();
 
-              // 竞赛经历是私有档案入口，不在公开主页直接展示。
-              InkWell(
-                key: const Key('profile-competition-award-entry'),
-                onTap: _isSaving
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        widget.onCompetitionAwards();
-                      },
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: context
-                                .watch<ThemeProvider?>()
-                                ?.shouldShowCustomBackground ==
-                            true
-                        ? Colors.transparent
-                        : AppThemeTokens.of(context).surfaceMuted,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.workspace_premium_outlined,
-                        color: Colors.blue,
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(child: Text('竞赛经历')),
-                      Icon(Icons.chevron_right,
-                          color: AppThemeTokens.of(context).textTertiary),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 昵称
-              TextField(
-                controller: _nicknameController,
-                decoration: InputDecoration(
-                  labelText: '昵称',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 性别：上下布局，三段按钮独占整行，避免系统显示缩放时被挤换行。
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '性别',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 'male', label: Text('男生')),
-                        ButtonSegment(value: 'female', label: Text('女生')),
-                        ButtonSegment(value: '', label: Text('保密')),
-                      ],
-                      selected: {_selectedGender},
-                      onSelectionChanged: (Set<String> newSelection) {
-                        setState(() {
-                          _selectedGender = newSelection.first;
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-
-              // 保存按钮
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _isSaving ? null : _saveProfile,
-                  style: appGlassButtonStyle(
-                      context,
-                      ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      )),
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text(
-                          '保存',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
-              ),
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0, .2, .26, .5, 1],
+            // theme: fixed — 用户封面固定遮罩
+            colors: [
+              Color(0x4D000000),
+              Color(0x05000000),
+              Color(0x05000000),
+              Color(0x4D000000),
+              Color(0xCC000000),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
 }

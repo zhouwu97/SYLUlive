@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:shenliyuan/widgets/app_glass_button_style.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -15,7 +14,12 @@ import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/image_upload_widget.dart';
-import '../../widgets/app_card.dart';
+import '../../widgets/app_choice_chip.dart';
+import '../../widgets/settings/settings_field.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_tile.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class FeedbackCreateScreen extends StatefulWidget {
   final String? initialRouteName;
@@ -191,6 +195,7 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
       if (response.statusCode == 200 || response.statusCode == 201) {
         if (mounted) {
           _submitIdempotencyKey = null;
+          AppHaptics.success();
           AppFeedback.showSnackBar(context, '工单已提交，我们会持续跟进！');
           Navigator.pop(context, true);
         }
@@ -394,18 +399,10 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(
+                height: 48,
+                child: FilledButton(
                   onPressed: () => Navigator.pop(ctx),
-                  style: appGlassButtonStyle(
-                      context,
-                      ElevatedButton.styleFrom(
-                        backgroundColor: colors.primary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                      )),
-                  child: const Text('我知道了'),
+                  child: const Text('知道了'),
                 ),
               ),
             ],
@@ -415,146 +412,15 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
     );
   }
 
-  Widget _buildTypeChip(String type, String label, IconData icon) {
-    final isSelected = _type == type;
-    final colors = AppThemeTokens.of(context);
-    final foreground =
-        isSelected ? colors.onPrimaryContainer : colors.textSecondary;
-    final labelWidth = MediaQuery.textScalerOf(context).scale(13) * 4;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() {
-          _type = type;
-          // 复现信息只属于问题反馈，切换类型后立即收起，避免误填。
-          if (type != 'bug') _expandRepro = false;
-          // 未手动调整开关时，仅 bug 默认勾选附带诊断。
-          if (!_userToggledDiagnostics) {
-            _includeDiagnostics = type == 'bug';
-          }
-        }),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected ? colors.primaryContainer : colors.surface,
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.cardBorder,
-              width: isSelected ? 1.6 : 0.8,
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: LayoutBuilder(builder: (context, constraints) {
-            // 三类标签按最长的四个汉字统一判断，窄屏大字时保留完整文字。
-            final showIcon = constraints.maxWidth >= labelWidth + 28;
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (showIcon) ...[
-                  Icon(icon, size: 18, color: foreground),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDiagnosticsCard() {
-    final colors = AppThemeTokens.of(context);
-    return AppCardSurface(
-      themeArt: false,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(
-          color: colors.cardBorder,
-          width: 0.8,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Icon(Icons.phonelink_setup_rounded,
-                        size: 18, color: colors.primary),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        '附带设备状态与最近诊断日志（最多 30 条）',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch.adaptive(
-                value: _includeDiagnostics,
-                activeTrackColor: colors.primary,
-                onChanged: (val) => setState(() {
-                  _userToggledDiagnostics = true;
-                  _includeDiagnostics = val;
-                }),
-              ),
-            ],
-          ),
-          if (_includeDiagnostics && _diagInfo != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _diagInfo!.summaryText,
-              style: TextStyle(
-                fontSize: 12,
-                color: colors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-            if (_diagInfo!.logReadFailed) ...[
-              const SizedBox(height: 6),
-              const Text(
-                '本地日志读取失败，已仅附带基础环境',
-                style: TextStyle(fontSize: 12, color: Color(0xFFD97706)),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                onTap: _showDiagnosticsDialog,
-                child: Text(
-                  '查看将发送的数据 >',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  void _selectType(String type) => setState(() {
+        _type = type;
+        // 复现信息只属于问题反馈，切换类型后立即收起，避免误填。
+        if (type != 'bug') _expandRepro = false;
+        // 未手动调整开关时，仅 bug 默认勾选附带诊断。
+        if (!_userToggledDiagnostics) {
+          _includeDiagnostics = type == 'bug';
+        }
+      });
 
   @override
   Widget build(BuildContext context) => AppPageBackground(builder: _buildPage);
@@ -562,252 +428,167 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
   Widget _buildPage(BuildContext context) {
     final colors = AppThemeTokens.of(context);
     final pageBg = AppPageBackground.color(context, colors.background);
-    final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      borderSide: BorderSide(color: colors.outline),
+    final input = SettingsField.inputDecoration.copyWith(
+      hintStyle: TextStyle(fontSize: 16, color: colors.textTertiary),
     );
-    final input = InputDecoration(
-      filled: true,
-      fillColor: colors.inputFill,
-      hintStyle: TextStyle(fontSize: 14, color: colors.textSecondary),
-      counterStyle: TextStyle(color: colors.textSecondary),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      border: outline,
-      enabledBorder: outline,
-      focusedBorder: outline.copyWith(
-        borderSide: BorderSide(color: colors.primary, width: 2),
-      ),
-    );
+    final isBug = _type == 'bug';
 
     return Scaffold(
       backgroundColor: pageBg,
-      appBar: AppBar(
-        title: Text(
-          '创建工单',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-              ),
-        ),
-        centerTitle: true,
-        elevation: 0,
+      appBar: FadingAppBar(child: AppBar(
+        title: const Text('创建工单'),
         backgroundColor: pageBg,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+      )),
+      body: SafeArea(
+        top: false,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 反馈类型
-            const Text(
-              '反馈类型',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _buildTypeChip('bug', '问题反馈', Icons.bug_report_outlined),
-                const SizedBox(width: 10),
-                _buildTypeChip('suggestion', '功能建议', Icons.lightbulb_outline),
-                const SizedBox(width: 10),
-                _buildTypeChip('other', '其他', Icons.chat_bubble_outline),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            // 问题标题
-            const Text(
-              '问题标题',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _titleController,
-              maxLength: 60,
-              decoration: input.copyWith(
-                hintText:
-                    _type == 'bug' ? '例如：课表重新同步后课程时间没有更新' : '例如：希望课表支持临时调整课程',
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // 详细描述
-            const Text(
-              '详细描述',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _descController,
-              maxLines: 5,
-              maxLength: 1000,
-              decoration: input.copyWith(
-                hintText:
-                    _type == 'bug' ? '请描述发生了什么，什么情况下会出现……' : '请描述你的想法与期望如何使用……',
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // 复现信息只对问题反馈开放，建议和其他类型保持简洁描述链路。
-            if (_type == 'bug')
-              GestureDetector(
-                onTap: () => setState(() => _expandRepro = !_expandRepro),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _expandRepro
-                            ? Icons.remove_circle_outline
-                            : Icons.add_circle_outline,
-                        size: 18,
-                        color: colors.primary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        _expandRepro ? '收起复现信息' : '＋ 补充复现信息 (可选)',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colors.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            if (_type == 'bug' && _expandRepro) ...[
-              const SizedBox(height: 8),
-              AppCardSurface(
-                themeArt: false,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: colors.card,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: colors.cardBorder,
-                  ),
-                ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('复现步骤',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _stepsController,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        hintText: '1. 点击……\n2. 切换到……\n3. 出现报错……',
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (type, label) in const [
+                          ('bug', '问题反馈'),
+                          ('suggestion', '功能建议'),
+                          ('other', '其他'),
+                        ])
+                          AppChoiceChip(
+                            label: Text(label),
+                            selected: _type == type,
+                            onSelected: (_) => _selectType(type),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
-                    const Text('实际结果',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _actualController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        hintText: '实际看到的结果……',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                    SettingsSection(children: [
+                      SettingsField(
+                        label: '标题',
+                        child: TextField(
+                          controller: _titleController,
+                          maxLength: 60,
+                          decoration: input.copyWith(
+                            hintText: isBug
+                                ? '例如：课表重新同步后课程时间没有更新'
+                                : '例如：希望课表支持临时调整课程',
+                            counterText: '',
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text('期望结果',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _expectedController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        hintText: '期望应该发生什么……',
-                        isDense: true,
-                        border: OutlineInputBorder(),
+                      SettingsField(
+                        label: '详细描述',
+                        child: TextField(
+                          controller: _descController,
+                          minLines: 4,
+                          maxLines: 8,
+                          maxLength: 1000,
+                          decoration: input.copyWith(
+                            hintText: isBug
+                                ? '请描述发生了什么，什么情况下会出现……'
+                                : '请描述你的想法与期望如何使用……',
+                          ),
+                        ),
                       ),
-                    ),
+                      // 复现信息只对问题反馈开放，建议和其他类型保持简洁描述链路。
+                      if (isBug)
+                        SettingsTile(
+                          title: '补充复现信息',
+                          value: _expandRepro ? null : '可选',
+                          trailing: Icon(
+                            _expandRepro
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            color: colors.textTertiary,
+                          ),
+                          onTap: () =>
+                              setState(() => _expandRepro = !_expandRepro),
+                        ),
+                      if (isBug && _expandRepro)
+                        for (final (label, controller, hint) in [
+                          (
+                            '复现步骤',
+                            _stepsController,
+                            '1. 点击……\n2. 切换到……\n3. 出现报错……'
+                          ),
+                          ('实际结果', _actualController, '实际看到的结果……'),
+                          ('期望结果', _expectedController, '期望应该发生什么……'),
+                        ])
+                          SettingsField(
+                            label: label,
+                            child: TextField(
+                              controller: controller,
+                              minLines: 1,
+                              maxLines: 6,
+                              decoration: input.copyWith(
+                                  hintText: hint, hintMaxLines: 3),
+                            ),
+                          ),
+                      SettingsField(
+                        label: '截图，最多 6 张',
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: ImageUploadWidget(
+                            maxImages: 6,
+                            onImagesUploaded: (imgs) =>
+                                setState(() => _uploadedImages = imgs),
+                          ),
+                        ),
+                      ),
+                    ]),
+                    _buildDiagnosticsSection(),
                   ],
                 ),
               ),
-            ],
-
-            const SizedBox(height: 20),
-
-            // 相关截图（最多6张）
-            const Text(
-              '相关截图 (最多 6 张)',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 10),
-            ImageUploadWidget(
-              maxImages: 6,
-              onImagesUploaded: (imgs) {
-                setState(() => _uploadedImages = imgs);
-              },
-            ),
-
-            const SizedBox(height: 24),
-
-            // 设备诊断信息卡片
-            _buildDiagnosticsCard(),
-
-            const SizedBox(height: 32),
-
-            // 提交按钮
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                style: appGlassButtonStyle(
-                    context,
-                    ElevatedButton.styleFrom(
-                      backgroundColor: colors.primary,
-                      foregroundColor: colors.onPrimary,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                      ),
-                    )),
-                child: _isSubmitting
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          valueColor: AlwaysStoppedAnimation(Colors.white),
-                        ),
-                      )
-                    : Text(
-                        '提交反馈',
-                        style: TextStyle(
-                          fontFamily: Theme.of(context)
-                              .textTheme
-                              .labelLarge
-                              ?.fontFamily,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  onPressed: _isSubmitting ? null : _submit,
+                  child: _isSubmitting
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('提交反馈', style: TextStyle(fontSize: 16)),
+                ),
               ),
             ),
-            const SizedBox(height: 32),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildDiagnosticsSection() {
+    final info = _includeDiagnostics ? _diagInfo : null;
+    return SettingsSection(children: [
+      SettingsTile(
+        title: '附带诊断信息',
+        subtitle: info == null
+            ? '设备状态和最近 30 条诊断日志'
+            : [
+                info.summaryText,
+                if (info.logReadFailed) '本地日志读取失败，已仅附带基础环境',
+              ].join('\n'),
+        maxSubtitleLines: 6,
+        trailing: Switch(
+          value: _includeDiagnostics,
+          onChanged: AppHaptics.ticked((val) => setState(() {
+            _userToggledDiagnostics = true;
+            _includeDiagnostics = val;
+          })),
+        ),
+      ),
+      if (info != null)
+        SettingsTile(title: '查看将发送的数据', onTap: _showDiagnosticsDialog),
+    ]);
   }
 }

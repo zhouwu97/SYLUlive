@@ -1,13 +1,13 @@
 part of '../post_detail_screen.dart';
 
 extension _ReplyThread on _PostDetailScreenState {
-  Future<void> _showReplyThreadSheet({
+  /// 点开一条回复：整页显示它和全部子回复。
+  Future<void> _openReplyThread({
     required Reply parentReply,
     required Reply? anchorReply,
   }) async {
-    _replyComposerController.close(reason: 'thread_sheet');
+    _replyComposerController.close(reason: 'thread');
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final threadComposerController = PostReplyComposerController();
     final initialTarget = anchorReply ?? parentReply;
     threadComposerController.setReplyTarget(
@@ -17,6 +17,7 @@ extension _ReplyThread on _PostDetailScreenState {
       replyToName: initialTarget.author?.nickname,
     );
     var isSending = false;
+    int? sentId;
 
     const childrenPageSize = 50;
     final previewChildren = _timeline.childrenOf(parentReply.id);
@@ -27,33 +28,32 @@ extension _ReplyThread on _PostDetailScreenState {
                 parentReply.childReplyCount > childrenPageSize)
         ? anchorReply
         : null;
-    final sheetChildren = pageAnchor == null ? previewChildren : <Reply>[];
+    final children = pageAnchor == null ? previewChildren : <Reply>[];
     var childrenTotal = parentReply.childReplyCount > 0
         ? parentReply.childReplyCount
-        : sheetChildren.length;
+        : children.length;
     if (missingAnchor && childrenTotal == 0) childrenTotal = 1;
-    String? sheetChildrenCursor;
-    bool sheetChildrenLoading = false;
-    bool sheetChildrenError = false;
-    VoidCallback? sheetUpdater;
-    ModalRoute<void>? threadRoute;
+    String? childrenCursor;
+    bool childrenLoading = false;
+    bool childrenError = false;
+    VoidCallback? refresh;
     final cancelToken = CancelToken();
     bool isCurrentThreadRequest() =>
         !cancelToken.isCancelled && _timeline.isCurrent;
 
     Future<void> loadMoreChildren() async {
-      if (sheetChildrenLoading || !isCurrentThreadRequest()) return;
-      sheetChildrenLoading = true;
-      sheetChildrenError = false;
-      sheetUpdater?.call();
+      if (childrenLoading || !isCurrentThreadRequest()) return;
+      childrenLoading = true;
+      childrenError = false;
+      refresh?.call();
       try {
         final read = _timeline.likes.startRead();
         final resp = await _dio.get(
           '/posts/${_screen.postId}/replies/${parentReply.id}/children',
           queryParameters: {
             'limit': childrenPageSize,
-            if (sheetChildrenCursor != null)
-              'cursor': sheetChildrenCursor
+            if (childrenCursor != null)
+              'cursor': childrenCursor
             else if (pageAnchor != null)
               'before_reply_id': pageAnchor.id,
           },
@@ -62,7 +62,7 @@ extension _ReplyThread on _PostDetailScreenState {
         if (!isCurrentThreadRequest()) return;
         final data = resp.data;
         if (data is! Map<String, dynamic> || data['replies'] is! List) {
-          throw const FormatException('评论响应格式异常');
+          throw const FormatException('回复响应格式异常');
         }
         final fetched = (data['replies'] as List)
             .map((e) => Reply.fromJson(e as Map<String, dynamic>))
@@ -70,45 +70,40 @@ extension _ReplyThread on _PostDetailScreenState {
         if (fetched.isNotEmpty) unawaited(_postReads?.refresh());
         final next = data['next_cursor'] as String?;
         _timeline.observeThread(fetched, read);
-        final known = sheetChildren.map((r) => r.id).toSet();
-        sheetChildren.addAll(fetched.where((r) => known.add(r.id)));
-        sheetChildrenCursor = (next != null && next.isNotEmpty) ? next : null;
-        if (sheetChildren.length > childrenTotal) {
-          childrenTotal = sheetChildren.length;
+        final known = children.map((r) => r.id).toSet();
+        children.addAll(fetched.where((r) => known.add(r.id)));
+        childrenCursor = (next != null && next.isNotEmpty) ? next : null;
+        if (children.length > childrenTotal) {
+          childrenTotal = children.length;
         }
       } catch (_) {
-        sheetChildrenError = isCurrentThreadRequest();
+        childrenError = isCurrentThreadRequest();
       } finally {
-        sheetChildrenLoading = false;
-        if (!cancelToken.isCancelled) sheetUpdater?.call();
+        childrenLoading = false;
+        if (!cancelToken.isCancelled) refresh?.call();
       }
     }
 
-    // 打开 sheet 前就开始补拉剩余子回复，避免打开后再闪 loading。
-    if (missingAnchor || childrenTotal > sheetChildren.length) {
+    // 打开前就开始补拉剩余子回复，避免打开后再闪 loading。
+    if (missingAnchor || childrenTotal > children.length) {
       unawaited(loadMoreChildren());
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.08),
-      builder: (sheetContext) {
-        threadRoute = ModalRoute.of<void>(sheetContext);
-        _threadRoute = threadRoute;
-        final sheet = StatefulBuilder(
-          builder: (sheetContentContext, setSheetState) {
+    final route = MaterialPageRoute<void>(
+      builder: (_) => ChangeNotifierProvider<PostReplyReads?>.value(
+        value: _postReads,
+        child: StatefulBuilder(
+          builder: (threadContext, setThreadState) {
             if (!isCurrentThreadRequest()) return const SizedBox.shrink();
-            sheetUpdater = () {
-              if (sheetContentContext.mounted) setSheetState(() {});
+            refresh = () {
+              if (threadContext.mounted) setThreadState(() {});
             };
 
             void selectReplyTarget(Reply target) {
               if (target.isDeleted) {
                 AppFeedback.showSnackBar(
-                  sheetContentContext,
-                  '该评论已删除，无法回复',
+                  threadContext,
+                  '该回复已删除，无法回复',
                   isError: true,
                 );
                 return;
@@ -122,46 +117,81 @@ extension _ReplyThread on _PostDetailScreenState {
               );
             }
 
+            // 点赞状态跟随帖子里的同一份数据。
+            Widget item(Reply reply, VoidCallback onDeleted) =>
+                ListenableBuilder(
+                  listenable: _timeline,
+                  builder: (_, __) => _buildReplyItem(
+                    reply,
+                    threadAuthorId: parentReply.authorId,
+                    onReply: () => selectReplyTarget(reply),
+                    onAuthorTap: () {
+                      // 分栏时个人主页在帖子所在的那一栏打开，先回到帖子。
+                      if (_screen.onAuthorTap != null) {
+                        Navigator.pop(threadContext);
+                      }
+                      _openAuthorHome(reply.authorId);
+                    },
+                    onDeleted: onDeleted,
+                  ),
+                );
+
             return PostReplyThreadFrame(
               controller: threadComposerController,
-              parentReply: _buildSheetParentReply(
-                sheetContext,
-                parentReply,
-                isDark,
-                onReply: () => selectReplyTarget(parentReply),
+              sentReplyId: sentId,
+              parentReply: PostReplyThread(
+                root: item(parentReply, () {
+                  if (threadContext.mounted) Navigator.pop(threadContext);
+                }),
               ),
               replyCount: childrenTotal,
-              childrenSliver: _buildSheetChildrenList(
-                sheetContext,
-                sheetChildren,
-                isDark,
-                onReply: selectReplyTarget,
-                loading: sheetChildrenLoading,
-                error: sheetChildrenError,
-                hasMore: sheetChildrenCursor != null,
-                onLoadMore: loadMoreChildren,
-                highlightReplyId: anchorReply?.id,
-              ),
+              childrenSliver: SliverList.list(children: [
+                for (final child in children)
+                  ReplyFlash(
+                    key: ValueKey(child.id),
+                    active: child.id == anchorReply?.id || child.id == sentId,
+                    child: PostReplyThread(
+                      root: item(child, () {
+                        children.removeWhere((r) => r.id == child.id);
+                        childrenTotal--;
+                        refresh?.call();
+                      }),
+                    ),
+                  ),
+                if (childrenLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                else if (childrenError || childrenCursor != null)
+                  TextButton(
+                    onPressed: loadMoreChildren,
+                    child: Text(childrenError ? '加载失败，点击重试' : '加载更多回复'),
+                  ),
+              ]),
               composer: PostReplyComposer(
                 embedded: true,
                 controller: threadComposerController,
                 sending: isSending,
                 enabled: _timeline.auth.isLoggedIn,
                 preserveReplyTargetOnSuccess: true,
-                emojiPanelFallbackHeight: 230,
-                emojiPanelMaxHeight: 280,
-                mentionReplies: [parentReply, ...sheetChildren],
+                mentionReplies: [parentReply, ...children],
                 onSubmit: (draft) async {
                   if (isSending || !isCurrentThreadRequest()) return false;
-                  setSheetState(() => isSending = true);
+                  setThreadState(() => isSending = true);
                   try {
                     final created = await _createReplyFromDraft(draft);
                     if (created != null) {
-                      if (sheetContentContext.mounted &&
-                          isCurrentThreadRequest()) {
-                        setSheetState(() {
-                          if (!sheetChildren.any((c) => c.id == created.id)) {
-                            sheetChildren.add(created);
+                      if (threadContext.mounted && isCurrentThreadRequest()) {
+                        setThreadState(() {
+                          sentId = created.id;
+                          if (!children.any((c) => c.id == created.id)) {
+                            children.add(created);
                             childrenTotal++;
                           }
                         });
@@ -176,29 +206,26 @@ extension _ReplyThread on _PostDetailScreenState {
                     }
                     return false;
                   } on DioException catch (error) {
-                    if (sheetContentContext.mounted &&
-                        isCurrentThreadRequest()) {
+                    if (threadContext.mounted && isCurrentThreadRequest()) {
                       AppFeedback.showSnackBar(
-                        sheetContentContext,
+                        threadContext,
                         AppFeedback.dioErrorMessage(error, fallback: '回复发送失败'),
                         isError: true,
                       );
                     }
                     return false;
                   } catch (error) {
-                    if (sheetContentContext.mounted &&
-                        isCurrentThreadRequest()) {
+                    if (threadContext.mounted && isCurrentThreadRequest()) {
                       AppFeedback.showSnackBar(
-                        sheetContentContext,
+                        threadContext,
                         '回复发送失败',
                         isError: true,
                       );
                     }
                     return false;
                   } finally {
-                    if (sheetContentContext.mounted &&
-                        isCurrentThreadRequest()) {
-                      setSheetState(() => isSending = false);
+                    if (threadContext.mounted && isCurrentThreadRequest()) {
+                      setThreadState(() => isSending = false);
                     }
                   }
                 },
@@ -206,16 +233,16 @@ extension _ReplyThread on _PostDetailScreenState {
               ),
             );
           },
-        );
-        return ChangeNotifierProvider<PostReplyReads?>.value(
-            value: _postReads, child: sheet);
-      },
+        ),
+      ),
     );
+    _threadRoute = route;
+    await Navigator.of(context).push(route);
 
     cancelToken.cancel();
-    if (identical(_threadRoute, threadRoute)) _threadRoute = null;
-    // pop 返回时退出动画仍在运行，等弹层移出 Overlay 后再释放输入资源。
-    await threadRoute?.completed;
+    if (identical(_threadRoute, route)) _threadRoute = null;
+    // pop 返回时退出动画仍在运行，等页面移出 Overlay 后再释放输入资源。
+    await route.completed;
     threadComposerController.dispose();
   }
 }

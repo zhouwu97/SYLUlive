@@ -9,7 +9,6 @@ import '../../config/market_contact_type.dart';
 import '../../models/post.dart';
 import '../../models/publish_image_item.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/theme_provider.dart';
 import '../../features/academic/application/academic_session_controller.dart';
 import '../../providers/post_provider.dart';
 import '../../services/publish_session_scope.dart';
@@ -21,7 +20,9 @@ import 'widgets/publish_bottom_bar.dart';
 import 'widgets/publish_image_grid.dart';
 import 'widgets/publish_image_picker.dart';
 import 'widgets/publish_type_selector.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 /// Full-screen marketplace publish form (boardId == 2).
 class MarketPublishForm extends StatefulWidget {
@@ -53,10 +54,9 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     with SingleTickerProviderStateMixin, PublishImagePickerMixin {
   static const _maxImages = 9;
   static const _maxDescriptionLength = 500;
-  static const _marketAccent = Color(0xFFFF7A45);
-  static const _marketPageBg = Color(0xFFFFFAF4);
-  static const _marketMutedText = Color(0xFF747B82);
-  static const _marketFormFontSize = 17.0;
+  Color get _marketAccent => AppThemeTokens.of(context).primary;
+  static const _marketPageBg = Color(0xFFF2F2F7);
+  static const _marketFormFontSize = 16.0;
 
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
@@ -219,7 +219,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   @override
   void onImageAdded(XFile image) {
     if (!mounted || !canAddMoreImages) return;
-    setState(() => _images.add(PublishImageItem.local(image, _nextLocalImageId())));
+    setState(
+        () => _images.add(PublishImageItem.local(image, _nextLocalImageId())));
     _preuploadImages(retryId: _images.last.id);
   }
 
@@ -243,7 +244,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   PublishSessionScope? _imageUploadScope;
   UploadImageResult? _lastUploadError;
 
-  PublishImageUploadQueue _queueFor(AuthProvider auth, PublishSessionScope scope) {
+  PublishImageUploadQueue _queueFor(
+      AuthProvider auth, PublishSessionScope scope) {
     _imageUploadScope?.ensure(
       userId: auth.user?.id,
       sessionEpoch: auth.accountSessionEpoch,
@@ -260,7 +262,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           session: scope,
           cancelToken: cancelToken,
           onProgress: (sent, total) {
-            if (total > 0 && _ownsPublishSession(auth, scope) &&
+            if (total > 0 &&
+                _ownsPublishSession(auth, scope) &&
                 _images.contains(item)) {
               item.progress = sent / total;
               setState(() {});
@@ -358,8 +361,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   int get _totalImageCount => _images.length;
 
   @override
-  bool get canAddMoreImages =>
-      !_isLoading && _totalImageCount < _maxImages;
+  bool get canAddMoreImages => !_isLoading && _totalImageCount < _maxImages;
 
   @override
   int get remainingImageSlots => _maxImages - _totalImageCount;
@@ -641,7 +643,9 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       } finally {
         if (mounted) setState(() => _checkingEligibility = false);
       }
-      if (!mounted || _publishAbandoned || auth.user?.id != accountId ||
+      if (!mounted ||
+          _publishAbandoned ||
+          auth.user?.id != accountId ||
           auth.accountSessionEpoch != epoch) {
         return;
       }
@@ -743,8 +747,10 @@ class _MarketPublishFormState extends State<MarketPublishForm>
 
       if (result.success) {
         _skipDraftGuard = true;
+        AppHaptics.success();
         Navigator.of(context).pop(true);
       } else {
+        AppHaptics.error();
         AppFeedback.error(
           marketPublishServerDeniedMessage(result.errorMessage),
           context: context,
@@ -761,6 +767,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       }
     } catch (e) {
       if (mounted) {
+        AppHaptics.error();
         AppFeedback.error('发布失败：$e', context: context);
       }
     } finally {
@@ -791,7 +798,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
         if (!didPop) _maybePop();
       },
       child: Scaffold(
-        backgroundColor: AppPageBackground.color(context, isDark ? const Color(0xFF111315) : _marketPageBg),
+        backgroundColor: AppPageBackground.color(
+            context, isDark ? const Color(0xFF14161A) : _marketPageBg),
         extendBodyBehindAppBar: true,
         resizeToAvoidBottomInset: true,
         appBar: AppBar(
@@ -811,24 +819,18 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           forceMaterialTransparency: true,
           centerTitle: true,
           title: Text(_pageTitle),
-          titleTextStyle: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF1F2328),
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
           leading: BackButton(onPressed: _maybePop),
         ),
         bottomNavigationBar: PublishBottomBar(
           isLoading: _isLoading || _checkingEligibility,
           onPressed: _isLoading ? null : _submit,
           label: _bottomBarLabel,
-          accent: _marketAccent,
         ),
         body: DecoratedBox(
           key: const ValueKey('market-publish-page-body'),
           decoration: BoxDecoration(
             color: AppPageBackground.color(
-                context, isDark ? const Color(0xFF111315) : _marketPageBg),
+                context, isDark ? const Color(0xFF14161A) : _marketPageBg),
           ),
           child: SafeArea(
             bottom: false,
@@ -840,8 +842,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildCampusHeader(isDark),
-                    const SizedBox(height: 14),
                     _buildImageSection(colorScheme),
                     const SizedBox(height: 16),
                     if (_postType != 'exposure')
@@ -871,83 +871,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   // Section builders
   // ---------------------------------------------------------------------------
 
-  Widget _buildCampusHeader(bool isDark) {
-    final secondaryText =
-        isDark ? Colors.white.withValues(alpha: 0.58) : _marketMutedText;
-
-    return SizedBox(
-      height: 72,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            right: -30,
-            top: -22,
-            child: Opacity(
-              opacity: isDark ? 0.18 : 0.16,
-              child: SizedBox(
-                width: 176,
-                height: 96,
-                child: CustomPaint(
-                  painter: _CampusLineArtPainter(
-                    color: isDark ? Colors.white : _marketAccent,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 0,
-            bottom: 9,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  '校园集市',
-                  style: TextStyle(
-                    color: _marketAccent,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: _marketAccent,
-                    borderRadius: BorderRadius.circular(5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _marketAccent.withValues(alpha: 0.14),
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.verified_rounded,
-                    color: Colors.white,
-                    size: 12,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  '· 2 分钟发布闲置',
-                  style: TextStyle(
-                    color: secondaryText,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildImageSection(ColorScheme colorScheme) {
     final needsAttention = _attentionFields.contains(_PublishField.image);
     return Column(
@@ -960,17 +883,14 @@ class _MarketPublishFormState extends State<MarketPublishForm>
               controller: _shakeController,
               child: _buildSectionLabel(
                 _imageSectionLabel,
-                color: _showImageRequiredError
-                    ? colorScheme.error
-                    : colorScheme.onSurface,
+                color: _showImageRequiredError ? colorScheme.error : null,
               ),
             ),
             const Spacer(),
             Text(
               '${_totalImageCount.clamp(0, _maxImages)}/$_maxImages',
               style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w500,
+                fontSize: 13,
                 color: colorScheme.onSurfaceVariant,
               ),
             ),
@@ -989,7 +909,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           child: PublishImageGrid(
             images: _images,
             canAddMore: canAddMoreImages,
-                  canRemove: !_isWritingPost,
+            canRemove: !_isWritingPost,
             onAdd: showImageSourceDialog,
             onRemove: _removeImage,
             onReorder: _moveImage,
@@ -1021,16 +941,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     return AppCardSurface(
       key: const ValueKey('market-publish-details-surface'),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF171B24) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: const Color(0xFF2B3154).withValues(alpha: 0.045),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-        ],
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
         children: [
@@ -1071,8 +983,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   Widget _buildCardDivider(ColorScheme colorScheme) {
     return const AppCardDivider(
       height: 1,
+      thickness: .5,
       indent: 16,
-      endIndent: 16,
     );
   }
 
@@ -1106,7 +1018,6 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             validator: validator,
             style: const TextStyle(
               fontSize: _marketFormFontSize,
-              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -1131,10 +1042,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   }
 
   Widget _buildDescriptionInsideCard(bool isDark, ColorScheme colorScheme) {
-    final needsAttention = _attentionFields.contains(_PublishField.content);
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1165,37 +1074,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           ],
           TextFormField(
             controller: _contentController,
-            decoration: InputDecoration(
-              hintText: _contentHint,
-              hintStyle: TextStyle(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.54),
-                fontSize: 14,
-              ),
-              filled: context.watch<ThemeProvider?>()?.frostedGlass != true,
-              fillColor: isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : const Color(0xFFF8F7F5),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(
-                  color: needsAttention
-                      ? colorScheme.error.withValues(alpha: 0.55)
-                      : Colors.transparent,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(13),
-                borderSide: BorderSide(
-                  color: needsAttention
-                      ? colorScheme.error.withValues(alpha: 0.75)
-                      : _marketAccent.withValues(alpha: 0.45),
-                ),
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: _inlineInputDecoration(hint: _contentHint).copyWith(
               counterText:
                   '${_contentController.text.length}/$_maxDescriptionLength',
               counterStyle: TextStyle(
@@ -1219,16 +1098,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
 
   Widget _buildDescriptionChip(String label, IconData icon) {
     final selected = _selectedMarketTags.contains(label);
-    final textColor = selected ? _marketAccent : const Color(0xFF747B82);
-    final iconColor = selected
-        ? _marketAccent.withValues(alpha: 0.7)
-        : const Color(0xFF9AA0AE);
-    final bgColor = selected
-        ? _marketAccent.withValues(alpha: 0.06)
-        : const Color(0xFFF7F7F8);
-    final borderColor = selected
-        ? _marketAccent.withValues(alpha: 0.24)
-        : const Color(0xFFE8E7E6);
+    final tokens = AppThemeTokens.of(context);
+    final color = selected ? tokens.onPrimaryContainer : tokens.textSecondary;
 
     return InkWell(
       borderRadius: BorderRadius.circular(999),
@@ -1236,11 +1107,10 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: bgColor,
+          color: selected ? tokens.primaryContainer : tokens.surfaceMuted,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1248,13 +1118,13 @@ class _MarketPublishFormState extends State<MarketPublishForm>
             Text(
               label,
               style: TextStyle(
-                color: textColor,
-                fontSize: 12,
+                color: color,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 3),
-            Icon(icon, size: 13, color: iconColor),
+            const SizedBox(width: 4),
+            Icon(icon, size: 14, color: color),
           ],
         ),
       ),
@@ -1285,7 +1155,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
         AppCardSurface(
           padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF171B24) : Colors.white,
+            color: isDark ? const Color(0xFF1E2126) : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: _attentionFields.contains(_PublishField.type)
@@ -1346,7 +1216,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
   Widget _buildExposureAmountField(bool isDark) {
     return AppCardSurface(
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF171B24) : Colors.white,
+        color: isDark ? const Color(0xFF1E2126) : Colors.white,
         borderRadius: BorderRadius.circular(14),
       ),
       child: TextFormField(
@@ -1454,10 +1324,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
         _ShakingAttention(
           active: needsAttention,
           controller: _shakeController,
-          child: const Text(
-            '联系方式（选填）',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
+          child: _buildSectionLabel('联系方式（选填）'),
         ),
         const SizedBox(height: 8),
         Row(
@@ -1527,33 +1394,20 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     required bool needsAttention,
     String? hint,
   }) {
-    final borderColor = needsAttention
-        ? colorScheme.error.withValues(alpha: 0.65)
-        : colorScheme.outlineVariant.withValues(alpha: 0.55);
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: 14,
         color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
       ),
-      filled: context.watch<ThemeProvider?>()?.frostedGlass != true,
-      fillColor: isDark
-          ? Colors.white.withValues(alpha: 0.05)
-          : const Color(0xFFF7F7FA),
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: BorderSide(color: _marketAccent.withValues(alpha: 0.65)),
-      ),
+      enabledBorder: needsAttention
+          ? OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide:
+                  BorderSide(color: colorScheme.error.withValues(alpha: 0.65)),
+            )
+          : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     );
   }
 
@@ -1570,7 +1424,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       controller: _shakeController,
       child: _buildSectionLabel(
         text,
-        color: active ? colorScheme.error : colorScheme.onSurface,
+        color: active ? colorScheme.error : null,
       ),
     );
   }
@@ -1581,9 +1435,8 @@ class _MarketPublishFormState extends State<MarketPublishForm>
     return Text(
       text,
       style: TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w800,
-        color: color ?? colorScheme.onSurface,
+        fontSize: 13,
+        color: color ?? colorScheme.onSurfaceVariant,
       ),
     );
   }
@@ -1607,7 +1460,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           ? const BoxConstraints(minWidth: 34, minHeight: 32)
           : null,
       prefixText: isPricePrefix ? null : prefixText,
-      border: InputBorder.none,
+      filled: false, border: InputBorder.none,
       enabledBorder: InputBorder.none,
       focusedBorder: InputBorder.none,
       isDense: true,
@@ -1619,7 +1472,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
       ),
       prefixStyle: TextStyle(
         fontSize: _marketFormFontSize,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
         color:
             prefixText == '¥ ' ? _marketAccent : colorScheme.onSurfaceVariant,
       ),
@@ -1643,7 +1496,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
           ? const BoxConstraints(minWidth: 50, minHeight: 48)
           : null,
       prefixText: isPricePrefix ? null : prefixText,
-      border: InputBorder.none,
+      filled: false, border: InputBorder.none,
       enabledBorder: InputBorder.none,
       focusedBorder: InputBorder.none,
       isDense: true,
@@ -1657,7 +1510,7 @@ class _MarketPublishFormState extends State<MarketPublishForm>
         fontSize: prefixText == '¥ ' ? 22 : 15,
         color:
             prefixText == '¥ ' ? _marketAccent : colorScheme.onSurfaceVariant,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
       ),
       suffixIcon: suffixIcon == null
           ? null
@@ -1721,121 +1574,14 @@ class _PricePrefixSymbol extends StatelessWidget {
           child: Text(
             '¥',
             style: TextStyle(
-              color: _MarketPublishFormState._marketAccent,
+              color: AppThemeTokens.of(context).primary,
               fontSize: fontSize,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.0,
             ),
           ),
         ),
       ),
     );
-  }
-}
-
-class _CampusLineArtPainter extends CustomPainter {
-  final Color color;
-
-  const _CampusLineArtPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final w = size.width;
-    final h = size.height;
-    final baseY = h * 0.78;
-    final centerX = w * 0.56;
-    final towerW = w * 0.18;
-    final wingW = w * 0.20;
-    final bodyTop = h * 0.34;
-    final roofTop = h * 0.13;
-
-    canvas.drawLine(Offset(w * 0.04, baseY), Offset(w * 0.96, baseY), paint);
-
-    final tower = RRect.fromRectAndRadius(
-      Rect.fromLTWH(centerX - towerW / 2, bodyTop, towerW, baseY - bodyTop),
-      const Radius.circular(3),
-    );
-    canvas.drawRRect(tower, paint);
-    canvas.drawPath(
-      Path()
-        ..moveTo(centerX - towerW * 0.58, bodyTop)
-        ..lineTo(centerX, roofTop)
-        ..lineTo(centerX + towerW * 0.58, bodyTop),
-      paint,
-    );
-    canvas.drawLine(Offset(centerX, roofTop), Offset(centerX, h * 0.04), paint);
-
-    final leftWing = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        centerX - towerW / 2 - wingW,
-        h * 0.46,
-        wingW,
-        baseY - h * 0.46,
-      ),
-      const Radius.circular(3),
-    );
-    final rightWing = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        centerX + towerW / 2,
-        h * 0.46,
-        wingW,
-        baseY - h * 0.46,
-      ),
-      const Radius.circular(3),
-    );
-    canvas
-      ..drawRRect(leftWing, paint)
-      ..drawRRect(rightWing, paint);
-
-    final clockPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9;
-    canvas.drawCircle(Offset(centerX, h * 0.40), towerW * 0.17, clockPaint);
-
-    for (final dx in [-0.13, 0.13]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(centerX + w * dx, h * 0.58),
-            width: w * 0.045,
-            height: h * 0.12,
-          ),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
-    }
-    for (final dx in [-0.27, -0.20, 0.20, 0.27]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(centerX + w * dx, h * 0.61),
-            width: w * 0.035,
-            height: h * 0.12,
-          ),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
-    }
-
-    final door = RRect.fromRectAndRadius(
-      Rect.fromLTWH(centerX - towerW * 0.17, h * 0.63, towerW * 0.34, h * 0.15),
-      const Radius.circular(5),
-    );
-    canvas.drawRRect(door, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CampusLineArtPainter oldDelegate) {
-    return color != oldDelegate.color;
   }
 }

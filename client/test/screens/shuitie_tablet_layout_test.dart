@@ -21,9 +21,9 @@ import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/shuitie_screen.dart';
 import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
-import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/community_post_card.dart';
 import 'package:shenliyuan/widgets/global_background_wrapper.dart';
+import 'package:shenliyuan/widgets/glass_capsule.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
@@ -53,7 +53,7 @@ class _FeedAuthProvider extends ChangeNotifier implements AuthProvider {
 Map<String, dynamic> _post(int id, String title, DateTime createdAt) => {
       'id': id,
       'title': title,
-      'content': '内容 $id',
+      'content': '',
       'board_id': 1,
       'author_id': 1,
       'created_at': createdAt.toUtc().toIso8601String(),
@@ -238,7 +238,6 @@ void main() {
     await tester.tap(find.text('个人主页测试帖'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byType(PostDetailScreen)).dx, 484);
-    expect(find.text('最新'), findsOneWidget);
     final detailState = tester.state(find.byType(PostDetailScreen));
     final input = find.byKey(const ValueKey('post-reply-input'));
     await tester.enterText(input, '主页帖子草稿');
@@ -251,7 +250,7 @@ void main() {
     expect(find.byType(PostDetailScreen), findsNothing);
     expect(tester.state(find.byType(UserHomeScreen)), same(profileState));
     expect(find.text('个人主页测试帖'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.tap(find.byType(GlassBackButton).first);
     await tester.pumpAndSettle();
     expect(find.byType(UserHomeScreen), findsNothing);
     expect(find.text('最新'), findsOneWidget);
@@ -305,7 +304,7 @@ void main() {
           .onAuthorTap!(2);
       await tester.pumpAndSettle();
       final home = find.byType(UserHomeScreen);
-      expect(find.text('分栏作者'), findsOneWidget);
+      expect(find.text('分栏作者'), findsWidgets);
       expect(find.text('个人主页测试帖'), findsOneWidget);
       final tabs = find.descendant(of: home, matching: find.byType(TabBar));
       final card = find.descendant(
@@ -360,7 +359,7 @@ void main() {
   });
   for (final dark in [false, true]) {
     for (final glass in [false, true]) {
-      testWidgets('水贴分类和搜索栏固定在滚动区外 dark=$dark glass=$glass',
+      testWidgets('首页顶栏固定在滚动区外 dark=$dark glass=$glass',
           (tester) async {
         final narrow = dark && glass;
         auditFeedRail = false;
@@ -380,11 +379,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('最新').first);
         await tester.pumpAndSettle();
-        final field = find.byKey(const ValueKey('feed-search-field'));
         final topBar = find.byKey(const ValueKey('home-feed-top-bar'));
         final header = find.byKey(const ValueKey('home-feed-search'));
-        final searchSurface =
-            find.ancestor(of: field, matching: find.byType(AppCardSurface));
         final viewport =
             find.byKey(const PageStorageKey<String>('home-feed-scroll-new'));
         final scroll = tester.widget<CustomScrollView>(viewport);
@@ -392,17 +388,12 @@ void main() {
         expect(find.descendant(of: viewport, matching: topBar), findsNothing);
         expect(find.descendant(of: viewport, matching: header), findsNothing);
         expect(tester.getTopLeft(topBar).dy, 24);
-        expect(
-          tester.getTopLeft(viewport).dy,
-          tester.getBottomLeft(searchSurface).dy + 8,
-        );
         final indicator = tester.getRect(
           find.byKey(const ValueKey('home-feed-tab-indicator')),
         );
-        expect(indicator.size, Size(narrow ? 38 : 52, 32));
         final selectedLabel = tester.getRect(find.text('最新').first);
-        expect(selectedLabel.left - indicator.left, greaterThanOrEqualTo(1));
-        expect(indicator.right - selectedLabel.right, greaterThanOrEqualTo(1));
+        expect(indicator.center.dx, closeTo(selectedLabel.center.dx, .5));
+        expect(indicator.top, greaterThanOrEqualTo(selectedLabel.bottom));
         final status = find.ancestor(
           of: topBar,
           matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
@@ -412,19 +403,16 @@ void main() {
               .widget<AnnotatedRegion<SystemUiOverlayStyle>>(status)
               .value
               .statusBarIconBrightness,
-          Brightness.light,
+          dark ? Brightness.light : Brightness.dark,
         );
 
         final topBarRect = tester.getRect(topBar);
-        final fieldRect = tester.getRect(field);
-        expect(fieldRect.height, greaterThanOrEqualTo(44));
-        final tokens = AppThemeTokens.of(tester.element(field));
+        final tokens = AppThemeTokens.of(tester.element(topBar));
         final bar = Color.alphaBlend(tokens.appBarBackground, tokens.background);
         for (final offset in [0.0, 25.0, 80.0, 0.0]) {
           scroll.controller!.jumpTo(offset);
           await tester.pump();
           expect(tester.getRect(topBar), topBarRect);
-          expect(tester.getRect(field), fieldRect);
           expect(
             find.descendant(
               of: header,
@@ -443,14 +431,6 @@ void main() {
               findsNothing);
           expect(tester.takeException(), isNull);
         }
-        await tester.enterText(field, '校园');
-        final searchInput = tester.widget<TextField>(field);
-        expect(searchInput.controller!.text, '校园');
-        expect(searchInput.focusNode!.hasFocus, isTrue);
-        await tester.dragFrom(tester.getCenter(viewport), const Offset(0, -96));
-        await tester.pumpAndSettle();
-        expect(searchInput.focusNode!.hasFocus, isFalse);
-
         await page.themeProvider.clearBackground();
         await tester.pumpAndSettle();
         expect(tester.getRect(topBar), topBarRect);
@@ -520,7 +500,7 @@ void main() {
           lessThanOrEqualTo(size.height - 240));
       expect(tester.takeException(), isNull);
     }
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(GlassBackButton));
     await tester.pumpAndSettle();
     expect(find.byType(PostDetailScreen), findsNothing);
     expect(find.text('平板测试帖 100'), findsOneWidget);

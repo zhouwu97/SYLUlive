@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import '../widgets/app_page_background.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/app_theme_tokens.dart';
@@ -15,10 +16,17 @@ import '../services/app_resume_coordinator.dart';
 import '../theme/app_motion.dart';
 import '../utils/responsive_util.dart';
 import '../utils/app_navigator.dart';
+import '../widgets/app_action_popup_menu.dart';
+import '../widgets/app_bottom_sheet.dart';
+import '../widgets/app_choice_chip.dart';
+import '../widgets/glass_capsule.dart';
 import '../widgets/market_post_card.dart';
+import '../widgets/publish_fab.dart';
 import '../widgets/adaptive_detail_layout.dart';
 import '../utils/app_navigation.dart';
 import 'create_post_screen.dart';
+import '../theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 abstract final class AppLayout {
   static const double floatingNavHeight = 64;
@@ -30,22 +38,17 @@ abstract final class AppLayout {
 final class _MarketTokens {
   static Color cardBg(BuildContext context) => AppThemeTokens.of(context).card;
 
-  // 集市橙是板块识别色（theme: fixed-identity），主题开启识别色协调时向主题色相靠拢。
   static Color accent(BuildContext context, bool isDark) =>
-      AppThemeStyle.of(context).identity(isDark
-          ? const Color(0xFFFFA06D) // theme: fixed 集市模块识别色
-          : const Color(0xFFFF7A45)); // theme: fixed 集市模块识别色
+      AppThemeTokens.of(context).primary;
 
-  static const onAccent = Color(0xFF35170D);
+  static Color onAccent(BuildContext context) =>
+      AppThemeTokens.of(context).onPrimaryFill;
 
-  static Color accentLabel(BuildContext context, bool isDark) => isDark
-      ? accent(context, isDark)
-      : AppThemeStyle.of(context).identity(const Color(0xFF9D360A));
+  static Color accentLabel(BuildContext context, bool isDark) =>
+      AppThemeTokens.of(context).onPrimaryContainer;
 
   static Color accentSoft(BuildContext context, bool isDark) =>
-      AppThemeStyle.of(context).identity(isDark
-          ? const Color(0xFFFFA06D).withValues(alpha: 0.14) // theme: fixed 集市模块识别色
-          : const Color(0xFFFFF0E8)); // theme: fixed 集市模块识别色
+      AppThemeTokens.of(context).primaryContainer;
 
   static Color borderColor(BuildContext context) =>
       AppThemeTokens.of(context).cardBorder;
@@ -56,8 +59,7 @@ final class _MarketTokens {
   static Color subColor(BuildContext context) =>
       AppThemeTokens.of(context).textSecondary;
 
-  static const double cardRadius = 18;
-  static const double chipRadius = 999;
+  static const double cardRadius = 20;
 }
 
 class MarketScreen extends StatefulWidget {
@@ -78,13 +80,23 @@ class _MarketScreenState extends State<MarketScreen> {
   String _sortType = 'time';
   String _searchQuery = '';
   bool _isSearching = false;
+  bool _searchOpen = false;
+  final _fabVisible = ValueNotifier(true);
   List<Post> _searchResults = [];
   String _typeFilter = 'all';
+
+  /// 交易方式，对应发布时选的标签；null 为不限。
+  String? _tradeTag;
   int _searchGeneration = 0;
   int? _accountSessionEpoch;
   VoidCallback? _unregisterResumeRefresh;
 
   static const _marketPostTypes = ['sell', 'buy', 'lost', 'found', 'proxy'];
+  static const _tradeOptions = [
+    (null, '不限'),
+    ('自提', '自提'),
+    ('可送宿舍楼下', '可送宿舍'),
+  ];
 
   List<MapEntry<String, String>> get _visibleCategoryOptions => [
         const MapEntry('all', '全部'),
@@ -99,7 +111,8 @@ class _MarketScreenState extends State<MarketScreen> {
   bool _isMarketListingVisible(Post post) {
     // 已完成的出售、求购、寻物、招领和办事记录只保留在详情/个人记录中，
     // 这里同步过滤缓存和状态更新瞬间的旧数据，避免完成后仍占用公共集市。
-    return post.status != 'sold' && post.status != 'closed' &&
+    return post.status != 'sold' &&
+        post.status != 'closed' &&
         !post.isMarketExpired;
   }
 
@@ -130,13 +143,14 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   String _emptyTitle() {
-    if (_searchQuery.isNotEmpty) return '没有找到匹配内容';
+    if (_searchQuery.isNotEmpty || _tradeTag != null) return '没有找到匹配内容';
     if (_typeFilter != 'all') return '还没有${_typeLabel(_typeFilter)}';
     return '还没有商品';
   }
 
   String _emptySubtitle() {
     if (_searchQuery.isNotEmpty) return '换个关键词试试';
+    if (_tradeTag != null) return '换个交易方式试试';
     if (_typeFilter != 'all') return '发布第一条${_typeLabel(_typeFilter)}信息';
     return '发布第一条闲置、求购或办事信息';
   }
@@ -167,6 +181,7 @@ class _MarketScreenState extends State<MarketScreen> {
       _searchGeneration++;
       _searchDebounce?.cancel();
       _searchController.clear();
+      _searchOpen = false;
       _searchQuery = '';
       _searchResults = [];
       _isSearching = false;
@@ -179,6 +194,7 @@ class _MarketScreenState extends State<MarketScreen> {
     _unregisterResumeRefresh?.call();
     _searchDebounce?.cancel();
     _scrollController.dispose();
+    _fabVisible.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -277,9 +293,130 @@ class _MarketScreenState extends State<MarketScreen> {
           type: _selectedServerType,
           sort: _sortType,
         );
+    await _loadAllForTradeTag();
     if (_searchQuery.isNotEmpty) {
       await _runSearch(_searchQuery);
     }
+  }
+
+  /// 服务端不支持按交易方式查询，选中后把当前分类取完再在本地筛。
+  Future<void> _loadAllForTradeTag() async {
+    final tag = _tradeTag;
+    if (tag == null || !mounted) return;
+    final type = _selectedServerType;
+    final sort = _sortType;
+    final provider = context.read<PostProvider>();
+    while (mounted &&
+        _tradeTag == tag &&
+        _selectedServerType == type &&
+        _sortType == sort) {
+      if (!provider.hasMoreFor(2, type: type, sort: sort) ||
+          provider.errorFor(2, type: type, sort: sort) != null) {
+        return;
+      }
+      await provider.loadPosts(boardId: 2, type: type, sort: sort);
+    }
+  }
+
+  void _showFilterSheet() {
+    var type = _typeFilter;
+    var tag = _tradeTag;
+    showAppModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final tokens = AppThemeTokens.of(sheetContext);
+          Widget group(String title, List<Widget> chips) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style:
+                          TextStyle(fontSize: 13, color: tokens.textSecondary)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: chips),
+                  const SizedBox(height: 18),
+                ],
+              );
+          void apply(String nextType, String? nextTag) {
+            Navigator.pop(sheetContext);
+            if (nextType == _typeFilter && nextTag == _tradeTag) return;
+            setState(() {
+              _typeFilter = nextType;
+              _tradeTag = nextTag;
+            });
+            unawaited(_refreshCurrent());
+          }
+
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('筛选',
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary)),
+                  const SizedBox(height: 14),
+                  group('类型', [
+                    for (final entry in _visibleCategoryOptions)
+                      AppChoiceChip(
+                        label: Text(entry.value),
+                        selected: type == entry.key,
+                        backgroundColor: tokens.surfaceMuted,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) =>
+                            setSheetState(() => type = entry.key),
+                      ),
+                  ]),
+                  group('交易方式', [
+                    for (final (value, label) in _tradeOptions)
+                      AppChoiceChip(
+                        label: Text(label),
+                        selected: tag == value,
+                        backgroundColor: tokens.surfaceMuted,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) => setSheetState(() => tag = value),
+                      ),
+                  ]),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                            backgroundColor: tokens.surfaceMuted,
+                            foregroundColor: tokens.textPrimary,
+                          ),
+                          onPressed: () => apply('all', null),
+                          child: const Text('清空'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            shape: const StadiumBorder(),
+                          ),
+                          onPressed: () => apply(type, tag),
+                          child: const Text('查看结果'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _changeSort(String sort) async {
@@ -317,6 +454,7 @@ class _MarketScreenState extends State<MarketScreen> {
 
   void _changeTypeFilter(String value) {
     if (_typeFilter == value) return;
+    AppHaptics.tick();
     setState(() {
       _typeFilter = value;
     });
@@ -330,300 +468,14 @@ class _MarketScreenState extends State<MarketScreen> {
       final statusVisible = _isMarketListingVisible(post);
       final typeAllowed = _allowedTypes.contains(post.postType);
       final typeMatched = _typeFilter == 'all' || post.postType == _typeFilter;
-      return statusVisible && typeAllowed && typeMatched;
+      final tradeMatched =
+          _tradeTag == null || post.marketTags.contains(_tradeTag);
+      return statusVisible && typeAllowed && typeMatched && tradeMatched;
     }).toList();
   }
 
   List<Post> _buildMarketPosts(List<Post> allPosts) {
     return _applyLocalTypeFilter(allPosts);
-  }
-
-  String _sortLabel() {
-    switch (_sortType) {
-      case 'price':
-        return '价格低到高';
-      case 'price_desc':
-        return '价格高到低';
-      case 'score':
-        return '综合排序';
-      case 'time':
-      default:
-        return '最新发布';
-    }
-  }
-
-  void _showSortBottomSheet() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: AppCardSurface(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-            decoration: BoxDecoration(
-              color: _MarketTokens.cardBg(context),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildSheetHandle(isDark),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      '排序方式',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: _MarketTokens.titleColor(context),
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                _buildSortOption('time', '最新发布'),
-                _buildSortOption('price', '价格从低到高'),
-                _buildSortOption('price_desc', '价格从高到低'),
-                _buildSortOption('score', '综合排序'),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSortOption(String value, String label) {
-    final isSelected = _sortType == value;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = _MarketTokens.accent(context, isDark);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () {
-        Navigator.pop(context);
-        if (_sortType != value) {
-          _changeSort(value);
-        }
-      },
-      child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color:
-                      isSelected ? accent : _MarketTokens.titleColor(context),
-                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                ),
-              ),
-            ),
-            if (isSelected) Icon(Icons.check_rounded, color: accent, size: 20),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showFilterBottomSheet() {
-    var draftType = _typeFilter;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accent = _MarketTokens.accent(context, isDark);
-    final options = <MapEntry<String, String>>[
-      const MapEntry('all', '全部'),
-      ..._allowedTypes.map((type) => MapEntry(type, _typeLabel(type))),
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.36),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return SafeArea(
-              top: false,
-              child: AppCardSurface(
-                margin: const EdgeInsets.only(top: 80),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-                decoration: BoxDecoration(
-                  color: _MarketTokens.cardBg(context),
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(28)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(child: _buildSheetHandle(isDark)),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Text(
-                          '筛选',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: _MarketTokens.titleColor(context),
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.pop(ctx),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            color: _MarketTokens.subColor(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '商品类型',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: _MarketTokens.subColor(context),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final itemWidth = (constraints.maxWidth - 12) / 2;
-                        return Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: options.map((entry) {
-                            final selected = draftType == entry.key;
-                            return SizedBox(
-                              width: itemWidth,
-                              height: 44,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  setSheetState(() => draftType = entry.key);
-                                },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 160),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: selected
-                                        ? _MarketTokens.accentSoft(context, isDark)
-                                        : (AppThemeTokens.of(context)
-                                            .surfaceMuted),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: selected
-                                          ? accent
-                                          : Colors.transparent,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    entry.value,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: selected
-                                          ? accent
-                                          : _MarketTokens.subColor(context),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: TextButton(
-                              onPressed: draftType == 'all'
-                                  ? null
-                                  : () {
-                                      setSheetState(() => draftType = 'all');
-                                    },
-                              style: TextButton.styleFrom(
-                                backgroundColor:
-                                    _MarketTokens.accentSoft(context, isDark),
-                                foregroundColor: accent,
-                                disabledForegroundColor:
-                                    accent.withValues(alpha: 0.35),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: const Text(
-                                '清空',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                _changeTypeFilter(draftType);
-                                Navigator.pop(ctx);
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: accent,
-                                foregroundColor: _MarketTokens.onAccent,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                              ),
-                              child: const Text(
-                                '完成',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildSheetHandle(bool isDark) {
-    return Container(
-      width: 40,
-      height: 4,
-      decoration: BoxDecoration(
-        color: AppThemeTokens.of(context).textTertiary,
-        borderRadius: BorderRadius.circular(999),
-      ),
-    );
   }
 
   @override
@@ -669,8 +521,21 @@ class _MarketScreenState extends State<MarketScreen> {
     return Scaffold(
       // 壁纸沿用外层绘制，简洁模式使用当前主题底色。
       backgroundColor: AppPageBackground.color(
-            context, AppThemeTokens.of(context).background),
+          context, AppThemeTokens.of(context).background),
       appBar: null,
+      floatingActionButton: ResponsiveUtil.useSideNavigation(context)
+          ? null
+          : Padding(
+              // 底栏浮在内容上，按钮让开它的高度。
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+              child: PublishFab(
+                visible: _fabVisible,
+                tooltip: '发布',
+                onPressed: () =>
+                    _openMarketPublish(_defaultPublishTypeForCurrentView),
+              ),
+            ),
       body: Consumer<PostProvider>(
         builder: (context, postProvider, child) {
           final allPosts = postProvider.postsFor(
@@ -709,117 +574,129 @@ class _MarketScreenState extends State<MarketScreen> {
               PhotoHeaderBackdrop(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                      16, MediaQuery.paddingOf(context).top + 8, 16, 12),
-                  child: _buildHeader(isDark, themeProvider,
-                      showPublish: marketPosts.isNotEmpty),
+                      16, MediaQuery.paddingOf(context).top + 8, 16, 10),
+                  child: _searchOpen
+                      ? _buildSearchBar()
+                      : _buildHeader(
+                          themeProvider,
+                          total: _searchQuery.isEmpty &&
+                                  marketPosts.isNotEmpty &&
+                                  !postProvider.hasMoreFor(
+                                    2,
+                                    type: _selectedServerType,
+                                    sort: _sortType,
+                                  )
+                              ? marketPosts.length
+                              : null,
+                        ),
                 ),
               ),
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _refreshCurrent,
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        sliver: SliverList(
-                          delegate: SliverChildListDelegate([
-                            _buildSearchBar(isDark),
-                            const SizedBox(height: 10),
-                            _buildCategoryRow(isDark),
-                            const SizedBox(height: 8),
-                            _buildSortFilterRow(isDark, marketPosts.length),
-                            if (_searchQuery.isEmpty &&
-                                feedError != null &&
-                                allPosts.isNotEmpty)
-                              _buildStaleErrorBanner(
-                                isDark,
-                                feedError,
-                              ),
-                          ]),
-                        ),
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: (notification) =>
+                      PublishFab.handleScroll(_fabVisible, notification),
+                  child: AppRefreshIndicator(
+                    onRefresh: _refreshCurrent,
+                    child: CustomScrollView(
+                      controller: _scrollController,
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      if (_isSearching)
-                        const SliverFillRemaining(
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (initialError)
-                        SliverToBoxAdapter(
-                          child: _buildInitialErrorState(
-                            isDark,
-                            feedError,
-                          ),
-                        )
-                      else if (marketPosts.isEmpty)
-                        SliverToBoxAdapter(
-                          child: _buildEmptyState(isDark),
-                        )
-                      else if (themeProvider.marketIsListView)
+                      slivers: [
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                              16,
-                              0,
-                              16,
-                              marketPosts.length <= 2
-                                  ? 12.0
-                                  : AppLayout.listBottomPadding),
+                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
                           sliver: SliverList(
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) =>
-                                  _buildMarketCard(marketPosts[index], false),
-                              childCount: marketPosts.length,
-                            ),
+                            delegate: SliverChildListDelegate([
+                              _buildCategoryRow(),
+                              if (_searchQuery.isEmpty &&
+                                  feedError != null &&
+                                  allPosts.isNotEmpty)
+                                _buildStaleErrorBanner(
+                                  isDark,
+                                  feedError,
+                                ),
+                            ]),
                           ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                              16,
-                              0,
-                              16,
-                              marketPosts.length <= 2
-                                  ? 12.0
-                                  : AppLayout.listBottomPadding),
-                          sliver: SliverLayoutBuilder(
-                            builder: (context, constraints) =>
-                                SliverMasonryGrid.count(
-                              crossAxisCount: ResponsiveUtil.gridColumnCount(
-                                constraints.crossAxisExtent,
-                                spacing: 12,
+                        ),
+                        if (_isSearching)
+                          const SliverFillRemaining(
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (initialError)
+                          SliverToBoxAdapter(
+                            child: _buildInitialErrorState(
+                              isDark,
+                              feedError,
+                            ),
+                          )
+                        else if (marketPosts.isEmpty)
+                          SliverToBoxAdapter(
+                            child: _buildEmptyState(isDark),
+                          )
+                        else if (themeProvider.marketIsListView)
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                                12,
+                                0,
+                                12,
+                                marketPosts.length <= 2
+                                    ? 12.0
+                                    : AppLayout.listBottomPadding),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) =>
+                                    _buildMarketCard(marketPosts[index], false),
+                                childCount: marketPosts.length,
                               ),
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              childCount: marketPosts.length,
-                              itemBuilder: (context, index) =>
-                                  _buildMarketCard(marketPosts[index], true),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                                12,
+                                0,
+                                12,
+                                marketPosts.length <= 2
+                                    ? 12.0
+                                    : AppLayout.listBottomPadding),
+                            sliver: SliverLayoutBuilder(
+                              builder: (context, constraints) =>
+                                  SliverMasonryGrid.count(
+                                crossAxisCount: ResponsiveUtil.gridColumnCount(
+                                  constraints.crossAxisExtent,
+                                  spacing: 10,
+                                ),
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                childCount: marketPosts.length,
+                                itemBuilder: (context, index) =>
+                                    _buildMarketCard(marketPosts[index], true),
+                              ),
                             ),
                           ),
-                        ),
-                      if (_searchQuery.isEmpty &&
-                          !_isSearching &&
-                          marketPosts.isNotEmpty &&
-                          (isLoading || feedError != null))
-                        SliverToBoxAdapter(
-                          child: _buildPaginationFooter(
-                            isDark,
-                            isLoading: isLoading,
-                            error: feedError,
+                        if (_searchQuery.isEmpty &&
+                            !_isSearching &&
+                            marketPosts.isNotEmpty &&
+                            (isLoading || feedError != null))
+                          SliverToBoxAdapter(
+                            child: _buildPaginationFooter(
+                              isDark,
+                              isLoading: isLoading,
+                              error: feedError,
+                            ),
                           ),
-                        ),
-                      if (!_isSearching &&
-                          _searchQuery.isEmpty &&
-                          marketPosts.isNotEmpty &&
-                          marketPosts.length <= 2)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(
-                              16, 0, 16, AppLayout.listBottomPadding),
-                          sliver: SliverToBoxAdapter(
-                              child: _buildSparseGuidance(isDark)),
-                        ),
-                    ],
+                        if (!_isSearching &&
+                            _searchQuery.isEmpty &&
+                            marketPosts.isNotEmpty &&
+                            marketPosts.length <= 2)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(
+                                16, 0, 16, AppLayout.listBottomPadding),
+                            sliver: SliverToBoxAdapter(
+                                child: _buildSparseGuidance(isDark)),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -833,9 +710,7 @@ class _MarketScreenState extends State<MarketScreen> {
   Future<void> _openMarketPublish(String defaultPostType) async {
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isLoggedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先登录')),
-      );
+      AppFeedback.info('请先登录', context: context);
       Navigator.pushNamed(context, '/login');
       return;
     }
@@ -938,315 +813,214 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
-  Widget _buildHeader(bool isDark, ThemeProvider themeProvider,
-      {required bool showPublish}) {
+  Widget _buildHeader(ThemeProvider themeProvider, {required int? total}) {
+    final tokens = AppThemeTokens.of(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
+                total == null ? '二手、求购、招领和办事' : '$total 条在架',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: tokens.textSecondary),
+              ),
+              Text(
                 widget.titleOverride ?? '集市',
                 style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: _MarketTokens.titleColor(context),
-                  height: 1.1,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '校园二手、求购和办事信息',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _MarketTokens.subColor(context),
-                  height: 1.2,
+                  fontSize: 28,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPrimary,
                 ),
               ),
             ],
           ),
         ),
-        _buildViewToggleButton(isDark, themeProvider),
-        if (showPublish) ...[
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: () =>
-                _openMarketPublish(_defaultPublishTypeForCurrentView),
-            icon: const Icon(Icons.add, size: 19),
-            label: const Text('发布'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              visualDensity: VisualDensity.standard,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              backgroundColor: _MarketTokens.accent(context, isDark),
-              foregroundColor: _MarketTokens.onAccent,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
+        GlassCapsule(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlassCapsuleButton(
+                tooltip: '搜索',
+                icon: const Icon(Icons.search_rounded, size: 23),
+                onPressed: () => setState(() => _searchOpen = true),
+              ),
+              SizedBox.square(
+                dimension: 44,
+                child: AppActionPopupMenu(
+                  tooltip: '排序',
+                  icon: const Icon(Icons.swap_vert_rounded, size: 23),
+                  onSelected: (value) {
+                    if (value == 'grid' || value == 'list') {
+                      themeProvider.setMarketIsListView(value == 'list');
+                    } else if (value != _sortType) {
+                      _changeSort(value);
+                    }
+                  },
+                  entries: [
+                    for (final (value, label, icon) in const [
+                      ('time', '最新发布', Icons.schedule_rounded),
+                      ('price', '价格从低到高', Icons.north_rounded),
+                      ('price_desc', '价格从高到低', Icons.south_rounded),
+                      ('score', '综合排序', Icons.auto_awesome_rounded),
+                    ])
+                      AppPopupAction(
+                        value: value,
+                        label: label,
+                        icon: icon,
+                        selected: value == _sortType,
+                      ),
+                    const Divider(),
+                    AppPopupAction(
+                      value: 'grid',
+                      label: '双列看图',
+                      icon: Icons.grid_view_rounded,
+                      selected: !themeProvider.marketIsListView,
+                    ),
+                    AppPopupAction(
+                      value: 'list',
+                      label: '列表',
+                      icon: Icons.view_list_rounded,
+                      selected: themeProvider.marketIsListView,
+                    ),
+                  ],
+                ),
+              ),
+              GlassCapsuleButton(
+                tooltip: '筛选',
+                icon: Icon(
+                  Icons.tune_rounded,
+                  size: 22,
+                  color: _tradeTag == null ? null : tokens.primary,
+                ),
+                onPressed: _showFilterSheet,
+              ),
+              // 宽屏没有悬浮按钮，发布放进顶栏。
+              if (ResponsiveUtil.useSideNavigation(context))
+                GlassCapsuleButton(
+                  tooltip: '发布',
+                  icon:
+                      Icon(Icons.add_rounded, size: 25, color: tokens.primary),
+                  onPressed: () =>
+                      _openMarketPublish(_defaultPublishTypeForCurrentView),
+                ),
+            ],
           ),
-        ],
+        ),
       ],
     );
   }
 
-  Widget _buildViewToggleButton(bool isDark, ThemeProvider themeProvider) {
-    final isGrid = !themeProvider.marketIsListView;
+  void _closeSearch() {
+    setState(() => _searchOpen = false);
+    if (_searchController.text.isEmpty && _searchQuery.isEmpty) return;
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    _runSearch('');
+  }
+
+  Widget _buildSearchBar() {
+    final tokens = AppThemeTokens.of(context);
     return SizedBox(
-      width: 42,
-      height: 42,
-      child: Material(
-        color: isGrid
-            ? _MarketTokens.accentSoft(context, isDark)
-            : _MarketTokens.cardBg(context),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () {
-            themeProvider.setMarketIsListView(
-              !themeProvider.marketIsListView,
-            );
-          },
-          child: Icon(
-            themeProvider.marketIsListView
-                ? Icons.grid_view_rounded
-                : Icons.view_agenda_outlined,
-            size: 20,
-            color: isGrid
-                ? _MarketTokens.accentLabel(context, isDark)
-                : _MarketTokens.subColor(context),
+      height: 54,
+      child: Row(
+        children: [
+          Expanded(
+            child: GlassCapsule(
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                textAlignVertical: TextAlignVertical.center,
+                onChanged: _onSearchChanged,
+                onSubmitted: _runSearch,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(fontSize: 15, color: tokens.textPrimary),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  hintText: '搜索商品、用户或关键词',
+                  hintStyle:
+                      TextStyle(fontSize: 15, color: tokens.textSecondary),
+                  prefixIcon: Icon(Icons.search_rounded,
+                      size: 21, color: tokens.textSecondary),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 42, minHeight: 44),
+                  suffixIconConstraints:
+                      const BoxConstraints(minWidth: 44, minHeight: 44),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清除',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          color: tokens.textSecondary,
+                          onPressed: () {
+                            _searchController.clear();
+                            _runSearch('');
+                          },
+                        ),
+                ),
+              ),
+            ),
           ),
-        ),
+          TextButton(
+            onPressed: _closeSearch,
+            child: const Text('取消', style: TextStyle(fontSize: 16)),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildSearchBar(bool isDark) {
-    final hasText = _searchController.text.isNotEmpty;
-
-    return AppCardSurface(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: _MarketTokens.cardBg(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _MarketTokens.borderColor(context)),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.015),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: TextField(
-        controller: _searchController,
-        textAlignVertical: TextAlignVertical.center,
-        onChanged: _onSearchChanged,
-        onSubmitted: _runSearch,
-        textInputAction: TextInputAction.search,
-        style: TextStyle(
-          fontSize: 14,
-          color: _MarketTokens.titleColor(context),
-        ),
-        decoration: InputDecoration(
-          border: InputBorder.none,
-          isDense: true,
-          filled: false,
-          contentPadding: EdgeInsets.zero,
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 44, minHeight: 44),
-          hintText: '搜索商品、用户或关键词',
-          hintStyle: TextStyle(
-            fontSize: 14,
-            color: AppThemeTokens.of(context).textTertiary,
-          ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            size: 20,
-            color: AppThemeTokens.of(context).textSecondary,
-          ),
-          prefixIconConstraints:
-              const BoxConstraints(minWidth: 34, minHeight: 44),
-          suffixIcon: !hasText
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: AppThemeTokens.of(context).textSecondary,
-                  onPressed: () {
-                    _searchController.clear();
-                    _runSearch('');
-                    setState(() {});
-                  },
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategoryRow(bool isDark) {
-    final accent = _MarketTokens.accent(context, isDark);
+  Widget _buildCategoryRow() {
+    final tokens = AppThemeTokens.of(context);
     return SizedBox(
       height: 36,
       child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
         itemCount: _visibleCategoryOptions.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final entry = _visibleCategoryOptions[index];
           final selected = _typeFilter == entry.key;
-          return _buildChip(
-            isDark: isDark,
-            label: entry.value,
+          return Semantics(
+            button: true,
             selected: selected,
-            accent: accent,
-            onTap: () => _changeTypeFilter(entry.key),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildChip({
-    required bool isDark,
-    required String label,
-    required bool selected,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: TweenAnimationBuilder<Color?>(
-        duration: AppMotion.duration(context, AppMotion.fast),
-        tween: ColorTween(
-            end: selected
-                ? _MarketTokens.accentSoft(context, isDark)
-                : _MarketTokens.cardBg(context)),
-        builder: (context, color, child) => AppCardSurface(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
-            border: Border.all(
-              color: selected
-                  ? accent.withValues(alpha: 0.32)
-                  : _MarketTokens.borderColor(context),
-            ),
-          ),
-          // 选中边框表达筛选状态，玻璃模式仍保留；普通装饰边框由材质隐藏。
-          foregroundDecoration: selected
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
-                  border: Border.all(color: accent.withValues(alpha: .32)),
-                )
-              : null,
-          child: child,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: selected
-                ? _MarketTokens.accentLabel(context, isDark)
-                : _MarketTokens.subColor(context),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSortFilterRow(bool isDark, int count) {
-    final accent = _MarketTokens.accent(context, isDark);
-    final photo = context.watch<ThemeProvider>().needsPhotoContrast && count > 0;
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 6,
-      children: [
-        Container(
-          padding: photo
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-              : null,
-          decoration: photo
-              ? BoxDecoration(
-                  color: _MarketTokens.cardBg(context),
-                  borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
-                )
-              : null,
-          child: Text(
-            count > 0 ? '共 $count 条' : '',
-            style: TextStyle(
-              fontSize: 12,
-              color: _MarketTokens.subColor(context),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _buildPillButton(
-              isDark: isDark,
-              label: _sortLabel(),
-              icon: Icons.keyboard_arrow_down_rounded,
-              accent: accent,
-              onTap: _showSortBottomSheet,
-            ),
-            _buildPillButton(
-              isDark: isDark,
-              label: '筛选',
-              icon: Icons.tune_rounded,
-              accent: accent,
-              onTap: _showFilterBottomSheet,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPillButton({
-    required bool isDark,
-    required String label,
-    required IconData icon,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return SizedBox(
-      height: 32,
-      child: AppCardMaterial(
-        color: _MarketTokens.cardBg(context),
-        borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(_MarketTokens.chipRadius),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
+            child: GestureDetector(
+              onTap: () => _changeTypeFilter(entry.key),
+              child: TweenAnimationBuilder<Color?>(
+                duration: AppMotion.duration(context, AppMotion.fast),
+                tween: ColorTween(
+                    end: selected ? tokens.textPrimary : tokens.card),
+                builder: (context, color, child) => AppCardSurface(
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  alignment: Alignment.center,
+                  followCardOpacity: !selected,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: child,
+                ),
+                child: Text(
+                  entry.value,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: _MarketTokens.titleColor(context),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: selected ? tokens.background : tokens.textPrimary,
                   ),
                 ),
-                const SizedBox(width: 2),
-                Icon(icon, size: 16, color: _MarketTokens.subColor(context)),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -1330,23 +1104,25 @@ class _MarketScreenState extends State<MarketScreen> {
     return AppCardSurface(
       followCardOpacity: false,
       themeArt: false,
-      margin: const EdgeInsets.only(top: 10),
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark
-            ? Color.alphaBlend(Colors.orange.withValues(alpha: 0.12),
+            ? Color.alphaBlend(
+                AppThemeTokens.of(context).warning.withValues(alpha: 0.12),
                 _MarketTokens.cardBg(context))
             : const Color(0xFFFFF4E5), // theme: fixed 刷新失败警告色
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark
-              ? Colors.orange.withValues(alpha: 0.25)
+              ? AppThemeTokens.of(context).warning.withValues(alpha: 0.25)
               : const Color(0xFFF5C27A), // theme: fixed 刷新失败警告色
         ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.info_outline, size: 18, color: Colors.orange),
+          Icon(Icons.info_outline,
+              size: 18, color: AppThemeTokens.of(context).warning),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -1355,7 +1131,9 @@ class _MarketScreenState extends State<MarketScreen> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: isDark ? Colors.orange[100] : Colors.orange[900],
+                color: isDark
+                    ? Colors.orange[100]
+                    : AppThemeTokens.of(context).warning,
               ),
             ),
           ),
@@ -1394,6 +1172,7 @@ class _MarketScreenState extends State<MarketScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       child: Center(
         child: FilledButton.tonalIcon(
+          style: AppThemeTokens.of(context).tonalButton,
           onPressed: () => context.read<PostProvider>().loadPosts(
                 boardId: 2,
                 type: _selectedServerType,
@@ -1447,7 +1226,7 @@ class _MarketScreenState extends State<MarketScreen> {
               title,
               style: TextStyle(
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 color: _MarketTokens.titleColor(context),
               ),
             ),
@@ -1471,15 +1250,12 @@ class _MarketScreenState extends State<MarketScreen> {
                   icon: const Icon(Icons.add, size: 18),
                   label: Text(
                     _publishLabel(defaultType),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: _MarketTokens.onAccent,
+                    backgroundColor: AppThemeTokens.of(context).primaryFill,
+                    foregroundColor: _MarketTokens.onAccent(context),
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                   ),
                 ),
               ),

@@ -157,14 +157,13 @@ extension _MarketActions on _PostDetailScreenState {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
-        _buildActionButton(
-          icon:
-              _post?.isLiked == true ? Icons.thumb_up : Icons.thumb_up_outlined,
-          color: _post?.isLiked == true
-              ? colors.primary
-              : colors.onSurfaceVariant,
-          label: '${_post?.likeCount ?? 0}',
+        LikeButton(
+          liked: _post?.isLiked == true,
+          count: _post?.likeCount ?? 0,
           onTap: _toggleLike,
+          size: 20,
+          idleColor: colors.onSurfaceVariant,
+          gap: 6,
         ),
         _buildActionButton(
           icon: Icons.chat_bubble_outline,
@@ -207,9 +206,6 @@ extension _MarketActions on _PostDetailScreenState {
                     : Colors.black.withValues(alpha: 0.08),
               ),
               minimumSize: const Size.fromHeight(44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
         ),
@@ -222,9 +218,6 @@ extension _MarketActions on _PostDetailScreenState {
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF16A34A),
               minimumSize: const Size.fromHeight(44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
         ),

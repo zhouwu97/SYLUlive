@@ -1,4 +1,5 @@
-import 'package:shenliyuan/widgets/app_surface_transition.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
+import '../widgets/glass_capsule.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'dart:async';
 
@@ -19,18 +20,17 @@ import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_theme_tokens.dart';
 import '../utils/post_route.dart';
 import '../widgets/community_post_card.dart';
 import '../widgets/pinned_post_summary_bar.dart';
-import '../widgets/poll/poll_post_card.dart';
-import '../widgets/post_card.dart';
 import '../widgets/water_section/section_filter_header.dart';
-import '../widgets/water_section/section_floating_dock.dart';
+import '../widgets/publish_fab.dart';
 import '../widgets/water_section/section_post_card.dart';
-import '../widgets/water_section/section_avatar.dart';
 import 'create_post_screen.dart';
 import 'feedback/feedback_create_screen.dart';
 import 'water_section_manage_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class WaterCategoryFeedScreen extends StatefulWidget {
   final WaterPostCategory category;
@@ -59,7 +59,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
   WaterSectionMyLevel? _myLevel;
   bool _isRefreshing = false;
   bool _isCompact = false;
-  bool _fabVisible = true;
+  final _fabVisible = ValueNotifier(true);
   double? _lastScrollOffset;
   double _downwardScroll = 0;
   bool? _optimisticIsFollowed;
@@ -89,6 +89,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
   void dispose() {
     _myLevelRequestGeneration++;
     _scrollController.dispose();
+    _fabVisible.dispose();
     super.dispose();
   }
 
@@ -276,7 +277,8 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
 
   Future<void> _openPost(Post post) async {
     final changed =
-        await Navigator.of(context).push<dynamic>(buildPostDetailRoute(post));
+        await Navigator.of(context).push<dynamic>(buildPostDetailRoute(
+            context.read<PostProvider>().postFor(post.id) ?? post));
     if (changed == true && mounted) await _refresh();
   }
 
@@ -302,8 +304,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
     final sectionProvider = context.read<WaterSectionProvider>();
     final postProvider = context.read<PostProvider>();
     if (!auth.isLoggedIn) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先登录')));
+      AppFeedback.info('请先登录', context: context);
       return;
     }
     final accountId = auth.user?.id;
@@ -328,17 +329,14 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
         await _refresh();
         if (mounted &&
             _sameAccountSession(auth, accountId, accountSessionEpoch)) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(!isFollowed ? '已关注' : '已取消关注')),
-          );
+          AppFeedback.success(!isFollowed ? '已关注' : '已取消关注', context: context);
         }
       }
     } catch (error) {
       if (mounted &&
           _sameAccountSession(auth, accountId, accountSessionEpoch)) {
         setState(() => _optimisticIsFollowed = null);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('操作失败：$error')));
+        AppFeedback.error('操作失败：$error', context: context);
       }
     } finally {
       if (mounted) {
@@ -369,12 +367,10 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
     final delta = offset - last;
     if (delta > 0) {
       _downwardScroll += delta;
-      if (_downwardScroll > 16 && _fabVisible) {
-        setState(() => _fabVisible = false);
-      }
+      if (_downwardScroll > 16) _fabVisible.value = false;
     } else if (delta < 0) {
       _downwardScroll = 0;
-      if (!_fabVisible) setState(() => _fabVisible = true);
+      _fabVisible.value = true;
     }
     if (offset >= notification.metrics.maxScrollExtent - 360) {
       final filter = _resolveFilterKey(_selectedFilterKey);
@@ -487,7 +483,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
         .toList(growable: false);
 
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, background),
+      backgroundColor: background,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
@@ -498,7 +494,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                   _handleScroll(notification);
                   return false;
                 },
-                child: RefreshIndicator(
+                child: AppRefreshIndicator(
                   onRefresh: _refresh,
                   child: CustomScrollView(
                     key: const ValueKey('water-section-feed-scroll'),
@@ -509,7 +505,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                     slivers: [
                       _buildAppBar(section, dark),
                       SliverToBoxAdapter(
-                        child: _buildSectionSummary(section, accent, dark),
+                        child: _buildSectionSummary(section),
                       ),
                       SliverPersistentHeader(
                         pinned: true,
@@ -517,8 +513,6 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                           height: SectionFilterHeader.height,
                           child: SectionFilterHeader(
                             currentFilterKey: _selectedFilterKey,
-                            accentColor: accent,
-                            isDark: dark,
                             onFilterChanged: _changeFilter,
                           ),
                         ),
@@ -530,7 +524,6 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                         SliverToBoxAdapter(
                           child: PinnedPostSummaryBar(
                             posts: pinned,
-                            isDark: dark,
                             label: '置顶',
                             onOpenPost: _openPost,
                           ),
@@ -555,11 +548,8 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
                         )
                       else ...[
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                            _feedBottomInset(context),
+                          padding: EdgeInsets.only(
+                            bottom: _feedBottomInset(context),
                           ),
                           sliver: SliverList.builder(
                             itemCount: normal.length,
@@ -589,17 +579,10 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
               Positioned(
                 right: AppSpacing.lg,
                 bottom: AppSpacing.lg + MediaQuery.paddingOf(context).bottom,
-                child: IgnorePointer(
-                  ignoring: !_fabVisible,
-                  child: AppSurfaceAnimatedOpacity(
-                    opacity: _fabVisible ? 1 : 0,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : AppMotion.micro,
-                    child: SectionFloatingDock(
-                      onCompose: _openComposer,
-                    ),
-                  ),
+                child: PublishFab(
+                  visible: _fabVisible,
+                  onPressed: _openComposer,
+                  tooltip: '发布帖子',
                 ),
               ),
             ],
@@ -611,15 +594,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
 
   Widget _buildPost(Post post, WaterSection section, Color accent, bool dark) {
     if (post.isPoll) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-        child: CommunityPostCard(
-          post: post,
-          postVariant: PostCardVariant.homeFeed,
-          pollVariant: PollCardVariant.homeCompact,
-          onTap: () => _openPost(post),
-        ),
-      );
+      return CommunityPostCard(post: post, onTap: () => _openPost(post));
     }
     return SectionPostCard(
       post: post,
@@ -635,8 +610,8 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
     return SliverAppBar(
       pinned: true,
       automaticallyImplyLeading: false,
-      backgroundColor: AppPageBackground.color(context,
-          dark ? AppColors.surfacePrimaryDark : AppColors.surfacePrimaryLight),
+      backgroundColor:
+          dark ? AppColors.surfacePrimaryDark : AppColors.surfacePrimaryLight,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -646,7 +621,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
         label: '返回',
         child: IconButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          icon: const BackButtonIcon(),
         ),
       ),
       title: AnimatedSwitcher(
@@ -663,130 +638,84 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
             : const SizedBox(key: ValueKey('expanded-section-title')),
       ),
       actions: [
-        IconButton(
-          tooltip: '版块更多操作',
-          onPressed: () => _showSectionActions(section),
-          icon: const Icon(Icons.more_horiz_rounded),
-        ),
+        GlassCapsuleActions(children: [
+          IconButton(
+            tooltip: '版块更多操作',
+            onPressed: () => _showSectionActions(section),
+            icon: const Icon(Icons.more_horiz_rounded),
+          ),
+        ])
       ],
     );
   }
 
-  Widget _buildSectionSummary(WaterSection section, Color accent, bool dark) {
+  Widget _buildSectionSummary(WaterSection section) {
+    final tokens = AppThemeTokens.of(context);
     final title = section.title.isNotEmpty ? section.title : section.slug;
     final subtitle = section.subtitle.isNotEmpty
         ? section.subtitle
         : (section.description.isNotEmpty ? section.description : '校园交流与互助');
     final followed = _optimisticIsFollowed ?? section.isFollowed;
-    final muted =
-        dark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
     final levelNumber = _myLevel?.level ?? section.myLevel?.level ?? 1;
     final levelTitle = _myLevel?.title ?? section.myLevel?.title ?? '';
-    final levelText = !followed
-        ? '本版 Lv.0 · 关注后开始积攒经验'
-        : '本版 Lv.$levelNumber${levelTitle.isNotEmpty ? ' $levelTitle' : ''}';
+    final meta = [
+      '${section.postCount} 帖',
+      '${section.followerCount} 人关注',
+      if (followed)
+        '我在本版 Lv.$levelNumber${levelTitle.isNotEmpty ? ' $levelTitle' : ''}'
+      else
+        '关注后积攒本版经验',
+    ].join(' · ');
 
-    return AppCardSurface(
-      key: const ValueKey('water-section-summary-surface'),
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: dark ? 0.10 : 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SectionAvatar(
-                section: section,
-                size: 48,
-                radius: AppRadius.md,
-                accentColor: accent,
-                isDark: dark,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        color: dark
-                            ? AppColors.textPrimaryDark
-                            : AppColors.textPrimaryLight,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.35,
-                        color: muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              SizedBox(
-                height: 34,
-                child: FilledButton(
-                  onPressed: _followPending ? null : _toggleFollowSection,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: followed
-                        ? accent.withValues(alpha: dark ? 0.18 : 0.12)
-                        : accent,
-                    foregroundColor: followed ? accent : Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                  ),
-                  child: _followPending
-                      ? Semantics(
-                          label: '关注状态更新中',
-                          child: const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          ),
-                        )
-                      : Text(followed ? '已关注' : '+ 关注'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                '${section.postCount} 帖 · ${section.followerCount} 关注',
-                style: TextStyle(fontSize: 12, color: muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
           Text(
-            levelText,
-            style: TextStyle(fontSize: 12, color: muted),
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              color: tokens.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+                fontSize: 14, height: 1.45, color: tokens.textSecondary),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            meta,
+            style: TextStyle(
+                fontSize: 13, height: 1.45, color: tokens.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 38,
+            child: FilledButton(
+              onPressed: _followPending ? null : _toggleFollowSection,
+              style: FilledButton.styleFrom(
+                backgroundColor: followed ? tokens.card : null,
+                foregroundColor: followed ? tokens.textPrimary : null,
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+              ),
+              child: _followPending
+                  ? Semantics(
+                      label: '关注状态更新中',
+                      child: const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Text(followed ? '已关注' : '关注版块'),
+            ),
           ),
         ],
       ),
@@ -885,7 +814,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: dark ? AppColors.warning : const Color(0xFFB37B00),
+                color: AppColors.warningText(dark),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -957,6 +886,7 @@ class _WaterCategoryFeedScreenState extends State<WaterCategoryFeedScreen> {
   Widget _buildErrorState(bool dark) {
     return Center(
       child: FilledButton.tonalIcon(
+        style: AppThemeTokens.of(context).tonalButton,
         onPressed: _refresh,
         icon: const Icon(Icons.refresh_rounded),
         label: const Text('加载失败，重试'),

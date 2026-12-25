@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../services/idempotency_key.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme_tokens.dart';
 import 'app_navigator.dart';
 
 class AppFeedback {
@@ -184,7 +185,6 @@ class AppFeedback {
         ? (layoutContext == null ? null : Theme.of(layoutContext))
         : Theme.of(context);
     final isDark = theme?.brightness == Brightness.dark;
-    final palette = _FeedbackPalette.from(kind, isDark);
     final mediaQuery =
         layoutContext == null ? null : MediaQuery.maybeOf(layoutContext);
     final viewPaddingBottom = mediaQuery?.viewPadding.bottom ?? 0.0;
@@ -192,25 +192,69 @@ class AppFeedback {
     final bottomInset = viewPaddingBottom > contentPaddingBottom
         ? viewPaddingBottom
         : contentPaddingBottom;
-    final content = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(palette.icon, size: 18, color: palette.foreground),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              message,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: palette.foreground,
-                fontWeight: FontWeight.w500,
+    final tokens =
+        layoutContext == null ? null : AppThemeTokens.of(layoutContext);
+    final foreground = tokens?.textPrimary ?? AppColors.textPrimaryLight;
+    final hasAction = actionLabel != null && onAction != null;
+    final content = Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens?.surfaceElevated ?? Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? .4 : .14),
+                blurRadius: 28,
+                offset: const Offset(0, 8),
               ),
+            ],
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                kind.icon == null ? 20 : 14, 13, hasAction ? 8 : 20, 13),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (kind.icon != null) ...[
+                  Icon(kind.icon, size: 21, color: kind.color(isDark)),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    message,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.4,
+                      color: foreground,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (hasAction)
+                  SizedBox(
+                    height: 24,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        textStyle: const TextStyle(
+                            fontSize: 14.5, fontWeight: FontWeight.w600),
+                      ),
+                      onPressed: () {
+                        messenger.hideCurrentSnackBar();
+                        onAction();
+                      },
+                      child: Text(actionLabel),
+                    ),
+                  ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
     messenger
@@ -220,15 +264,11 @@ class AppFeedback {
           content: content,
           duration: duration,
           behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-          backgroundColor: palette.background,
-          action: actionLabel == null || onAction == null
-              ? null
-              : SnackBarAction(
-                  label: actionLabel,
-                  textColor: palette.foreground,
-                  onPressed: onAction,
-                ),
+          padding: EdgeInsets.zero,
+          margin: EdgeInsets.fromLTRB(24, 0, 24, 20 + bottomInset),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          clipBehavior: Clip.none,
         ),
       );
   }
@@ -241,15 +281,8 @@ class AppFeedback {
     return showAppDialog<void>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Row(
-          children: [
-            Icon(Icons.error_outline, color: Colors.red.shade400),
-            const SizedBox(width: 8),
-            Text(title),
-          ],
-        ),
-        content: Text(message, style: const TextStyle(height: 1.45)),
+        title: Text(title),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -264,21 +297,20 @@ class AppFeedback {
     BuildContext context, {
     required String title,
     required String message,
-    String confirmText = '确认删除',
+    String confirmText = '删除',
   }) async {
     final ok = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(title),
-        content: Text(message, style: const TextStyle(height: 1.45)),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('取消'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.dangerFill),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(confirmText),
           ),
@@ -289,66 +321,21 @@ class AppFeedback {
   }
 }
 
-enum _FeedbackKind { info, success, warning, error, action }
+enum _FeedbackKind {
+  info(null),
+  success(Icons.check_circle_rounded),
+  warning(Icons.error_rounded),
+  error(Icons.cancel_rounded),
+  action(null);
 
-class _FeedbackPalette {
-  const _FeedbackPalette({
-    required this.background,
-    required this.foreground,
-    required this.icon,
-  });
+  const _FeedbackKind(this.icon);
 
-  final Color background;
-  final Color foreground;
-  final IconData icon;
+  /// 普通消息只有文字，图标留给需要一眼分清的结果。
+  final IconData? icon;
 
-  factory _FeedbackPalette.from(
-    _FeedbackKind kind,
-    bool isDark,
-  ) {
-    switch (kind) {
-      case _FeedbackKind.info:
-        return _FeedbackPalette(
-          background:
-              isDark ? AppColors.infoSurfaceDark : AppColors.infoSurfaceLight,
-          foreground:
-              isDark ? AppColors.textPrimaryDark : AppColors.info,
-          icon: Icons.info_outline_rounded,
-        );
-      case _FeedbackKind.success:
-        return _FeedbackPalette(
-          background: isDark
-              ? AppColors.successSurfaceDark
-              : AppColors.successSurfaceLight,
-          foreground:
-              isDark ? AppColors.textPrimaryDark : AppColors.success,
-          icon: Icons.check_circle_outline_rounded,
-        );
-      case _FeedbackKind.warning:
-        return _FeedbackPalette(
-          background: isDark
-              ? AppColors.warningSurfaceDark
-              : AppColors.warningSurfaceLight,
-          foreground:
-              isDark ? AppColors.textPrimaryDark : AppColors.warning,
-          icon: Icons.warning_amber_rounded,
-        );
-      case _FeedbackKind.error:
-        return _FeedbackPalette(
-          background: isDark
-              ? AppColors.dangerSurfaceDark
-              : AppColors.dangerSurfaceLight,
-          foreground:
-              isDark ? AppColors.textPrimaryDark : AppColors.danger,
-          icon: Icons.error_outline_rounded,
-        );
-      case _FeedbackKind.action:
-        return _FeedbackPalette(
-          background:
-              isDark ? AppColors.brandSurfaceDark : AppColors.brandPrimary,
-          foreground: Colors.white,
-          icon: Icons.touch_app_outlined,
-        );
-    }
-  }
+  Color color(bool isDark) => switch (this) {
+        success => const Color(0xFF34C759),
+        warning => AppColors.warning,
+        _ => AppColors.danger,
+      };
 }

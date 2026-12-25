@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +13,7 @@ import '../domain/emoji_pack_installation.dart';
 import 'emoji_local_thumbnail.dart';
 import 'emoji_session_state.dart';
 import 'emoji_ui.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
 
 class EmojiCreationEditorScreen extends StatefulWidget {
   const EmojiCreationEditorScreen(
@@ -248,8 +250,8 @@ class _EmojiCreationEditorState
       await widget.store.removeDraft(_draft!.key);
       if (!mounted || !current || request.isCancelled) return;
       _draft = null;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('已提交审核，结果可在我的作品查看')));
+      AppHaptics.success();
+      AppFeedback.success('已提交审核，结果可在我的作品查看', context: context);
       Navigator.of(context).pop();
     } catch (error) {
       if (current && !request.isCancelled) {
@@ -361,8 +363,7 @@ class _EmojiCreationEditorState
                             maxLength: 40,
                             onChanged: (_) => _changed(),
                             decoration: const InputDecoration(
-                                labelText: '公开名称',
-                                border: OutlineInputBorder())),
+                                labelText: '公开名称')),
                         const SizedBox(height: AppSpacing.md),
                         TextField(
                             controller: _description,
@@ -372,8 +373,7 @@ class _EmojiCreationEditorState
                             maxLines: 4,
                             onChanged: (_) => _changed(),
                             decoration: const InputDecoration(
-                                labelText: '简介（选填）',
-                                border: OutlineInputBorder())),
+                                labelText: '简介（选填）')),
                         const EmojiSectionHeader(
                             title: '图片与对应文字',
                             detail: '缩略图自动生成；文字用于搜索和朗读，发送时只发送图片。'),
@@ -403,9 +403,7 @@ class _EmojiCreationEditorState
                                                   maxLength: 40,
                                                   onChanged: (_) => _changed(),
                                                   decoration: const InputDecoration(
-                                                      labelText: '对应文字',
-                                                      border:
-                                                          OutlineInputBorder())))
+                                                      labelText: '对应文字')))
                                         ]),
                                     Wrap(spacing: AppSpacing.sm, children: [
                                       TextButton(
@@ -441,8 +439,7 @@ class _EmojiCreationEditorState
                             maxLength: 64,
                             decoration: const InputDecoration(
                                 labelText: '公开标签（选填）',
-                                helperText: '用逗号分隔，最多 5 个，每个最多 12 个字符',
-                                border: OutlineInputBorder())),
+                                helperText: '用逗号分隔，最多 5 个，每个最多 12 个字符')),
                         CheckboxListTile(
                             contentPadding: EdgeInsets.zero,
                             controlAffinity: ListTileControlAffinity.leading,

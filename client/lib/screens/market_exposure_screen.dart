@@ -6,6 +6,7 @@ import '../widgets/glass_container.dart';
 import '../widgets/post_card.dart';
 import '../widgets/global_background_wrapper.dart';
 import 'post_detail_screen.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 // 遗留曝光列表视图，目前无产品导航入口；当前曝光内容沿帖子与发布流程维护。
 // 保留历史视图不代表当前曝光业务缺失，新增入口前应接入完整加载与恢复契约。
@@ -84,7 +85,7 @@ class MarketExposureScreen extends StatelessWidget {
                 );
               }
 
-              return RefreshIndicator(
+              return AppRefreshIndicator(
                 onRefresh: () => postProvider.refresh(boardId: 2, sort: 'time'),
                 child: ListView.builder(
                   physics: const BouncingScrollPhysics(),

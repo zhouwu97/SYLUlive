@@ -334,13 +334,24 @@ IconData iconKeyToIconData(String iconKey, {String fallbackSlug = ''}) {
   }
 }
 
+/// 服务端建库时写入的版块默认色，换成与图标、课程共用的识别色。版主改过的颜色不受影响。
+const _sectionTints = {
+  '4A90E2': '3A7AED',
+  '2DBE72': '259F56',
+  'F5A623': 'E3770E',
+  '7ED321': '0E9A94',
+  '9B51E0': '9A60CF',
+  'F2994A': 'D54E82',
+  'EB5757': 'E24947',
+};
+
 /// colorHex -> Color；解析失败走 fallback
 Color colorHexToColor(String colorHex,
     {Color fallback = const Color(0xFF6E7681)}) {
   if (colorHex.isEmpty) return fallback;
   var hex = colorHex;
   if (hex.startsWith('#')) hex = hex.substring(1);
-  if (hex.length == 6) hex = 'FF$hex';
+  if (hex.length == 6) hex = 'FF${_sectionTints[hex.toUpperCase()] ?? hex}';
   final value = int.tryParse(hex, radix: 16);
   if (value == null) return fallback;
   return Color(value);

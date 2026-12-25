@@ -1,3 +1,4 @@
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -15,6 +16,9 @@ import '../theme/app_radius.dart';
 import '../utils/image_decode_size.dart';
 import '../utils/image_prefetch_coordinator.dart';
 import '../utils/post_image_cache.dart';
+import '../widgets/motion/image_viewer_route.dart';
+import '../widgets/motion/spring.dart';
+import '../theme/app_motion.dart';
 
 /// 小于此大小的原图下载成本很低，进入查看器时直接使用原图。
 ///
@@ -294,7 +298,8 @@ String _extensionForImage({
 bool _isGifUrl(String url) =>
     url.toLowerCase().split('?').first.endsWith('.gif');
 
-class _ImageViewerScreenState extends State<ImageViewerScreen> {
+class _ImageViewerScreenState extends State<ImageViewerScreen>
+    with SingleTickerProviderStateMixin {
   static const int _maxOriginalFileEntries = 3;
 
   late PageController _pageController;
@@ -304,6 +309,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   late final Dio _downloadClientInstance;
   late final bool _ownsDownloadClient;
   int _prefetchDirection = 1;
+
+  final _transforms = <int, TransformationController>{};
+  late final AnimationController _settle;
+  ImageViewerSession? _session;
 
   bool _isSaving = false;
   final Map<int, _ImageFileResult> _originalFiles = {};
@@ -322,6 +331,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   @override
   void initState() {
     super.initState();
+    _settle = AnimationController.unbounded(vsync: this);
     _resolvedItems = _computeResolvedItems();
     final total = _resolvedItems.length;
     _currentIndex = total == 0 ? 0 : widget.initialIndex.clamp(0, total - 1);
@@ -339,6 +349,80 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _prefetchAdjacentImages();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _session ??= ImageViewerSession.maybeOf(context);
+  }
+
+  TransformationController _transformFor(int index) =>
+      _transforms.putIfAbsent(index, () {
+        final controller = TransformationController();
+        controller.addListener(() => _session?.zoomed =
+            controller.value.getMaxScaleOnAxis() > 1.01);
+        return controller;
+      });
+
+  void _dragEnd(ImageViewerSession session, DragEndDetails details) {
+    final offset = session.drag.value;
+    if (offset.dy.abs() > 110 || details.primaryVelocity!.abs() > 800) {
+      Navigator.maybePop(context);
+      return;
+    }
+    if (AppMotion.reducedMotion(context)) {
+      session.drag.value = Offset.zero;
+      return;
+    }
+    // 没拖够就弹回原位。
+    void follow() => session.drag.value = offset * _settle.value;
+    _settle
+      ..value = 1
+      ..addListener(follow);
+    _settle
+        .springTo(0, milliseconds: 300, bounce: 0)
+        .whenCompleteOrCancel(() => _settle.removeListener(follow));
+  }
+
+  /// 没放大时单指往下拖，图片跟手缩小，松手关闭或弹回。
+  ///
+  /// 要放在 InteractiveViewer 里面：里层先收到触摸，快滑时才不会被缩放手势抢走。
+  Widget _dragToClose(Widget child) {
+    final session = _session;
+    if (session == null) return child;
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        SingleTouchVerticalDragRecognizer: GestureRecognizerFactoryWithHandlers<
+            SingleTouchVerticalDragRecognizer>(
+          () => SingleTouchVerticalDragRecognizer(
+              enabled: () => !session.zoomed),
+          (recognizer) => recognizer
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+            ..onStart = ((_) => _settle.stop())
+            ..onUpdate = ((details) => session.drag.value += details.delta)
+            ..onEnd = ((details) => _dragEnd(session, details)),
+        ),
+      },
+      child: child,
+    );
+  }
+
+  Widget _followDrag(Widget child) {
+    final session = _session;
+    if (session == null) return child;
+    return ListenableBuilder(
+      listenable: Listenable.merge([session.drag, session.flying]),
+      child: child,
+      builder: (context, child) => Visibility.maintain(
+        visible: !session.flying.value,
+        child: Transform.translate(
+          offset: session.drag.value,
+          child: Transform.scale(scale: session.dragScale, child: child),
+        ),
+      ),
+    );
   }
 
   List<ImageViewerItem> _computeResolvedItems() {
@@ -390,6 +474,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     if (_ownsDownloadClient) _downloadClientInstance.close(force: true);
     _originalProgressNotifier.dispose();
     _pageController.dispose();
+    _settle.dispose();
+    for (final controller in _transforms.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -397,7 +485,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   Widget build(BuildContext context) {
     final total = _resolvedItems.length;
     return Scaffold(
-      backgroundColor: Colors.black,
+      // 从缩略图打开时黑底由转场画，拖动关闭能看到下面的页面。
+      backgroundColor: _session == null ? Colors.black : Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -433,7 +522,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           : Stack(
               fit: StackFit.expand,
               children: [
-                PageView.builder(
+                _followDrag(PageView.builder(
                   controller: _pageController,
                   itemCount: total,
                   onPageChanged: (index) {
@@ -441,6 +530,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     final direction = index.compareTo(_currentIndex);
                     if (direction != 0) _prefetchDirection = direction;
                     _cancelOriginalLoadsExcept(index);
+                    _session
+                      ?..leftFirstImage = index != widget.initialIndex
+                      ..zoomed = false;
                     setState(() => _currentIndex = index);
                     _prefetchCoordinator.invalidate();
                     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -451,14 +543,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     return GestureDetector(
                       onLongPress: () => _showLongPressMenu(context),
                       child: InteractiveViewer(
+                        transformationController: _transformFor(index),
                         maxScale: _maxScaleForItem(_resolvedItems[index]),
-                        child: Center(
-                          child: _buildPageImage(index),
+                        child: _dragToClose(
+                          Center(child: _buildPageImage(index)),
                         ),
                       ),
                     );
                   },
-                ),
+                )),
                 Positioned(
                   left: 16,
                   bottom: 16,
@@ -1224,30 +1317,22 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
         final request = await Gal.requestAccess();
         if (!request) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('需要相册权限才能保存图片')),
-          );
+          AppFeedback.info('需要相册权限才能保存图片', context: context);
           return;
         }
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('正在准备原图...')),
-      );
+      AppFeedback.info('正在准备原图...', context: context);
 
       final image = await _loadImageFileForSaving(_currentIndex);
       await Gal.putImage(image.file.path, album: '沈理');
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${image.sourceLabel}已保存到"沈理"相册')),
-      );
+      AppFeedback.success('${image.sourceLabel}已保存到"沈理"相册', context: context);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存失败: $error')),
-      );
+      AppFeedback.error('保存失败: $error', context: context);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

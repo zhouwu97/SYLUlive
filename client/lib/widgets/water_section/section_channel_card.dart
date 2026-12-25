@@ -85,7 +85,7 @@ class SectionChannelCard extends StatelessWidget {
                   cfg.channelName,
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     color: isDark
                         ? AppColors.textPrimaryDark
                         : AppColors.textPrimaryLight,

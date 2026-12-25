@@ -1,3 +1,5 @@
+import 'package:timetable/campus_theme.dart' show AppSheetHandle;
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -15,6 +17,9 @@ import '../providers/water_moderation_provider.dart';
 import '../providers/water_section_provider.dart';
 import 'water/water_section_display_edit_screen.dart';
 import '../widgets/app_card.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../widgets/fading_app_bar.dart';
 
 /// 版块管理页。
 /// 按当前用户权限展示任免、禁言列表和操作日志。
@@ -124,18 +129,18 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
     if (section.colorHex.isNotEmpty) {
       return colorHexToColor(section.colorHex);
     }
-    return const Color(0xFF147C72);
+    return const Color(0xFF2A6FEB);
   }
 
   Color _borderColor(bool isDark) {
     return isDark
         ? Colors.white.withValues(alpha: 0.08)
-        : const Color(0xFFE2EFEA);
+        : const Color(0xFFE4E4EA);
   }
 
   BoxDecoration _manageCardDecoration(bool isDark, {Color? borderColor}) {
     return BoxDecoration(
-      color: isDark ? const Color(0xFF1E2226) : Colors.white,
+      color: isDark ? const Color(0xFF1E2126) : Colors.white,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(
         color: borderColor ?? _borderColor(isDark),
@@ -163,7 +168,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
       labelText: label,
       hintText: hint,
       filled: true,
-      fillColor: isDark ? const Color(0xFF1E2226) : Colors.white,
+      fillColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -191,11 +196,11 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             ) ??
         widget.section;
     final background =
-        isDark ? const Color(0xFF111315) : const Color(0xFFFFFAF4);
+        isDark ? const Color(0xFF14161A) : const Color(0xFFF2F2F7);
 
     return Scaffold(
       backgroundColor: AppPageBackground.color(context, background),
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         backgroundColor: AppPageBackground.color(context, background),
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -203,9 +208,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
         centerTitle: true,
         title: Text(
           '管理 · ${section.title}',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
-      ),
+      )),
       body: _buildContent(isDark, section),
     );
   }
@@ -226,14 +230,14 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: isDark ? Colors.white : const Color(0xFF20232A)),
+                  color: isDark ? Colors.white : const Color(0xFF16181D)),
             ),
             const SizedBox(height: 8),
             Text(
               '你没有该版块的管理权限',
               style: TextStyle(
                   fontSize: 13,
-                  color: isDark ? Colors.white54 : const Color(0xFF7B818C)),
+                  color: isDark ? Colors.white54 : const Color(0xFF5C5D66)),
             ),
             const SizedBox(height: 24),
             OutlinedButton(
@@ -287,7 +291,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
     ];
 
     final accent = _sectionAccent();
-    final cardColor = isDark ? const Color(0xFF1E2226) : Colors.white;
+    final cardColor = isDark ? const Color(0xFF1E2126) : Colors.white;
 
     return DefaultTabController(
       length: tabs.length,
@@ -324,9 +328,9 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                         section.title,
                         style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color:
-                              isDark ? Colors.white : const Color(0xFF20232A),
+                              isDark ? Colors.white : const Color(0xFF16181D),
                         ),
                       ),
                       Text(
@@ -336,7 +340,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           color:
-                              isDark ? Colors.white54 : const Color(0xFF7B818C),
+                              isDark ? Colors.white54 : const Color(0xFF5C5D66),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -397,7 +401,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             child: TabBarView(
               children: tabs
                   .map(
-                    (tab) => RefreshIndicator(
+                    (tab) => AppRefreshIndicator(
                       onRefresh: () async => _refreshAll(),
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
@@ -430,9 +434,6 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             onPressed: () => _showDisplaySettingsSheet(section),
             style: FilledButton.styleFrom(
               backgroundColor: _sectionAccent(),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
             ),
             child: const Text(
               '编辑展示设置',
@@ -490,8 +491,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                       section.title.isNotEmpty ? section.title : '未命名版块',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: isDark ? Colors.white : const Color(0xFF20232A),
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? Colors.white : const Color(0xFF16181D),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -575,8 +576,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             '内容配置',
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF20232A),
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : const Color(0xFF16181D),
             ),
           ),
           const SizedBox(height: 16),
@@ -612,7 +613,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white54 : const Color(0xFF7B818C),
+                color: isDark ? Colors.white54 : const Color(0xFF5C5D66),
               ),
             ),
           ),
@@ -624,7 +625,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                   value,
                   style: TextStyle(
                     fontSize: 13,
-                    color: isDark ? Colors.white : const Color(0xFF20232A),
+                    color: isDark ? Colors.white : const Color(0xFF16181D),
                   ),
                 ),
                 if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -660,8 +661,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 '引导问题',
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF20232A),
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF16181D),
                 ),
               ),
               const SizedBox(width: 8),
@@ -753,8 +754,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               '标签管理',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: isDark ? Colors.white : const Color(0xFF20232A),
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : const Color(0xFF16181D),
               ),
             ),
             const SizedBox(width: 8),
@@ -804,7 +805,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             label,
             style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               color: isDark ? Colors.white70 : const Color(0xFF3B4050),
             ),
           ),
@@ -866,9 +867,9 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                         tag.name,
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color:
-                              isDark ? Colors.white : const Color(0xFF20232A),
+                              isDark ? Colors.white : const Color(0xFF16181D),
                         ),
                       ),
                     ),
@@ -908,7 +909,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                     tag.description,
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark ? Colors.white54 : const Color(0xFF7B818C),
+                      color: isDark ? Colors.white54 : const Color(0xFF5C5D66),
                     ),
                   ),
                 ],
@@ -1015,9 +1016,9 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: isDark ? const Color(0xFF171B24) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => _TagFormSheet(
         sectionSlug: section.slug,
@@ -1060,15 +1061,9 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                       includeDisabledTags: true,
                     );
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    ok
+              AppFeedback.error(ok
                         ? (willEnable ? '标签已恢复' : '标签已归档')
-                        : provider.error ?? '操作失败',
-                  ),
-                ),
-              );
+                        : provider.error ?? '操作失败', context: context);
               if (ok) _loadLogs();
             },
             child: Text(willEnable ? '确认恢复' : '确认归档'),
@@ -1087,8 +1082,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
           '版主列表',
           style: TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF20232A)),
+              fontWeight: FontWeight.w700,
+              color: isDark ? Colors.white : const Color(0xFF16181D)),
         ),
         const SizedBox(width: 8),
         Text(
@@ -1124,7 +1119,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white54 : const Color(0xFF7B818C)),
+                color: isDark ? Colors.white54 : const Color(0xFF5C5D66)),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1175,7 +1170,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color:
-                              isDark ? Colors.white : const Color(0xFF20232A)),
+                              isDark ? Colors.white : const Color(0xFF16181D)),
                     ),
                     const SizedBox(width: 8),
                     Container(
@@ -1292,9 +1287,9 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: isDark ? const Color(0xFF171B24) : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1E2126) : Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => _ModeratorFormSheet(
         sectionSlug: widget.section.slug,
@@ -1328,15 +1323,11 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                       moderatorId: mod.id,
                     );
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已罢免版主')),
-                  );
+                  AppFeedback.success('已罢免版主', context: context);
                 }
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('操作失败: $e')),
-                  );
+                  AppFeedback.error('操作失败: $e', context: context);
                 }
               }
             },
@@ -1364,8 +1355,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               '禁言列表',
               style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF20232A)),
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF16181D)),
             ),
             const SizedBox(width: 8),
             Text(
@@ -1425,7 +1416,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color:
-                            isDark ? Colors.white : const Color(0xFF20232A))),
+                            isDark ? Colors.white : const Color(0xFF16181D))),
               ),
               if (isExpired)
                 Container(
@@ -1455,7 +1446,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
           Text(mute.reason,
               style: TextStyle(
                   fontSize: 12,
-                  color: isDark ? Colors.white54 : const Color(0xFF7B818C))),
+                  color: isDark ? Colors.white54 : const Color(0xFF5C5D66))),
           const SizedBox(height: 4),
           Text(untilText,
               style: TextStyle(
@@ -1485,19 +1476,15 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                       );
               if (!mounted) return;
               if (ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已解除禁言')),
-                );
+                AppFeedback.success('已解除禁言', context: context);
                 _loadMutes();
                 _loadLogs();
               } else {
                 final error = context.read<WaterModerationProvider>().error;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(error ?? '解除禁言失败')),
-                );
+                AppFeedback.error(error ?? '解除禁言失败', context: context);
               }
             },
-            child: const Text('确认'),
+            child: const Text('解除禁言'),
           ),
         ],
       ),
@@ -1522,8 +1509,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               '操作日志',
               style: TextStyle(
                   fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF20232A)),
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF16181D)),
             ),
           ],
         ),
@@ -1582,8 +1569,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                       color: _sectionAccent(),
                       border: Border.all(
                           color: isDark
-                              ? const Color(0xFF111315)
-                              : const Color(0xFFFFFAF4),
+                              ? const Color(0xFF14161A)
+                              : const Color(0xFFF2F2F7),
                           width: 2),
                     ),
                   ),
@@ -1609,14 +1596,14 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                                 fontWeight: FontWeight.w700,
                                 color: isDark
                                     ? Colors.white
-                                    : const Color(0xFF20232A))),
+                                    : const Color(0xFF16181D))),
                         const SizedBox(height: 4),
                         Text(log.reason.isNotEmpty ? log.reason : '无原因',
                             style: TextStyle(
                                 fontSize: 12,
                                 color: isDark
                                     ? Colors.white54
-                                    : const Color(0xFF7B818C)),
+                                    : const Color(0xFF5C5D66)),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 6),
@@ -1676,7 +1663,6 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
               decoration: const InputDecoration(
                 labelText: '恢复原因',
                 hintText: '可选',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -1705,14 +1691,10 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
     );
     if (!mounted) return;
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('帖子已恢复')),
-      );
+      AppFeedback.success('帖子已恢复', context: context);
       _loadLogs();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(provider.error ?? '恢复帖子失败')),
-      );
+      AppFeedback.error(provider.error ?? '恢复帖子失败', context: context);
     }
   }
 
@@ -1755,14 +1737,10 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
       if (!mounted) return;
       await _loadLevelTitles();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('等级称号已保存')),
-      );
+      AppFeedback.success('等级称号已保存', context: context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('保存失败: $e')),
-      );
+      AppFeedback.error('保存失败: $e', context: context);
     } finally {
       if (mounted) setState(() => _savingLevelTitles = false);
     }
@@ -1794,8 +1772,8 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 '自定义称号',
                 style: TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF20232A),
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF16181D),
                 ),
               ),
               const SizedBox(height: 4),
@@ -1803,7 +1781,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                 '自定义版块 Lv.1 – Lv.8 的称号，留空则沿用默认称号',
                 style: TextStyle(
                   fontSize: 12,
-                  color: isDark ? Colors.white54 : const Color(0xFF7B818C),
+                  color: isDark ? Colors.white54 : const Color(0xFF5C5D66),
                 ),
               ),
               const SizedBox(height: 20),
@@ -1843,7 +1821,7 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
                               fontSize: 13,
                               color: isDark
                                   ? Colors.white
-                                  : const Color(0xFF20232A),
+                                  : const Color(0xFF16181D),
                             ),
                             decoration: _manageInputDecoration(
                               context,
@@ -1870,9 +1848,6 @@ class _WaterSectionManageScreenState extends State<WaterSectionManageScreen> {
             onPressed: _savingLevelTitles ? null : _saveLevelTitles,
             style: FilledButton.styleFrom(
               backgroundColor: accent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
             ),
             child: _savingLevelTitles
                 ? const SizedBox(
@@ -2020,9 +1995,7 @@ class _TagFormSheetState extends State<_TagFormSheet> {
     if (!mounted) return;
     setState(() => _isSubmitting = false);
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isEditing ? '标签已保存' : '标签已新增')),
-      );
+      AppFeedback.success(_isEditing ? '标签已保存' : '标签已新增', context: context);
       Navigator.pop(context);
     } else {
       _showSnack(provider.error ?? '操作失败');
@@ -2030,8 +2003,7 @@ class _TagFormSheetState extends State<_TagFormSheet> {
   }
 
   void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    AppFeedback.info(message, context: context);
   }
 
   @override
@@ -2066,11 +2038,11 @@ class _TagFormSheetState extends State<_TagFormSheet> {
                 '默认标签',
                 style: TextStyle(
                   fontSize: 13.5,
-                  color: isDark ? Colors.white : const Color(0xFF20232A),
+                  color: isDark ? Colors.white : const Color(0xFF16181D),
                 ),
               ),
               value: _isDefault,
-              onChanged: (value) => setState(() => _isDefault = value),
+              onChanged: AppHaptics.ticked((value) => setState(() => _isDefault = value)),
             ),
             _buildTextField(_reasonController, '操作原因', isDark),
             const SizedBox(height: 18),
@@ -2087,17 +2059,8 @@ class _TagFormSheetState extends State<_TagFormSheet> {
 }
 
 Widget _buildSheetHandle(bool isDark) {
-  return Center(
-    child: Container(
-      width: 36,
-      height: 4,
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.18)
-            : const Color(0xFFE5E7EB),
-        borderRadius: BorderRadius.circular(999),
-      ),
-    ),
+  return const Center(
+    child: AppSheetHandle(),
   );
 }
 
@@ -2106,8 +2069,8 @@ Widget _buildSheetTitle(String title, bool isDark) {
     title,
     style: TextStyle(
       fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: isDark ? Colors.white : const Color(0xFF20232A),
+      fontWeight: FontWeight.w700,
+      color: isDark ? Colors.white : const Color(0xFF16181D),
     ),
   );
 }
@@ -2155,9 +2118,6 @@ Widget _buildSubmitButton({
     child: FilledButton(
       onPressed: isSubmitting ? null : onPressed,
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
       ),
       child: isSubmitting
           ? const SizedBox(
@@ -2248,16 +2208,12 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
     if (!_isEditing) {
       final userIdText = _userIdController.text.trim();
       if (userIdText.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请输入用户 ID')),
-        );
+        AppFeedback.info('请输入用户 ID', context: context);
         return;
       }
       final userId = int.tryParse(userIdText);
       if (userId == null || userId <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('请输入有效的用户 ID')),
-        );
+        AppFeedback.info('请输入有效的用户 ID', context: context);
         return;
       }
       if (mounted) setState(() => _isSubmitting = true);
@@ -2274,23 +2230,17 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
               reason: _reasonController.text.trim(),
             );
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已任命版主')),
-          );
+          AppFeedback.success('已任命版主', context: context);
           Navigator.pop(context);
         }
       } on DioException catch (e) {
         final msg = _mapDioError(e);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(msg)),
-          );
+          AppFeedback.info(msg, context: context);
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('操作失败: $e')),
-          );
+          AppFeedback.error('操作失败: $e', context: context);
         }
       } finally {
         if (mounted) setState(() => _isSubmitting = false);
@@ -2312,23 +2262,17 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
                   : null,
             );
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('权限已更新')),
-          );
+          AppFeedback.success('权限已更新', context: context);
           Navigator.pop(context);
         }
       } on DioException catch (e) {
         final msg = _mapDioError(e);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(msg)),
-          );
+          AppFeedback.info(msg, context: context);
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('操作失败: $e')),
-          );
+          AppFeedback.error('操作失败: $e', context: context);
         }
       } finally {
         if (mounted) setState(() => _isSubmitting = false);
@@ -2359,25 +2303,16 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.18)
-                      : const Color(0xFFE5E7EB),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
+            const Center(
+              child: AppSheetHandle(),
             ),
             const SizedBox(height: 16),
             Text(
               _isEditing ? '修改版主权限' : '添加版主',
               style: TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: isDark ? Colors.white : const Color(0xFF20232A)),
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF16181D)),
             ),
             const SizedBox(height: 18),
             if (!_isEditing) ...[
@@ -2457,9 +2392,6 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
               child: FilledButton(
                 onPressed: _isSubmitting ? null : _submit,
                 style: FilledButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
                 ),
                 child: _isSubmitting
                     ? const SizedBox(
@@ -2528,10 +2460,10 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
           label,
           style: TextStyle(
               fontSize: 13.5,
-              color: isDark ? Colors.white : const Color(0xFF20232A)),
+              color: isDark ? Colors.white : const Color(0xFF16181D)),
         ),
         value: value,
-        onChanged: onChanged,
+        onChanged: AppHaptics.ticked(onChanged),
         activeThumbColor: Theme.of(context).colorScheme.primary,
       ),
     );

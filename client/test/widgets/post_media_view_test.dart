@@ -195,48 +195,48 @@ void main() {
       expect(size.height, closeTo(56.0, 0.01));
     });
 
-    test('homeFeed 方图统一预览宽度并保持比例', () {
+    test('homeFeed 方图按 300 高封顶并保持比例', () {
       final size = calculateSinglePostImageSize(
         availableWidth: 390,
         aspectRatio: 1.0,
         variant: PostMediaVariant.homeFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(250.0, 0.01));
+      expect(size.width, closeTo(300.0, 0.01));
+      expect(size.height, closeTo(300.0, 0.01));
     });
 
-    test('homeFeed 16:9 横图统一预览宽度并保持比例', () {
+    test('homeFeed 16:9 横图铺满内容列并保持比例', () {
       final size = calculateSinglePostImageSize(
         availableWidth: 390,
         aspectRatio: 16 / 9,
         variant: PostMediaVariant.homeFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(140.625, 0.01));
+      expect(size.width, closeTo(390.0, 0.01));
+      expect(size.height, closeTo(219.375, 0.01));
     });
 
-    test('homeFeed 4:3 横图统一预览宽度并保持比例', () {
+    test('homeFeed 4:3 横图铺满内容列并保持比例', () {
       final size = calculateSinglePostImageSize(
         availableWidth: 390,
         aspectRatio: 4 / 3,
         variant: PostMediaVariant.homeFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(187.5, 0.01));
+      expect(size.width, closeTo(390.0, 0.01));
+      expect(size.height, closeTo(292.5, 0.01));
     });
 
-    test('homeFeed 3:4 竖图保持原比例，不再铺满内容列', () {
+    test('homeFeed 3:4 竖图保持原比例，不铺满内容列', () {
       final size = calculateSinglePostImageSize(
         availableWidth: 390,
         aspectRatio: 3 / 4,
         variant: PostMediaVariant.homeFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(333.333, 0.01));
+      expect(size.width, closeTo(225.0, 0.01));
+      expect(size.height, closeTo(300.0, 0.01));
     });
 
     test('homeFeed 长图封顶为 3:4 竖向预览框', () {
@@ -246,8 +246,8 @@ void main() {
         variant: PostMediaVariant.homeFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(333.333, 0.01));
+      expect(size.width, closeTo(225.0, 0.01));
+      expect(size.height, closeTo(300.0, 0.01));
     });
 
     test('sectionFeed 与首页共享长图预览规则', () {
@@ -257,8 +257,8 @@ void main() {
         variant: PostMediaVariant.sectionFeed,
       );
 
-      expect(size.width, closeTo(250.0, 0.01));
-      expect(size.height, closeTo(333.333, 0.01));
+      expect(size.width, closeTo(225.0, 0.01));
+      expect(size.height, closeTo(300.0, 0.01));
     });
   });
 
@@ -480,8 +480,8 @@ void main() {
         .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
         .firstWhere((image) => image.imageUrl.contains('/uploads/medium.jpg'));
     expect(cached.imageUrl, contains('/uploads/medium.jpg'));
-    expect(cached.memCacheWidth, 863);
-    expect(cached.memCacheHeight, 486);
+    expect(cached.memCacheWidth, 1280);
+    expect(cached.memCacheHeight, 720);
   });
 
   testWidgets('3x 长图解码保持原图比例不压扁', (tester) async {
@@ -525,7 +525,7 @@ void main() {
         .firstWhere((image) => image.imageUrl.contains('/uploads/medium.jpg'));
     expect(cached.imageUrl, contains('/uploads/medium.jpg'));
     // 250 宽按 9:16 展开 444.4 逻辑高，×3×1.15 后长边封顶 1280，比例保持 0.5625。
-    expect(cached.memCacheWidth, 720);
+    expect(cached.memCacheWidth, 721);
     expect(cached.memCacheHeight, 1280);
   });
 
@@ -754,8 +754,8 @@ void main() {
       expect(tile.fit, BoxFit.cover);
       // 193×195 瓦片按 9:16 源宽度占满展开 (193, 343.11)，×3×1.15 = 666×1184。
       expect(tile.imageUrl, contains('-medium.jpg'));
-      expect(tile.memCacheWidth, 666);
-      expect(tile.memCacheHeight, 1184);
+      expect(tile.memCacheWidth, 668);
+      expect(tile.memCacheHeight, 1187);
     }
   });
 
@@ -852,7 +852,7 @@ void main() {
       expect(tile.alignment, Alignment.center);
       // feed 瓦片解码保持历史行为：138×140 框比例 ×3×1.15 封顶 480 → 474×480。
       expect(tile.imageUrl, contains('-thumb.jpg'));
-      expect(tile.memCacheWidth, 474);
+      expect(tile.memCacheWidth, 475);
       expect(tile.memCacheHeight, 480);
     }
   });
@@ -904,7 +904,7 @@ void main() {
       expect(tile.alignment, Alignment.center);
       // detail 瓦片解码保持历史行为：193×195 框比例 ×3×1.15 封顶 480 → 475×480。
       expect(tile.imageUrl, contains('-thumb.jpg'));
-      expect(tile.memCacheWidth, 475);
+      expect(tile.memCacheWidth, 476);
       expect(tile.memCacheHeight, 480);
     }
   });

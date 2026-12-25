@@ -1,32 +1,28 @@
 import 'package:flutter/material.dart';
-import '../ai_bot_identity.dart';
 import '../../config/team_recruitment_availability.dart';
 import 'package:provider/provider.dart';
 
-import '../../config/api_constants.dart';
 import '../../models/post.dart';
 import '../../models/user.dart';
 import '../../models/water_section.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/post_provider.dart';
 import '../../screens/user_home_screen.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
-import '../../theme/app_text_styles.dart';
 import '../../utils/app_feedback.dart';
 import '../../utils/post_clipboard.dart';
 import '../../utils/post_media_access.dart';
 import '../../utils/post_share_link.dart';
-import '../cached_avatar.dart';
-import '../post_content_link_text.dart';
 import '../post_media/post_media_view.dart';
-import '../app_card.dart';
+import '../feed/feed_post_layout.dart';
 
 const _ignoredLegacyTopicLabels = {'其他', '其它', '默认', '未分类', '综合'};
 
 /// 版块 Feed 帖子卡片。
 ///
-/// 展示层级、图片和互动栏与首页 Feed 保持一致，只额外保留本版等级信息。
+/// 排版与首页帖子一致，只额外显示本版等级和组队信息。
 class SectionPostCard extends StatelessWidget {
   final Post post;
   final WaterSection section;
@@ -61,174 +57,50 @@ class SectionPostCard extends StatelessWidget {
     final legacyTag = _ignoredLegacyTopicLabels.contains(rawLegacyTag.trim())
         ? ''
         : rawLegacyTag;
-    final secondary =
-        dark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
-    final surface =
-        dark ? AppColors.surfaceSecondaryDark : AppColors.surfaceSecondaryLight;
-    final border =
-        dark ? AppColors.borderSubtleDark : AppColors.borderSubtleLight;
+    final text = post.feedText;
 
-    return AppCardSurface(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-          color: border.withValues(alpha: dark ? 0.82 : 0.52),
-          width: 0.8,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildAuthorRow(
-                    context, dark, avatar, nickname, author, secondary),
-                if (post.title.trim().isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  _buildTitleRow(dark),
-                ],
-                if (post.content.trim().isNotEmpty) ...[
-                  SizedBox(height: post.title.trim().isEmpty ? 0 : 6),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onLongPress: () => _copyPostContent(context),
-                    child: PostContentLinkText(
-                      text: post.content,
-                      maxLines: validImages.isEmpty ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.feedBody.copyWith(
-                        color: dark
-                            ? AppColors.textPrimaryDark
-                            : const Color(0xFF4E565A),
-                      ),
-                    ),
-                  ),
-                ],
-                if (teamRecruitmentAvailable && post.teamRecruitment != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  _buildTeamSummary(post.teamRecruitment!, dark),
-                ],
-                if (legacyTag.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  _buildLegacyTopic(legacyTag, dark),
-                ],
-                if (validImages.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  PostMediaView(
-                    images: validImages,
-                    variant: PostMediaVariant.sectionFeed,
-                    onTap: onTap,
-                    access: resolvePostMediaAccess(context, post),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                _buildBottomActions(context, dark, secondary),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAuthorRow(
-    BuildContext context,
-    bool dark,
-    String avatar,
-    String nickname,
-    User? author,
-    Color secondary,
-  ) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 44,
-          height: 44,
-          child: InkWell(
-            onTap: () => _openAuthor(context, author),
-            customBorder: const CircleBorder(),
-            child: Center(
-              child: CachedAvatar(
-                radius: 18,
-                imageUrl:
-                    avatar.isNotEmpty ? ApiConstants.fullUrl(avatar) : null,
-                fallbackText: nickname,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: InkWell(
-            onTap: () => _openAuthor(context, author),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        nickname,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (post.waterSectionAuthorMeta != null) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      _buildSectionLevelBadge(post.waterSectionAuthorMeta!),
-                    ],
-                  ],
-                ),
-                AiBotIdentity(user: author),
-                Text(
-                  _formatTime(post.createdAt),
-                  style: AppTextStyles.feedTime.copyWith(
-                    color: dark
-                        ? AppColors.textTertiaryDark
-                        : AppColors.textTertiaryLight,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    final live = context.select<PostProvider?, Post?>(
+            (provider) => provider?.postFor(post.id)) ??
+        post;
+    return FeedPostLayout(
+      nickname: nickname,
+      avatar: avatar,
+      author: author,
+      meta: [
+        feedPostTime(post.createdAt),
+        if (legacyTag.isNotEmpty) legacyTag,
+      ].join(' · '),
+      badges: [
+        if (post.waterSectionAuthorMeta != null)
+          _buildSectionLevelBadge(post.waterSectionAuthorMeta!),
+        if (post.isActivePinned) FeedPostBadge.pinned(context, '置顶'),
+        if (post.isFeatured || post.waterSectionFeatured)
+          FeedPostBadge.featured(context, '精华'),
       ],
-    );
-  }
-
-  Widget _buildTitleRow(bool dark) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: onTap,
+      onLongPress: () => _copyPostContent(context),
+      onAuthorTap: () => _openAuthor(context, author),
       children: [
-        if (post.isActivePinned) ...[
-          _buildSmallBadge('置顶', AppColors.danger),
-          const SizedBox(width: AppSpacing.xs),
+        if (text.isNotEmpty) FeedPostText(text),
+        if (teamRecruitmentAvailable && post.teamRecruitment != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _buildTeamSummary(post.teamRecruitment!, dark),
         ],
-        if (post.isFeatured || post.waterSectionFeatured) ...[
-          _buildSmallBadge('精华', AppColors.feedFeaturedTextLight),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-        Expanded(
-          child: Text(
-            post.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.feedTitle.copyWith(
-              color:
-                  dark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
-            ),
+        if (validImages.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          PostMediaView(
+            images: validImages,
+            variant: PostMediaVariant.sectionFeed,
+            onTap: onTap,
+            access: resolvePostMediaAccess(context, post),
           ),
+        ],
+        FeedPostActions(
+          replyCount: post.replyCount,
+          likeCount: live.likeCount,
+          viewCount: post.viewCount,
+          liked: live.isLiked,
+          onShare: () => sharePostLink(context, post),
         ),
       ],
     );
@@ -252,33 +124,6 @@ class SectionPostCard extends StatelessWidget {
           color: accentColor,
           height: 1.1,
         ),
-      ),
-    );
-  }
-
-  Widget _buildSmallBadge(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLegacyTopic(String tagName, bool dark) {
-    return Text(
-      '#$tagName',
-      style: AppTextStyles.feedTag.copyWith(
-        color: dark ? AppColors.textSecondaryDark : AppColors.brandPrimary,
       ),
     );
   }
@@ -333,56 +178,6 @@ class SectionPostCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBottomActions(
-    BuildContext context,
-    bool dark,
-    Color secondary,
-  ) {
-    final muted = dark ? AppColors.iconMutedDark : AppColors.iconMutedLight;
-    return Row(
-      children: [
-        _buildMetric(
-            Icons.visibility_outlined, _formatCount(post.viewCount), muted),
-        const SizedBox(width: AppSpacing.lg),
-        _buildMetric(Icons.chat_bubble_outline_rounded,
-            _formatCount(post.replyCount), muted),
-        const SizedBox(width: AppSpacing.lg),
-        _buildMetric(
-          post.isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          _formatCount(post.likeCount),
-          post.isLiked ? AppColors.danger : muted,
-        ),
-        const Spacer(),
-        Semantics(
-          button: true,
-          label: '分享帖子',
-          child: InkWell(
-            onTap: () => sharePostLink(context, post),
-            customBorder: const CircleBorder(),
-            child: const SizedBox(
-              width: 44,
-              height: 44,
-              child: Icon(Icons.ios_share_rounded, size: 18),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMetric(IconData icon, String label, Color color) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 12, color: color)),
-      ],
-    );
-  }
-
-  String _formatCount(int count) => count > 999 ? '999+' : '$count';
-
   Future<void> _copyPostContent(BuildContext context) async {
     final copied = await PostClipboard.copy(post);
     if (!context.mounted || !copied) return;
@@ -407,14 +202,5 @@ class SectionPostCard extends StatelessWidget {
       context,
       MaterialPageRoute(builder: (_) => UserHomeScreen(userId: author.id)),
     );
-  }
-
-  String _formatTime(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}分钟前';
-    if (diff.inHours < 24) return '${diff.inHours}小时前';
-    if (diff.inDays < 7) return '${diff.inDays}天前';
-    return '${dt.month}/${dt.day}';
   }
 }

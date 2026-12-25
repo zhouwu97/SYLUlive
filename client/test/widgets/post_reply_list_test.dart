@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/models/reply.dart';
 import 'package:shenliyuan/widgets/post_reply/post_reply_list.dart';
+import 'package:shenliyuan/widgets/post_reply/reply_image_media.dart';
 
 void main() {
-  testWidgets('楼中楼外层摘要用图片占位文字', (tester) async {
+  testWidgets('子回复与主回复同样排法，直接回复层主时不写 @', (tester) async {
     final root = Reply(
       id: 1,
       postId: 100,
@@ -42,15 +43,25 @@ void main() {
       ),
     );
 
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is RichText &&
-            widget.text.toPlainText().contains('带图片的楼中楼回复') &&
-            widget.text.toPlainText().contains('回复 @目标 同学：') &&
-            widget.text.toPlainText().contains('[图片]'),
+    expect(find.byType(PostReplyItem), findsNWidgets(2));
+    expect(find.text('带图片的楼中楼回复'), findsOneWidget);
+    expect(find.byType(ReplyImageMedia), findsOneWidget);
+    expect(find.byKey(const ValueKey('reply-thread-more')), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PostReplyList(
+            replies: [
+              root.copyWith(childReplyCount: 4),
+              child.copyWith(replyToUserId: 9, replyToName: '别的同学'),
+            ],
+            onReply: (_) {},
+          ),
+        ),
       ),
-      findsOneWidget,
     );
+    expect(find.text('@别的同学 带图片的楼中楼回复'), findsOneWidget);
+    expect(find.text('展开其余 3 条回复'), findsOneWidget);
   });
 }

@@ -10,7 +10,9 @@ import '../theme/app_palette.dart';
 import 'group_chat_dialog.dart';
 import 'app_card.dart';
 import 'global_background_wrapper.dart';
-import 'water_section/section_avatar.dart';
+import 'settings/settings_section.dart';
+import 'settings/settings_tile.dart';
+import '../widgets/app_art_icon.dart';
 
 /// 校园服务抽屉 —— 纯展示组件，所有数据和回调由外部提供。
 class HomeServiceDrawer extends StatelessWidget {
@@ -18,7 +20,6 @@ class HomeServiceDrawer extends StatelessWidget {
   final int streakDays;
   final bool checkInLoading;
   final bool checkInError;
-  final bool showCheckInDot;
   final List<model.Announcement> announcements;
   final List<model.Announcement> unreadAnnouncements;
   final VoidCallback onCheckIn;
@@ -30,10 +31,8 @@ class HomeServiceDrawer extends StatelessWidget {
   final VoidCallback onOpenExamSchedule;
   final VoidCallback onOpenFeedback;
   final VoidCallback onOpenWaterSectionDirectory;
-  final ValueChanged<WaterPostCategory>? onOpenWaterCategory;
-  final ValueChanged<WaterSection>? onOpenWaterSection;
+  final VoidCallback onOpenPolls;
   final List<WaterSection> waterSections;
-  final bool waterSectionsLoading;
 
   const HomeServiceDrawer({
     super.key,
@@ -41,7 +40,6 @@ class HomeServiceDrawer extends StatelessWidget {
     required this.streakDays,
     required this.checkInLoading,
     this.checkInError = false,
-    required this.showCheckInDot,
     required this.announcements,
     required this.unreadAnnouncements,
     required this.onCheckIn,
@@ -53,10 +51,8 @@ class HomeServiceDrawer extends StatelessWidget {
     required this.onOpenExamSchedule,
     required this.onOpenFeedback,
     required this.onOpenWaterSectionDirectory,
-    this.onOpenWaterCategory,
-    this.onOpenWaterSection,
+    required this.onOpenPolls,
     this.waterSections = const [],
-    this.waterSectionsLoading = false,
   });
 
   @override
@@ -97,25 +93,21 @@ class HomeServiceDrawer extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(context, isDark),
-              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+                child: Text(
+                  '校园服务',
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w700,
+                    color: AppThemeTokens.of(context).textPrimary,
+                  ),
+                ),
+              ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildAnnouncementSection(context, isDark),
-                      const SizedBox(height: 16),
-                      _buildQuickEntries(context, isDark),
-                      const SizedBox(height: 16),
-                      _buildWaterCategorySection(context, isDark),
-                      const SizedBox(height: 20),
-                      _buildMoreServices(context, isDark),
-                      const SizedBox(height: 32),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                  child: Column(children: _buildSections(context)),
                 ),
               ),
             ],
@@ -146,10 +138,86 @@ class HomeServiceDrawer extends StatelessWidget {
     );
   }
 
-  // ---- 标题区域 ----
-  Widget _buildHeader(BuildContext context, bool isDark) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+  List<Widget> _buildSections(BuildContext context) {
+    final latest = unreadAnnouncements.isNotEmpty
+        ? unreadAnnouncements.first
+        : announcements.firstOrNull;
+    // 版块接口没返回时，目录页用的是本地默认版块，数量跟着它走。
+    final sectionCount = waterSections.isEmpty
+        ? kWaterPostCategories.length
+        : waterSections.length;
+    return [
+      _buildCheckInCard(context),
+      const SizedBox(height: 14),
+      SettingsSection(children: [
+        SettingsTile(
+          art: AppArt.contest,
+          title: '竞赛中心',
+          onTap: onOpenCompetitions,
+        ),
+        SettingsTile(
+          art: AppArt.grade,
+          title: '成绩查询',
+          onTap: onOpenGrades,
+        ),
+        SettingsTile(
+          art: AppArt.exam,
+          title: '考试安排',
+          onTap: onOpenExamSchedule,
+        ),
+        SettingsTile(
+          art: AppArt.toolbox,
+          title: '工具箱',
+          onTap: onOpenToolbox,
+        ),
+      ]),
+      SettingsSection(title: '社区', children: [
+        SettingsTile(
+          art: AppArt.announce,
+          title: '公告中心',
+          subtitle: latest?.title ?? '暂无公告',
+          maxSubtitleLines: 1,
+          value: unreadAnnouncements.isEmpty
+              ? null
+              : '${unreadAnnouncements.length} 条未读',
+          onTap: onOpenAnnouncements,
+        ),
+        SettingsTile(
+          art: AppArt.sections,
+          title: '社区版块',
+          value: '$sectionCount 个',
+          onTap: onOpenWaterSectionDirectory,
+        ),
+        SettingsTile(
+          art: AppArt.vote,
+          title: '校园投票',
+          onTap: onOpenPolls,
+        ),
+      ]),
+      SettingsSection(title: '帮助', children: [
+        SettingsTile(
+          art: AppArt.support,
+          title: '意见反馈',
+          onTap: onOpenFeedback,
+        ),
+        SettingsTile(
+          art: AppArt.group,
+          title: '加入群聊',
+          onTap: () => showGroupChatDialog(context),
+        ),
+      ]),
+    ];
+  }
+
+  Widget _buildCheckInCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final foreground = scheme.onPrimaryContainer;
+    return AppCardSurface(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -157,653 +225,39 @@ class HomeServiceDrawer extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '校园服务',
+                  streakDays > 0 ? '连续签到 $streakDays 天' : '每日签到',
                   style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: AppThemeTokens.of(context).textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: foreground,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '常用功能与校园通知',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppThemeTokens.of(context).textSecondary,
-                  ),
+                  checkInError
+                      ? '签到状态没有加载出来'
+                      : checkedIn
+                          ? '今天已签到'
+                          : '今天还没签到',
+                  style: TextStyle(fontSize: 13, color: foreground),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  // ---- 快捷入口（签到、工具箱）----
-  Widget _buildQuickEntries(BuildContext context, bool isDark) {
-    return AppCardSurface(
-      height: 50,
-      decoration: BoxDecoration(
-        color: AppThemeTokens.of(context).card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: AppThemeTokens.of(context).cardBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _CompactQuickEntryItem(
-              icon:
-                  checkInError ? Icons.refresh_rounded : Icons.task_alt_rounded,
-              iconColor: checkInError
-                  ? const Color(0xFFEF4444) // theme: fixed 签到失败、待签到、已签到和未读状态色
-                  : (checkedIn
-                      ? Colors.grey
-                      : const Color(
-                          0xFF16A34A)), // theme: fixed 签到失败、待签到、已签到和未读状态色
-              title: checkInError ? '签到重试' : (checkedIn ? '签到记录' : '签到'),
-              isDark: isDark,
-              isLoading: checkInLoading,
-              showDot: showCheckInDot && !checkInError,
-              onTap: checkInError ? (onRetryCheckIn ?? onCheckIn) : onCheckIn,
-            ),
-          ),
-          _buildQuickDivider(context, isDark),
-          Expanded(
-            child: _CompactQuickEntryItem(
-              icon: Icons.handyman_outlined,
-              iconColor: const Color(
-                  0xFFF97316), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-              title: '工具箱',
-              isDark: isDark,
-              onTap: onOpenToolbox,
-            ),
+          const SizedBox(width: 12),
+          FilledButton(
+            onPressed: checkInLoading
+                ? null
+                : checkInError
+                    ? (onRetryCheckIn ?? onCheckIn)
+                    : onCheckIn,
+            child: Text(checkInError
+                ? '重试'
+                : checkedIn
+                    ? '签到记录'
+                    : '签到'),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildQuickDivider(BuildContext context, bool isDark) {
-    return Container(
-      width: 1,
-      height: 24,
-      color: context.watch<ThemeProvider>().frostedGlass
-          ? Colors.transparent
-          : AppThemeTokens.of(context).divider,
-    );
-  }
-
-  // ---- 公告中心 ----
-  Widget _buildAnnouncementSection(BuildContext context, bool isDark) {
-    final preview = unreadAnnouncements.isNotEmpty
-        ? unreadAnnouncements.first
-        : (announcements.isNotEmpty ? announcements.first : null);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onOpenAnnouncements,
-        borderRadius: BorderRadius.circular(16),
-        child: AppCardSurface(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppThemeTokens.of(context).card,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppThemeTokens.of(context).cardBorder,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF3B82F6) // theme: fixed 公告识别色
-                          .withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.campaign_outlined,
-                      color: Color(
-                          0xFF3B82F6), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                      size: 16,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '公告中心',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppThemeTokens.of(context).textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (unreadAnnouncements.isNotEmpty) ...[
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: Color(
-                            0xFFEF4444), // theme: fixed 签到失败、待签到、已签到和未读状态色
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${unreadAnnouncements.length} 条未读',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(
-                            0xFFEF4444), // theme: fixed 签到失败、待签到、已签到和未读状态色
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppThemeTokens.of(context).textTertiary,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (preview == null)
-                Text(
-                  '暂无公告',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppThemeTokens.of(context).textSecondary,
-                  ),
-                )
-              else ...[
-                Text(
-                  preview.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppThemeTokens.of(context).textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  preview.content,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppThemeTokens.of(context).textSecondary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ---- 社区版块 ----
-  Widget _buildWaterCategorySection(BuildContext context, bool isDark) {
-    final sections = _resolvedSections;
-    final categoryCount = sections.length;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Text(
-                    '社区版块',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: AppThemeTokens.of(context).textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppThemeTokens.of(context).surfaceMuted,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      waterSectionsLoading ? '加载中' : '$categoryCount 个版块',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppThemeTokens.of(context).textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            InkWell(
-              onTap: onOpenWaterSectionDirectory,
-              borderRadius: BorderRadius.circular(999),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '全部',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppThemeTokens.of(context).textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 1),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: AppThemeTokens.of(context).textTertiary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Container(
-          key: const ValueKey('drawer-section-grid'),
-          width: double.infinity,
-          // 保留原来 1px 边框的占位，去掉分组底面后入口不移动。
-          padding: const EdgeInsets.fromLTRB(11, 13, 11, 13),
-          child: waterSectionsLoading
-              ? SizedBox(
-                  height: 80,
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppThemeTokens.of(context).textTertiary,
-                      ),
-                    ),
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final itemWidth = (constraints.maxWidth - 10) / 2;
-                    final displaySections = sections.take(4).toList();
-                    return Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: displaySections.map((section) {
-                        return SizedBox(
-                          width: itemWidth,
-                          child: _WaterCategoryMiniItem(
-                            section: section,
-                            isDark: isDark,
-                            onTap: () => _openCategory(section),
-                          ),
-                        );
-                      }).toList(),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
-
-  void _openCategory(WaterSection section) {
-    if (onOpenWaterSection != null) {
-      onOpenWaterSection!(section);
-    } else if (onOpenWaterCategory != null) {
-      // legacy fallback: convert WaterSection → WaterPostCategory
-      final legacy = waterCategoryOf(section.slug);
-      if (legacy != null) {
-        onOpenWaterCategory!(legacy);
-      }
-    }
-  }
-
-  /// 动态版块（来自 provider）优先；为空或接口失败时兜底到本地 taxonomy。
-  List<WaterSection> get _resolvedSections {
-    if (waterSections.isNotEmpty) return waterSections;
-    return kWaterPostCategories.map(WaterSection.fromLegacyCategory).toList();
-  }
-
-  // ---- 更多服务 ----
-  Widget _buildMoreServices(BuildContext context, bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '更多服务',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppThemeTokens.of(context).textPrimary,
-          ),
-        ),
-        const SizedBox(height: 10),
-        AppCardSurface(
-          decoration: BoxDecoration(
-            color: AppThemeTokens.of(context).card,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: AppThemeTokens.of(context).cardBorder,
-            ),
-          ),
-          child: Column(
-            children: [
-              _ServiceRow(
-                icon: Icons.workspace_premium_outlined,
-                color: const Color(
-                    0xFFD97706), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                title: '竞赛中心',
-                subtitle: '比赛日历',
-                isDark: isDark,
-                onTap: onOpenCompetitions,
-              ),
-              _buildServiceDivider(isDark),
-              _ServiceRow(
-                icon: Icons.assessment_outlined,
-                color: const Color(
-                    0xFF5D64C4), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                title: '成绩查询',
-                subtitle: '查看学期成绩与绩点',
-                isDark: isDark,
-                onTap: onOpenGrades,
-              ),
-              _buildServiceDivider(isDark),
-              _ServiceRow(
-                icon: Icons.event_note_rounded,
-                color: const Color(
-                    0xFF8B5CF6), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                title: '考试安排',
-                subtitle: 'AI 一键提取',
-                isDark: isDark,
-                onTap: onOpenExamSchedule,
-              ),
-              _buildServiceDivider(isDark),
-              _ServiceRow(
-                icon: Icons.feedback_outlined,
-                color: const Color(
-                    0xFF0EA5E9), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                title: '意见反馈',
-                subtitle: 'Bug 报告与功能建议',
-                isDark: isDark,
-                onTap: onOpenFeedback,
-              ),
-              _buildServiceDivider(isDark),
-              _ServiceRow(
-                icon: Icons.group_rounded,
-                color: const Color(
-                    0xFF2563EB), // theme: fixed 工具箱、公告、治理、服务和社区版块入口识别色
-                title: '加入群聊',
-                subtitle: '扫码进群交流反馈',
-                isDark: isDark,
-                onTap: () => showGroupChatDialog(context),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildServiceDivider(bool isDark) {
-    return const Padding(
-      padding: EdgeInsets.only(left: 58, right: 14),
-      child: AppCardDivider(
-        height: 1,
-      ),
-    );
-  }
-}
-
-// ---- 快捷入口卡片 ----
-class _CompactQuickEntryItem extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final bool isDark;
-  final bool isLoading;
-  final bool showDot;
-  final VoidCallback onTap;
-
-  const _CompactQuickEntryItem({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.isDark,
-    this.isLoading = false,
-    this.showDot = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: isLoading ? null : onTap,
-      child: Stack(
-        children: [
-          Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                isLoading
-                    ? SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: iconColor,
-                        ),
-                      )
-                    : Icon(icon, size: 16, color: iconColor),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppThemeTokens.of(context).textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (showDot)
-            Positioned(
-              top: 9,
-              right: 12,
-              child: Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEF4444), // theme: fixed 签到失败、待签到、已签到和未读状态色
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WaterCategoryMiniItem extends StatelessWidget {
-  final WaterSection section;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _WaterCategoryMiniItem({
-    required this.section,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = colorHexToColor(section.colorHex);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
-        child: AppCardSurface(
-          key: ValueKey('drawer-section-${section.slug}'),
-          height: 74,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: AppThemeTokens.of(context).card,
-            borderRadius: BorderRadius.circular(AppShape.of(context).lg),
-            border: Border.all(
-              color: AppThemeTokens.of(context).cardBorder,
-            ),
-          ),
-          child: Row(
-            children: [
-              SectionAvatar(
-                section: section,
-                size: 34,
-                radius: 13,
-                accentColor: color,
-                isDark: isDark,
-                showBorder: false, // 服务抽屉不需要明显描边
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      section.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        color: AppThemeTokens.of(context).textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      section.subtitle.isNotEmpty
-                          ? section.subtitle
-                          : section.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w500,
-                        color: AppThemeTokens.of(context).textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---- 更多服务条目 ----
-class _ServiceRow extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _ServiceRow({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.isDark,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: isDark ? 0.18 : 0.12),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: color, size: 18),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: AppThemeTokens.of(context).textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.15,
-                        color: AppThemeTokens.of(context).textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: AppThemeTokens.of(context).textTertiary,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

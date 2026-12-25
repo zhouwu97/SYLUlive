@@ -63,10 +63,10 @@ class CheckInSuccessDialog extends StatelessWidget {
                       : const Color(0xFFFFF3DC), // theme: fixed — 签到奖励或异常状态的识别色
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.celebration_rounded,
                   size: 24,
-                  color: AppColors.warning,
+                  color: AppThemeTokens.of(context).warning,
                 ),
               ),
               const SizedBox(height: 10),
@@ -92,10 +92,10 @@ class CheckInSuccessDialog extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: '$streakDays',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.warning,
+                        fontWeight: FontWeight.w700,
+                        color: AppThemeTokens.of(context).warning,
                         height: 1.0,
                       ),
                     ),
@@ -123,18 +123,18 @@ class CheckInSuccessDialog extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.bolt_rounded,
                       size: 16,
-                      color: AppColors.warning,
+                      color: AppThemeTokens.of(context).warning,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       '+$earnedExp',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.warning,
+                        fontWeight: FontWeight.w700,
+                        color: AppThemeTokens.of(context).warning,
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -165,11 +165,8 @@ class CheckInSuccessDialog extends StatelessWidget {
                 child: FilledButton(
                   onPressed: () => Navigator.pop(context),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppThemeTokens.of(context).primary,
+                    backgroundColor: AppThemeTokens.of(context).primaryFill,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                   child: const Text(
                     '继续保持',

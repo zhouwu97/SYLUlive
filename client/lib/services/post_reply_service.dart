@@ -206,3 +206,21 @@ class PostReplyService {
     return <String, String>{'Authorization': authorization};
   }
 }
+
+/// 读取楼中楼的一页回复，返回 replies 和 next_cursor。
+Future<Map<dynamic, dynamic>> fetchReplyChildren(Dio dio, Reply parent,
+    {String? cursor, CancelToken? cancelToken}) async {
+  final response = await dio.get(
+    '/posts/${parent.postId}/replies/${parent.id}/children',
+    queryParameters: {
+      'limit': 50,
+      if (cursor != null) 'cursor': cursor,
+    },
+    cancelToken: cancelToken,
+  );
+  final data = response.data;
+  if (data is! Map || data['replies'] is! List) {
+    throw const FormatException('Invalid reply page');
+  }
+  return data;
+}

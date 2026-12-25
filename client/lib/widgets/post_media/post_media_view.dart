@@ -12,12 +12,14 @@ import '../../utils/governed_post_image_cache.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/post_image_cache.dart';
 import '../../utils/post_media_access.dart';
+import 'package:shenliyuan/widgets/motion/image_viewer_route.dart';
 
 enum PostMediaVariant { feed, homeFeed, sectionFeed, detail }
 
-/// homeFeed/sectionFeed 单图统一预览规格：最大宽度、可用宽度系数、长图阈值（3:4）。
-const double _kFeedImageMaxWidth = 250.0;
-const double _kFeedImageWidthFactor = 0.70;
+/// homeFeed/sectionFeed 单图预览规格：横图铺满正文宽度，竖图按最大高度收窄，长图阈值 3:4。
+const double _kFeedImageMaxWidth = 420.0;
+const double _kFeedImageMaxHeight = 300.0;
+const double _kMediaRadius = 16.0;
 const double _kLongImageRatio = 0.75;
 
 /// feed/detail 沿用历史长图阈值，行为保持不变。
@@ -73,6 +75,11 @@ class PostMediaView extends StatelessWidget {
       multiChild = _imageGrid(context, validImages, onTap, access);
     }
 
+    final grouped = ClipRRect(
+      borderRadius: BorderRadius.circular(_kMediaRadius),
+      child: multiChild,
+    );
+
     if (variant == PostMediaVariant.feed) {
       final double maxWidth = validImages.length == 2
           ? 280.0
@@ -81,12 +88,12 @@ class PostMediaView extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: SizedBox(
           width: maxWidth,
-          child: multiChild,
+          child: grouped,
         ),
       );
     }
 
-    return multiChild;
+    return grouped;
   }
 
   Widget _twoImages(
@@ -100,7 +107,7 @@ class PostMediaView extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: _tile(context, images, 0, onTap, access)),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           Expanded(child: _tile(context, images, 1, onTap, access)),
         ],
       ),
@@ -114,14 +121,20 @@ class PostMediaView extends StatelessWidget {
     PostMediaAccess access,
   ) {
     return AspectRatio(
-      aspectRatio: 3,
+      aspectRatio: 1.25,
       child: Row(
         children: [
-          Expanded(child: _tile(context, images, 0, onTap, access)),
-          const SizedBox(width: 6),
-          Expanded(child: _tile(context, images, 1, onTap, access)),
-          const SizedBox(width: 6),
-          Expanded(child: _tile(context, images, 2, onTap, access)),
+          Expanded(flex: 2, child: _tile(context, images, 0, onTap, access)),
+          const SizedBox(width: 3),
+          Expanded(
+            child: Column(
+              children: [
+                Expanded(child: _tile(context, images, 1, onTap, access)),
+                const SizedBox(height: 3),
+                Expanded(child: _tile(context, images, 2, onTap, access)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -140,8 +153,8 @@ class PostMediaView extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 6,
+          mainAxisSpacing: 3,
+          crossAxisSpacing: 3,
         ),
         itemCount: 4,
         itemBuilder: (context, index) =>
@@ -166,8 +179,8 @@ class PostMediaView extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
-          mainAxisSpacing: 4,
-          crossAxisSpacing: 4,
+          mainAxisSpacing: 3,
+          crossAxisSpacing: 3,
         ),
         itemCount: visibleCount,
         itemBuilder: (context, index) {
@@ -206,8 +219,8 @@ class PostMediaView extends StatelessWidget {
     VoidCallback? onTap,
     PostMediaAccess access,
   ) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+    // 圆角由外层整组图片统一裁切，单张之间只留细缝。
+    return ClipRect(
       child: GestureDetector(
         key: ValueKey<String>('post-media-tile-$index'),
         behavior: HitTestBehavior.opaque,
@@ -460,9 +473,7 @@ class PostMediaView extends StatelessWidget {
     PostMediaAccess access,
   ) {
     final items = images.map(viewerItemFor).toList(growable: false);
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ImageViewerScreen(
+    openImageViewer(context, ImageViewerScreen(
           items: items,
           initialIndex: initialIndex,
           // 治理帖：查看器必须复用同一套鉴权凭证与私有缓存，否则会出现
@@ -472,9 +483,7 @@ class PostMediaView extends StatelessWidget {
               ? GovernedPostImageCache.instance.manager
               : null,
           cacheKeyBuilder: access.isAuthorized ? access.cacheKeyFor : null,
-        ),
-      ),
-    );
+        ));
   }
 
   /// 将帖子图片转换为全屏查看器所需的分层资源模型。
@@ -539,16 +548,14 @@ Size calculateSinglePostImageSize({
 
   if (variant == PostMediaVariant.homeFeed ||
       variant == PostMediaVariant.sectionFeed) {
-    // 单图统一预览宽度并完全保持原比例；长图（< 3:4）封顶为 3:4 竖向预览框，
-    // 渲染层 cover + topCenter 露出顶部主体。
-    final previewWidth = math.min(
-      availableWidth * _kFeedImageWidthFactor,
+    // 保持原比例；长图（< 3:4）封顶为 3:4 竖向预览框，渲染层 cover + topCenter 露出顶部主体。
+    final ratio = math.max(safeAspectRatio, _kLongImageRatio);
+    final width = [
+      availableWidth,
       _kFeedImageMaxWidth,
-    );
-    if (safeAspectRatio < _kLongImageRatio) {
-      return Size(previewWidth, previewWidth / _kLongImageRatio);
-    }
-    return Size(previewWidth, previewWidth / safeAspectRatio);
+      _kFeedImageMaxHeight * ratio,
+    ].reduce(math.min);
+    return Size(width, width / ratio);
   }
 
   if (variant == PostMediaVariant.feed) {
@@ -746,7 +753,7 @@ class _SinglePostImageState extends State<_SinglePostImage> {
         return Align(
           alignment: Alignment.centerLeft,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(_kMediaRadius),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.onTap,

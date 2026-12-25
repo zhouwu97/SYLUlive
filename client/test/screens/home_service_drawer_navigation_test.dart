@@ -123,7 +123,7 @@ Future<_Harness> _pumpHome(
 Future<void> _openPanel(WidgetTester tester) async {
   await tester.tap(find.byIcon(Icons.menu_rounded).first);
   await tester.pumpAndSettle();
-  expect(find.text('更多服务'), findsOneWidget);
+  expect(find.text('帮助'), findsOneWidget);
 }
 
 void main() {
@@ -180,18 +180,18 @@ void main() {
     // 未登录时成绩查询进入登录页，无网络依赖，适合验证路由栈行为。
     await tester.tap(find.text('成绩查询'));
     await tester.pumpAndSettle();
-    expect(find.text('更多服务'), findsNothing);
+    expect(find.text('帮助'), findsNothing);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('更多服务'), findsOneWidget);
+    expect(find.text('帮助'), findsOneWidget);
 
     await tester.tap(find.text('考试安排'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    expect(find.text('更多服务'), findsOneWidget,
+    expect(find.text('帮助'), findsOneWidget,
         reason: '第二次进入服务页返回后侧栏不能被关闭');
   });
 
@@ -216,7 +216,7 @@ void main() {
     expect(fades, findsNothing, reason: '页面半透明会让下方侧栏透出形成残影');
 
     await tester.pumpAndSettle();
-    expect(find.text('更多服务'), findsOneWidget);
+    expect(find.text('帮助'), findsOneWidget);
   });
 
   testWidgets('返回转场未结束就点其他服务项不会误关侧栏', (tester) async {
@@ -236,7 +236,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     }
-    expect(find.text('更多服务'), findsOneWidget,
+    expect(find.text('帮助'), findsOneWidget,
         reason: '转场中途的点击不能变成关闭侧栏');
   });
 }

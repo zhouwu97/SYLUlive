@@ -1,3 +1,4 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_popup_menu.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
@@ -23,6 +24,9 @@ import 'emoji_import_screen.dart';
 import 'emoji_creator_screen.dart';
 import 'emoji_local_thumbnail.dart';
 import 'emoji_ui.dart';
+import '../../../widgets/settings/campus_segmented_control.dart';
+import 'package:shenliyuan/theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 enum _PackAction { preview, up, down, rollback, remove, tags }
 
@@ -327,7 +331,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
   Future<void> _editTags(EmojiPackInstallation pack) async {
     final epoch = _accountEpoch, store = _store;
     if (store == null) return;
-    final value = await showDialog<List<String>>(
+    final value = await showAppDialog<List<String>>(
         context: context,
         builder: (_) => AnimatedBuilder(
             animation: _recentManager,
@@ -451,14 +455,14 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
               child: Switch(
                 value: pack.enabled,
                 materialTapTargetSize: MaterialTapTargetSize.padded,
-                onChanged: _busy || damaged
+                onChanged: AppHaptics.ticked(_busy || damaged
                     ? null
                     : (value) {
                         final store = _store!;
                         unawaited(_run(
                             () => store.setEnabled(pack.packId, value),
                             packId: pack.packId));
-                      },
+                      }),
               )),
         if (!_sorting)
           AppPopupMenuButton<_PackAction>(
@@ -633,53 +637,16 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
               icon: const Icon(Icons.draw_outlined),
               label: const Text('创作中心')),
         ]),
-        AppContentSurface.card(
-            child: Row(children: [
-          for (final favorite in [false, true])
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.lg),
-              child: Semantics(
-                button: true,
-                selected: _showFavorites == favorite,
-                child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      onTap: _busy
-                          ? null
-                          : () => setState(() => _showFavorites = favorite),
-                      child: Container(
-                        constraints:
-                            const BoxConstraints(minHeight: 48, minWidth: 44),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xs),
-                        decoration: BoxDecoration(
-                            border: Border(
-                                bottom: BorderSide(
-                                    color: _showFavorites == favorite
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Colors.transparent,
-                                    width: 2))),
-                        child: Text(favorite ? '收藏' : '我的表情包',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                    color:
-                                        _showFavorites == favorite
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .primary
-                                            : emojiMuted(context),
-                                    fontWeight: _showFavorites == favorite
-                                        ? FontWeight.w600
-                                        : FontWeight.w400)),
-                      ),
-                    )),
-              ),
-            ),
-        ]))
+        CampusSegmentedControl<bool>(
+          items: const [
+            CampusSegmentItem(value: false, label: '我的表情包'),
+            CampusSegmentItem(value: true, label: '收藏'),
+          ],
+          selectedValue: _showFavorites,
+          onSelectionChanged: (favorite) {
+            if (!_busy) setState(() => _showFavorites = favorite);
+          },
+        ),
       ]);
 
   Widget _favoriteCell(EmojiFavoriteItem item, int index) {
@@ -873,7 +840,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
             onPressed: _store == null || _busy ? null : _add,
             child: const Text('添加'))
       ],
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
           onRefresh: _refresh,
           child: _showFavorites
               ? _favoriteContent()
@@ -961,7 +928,9 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                           cover: EmojiCover(
                               image: AssetImage(appStickerGroups
                                   .first.items.first.thumbnailAsset)),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                           onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                   builder: (_) => EmojiBuiltinPackPreviewScreen(

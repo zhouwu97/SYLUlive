@@ -14,6 +14,7 @@ class PostStatusSurface extends StatelessWidget {
     this.error,
     this.loadingMessage = '正在加载帖子…',
     this.emptyMessage = '帖子不存在',
+    this.plain = false,
   });
 
   final bool isLoading;
@@ -22,10 +23,54 @@ class PostStatusSurface extends StatelessWidget {
   final String loadingMessage;
   final String emptyMessage;
 
+  /// 页面自己已经铺了底，不再套一张卡片。
+  final bool plain;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final content = SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLoading) ...[
+            const CircularProgressIndicator(),
+            const SizedBox(height: AppSpacing.lg),
+            Text(loadingMessage, textAlign: TextAlign.center),
+          ] else if (error != null) ...[
+            Icon(Icons.cloud_off, size: 48, color: colors.onSurfaceVariant),
+            const SizedBox(height: AppSpacing.lg),
+            Text(error!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge
+                    ?.copyWith(color: colors.onSurfaceVariant)),
+            const SizedBox(height: AppSpacing.lg),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('重试'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                visualDensity: VisualDensity.standard,
+              ),
+            ),
+          ] else
+            Text(emptyMessage,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge
+                    ?.copyWith(color: colors.onSurfaceVariant)),
+        ],
+      ),
+    );
+    if (plain) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: content,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: AppCardSurface(
@@ -38,42 +83,7 @@ class PostStatusSurface extends StatelessWidget {
           color: AppThemeTokens.of(context).card,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isLoading) ...[
-                const CircularProgressIndicator(),
-                const SizedBox(height: AppSpacing.lg),
-                Text(loadingMessage, textAlign: TextAlign.center),
-              ] else if (error != null) ...[
-                Icon(Icons.cloud_off, size: 48, color: colors.onSurfaceVariant),
-                const SizedBox(height: AppSpacing.lg),
-                Text(error!,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: colors.onSurfaceVariant)),
-                const SizedBox(height: AppSpacing.lg),
-                OutlinedButton.icon(
-                  onPressed: onRetry,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('重试'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    visualDensity: VisualDensity.standard,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                  ),
-                ),
-              ] else
-                Text(emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge
-                        ?.copyWith(color: colors.onSurfaceVariant)),
-            ],
-          ),
-        ),
+        child: content,
       ),
     );
   }

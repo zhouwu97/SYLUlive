@@ -1,3 +1,5 @@
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
+import 'package:shenliyuan/utils/app_feedback.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -13,6 +15,7 @@ import 'emoji_ui.dart';
 import 'emoji_session_state.dart';
 import 'emoji_creation_editor_screen.dart';
 import 'emoji_submission_image.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 class EmojiSubmissionsScreen extends StatefulWidget {
   const EmojiSubmissionsScreen({super.key, this.store, this.admin = false});
@@ -100,7 +103,7 @@ class _EmojiSubmissionsScreenState
       ],
       body: !current
           ? permissionState
-          : RefreshIndicator(
+          : AppRefreshIndicator(
               onRefresh: _load,
               child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -153,7 +156,9 @@ class _EmojiSubmissionsScreenState
                           subtitle: Text(
                               '${emojiSubmissionStatus(item.status)} · v${item.version} · ${item.assetCount} 个表情'
                               '${item.reviewReason.isEmpty ? '' : '\n${item.reviewReason}'}'),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: Icon(Icons.chevron_right_rounded,
+                    size: 20,
+                    color: AppThemeTokens.of(context).chevron),
                           onTap: () => _open(item)),
                     if (_items != null && _items!.length < _total)
                       TextButton(
@@ -231,8 +236,7 @@ class _EmojiReviewDialogState extends State<_EmojiReviewDialog> {
                             minLines: 2,
                             maxLines: 4,
                             decoration: const InputDecoration(
-                                labelText: '原因（必填）',
-                                border: OutlineInputBorder()),
+                                labelText: '原因（必填）'),
                             validator: (value) =>
                                 value?.trim().isNotEmpty == true
                                     ? null
@@ -325,8 +329,7 @@ class _EmojiSubmissionDetailScreenState
       if (mounted && current && !request.isCancelled) {
         setState(() => _error = failureMessage(error));
         if (error is DioException && error.response?.statusCode == 409) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(failureMessage(error))));
+          AppFeedback.info(failureMessage(error), context: context);
           await _load();
         }
       }

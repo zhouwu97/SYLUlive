@@ -10,17 +10,16 @@ import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_bootstrap.dart';
 import '../config/api_constants.dart';
-import '../config/private_chat_policy.dart';
 import '../models/water_section.dart';
 import '../config/water_post_taxonomy.dart';
 import '../widgets/water_section/section_avatar.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_theme_tokens.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_palette.dart';
@@ -32,14 +31,12 @@ import '../utils/image_decode_size.dart';
 import '../utils/image_prefetch_coordinator.dart';
 import '../utils/post_image_cache.dart';
 import '../utils/post_route.dart';
-import '../utils/search_focus_gate.dart';
 
 import '../models/announcement.dart' as model;
 import '../models/post.dart';
 import '../models/unread_reply_notification.dart';
 import '../providers/auth_provider.dart';
 import '../services/announcement_reader.dart';
-import '../providers/message_provider.dart';
 import '../providers/post_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/water_section_provider.dart';
@@ -55,14 +52,14 @@ import '../services/app_resume_coordinator.dart';
 import '../widgets/home_service_drawer.dart';
 import '../widgets/pinned_post_summary_bar.dart';
 import '../widgets/community_post_card.dart';
-import '../widgets/post_card.dart';
+import '../widgets/glass_capsule.dart';
 import '../widgets/post_media/post_media_view.dart';
 import '../widgets/feed/feed_exposure_tracker.dart';
 import '../widgets/feed/feed_post_action_menu.dart';
 import '../widgets/report_sheet.dart';
 import '../widgets/reply_notification_reminder.dart';
+import 'poll/poll_center_screen.dart';
 import 'announcement_screen.dart';
-import 'chat_list_screen.dart';
 import 'create_post_screen.dart';
 import 'poll/poll_composer_screen.dart';
 import 'check_in_calendar_screen.dart';
@@ -73,12 +70,16 @@ import 'feedback/feedback_center_screen.dart';
 import 'login_screen.dart';
 import 'post_detail_screen.dart';
 import 'poll/poll_detail_screen.dart';
+import 'notifications_screen.dart';
 import 'search_results_screen.dart';
 import 'water_section_directory_screen.dart';
 import 'toolbox_screen.dart';
 import 'user_home_screen.dart';
 import 'water_category_feed_route.dart';
 import '../features/community/community_repository.dart';
+import '../theme/app_haptics.dart';
+import 'package:shenliyuan/widgets/motion/loading_motion.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
 part 'shuitie/controller.dart';
 part 'shuitie/service_drawer.dart';
@@ -161,9 +162,8 @@ class ShuitieScreen extends StatefulWidget {
 }
 
 const double _homeFeedMaxWidth = 680;
-const double _homeTopBarHeight = 56;
-const double _immersiveSearchHeight = 50;
-const double _homeControlsHeight = _homeTopBarHeight + _immersiveSearchHeight;
+const double _homeTopBarHeight = 52;
+const double _homeControlsHeight = _homeTopBarHeight;
 
 class _ShuitieScreenState extends State<ShuitieScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
@@ -182,6 +182,10 @@ class _ShuitieScreenState extends State<ShuitieScreen>
   late AnimationController _feedSwitchController;
   Animation<double>? _feedSettleAnimation;
   int? _feedTargetIndex;
+
+  /// 左右滑动或点标签时，从哪个列表滑到哪个列表；停稳后为空，只留当前列表。
+  ({int from, int to})? _feedSlide;
+  final _feedPagerKey = GlobalKey();
   double _feedVisualIndexValue = kDefaultFeedModeIndex.toDouble();
   late final ValueNotifier<double> _feedVisualIndexListenable;
   double _feedSwipeStartVisualIndex = kDefaultFeedModeIndex.toDouble();
@@ -190,11 +194,12 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   // 桌面分屏模式：评论入口请求打开详情时滚到评论区。
   bool _selectedScrollToReplies = false;
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
   Timer? _announcementDelayTimer;
   VoidCallback? _unregisterResumeRefresh;
   bool _followingExpanded = false;
+
+  /// 正在显示占位的列表，内容第一次出来时淡入。
+  final _revealFeedModes = <String>{};
   Post? _selectedPost;
   int? _selectedUserId;
   bool _detailHandlesBack = false;
@@ -229,7 +234,7 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     };
 
     _feed = _ShuitieController(() => context.read<AuthProvider>(),
-        () => context.read<PostProvider>(), _feedScrollControllers, _runSearch)
+        () => context.read<PostProvider>(), _feedScrollControllers)
       ..addListener(_onFeedChanged);
     _feedImagePrefetchCoordinator = ImagePrefetchCoordinator();
     _feedVisualIndexListenable =
@@ -337,8 +342,6 @@ class _ShuitieScreenState extends State<ShuitieScreen>
       controller.dispose();
     }
 
-    _searchController.dispose();
-    _searchFocusNode.dispose();
     _feedSwitchController
       ..removeListener(_handleFeedSettleTick)
       ..dispose();
@@ -349,67 +352,40 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     super.dispose();
   }
 
-  Future<void> _runSearch(String raw) async {
-    final query = raw.trim();
-    if (query.isEmpty) return;
-
-    _searchFocusNode.unfocus();
-    _searchController.clear();
-    if (mounted) {
-      setState(() {
-        _feed.searchQuery = '';
-        _feed.searchResults = [];
-      });
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => SearchResultsScreen(query: query, boardId: 1),
-      ),
-    );
-  }
-
-  bool _exitSearchInputMode() {
-    return consumeSearchInputExit(
-      hasFocus: _searchFocusNode.hasFocus,
-      unfocus: _searchFocusNode.unfocus,
-    );
-  }
-
-  void _onSearchChanged(String value) {
-    setState(() {});
-  }
-
   void _handleFeedSettleTick() {
     final animation = _feedSettleAnimation;
     if (animation == null || !mounted) return;
     _setFeedVisualIndex(animation.value);
   }
 
+  /// 顶部指示条和列表共用这一个位置。
   Future<void> _animateFeedIndicatorTo(
     int targetIndex, {
     double? begin,
-    Duration duration = AppMotion.tab,
   }) async {
     final start = (begin ?? _feedVisualIndex).clamp(
       0.0,
       (kFeedModes.length - 1).toDouble(),
     );
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final distance = (targetIndex - start).abs();
+    if (MediaQuery.disableAnimationsOf(context) || distance < .001) {
       _feedSwitchController.stop();
       _feedSettleAnimation = null;
       _setFeedVisualIndex(targetIndex.toDouble());
+      _endFeedSlide();
       return;
     }
     _feedSwitchController.stop();
-    _feedSwitchController.duration = duration;
+    // 手已经拖过一段时按剩余距离缩短，接得上松手前的速度。
+    _feedSwitchController.duration = _feedSlide == null
+        ? AppMotion.tab
+        : AppMotion.page * distance.clamp(.5, 1.0);
     final animation = Tween<double>(
       begin: start,
       end: targetIndex.toDouble(),
     ).animate(CurvedAnimation(
       parent: _feedSwitchController,
-      curve: AppMotion.movement,
+      curve: AppMotion.standard,
     ));
     _feedSettleAnimation = animation;
     _setFeedVisualIndex(start);
@@ -418,26 +394,36 @@ class _ShuitieScreenState extends State<ShuitieScreen>
     } on TickerCanceled {
       return;
     }
-    if (mounted && identical(animation, _feedSettleAnimation)) {
-      _setFeedVisualIndex(targetIndex.toDouble());
-    }
+    if (!mounted || !identical(animation, _feedSettleAnimation)) return;
+    _setFeedVisualIndex(targetIndex.toDouble());
+    _endFeedSlide();
   }
+
+  void _endFeedSlide() {
+    if (_feedSlide != null) setState(() => _feedSlide = null);
+  }
+
+  double get _feedPagerWidth =>
+      _feedPagerKey.currentContext?.size?.width ??
+      MediaQuery.sizeOf(context).width;
 
   Future<void> _changeFeedMode(String mode) async {
     if (_feed.feedMode == mode) return;
     final newIndex = kFeedModes.indexWhere((m) => m.key == mode);
     if (newIndex < 0) return;
+    AppHaptics.tick();
     final startVisual = _feedVisualIndex;
+    final oldIndex = _feed.currentModeIndex;
     unawaited(_persistCommunityState());
 
     _feed.switchMode(mode);
     _feedImagePrefetchCoordinator.invalidate();
     setState(() {
+      _feedSlide = (from: oldIndex, to: newIndex);
       _feedTargetIndex = null;
       _feedPrefetchNearViewport = false;
     });
 
-    // 内容立即换，只有顶部 indicator 使用 120ms 的可 retarget 过渡。
     await _animateFeedIndicatorTo(newIndex, begin: startVisual);
     unawaited(_persistCommunityState());
   }
@@ -477,39 +463,41 @@ class _ShuitieScreenState extends State<ShuitieScreen>
 
   void _handleFeedSwipeStart(DragStartDetails details) {
     _feedSwitchController.stop();
-    _feedSwipeDx = 0;
     _feedSwipeStartVisualIndex = _feed.currentModeIndex.toDouble();
-    _setFeedVisualIndex(_feedSwipeStartVisualIndex);
-    setState(() {
-      _feedTargetIndex = null;
-    });
+    // 上一次切换还没停稳就又按住：从现在的位置接着拖。
+    final rest = _feedVisualIndex - _feedSwipeStartVisualIndex;
+    _feedSwipeDx = rest.abs() < 1 ? -rest * _feedPagerWidth : 0;
+    _dragFeedTo(_feedSwipeDx);
   }
 
   void _handleFeedSwipeUpdate(DragUpdateDetails details) {
     _feedSwipeDx += details.primaryDelta ?? 0;
-    final targetIndex = _targetFeedIndexForDx(_feedSwipeDx);
+    _dragFeedTo(_feedSwipeDx);
+  }
+
+  void _dragFeedTo(double dx) {
+    final targetIndex = _targetFeedIndexForDx(dx);
+    _feedTargetIndex = targetIndex;
     if (targetIndex == null) {
-      _feedTargetIndex = null;
       _setFeedVisualIndex(_feedSwipeStartVisualIndex);
+      _endFeedSlide();
       return;
     }
-
-    final width = MediaQuery.sizeOf(context).width;
-    final progress = (_feedSwipeDx.abs() / width).clamp(0.0, 1.0);
-    _feedTargetIndex = targetIndex;
+    final slide = (from: _feed.currentModeIndex, to: targetIndex);
+    if (_feedSlide != slide) setState(() => _feedSlide = slide);
     _setFeedVisualIndex(
-      _feedSwipeStartVisualIndex + (_feedSwipeDx < 0 ? 1 : -1) * progress,
+      _feedSwipeStartVisualIndex - (dx / _feedPagerWidth).clamp(-1.0, 1.0),
     );
   }
 
   Future<void> _handleFeedSwipe(DragEndDetails details) async {
     final velocity = details.primaryVelocity ?? 0;
-    final nextIndex = _targetFeedIndexForDx(
-      velocity.abs() >= _feedTriggerVelocity ? velocity : _feedSwipeDx,
-    );
+    final nextIndex = _targetFeedIndexForDx(_feedSwipeDx);
+    // 甩动以方向为准：拖过去又往回甩就是不换。
     final shouldSwitch = nextIndex != null &&
-        (_feedSwipeDx.abs() >= _feedTriggerDistance ||
-            velocity.abs() >= _feedTriggerVelocity);
+        (velocity.abs() >= _feedTriggerVelocity
+            ? velocity.sign == _feedSwipeDx.sign
+            : _feedSwipeDx.abs() >= _feedTriggerDistance);
     _feedSwipeDx = 0;
 
     if (shouldSwitch) {

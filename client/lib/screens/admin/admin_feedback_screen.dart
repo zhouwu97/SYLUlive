@@ -1,3 +1,4 @@
+import '../../widgets/glass_capsule.dart';
 import '../../widgets/app_tab_bar_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,8 @@ import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_radius.dart';
 import '../feedback/feedback_detail_screen.dart';
 import '../../widgets/app_card.dart';
+import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/fading_app_bar.dart';
 
 class AdminFeedbackScreen extends StatefulWidget {
   const AdminFeedbackScreen({super.key});
@@ -477,20 +480,19 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
   Widget build(BuildContext context) => AppPageBackground(builder: _buildPage);
 
   Widget _buildPage(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
     final colors = AppThemeTokens.of(context);
     final pageBg = AppPageBackground.color(context, colors.background);
 
     return Scaffold(
       backgroundColor: pageBg,
-      appBar: AppBar(
+      appBar: FadingAppBar(child: AppBar(
         title: _showSearch
             ? TextField(
                 controller: _searchController,
                 autofocus: true,
                 decoration: const InputDecoration(
                   hintText: '搜索工单号或关键词……',
-                  border: InputBorder.none,
+                  filled: false, border: InputBorder.none,
                 ),
                 onSubmitted: (_) => _loadTickets(),
               )
@@ -502,10 +504,10 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
         elevation: 0,
         backgroundColor: pageBg,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const BackButtonIcon(),
           onPressed: () => Navigator.pop(context),
         ),
-        actions: [
+        actions: [GlassCapsuleActions(children: [
           IconButton(
             icon: Icon(_showSearch ? Icons.close : Icons.search),
             onPressed: () {
@@ -520,44 +522,16 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
               });
             },
           ),
-        ],
-      ),
+        ])],
+      )),
       body: Column(
         children: [
           _buildStatsHeader(),
           AppTabBarSurface(
-            height: 44,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: colors.surfaceMuted,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
             child: TabBar(
               controller: _tabController,
-              automaticIndicatorColorAdjustment: false,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              indicator: BoxDecoration(
-                color: colors.primaryContainer.withValues(
-                  alpha: themeProvider.effectiveComponentOpacity,
-                ),
-                borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                boxShadow: colors.isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.04),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.transparent,
-              labelColor: colors.onPrimaryContainer,
-              unselectedLabelColor: colors.textSecondary,
-              labelStyle:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
               tabs: _tabs.map((t) => Tab(text: t)).toList(),
             ),
           ),
@@ -586,7 +560,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                         ),
                       )
                     : _tickets.isEmpty
-                        ? RefreshIndicator(
+                        ? AppRefreshIndicator(
                             onRefresh: () async {
                               await _loadStats();
                               await _loadTickets();
@@ -608,7 +582,7 @@ class _AdminFeedbackScreenState extends State<AdminFeedbackScreen>
                               ],
                             ),
                           )
-                        : RefreshIndicator(
+                        : AppRefreshIndicator(
                             onRefresh: () async {
                               await _loadStats();
                               await _loadTickets();

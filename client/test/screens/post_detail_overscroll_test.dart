@@ -10,7 +10,6 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/theme/app_colors.dart';
-import 'package:shenliyuan/theme/app_radius.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/post_reply_composer.dart';
 
@@ -128,7 +127,7 @@ void main() {
               .position;
           final surface = find
               .ancestor(
-                  of: find.text('还没有评论，来说点什么吧'),
+                  of: find.text('还没有回复，来说点什么吧'),
                   matching: find.byType(AppCardSurface))
               .first;
           final composer = find.byType(PostReplyComposer);
@@ -140,8 +139,8 @@ void main() {
             position.jumpTo(position.maxScrollExtent);
             await tester.pumpAndSettle();
             final material = tester.widget<AppCardSurface>(surface);
-            expect((material.decoration! as BoxDecoration).borderRadius,
-                BorderRadius.circular(AppRadius.lg));
+            expect((material.decoration as BoxDecoration?)?.borderRadius, isNull,
+                reason: '评论与正文是同一块铺满的底面，不再单独做圆角卡');
             expect(tester.getRect(surface).bottom,
                 greaterThanOrEqualTo(tester.getRect(composer).top - 1),
                 reason: '评论底面必须覆盖到输入栏，16px 留白应在材质内');

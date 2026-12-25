@@ -9,8 +9,8 @@ import '../../utils/app_feedback.dart';
 import '../../widgets/competition/competition_ui_tokens.dart';
 import '../../widgets/app_card.dart';
 import '../../theme/app_colors.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class CompetitionOfficialEventEditorScreen extends StatefulWidget {
   final Map<String, dynamic>? initialData;
@@ -528,13 +528,11 @@ class _CompetitionOfficialEventEditorScreenState
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: SwitchListTile(
+                      child: SettingsSwitchRow(
                         value: _isOnline,
-                        onChanged: AppHaptics.ticked((value) => setState(() => _isOnline = value)),
+                        onChanged: (value) => setState(() => _isOnline = value),
                         contentPadding: EdgeInsets.zero,
                         title: const Text('线上比赛'),
-                        activeThumbColor: Colors.white,
-                        activeTrackColor: CompetitionUiTokens.accent(isDark),
                       ),
                     ),
                   ],

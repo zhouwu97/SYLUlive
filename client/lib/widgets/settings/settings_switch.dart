@@ -37,6 +37,45 @@ class SettingsSwitch extends StatelessWidget {
   }
 }
 
+/// 整行可点的开关，用在没有分组卡片的表单和弹窗里；分组里用 SettingsTile。
+class SettingsSwitchRow extends StatelessWidget {
+  const SettingsSwitchRow({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.title,
+    this.subtitle,
+    this.secondary,
+    this.contentPadding,
+    this.dense,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? secondary;
+  final EdgeInsetsGeometry? contentPadding;
+  final bool? dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final toggle = AppHaptics.ticked(onChanged);
+    return MergeSemantics(
+      child: ListTile(
+        contentPadding: contentPadding,
+        dense: dense,
+        enabled: toggle != null,
+        leading: secondary,
+        title: title,
+        subtitle: subtitle,
+        trailing: SettingsSwitch(value: value, onChanged: onChanged),
+        onTap: toggle == null ? null : () => toggle(!value),
+      ),
+    );
+  }
+}
+
 /// 与玻璃开关静止时同一外形：轨道 56×30，滑块 30×24，按住时滑块略微拉长。
 class _CapsuleSwitch extends StatefulWidget {
   const _CapsuleSwitch({required this.value, required this.onChanged});

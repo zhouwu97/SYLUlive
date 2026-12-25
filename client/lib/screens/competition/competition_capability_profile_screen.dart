@@ -15,8 +15,8 @@ import '../../widgets/competition/competition_ui_tokens.dart';
 import 'competition_award_screen.dart';
 import 'competition_preference_screen.dart';
 import '../../widgets/app_card.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class CompetitionCapabilityProfileScreen extends StatefulWidget {
   final CompetitionRepository repository;
@@ -235,12 +235,12 @@ class _CompetitionCapabilityProfileScreenState
         subtitle: '会使用年级、专业、目标、投入时间及技能与角色汇总；'
             '不会使用姓名、学号、证明材料、经历原文或教务凭据。',
         maxSubtitleLines: 5,
-        trailing: Switch(
+        trailing: SettingsSwitch(
           key: const Key('competition-capability-ai-access'),
           value: _aiAccess?.enabled ?? false,
-          onChanged: AppHaptics.ticked(_savingAccess || _accessLoading || _aiAccess == null
+          onChanged: _savingAccess || _accessLoading || _aiAccess == null
               ? null
-              : _setAIAccess),
+              : _setAIAccess,
         ),
       ),
     ]);

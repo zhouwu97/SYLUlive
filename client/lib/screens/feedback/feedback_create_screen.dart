@@ -20,6 +20,7 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_tile.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class FeedbackCreateScreen extends StatefulWidget {
   final String? initialRouteName;
@@ -579,12 +580,12 @@ class _FeedbackCreateScreenState extends State<FeedbackCreateScreen> {
                 if (info.logReadFailed) '本地日志读取失败，已仅附带基础环境',
               ].join('\n'),
         maxSubtitleLines: 6,
-        trailing: Switch(
+        trailing: SettingsSwitch(
           value: _includeDiagnostics,
-          onChanged: AppHaptics.ticked((val) => setState(() {
+          onChanged: (val) => setState(() {
             _userToggledDiagnostics = true;
             _includeDiagnostics = val;
-          })),
+          }),
         ),
       ),
       if (info != null)

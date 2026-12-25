@@ -23,7 +23,7 @@ import '../widgets/settings/settings_page_scaffold.dart';
 import '../models/integration_permissions.g.dart';
 import '../widgets/ai/ai_permissions_overview.dart';
 import 'managed_bot_connections_screen.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../widgets/settings/settings_switch.dart';
 
 /// 账号、公开参与策略由服务端管理；私聊记忆仍只在本机 AstrBot 保存。
 class ManagedBotScreen extends StatefulWidget {
@@ -794,16 +794,16 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
                   setState(() => _permissionsExpanded = !_permissionsExpanded)),
           if (_permissionsExpanded) ...[
             const SizedBox(height: AppSpacing.sm),
-            SwitchListTile.adaptive(
+            SettingsSwitchRow(
                 key: const ValueKey('bot-policy-public_read_enabled'),
                 contentPadding: EdgeInsets.zero,
                 title: Text('公开浏览总闸', style: text.titleSmall),
                 subtitle: const Text('关闭后保留选择，暂停所有浏览和发言。'),
                 secondary: Icon(Icons.public, color: scheme.onSurfaceVariant),
                 value: reading,
-                onChanged: AppHaptics.ticked(disabled
+                onChanged: disabled
                     ? null
-                    : (value) => _changePolicy('public_read_enabled', value))),
+                    : (value) => _changePolicy('public_read_enabled', value)),
             const SizedBox(height: AppSpacing.lg),
             Row(children: [
               Expanded(child: Text('允许的发言方式', style: text.titleSmall)),
@@ -1012,15 +1012,15 @@ class _ManagedBotScreenState extends State<ManagedBotScreen> {
             const AppCardDivider(height: AppSpacing.xxl),
             Text('内容限制', style: text.titleSmall),
             const SizedBox(height: AppSpacing.md),
-            SwitchListTile.adaptive(
+            SettingsSwitchRow(
                 key: const ValueKey('bot-policy-block_links'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('禁止发布链接'),
                 subtitle: const Text('含网址的帖子和评论会被拦截'),
                 value: _policy['block_links'] == true,
-                onChanged: AppHaptics.ticked(disabled
+                onChanged: disabled
                     ? null
-                    : (value) => _changePolicy('block_links', value))),
+                    : (value) => _changePolicy('block_links', value)),
             const SizedBox(height: AppSpacing.md),
             TextField(
                 key: const ValueKey('bot-blocked-terms'),

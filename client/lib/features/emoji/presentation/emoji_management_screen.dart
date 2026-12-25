@@ -25,8 +25,8 @@ import 'emoji_creator_screen.dart';
 import 'emoji_local_thumbnail.dart';
 import 'emoji_ui.dart';
 import '../../../widgets/settings/campus_segmented_control.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
+import '../../../widgets/settings/settings_switch.dart';
 
 enum _PackAction { preview, up, down, rollback, remove, tags }
 
@@ -452,17 +452,16 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
         else
           Semantics(
               label: '启用${pack.name}',
-              child: Switch(
+              child: SettingsSwitch(
                 value: pack.enabled,
-                materialTapTargetSize: MaterialTapTargetSize.padded,
-                onChanged: AppHaptics.ticked(_busy || damaged
+                onChanged: _busy || damaged
                     ? null
                     : (value) {
                         final store = _store!;
                         unawaited(_run(
                             () => store.setEnabled(pack.packId, value),
                             packId: pack.packId));
-                      }),
+                      },
               )),
         if (!_sorting)
           AppPopupMenuButton<_PackAction>(

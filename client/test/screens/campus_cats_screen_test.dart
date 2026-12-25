@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/widgets/settings/settings_switch.dart';
 import 'package:shenliyuan/app_bootstrap.dart' show getSharedDio;
 import 'package:shenliyuan/screens/campus_screen.dart';
 import 'package:shenliyuan/features/campus_cats/campus_cats_screen.dart';
@@ -546,10 +547,10 @@ void main() {
     expect(
         tester.widget<TextField>(note).controller!.text.trim(), '在草地上打了一个滚。');
     expect(submit('投稿 · 1 张'), findsOneWidget);
-    final share = find.byType(SwitchListTile);
+    final share = find.byType(SettingsSwitchRow);
     if (shareLocation) {
       await tester.ensureVisible(share);
-      expect(tester.widget<SwitchListTile>(share).value, false);
+      expect(tester.widget<SettingsSwitchRow>(share).value, false);
       await tester.tap(share);
       await tester.pumpAndSettle();
     }

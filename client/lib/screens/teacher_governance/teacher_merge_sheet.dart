@@ -16,7 +16,7 @@ import '../../theme/app_text_styles.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_glass_button_style.dart';
 import 'merge_impact.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class TeacherMergeBottomSheet extends StatefulWidget {
   final List<TeacherGovernanceTeacherItem> teachers;
@@ -399,18 +399,17 @@ class _TeacherMergeBottomSheetState extends State<TeacherMergeBottomSheet> {
                   ],
 
                   const SizedBox(height: 16),
-                  SwitchListTile(
+                  SettingsSwitchRow(
                     contentPadding: EdgeInsets.zero,
-                    activeTrackColor: AppColors.brandPrimary,
                     title: const Text('登记被合并教师名称为别名'),
                     subtitle: const Text('后续输入被合并教师姓名时，将自动匹配至保留教师'),
                     value: _registerAliases,
-                    onChanged: AppHaptics.ticked((val) {
+                    onChanged: (val) {
                       setState(() {
                         _registerAliases = val;
                       });
                       _fetchPreview();
-                    }),
+                    },
                   ),
 
                   if (_isCrossSubject) ...[

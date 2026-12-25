@@ -25,7 +25,7 @@ import '../widgets/settings/settings_page_scaffold.dart';
 import '../widgets/settings/settings_section.dart';
 import '../widgets/settings/settings_status_badge.dart';
 import '../widgets/settings/settings_tile.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../widgets/settings/settings_switch.dart';
 
 /// 本机教务凭据与资料的独立生命周期设置页。
 final class AcademicDataSettingsScreen extends StatefulWidget {
@@ -638,13 +638,13 @@ class _AcademicDataSettingsScreenState
                                 : _credential == null
                                     ? '此设备尚未保存密码'
                                     : '密码已安全保存在本设备',
-                trailing: Switch(
+                trailing: SettingsSwitch(
                   value: kIsWeb ? false : saveCredentials,
-                  onChanged: AppHaptics.ticked(kIsWeb ||
+                  onChanged: kIsWeb ||
                           _saving ||
                           _credentialStorageUnavailable && !saveCredentials
                       ? null
-                      : _toggleCredentials),
+                      : _toggleCredentials,
                 ),
                 showChevron: false,
               ),
@@ -660,11 +660,11 @@ class _AcademicDataSettingsScreenState
                       onPressed:
                           _saving ? null : () => _toggleAcademicData(false),
                       child: const Text('重试清理'))
-                  : Switch(
+                  : SettingsSwitch(
                 value: saveData,
-                onChanged: AppHaptics.ticked(kIsWeb || _saving || policy == null
+                onChanged: kIsWeb || _saving || policy == null
                     ? null
-                    : _toggleAcademicData),
+                    : _toggleAcademicData,
               ),
               showChevron: false,
             ),

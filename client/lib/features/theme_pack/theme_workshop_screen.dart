@@ -38,8 +38,8 @@ import 'theme_resolver.dart';
 import 'theme_section.dart';
 import 'theme_submission_screen.dart';
 import 'theme_workshop_samples.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 part 'workshop_draft.dart';
 part 'workshop_export.dart';

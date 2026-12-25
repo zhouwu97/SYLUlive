@@ -17,9 +17,9 @@ import '../providers/water_moderation_provider.dart';
 import '../providers/water_section_provider.dart';
 import 'water/water_section_display_edit_screen.dart';
 import '../widgets/app_card.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import '../widgets/settings/settings_switch.dart';
 
 /// 版块管理页。
 /// 按当前用户权限展示任免、禁言列表和操作日志。
@@ -2032,7 +2032,7 @@ class _TagFormSheetState extends State<_TagFormSheet> {
                 maxLines: 3),
             _buildTextField(_sortOrderController, '排序值', isDark,
                 keyboardType: TextInputType.number),
-            SwitchListTile(
+            SettingsSwitchRow(
               contentPadding: EdgeInsets.zero,
               title: Text(
                 '默认标签',
@@ -2042,7 +2042,7 @@ class _TagFormSheetState extends State<_TagFormSheet> {
                 ),
               ),
               value: _isDefault,
-              onChanged: AppHaptics.ticked((value) => setState(() => _isDefault = value)),
+              onChanged: (value) => setState(() => _isDefault = value),
             ),
             _buildTextField(_reasonController, '操作原因', isDark),
             const SizedBox(height: 18),
@@ -2453,7 +2453,7 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
       String label, bool value, ValueChanged<bool> onChanged, bool isDark) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: SwitchListTile(
+      child: SettingsSwitchRow(
         contentPadding: EdgeInsets.zero,
         dense: true,
         title: Text(
@@ -2463,8 +2463,7 @@ class _ModeratorFormSheetState extends State<_ModeratorFormSheet> {
               color: isDark ? Colors.white : const Color(0xFF16181D)),
         ),
         value: value,
-        onChanged: AppHaptics.ticked(onChanged),
-        activeThumbColor: Theme.of(context).colorScheme.primary,
+        onChanged: onChanged,
       ),
     );
   }

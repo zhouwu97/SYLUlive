@@ -25,6 +25,7 @@ import 'theme_store_repository.dart';
 import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class ThemeSubmissionScreen extends StatefulWidget {
   const ThemeSubmissionScreen({
@@ -632,7 +633,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                               ),
                               if (isAdmin) ...[
                                 const SizedBox(height: 6),
-                                SwitchListTile(
+                                SettingsSwitchRow(
                                   contentPadding: EdgeInsets.zero,
                                   title: const Text(
                                     '作为官方主题发布',
@@ -646,12 +647,12 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                     ),
                                   ),
                                   value: _officialSource,
-                                  onChanged: AppHaptics.ticked(_submitting
+                                  onChanged: _submitting
                                       ? null
                                       : (val) => setState(() {
                                             _officialSource = val;
                                             _regenerateIdempotencyKey();
-                                          })),
+                                          }),
                                 ),
                               ],
                             ],

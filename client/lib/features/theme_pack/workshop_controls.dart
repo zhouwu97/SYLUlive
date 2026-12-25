@@ -187,7 +187,7 @@ extension _EditorControls on _ThemeWorkshopScreenState {
       Icon(data, size: 19, color: AppThemeTokens.of(context).textPrimary);
 
   Widget _rowSwitch(bool value, ValueChanged<bool> onChanged) =>
-      Switch(value: value, onChanged: AppHaptics.ticked(onChanged));
+      SettingsSwitch(value: value, onChanged: onChanged);
 
   Widget _rowDivider() => Divider(
         height: 1,

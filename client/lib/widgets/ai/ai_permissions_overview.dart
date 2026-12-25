@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/publish_session_scope.dart';
 import '../security_session_guard.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../settings/settings_switch.dart';
 
 class AiPermissionsOverview extends StatefulWidget {
   const AiPermissionsOverview({super.key, required this.session});
@@ -145,12 +145,12 @@ class _AiPermissionsOverviewState extends State<AiPermissionsOverview> {
                               },
                       ),
                     ])),
-          SwitchListTile(
+          SettingsSwitchRow(
               title: const Text('允许 AI 使用竞赛画像解释匹配'),
               value: data['competition_profile_enabled'] as bool,
-              onChanged: AppHaptics.ticked((enabled) => _refresh(
+              onChanged: (enabled) => _refresh(
                   path: '/user/competition-capability-profile/ai-access',
-                  body: {'enabled': enabled}))),
+                  body: {'enabled': enabled})),
         ],
       ],
     );

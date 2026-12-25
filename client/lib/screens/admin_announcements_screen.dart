@@ -17,6 +17,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_dialog.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
+import '../widgets/settings/settings_switch.dart';
 
 class AdminAnnouncementsScreen extends StatefulWidget {
   const AdminAnnouncementsScreen({super.key});
@@ -213,7 +214,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              SwitchListTile(
+                              SettingsSwitchRow(
                                 value: isPinned,
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('置顶公告'),
@@ -373,7 +374,7 @@ class _AdminAnnouncementsScreenState extends State<AdminAnnouncementsScreen> {
                                 },
                               ),
                               const SizedBox(height: 12),
-                              SwitchListTile(
+                              SettingsSwitchRow(
                                 value: includeNewUsers,
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('向公告发布后注册的新用户展示'),

@@ -49,10 +49,10 @@ import 'competition_admin_center_screen.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_card.dart';
 import '../../theme/app_colors.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/app_art_icon.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 part 'competition_center_controller.dart';
 part 'competition_overview.dart';

@@ -144,13 +144,11 @@ class _CompetitionCalendarItemEditorScreenState
                 const SizedBox(height: 12),
                 _input(_form._eventTextController, '比赛时间说明', isDark: isDark),
                 const SizedBox(height: 12),
-                SwitchListTile(
+                SettingsSwitchRow(
                   value: _form._isOnline,
-                  onChanged: AppHaptics.ticked((value) => setState(() => _form._isOnline = value)),
+                  onChanged: (value) => setState(() => _form._isOnline = value),
                   title: const Text('线上比赛'),
                   contentPadding: EdgeInsets.zero,
-                  activeThumbColor: Colors.white,
-                  activeTrackColor: CompetitionUiTokens.accent(isDark),
                 ),
               ],
               isDark),

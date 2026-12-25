@@ -26,8 +26,8 @@ import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_tile.dart';
 import 'widgets/poll_option_editor.dart';
 import '../../providers/theme_provider.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 class PollComposerScreen extends StatefulWidget {
   final Post? editingPost;
@@ -533,14 +533,14 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
               ),
               SettingsTile(
                 title: '允许多选',
-                trailing: Switch(
+                trailing: SettingsSwitch(
                   value: _selectionMode == 'multiple',
-                  onChanged: AppHaptics.ticked(_rulesLocked
+                  onChanged: _rulesLocked
                       ? null
                       : (multiple) => setState(() {
                             _selectionMode = multiple ? 'multiple' : 'single';
                             _maxChoices = multiple ? 2 : 1;
-                          })),
+                          }),
                 ),
               ),
               if (_selectionMode == 'multiple')
@@ -589,11 +589,11 @@ class _PollComposerScreenState extends State<PollComposerScreen> {
                 ),
               SettingsTile(
                 title: '允许修改选择',
-                trailing: Switch(
+                trailing: SettingsSwitch(
                   value: _allowChange,
-                  onChanged: AppHaptics.ticked(_rulesLocked
+                  onChanged: _rulesLocked
                       ? null
-                      : (value) => setState(() => _allowChange = value)),
+                      : (value) => setState(() => _allowChange = value),
                 ),
               ),
             ]),

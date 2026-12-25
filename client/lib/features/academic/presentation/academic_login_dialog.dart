@@ -14,7 +14,7 @@ import '../domain/academic_failure.dart';
 import '../domain/academic_provider.dart';
 import '../domain/academic_repository.dart';
 import '../../../theme/app_theme_tokens.dart';
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../../widgets/settings/settings_switch.dart';
 
 /// 教务登录入口，按实际数据源说明凭据保存方式并取得对应授权。
 final class AcademicLoginDialog extends StatefulWidget {
@@ -621,31 +621,31 @@ class _AcademicLoginDialogState extends State<AcademicLoginDialog> {
                       const SizedBox(height: 14),
                       if (!kIsWeb)
                         AuthFieldGroup(children: [
-                          SwitchListTile(
+                          SettingsSwitchRow(
                             value: _saveCredentials,
                             contentPadding:
                                 const EdgeInsets.fromLTRB(18, 2, 12, 2),
                             title: Text('在本机保存密码', style: _rowStyle(tokens)),
                             subtitle: Text('只存在本机，登录过期后自动重连',
                                 style: _hintStyle(tokens)),
-                            onChanged: AppHaptics.ticked(
+                            onChanged:
                                 isBusy || awaitingCaptcha || _loadingPreferences
                                     ? null
                                     : (value) => setState(
-                                        () => _saveCredentials = value)),
+                                        () => _saveCredentials = value),
                           ),
-                          SwitchListTile(
+                          SettingsSwitchRow(
                             value: _saveAcademicData,
                             contentPadding:
                                 const EdgeInsets.fromLTRB(18, 2, 12, 2),
                             title: Text('在本机保存教务资料', style: _rowStyle(tokens)),
                             subtitle: Text('加密保存，各账号互相隔离',
                                 style: _hintStyle(tokens)),
-                            onChanged: AppHaptics.ticked(
+                            onChanged:
                                 isBusy || awaitingCaptcha || _loadingPreferences
                                     ? null
                                     : (value) => setState(
-                                        () => _saveAcademicData = value)),
+                                        () => _saveAcademicData = value),
                           ),
                         ]),
                       if (serverBinding) ...[

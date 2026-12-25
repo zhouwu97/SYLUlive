@@ -21,7 +21,7 @@ import 'cat_api.dart';
 import 'cat_location.dart';
 import 'cat_layout.dart';
 import 'cat_community.dart' show CatReceipts;
-import 'package:shenliyuan/theme/app_haptics.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 const _maximumPhotoBytes = 20 << 20;
 const _maxPollAttempts = 60;
@@ -1070,7 +1070,7 @@ class _CatPublicationState extends State<_CatPublication> {
                                                   hintText: '刚刚遇到了什么？（选填）')
                                               .copyWith(counterText: '')),
                                   if (widget.draft.point case final point?)
-                                    SwitchListTile(
+                                    SettingsSwitchRow(
                                       contentPadding: EdgeInsets.zero,
                                       title: Text(widget.draft.fromPhoto
                                           ? '附上照片拍摄地'
@@ -1078,10 +1078,10 @@ class _CatPublicationState extends State<_CatPublication> {
                                       subtitle: Text(
                                           '约 ${point.lat / 1000}°, ${point.lon / 1000}°；开启后，归档时在地图公开。'),
                                       value: widget.draft.sharePoint,
-                                      onChanged: AppHaptics.ticked(_saving
+                                      onChanged: _saving
                                           ? null
                                           : (v) => setState(() =>
-                                              widget.draft.sharePoint = v)),
+                                              widget.draft.sharePoint = v),
                                     ),
                                   const SizedBox(height: 18),
                                   Row(children: [

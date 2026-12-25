@@ -1,3 +1,4 @@
+import 'package:shenliyuan/widgets/settings/settings_switch.dart';
 import 'package:shenliyuan/features/competition/competition_repository.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -136,7 +137,7 @@ void main() {
     await _scrollToAIAccess(tester);
     expect(
       tester
-          .widget<Switch>(
+          .widget<SettingsSwitch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,
@@ -156,7 +157,7 @@ void main() {
     expect(adapter.accessBodies.single, {'enabled': true});
     expect(
       tester
-          .widget<Switch>(
+          .widget<SettingsSwitch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,
@@ -183,7 +184,7 @@ void main() {
 
     expect(
       tester
-          .widget<Switch>(
+          .widget<SettingsSwitch>(
             find.byKey(const Key('competition-capability-ai-access')),
           )
           .value,

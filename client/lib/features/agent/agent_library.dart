@@ -12,8 +12,8 @@ import 'agent_motion.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
 import 'agent_turn.dart' show clock;
-import 'package:shenliyuan/theme/app_haptics.dart';
 import '../../widgets/fading_app_bar.dart';
+import '../../widgets/settings/settings_switch.dart';
 
 /// 助手的次级页面与弹层沿用对话页外观：有壁纸用主题色，没有时用素色。
 class _Themed extends StatelessWidget {
@@ -250,14 +250,12 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
                                           color: t.textSecondary))
                                 ])),
                             const SizedBox(width: 12),
-                            Switch.adaptive(
+                            SettingsSwitch(
                                 value: on,
-                                activeTrackColor: t.primary,
-                                activeThumbColor: Colors.white,
-                                onChanged: AppHaptics.ticked((value) async {
+                                onChanged: (value) async {
                                   await widget.prefs.setBool(key, value);
                                   if (mounted) setState(() {});
-                                }))
+                                })
                           ])))
                 ]),
                 _Note(store.broken

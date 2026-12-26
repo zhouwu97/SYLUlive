@@ -1,7 +1,10 @@
 import {captureAuthSession} from './api';
 import type {MediaItem} from './media';
+import type {WebArticleDraftBlock} from './article-blocks';
 
 export type PostDraft = {
+  contentKind?: 'normal' | 'article';
+  articleBlocks?: WebArticleDraftBlock[];
   title: string; content: string; postType: string; price: string; contactType: string; contact: string;
   files: File[]; existing: MediaItem[]; imagesChanged: boolean; uncertain: boolean;
 };

@@ -226,6 +226,11 @@ class _SessionCleanup {
       } catch (error) {
         debugPrint('清理助手历史对话失败: ${error.runtimeType}');
       }
+      try {
+        await ArticleDraftStore.clearAccount(account);
+      } catch (error) {
+        debugPrint('清理文章草稿失败: $error');
+      }
     }
     if (!kIsWeb) {
       try {

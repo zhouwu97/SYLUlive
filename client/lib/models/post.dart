@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'article_blocks.dart';
 import 'user.dart';
 import 'poll.dart';
 import 'topic.dart';
@@ -330,6 +331,7 @@ class Post {
   final int authorId;
   final String postType;
   final String contentKind;
+  final ArticleContentBlocks? articleBlocks;
   final double price;
   final String contactType;
   final String contact;
@@ -391,6 +393,7 @@ class Post {
     required this.authorId,
     this.postType = '',
     this.contentKind = 'normal',
+    this.articleBlocks,
     this.price = 0,
     this.contactType = '',
     this.contact = '',
@@ -456,6 +459,7 @@ class Post {
         _ => postType,
       },
       contentKind: json['content_kind'] ?? 'normal',
+      articleBlocks: ArticleContentBlocks.fromJson(json['content_blocks']),
       price: (json['price'] ?? 0).toDouble(),
       contactType: json['contact_type'] ?? '',
       contact: json['contact'] ?? '',
@@ -545,6 +549,14 @@ class Post {
 
   bool get isPoll => contentKind == 'poll' && pollMeta != null;
 
+  bool get isArticle => contentKind == 'article';
+
+  bool get hasSupportedArticleBlocks =>
+      isArticle &&
+      articleBlocks != null &&
+      articleBlocks!.isSupportedVersion &&
+      articleBlocks!.blocks.isNotEmpty;
+
   static List<String> _parseStringList(dynamic value) {
     if (value == null) return const [];
     if (value is List) {
@@ -588,6 +600,7 @@ class Post {
     int? authorId,
     String? postType,
     String? contentKind,
+    ArticleContentBlocks? articleBlocks,
     double? price,
     String? contactType,
     String? contact,
@@ -643,6 +656,7 @@ class Post {
       authorId: authorId ?? this.authorId,
       postType: postType ?? this.postType,
       contentKind: contentKind ?? this.contentKind,
+      articleBlocks: articleBlocks ?? this.articleBlocks,
       price: price ?? this.price,
       contactType: contactType ?? this.contactType,
       contact: contact ?? this.contact,

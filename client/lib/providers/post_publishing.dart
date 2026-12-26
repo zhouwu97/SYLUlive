@@ -8,6 +8,8 @@ mixin _PostPublishing on _PostState {
     required String content,
     String? title,
     String? postType,
+    String? contentKind,
+    String? contentBlocksJson,
     int? waterTagId,
     double? price,
     String? contactType,
@@ -20,8 +22,9 @@ mixin _PostPublishing on _PostState {
     List<TopicSelection>? topics,
     PublishSessionScope? session,
   }) async {
+    final isArticle = contentKind == 'article';
     final actionKey =
-        'post-create:$boardId:$content:$title:$postType:$waterTagId:$price:'
+        'post-create:$boardId:$contentKind:$contentBlocksJson:$content:$title:$postType:$waterTagId:$price:'
         '$contactType:$contact:$fileIds:$marketTags:$teamNeededCount:'
         '$teamRoles:$teamDeadline:$topics';
     final idempotencyKey =
@@ -29,7 +32,10 @@ mixin _PostPublishing on _PostState {
     try {
       final formData = FormData.fromMap({
         'board_id': boardId,
-        'content': content,
+        if (!isArticle) 'content': content,
+        if (isArticle) 'content_kind': 'article',
+        if (isArticle && contentBlocksJson != null)
+          'content_blocks_json': contentBlocksJson,
         if (title != null && title.isNotEmpty) 'title': title,
         if (postType != null) 'post_type': postType,
         if (waterTagId != null && waterTagId > 0) 'water_tag_id': waterTagId,
@@ -37,13 +43,15 @@ mixin _PostPublishing on _PostState {
         if (contactType != null && contactType.isNotEmpty)
           'contact_type': contactType,
         if (contact != null && contact.isNotEmpty) 'contact': contact,
-        if (fileIds != null && fileIds.isNotEmpty)
+        if (!isArticle && fileIds != null && fileIds.isNotEmpty)
           'file_ids': fileIds.join(','),
         if (marketTags != null && marketTags.isNotEmpty)
           'market_tags': marketTags.join(','),
-        if (teamNeededCount != null) 'team_needed_count': teamNeededCount,
-        if (teamRoles != null) 'team_roles_json': jsonEncode(teamRoles),
-        if (teamDeadline != null)
+        if (!isArticle && teamNeededCount != null)
+          'team_needed_count': teamNeededCount,
+        if (!isArticle && teamRoles != null)
+          'team_roles_json': jsonEncode(teamRoles),
+        if (!isArticle && teamDeadline != null)
           'team_deadline': teamDeadline.toUtc().toIso8601String(),
         if (topics != null)
           'topics_json':
@@ -82,6 +90,8 @@ mixin _PostPublishing on _PostState {
     required String content,
     String? title,
     String? postType,
+    String? contentBlocksJson,
+    int? expectedRevision,
     int? waterTagId,
     double? price,
     String? contactType,
@@ -96,8 +106,9 @@ mixin _PostPublishing on _PostState {
     List<TopicSelection>? topics,
     PublishSessionScope? session,
   }) async {
+    final isArticle = contentBlocksJson != null;
     final actionKey =
-        'post-update:$postId:$boardId:$content:$title:$postType:$waterTagId:'
+        'post-update:$postId:$boardId:$contentBlocksJson:$expectedRevision:$content:$title:$postType:$waterTagId:'
         '$price:$contactType:$contact:$fileIds:$marketTags:$teamNeededCount:'
         '$teamRoles:$teamDeadline:$sendTeamFields:$sendWaterTagField:$topics';
     final idempotencyKey =
@@ -105,7 +116,10 @@ mixin _PostPublishing on _PostState {
     try {
       final formData = FormData.fromMap({
         'board_id': boardId,
-        'content': content,
+        if (!isArticle) 'content': content,
+        if (isArticle) 'content_blocks_json': contentBlocksJson,
+        if (isArticle && expectedRevision != null)
+          'expected_revision': expectedRevision,
         'title': title ?? '',
         'post_type': postType ?? '',
         'price': price ?? 0,
@@ -114,12 +128,13 @@ mixin _PostPublishing on _PostState {
         if (sendWaterTagField) 'water_tag_id': waterTagId ?? 0,
         if (!sendWaterTagField && waterTagId != null && waterTagId > 0)
           'water_tag_id': waterTagId,
-        'file_ids': fileIds?.join(',') ?? '',
+        if (!isArticle) 'file_ids': fileIds?.join(',') ?? '',
         'market_tags': marketTags?.join(',') ?? '',
-        if (sendTeamFields) 'team_needed_count': teamNeededCount ?? 0,
-        if (sendTeamFields)
+        if (!isArticle && sendTeamFields)
+          'team_needed_count': teamNeededCount ?? 0,
+        if (!isArticle && sendTeamFields)
           'team_roles_json': jsonEncode(teamRoles ?? const <String>[]),
-        if (sendTeamFields)
+        if (!isArticle && sendTeamFields)
           'team_deadline': teamDeadline?.toUtc().toIso8601String() ?? '',
         if (topics != null)
           'topics_json':

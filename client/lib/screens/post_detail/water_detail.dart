@@ -22,28 +22,35 @@ extension _WaterDetail on _PostDetailScreenState {
                     title: p.waterSectionAuthorMeta?.title ?? '',
                     onTap: () => _openAuthorHome(author.id),
                   ),
-                if (p.feedText.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: PostContentLinkText(
-                      text: p.feedText,
-                      selectable: true,
-                      style: TextStyle(
-                        fontSize: 17,
-                        height: 1.5,
-                        color: AppThemeTokens.of(context).textPrimary,
+                if (p.hasSupportedArticleBlocks)
+                  ArticleBodyView.fromPost(
+                    p,
+                    access: resolvePostMediaAccess(context, p),
+                  )
+                else ...[
+                  if (p.feedText.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: PostContentLinkText(
+                        text: p.feedText,
+                        selectable: true,
+                        style: TextStyle(
+                          fontSize: 17,
+                          height: 1.5,
+                          color: AppThemeTokens.of(context).textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                if (p.images.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: PostMediaView(
-                      images: p.images,
-                      variant: PostMediaVariant.detail,
-                      access: resolvePostMediaAccess(context, p),
+                  if (p.images.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: PostMediaView(
+                        images: p.images,
+                        variant: PostMediaVariant.detail,
+                        access: resolvePostMediaAccess(context, p),
+                      ),
                     ),
-                  ),
+                ],
                 PostDetailFooter(
                   post: p,
                   tags: _buildWaterTags(p),

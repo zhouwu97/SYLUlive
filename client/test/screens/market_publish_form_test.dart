@@ -88,6 +88,8 @@ class _FakePostProvider extends Fake
     List<String>? teamRoles,
     DateTime? teamDeadline,
     List<TopicSelection>? topics,
+    String? contentKind,
+    String? contentBlocksJson,
     PublishSessionScope? session,
   }) async {
     createPostCalls++;
@@ -119,6 +121,9 @@ class _FakePostProvider extends Fake
     bool sendTeamFields = false,
     bool sendWaterTagField = false,
     List<TopicSelection>? topics,
+    String? contentKind,
+    String? contentBlocksJson,
+    int? expectedRevision,
     PublishSessionScope? session,
   }) async {
     updatePostCalls++;

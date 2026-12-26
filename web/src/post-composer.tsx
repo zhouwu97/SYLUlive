@@ -7,6 +7,16 @@ import {Empty, Icon, useDialogCloseGuard, useUI} from './ui';
 import {LegalConfirmation} from './legal-consent';
 import {mediaURL, MediaUploadPicker, uploadIDs, type MediaItem} from './media';
 import {readPostDraft, removePostDraft, savePostDraft, type PostDraft} from './post-drafts';
+import {
+  ARTICLE_MAX_BLOCKS,
+  ARTICLE_MAX_CAPTION_CHARS,
+  ARTICLE_MAX_IMAGES,
+  ARTICLE_MAX_TITLE_CHARS,
+  ArticleDraftPreview,
+  articleDraftFromPost,
+  serializeArticleDraft,
+  type WebArticleDraftBlock,
+} from './article-blocks';
 import {postText} from './post-text';
 import {ServerAvatar} from './server-avatar';
 import './post-composer.css';
@@ -23,9 +33,33 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const key = `${auth.user?.id}:${market ? 'market' : 'community'}:${post?.id || 'new'}`;
   const initialType = post?.post_type || params.get('type') || '';
   const resolvedType = ({sell: 'marketplace_sell', buy: 'marketplace_buy'} as Record<string, string>)[initialType] || initialType;
-  // 社区帖子没有标题栏，编辑旧帖时把标题并进正文，保存后不再单独存标题。
-  const base = useRef<PostDraft>({title: market ? post?.title || '' : '', content: market ? post?.content || '' : postText(post?.title, post?.content), postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType, price: post?.price == null ? '' : String(post.price), contactType: post?.contact_type || 'wechat', contact: post?.contact || '', files: [], existing: post?.images || [], imagesChanged: false, uncertain: false});
+  const isEditingArticle = !market && post?.content_kind === 'article';
+  // 社区普通帖子没有标题栏，编辑旧帖时把标题并进正文；文章模式保留可选标题与结构化内容块。
+  const base = useRef<PostDraft>({
+    contentKind: isEditingArticle ? 'article' : 'normal',
+    articleBlocks: isEditingArticle ? articleDraftFromPost(post) : [{id: 'b1', type: 'paragraph', text: '', caption: ''}],
+    title: market || isEditingArticle ? post?.title || '' : '',
+    content: market ? post?.content || '' : isEditingArticle ? '' : postText(post?.title, post?.content),
+    postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType,
+    price: post?.price == null ? '' : String(post.price),
+    contactType: post?.contact_type || 'wechat',
+    contact: post?.contact || '',
+    files: [],
+    existing: post?.images || [],
+    imagesChanged: false,
+    uncertain: false,
+  });
   const [draft, setDraft] = useState<PostDraft>(() => readPostDraft(key) || base.current);
+  const articleMode = !market && draft.contentKind === 'article';
+  const articleBlocks = draft.articleBlocks || [{id: 'b1', type: 'paragraph', text: '', caption: ''}];
+  const articleImageCount = articleBlocks.filter(b => b.type === 'image').length;
+  const composerEmpty = articleMode
+    ? !draft.title.trim() && !articleBlocks.some(b => b.type === 'image' || b.type === 'divider' || b.text.trim())
+    : !draft.content.trim() && !draft.files.length && !draft.existing.length;
+  const canSwitchKind = !market && !post && composerEmpty;
+  const articleFileInputRef = useRef<HTMLInputElement>(null);
+  const blockSeqRef = useRef(articleBlocks.length + 10);
+  const nextBlockId = () => `b${++blockSeqRef.current}`;
   const [preview, setPreview] = useState(false), [phase, setPhase] = useState<Phase>('editing');
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [error, setError] = useState(''), [rulesRequired, setRulesRequired] = useState(false), [legalRequired, setLegalRequired] = useState(false);
@@ -40,7 +74,9 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const selected = available.find(section => section.slug === draft.postType);
   const selectedType = market ? marketTypes.find(([value]) => value === draft.postType)?.[1] : selected?.title || selected?.name;
   const busy = phase !== 'editing';
-  const dirty = draft.files.length > 0 || draft.imagesChanged || draft.uncertain || ['title', 'content', 'price', 'contact', 'contactType'].some(field => draft[field as keyof PostDraft] !== base.current[field as keyof PostDraft]) || Boolean(post && draft.postType !== base.current.postType);
+  const dirty = articleMode
+    ? draft.uncertain || draft.title !== base.current.title || JSON.stringify(articleBlocks.map(b => ({id: b.id, type: b.type, text: b.text, caption: b.caption, fid: b.existingImage ? fileID(b.existingImage) : 0, file: b.file?.name || ''}))) !== JSON.stringify((base.current.articleBlocks || []).map(b => ({id: b.id, type: b.type, text: b.text, caption: b.caption, fid: b.existingImage ? fileID(b.existingImage) : 0, file: b.file?.name || ''}))) || Boolean(post && draft.postType !== base.current.postType)
+    : draft.files.length > 0 || draft.imagesChanged || draft.uncertain || ['title', 'content', 'price', 'contact', 'contactType'].some(field => draft[field as keyof PostDraft] !== base.current[field as keyof PostDraft]) || Boolean(post && draft.postType !== base.current.postType);
   const ready = market || (!sections.isPending && !sections.error && Boolean(selected));
 
   useEffect(() => {formRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus({preventScroll: true});}, []);
@@ -102,6 +138,59 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (locked.current || !current() || !ready || draft.uncertain || rulesRequired || legalRequired) return;
+    if (articleMode) {
+      if (length(draft.title.trim()) > ARTICLE_MAX_TITLE_CHARS) {setError(`文章标题最多 ${ARTICLE_MAX_TITLE_CHARS} 字。`); return;}
+      if (articleBlocks.length > ARTICLE_MAX_BLOCKS) {setError(`文章内容块不能超过 ${ARTICLE_MAX_BLOCKS} 个。`); return;}
+      if (articleImageCount > ARTICLE_MAX_IMAGES) {setError(`文章图片最多 ${ARTICLE_MAX_IMAGES} 张。`); return;}
+      const totalArticleText = articleBlocks.reduce((sum, b) => sum + (b.type === 'paragraph' || b.type === 'heading' ? length(b.text.trim()) : 0), 0);
+      if (totalArticleText > 10000) {setError('文章正文总字数不能超过 10000 字。'); return;}
+      if (articleBlocks.some(b => b.type === 'image' && length(b.caption.trim()) > ARTICLE_MAX_CAPTION_CHARS)) {setError(`图片描述最多 ${ARTICLE_MAX_CAPTION_CHARS} 字。`); return;}
+      if (!articleBlocks.some(b => b.type === 'image' || ((b.type === 'paragraph' || b.type === 'heading') && b.text.trim()))) {setError('文章至少需要包含一段文字或一张图片。'); return;}
+      const newImageBlocks = articleBlocks.filter(b => b.type === 'image' && b.file);
+      locked.current = true; setError('');
+      const controller = new AbortController(); abort.current = controller;
+      let sent = false;
+      try {
+        setPhase(newImageBlocks.length ? 'uploading' : 'posting');
+        const uploadedByBlockId = new Map<string, number>();
+        if (newImageBlocks.length) {
+          const files = new FormData();
+          newImageBlocks.forEach(b => files.append('images', b.file!));
+          const uploaded = await uploadIDs(files, undefined, {signal: controller.signal, onProgress: (done, total) => {if (current()) setProgress({done, total});}});
+          if (!current() || controller.signal.aborted) return;
+          newImageBlocks.forEach((b, i) => {if (uploaded[i]) uploadedByBlockId.set(b.id, uploaded[i]);});
+        }
+        const doc = serializeArticleDraft(articleBlocks, b => b.existingImage ? fileID(b.existingImage) : (uploadedByBlockId.get(b.id) || 0));
+        const body = new FormData();
+        body.set('board_id', '1');
+        body.set('post_type', draft.postType);
+        body.set('title', draft.title.trim());
+        body.set('content_blocks_json', JSON.stringify(doc));
+        if (!post) body.set('content_kind', 'article');
+        if (post) body.set('expected_revision', String(Number(post.revision || 1)));
+        setPhase('posting'); sent = true;
+        savePostDraft(key, {...draft, uncertain: true});
+        const result = await request(post ? `/api/posts/${post.id}` : '/api/posts', {method: post ? 'PUT' : 'POST', body, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])});
+        if (!current()) return;
+        const id = Number(post?.id || result.post?.id || result.id);
+        if (!Number.isInteger(id) || id <= 0) {setDraft(value => ({...value, uncertain: true})); setError('服务器已接收内容，但没有返回帖子编号。请先到“我的发布”核对，避免重复发布。'); return;}
+        published.current = true; removePostDraft(key);
+        void qc.invalidateQueries({queryKey: ['api']});
+        ui.close(); ui.notify(post ? '文章已更新' : '文章发布成功');
+        nav(`/post/${id}`, {replace: true, state: {from: origin.startsWith('/post/') ? '/community' : origin}});
+      } catch (failure) {
+        if (!current() || controller.signal.aborted) return;
+        setError(errorText(failure));
+        if (failure instanceof ApiError && failure.code === 'community_rules_required') setRulesRequired(true);
+        else if (failure instanceof ApiError && failure.code === 'legal_consent_required') setLegalRequired(true);
+        else if (sent && (!(failure instanceof ApiError) || failure.status >= 500)) setDraft(value => ({...value, uncertain: true}));
+        if (sent && failure instanceof ApiError && failure.status < 500) setDraft(value => ({...value, uncertain: false}));
+      } finally {
+        locked.current = false;
+        if (current()) {setPhase('editing'); abort.current = null;}
+      }
+      return;
+    }
     if (!draft.content.trim()) {setError('请先写一点内容，不能只填写空格。'); return;}
     if (length(draft.title.trim()) > 120 || length(draft.content.trim()) > 10000) {setError(market ? '物品名称最多 120 字，介绍最多 10000 字，请精简后再发布。' : '正文最多 10000 字，请精简后再发布。'); return;}
     if (market && (!draft.title.trim() || !draft.contact.trim())) {setError('请填写物品名称和联系方式。'); return;}
@@ -157,7 +246,13 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
     <div className="post-composer-scroll">
       <div className="post-composer-sheet">
       <div className="post-composer-top">
-        <div className="post-composer-author"><span><ServerAvatar src={auth.user.avatar} name={auth.user.nickname}/></span><div><b>{auth.user.nickname}</b><small>{post ? '编辑已发布内容' : '发布新内容'}</small></div></div>
+        <div className="post-composer-author"><span><ServerAvatar src={auth.user.avatar} name={auth.user.nickname}/></span><div><b>{auth.user.nickname}</b><small>{post ? (articleMode ? '编辑图文文章' : '编辑已发布内容') : (articleMode ? '图文文章（最多 20 图）' : '发布新内容')}</small></div></div>
+        {canSwitchKind && (
+          <div className="post-composer-switch" role="group" aria-label="发帖模式">
+            <button type="button" aria-pressed={!articleMode} disabled={busy} onClick={() => update('contentKind', 'normal')}>内容</button>
+            <button type="button" aria-pressed={articleMode} disabled={busy} onClick={() => {update('contentKind', 'article'); update('articleBlocks', [{id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>文章</button>
+          </div>
+        )}
         <label className="post-composer-destination"><span>{market ? '发布类型' : '分区'}</span><select name="post_type" aria-label={market ? '发布类型' : '分区'} value={draft.postType} disabled={busy || (!market && (sections.isPending || !!sections.error || !available.length))} onChange={event => update('postType', event.target.value)}>
           {market ? <>{post?.post_type === 'exposure' && <option value="exposure">曝光</option>}{marketTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</> : <><option value="" disabled>{sections.isPending ? '正在加载分区…' : '请选择分区'}</option>{draft.postType && !selected && <option value={draft.postType} disabled>原分区不可用，请重新选择</option>}{available.map(section => <option key={section.slug} value={section.slug}>{section.title || section.name}</option>)}</>}
         </select></label>
@@ -166,19 +261,87 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       {!market && selected?.description && <p className="post-section-description">{selected.description}</p>}
       <div className="post-composer-layout" hidden={preview}>
         <fieldset className="post-composer-editor" disabled={busy}>
-          {market && <label className="post-composer-title"><span className="sr-only">物品名称</span><input name="title" data-autofocus aria-label="物品名称" value={draft.title} maxLength={240} placeholder="给物品起个清楚的名字" required onChange={event => update('title', event.target.value)}/></label>}
-          <label className="post-composer-content"><span className="sr-only">内容</span><textarea name="content" aria-label="内容" data-autofocus={market ? undefined : true} value={draft.content} maxLength={20000} required placeholder={market ? '介绍成色、使用情况、交易地点，或写清你的需求…' : '最近有什么新鲜事？\n分享一个想法、一段经历，或向同学们提个问题…'} onChange={event => update('content', event.target.value)}/></label>
-          <div className="post-composer-count"><span>{length(draft.title) > 120 ? '物品名称超出 120 字' : '支持换行与粘贴图片'}</span><span className={length(draft.content) > 10000 ? 'field-error' : ''}>{length(draft.content)} / 10000</span></div>
-          <section className="post-composer-media" aria-label="帖子图片">{draft.existing.length + draft.files.length > 0 && <div className="section-head"><b>图片 <span>{draft.existing.length + draft.files.length} / 9</span></b><small>按显示顺序发布</small></div>}
-            {draft.existing.length > 0 && <div className="post-existing-grid">{draft.existing.map((item, index) => <div className="post-existing-image" key={item.id || index}><ExistingImage image={item} index={index}/><button className="icon-btn" disabled={busy} type="button" aria-label={`移除已发布图片${index + 1}`} onClick={() => setDraft(value => ({...value, imagesChanged: true, existing: value.existing.filter((_, i) => i !== index)}))}><Icon name="close" size={16}/></button><small>已发布 · {index + 1}</small></div>)}</div>}
-            <MediaUploadPicker compact key={pickerKey} initialFiles={draft.files} disabled={busy} maxCount={9 - draft.existing.length} onFilesChange={files => update('files', files)}/>
-          </section>
+          {articleMode ? (
+            <div className="article-editor-blocks">
+              <label className="post-composer-title">
+                <span className="sr-only">文章标题（选填）</span>
+                <input name="title" data-autofocus aria-label="文章标题（选填）" value={draft.title} maxLength={ARTICLE_MAX_TITLE_CHARS} placeholder="填写标题（选填）" onChange={event => update('title', event.target.value)} />
+              </label>
+              {articleBlocks.map((block, index) => (
+                <div key={block.id} className={`article-block-row ${block.type === 'heading' ? 'is-heading' : ''}`}>
+                  <div className="article-block-head">
+                    <span>{block.type === 'heading' ? '小标题' : block.type === 'image' ? (articleBlocks.find(b => b.type === 'image')?.id === block.id ? '图片（首图封面）' : '图片') : block.type === 'divider' ? '分割线' : '正文段落'}</span>
+                    <div className="article-block-ops">
+                      {index > 0 && <button type="button" className="link-btn" onClick={() => {const next = [...articleBlocks]; const [m] = next.splice(index, 1); next.splice(index - 1, 0, m); update('articleBlocks', next);}}>上移</button>}
+                      {index < articleBlocks.length - 1 && <button type="button" className="link-btn" onClick={() => {const next = [...articleBlocks]; const [m] = next.splice(index, 1); next.splice(index + 1, 0, m); update('articleBlocks', next);}}>下移</button>}
+                      <button type="button" className="link-btn" onClick={() => {const next = articleBlocks.filter(b => b.id !== block.id); update('articleBlocks', next.length ? next : [{id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>删除</button>
+                    </div>
+                  </div>
+                  {(block.type === 'paragraph' || block.type === 'heading') && (
+                    <textarea
+                      rows={block.type === 'heading' ? 1 : 3}
+                      value={block.text}
+                      placeholder={block.type === 'heading' ? '输入小标题…' : '输入正文内容…'}
+                      onChange={event => update('articleBlocks', articleBlocks.map(b => b.id === block.id ? {...b, text: event.target.value} : b))}
+                    />
+                  )}
+                  {block.type === 'image' && (
+                    <>
+                      <ArticleBlockImageThumb block={block} />
+                      <input
+                        type="text"
+                        maxLength={ARTICLE_MAX_CAPTION_CHARS}
+                        value={block.caption}
+                        placeholder="请输入图片描述（选填）"
+                        onChange={event => update('articleBlocks', articleBlocks.map(b => b.id === block.id ? {...b, caption: event.target.value} : b))}
+                      />
+                    </>
+                  )}
+                  {block.type === 'divider' && <hr className="article-hr" />}
+                </div>
+              ))}
+              <div className="article-toolbar-row">
+                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}])}>＋ 段落</button>
+                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'heading', level: 2, text: '', caption: ''}])}>＋ 小标题</button>
+                <button type="button" className="btn" disabled={articleImageCount >= ARTICLE_MAX_IMAGES} onClick={() => articleFileInputRef.current?.click()}>＋ 插入图片（{articleImageCount}/{ARTICLE_MAX_IMAGES}）</button>
+                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'divider', text: '', caption: ''}, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}])}>＋ 分割线</button>
+                <input
+                  ref={articleFileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  multiple
+                  hidden
+                  onChange={event => {
+                    const picked = Array.from(event.target.files || []).slice(0, ARTICLE_MAX_IMAGES - articleImageCount);
+                    if (picked.length) {
+                      const imgBlocks: WebArticleDraftBlock[] = picked.map(file => ({id: nextBlockId(), type: 'image', text: '', caption: '', file}));
+                      update('articleBlocks', [...articleBlocks, ...imgBlocks, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);
+                    }
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              {market && <label className="post-composer-title"><span className="sr-only">物品名称</span><input name="title" data-autofocus aria-label="物品名称" value={draft.title} maxLength={240} placeholder="给物品起个清楚的名字" required onChange={event => update('title', event.target.value)}/></label>}
+              <label className="post-composer-content"><span className="sr-only">内容</span><textarea name="content" aria-label="内容" data-autofocus={market ? undefined : true} value={draft.content} maxLength={20000} required placeholder={market ? '介绍成色、使用情况、交易地点，或写清你的需求…' : '最近有什么新鲜事？\n分享一个想法、一段经历，或向同学们提个问题…'} onChange={event => update('content', event.target.value)}/></label>
+              <div className="post-composer-count"><span>{length(draft.title) > 120 ? '物品名称超出 120 字' : '支持换行与粘贴图片'}</span><span className={length(draft.content) > 10000 ? 'field-error' : ''}>{length(draft.content)} / 10000</span></div>
+              <section className="post-composer-media" aria-label="帖子图片">{draft.existing.length + draft.files.length > 0 && <div className="section-head"><b>图片 <span>{draft.existing.length + draft.files.length} / 9</span></b><small>按显示顺序发布</small></div>}
+                {draft.existing.length > 0 && <div className="post-existing-grid">{draft.existing.map((item, index) => <div className="post-existing-image" key={item.id || index}><ExistingImage image={item} index={index}/><button className="icon-btn" disabled={busy} type="button" aria-label={`移除已发布图片${index + 1}`} onClick={() => setDraft(value => ({...value, imagesChanged: true, existing: value.existing.filter((_, i) => i !== index)}))}><Icon name="close" size={16}/></button><small>已发布 · {index + 1}</small></div>)}</div>}
+                <MediaUploadPicker compact key={pickerKey} initialFiles={draft.files} disabled={busy} maxCount={9 - draft.existing.length} onFilesChange={files => update('files', files)}/>
+              </section>
+            </>
+          )}
         </fieldset>
         {market && <fieldset className="post-composer-settings" disabled={busy}><legend>交易信息</legend>
           <label className="field">价格或预算<input name="price" aria-label="价格或预算" type="number" min="0" step="0.01" value={draft.price} placeholder="免费可填 0" onChange={event => update('price', event.target.value)}/></label><label className="field">联系方式类型<select name="contact_type" value={draft.contactType} onChange={event => update('contactType', event.target.value)}>{[['wechat', '微信'], ['qq', 'QQ'], ['phone', '电话']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="field">联系方式<input name="contact" value={draft.contact} required maxLength={100} placeholder="填写可用于联系你的方式" onChange={event => update('contact', event.target.value)}/></label>
         </fieldset>}
       </div>
-      {preview && <PostPreview draft={draft} nickname={auth.user.nickname} avatar={auth.user.avatar} section={selectedType} market={market}/>}
+      {preview && (articleMode
+        ? <section className="post-composer-preview" role="region" aria-label="文章预览"><div className="post-preview-note"><Icon name="eye" size={17}/>发布前预览 · 复用详情页渲染</div><ArticleDraftPreview title={draft.title} blocks={articleBlocks} /></section>
+        : <PostPreview draft={draft} nickname={auth.user.nickname} avatar={auth.user.avatar} section={selectedType} market={market}/>
+      )}
       {draft.uncertain && <section className="post-composer-warning" role="alert" tabIndex={-1}><h3>发布结果尚未确认</h3><p>{error || '请先检查“我的发布”，确认没有重复内容后再继续提交。'}</p><div><button className="btn" type="button" onClick={showMyPosts}>查看我的发布</button><button className="link-btn" type="button" onClick={() => {update('uncertain', false); setError('');}}>已核对，继续编辑</button></div></section>}
       {!draft.uncertain && error && <p className="field-error post-composer-error" role="alert" tabIndex={-1}>{error}</p>}
       {rulesRequired && <section className="post-composer-warning" aria-label="确认社区规则" tabIndex={-1}><h3>请先阅读社区规则</h3><p>不得发布违法违规、侵犯隐私、侮辱诽谤、诈骗或违禁交易内容。分享他人信息、图片或资料前，应取得合法授权。</p><button className="btn" type="button" disabled={confirmingRules} onClick={async () => {
@@ -196,6 +359,18 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       <div className="post-composer-actions"><button className="link-btn post-clear-button" type="button" disabled={busy || !dirty || draft.uncertain} onClick={() => setClearing(true)}>清空</button><button className="btn" type="button" disabled={phase === 'posting'} onClick={requestBack}>{phase === 'uploading' ? '停止上传并返回' : '暂存并返回'}</button><button className="btn primary" type="submit" disabled={busy || !ready || draft.uncertain || rulesRequired || legalRequired || confirmingRules} aria-busy={busy}>{busy ? phase === 'uploading' ? '正在上传…' : '正在发布…' : draft.uncertain ? '待核对结果' : post ? '保存修改' : error ? '重新发布' : '发布'}</button></div>
     </footer>
   </form>;
+}
+
+function ArticleBlockImageThumb({block}: {block: WebArticleDraftBlock}) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    if (!block.file) {setUrl(''); return;}
+    const next = URL.createObjectURL(block.file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [block.file]);
+  const src = url || (block.existingImage ? (mediaURL(block.existingImage, 'medium') || mediaURL(block.existingImage, 'origin')) : '');
+  return src ? <img className="article-block-preview-img" src={src} alt={block.caption || '待发布图片'} /> : null;
 }
 
 function ExistingImage({image, index}: {image: MediaItem; index: number}) {

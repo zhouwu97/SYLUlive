@@ -1580,7 +1580,9 @@ func (h *PostHandler) getLegacyHomeFeedCompat(c *gin.Context, scene, sessionID s
 // CreatePostInput 创建帖子输入
 type CreatePostInput struct {
 	Title               string  `form:"title"`
-	Content             string  `form:"content" binding:"required"`
+	Content             string  `form:"content"`
+	ContentKind         string  `form:"content_kind"`
+	ContentBlocksJSON   string  `form:"content_blocks_json"`
 	BoardID             int     `form:"board_id" binding:"required"`
 	PostType            string  `form:"post_type"`
 	Price               float64 `form:"price"`
@@ -1608,26 +1610,69 @@ func (h *PostHandler) Create(c *gin.Context) {
 	}
 	input.Title = strings.TrimSpace(input.Title)
 	input.Content = strings.TrimSpace(input.Content)
-	if utf8.RuneCountInString(input.Title) > 120 || utf8.RuneCountInString(input.Content) > 10000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "帖子内容过长"})
+	contentKind := models.PostContentKind(strings.TrimSpace(input.ContentKind))
+	if contentKind == "" {
+		contentKind = models.PostContentKindNormal
+	}
+	if contentKind != models.PostContentKindNormal && contentKind != models.PostContentKindArticle {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_content_kind", "error": "不支持的帖子类型"})
 		return
 	}
-	fileIDsRaw := c.PostForm("file_ids")
-	if fileIDsRaw == "" {
-		fileIDsRaw = c.PostForm("file_ids[]")
-	}
-	if fileIDsRaw == "" && c.Request.MultipartForm != nil {
-		for key, values := range c.Request.MultipartForm.Value {
-			if strings.Contains(key, "file_ids") && len(values) > 0 {
-				fileIDsRaw = values[0]
-				break
+
+	var (
+		fileIDs       []uint
+		maxImages     = 9
+		contentBlocks string
+		err           error
+	)
+	if contentKind == models.PostContentKindArticle {
+		if models.BoardID(input.BoardID) != models.BoardShuitie {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "article_board_unsupported", "error": "仅水帖版块支持发布图文文章"})
+			return
+		}
+		if utf8.RuneCountInString(input.Title) > models.ArticleMaxTitleRunes {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_article_title", "error": fmt.Sprintf("文章标题不能超过 %d 字", models.ArticleMaxTitleRunes)})
+			return
+		}
+		if input.TeamNeededCount != 0 || strings.TrimSpace(input.TeamRolesJSON) != "" || strings.TrimSpace(input.TeamDeadline) != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "article_team_unsupported", "error": "图文文章不支持组队招募"})
+			return
+		}
+		parsed, parseErr := models.ParseArticleBlocks(input.ContentBlocksJSON)
+		if parseErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_article_blocks", "error": parseErr.Error()})
+			return
+		}
+		contentBlocks = parsed.NormalizedJSON
+		input.Content = parsed.DerivedContent
+		fileIDs = parsed.ImageFileIDs
+		maxImages = models.ArticleMaxImages
+	} else {
+		if input.Content == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "帖子内容不能为空"})
+			return
+		}
+		if utf8.RuneCountInString(input.Title) > 120 || utf8.RuneCountInString(input.Content) > 10000 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "帖子内容过长"})
+			return
+		}
+		fileIDsRaw := c.PostForm("file_ids")
+		if fileIDsRaw == "" {
+			fileIDsRaw = c.PostForm("file_ids[]")
+		}
+		if fileIDsRaw == "" && c.Request.MultipartForm != nil {
+			for key, values := range c.Request.MultipartForm.Value {
+				if strings.Contains(key, "file_ids") && len(values) > 0 {
+					fileIDsRaw = values[0]
+					break
+				}
 			}
 		}
-	}
-	fileIDs, err := services.ParseImageFileIDs(fileIDsRaw)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		fileIDs, err = services.ParseImageFileIDs(fileIDsRaw)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 	}
 	topicsRaw, topicsProvided := c.GetPostForm("topics_json")
 	topicSelections, err := services.ParseTopicSelections(topicsRaw, topicsProvided)
@@ -1692,7 +1737,8 @@ func (h *PostHandler) Create(c *gin.Context) {
 		BoardID:         models.BoardID(input.BoardID),
 		AuthorID:        userID.(uint),
 		PostType:        normalizedType,
-		ContentKind:     models.PostContentKindNormal,
+		ContentKind:     contentKind,
+		ContentBlocks:   contentBlocks,
 		Price:           input.Price,
 		ContactType:     contactType,
 		Contact:         contact,
@@ -1740,6 +1786,10 @@ func (h *PostHandler) Create(c *gin.Context) {
 			var tag models.WaterSectionTag
 			if err := h.db.First(&tag, *post.WaterTagID).Error; err == nil {
 				if tag.ContentMode == models.WaterTagModeTeamRecruitment {
+					if contentKind == models.PostContentKindArticle {
+						c.JSON(http.StatusBadRequest, gin.H{"code": "article_team_unsupported", "error": "图文文章不能选择组队招募标签"})
+						return
+					}
 					isTeamRecruitment = true
 					validRoles, pdl, err := validateTeamFields(input.TeamNeededCount, input.TeamRolesJSON, input.TeamDeadline)
 					if err != nil {
@@ -1784,7 +1834,7 @@ func (h *PostHandler) Create(c *gin.Context) {
 		post.CreatedAt = txNow
 		post.LastActivityAt = txNow
 		now = txNow
-		if _, err := services.ValidateImageFileIDs(tx, fileIDs, 9, userID.(uint)); err != nil {
+		if _, err := services.ValidateImageFileIDs(tx, fileIDs, maxImages, userID.(uint)); err != nil {
 			return err
 		}
 		if marketPostRequiresImage(post.BoardID, post.PostType) && len(fileIDs) == 0 {
@@ -1840,6 +1890,10 @@ func (h *PostHandler) Create(c *gin.Context) {
 		}
 		if errors.Is(err, services.ErrInvalidImageFileReference) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, models.ErrInvalidArticleBlocks) {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_article_blocks", "error": err.Error()})
 			return
 		}
 		var topicErr *services.TopicInputError
@@ -1927,12 +1981,15 @@ func (h *PostHandler) Create(c *gin.Context) {
 
 	// 图片处理已移至事务内
 
-	if err := h.db.Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants).First(&post, post.ID).Error; err != nil {
+	if err := h.db.Preload("Author").Preload("Images", func(db *gorm.DB) *gorm.DB {
+		return db.Order("sort_order ASC, id ASC")
+	}).Preload("Images.File").Scopes(withPostImageVariants).First(&post, post.ID).Error; err != nil {
 		log.Printf("[DB_WARN] Failed to re-fetch post with preloads after create: %v", err)
 	}
 
 	responsePosts := []models.Post{post}
 	h.hydratePosts(c, responsePosts, time.Now())
+	responsePosts[0].HydrateArticleBlocks()
 
 	c.JSON(http.StatusCreated, responsePosts[0])
 }
@@ -1962,7 +2019,9 @@ func (h *PostHandler) GetOne(c *gin.Context) {
 	}
 
 	var post models.Post
-	if err := h.db.Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants).First(&post, id).Error; err != nil {
+	if err := h.db.Preload("Author").Preload("Images", func(db *gorm.DB) *gorm.DB {
+		return db.Order("sort_order ASC, id ASC")
+	}).Preload("Images.File").Scopes(withPostImageVariants).First(&post, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "帖子不存在"})
 		return
 	}
@@ -2032,14 +2091,17 @@ func (h *PostHandler) GetOne(c *gin.Context) {
 		SubmittedRevision:       pendingReview.SubmittedRevision,
 		LatestAppealID:          latestAppealID,
 	}
+	post.HydrateArticleBlocks()
 	c.JSON(http.StatusOK, post)
 }
 
 // UpdatePostInput 更新帖子输入
 type UpdatePostInput struct {
-	Title           string  `form:"title"`
-	Content         string  `form:"content"`
-	PostType        string  `form:"post_type"`
+	Title             string  `form:"title"`
+	Content           string  `form:"content"`
+	ContentBlocksJSON *string `form:"content_blocks_json"`
+	ExpectedRevision  *int    `form:"expected_revision"`
+	PostType          string  `form:"post_type"`
 	Price           float64 `form:"price"`
 	Contact         string  `form:"contact"`
 	ContactType     string  `form:"contact_type"`
@@ -2101,8 +2163,42 @@ func (h *PostHandler) Update(c *gin.Context) {
 		if post.AuthorID != userID.(uint) && role != "admin" && role != "super_admin" {
 			return fmt.Errorf("unauthorized")
 		}
+
+		maxImages := 9
+		var parsedArticle *models.ParsedArticle
+		if post.ContentKind == models.PostContentKindArticle {
+			if input.ContentBlocksJSON == nil {
+				return fmt.Errorf("article_requires_article_payload")
+			}
+			currentRevision := post.Revision
+			if currentRevision < 1 {
+				currentRevision = 1
+			}
+			if input.ExpectedRevision == nil || *input.ExpectedRevision != currentRevision {
+				return fmt.Errorf("revision_conflict")
+			}
+			input.Title = strings.TrimSpace(input.Title)
+			if utf8.RuneCountInString(input.Title) > models.ArticleMaxTitleRunes {
+				return fmt.Errorf("文章标题不能超过 %d 字", models.ArticleMaxTitleRunes)
+			}
+			if input.TeamNeededCount != 0 || strings.TrimSpace(input.TeamRolesJSON) != "" || strings.TrimSpace(input.TeamDeadline) != "" {
+				return fmt.Errorf("article_team_unsupported")
+			}
+			var parseErr error
+			parsedArticle, parseErr = models.ParseArticleBlocks(*input.ContentBlocksJSON)
+			if parseErr != nil {
+				return parseErr
+			}
+			input.Content = parsedArticle.DerivedContent
+			replaceImages = true
+			fileIDs = parsedArticle.ImageFileIDs
+			maxImages = models.ArticleMaxImages
+		} else if input.ContentBlocksJSON != nil {
+			return fmt.Errorf("cannot_change_post_kind")
+		}
+
 		if replaceImages {
-			if _, err := services.ValidateImageFileIDs(tx, fileIDs, 9, userID.(uint)); err != nil {
+			if _, err := services.ValidateImageFileIDs(tx, fileIDs, maxImages, userID.(uint)); err != nil {
 				return err
 			}
 		}
@@ -2169,6 +2265,9 @@ func (h *PostHandler) Update(c *gin.Context) {
 			"contact_type": contactType,
 			"contact":      contact,
 			"market_tags":  normalizeMarketTags(input.MarketTags),
+		}
+		if parsedArticle != nil {
+			updates["content_blocks"] = parsedArticle.NormalizedJSON
 		}
 		if post.BoardID == models.BoardMarket {
 			if normalizedType != "lost" && normalizedType != "found" {
@@ -2258,6 +2357,9 @@ func (h *PostHandler) Update(c *gin.Context) {
 			}
 
 			if isOriginalTeam != isNewTeam {
+				if post.ContentKind == models.PostContentKindArticle {
+					return fmt.Errorf("article_team_unsupported")
+				}
 				return fmt.Errorf("cannot_switch_team_mode")
 			}
 
@@ -2359,6 +2461,10 @@ func (h *PostHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
+		if errors.Is(err, models.ErrInvalidArticleBlocks) {
+			c.JSON(http.StatusBadRequest, gin.H{"code": "invalid_article_blocks", "error": err.Error()})
+			return
+		}
 		switch err.Error() {
 		case "post_not_found":
 			c.JSON(http.StatusNotFound, gin.H{"error": "帖子不存在"})
@@ -2366,6 +2472,14 @@ func (h *PostHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "帖子已删除，无法编辑"})
 		case "poll_requires_poll_api":
 			c.JSON(http.StatusBadRequest, gin.H{"code": "poll_requires_poll_api", "error": "投票内容请使用投票编辑接口"})
+		case "article_requires_article_payload":
+			c.JSON(http.StatusBadRequest, gin.H{"code": "article_requires_article_payload", "error": "请使用支持图文文章的新版客户端编辑该内容"})
+		case "revision_conflict":
+			c.JSON(http.StatusConflict, gin.H{"code": "revision_conflict", "error": "文章已在其他设备更新，请刷新后重试"})
+		case "cannot_change_post_kind":
+			c.JSON(http.StatusBadRequest, gin.H{"code": "cannot_change_post_kind", "error": "已发布的帖子不能切换为其他内容类型"})
+		case "article_team_unsupported":
+			c.JSON(http.StatusBadRequest, gin.H{"code": "article_team_unsupported", "error": "图文文章不支持组队招募"})
 		case "unauthorized":
 			c.JSON(http.StatusForbidden, gin.H{"error": "无权限"})
 		case "user_not_found":
@@ -2411,12 +2525,15 @@ func (h *PostHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if err := h.db.Preload("Author").Preload("Images").Preload("Images.File").Scopes(withPostImageVariants).First(&post, post.ID).Error; err != nil {
+	if err := h.db.Preload("Author").Preload("Images", func(db *gorm.DB) *gorm.DB {
+		return db.Order("sort_order ASC, id ASC")
+	}).Preload("Images.File").Scopes(withPostImageVariants).First(&post, post.ID).Error; err != nil {
 		log.Printf("[DB_WARN] Failed to re-fetch post with preloads after update: %v", err)
 	}
 
 	responsePosts := []models.Post{post}
 	h.hydratePosts(c, responsePosts, time.Now())
+	responsePosts[0].HydrateArticleBlocks()
 
 	c.JSON(http.StatusOK, responsePosts[0])
 }

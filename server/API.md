@@ -264,6 +264,8 @@ AstrBot 的独立授权接口为 `GET /api/integrations/v1/me/checkin`（本人�
 
 表单字段 `file_ids` 传逗号分隔的图片编号。编辑时省略该字段会保留原图，传空字符串会申请移除所有原图，仍须满足发布类型的图片要求。
 
+水帖（`board_id=1`）支持图文混排文章模式：`content_kind=article` 时以 `content_blocks_json`（`{"version":1,"blocks":[...]}`）为唯一正文来源，不再使用 `file_ids`。标题选填（0–60 字），支持 `paragraph`、`heading`（`level=2`）、`image`（`file_id` 与 0–80 字 `caption`，最多 20 张）与 `divider`，整篇最多 80 块、正文总字数不超过 10000 字，禁止与组队招募字段/标签混用。服务端在同一事务内校验文件归属、派生兼容纯文本写入 `content` 并按顺序同步 `post_images`；列表接口不返回 `content_blocks`，详情/创建/编辑接口返回完整 `content_blocks`。更新已发布文章（`PUT /api/posts/:id`）必须携带 `content_blocks_json` 与 `expected_revision`（缺失分别返回 `400 article_requires_article_payload` 与 `409 revision_conflict`），已发布文章不可转普通帖且暂不支持共同创作。
+
 作者可用 `GET /api/user/:id/market-posts?post_type=all&pending=1` 查看已过期和三天内到期的发布。每个发布在同一有效期内只生成一次 `market_expiring` 站内提醒，续期后按新截止时间重新计算。
 
 **回复与评论 (Replies)**

@@ -42,6 +42,10 @@ func (h *PostHandler) CreateCollaborationApplication(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "帖子不存在"})
 		return
 	}
+	if post.ContentKind == models.PostContentKindArticle {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "article_collaboration_unsupported", "error": "图文文章暂不支持共同创作"})
+		return
+	}
 	if !post.IsFeatured {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "只有精华帖可以申请共同创作"})
 		return
@@ -154,6 +158,10 @@ func (h *PostHandler) CreateRevisionProposal(c *gin.Context) {
 	var post models.Post
 	if err := h.db.First(&post, postID).Error; err != nil || post.Status == models.PostStatusDeleted {
 		c.JSON(http.StatusNotFound, gin.H{"error": "帖子不存在"})
+		return
+	}
+	if post.ContentKind == models.PostContentKindArticle {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "article_collaboration_unsupported", "error": "图文文章暂不支持共同创作"})
 		return
 	}
 	if !post.IsFeatured {

@@ -388,11 +388,16 @@ class _PostCardState extends State<PostCard> {
       onLongPress: _copyPostContent,
       onAuthorTap: author,
       children: [
-        if (text.isNotEmpty) FeedPostText(text),
+        if (post.isArticle) ...[
+          _buildArticleFeedSummary(context, post),
+        ] else if (text.isNotEmpty)
+          FeedPostText(text),
         if (hasImages) ...[
           const SizedBox(height: AppSpacing.sm),
           PostMediaView(
-            images: post.images,
+            images: post.isArticle && post.images.length > 3
+                ? post.images.take(3).toList(growable: false)
+                : post.images,
             variant: PostMediaVariant.homeFeed,
             onTap: widget.onTap,
             access: resolvePostMediaAccess(context, post),
@@ -407,6 +412,85 @@ class _PostCardState extends State<PostCard> {
           onLike: _toggleLike,
           onShare: () => sharePostLink(context, post),
         ),
+      ],
+    );
+  }
+
+  Widget _buildArticleFeedSummary(BuildContext context, Post post) {
+    final tokens = AppThemeTokens.of(context);
+    final title = post.title.trim();
+    final excerpt = post.content.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title.isNotEmpty)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                margin: const EdgeInsets.only(top: 2, right: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: tokens.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '文章',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.primary,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    height: 1.38,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: tokens.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              '图文文章',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: tokens.primary,
+              ),
+            ),
+          ),
+        if (excerpt.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            excerpt,
+            maxLines: title.isNotEmpty ? 2 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14.5,
+              height: 1.5,
+              color: title.isNotEmpty
+                  ? tokens.textSecondary
+                  : tokens.textPrimary,
+            ),
+          ),
+        ],
       ],
     );
   }

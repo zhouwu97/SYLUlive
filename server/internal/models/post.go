@@ -41,8 +41,9 @@ const (
 type PostContentKind string
 
 const (
-	PostContentKindNormal PostContentKind = "normal"
-	PostContentKindPoll   PostContentKind = "poll"
+	PostContentKindNormal  PostContentKind = "normal"
+	PostContentKindPoll    PostContentKind = "poll"
+	PostContentKindArticle PostContentKind = "article"
 )
 
 // Post 帖子模型
@@ -56,8 +57,10 @@ type Post struct {
 	// PostType 板块相关类型：
 	//   board_id = BoardShuitie 时，post_type 表示 WaterSection.Slug（如 course_study）。
 	//   board_id = BoardMarket 时，新写入使用 sell/buy，历史记录可保留 marketplace_sell/marketplace_buy。
-	PostType        string            `gorm:"size:50;index" json:"post_type"`
-	ContentKind     PostContentKind   `gorm:"size:20;not null;default:'normal';index" json:"content_kind"`
+	PostType        string                `gorm:"size:50;index" json:"post_type"`
+	ContentKind     PostContentKind       `gorm:"size:20;not null;default:'normal';index" json:"content_kind"`
+	ContentBlocks   string                `gorm:"type:text" json:"-"`
+	ArticleBlocks   *ArticleContentBlocks `gorm:"-" json:"content_blocks,omitempty"`
 	Price           float64           `gorm:"default:0" json:"price"`                       // 价格（校园集市用）
 	ContactType     MarketContactType `gorm:"size:20;default:'';index" json:"contact_type"` // 联系方式类型
 	Contact         string            `gorm:"size:500" json:"contact"`                      // 联系账号

@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../features/agent/agent_store.dart';
+import '../features/article_editor/article_editor_controller.dart';
 import '../features/dorm_devices/laundry_controller.dart';
 import '../models/user.dart';
 import '../services/reply_submission_store.dart';

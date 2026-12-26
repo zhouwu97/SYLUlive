@@ -7,6 +7,7 @@ import { IdentityBadge } from "./identity-badge";
 import { displayName, isAiBotUser, splitMentionText, userHref, userLevel } from "./user-level";
 import { mobilePostTime, useMobile } from "./mobile";
 import { postText } from "./post-text";
+import { ArticleBody, hasSupportedArticleBlocks } from "./article-blocks";
 import { useSlidingIndicator } from "./desktop-motion";
 import { PollCard } from "./polls";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -240,7 +241,8 @@ export function PostCard({
   if (dismissal.mode === "hidden") return null;
   if (dismissal.mode === "placeholder") return <DismissedPost dismissal={dismissal.dismissal} />;
   if (post.poll_meta) return <PollCard key={`${post.id}:${auth.user?.id}`} post={post} compact />;
-  const content = postText(post.title, aiBotDisplayContent(post.content, post.author));
+  const isArticle = post.content_kind === "article";
+  const content = (isArticle ? aiBotDisplayContent(post.content, post.author) : postText(post.title, aiBotDisplayContent(post.content, post.author))) || "";
   const preview = content ? truncateGraphemes(content, 220) : null;
   const menu = <PostCardMenu post={post} feedSource={feedSource} onEdit={() => openPostEditor({ postId: Number(post.id) })} />;
   const openPostFromCard = (event: ReactMouseEvent<HTMLElement>) => {
@@ -257,10 +259,16 @@ export function PostCard({
     <article className="feed-card feed-card-clickable" tabIndex={0} aria-label={`打开帖子：${truncateGraphemes(content, 40).text || "图片帖子"}`} onClick={openPostFromCard} onKeyDown={openPostFromKeyboard}>
       <PostAuthor key={`author:${post.id}:${auth.user?.id}`} post={post} menu={menu} />
       <Link className="post-summary" to={`/post/${post.id}`} state={back}>
+        {isArticle && (
+          <div className="post-article-feed-head">
+            <span className="post-badge is-article">文章</span>
+            {String(post.title || "").trim() && <h3 className="post-article-feed-title"><EmojiText text={String(post.title).trim()} /></h3>}
+          </div>
+        )}
         {preview && <p className="post-body post-text-only"><EmojiText text={preview.text} />{preview.truncated && "…"}</p>}
         {preview?.truncated && <span className="post-read-more">查看全文</span>}
       </Link>
-      <MediaGallery items={post.images} title={post.title || "帖子图片"} />
+      <MediaGallery items={isArticle && Array.isArray(post.images) ? post.images.slice(0, 3) : post.images} title={post.title || "帖子图片"} />
       <PostActions key={`actions:${post.id}:${auth.user?.id}`} post={post} from={back.from} />
     </article>
   );
@@ -794,7 +802,13 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
                       onToggleFollow={followState.toggle}
                     />
                     {marketSummaryNode}
-                    {feedContent && <div className="post-body details-text"><EmojiText text={feedContent} /></div>}
+                    {p.content_kind === "article" && hasSupportedArticleBlocks(p.content_blocks) ? (
+                      <ArticleBody title={p.title} doc={p.content_blocks} images={p.images} />
+                    ) : (
+                      <>
+                        {feedContent && <div className="post-body details-text"><EmojiText text={feedContent} /></div>}
+                      </>
+                    )}
                     {Array.isArray(p.topics) && p.topics.length > 0 && (
                       <div className="post-detail-topics" aria-label="帖子话题">
                         {p.topics.map((topic: Entity | string, index: number) => {
@@ -825,7 +839,9 @@ export function PostDetail({ poll = false }: { poll?: boolean }) {
                         <Link className="post-team-link" to="/polls?tab=team">前往组队广场查看详情</Link>
                       </div>
                     )}
-                    <MediaGallery items={p.images} title={p.title || "帖子图片"} className="post-detail-gallery" maxVisible={9} variant="detail" />
+                    {!(p.content_kind === "article" && hasSupportedArticleBlocks(p.content_blocks)) && (
+                      <MediaGallery items={p.images} title={p.title || "帖子图片"} className="post-detail-gallery" maxVisible={9} variant="detail" />
+                    )}
                     {marketContactNode}
                   </>}
                   <PostActions key={`actions:${p.id}:${auth.user?.id}`} post={p} onComment={focusComments} more={mobile ? undefined : moreActions} />

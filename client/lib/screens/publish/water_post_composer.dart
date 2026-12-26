@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../widgets/app_page_background.dart';
 import '../../config/api_constants.dart';
 import '../../config/water_post_taxonomy.dart';
+import '../../features/article_editor/article_editor_screen.dart';
 import '../../models/post.dart';
 import '../../models/publish_image_item.dart';
 import '../../models/water_section.dart';
@@ -665,6 +666,53 @@ class _WaterPostComposerState extends State<WaterPostComposer>
     }
   }
 
+  bool get _canSwitchToArticle =>
+      !_isEditing && _contentController.text.trim().isEmpty && _images.isEmpty;
+
+  Future<void> _openModeSwitcher() async {
+    if (!_canSwitchToArticle) return;
+    final selected = await showAppModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final tokens = AppThemeTokens.of(ctx);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: const Text('内容（普通动态）'),
+                subtitle: Text(
+                  '纯文字 + 底部九宫格，最多 9 张图',
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
+                ),
+                trailing: Icon(Icons.check_rounded, color: tokens.primary),
+                onTap: () => Navigator.of(ctx).pop('normal'),
+              ),
+              ListTile(
+                title: const Text('文章（图文混排）'),
+                subtitle: Text(
+                  '可选标题 + 文图穿插 + 图注，最多 20 张图',
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
+                ),
+                onTap: () => Navigator.of(ctx).pop('article'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected == 'article' && mounted) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => ArticleEditorScreen(
+            initialPostType: _selectedPostType,
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) =>
       AppPageBackground(builder: _buildPageWithBackground);
@@ -691,14 +739,43 @@ class _WaterPostComposerState extends State<WaterPostComposer>
           systemNavigationBarContrastEnforced: false,
         ),
         leading: BackButton(onPressed: _handleBack),
-        title: Text(
-          _pageTitle,
-          style: TextStyle(
-            color: tokens.textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        title: _canSwitchToArticle
+            ? InkWell(
+                key: const ValueKey('water-composer-mode-switch'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: _openModeSwitcher,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _pageTitle,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: tokens.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Text(
+                _pageTitle,
+                style: TextStyle(
+                  color: tokens.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
         centerTitle: true,
         actions: [_buildPublishButton(tokens), const SizedBox(width: 12)],
       )),

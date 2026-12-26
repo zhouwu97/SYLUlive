@@ -38,6 +38,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/glass_capsule.dart';
+import '../widgets/feed/article_body_view.dart';
 import '../widgets/market_post_card.dart';
 import '../widgets/app_page_background.dart';
 import '../utils/app_feedback.dart';
@@ -553,7 +554,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
                   : status,
             )
           : PostDetailScaffold(
-              title: '帖子',
+              title: _post?.isArticle == true ? '文章' : '帖子',
               hideBackButton: _screen.hideBackButton,
               onBack: _screen.onBack,
               menu: _post == null

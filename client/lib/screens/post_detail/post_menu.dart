@@ -268,7 +268,9 @@ extension _PostMenu on _PostDetailScreenState {
 
     if (_post?.boardId == 1) {
       if (_post?.isFeatured == true) {
-        if (isOwn) {
+        if (_post?.isArticle == true) {
+          // 图文文章暂不开放共同创作。
+        } else if (isOwn) {
           entries.add(
             const AppPopupAction(
               value: 'creation_management',

@@ -38,7 +38,7 @@
 
 ## 关于这个项目
 
-沈理校园是一款面向沈阳理工大学学生的非官方校园应用。
+沈理校园（SYLUlive）是一款由沈阳理工大学学生自主开发和维护的非官方校园 App，面向沈阳理工大学（Shenyang Ligong University）学生，提供课程表、成绩查询、GPA、考试安排、培养方案与学分、食堂评价、校园社区和竞赛组队。
 
 从每天都会打开的课表，到成绩、考试和学业进度，再到食堂评价、校园社区、竞赛、组队和校园服务，我们希望把学生真正高频使用的功能放进一个 App。
 
@@ -194,6 +194,10 @@ uvicorn app.main:app --host 127.0.0.1 --port 8001
 ## 贡献与许可证
 
 开发环境、测试命令和提交规范见 [贡献指南](./CONTRIBUTING.md)。项目源代码采用 [MITNC-1.0（MIT + NO CLAUDE）](./LICENSE)，此前已发布的版本仍按 MIT 许可。App 图标使用的「明风」形象经原作者授权仅供本项目非商业使用，不随 MITNC-1.0 许可转授，Fork 或二次分发请替换图标，详见 [图标授权说明](./ICON_LICENSE.md)。
+
+## 相关项目
+
+- [咕嘎课程表 Guga Class](https://github.com/zhouwu97/guga-class)：作者的另一个项目，面向全国高校的本机课程表与 AI 学习助手。[官网](https://zhouwu97.github.io/guga-class/)
 
 ## 致谢
 

@@ -35,6 +35,10 @@ python -m http.server 8000 --bind 127.0.0.1 --directory sylulive_site_v5
 node --test sylulive_site_v5/tests/*.test.cjs
 ```
 
+## 搜索收录
+
+首页和下载页声明 `https://sylulive.online` 为规范地址，首页带 SoftwareApplication 结构化数据。`robots.txt` 和 `sitemap.xml` 随官网一起发布；新增公开页面时同步加入 `sitemap.xml`。组队分享页 `team/` 设为 noindex。www 域名跳转见 `nginx/sylulive-www-redirect.conf`。
+
 ## 素材
 
 真实界面截图和吉祥物沿用项目原有素材，路线与小图标使用页面内 SVG，不冒充实际校园摄影。缺失的内容图片保留文字说明和刷新提示。

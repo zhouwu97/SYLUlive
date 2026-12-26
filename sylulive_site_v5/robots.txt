@@ -1,0 +1,16 @@
+# 沈理校园 SYLUlive 官网 robots.txt
+# 官网介绍页与下载页允许搜索引擎和 AI 搜索收录；接口和地图代理不收录。
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_AMapService/
+
+# 仓库许可证 MITNC-1.0 第 2 条对 Anthropic 的抓取与数据挖掘作出保留，这里给出对应的机器可读声明。
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: anthropic-ai
+Disallow: /
+
+Sitemap: https://sylulive.online/sitemap.xml

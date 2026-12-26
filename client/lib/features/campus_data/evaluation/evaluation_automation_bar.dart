@@ -1,10 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
-import 'package:flutter/material.dart';
-import 'evaluation_automation_models.dart';
 import 'evaluation_automation_controller.dart';
+import 'evaluation_automation_models.dart';
+import 'evaluation_models.dart';
 
-class EvaluationAutomationBar extends StatelessWidget {
+class EvaluationAutomationBar extends StatefulWidget {
   final EvaluationAutomationController controller;
 
   const EvaluationAutomationBar({
@@ -13,51 +16,156 @@ class EvaluationAutomationBar extends StatelessWidget {
   });
 
   @override
+  State<EvaluationAutomationBar> createState() =>
+      _EvaluationAutomationBarState();
+}
+
+class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
+  static const int _submitWaitSeconds = 3;
+
+  Timer? _countdownTimer;
+  int _submitSecondsLeft = 0;
+  bool _submitArmed = false;
+  EvaluationProbeResult? _armedProbe;
+
+  EvaluationAutomationController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant EvaluationAutomationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _resetSubmitCountdown(notify: false);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_onControllerChanged);
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (!_submitArmed) return;
+    final stillValid = !controller.isRunning &&
+        controller.canSubmit &&
+        controller.webViewController.canEvaluate &&
+        controller.webViewController.lastProbe == _armedProbe;
+    if (!stillValid) {
+      _resetSubmitCountdown(notify: true);
+    }
+  }
+
+  void _resetSubmitCountdown({required bool notify}) {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    if (!_submitArmed && _submitSecondsLeft == 0) return;
+    _submitArmed = false;
+    _submitSecondsLeft = 0;
+    _armedProbe = null;
+    if (notify && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _handleSubmitTap() {
+    if (!controller.canSubmit || controller.isRunning) return;
+
+    // First tap: start a 3-second waiting countdown before allowing real submit.
+    if (!_submitArmed) {
+      setState(() {
+        _submitArmed = true;
+        _submitSecondsLeft = _submitWaitSeconds;
+        _armedProbe = controller.webViewController.lastProbe;
+      });
+      _countdownTimer?.cancel();
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_submitSecondsLeft <= 1) {
+          timer.cancel();
+          _countdownTimer = null;
+          setState(() => _submitSecondsLeft = 0);
+        } else {
+          setState(() => _submitSecondsLeft--);
+        }
+      });
+      return;
+    }
+
+    // Ignore taps while the 3-second countdown is still running.
+    if (_submitSecondsLeft > 0) return;
+
+    // Guard against page changes between the first and second tap.
+    if (controller.webViewController.lastProbe != _armedProbe) {
+      _resetSubmitCountdown(notify: true);
+      return;
+    }
+
+    _resetSubmitCountdown(notify: true);
+    controller.startBatch(submitMode: true);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final progress = controller.progress;
-        final isDark = Theme.of(context).brightness == Brightness.dark;
 
         if (!controller.isRunning) {
           if (!controller.webViewController.canEvaluate) {
             return const SizedBox.shrink();
           }
-          return _buildIdleBar(context, progress, isDark);
+          return _buildIdleBar(context, progress);
         }
 
-        return _buildRunningBar(context, progress, isDark);
+        return _buildRunningBar(context, progress);
       },
     );
   }
 
-  Widget _buildIdleBar(BuildContext context,
-      EvaluationAutomationProgress progress, bool isDark) {
+  Widget _buildIdleBar(
+      BuildContext context, EvaluationAutomationProgress progress) {
+    final colors = Theme.of(context).colorScheme;
     final state = progress.state;
     String statusText = '空闲';
-    Color statusColor = isDark ? Colors.white70 : Colors.black87;
+    Color statusColor = colors.onSurfaceVariant;
 
     if (state == EvaluationAutomationState.completed) {
       statusText = progress.message ?? '已完成';
       statusColor = Colors.green;
     } else if (state == EvaluationAutomationState.failed) {
       statusText = progress.message ?? '发生错误: ${progress.error}';
-      statusColor = Colors.red;
+      statusColor = colors.error;
     } else if (state == EvaluationAutomationState.stopped) {
       statusText = progress.message ?? '已手动停止';
       statusColor = Colors.orange;
     }
+
+    final showSubmit = controller.canSubmit;
+    final isWaiting = _submitArmed && _submitSecondsLeft > 0;
+    final isReadyToSubmit = _submitArmed && _submitSecondsLeft == 0;
 
     return SafeArea(
       top: false,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isDark ? Colors.grey[900] : Colors.white,
+          color: colors.surfaceContainerLow,
           border: Border(
             top: BorderSide(
-              color: appCardDividerColor(context, isDark ? Colors.grey[800]! : Colors.grey[300]!),
+              color: appCardDividerColor(context, colors.outlineVariant),
             ),
           ),
         ),
@@ -78,8 +186,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                   Text(
                     '已处理: ${progress.completedCount} 项',
                     style: TextStyle(
-                        color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        fontSize: 12),
+                        color: colors.onSurfaceVariant, fontSize: 12),
                   ),
               ],
             ),
@@ -87,7 +194,7 @@ class EvaluationAutomationBar extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 progress.error!,
-                style: const TextStyle(color: Colors.red, fontSize: 12),
+                style: TextStyle(color: colors.error, fontSize: 12),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -97,42 +204,90 @@ class EvaluationAutomationBar extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => controller.fillAndSaveCurrent(),
-                    child: const Text('填写并保存当前'),
+                    onPressed: () {
+                      _resetSubmitCountdown(notify: true);
+                      controller.fillAndSaveCurrent();
+                    },
+                    child: const Text(
+                      '填写并保存当前',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () => _confirmBatch(context, submit: false),
-                    child: const Text('自动完成待评(仅保存)'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _confirmBatch(context, submit: true),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red[700],
-                      foregroundColor: Colors.white,
+                    onPressed: () {
+                      _resetSubmitCountdown(notify: true);
+                      _confirmSaveBatch(context);
+                    },
+                    child: const Text(
+                      '批量仅保存',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    child: const Text('全自动提交全部待评 (慎用)'),
                   ),
                 ),
               ],
             ),
+            if (showSubmit) ...[
+              const SizedBox(height: 10),
+              if (_submitArmed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          isWaiting
+                              ? '提交后无法修改，请等待 $_submitSecondsLeft 秒后再点一次提交'
+                              : '已满 $_submitWaitSeconds 秒，再次点击提交按钮就会真正提交',
+                          style: TextStyle(
+                            color: colors.error,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _resetSubmitCountdown(notify: true),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('取消'),
+                      ),
+                    ],
+                  ),
+                ),
+              ElevatedButton(
+                onPressed: isWaiting ? null : _handleSubmitTap,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                ),
+                child: Text(
+                  isWaiting
+                      ? '请等待 $_submitSecondsLeft 秒…'
+                      : isReadyToSubmit
+                          ? '再次点击提交'
+                          : '提交已保存评价',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildRunningBar(BuildContext context,
-      EvaluationAutomationProgress progress, bool isDark) {
+  Widget _buildRunningBar(
+      BuildContext context, EvaluationAutomationProgress progress) {
+    final colors = Theme.of(context).colorScheme;
     final isPaused = progress.state == EvaluationAutomationState.paused;
     final isPauseRequested = progress.pauseRequested;
 
@@ -141,10 +296,10 @@ class EvaluationAutomationBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isDark ? Colors.grey[900] : Colors.white,
+          color: colors.surfaceContainerLow,
           border: Border(
             top: BorderSide(
-              color: appCardDividerColor(context, isDark ? Colors.grey[800]! : Colors.grey[300]!),
+              color: appCardDividerColor(context, colors.outlineVariant),
             ),
           ),
         ),
@@ -158,7 +313,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                   child: Text(
                     '${progress.completedCount} 项已处理 ${progress.currentItemLabel != null ? '- ${progress.currentItemLabel}' : ''}',
                     style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
+                      color: colors.onSurface,
                       fontWeight: FontWeight.bold,
                     ),
                     maxLines: 1,
@@ -182,7 +337,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                     progress.message ?? '运行中...',
                     style: TextStyle(
                       fontSize: 13,
-                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -216,8 +371,8 @@ class EvaluationAutomationBar extends StatelessWidget {
                     icon: const Icon(Icons.stop),
                     label: const Text('停止'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
                     ),
                   ),
                 ),
@@ -229,28 +384,15 @@ class EvaluationAutomationBar extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmBatch(BuildContext context, {required bool submit}) async {
+  Future<void> _confirmSaveBatch(BuildContext context) async {
     final page = controller.webViewController.lastProbe;
-    final confirmed = await (submit
-        ? _showSubmitConfirmDialog(context)
-        : _showConfirmDialog(context));
-    if (!context.mounted ||
-        confirmed != true ||
-        controller.webViewController.lastProbe != page) {
-      return;
-    }
-    await controller.startBatch(submitMode: submit);
-  }
-
-  Future<bool?> _showConfirmDialog(BuildContext context) {
-    return showAppDialog<bool>(
+    final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: const Text('自动批量处理'),
+        title: const Text('批量仅保存'),
         content: const Text(
-          '将自动填写并保存所有待评价课程。\n\n'
-          '该操作会自动为您填满所有评分和评语并点击“保存”按钮，但绝对不会提交最终评价。\n\n'
-          '是否继续？',
+          '会自动给所有待评价课程默认填满分并点“保存”。\n\n'
+          '不会填评语，也不会直接提交。碰到没认出来的题会自动停下来。',
         ),
         actions: [
           TextButton(
@@ -264,39 +406,11 @@ class EvaluationAutomationBar extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Future<bool?> _showSubmitConfirmDialog(BuildContext context) {
-    return showAppDialog<bool>(
-      context: context,
-      builder: (ctx) => AppAlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.red),
-            SizedBox(width: 8),
-            Text('警告：全自动提交'),
-          ],
-        ),
-        content: const Text(
-          '此操作将自动为您填满所有评分和评语并点击“提交”按钮！\n\n'
-          '⚠️ 评价一旦提交将无法修改！\n\n'
-          '为防止意外提交，请您进行二次确认。是否确定要执行【全自动提交全部待评】操作？',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('确认提交'),
-          ),
-        ],
-      ),
-    );
+    if (!context.mounted ||
+        confirmed != true ||
+        controller.webViewController.lastProbe != page) {
+      return;
+    }
+    await controller.startBatch(submitMode: false);
   }
 }

@@ -1,5 +1,16 @@
 library;
 
+import '../evaluation_script_builder.dart';
+
+const String _isElementVisibleJs = r'''
+    function isElementVisible(el) {
+      if (!el) return false;
+      var style = window.getComputedStyle(el);
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+      return el.offsetWidth > 0 && el.offsetHeight > 0;
+    }
+''';
+
 /// Helper JS string to identify if a button is a submit action.
 const String _isSubmitActionJs = r'''
     function isSubmitAction(element) {
@@ -17,6 +28,8 @@ String buildSaveCurrentScript() {
 (function () {
   'use strict';
   try {
+    $evaluationOriginGuardJs
+    $_isElementVisibleJs
     $_isSubmitActionJs
 
     function findSaveButton() {
@@ -24,12 +37,7 @@ String buildSaveCurrentScript() {
       var candidates = [];
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
-        if (b.disabled) continue;
-        
-        var style = window.getComputedStyle(b);
-        if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
-        if (b.offsetWidth === 0 && b.offsetHeight === 0) continue;
-
+        if (b.disabled || !isElementVisible(b)) continue;
         if (isSubmitAction(b)) continue;
 
         var text = (b.innerText || b.value || b.getAttribute('title') || '').replace(/\\s+/g, '');
@@ -50,10 +58,9 @@ String buildSaveCurrentScript() {
 
     var saveBtn = candidates[0];
     try {
-      saveBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } catch(e) {}
+      saveBtn.scrollIntoView({ block: 'center' });
+    } catch (e) {}
 
-    // Perform click
     saveBtn.click();
 
     return JSON.stringify({ success: true, message: '已点击保存按钮' });
@@ -64,56 +71,71 @@ String buildSaveCurrentScript() {
 ''';
 }
 
-/// JavaScript to find and click the exact "提交" button.
+/// JavaScript to find and click an unambiguous "提交" button.
 String buildSubmitCurrentScript() {
   return '''
 (function () {
   'use strict';
   try {
+    $evaluationOriginGuardJs
+    $_isElementVisibleJs
     $_isSubmitActionJs
 
-    function findSubmitButton() {
+    function findSubmitButtons() {
       var btns = document.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
-      var candidates = [];
+      var exact = [];
+      var partial = [];
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
-        if (b.disabled) continue;
-        
-        var style = window.getComputedStyle(b);
-        if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
-        if (b.offsetWidth === 0 && b.offsetHeight === 0) continue;
+        if (b.disabled || !isElementVisible(b)) continue;
+        if (!isSubmitAction(b)) continue;
 
-        if (isSubmitAction(b)) {
-          candidates.push(b);
+        var text = (b.innerText || b.value || b.getAttribute('title') || '').replace(/\\s+/g, '').toLowerCase();
+        if (text === '提交' || text === 'submit') {
+          exact.push(b);
+        } else {
+          partial.push(b);
         }
       }
-      return candidates;
+      return exact.length > 0 ? exact : partial;
     }
 
-    var candidates = findSubmitButton();
+    var candidates = findSubmitButtons();
     if (candidates.length === 0) {
       return JSON.stringify({ error: '未找到明确的提交按钮' });
+    }
+    if (candidates.length > 1) {
+      return JSON.stringify({ error: '找到多个提交按钮，为安全起见放弃点击' });
     }
 
     var submitBtn = candidates[0];
     try {
-      submitBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } catch(e) {}
+      submitBtn.scrollIntoView({ block: 'center' });
+    } catch (e) {}
 
-    // Perform click
     submitBtn.click();
 
-    // Auto confirm any immediate bootbox/layer confirm modals
-    setTimeout(function() {
-      var confirmBtns = document.querySelectorAll('.bootbox-accept, .layui-layer-btn0, button.confirm, button.ok');
+    // Only confirm a visible modal belonging to bootbox or layui-layer.
+    // Poll briefly at 80ms so fast popups finish right away while slower ones still work.
+    (function tryConfirm(attemptsLeft) {
+      var confirmBtns = document.querySelectorAll('.bootbox .bootbox-accept, .layui-layer .layui-layer-btn0');
+      var visibleConfirms = [];
       for (var j = 0; j < confirmBtns.length; j++) {
         var cb = confirmBtns[j];
+        if (cb.disabled || !isElementVisible(cb)) continue;
         var text = (cb.textContent || '').replace(/\\s+/g, '');
         if (text.indexOf('确定') >= 0 || text.indexOf('确认') >= 0 || text.indexOf('提交') >= 0) {
-           try { cb.click(); } catch(e) {}
+          visibleConfirms.push(cb);
         }
       }
-    }, 500);
+      if (visibleConfirms.length === 1) {
+        try { visibleConfirms[0].click(); } catch (e) {}
+        return;
+      }
+      if (attemptsLeft > 0) {
+        setTimeout(function () { tryConfirm(attemptsLeft - 1); }, 80);
+      }
+    })(15);
 
     return JSON.stringify({ success: true, message: '已点击提交按钮' });
   } catch (e) {
@@ -123,14 +145,16 @@ String buildSubmitCurrentScript() {
 ''';
 }
 
-/// Snapshot the current state to check if save was successful
+/// Read-only snapshot of the current evaluation state before/after save.
 String buildSaveSnapshotScript() {
   return '''
 (function () {
   'use strict';
   try {
+    $evaluationOriginGuardJs
+    $_isElementVisibleJs
+
     var fingerprint = '';
-    var courseRows = [];
     var rowStatus = null;
     var savedCount = 0;
     var successMarkerCount = 0;
@@ -141,14 +165,13 @@ String buildSaveSnapshotScript() {
       var cells = activeRow.querySelectorAll('td');
       var headerCells = document.querySelectorAll('.ui-jqgrid-htable th');
       var statusColIndex = -1, courseColIndex = -1, teacherColIndex = -1;
-      
+
       for (var i = 0; i < headerCells.length; i++) {
         var ht = (headerCells[i].textContent || '').replace(/\\s+/g, '');
-        if (ht.indexOf('状态') >= 0) statusColIndex = i;
-        if (ht.indexOf('课程') >= 0) courseColIndex = i;
-        if (ht.indexOf('教师') >= 0) teacherColIndex = i;
+        if (statusColIndex === -1 && ht.indexOf('状态') >= 0) statusColIndex = i;
+        if (courseColIndex === -1 && ht.indexOf('课程') >= 0) courseColIndex = i;
+        if (teacherColIndex === -1 && ht.indexOf('教师') >= 0) teacherColIndex = i;
       }
-      if (statusColIndex === -1) statusColIndex = 6;
 
       fingerprint = rowId;
       if (courseColIndex >= 0 && courseColIndex < cells.length) {
@@ -159,61 +182,24 @@ String buildSaveSnapshotScript() {
       }
 
       if (statusColIndex >= 0 && statusColIndex < cells.length) {
-        var ct = cells[statusColIndex].textContent || '';
-        if (ct.indexOf('保存') >= 0 || ct.indexOf('评价状态') >= 0 || ct.indexOf('已评') >= 0 || ct.indexOf('未评') >= 0) {
-          rowStatus = ct.trim();
-        } else {
-          rowStatus = ct.trim();
-        }
+        rowStatus = (cells[statusColIndex].textContent || '').trim();
       }
     }
 
-    // Attempt to grab overall saved count if visible at the top
     var savedTextEl = document.querySelector('.saved-count, #savedCount');
     if (savedTextEl) {
       var match = (savedTextEl.textContent || '').match(/(\\d+)/);
       if (match) savedCount = parseInt(match[1], 10);
     }
 
-    // Look for success markers (toids, alert success, etc)
-    var successEls = document.querySelectorAll('.alert-success, .success, #successMsg');
+    // Read only dedicated feedback containers to avoid matching static instructions.
+    var successEls = document.querySelectorAll('.alert-success, .bootbox-body, .layui-layer-content, .toast-success, .success, #successMsg');
     for (var i = 0; i < successEls.length; i++) {
-      var t = (successEls[i].textContent || '').replace(/\\s+/g, '');
+      var el = successEls[i];
+      if (!isElementVisible(el)) continue;
+      var t = (el.textContent || '').replace(/\\s+/g, '');
       if (t.indexOf('保存成功') >= 0 || t.indexOf('提交成功') >= 0 || t.indexOf('评价成功') >= 0 || t.indexOf('操作成功') >= 0) {
         successMarkerCount++;
-      }
-    }
-
-    // Generic search for "保存/提交成功" in visible elements
-    var genericFound = false;
-    var allTextEls = document.querySelectorAll('div, span, p, h1, h2, h3, h4');
-    for (var i = 0; i < allTextEls.length; i++) {
-      var el = allTextEls[i];
-      // Only check leaf nodes or text-heavy nodes to avoid matching the whole body
-      if (el.children.length === 0 || el.tagName === 'P' || el.tagName === 'SPAN') {
-        var text = (el.textContent || '').replace(/\\s+/g, '');
-        if (text.indexOf('保存成功') >= 0 || text.indexOf('提交成功') >= 0 || text.indexOf('评价成功') >= 0 || text.indexOf('操作成功') >= 0) {
-          var style = window.getComputedStyle(el);
-          if (style && style.display !== 'none' && style.visibility !== 'hidden' && el.offsetWidth > 0) {
-            genericFound = true;
-            break;
-          }
-        }
-      }
-    }
-
-    if (genericFound) {
-      successMarkerCount++;
-      // Attempt to auto-dismiss the modal by clicking "确定"
-      var btns = document.querySelectorAll('button, a.btn');
-      for (var i = 0; i < btns.length; i++) {
-        var bt = (btns[i].textContent || '').replace(/\\s+/g, '');
-        if (bt === '确定' || bt === '确认' || bt === 'ok' || bt === '关闭') {
-          var bs = window.getComputedStyle(btns[i]);
-          if (bs && bs.display !== 'none' && bs.visibility !== 'hidden' && btns[i].offsetWidth > 0) {
-            try { btns[i].click(); } catch(e){}
-          }
-        }
       }
     }
 

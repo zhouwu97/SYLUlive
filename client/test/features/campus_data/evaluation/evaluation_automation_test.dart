@@ -48,18 +48,57 @@ void main() {
       expect(saveScript, contains("if (text === '保存') {"));
     });
 
-    test('Fill script does not use redundant blur events', () {
+    test('Fill script defaults every score group to max even if preselected', () {
       final fillScript = buildFillScript();
-      // Should contain input and change
       expect(fillScript, contains("new Event('input'"));
       expect(fillScript, contains("new Event('change'"));
+      expect(fillScript, contains("optCount += doc.querySelectorAll('textarea').length;"));
+      expect(fillScript, contains('if (best.checked) {'));
+      expect(fillScript.indexOf('var best = null;'),
+          lessThan(fillScript.indexOf('var alreadyDone = false;')));
 
-      // Should NOT contain a blanket blur event for all inputs inside the loop
-      // (We removed the blur event from the main fill loop)
       final blurCount =
           RegExp(r"new Event\('blur'").allMatches(fillScript).length;
       expect(blurCount, 0,
           reason: 'Should not fire blur on every input individually');
+    });
+
+    test('Scripts enforce origin guard and remove unsafe heuristics', () {
+      final guardedScripts = [
+        buildSaveCurrentScript(),
+        buildSubmitCurrentScript(),
+        buildSaveSnapshotScript(),
+        buildGetEvaluationListScript(),
+        buildSelectNextPendingScript('row_1'),
+        buildGoToNextPageScript(),
+      ];
+
+      for (final script in guardedScripts) {
+        expect(script, contains('window.location.origin !=='));
+        expect(script, contains('window.location.pathname.startsWith('));
+      }
+
+      // Row ID must be JSON-escaped against quotes, backslashes, and newlines.
+      final selectScript = buildSelectNextPendingScript('a"b\\c\nd');
+      expect(selectScript, contains(r'var rowId = "a\"b\\c\nd";'));
+      expect(selectScript, isNot(contains('return JSON.stringify({ error: \'row not found\' });\n  } catch')));
+      expect(selectScript, contains("!row.classList.contains('ui-state-highlight')"));
+
+      // Snapshot script must be strictly read-only with no hardcoded column fallback.
+      final snapshotScript = buildSaveSnapshotScript();
+      expect(snapshotScript, isNot(contains('.click(')));
+      expect(snapshotScript, isNot(contains('statusColIndex = 6')));
+
+      // List script must fail loudly instead of falling back to column 6.
+      final listScript = buildGetEvaluationListScript();
+      expect(listScript, isNot(contains('statusColIndex = 6')));
+      expect(listScript, contains('未找到评价状态列'));
+
+      // Submit script must reject ambiguous buttons and scope modal confirmation.
+      final submitScript = buildSubmitCurrentScript();
+      expect(submitScript, contains('candidates.length > 1'));
+      expect(submitScript, contains('.bootbox .bootbox-accept, .layui-layer .layui-layer-btn0'));
+      expect(submitScript, isNot(contains('button.confirm')));
     });
   });
 }

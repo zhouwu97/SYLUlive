@@ -67,8 +67,8 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   }
 
   void _onFillCompleted(EvaluationFillResult result) {
-    if (!mounted) return;
-    // Handled by automation bar, no need to show result sheet.
+    if (!mounted || _isRunning) return;
+    EvaluationResultSheet.show(context, result);
   }
 
   void _onError(String message) {
@@ -79,7 +79,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   }
 
   Future<void> _handleFill() async {
-    if (_isRunning || _evalCtrl.isProbing) return;
+    if (_isRunning || _evalCtrl.isProbing || _evalCtrl.isFilling) return;
 
     final type = await _evalCtrl.probePage();
     if (!mounted) return;
@@ -93,10 +93,10 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
-        title: const Text('一键填写'),
+        title: const Text('仅填写当前课程'),
         content: const Text(
-          '将自动选择每项评价的最高分选项。\n\n'
-          '填写后会保存当前评价，最终提交需要你在官方页面中确认。',
+          '将自动把每项评分默认填成满分，不自动填写评语文本框。\n\n'
+          '不会自动保存或提交，填写完成后会显示明细供你核对。',
         ),
         actions: [
           TextButton(
@@ -105,13 +105,23 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('开始填写'),
+            child: const Text('仅填写'),
           ),
         ],
       ),
     );
     if (!mounted || confirmed != true || _evalCtrl.lastProbe != form) return;
-    await _automationCtrl.fillAndSaveCurrent();
+    await _evalCtrl.fill();
+  }
+
+  Future<void> _handleWebBack() async {
+    final webView = _evalCtrl.webView;
+    if (webView == null) return;
+    if (await webView.canGoBack()) {
+      await webView.goBack();
+    } else if (mounted) {
+      _onError('当前已无上一页');
+    }
   }
 
   Future<void> _handleClearCookies() async {
@@ -137,6 +147,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
 
     try {
       await _evalCtrl.clearCookies();
+      _automationCtrl.resetSavedState();
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -160,6 +171,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pageType = _evalCtrl.currentPageType;
     final status = EvaluationPageDetector.hint(pageType);
@@ -167,9 +179,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
     final canFill = _evalCtrl.canEvaluate && !_isRunning;
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.black : Colors.white,
+      backgroundColor: colors.surface,
       appBar: AppBar(
-        title: const Text('教学评价助手'),
+        title: const Text('教学评价'),
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
@@ -193,13 +205,15 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   )
                 : Icon(
                     Icons.auto_fix_high,
-                    color: canFill ? null : Colors.grey,
+                    color: canFill ? null : colors.onSurfaceVariant,
                   ),
-            tooltip: '一键填写',
+            tooltip: '仅填写不保存',
           ),
           AppPopupMenuButton<String>(
             onSelected: (value) {
               switch (value) {
+                case 'back':
+                  _handleWebBack();
                 case 'diagnostics':
                   _showDiagnostics();
                 case 'clear_cookies':
@@ -207,6 +221,17 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
               }
             },
             itemBuilder: (ctx) => [
+              PopupMenuItem(
+                value: 'back',
+                enabled: !_isRunning,
+                child: const Row(
+                  children: [
+                    Icon(Icons.arrow_back, size: 20),
+                    SizedBox(width: 8),
+                    Text('网页后退'),
+                  ],
+                ),
+              ),
               const PopupMenuItem(
                 value: 'diagnostics',
                 child: Row(

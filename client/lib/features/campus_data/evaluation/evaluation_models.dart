@@ -356,9 +356,12 @@ class EvaluationFillResult {
   bool get hasRequiredTextareas =>
       false; // Kept for backwards compat signature, but logic handled via warnings if needed
   bool get hasWarnings => warnings.isNotEmpty;
-  bool get allCompleted =>
-      (radioTotalGroups > 0 && radioCompletedGroups >= radioTotalGroups) ||
-      (scoreInputCount > 0 && scoreInputCompletedCount >= scoreInputCount);
+  bool get allCompleted {
+    final hasAny = radioTotalGroups > 0 || scoreInputCount > 0;
+    if (!hasAny) return false;
+    return radioCompletedGroups >= radioTotalGroups &&
+        scoreInputCompletedCount >= scoreInputCount;
+  }
 
   static List<String> _stringList(dynamic src) {
     if (src is! List) return [];

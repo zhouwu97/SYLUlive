@@ -5,6 +5,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_automation_bar.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_automation_controller.dart';
+import 'package:shenliyuan/features/campus_data/evaluation/evaluation_automation_models.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_models.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_page_detector.dart';
 import 'package:shenliyuan/features/campus_data/evaluation/evaluation_constants.dart';
@@ -12,6 +13,7 @@ import 'package:shenliyuan/features/campus_data/evaluation/evaluation_webview_co
 
 class _WebView implements InAppWebViewController {
   final probes = <Completer<dynamic>>[];
+  final sources = <String>[];
 
   @override
   Future<dynamic> evaluateJavascript({
@@ -19,6 +21,7 @@ class _WebView implements InAppWebViewController {
     ContentWorld? contentWorld,
   }) {
     final result = Completer<dynamic>();
+    sources.add(source);
     probes.add(result);
     return result.future;
   }
@@ -318,6 +321,56 @@ void main() {
       expect(r.allCompleted, true);
     });
 
+    test('all completed requires every detected control type completed', () {
+      const mixedIncomplete = EvaluationFillResult(
+        radioTotalGroups: 5,
+        radioCompletedGroups: 5,
+        scoreInputCount: 3,
+        scoreInputCompletedCount: 0,
+        warnings: [],
+      );
+      expect(mixedIncomplete.allCompleted, false);
+
+      const emptyResult = EvaluationFillResult(warnings: []);
+      expect(emptyResult.allCompleted, false);
+
+      const mixedComplete = EvaluationFillResult(
+        radioTotalGroups: 5,
+        radioCompletedGroups: 5,
+        scoreInputCount: 3,
+        scoreInputCompletedCount: 3,
+        warnings: [],
+      );
+      expect(mixedComplete.allCompleted, true);
+    });
+
+    test('parses course evaluation statuses without misclassifying 未提交', () {
+      final cases = <String?, EvaluationItemStatus>{
+        null: EvaluationItemStatus.unknown,
+        '': EvaluationItemStatus.unknown,
+        '未评': EvaluationItemStatus.pending,
+        '未评价': EvaluationItemStatus.pending,
+        '待评': EvaluationItemStatus.pending,
+        '已保存': EvaluationItemStatus.saved,
+        '已评': EvaluationItemStatus.saved,
+        '已评(未提交)': EvaluationItemStatus.saved,
+        '已评教，已提交': EvaluationItemStatus.submitted,
+        '已提交': EvaluationItemStatus.submitted,
+        '未提交': EvaluationItemStatus.unknown,
+      };
+      for (final entry in cases.entries) {
+        final item = EvaluationListItem.fromJson({
+          'safeId': 'row_0',
+          'rowId': '1',
+          'fingerprint': '1|高数|张老师',
+          'selected': false,
+          'status': entry.key,
+          'page': 1,
+        });
+        expect(item.status, entry.value, reason: 'status=${entry.key}');
+      }
+    });
+
     test('error factory', () {
       final r = EvaluationFillResult.error('bad');
       expect(r.error, 'bad');
@@ -590,6 +643,8 @@ void main() {
       await list;
       await render();
       expect(action, findsOneWidget);
+      expect(find.text('批量仅保存'), findsOneWidget);
+      expect(find.text('提交已保存评价'), findsNothing);
       controller.onHttpError(401);
       await render();
       expect(action, findsNothing);
@@ -691,6 +746,245 @@ void main() {
       await previous;
       expect(controller.currentPageType, EvaluationPageType.login);
       expect(controller.buildDiagnosticMessage(), isNot(contains('private')));
+    });
+
+    test('填写存在未识别项时停止保存', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      await page;
+
+      final operation = automation.fillAndSaveCurrent();
+      for (final response in [
+        form,
+        '{"fingerprint":"course_a"}',
+        {
+          'radioTotalGroups': 3,
+          'radioCompletedGroups': 2,
+          'unresolvedRadioGroups': ['g2'],
+        },
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await operation;
+
+      expect(automation.progress.state, EvaluationAutomationState.failed);
+      expect(automation.progress.error, contains('已停止保存'));
+      expect(web.sources.any((s) => s.contains('findSaveButton')), isFalse);
+    });
+
+    test('连续单条填写空指纹不触发防死循环保护', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      await page;
+
+      for (var run = 0; run < 2; run++) {
+        final operation = automation.fillAndSaveCurrent();
+        for (final response in [
+          form,
+          '{"fingerprint":"","successMarkerCount":0}',
+          {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+          '{"success":true}',
+          '{"fingerprint":"","successMarkerCount":1}',
+        ]) {
+          web.probes.last.complete(response);
+          await Future<void>.delayed(Duration.zero);
+        }
+        await operation;
+        expect(automation.progress.state, EvaluationAutomationState.completed);
+      }
+    });
+
+    test('批量提交模式仅选择已保存项并跳过未评项', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final initList = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await initList;
+
+      final operation = automation.startBatch(submitMode: true);
+      web.probes.last.complete(
+        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+      );
+      await Future<void>.delayed(Duration.zero);
+      web.probes.last.complete('{"error":"no next"}');
+      await operation;
+
+      expect(automation.progress.state, EvaluationAutomationState.completed);
+      expect(automation.progress.message, '所有可提交项已处理完成');
+      expect(web.sources.any((s) => s.contains('findSubmitButtons')), isFalse);
+    });
+
+    testWidgets('保存后才显示提交按钮，且首次点击后需等待3秒再点才真正提交', (tester) async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      controller.onPageTypeChanged = automation.onPageTypeChanged;
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: EvaluationAutomationBar(controller: automation),
+        ),
+      ));
+
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final initPage = controller.probePage();
+      web.probes.single.complete(form);
+      await initPage;
+      await tester.pump();
+
+      // 保存前不显示提交按钮
+      expect(find.text('提交已保存评价'), findsNothing);
+
+      // 完成一次保存
+      final saveOp = automation.fillAndSaveCurrent();
+      for (final response in [
+        form,
+        '{"fingerprint":"course_1","successMarkerCount":0}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"success":true}',
+        '{"fingerprint":"course_1","successMarkerCount":1}',
+      ]) {
+        web.probes.last.complete(response);
+        await tester.pump();
+      }
+      await saveOp;
+      await tester.pump();
+
+      expect(automation.canSubmit, isTrue);
+      expect(find.text('提交已保存评价'), findsOneWidget);
+
+      final callsBeforeSubmit = web.probes.length;
+
+      // 首次点击：开始 3 秒倒计时，不提交
+      await tester.tap(find.text('提交已保存评价'));
+      await tester.pump();
+      expect(find.text('请等待 3 秒…'), findsOneWidget);
+      expect(find.textContaining('请等待 3 秒后再点一次提交'), findsOneWidget);
+      expect(web.probes, hasLength(callsBeforeSubmit));
+
+      // 2 秒后仍在倒计时，按钮不可点
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('请等待 1 秒…'), findsOneWidget);
+      expect(web.probes, hasLength(callsBeforeSubmit));
+
+      // 满 3 秒后仍需再次点击，不会自动提交
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('再次点击提交'), findsOneWidget);
+      expect(web.probes, hasLength(callsBeforeSubmit));
+
+      // 点取消后恢复初始状态，不提交
+      await tester.tap(find.text('取消'));
+      await tester.pump();
+      expect(find.text('提交已保存评价'), findsOneWidget);
+      expect(web.probes, hasLength(callsBeforeSubmit));
+
+      // 重新点击 -> 等满 3 秒 -> 第二次点击，才真正开始提交
+      await tester.tap(find.text('提交已保存评价'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(find.text('再次点击提交'));
+      await tester.pump();
+
+      expect(web.probes.length, greaterThan(callsBeforeSubmit));
+      expect(automation.isRunning, isTrue);
+      web.probes.last.complete('{"page":1,"items":[]}');
+      await tester.pump();
+      web.probes.last.complete('{"error":"no next"}');
+      await tester.pump();
+      expect(automation.progress.state, EvaluationAutomationState.completed);
+      expect(automation.canSubmit, isFalse);
+
+      // 再次保存后切到登录页，保存状态会被清空、提交按钮隐藏
+      final saveOp2 = automation.fillAndSaveCurrent();
+      for (final response in [
+        form,
+        '{"fingerprint":"course_2","successMarkerCount":0}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"success":true}',
+        '{"fingerprint":"course_2","successMarkerCount":1}',
+      ]) {
+        web.probes.last.complete(response);
+        await tester.pump();
+      }
+      await saveOp2;
+      await tester.pump();
+      expect(automation.canSubmit, isTrue);
+
+      automation.onPageTypeChanged(EvaluationPageType.login);
+      await tester.pump();
+      expect(automation.canSubmit, isFalse);
+      expect(find.text('提交已保存评价'), findsNothing);
+    });
+
+    test('批量模式复用已校验的表单快照，不重复探测页面', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final initList = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await initList;
+      web.sources.clear();
+
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+
+      final batch = automation.startBatch(submitMode: false);
+      for (final response in [
+        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+        '{"success":true}',
+        '{"fingerprint":"r0|高数","successMarkerCount":0}',
+        form,
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"success":true}',
+        '{"fingerprint":"r0|高数","successMarkerCount":1}',
+        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
+        '{"error":"no next"}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await batch;
+
+      expect(automation.progress.state, EvaluationAutomationState.completed);
+      expect(automation.progress.completedCount, 1);
+      expect(automation.canSubmit, isTrue);
+      // 整门课只做一次 probe（而不是等待表单一次 + 执行填写前再一次）
+      expect(
+        web.sources.where((s) => s.contains('hasEvaluationForm')).length,
+        1,
+      );
     });
   });
 

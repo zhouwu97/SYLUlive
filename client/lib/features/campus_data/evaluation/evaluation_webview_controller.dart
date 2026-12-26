@@ -194,18 +194,25 @@ class EvaluationWebViewController {
     }
   }
 
-  /// Clear cookies for教务-related domains using per-cookie domain/path.
+  /// Clear cookies strictly for教务-related domains so other WebViews keep their sessions.
   Future<void> clearCookies() async {
     final manager = CookieManager.instance();
-    await manager.deleteAllCookies();
-
-    try {
-      final webStorageManager = WebStorageManager.instance();
-      await webStorageManager.deleteAllData();
-    } catch (_) {}
+    for (final rawUrl in EvaluationUrls.cookieDomains) {
+      final url = WebUri(rawUrl);
+      final cookies = await manager.getCookies(url: url);
+      for (final cookie in cookies) {
+        await manager.deleteCookie(
+          url: url,
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path ?? '/',
+        );
+      }
+      await manager.deleteCookies(url: url);
+    }
 
     if (kDebugMode) {
-      debugPrint('[Evaluation] Cleared all cookies and web storage');
+      debugPrint('[Evaluation] Cleared cookies for evaluation domains');
     }
   }
 

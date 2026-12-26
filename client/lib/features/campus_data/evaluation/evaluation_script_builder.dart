@@ -3,6 +3,14 @@ library;
 
 import 'evaluation_constants.dart';
 
+/// Shared origin/path safety guard for evaluation scripts that return `{ error }`.
+const String evaluationOriginGuardJs = '''
+    if (window.location.origin !== '${EvaluationUrls.jxwBase}' ||
+        !window.location.pathname.startsWith('${EvaluationUrls.evaluationPathPrefix}')) {
+      return JSON.stringify({ error: '当前页面不在评价系统路径内，已拒绝操作' });
+    }
+''';
+
 const String _sharedJsHelpers = r'''
     var MAX_TEXT_LENGTH = 120;
     function safeStr(s) {
@@ -373,12 +381,15 @@ String buildFillScript() {
 
     var allRadios = [];
     var allScoreInputs = [];
-    
+    var optCount = 0;
+
     function traverseFramesLocal(win) {
       try {
         var doc = win.document;
         var radios = doc.querySelectorAll('input[type="radio"]');
         for (var i = 0; i < radios.length; i++) allRadios.push(radios[i]);
+
+        optCount += doc.querySelectorAll('textarea').length;
 
         var inputs = doc.querySelectorAll('input:not([type="radio"]):not([type="checkbox"]):not([type="submit"]):not([type="button"]):not([type="hidden"])');
         for (var i = 0; i < inputs.length; i++) {
@@ -458,17 +469,6 @@ String buildFillScript() {
       var opts = groups[key];
       radioTotalGroups++;
 
-      var alreadyDone = false;
-      for (var ai = 0; ai < opts.length; ai++) {
-        if (opts[ai].checked && !opts[ai].disabled) {
-          alreadyDone = true; break;
-        }
-      }
-      if (alreadyDone) {
-        radioCompletedGroups++;
-        continue;
-      }
-
       var enabledOpts = [];
       for (var ej = 0; ej < opts.length; ej++) {
         if (!opts[ej].disabled && isVisible(opts[ej])) {
@@ -492,6 +492,10 @@ String buildFillScript() {
       }
 
       if (best !== null) {
+        if (best.checked) {
+          radioCompletedGroups++;
+          continue;
+        }
         var clicked = false;
         try { best.click(); clicked = true; } catch (e) {}
         if (!best.checked && clicked) {
@@ -518,11 +522,21 @@ String buildFillScript() {
         }
         radioCompletedGroups++;
       } else {
+        var alreadyDone = false;
+        for (var ai = 0; ai < opts.length; ai++) {
+          if (opts[ai].checked && !opts[ai].disabled) {
+            alreadyDone = true; break;
+          }
+        }
+        if (alreadyDone) {
+          radioCompletedGroups++;
+          continue;
+        }
         if (extractScore(opts[0]) !== null) {
           unresolvedRadioGroups.push(safeStr(key));
           warnings.push('Group "' + safeStr(key) + '" has no scoreable options');
         } else {
-          radioTotalGroups--; 
+          radioTotalGroups--;
         }
       }
     }
@@ -558,12 +572,6 @@ String buildFillScript() {
       }
     }
 
-    var optCount = 0;
-    try {
-      var textareas = document.querySelectorAll('textarea');
-      optCount += textareas.length;
-    } catch(e) {}
-
     return JSON.stringify({
       radioTotalGroups: radioTotalGroups,
       radioCompletedGroups: radioCompletedGroups,
@@ -576,19 +584,6 @@ String buildFillScript() {
     });
   } catch (e) {
     return JSON.stringify({ error: 'Fill script error: ' + (e.message || String(e)) });
-  }
-})();
-''';
-}
-
-String buildValidateScript() {
-  return r'''
-(function () {
-  'use strict';
-  try {
-    return JSON.stringify({});
-  } catch (e) {
-    return JSON.stringify({ error: 'Validate script error: ' + (e.message || String(e)) });
   }
 })();
 ''';

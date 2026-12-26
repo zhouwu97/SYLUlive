@@ -45,19 +45,20 @@ class EvaluationListItem {
   factory EvaluationListItem.fromJson(Map<String, dynamic> json) {
     EvaluationItemStatus parseStatus(String? s) {
       if (s == null) return EvaluationItemStatus.unknown;
-      final lower = s.toLowerCase();
-      if (lower.contains('未评') || lower.contains('pending')) {
-        return EvaluationItemStatus.pending;
+      final lower = s.toLowerCase().trim();
+      if (lower.isEmpty) return EvaluationItemStatus.unknown;
+      if (lower.contains('已提交') || lower.contains('submitted')) {
+        return EvaluationItemStatus.submitted;
       }
-      if (lower.contains('已评') ||
-          lower.contains('已保存') ||
+      if (lower.contains('已保存') ||
+          lower.contains('已评') ||
           lower.contains('saved')) {
         return EvaluationItemStatus.saved;
       }
-      if (lower.contains('已提交') ||
-          lower.contains('提交') ||
-          lower.contains('submitted')) {
-        return EvaluationItemStatus.submitted;
+      if (lower.contains('未评') ||
+          lower.contains('待评') ||
+          lower.contains('pending')) {
+        return EvaluationItemStatus.pending;
       }
       return EvaluationItemStatus.unknown;
     }

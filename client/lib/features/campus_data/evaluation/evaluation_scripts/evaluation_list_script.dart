@@ -1,12 +1,14 @@
 library;
 
+import '../evaluation_script_builder.dart';
+
 /// JavaScript to read the current state of the jqGrid list of evaluations.
 String buildGetEvaluationListScript() {
   return '''
 (function () {
   'use strict';
   try {
-    var items = [];
+    $evaluationOriginGuardJs
     var table = document.querySelector('table.ui-jqgrid-btable');
     if (!table) {
       return JSON.stringify({ error: '未找到评价列表表格', items: [] });
@@ -19,14 +21,16 @@ String buildGetEvaluationListScript() {
 
     for (var i = 0; i < headerCells.length; i++) {
       var ht = (headerCells[i].textContent || '').replace(/\\s+/g, '');
-      if (ht.indexOf('状态') >= 0) statusColIndex = i;
-      if (ht.indexOf('课程') >= 0) courseColIndex = i;
-      if (ht.indexOf('教师') >= 0) teacherColIndex = i;
+      if (statusColIndex === -1 && ht.indexOf('状态') >= 0) statusColIndex = i;
+      if (courseColIndex === -1 && ht.indexOf('课程') >= 0) courseColIndex = i;
+      if (teacherColIndex === -1 && ht.indexOf('教师') >= 0) teacherColIndex = i;
     }
 
-    // fallback
-    if (statusColIndex === -1) statusColIndex = 6; 
+    if (statusColIndex === -1) {
+      return JSON.stringify({ error: '未找到评价状态列，无法识别课程状态', items: [] });
+    }
 
+    var items = [];
     var rows = table.querySelectorAll('tr.jqgrow');
     var currentPage = 1;
     var pageInput = document.querySelector('.ui-pg-input');
@@ -38,9 +42,9 @@ String buildGetEvaluationListScript() {
       var row = rows[i];
       var rowId = row.getAttribute('id') || '';
       var cells = row.querySelectorAll('td');
-      
+
       var statusText = '';
-      if (statusColIndex >= 0 && statusColIndex < cells.length) {
+      if (statusColIndex < cells.length) {
         statusText = cells[statusColIndex].textContent || '';
       }
 
@@ -64,7 +68,7 @@ String buildGetEvaluationListScript() {
       });
     }
 
-    return JSON.stringify({ items: items });
+    return JSON.stringify({ page: currentPage, items: items });
   } catch (e) {
     return JSON.stringify({ error: String(e), items: [] });
   }

@@ -74,6 +74,8 @@ fi
 
 [[ -f "$source_dir/index.html" ]] || fail "缺少 index.html"
 [[ -f "$source_dir/download.html" ]] || fail "缺少 download.html"
+[[ -f "$source_dir/robots.txt" ]] || fail "缺少 robots.txt"
+[[ -f "$source_dir/sitemap.xml" ]] || fail "缺少 sitemap.xml"
 [[ -f "$source_dir/assets/brand-mascot.webp" ]] || fail "缺少 assets/brand-mascot.webp"
 [[ -f "$source_dir/.well-known/assetlinks.json" ]] \
     || fail "缺少 Android App Links assetlinks.json"
@@ -82,7 +84,7 @@ fi
 grep -Fq "$CURRENT_RELEASE_CERT_FINGERPRINT" \
     "$source_dir/.well-known/assetlinks.json" \
     || fail "assetlinks.json 未登记当前 release 签名指纹"
-grep -Fq '<title>沈理校园 · SYLUlive</title>' "$source_dir/index.html" || fail "首页标题不是沈理校园官网标题"
+grep -Fq '<title>沈理校园 SYLUlive - 沈阳理工大学学生校园服务平台</title>' "$source_dir/index.html" || fail "首页标题不是沈理校园官网标题"
 require_deep_link_routes
 
 install -d -m 0755 "$BACKUP_ROOT" "$MANIFEST_ROOT"

@@ -33,7 +33,7 @@ extension _PostModeration on _PostDetailScreenState {
 
   Future<void> _submitRectificationReview() async {
     try {
-      await _dio.post('/posts/${_screen.postId}/rectification-review');
+      await _detailRepository.submitRectificationReview(_screen.postId);
       if (!mounted) return;
       AppHaptics.success();
       AppFeedback.success('整改复审已提交，管理员审核通过后将恢复公开', context: context);
@@ -59,9 +59,7 @@ extension _PostModeration on _PostDetailScreenState {
     );
     if (reason == null || reason.trim().isEmpty || !mounted) return;
     try {
-      await _dio.post('/admin/posts/${_screen.postId}/restore', data: {
-        'reason': reason.trim(),
-      });
+      await _detailRepository.restorePost(_screen.postId, reason.trim());
       if (!mounted) return;
       AppFeedback.success('帖子已恢复公开展示', context: context);
       await _loadPost();
@@ -103,7 +101,7 @@ extension _PostModeration on _PostDetailScreenState {
     );
     if (!confirmed) return;
     try {
-      await _dio.post('/admin/posts/${post.id}/unfeature');
+      await _detailRepository.unfeaturePost(post.id);
       if (mounted) {
         AppFeedback.showSnackBar(context, '已取消精华');
         _loadPost(); // 刷新状态
@@ -502,10 +500,7 @@ extension _PostModeration on _PostDetailScreenState {
     );
     if (reason == null) return;
     try {
-      await _dio.post(
-        '/posts/${_screen.postId}/featured-applications',
-        data: {'reason': reason},
-      );
+      await _detailRepository.applyFeatured(_screen.postId, reason);
       if (!mounted) return;
       _redraw(() {
         _hasPendingFeaturedApp = true;

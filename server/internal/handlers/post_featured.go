@@ -208,6 +208,27 @@ func (h *PostHandler) AdminGetFeaturedApplications(c *gin.Context) {
 	c.JSON(http.StatusOK, apps)
 }
 
+// 版块和首页共用一次结算；首次加精时未认证也记为已处理，取消后再加精不会补发。
+func settleFeaturedCard(tx *gorm.DB, post models.Post) error {
+	result := tx.Model(&models.Post{}).Where("id = ? AND featured_card_settled = ?", post.ID, false).
+		UpdateColumn("featured_card_settled", true)
+	if result.Error != nil || result.RowsAffected == 0 || post.AuthorID == 0 {
+		return result.Error
+	}
+	var author models.User
+	if err := tx.Select("id").Clauses(lockingClause()).First(&author, post.AuthorID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		return err
+	}
+	now, err := shanghaiNow()
+	if err != nil {
+		return err
+	}
+	return services.RewardCommunityCard(tx, author.ID, now)
+}
+
 func (h *PostHandler) AdminApproveFeaturedApplication(c *gin.Context) {
 	reviewerID, ok := currentUserID(c)
 	if !ok {
@@ -240,6 +261,9 @@ func (h *PostHandler) AdminApproveFeaturedApplication(c *gin.Context) {
 			"status": "approved", "reviewer_id": reviewerID,
 			"review_reason": strings.TrimSpace(input.Reason), "reviewed_at": &now,
 		}).Error; err != nil {
+			return err
+		}
+		if err := settleFeaturedCard(tx, post); err != nil {
 			return err
 		}
 		return tx.Model(&post).Updates(map[string]interface{}{

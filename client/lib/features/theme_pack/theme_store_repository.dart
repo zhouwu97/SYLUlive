@@ -361,6 +361,7 @@ class ThemeStoreRepository {
   }
 
   Future<ThemeCatalogPage> listCatalog({
+    PublishSessionScope? librarySession,
     String sort = 'latest',
     String? tag,
     String? query,
@@ -375,13 +376,16 @@ class ThemeStoreRepository {
     };
     final cacheKey =
         'catalog:$sort:${params['tag'] ?? ''}:${params['q'] ?? ''}:${params['cursor'] ?? ''}';
-    final cached = _etagCache[cacheKey] as _EtagCacheEntry<ThemeCatalogPage>?;
+    final cached = librarySession == null
+        ? _etagCache[cacheKey] as _EtagCacheEntry<ThemeCatalogPage>?
+        : null;
     try {
       final response = await dio.get<dynamic>(
-        '/themes',
+        librarySession == null ? '/themes' : '/themes/library',
         queryParameters: params,
         cancelToken: cancelToken,
         options: Options(
+          extra: librarySession?.requestExtra,
           headers: cached == null ? null : {'If-None-Match': cached.etag},
           validateStatus: (s) => s == 200 || s == 304,
         ),
@@ -399,13 +403,40 @@ class ThemeStoreRepository {
         nextCursor: map['nextCursor'] as String?,
       );
       final etag = response.headers.value('etag');
-      if (etag != null && etag.isNotEmpty) {
+      if (librarySession == null && etag != null && etag.isNotEmpty) {
         _etagCache[cacheKey] = _EtagCacheEntry<ThemeCatalogPage>(etag, page);
       }
       return page;
     } catch (e) {
       _rethrowMapped(e);
     }
+  }
+
+  Future<Set<String>> ownedFamilies(
+    List<ThemeCatalogItem> items,
+    PublishSessionScope session,
+    CancelToken? cancelToken,
+  ) async {
+    if (items.isEmpty) return {};
+    final response = await dio.get<Map<String, dynamic>>(
+      '/themes/library',
+      queryParameters: {'ids': items.map((item) => item.familyId).join(',')},
+      cancelToken: cancelToken,
+      options: Options(extra: session.requestExtra),
+    );
+    return {
+      for (final item in response.data!['items'] as List)
+        (item as Map)['familyId'] as String,
+    };
+  }
+
+  Future<int?> cardBalance(PublishSessionScope session, CancelToken? cancelToken) async {
+    final response = await dio.get<Map<String, dynamic>>(
+      '/user/checkin/status',
+      cancelToken: cancelToken,
+      options: Options(extra: session.requestExtra),
+    );
+    return response.data?['makeup_cards'] as int?;
   }
 
   Future<Map<String, ThemeCatalogItem>> checkUpdates(
@@ -490,6 +521,38 @@ class ThemeStoreRepository {
         _etagCache[cacheKey] = _EtagCacheEntry<ThemeCatalogItem>(etag, item);
       }
       return item;
+    } catch (e) {
+      _rethrowMapped(e);
+    }
+  }
+
+  Future<({bool owned, int price, int balance})> themeAccess(
+    String familyId, {
+    required PublishSessionScope session,
+    bool purchase = false,
+    InstalledTheme? installed,
+  }) async {
+    final claim = installed != null &&
+        installed.familyId?.toLowerCase() == familyId.toLowerCase() &&
+        (installed.source == 'community' || installed.source == 'official');
+    try {
+      final response = await dio.request<Map<String, dynamic>>(
+        '/themes/$familyId/${claim ? "claim-installed" : "purchase"}',
+        data: claim ? {
+          'version': installed.manifest.version,
+          'installedAt': installed.installedAt,
+        } : null,
+        options: Options(
+          method: purchase || claim ? 'POST' : 'GET',
+          extra: session.requestExtra,
+        ),
+      );
+      final data = response.data!;
+      return (
+        owned: data['owned'] as bool,
+        price: data['price'] as int,
+        balance: data['makeup_cards'] as int,
+      );
     } catch (e) {
       _rethrowMapped(e);
     }
@@ -773,6 +836,7 @@ class ThemePackDownloadManager extends ChangeNotifier {
     required ThemeCatalogItem item,
     required ThemeProvider provider,
     required String appVersion,
+    PublishSessionScope? session,
   }) async {
     final key = taskKey(item.familyId, item.version);
     if (_cancelTokens.containsKey(key)) {
@@ -812,6 +876,7 @@ class ThemePackDownloadManager extends ChangeNotifier {
         expectedSha256: item.packageSha256,
         partFile: partFile,
         token: token,
+        extra: session?.requestExtra,
         onProgress: (received) {
           task.receivedBytes = received;
           notifyListeners();

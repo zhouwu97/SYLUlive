@@ -12,10 +12,7 @@ extension _PostCollaboration on _PostDetailScreenState {
     );
     if (reason == null) return;
     try {
-      await _dio.post(
-        '/posts/${_screen.postId}/collaboration-applications',
-        data: {'reason': reason},
-      );
+      await _detailRepository.applyCollaboration(_screen.postId, reason);
       if (!mounted) return;
       AppHaptics.success();
       AppFeedback.showSnackBar(context, '共同创作申请已提交');
@@ -30,10 +27,7 @@ extension _PostCollaboration on _PostDetailScreenState {
   }
 
   Future<void> _openCreationManagement() async {
-    final data = await Future.wait([
-      _dio.get('/user/collaboration-applications/received'),
-      _dio.get('/user/revision-proposals/received'),
-    ]);
+    final data = await _detailRepository.receivedCreationRequests();
     if (!mounted) return;
     await showAppModalBottomSheet(
       context: context,
@@ -143,7 +137,7 @@ extension _PostCollaboration on _PostDetailScreenState {
       return;
     }
     try {
-      await _dio.post('/posts/${post.id}/revision-proposals', data: {
+      await _detailRepository.createRevisionProposal(post.id, {
         'title': titleController.text.trim(),
         'content': contentController.text.trim(),
         'change_summary': summaryController.text.trim(),
@@ -224,10 +218,7 @@ extension _PostCollaboration on _PostDetailScreenState {
   }
 
   Future<void> _reviewCollab(dynamic id, bool approve) async {
-    await _dio.post(
-      '/collaboration-applications/$id/${approve ? 'approve' : 'reject'}',
-      data: {'reply': approve ? '同意共同创作' : '暂不接受'},
-    );
+    await _detailRepository.reviewCollaboration(id, approve);
     if (!mounted) return;
     AppFeedback.showSnackBar(context, approve ? '已同意' : '已拒绝');
     Navigator.pop(context);
@@ -236,10 +227,7 @@ extension _PostCollaboration on _PostDetailScreenState {
 
   Future<void> _reviewRevision(dynamic id, bool approve) async {
     try {
-      await _dio.post(
-        '/revision-proposals/$id/${approve ? 'approve' : 'reject'}',
-        data: {'reply': approve ? '发布修改版本' : '暂不发布'},
-      );
+      await _detailRepository.reviewRevision(id, approve);
       if (!mounted) return;
       AppFeedback.showSnackBar(context, approve ? '已发布' : '已驳回');
       Navigator.pop(context);

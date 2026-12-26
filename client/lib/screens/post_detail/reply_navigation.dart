@@ -24,7 +24,7 @@ extension _ReplyNavigation on _PostDetailScreenState {
     final read = _timeline.likes.startRead();
     try {
       final resp =
-          await _dio.get('/posts/${_screen.postId}/replies/$targetId/context');
+          await _detailRepository.replyContext(_screen.postId, targetId);
       final data = resp.data;
       if (data is! Map<String, dynamic>) return;
       final rawTarget = data['reply'];

@@ -104,7 +104,7 @@ void main() {
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf')))
         .load();
   });
-  for (final (joined, label) in [(true, '已成功参与'), (false, '立即参与')]) {
+  for (final (joined, label) in [(true, '已参与'), (false, '立即参与')]) {
     testWidgets('抽奖底栏在深色大字号下完整显示 $label', (tester) async {
       final dio = Dio();
       final auth = _LotteryAuth(dio);
@@ -114,7 +114,7 @@ void main() {
         handler.resolve(Response(
           requestOptions: request,
           data: request.path.endsWith('/current')
-              ? {..._currentLottery(), 'joined': joined, 'my_weight': 2}
+              ? {..._currentLottery(), 'joined': joined, 'my_weight': 2, 'makeup_cards': 3}
               : {'items': []},
         ));
       }));
@@ -123,6 +123,61 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('补签卡按目标档位加权，确认后刷新余额和差价', (tester) async {
+    final dio = Dio();
+    final auth = _LotteryAuth(dio);
+    addTearDown(auth.dispose);
+    addTearDown(dio.close);
+    var charges = 0;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.path.endsWith('/boost')) {
+        expect(request.data, {'target_boost': 3});
+        expect(request.extra['expectedAuthUserId'], 1);
+        charges++;
+        handler.resolve(Response(requestOptions: request,
+            data: {'my_weight': 5, 'card_boost': 3, 'makeup_cards': 0}));
+      } else {
+        handler.resolve(Response(requestOptions: request, data:
+            request.path.endsWith('/current') ? {
+              ..._currentLottery(), 'joined': true, 'my_weight': 2,
+              'makeup_cards': 7, 'card_boost': 0,
+            } : {'items': []}));
+      }
+    }));
+    final boundary = GlobalKey();
+    await _pumpLottery(tester, auth, boundary: boundary);
+    final option = find.bySemanticsLabel('加成 3 份，消耗 7 张补签卡');
+    await tester.ensureVisible(option);
+    await _lotteryFrames(tester);
+    final folder = Platform.environment['LOTTERY_UI_EVIDENCE'];
+    if (folder != null) {
+      await tester.runAsync(() async {
+        await Directory(folder).create(recursive: true);
+        final image = await (boundary.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary).toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File('$folder/boost.png').writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+    await tester.tap(option);
+    await _lotteryFrames(tester);
+    expect(charges, 0);
+    expect(find.text('2 份  →  5 份'), findsOneWidget);
+    await tester.tap(find.text('消耗 7 张补签卡，增加 3 份权重'));
+    await _lotteryFrames(tester);
+    expect(charges, 0);
+    await tester.tap(find.text('确认消耗 7 张'));
+    await _lotteryFrames(tester);
+    expect(charges, 1);
+    expect(find.text('可用 0 张'), findsOneWidget);
+    expect(find.text('+3 份'), findsOneWidget);
+    expect(find.bySemanticsLabel('加成 4 份，消耗 8 张补签卡'), findsOneWidget);
+    expect(find.text('下一档需要 8 张，补签卡不足'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final oldSuccess in [true, false]) {
     testWidgets('抽奖切号后旧报名不改写新账号或结束新提交 success=$oldSuccess', (tester) async {
       final dio = Dio();

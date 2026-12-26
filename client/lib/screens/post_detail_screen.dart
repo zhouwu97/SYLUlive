@@ -18,6 +18,7 @@ import '../models/post.dart';
 import '../models/reply.dart';
 import '../models/startup_destination.dart';
 import '../models/water_section.dart';
+import '../features/community/post_detail_repository.dart';
 import '../providers/auth_provider.dart';
 import '../providers/post_provider.dart';
 import '../providers/theme_provider.dart';
@@ -162,6 +163,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
 
   PageRoute<dynamic>? _subscribedRoute;
   late Dio _dio;
+  late PostDetailRepository _detailRepository;
   PostReplyReads? _postReads;
   Post? _post;
 
@@ -219,6 +221,7 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
     ]);
     final auth = context.read<AuthProvider>();
     _dio = auth.dio;
+    _detailRepository = PostDetailRepository(_dio);
 
     _timeline = ReplyTimeline(auth, _screen.postId)
       ..addListener(_onRepliesChanged);

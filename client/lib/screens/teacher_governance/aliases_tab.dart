@@ -104,20 +104,13 @@ class _AliasesTabState
 
                         Navigator.pop(ctx);
                         try {
-                          final dio = context.read<AuthProvider>().dio;
-                          final payload = <String, dynamic>{
-                            'type': _aliasType,
-                            'alias': alias,
-                          };
-                          if (_aliasType == 'teacher') {
-                            payload['teacher_id'] = selectedTeacher!.id;
-                          } else {
-                            payload['course_subject_id'] = selectedSubject!.id;
-                          }
-                          await dio.post(
-                            '/admin/teacher-governance/aliases',
-                            data: payload,
-                          );
+                          await GovernanceAliasRepository(
+                                  context.read<AuthProvider>().dio)
+                              .create(
+                                  type: _aliasType,
+                                  alias: alias,
+                                  teacherId: selectedTeacher?.id,
+                                  courseSubjectId: selectedSubject?.id);
                           if (mounted) {
                             AppFeedback.success('别名添加成功', context: context);
                             widget.onChanged();
@@ -173,11 +166,8 @@ class _AliasesTabState
     if (confirmed != true || !mounted) return;
 
     try {
-      final dio = context.read<AuthProvider>().dio;
-      await dio.delete(
-        '/admin/teacher-governance/aliases/${item.id}',
-        queryParameters: {'type': item.type},
-      );
+      await GovernanceAliasRepository(context.read<AuthProvider>().dio)
+          .delete(item.id, item.type);
       if (mounted) {
         AppFeedback.success('别名已删除', context: context);
         widget.onChanged();

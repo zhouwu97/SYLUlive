@@ -136,6 +136,7 @@ class _InstalledThemesScreenState extends State<InstalledThemesScreen> {
         builder: (_) => ThemeDetailScreen(
           familyId: item.familyId,
           initialItem: item,
+          library: true,
           repository: widget.repository,
         ),
       ),

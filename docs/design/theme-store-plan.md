@@ -661,8 +661,8 @@ Kotlin 和 Swift 部分不新增单元测试，用下面的真机步骤验证。
 | --- | --- | --- | --- |
 | GET | `/api/themes` | 公开 | 查询参数：`sort`（取值为 `latest`、`popular`、`official`）、`tag`、`q`、`ids`、`cursor`。每页 20 条；`popular` 按 `Downloads` 降序；`ids` 用于批量检查更新，最多 50 个；带 ETag |
 | GET | `/api/themes/:familyId` | 公开 | 详情 |
-| GET | `/api/themes/:familyId/versions/:version/package` | 公开 | 指定版本的规范包，支持 Range，`ETag` 为 sha256，`Cache-Control: public, no-cache`。可以下载的条件：该版本状态为 `approved` 或 `superseded`，并且根记录不是 `removed` 或 `withdrawn`。这样客户端读到 v1 的目录后，即使 v2 刚好审核通过，v1 的下载和断点续传也不受影响；一旦作品撤回或下架，带 `If-None-Match` 的请求也立即返回 404 |
-| GET | `/api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 预览图，可以下载的条件和缓存头同上 |
+| GET | `/api/themes/:familyId/versions/:version/package` | 作者或已拥有者 | 指定版本的规范包，支持 Range，`ETag` 为 sha256，`Cache-Control: private, no-store`。可以下载的条件：该版本状态为 `approved` 或 `superseded`，并且根记录不是 `removed` 或 `withdrawn`。这样客户端读到 v1 的目录后，即使 v2 刚好审核通过，v1 的下载和断点续传也不受影响；一旦作品撤回或下架，带 `If-None-Match` 的请求也立即返回 404 |
+| GET | `/api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 预览图仍公开，遵守上架与撤回规则，`Cache-Control: public, no-cache` |
 | GET | `/api/users/:id/themes` | 公开 | 作者已上架的作品 |
 | POST | `/api/themes/submissions` | 登录 | multipart 表单：`package`、`idempotencyKey`，可选 `familyId`、`source` |
 | GET | `/api/themes/submissions` | 登录 | 本人的投稿 |
@@ -734,7 +734,8 @@ Kotlin 和 Swift 部分不新增单元测试，用下面的真机步骤验证。
 - 明暗预览图可以左右滑动、全屏查看；
 - 作者行可以点击，进入 `user_home_screen`；
 - 显示标签、大小、版本、许可、简介；
-- 底部按钮的状态：未安装（"下载并应用"和"试用"）、下载中（进度和"取消"）、已安装但未使用（"应用"）、正在使用（"已应用"）、有新版本（"更新"）、App 版本过低（"需要更新 App"）；
+- 商城详情只预览和购买，已拥有时前往仓库。仓库、购买与旧版领取接口见[服务端契约](../../server/API.md#主题商城投稿与审核)。
+- 仓库详情底部按钮的状态：未安装（"下载并应用"和"试用"）、下载中（进度和"取消"）、已安装但未使用（"应用"）、正在使用（"已应用"）、有新版本（"更新"）、App 版本过低（"需要更新 App"）；
 - 试用：先下载并安装这个版本，然后调用 `startTrial`，进入全局试用会话（见 4.4 节），离开详情页后试用继续。安装后如果没有应用，按 4.3 节的清理规则处理；
 - 菜单：分享链接、举报。
 
@@ -788,7 +789,7 @@ Kotlin 和 Swift 部分不新增单元测试，用下面的真机步骤验证。
 2. B 在管理端试用后拒绝，原因选 `contrast`；
 3. A 看到拒绝原因，修改后再次投稿；
 4. B 审核通过；
-5. C 在"最新"中下载并应用，然后打开 A 的个人主页，能看到这个作品；
+5. C 在商城购买后从主题仓库下载并应用，然后打开 A 的个人主页，能看到这个作品；
 6. A 发布新版本，B 审核通过，C 的本机主题页显示"可更新"，更新后生效；
 7. B 下架这个主题：C 本机的副本仍可使用，商城中搜不到，分享链接打开显示"主题不存在或已下架"。
 

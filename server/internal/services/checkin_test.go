@@ -76,30 +76,25 @@ func TestCheckInStatusUsesFactsAndResetsAfterGap(t *testing.T) {
 	require.Equal(t, 1, status.NextExp)
 }
 
-func TestCheckInAwardsFirstMakeupCardAfterSevenDaysThenEveryFourteen(t *testing.T) {
+func TestCheckInAwardsPermanentWeeklyCards(t *testing.T) {
 	db := newCheckInTestDB(t)
 	user := createCheckInTestUser(t, db, "checkin-makeup-card-award")
 	service := NewCheckInService(db)
 	loc := time.FixedZone("CST", 8*3600)
 	start := time.Date(2026, 5, 26, 9, 0, 0, 0, loc)
 
-	balanceChanges := map[int]int{7: 1, 21: 2, 35: 3, 37: 2, 49: 3}
-	expectedCards := 0
 	for day := 0; day < 49; day++ {
 		result, err := service.CheckIn(user.ID, start.AddDate(0, 0, day))
 		require.NoError(t, err)
-		if balance, changed := balanceChanges[day+1]; changed {
-			expectedCards = balance
-		}
-		switch day + 1 {
-		case 7, 21, 35, 49:
+		expectedCards := (day + 1) / 7
+		if (day+1)%7 == 0 {
 			require.Equal(t, 1, result.MakeupCardsAwarded)
 			retry, err := service.CheckIn(user.ID, start.AddDate(0, 0, day))
 			require.NoError(t, err)
 			require.True(t, retry.Already)
 			require.Zero(t, retry.MakeupCardsAwarded)
 			require.Equal(t, result.MakeupCards, retry.MakeupCards)
-		default:
+		} else {
 			require.Zero(t, result.MakeupCardsAwarded)
 		}
 		require.Equal(t, expectedCards, result.MakeupCards, "day %d", day+1)
@@ -107,7 +102,7 @@ func TestCheckInAwardsFirstMakeupCardAfterSevenDaysThenEveryFourteen(t *testing.
 
 	status, err := service.Status(user.ID, start.AddDate(0, 0, 48))
 	require.NoError(t, err)
-	require.Equal(t, 3, status.MakeupCards)
+	require.Equal(t, 7, status.MakeupCards)
 }
 
 func TestCheckInRestartsMakeupCardScheduleAfterEveryGap(t *testing.T) {
@@ -115,18 +110,13 @@ func TestCheckInRestartsMakeupCardScheduleAfterEveryGap(t *testing.T) {
 	user := createCheckInTestUser(t, db, "checkin-makeup-card-reset")
 	service := NewCheckInService(db)
 	start := time.Date(2026, 5, 1, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
-	expiryDays := []int{38, 52, 60, 73}
 	expected := 0
 	for segment := 0; segment < 3; segment++ {
 		for day := 1; day <= 21; day++ {
 			result, err := service.CheckIn(user.ID, start.AddDate(0, 0, segment*22+day-1))
 			require.NoError(t, err)
 			require.Equal(t, day, result.StreakDays)
-			if len(expiryDays) > 0 && segment*22+day >= expiryDays[0] {
-				expiryDays = expiryDays[1:]
-				expected--
-			}
-			if day == 7 || day == 21 {
+			if day%7 == 0 {
 				expected++
 				require.Equal(t, 1, result.MakeupCardsAwarded)
 			} else {
@@ -263,7 +253,7 @@ func TestMakeupCheckInAccountsForExperienceAlreadyCredited(t *testing.T) {
 	}
 }
 
-func TestMakeupCardsExpireOnNextMonthDate(t *testing.T) {
+func TestMakeupCardsRemainAvailableAfterNextMonth(t *testing.T) {
 	for _, tc := range []struct {
 		name                    string
 		awardMonth, expiryMonth time.Month
@@ -292,9 +282,9 @@ func TestMakeupCardsExpireOnNextMonthDate(t *testing.T) {
 			require.Equal(t, 1, before.MakeupCards)
 			after, err := service.Status(user.ID, expires)
 			require.NoError(t, err)
-			require.Zero(t, after.MakeupCards)
+			require.Equal(t, 1, after.MakeupCards)
 			_, err = service.Makeup(user.ID, expires.AddDate(0, 0, -1), expires)
-			require.ErrorIs(t, err, ErrNoMakeupCards)
+			require.NoError(t, err)
 
 			_, err = service.RebuildUserStats(user.ID)
 			require.NoError(t, err)
@@ -305,12 +295,12 @@ func TestMakeupCardsExpireOnNextMonthDate(t *testing.T) {
 	}
 }
 
-func TestMakeupConsumesEarliestExpiryFirst(t *testing.T) {
+func TestMakeupConsumesOldestGrantFirst(t *testing.T) {
 	db := newCheckInTestDB(t)
 	user := createCheckInTestUser(t, db, "checkin-makeup-fifo")
 	service := NewCheckInService(db)
 	start := time.Date(2026, 1, 25, 9, 0, 0, 0, time.FixedZone("CST", 8*3600))
-	for day := range 21 {
+	for day := range 14 {
 		_, err := service.CheckIn(user.ID, start.AddDate(0, 0, day))
 		require.NoError(t, err)
 	}
@@ -367,13 +357,13 @@ func TestMakeupCheckInConsumesGrantedCard(t *testing.T) {
 	require.Equal(t, 1, stat.MakeupCardsUsed)
 }
 
-func TestMakeupRecalculatesFirstSevenThenFourteenDayMilestones(t *testing.T) {
+func TestMakeupRecalculatesWeeklyMilestones(t *testing.T) {
 	for _, tc := range []struct {
 		days, missingDay, totalCards, awarded int
 	}{
 		{7, 4, 1, 1},
-		{14, 7, 1, 0},
-		{21, 7, 2, 1},
+		{14, 7, 2, 1},
+		{21, 7, 3, 1},
 	} {
 		t.Run(fmt.Sprint(tc.days), func(t *testing.T) {
 			db := newCheckInTestDB(t)
@@ -441,13 +431,13 @@ func TestMakeupJoiningRewardedStreaksPreservesIssuedCards(t *testing.T) {
 	for range 2 {
 		rebuilt, err := service.RebuildUserStats(user.ID)
 		require.NoError(t, err)
-		require.Equal(t, 1, rebuilt.MakeupCardsEarned)
-		require.Equal(t, 1, rebuilt.MakeupCardsGranted)
+		require.Equal(t, 2, rebuilt.MakeupCardsEarned)
+		require.Zero(t, rebuilt.MakeupCardsGranted)
 		require.Equal(t, 1, rebuilt.MakeupCardsUsed)
 	}
 	var log models.CheckInRepairLog
 	require.NoError(t, db.Where("user_id = ? AND action = ?", user.ID, "user_makeup").First(&log).Error)
-	require.Contains(t, log.Reason, "保留历史奖励补签卡 1 张")
+	require.NotContains(t, log.Reason, "保留历史奖励补签卡")
 	for day := 16; day <= 21; day++ {
 		result, err := service.CheckIn(user.ID, start.AddDate(0, 0, day-1))
 		require.NoError(t, err)
@@ -604,6 +594,7 @@ func TestMakeupCardScheduleMigrationRebuildsHistoryAndIsIdempotent(t *testing.T)
 	require.NoError(t, db.Create(&models.UserExperienceLedger{
 		UserID: user.ID, SourceType: "checkin", SourceID: ledgerFact.ID, Delta: 13, Reason: "历史经验",
 	}).Error)
+	require.NoError(t, db.Where("version = ?", models.CheckInWeeklyCardMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	require.NoError(t, db.Where("version = ?", models.CheckInMakeupCardScheduleMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	require.NoError(t, db.Where("version = ?", models.CheckInMakeupCardExpiryMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	migrationDB := db.Session(&gorm.Session{NowFunc: func() time.Time { return last }})
@@ -612,7 +603,8 @@ func TestMakeupCardScheduleMigrationRebuildsHistoryAndIsIdempotent(t *testing.T)
 		require.NoError(t, models.EnsureCheckInSchema(migrationDB))
 		var stat models.UserCheckInStat
 		require.NoError(t, db.First(&stat, "user_id = ?", user.ID).Error)
-		require.Equal(t, 3, stat.MakeupCardsEarned) // 30 天 2 张，另一个连续 14 天 1 张。
+		require.Equal(t, 4, stat.MakeupCardsEarned) // 已断的 30 天保留 2 张，当前 14 天补齐至 2 张。
+		require.Equal(t, 2, stat.MakeupCardsSkipped)
 		require.Equal(t, 2, stat.MakeupCardsGranted)
 		require.Equal(t, 1, stat.MakeupCardsUsed)
 		require.Equal(t, 14, stat.CurrentStreak)
@@ -645,17 +637,17 @@ func TestMakeupCardScheduleMigrationRebuildsHistoryAndIsIdempotent(t *testing.T)
 	now := time.Date(2026, 7, 17, 9, 0, 0, 0, loc)
 	status, err := service.Status(user.ID, now)
 	require.NoError(t, err)
-	require.Equal(t, 3, status.MakeupCards)
+	require.Equal(t, 4, status.MakeupCards)
 	target := now.AddDate(0, 0, -1)
 	makeup, err := service.Makeup(user.ID, target, now)
 	require.NoError(t, err)
-	require.Equal(t, 2, makeup.MakeupCards)
+	require.Equal(t, 3, makeup.MakeupCards)
 	require.Zero(t, makeup.MakeupCardsAwarded)
 	require.Equal(t, 11, makeup.TotalExp)
 	retry, err := service.Makeup(user.ID, target, now)
 	require.NoError(t, err)
 	require.True(t, retry.Already)
-	require.Equal(t, 2, retry.MakeupCards)
+	require.Equal(t, 3, retry.MakeupCards)
 }
 
 func TestMakeupCardScheduleMigrationRollsBackAndCanRetry(t *testing.T) {
@@ -668,6 +660,7 @@ func TestMakeupCardScheduleMigrationRollsBackAndCanRetry(t *testing.T) {
 		}).Error)
 	}
 	require.NoError(t, db.Create(&models.UserCheckInStat{UserID: user.ID, MakeupCardsGranted: 2}).Error)
+	require.NoError(t, db.Where("version = ?", models.CheckInWeeklyCardMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	require.NoError(t, db.Where("version = ?", models.CheckInMakeupCardScheduleMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	require.NoError(t, db.Callback().Create().Before("gorm:create").Register("test:reject_weekly_marker", func(tx *gorm.DB) {
 		if marker, ok := tx.Statement.Dest.(*models.AppSchemaMigration); ok && marker.Version == models.CheckInMakeupCardScheduleMigrationVersion {
@@ -706,6 +699,7 @@ func TestMakeupCardScheduleMigrationPreservesPreviouslyIssuedWeeklyCards(t *test
 	require.NoError(t, db.Create(&models.AppSchemaMigration{
 		Version: "20261025_03_checkin_weekly_makeup_cards", AppliedAt: time.Now(),
 	}).Error)
+	require.NoError(t, db.Where("version = ?", models.CheckInWeeklyCardMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	require.NoError(t, db.Where("version = ?", models.CheckInMakeupCardScheduleMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
 	service := NewCheckInService(db)
 	require.NoError(t, db.Where("version = ?", models.CheckInMakeupCardExpiryMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
@@ -778,7 +772,7 @@ func TestCheckInCompensationClaimIsIdempotent(t *testing.T) {
 	require.Equal(t, int64(1), ledgerCount)
 }
 
-func TestCheckInCompensationCardExpiresFromClaimDate(t *testing.T) {
+func TestCheckInCompensationCardIsPermanent(t *testing.T) {
 	db := newCheckInTestDB(t)
 	user := createCheckInTestUser(t, db, "checkin-compensation-card")
 	checkin := NewCheckInService(db)
@@ -805,7 +799,7 @@ func TestCheckInCompensationCardExpiresFromClaimDate(t *testing.T) {
 	require.Equal(t, 1, status.MakeupCards)
 	status, err = checkin.Status(user.ID, expiry)
 	require.NoError(t, err)
-	require.Zero(t, status.MakeupCards)
+	require.Equal(t, 1, status.MakeupCards)
 }
 
 func TestCheckInCompensationRestoresStreak(t *testing.T) {
@@ -1030,7 +1024,7 @@ func newCheckInTestDB(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open("file:"+stringsForCheckInDB(t.Name())+"?mode=memory&cache=shared"), &gorm.Config{TranslateError: true})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
-		&models.User{}, &models.CheckIn{}, &models.UserCheckInStat{}, &models.CheckInRepairLog{},
+		&models.User{}, &models.AcademicIdentityBinding{}, &models.CheckIn{}, &models.UserCheckInStat{}, &models.CheckInRepairLog{},
 		&models.CheckInCompensationCampaign{}, &models.CheckInCompensationEligibility{}, &models.CheckInCompensationClaim{},
 		&models.UserExperienceLedger{},
 	))
@@ -1042,10 +1036,121 @@ func createCheckInTestUser(t *testing.T, db *gorm.DB, studentID string) models.U
 	t.Helper()
 	user := models.User{StudentID: studentID, PasswordHash: "test-password", Nickname: studentID, Exp: 10}
 	require.NoError(t, db.Create(&user).Error)
+	require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: user.ID, ProviderID: models.AcademicProviderUndergraduate,
+		StudentID: studentID, VerifiedAt: time.Now(), VerificationMethod: models.AcademicVerificationMethodSchoolProfile}).Error)
 	return user
 }
 
 func stringsForCheckInDB(value string) string {
 	replacer := strings.NewReplacer("/", "_", " ", "_")
 	return replacer.Replace(value)
+}
+
+func TestWeeklyCardUpgradeAndVerification(t *testing.T) {
+	db := newCheckInTestDB(t)
+	now := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	db = db.Session(&gorm.Session{NowFunc: func() time.Time { return now }})
+	require.NoError(t, db.Where("version = ?", models.CheckInWeeklyCardMigrationVersion).Delete(&models.AppSchemaMigration{}).Error)
+	service := NewCheckInService(db)
+	for _, verified := range []bool{true, false} {
+		u := createCheckInTestUser(t, db, fmt.Sprint("weekly-", verified))
+		if !verified {
+			require.NoError(t, db.Model(&models.AcademicIdentityBinding{}).Where("user_id = ?", u.ID).
+				Update("verification_method", models.AcademicVerificationMethodLocalDeclaration).Error)
+		}
+		for day := 1; day <= 21; day++ {
+			require.NoError(t, db.Create(&models.CheckIn{UserID: u.ID, CheckInDate: now.AddDate(0, 0, day-22), StreakDays: day}).Error)
+		}
+		last := now.AddDate(0, 0, -1)
+		require.NoError(t, db.Create(&models.UserCheckInStat{UserID: u.ID, CurrentStreak: 21, LongestStreak: 21, LastCheckInDate: &last, MakeupCardsEarned: 2}).Error)
+		require.NoError(t, db.Create(&[]models.CheckInMakeupCardGrant{
+			{UserID: u.ID, AwardedOn: last, ExpiresOn: now, Remaining: 1},
+			{UserID: u.ID, AwardedOn: last, ExpiresOn: now.AddDate(0, 0, 1), Remaining: 1},
+			{UserID: u.ID, AwardedOn: last, ExpiresOn: now.AddDate(0, 0, 1), Remaining: 0},
+		}).Error)
+	}
+	for _, id := range []string{"already-paid", "missing-stat", "broken-streak"} {
+		u := createCheckInTestUser(t, db, id)
+		end := now
+		if id == "broken-streak" {
+			end = now.AddDate(0, 0, -2)
+		}
+		for d := 1; d <= 14; d++ {
+			require.NoError(t, db.Create(&models.CheckIn{UserID: u.ID, CheckInDate: end.AddDate(0, 0, d-14), StreakDays: d}).Error)
+		}
+		if id != "missing-stat" {
+			earned := 1
+			if id == "already-paid" {
+				earned = 2
+			}
+			require.NoError(t, db.Create(&models.UserCheckInStat{UserID: u.ID, LastCheckInDate: &end, CurrentStreak: 14, LongestStreak: 14, MakeupCardsEarned: earned, MakeupCardsUsed: earned}).Error)
+		}
+	}
+	require.NoError(t, db.Callback().Create().Before("gorm:create").Register("test:reject_card", func(tx *gorm.DB) {
+		if _, ok := tx.Statement.Dest.(*models.CheckInMakeupCardGrant); ok {
+			tx.AddError(fmt.Errorf("card rejected"))
+		}
+	}))
+	require.ErrorContains(t, models.EnsureCheckInSchema(db), "card rejected")
+	require.NoError(t, db.Callback().Create().Remove("test:reject_card"))
+	for range 2 {
+		require.NoError(t, models.EnsureCheckInSchema(db))
+	}
+	var users []models.User
+	require.NoError(t, db.Find(&users).Error)
+	for _, u := range users {
+		if !strings.HasPrefix(u.StudentID, "weekly-") {
+			balance, err := MakeupCardBalance(db, u.ID, now)
+			require.NoError(t, err)
+			if u.StudentID == "missing-stat" {
+				require.Equal(t, 1, balance)
+			} else {
+				require.Zero(t, balance)
+			}
+			continue
+		}
+		want := 1
+		if u.StudentID == "weekly-true" {
+			want = 2
+		}
+		_, err := service.RebuildUserStats(u.ID)
+		require.NoError(t, err)
+		status, err := service.Status(u.ID, now.AddDate(2, 0, 0))
+		require.NoError(t, err)
+		require.Equal(t, want, status.MakeupCards)
+		for offset := 0; offset < 7; offset++ {
+			result, err := service.CheckIn(u.ID, now.AddDate(0, 0, offset))
+			require.NoError(t, err)
+			if offset == 6 {
+				require.Equal(t, 28, result.StreakDays)
+				require.Equal(t, want-1, result.MakeupCardsAwarded)
+				require.Equal(t, 2*want-1, result.MakeupCards)
+			}
+		}
+	}
+}
+
+func TestUnverifiedMakeupNeverPaysSkippedMilestones(t *testing.T) {
+	db := newCheckInTestDB(t)
+	user := createCheckInTestUser(t, db, "skip-unverified")
+	svc := NewCheckInService(db)
+	require.NoError(t, db.Where("user_id = ?", user.ID).Delete(&models.AcademicIdentityBinding{}).Error)
+	start := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, models.GrantCheckInMakeupCards(db, user.ID, start, 1))
+	for day := 1; day <= 14; day++ {
+		if day == 3 {
+			continue
+		}
+		result, err := svc.CheckIn(user.ID, start.AddDate(0, 0, day-1))
+		require.NoError(t, err)
+		require.Zero(t, result.MakeupCardsAwarded)
+	}
+	result, err := svc.Makeup(user.ID, start.AddDate(0, 0, 2), start.AddDate(0, 0, 14))
+	require.NoError(t, err)
+	require.Zero(t, result.MakeupCardsAwarded)
+	require.Zero(t, result.MakeupCards)
+	stat, err := svc.RebuildUserStats(user.ID)
+	require.NoError(t, err)
+	require.Equal(t, 2, stat.MakeupCardsSkipped)
+	require.Zero(t, stat.MakeupCardsEarned)
 }

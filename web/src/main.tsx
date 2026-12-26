@@ -467,7 +467,9 @@ function Shell() {
                   <Route path="/connected-apps/actions/:id" element={<ConnectedAction />} />
                   <Route path="/admin" element={<Admin />} />
                   <Route path="/themes" element={<MobileThemesPage dark={dark} />} />
+                  <Route path="/themes/library" element={<MobileThemesPage key={auth.user?.id ?? "guest"} dark={dark} library />} />
                   <Route path="/theme/:id" element={<ThemeLandingPage />} />
+                  <Route path="/themes/library/:id" element={<ThemeLandingPage library />} />
                   <Route path="/app-scan" element={<AppScanLanding />} />
                   <Route path="*" element={<NotFound />} />
                 </Routes></Suspense></RouteBoundary>

@@ -467,7 +467,12 @@ func (h *WaterModerationHandler) FeaturePost(c *gin.Context) {
 		Reason:     reason,
 		Status:     models.SectionFeaturedStatusActive,
 	}
-	if err := h.db.Create(&featured).Error; err != nil {
+	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&featured).Error; err != nil {
+			return err
+		}
+		return settleFeaturedCard(tx, post)
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "加精失败"})
 		return
 	}

@@ -369,7 +369,7 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
           title: const Text('使用补签卡'),
           content: Text(
             '确定补签 ${date.month} 月 ${date.day} 日吗？\n'
-            '补签只限本月，先使用最早到期的卡。补签卡到账满一个月自动过期。\n'
+            '补签只限本月，补签卡永久有效。\n'
             '将消耗 1 张补签卡，并按连续签到规则补发经验。',
           ),
           actions: [
@@ -466,6 +466,8 @@ class _CheckInCalendarScreenState extends State<CheckInCalendarScreen> {
       } else {
         AppHaptics.success();
         setState(() => _earnedExp = earnedExp);
+        final awarded = _readInt(data['makeup_cards_awarded']);
+        if (awarded > 0) AppFeedback.success('补签卡 +$awarded', context: context);
       }
     } on DioException catch (error) {
       if (!mounted) return;
@@ -770,6 +772,9 @@ class _CheckInSummary extends StatelessWidget {
           ('最长连续', '$longestStreak', null),
           ('补签卡', '$makeupCards', null),
         ]),
+        const SizedBox(height: 12),
+        Text('通过教务认证后，每连续签到 7 天可得 1 张永久补签卡。帖子首次加精、主题每售出一次也各得 1 张。',
+          style: TextStyle(fontSize: 12, height: 1.5, color: tokens.textSecondary)),
       ],
     );
   }

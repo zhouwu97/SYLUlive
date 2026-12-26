@@ -733,6 +733,101 @@ func RemoveThemeFamilyInTx(tx *gorm.DB, familyID string, adminID uint, adminName
 	}).Error
 }
 
+const ThemeCardPrice = 3
+
+func CanDownloadTheme(db *gorm.DB, userID uint, pack models.ThemePack) (bool, error) {
+	if pack.AuthorUserID == userID {
+		return true, nil
+	}
+	var count int64
+	err := db.Model(&models.ThemePurchase{}).Where("user_id = ? AND family_id = ?", userID, pack.FamilyID).Count(&count).Error
+	return count > 0, err
+}
+
+// 旧版只保留设备安装记录，移动网页没有安装时间。服务端仅认可升级前实际上架的同款版本。
+type InstalledThemeClaim struct {
+	Version     int        `json:"version" binding:"min=1"`
+	InstalledAt *time.Time `json:"installedAt"`
+}
+
+func (claim InstalledThemeClaim) valid(tx *gorm.DB, familyID string) (bool, error) {
+	var migration models.AppSchemaMigration
+	if err := tx.First(&migration, "version = ?", models.CheckInWeeklyCardMigrationVersion).Error; err != nil {
+		return false, err
+	}
+	if claim.InstalledAt != nil && claim.InstalledAt.After(migration.AppliedAt) {
+		return false, nil
+	}
+	var count int64
+	err := tx.Model(&models.ThemePack{}).
+		Where("family_id = ? AND version = ? AND status IN ?", familyID, claim.Version, []string{models.ThemeStatusApproved, models.ThemeStatusSuperseded}).
+		Where("reviewed_at <= ? OR (idempotency_key LIKE ? AND source = ? AND created_at <= ?)", migration.AppliedAt, officialThemeReleasePrefix+"%", models.ThemeSourceOfficial, migration.AppliedAt).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// ThemeAccess 以版本族为购买单位。查询和购买都只接受仍在架的作品。
+func (s *ThemePackService) ThemeAccess(ctx context.Context, userID uint, familyID string, buy bool, claim *InstalledThemeClaim, now time.Time) (owned bool, balance int, err error) {
+	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var pack models.ThemePack
+		if err := tx.Select("family_id", "author_user_id").Where("family_id = ? AND status = ?", familyID, models.ThemeStatusApproved).First(&pack).Error; err != nil {
+			return err
+		}
+		if buy || claim != nil {
+			// 与投稿、审核、注销保持一致，双方互购时按用户 ID 加锁。
+			var users []models.User
+			if err := tx.Select("id").Where("id IN ? AND COALESCE(account_status,'') IN ?", []uint{userID, pack.AuthorUserID}, []string{"", "active"}).
+				Clauses(clause.Locking{Strength: "UPDATE"}).Order("id").Find(&users).Error; err != nil {
+				return err
+			}
+			if len(users) == 0 || (userID != pack.AuthorUserID && len(users) != 2) {
+				return gorm.ErrRecordNotFound
+			}
+		}
+		var root models.ThemePack
+		query := tx.Select("id", "status")
+		if buy || claim != nil {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.First(&root, "id = ?", familyID).Error; err != nil {
+			return err
+		}
+		if root.Status == models.ThemeStatusRemoved || root.Status == models.ThemeStatusWithdrawn {
+			return gorm.ErrRecordNotFound
+		}
+		owned, err = CanDownloadTheme(tx, userID, pack)
+		if err != nil {
+			return err
+		}
+		if !owned && claim != nil {
+			valid, err := claim.valid(tx, familyID)
+			if err != nil {
+				return err
+			}
+			if valid {
+				if err := tx.Create(&models.ThemePurchase{UserID: userID, FamilyID: familyID, LegacyVersion: claim.Version}).Error; err != nil {
+					return err
+				}
+				owned = true
+			}
+		} else if buy && !owned {
+			if err := SpendMakeupCards(tx, userID, now, ThemeCardPrice); err != nil {
+				return err
+			}
+			if err := tx.Create(&models.ThemePurchase{UserID: userID, FamilyID: familyID}).Error; err != nil {
+				return err
+			}
+			if err := RewardCommunityCard(tx, pack.AuthorUserID, now); err != nil {
+				return err
+			}
+			owned = true
+		}
+		balance, err = MakeupCardBalance(tx, userID, now)
+		return err
+	})
+	return
+}
+
 // IncrementDownload 在无 Range 或 Range 从 0 开始时对版本族根记录累加下载计数。
 func (s *ThemePackService) IncrementDownload(ctx context.Context, familyID string) {
 	_ = s.DB.WithContext(ctx).Model(&models.ThemePack{}).

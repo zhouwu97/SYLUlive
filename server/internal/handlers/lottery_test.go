@@ -15,6 +15,8 @@ import (
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/models"
+	"shenliyuan/internal/services"
+	"shenliyuan/internal/tasks"
 )
 
 func newLotteryHandlerTestDB(t *testing.T) *gorm.DB {
@@ -27,7 +29,7 @@ func newLotteryHandlerTestDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&models.WaterTeamRecruitment{}, &models.WaterTeamApplication{},
 		&models.User{},
 		&models.LotteryEvent{},
-		&models.LotteryParticipant{},
+		&models.LotteryParticipant{}, &models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{},
 		&models.LotteryWinner{},
 		&models.Announcement{},
 		&models.File{},
@@ -574,4 +576,103 @@ func TestLotteryWinnerCountValidationAndResponses(t *testing.T) {
 	var leftWinners int64
 	require.NoError(t, db.Model(&models.LotteryWinner{}).Where("lottery_id = ?", created.Event.ID).Count(&leftWinners).Error)
 	require.Zero(t, leftWinners)
+}
+
+func TestLotteryCardBoostAndDraw(t *testing.T) {
+	db := newLotteryHandlerTestDB(t)
+	user := models.User{StudentID: "boost", Exp: 50}
+	require.NoError(t, db.Create(&user).Error)
+	now, err := shanghaiNow()
+	require.NoError(t, err)
+	event := models.LotteryEvent{Title: "加权测试", PrizeName: "奖品", DrawTime: now.Add(time.Hour)}
+	require.NoError(t, db.Create(&event).Error)
+	h := NewLotteryHandler(db)
+	call := func(target int) *httptest.ResponseRecorder {
+		return performJSONRequest(t, func(c *gin.Context) {
+			c.Set("user_id", user.ID)
+			c.Params = gin.Params{{Key: "id", Value: strconv.Itoa(int(event.ID))}}
+			h.Boost(c)
+		}, http.MethodPost, "/boost", map[string]any{"target_boost": target})
+	}
+	require.Equal(t, 404, call(1).Code)
+	require.NoError(t, db.Create(&models.LotteryParticipant{LotteryID: event.ID, UserID: user.ID, Weight: 2}).Error)
+	for _, target := range []int{-1, 0, 6, 99} {
+		require.Equal(t, 400, call(target).Code)
+	}
+	require.NoError(t, models.GrantCheckInMakeupCards(db, user.ID, now, 7))
+	for _, step := range []struct{ target, spent, left int }{{1, 1, 6}, {3, 6, 0}, {3, 0, 0}, {2, 0, 0}} {
+		resp := call(step.target)
+		require.Equal(t, 200, resp.Code, resp.Body.String())
+		var body map[string]int
+		require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
+		require.Equal(t, step.spent, body["spent"])
+		require.Equal(t, step.left, body["makeup_cards"])
+	}
+	require.Equal(t, 409, call(4).Code)
+	require.NoError(t, models.GrantCheckInMakeupCards(db, user.ID, now, 24))
+	require.JSONEq(t, `{"spent":24,"card_boost":5,"my_weight":7,"makeup_cards":0}`, call(5).Body.String())
+	require.NoError(t, db.Model(&user).Update("exp", 8000).Error)
+	current := performJSONRequest(t, func(c *gin.Context) { c.Set("user_id", user.ID); h.GetCurrent(c) }, http.MethodGet, "/current", nil)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(current.Body.Bytes(), &out))
+	require.EqualValues(t, 13, out["my_weight"])
+	require.NoError(t, db.Model(&event).Update("draw_time", now.Add(-time.Minute)).Error)
+	require.Equal(t, 409, call(5).Code)
+	require.NoError(t, tasks.ExecuteDrawWithMode(db, event.ID, models.LotteryDrawModeManual))
+	var p models.LotteryParticipant
+	require.NoError(t, db.First(&p).Error)
+	require.Equal(t, 13, p.Weight)
+}
+
+func TestLotteryBoostAndThemePurchaseSerializePostgres(t *testing.T) {
+	db := integrationLockDB(t)
+	require.NoError(t, db.AutoMigrate(&models.LotteryEvent{}, &models.LotteryParticipant{}, &models.ThemePack{}, &models.ThemePurchase{}, &models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{}))
+	users := []models.User{{StudentID: "buyer"}, {StudentID: "author"}}
+	require.NoError(t, db.Create(&users).Error)
+	buyer := users[0].ID
+	event := models.LotteryEvent{DrawTime: time.Now().Add(time.Hour)}
+	require.NoError(t, db.Create(&event).Error)
+	require.NoError(t, db.Create(&models.LotteryParticipant{LotteryID: event.ID, UserID: buyer}).Error)
+	pack := models.ThemePack{ID: "family", FamilyID: "family", Version: 1, AuthorUserID: users[1].ID, Status: models.ThemeStatusApproved}
+	require.NoError(t, db.Create(&pack).Error)
+	now, err := shanghaiNow()
+	require.NoError(t, err)
+	require.NoError(t, db.Create(&models.UserCheckInStat{UserID: buyer, MakeupCardsGranted: 3}).Error)
+	require.NoError(t, models.GrantCheckInMakeupCards(db, buyer, now, 3))
+	h := NewLotteryHandler(db)
+	theme := NewThemePackHandler(services.NewThemePackService(db, t.TempDir()))
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("user_id", buyer) })
+	r.POST("/lottery/:id/boost", h.Boost)
+	r.POST("/themes/:familyId/purchase", theme.Purchase)
+	results := make(chan int, 4)
+	for _, url := range []string{"/themes/family/purchase", "/lottery/" + strconv.Itoa(int(event.ID)) + "/boost"} {
+		for range 2 {
+			go func() {
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, httptest.NewRequest("POST", url, bytes.NewBufferString(`{"target_boost":2}`)))
+				results <- w.Code
+			}()
+		}
+	}
+	codes := map[int]int{}
+	for range 4 {
+		codes[<-results]++
+	}
+	require.Equal(t, map[int]int{200: 2, 409: 2}, codes)
+	balance, err := services.MakeupCardBalance(db, buyer, now)
+	require.NoError(t, err)
+	require.Zero(t, balance)
+	var participant models.LotteryParticipant
+	require.NoError(t, db.First(&participant).Error)
+	var purchases int64
+	require.NoError(t, db.Model(&models.ThemePurchase{}).Count(&purchases).Error)
+	require.Equal(t, 1, int(purchases)+participant.CardBoost/2)
+	require.NoError(t, db.AutoMigrate(&models.CheckIn{}))
+	stat, err := models.RebuildUserCheckInStats(db, buyer)
+	require.NoError(t, err)
+	require.Equal(t, 3, stat.MakeupCardsUsed)
+	authorBalance, err := services.MakeupCardBalance(db, users[1].ID, now)
+	require.NoError(t, err)
+	require.Zero(t, authorBalance)
 }

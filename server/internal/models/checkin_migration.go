@@ -1,6 +1,7 @@
 package models
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -17,6 +18,25 @@ const CheckInMakeupCardScheduleMigrationVersion = "20261025_04_checkin_makeup_ca
 const CheckInStreakReconciliationMigrationVersion = "20261109_05_checkin_streak_reconciliation"
 const CheckInCompensationStreakMigrationVersion = "20261118_06_checkin_compensation_streak"
 const CheckInMakeupCardExpiryMigrationVersion = "20261118_07_checkin_makeup_card_expiry"
+const CheckInWeeklyCardMigrationVersion = "20261216_08_checkin_weekly_permanent_cards"
+
+// BackfillFeaturedCardSettlements 旧帖只标记曾经加精，不追发；已撤销的精华也算首次已发生。
+func BackfillFeaturedCardSettlements(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		marker := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&AppSchemaMigration{
+			Version: "20261216_09_featured_card_settlements", AppliedAt: tx.NowFunc(),
+		})
+		if marker.Error != nil || marker.RowsAffected == 0 {
+			return marker.Error
+		}
+		return tx.Exec(`UPDATE posts SET featured_card_settled = TRUE
+			WHERE featured_card_settled = FALSE AND (
+				is_featured = TRUE OR featured_at IS NOT NULL OR
+				id IN (SELECT post_id FROM water_section_featured_posts) OR
+				id IN (SELECT post_id FROM featured_applications WHERE status = 'approved')
+			)`).Error
+	})
+}
 
 // EnsureCheckInSchema 将旧的字符串日期迁移为 DATE，并在建立唯一约束前显式校验历史数据。
 func EnsureCheckInSchema(db *gorm.DB) error {
@@ -96,7 +116,7 @@ func EnsureCheckInSchema(db *gorm.DB) error {
 		if err := RebuildAllUserCheckInStats(tx); err != nil {
 			return err
 		}
-		return tx.Create(&AppSchemaMigration{Version: CheckInMakeupCardScheduleMigrationVersion, AppliedAt: time.Now()}).Error
+		return tx.Create(&AppSchemaMigration{Version: CheckInMakeupCardScheduleMigrationVersion, AppliedAt: tx.NowFunc()}).Error
 	}); err != nil {
 		return err
 	}
@@ -156,7 +176,101 @@ func EnsureCheckInSchema(db *gorm.DB) error {
 	}); err != nil {
 		return err
 	}
-	return migrateCheckInMakeupCardExpiry(db)
+	if err := migrateCheckInMakeupCardExpiry(db); err != nil {
+		return err
+	}
+	return migrateWeeklyCards(db)
+}
+
+// 旧版按第 7、21、35 … 天发卡。升级只追补当前连续段的第 14、28、42 … 天，
+// 其他段的差额记录为未发放，避免补签、补偿或重建时再次结算旧账。
+func migrateWeeklyCards(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		now := tx.NowFunc()
+		marker := tx.Clauses(clause.OnConflict{DoNothing: true}).
+			Create(&AppSchemaMigration{Version: CheckInWeeklyCardMigrationVersion, AppliedAt: now})
+		if marker.Error != nil || marker.RowsAffected == 0 {
+			return marker.Error
+		}
+		today := dateOnly(now.UTC().Add(8 * time.Hour))
+		if err := tx.Model(&CheckInMakeupCardGrant{}).Where("remaining > 0 AND expires_on > ?", today).
+			UpdateColumn("expires_on", permanentCardExpiry).Error; err != nil {
+			return err
+		}
+		// 更早的按周版本将超出隔周规则的已发卡转入 granted。只抵扣当时已达到的
+		// 当前段周数，不能用其他签到段的奖励或后续发放的卡冲抵本次补差。
+		var weeklyUntil time.Time
+		if err := tx.Model(&AppSchemaMigration{}).Select("applied_at").
+			Where("version = ? AND EXISTS (SELECT 1 FROM app_schema_migrations WHERE version = ?)",
+				CheckInMakeupCardScheduleMigrationVersion, "20261025_03_checkin_weekly_makeup_cards").
+			Row().Scan(&weeklyUntil); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		var rows []struct {
+			UserID                 uint
+			Extra, Current, Weekly int
+		}
+		if err := tx.Model(&CheckIn{}).Select(`user_id,
+			SUM(CASE WHEN streak_days % 7 = 0 THEN 1 ELSE 0 END) AS weekly,
+			SUM(CASE WHEN streak_days % 14 = 0 THEN 1 ELSE 0 END) AS extra,
+			MAX(CASE WHEN check_in_date >= ? THEN streak_days ELSE 0 END) AS current`, today.AddDate(0, 0, -1)).
+			Where("check_in_date <= ?", today).Group("user_id").Having("MAX(streak_days) >= 14").Scan(&rows).Error; err != nil {
+			return err
+		}
+		for _, row := range rows {
+			var user User
+			if err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", row.UserID).Find(&user).Error; err != nil {
+				return err
+			}
+			if user.ID == 0 {
+				continue
+			}
+			var stat UserCheckInStat
+			err := tx.Where("user_id = ?", row.UserID).First(&stat).Error
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				stat, _, err = RecomputeCheckInStreaks(tx, row.UserID)
+				stat.MakeupCardsEarned = row.Weekly - row.Extra
+			}
+			if err != nil {
+				return err
+			}
+			issued := (row.Current + 7) / 14
+			// 已记录的额外周奖励优先于按旧周期推算的数量。
+			previousExtra := max(0, stat.MakeupCardsEarned-(row.Weekly-row.Extra))
+			issued += previousExtra
+			if !weeklyUntil.IsZero() && stat.LastCheckInDate != nil {
+				daysSinceSwitch := max(0, int(dateOnly(*stat.LastCheckInDate).Sub(dateOnly(weeklyUntil.UTC().Add(8*time.Hour))).Hours()/24))
+				issued += min(stat.MakeupCardsGranted, max(0, row.Current-daysSinceSwitch)/14)
+			}
+			due := max(0, row.Current/7-issued)
+			granted, err := GrantVerifiedCards(tx, row.UserID, today, due)
+			if err != nil {
+				return err
+			}
+			if err := tx.Model(&UserCheckInStat{}).Where("user_id = ?", row.UserID).
+				Updates(map[string]any{"makeup_cards_earned": stat.MakeupCardsEarned + granted,
+					"makeup_cards_skipped": max(0, row.Weekly-stat.MakeupCardsEarned-granted)}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// 早期迁移仍按当时的规则重建，再由永久卡迁移统一补差。
+func checkInRewardSchedule(db *gorm.DB) (func(int) bool, error) {
+	var count int64
+	if err := db.Model(&AppSchemaMigration{}).Where("version = ?", CheckInWeeklyCardMigrationVersion).Count(&count).Error; err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return legacyCardRewardDay, nil
+	}
+	return IsCheckInMakeupCardRewardDay, nil
+}
+
+func legacyCardRewardDay(streak int) bool {
+	return streak%14 == 7
 }
 
 func migrateCheckInMakeupCardExpiry(db *gorm.DB) error {
@@ -183,7 +297,7 @@ func migrateCheckInMakeupCardExpiry(db *gorm.DB) error {
 				}
 				recent := make(map[uint][]time.Time)
 				for _, record := range records {
-					if IsCheckInMakeupCardRewardDay(record.StreakDays) {
+					if legacyCardRewardDay(record.StreakDays) {
 						recent[record.UserID] = append(recent[record.UserID], record.CheckInDate)
 					}
 				}
@@ -193,14 +307,14 @@ func migrateCheckInMakeupCardExpiry(db *gorm.DB) error {
 					dates := recent[stat.UserID]
 					earned := min(len(dates), max(0, stat.MakeupCardsEarned-stat.MakeupCardsUsed))
 					for _, date := range dates[:earned] {
-						grant := newCheckInMakeupCardGrant(stat.UserID, date, 1)
+						grant := legacyMakeupCardGrant(stat.UserID, date, 1)
 						if grant.ExpiresOn.After(today) {
 							grants = append(grants, grant)
 						}
 					}
 					undated := min(stat.MakeupCardsGranted, stat.MakeupCardsEarned+stat.MakeupCardsGranted-stat.MakeupCardsUsed)
 					if undated > 0 {
-						grants = append(grants, newCheckInMakeupCardGrant(stat.UserID, today, undated))
+						grants = append(grants, legacyMakeupCardGrant(stat.UserID, today, undated))
 					}
 				}
 				if len(grants) > 0 {
@@ -337,7 +451,7 @@ func RebuildUserCheckInStats(db *gorm.DB, userID uint) (UserCheckInStat, error) 
 func RecomputeCheckInStreaks(tx *gorm.DB, userID uint) (UserCheckInStat, []CheckIn, error) {
 	var records []CheckIn
 	var existing UserCheckInStat
-	existingErr := tx.Select("user_id", "makeup_cards_earned", "makeup_cards_granted").Where("user_id = ?", userID).First(&existing).Error
+	existingErr := tx.Select("user_id", "makeup_cards_earned", "makeup_cards_granted", "makeup_cards_skipped", "makeup_cards_used").Where("user_id = ?", userID).First(&existing).Error
 	if existingErr != nil && !errors.Is(existingErr, gorm.ErrRecordNotFound) {
 		return UserCheckInStat{}, nil, existingErr
 	}
@@ -349,11 +463,15 @@ func RecomputeCheckInStreaks(tx *gorm.DB, userID uint) (UserCheckInStat, []Check
 		if existing.MakeupCardsGranted == 0 {
 			return UserCheckInStat{}, nil, tx.Where("user_id = ?", userID).Delete(&UserCheckInStat{}).Error
 		}
-		rebuilt := UserCheckInStat{UserID: userID, MakeupCardsGranted: existing.MakeupCardsGranted}
+		rebuilt := UserCheckInStat{UserID: userID, MakeupCardsGranted: existing.MakeupCardsGranted, MakeupCardsUsed: existing.MakeupCardsUsed}
 		return rebuilt, nil, tx.Save(&rebuilt).Error
 	}
 	sort.SliceStable(records, func(i, j int) bool { return records[i].CheckInDate.Before(records[j].CheckInDate) })
 	current, longest := 0, 0
+	rewardDay, err := checkInRewardSchedule(tx)
+	if err != nil {
+		return UserCheckInStat{}, nil, err
+	}
 	makeupCardsEarned, makeupCardsUsed := 0, 0
 	var previous time.Time
 	for index := range records {
@@ -369,7 +487,7 @@ func RecomputeCheckInStreaks(tx *gorm.DB, userID uint) (UserCheckInStat, []Check
 		if current > longest {
 			longest = current
 		}
-		if (index == 0 || !sameCheckInDate(records[index].CheckInDate, previous)) && IsCheckInMakeupCardRewardDay(current) {
+		if (index == 0 || !sameCheckInDate(records[index].CheckInDate, previous)) && rewardDay(current) {
 			makeupCardsEarned++
 		}
 		if records[index].IsMakeup {
@@ -384,16 +502,18 @@ func RecomputeCheckInStreaks(tx *gorm.DB, userID uint) (UserCheckInStat, []Check
 		previous = records[index].CheckInDate
 	}
 	last := dateOnly(previous)
+	makeupCardsEarned = max(0, makeupCardsEarned-existing.MakeupCardsSkipped)
 	rebuilt := UserCheckInStat{
-		UserID: userID, LastCheckInDate: &last, CurrentStreak: current, LongestStreak: longest,
+		MakeupCardsSkipped: existing.MakeupCardsSkipped,
+		UserID:             userID, LastCheckInDate: &last, CurrentStreak: current, LongestStreak: longest,
 		MakeupCardsEarned:  makeupCardsEarned,
 		MakeupCardsGranted: existing.MakeupCardsGranted + max(0, existing.MakeupCardsEarned-makeupCardsEarned),
-		MakeupCardsUsed:    makeupCardsUsed,
+		MakeupCardsUsed:    max(existing.MakeupCardsUsed, makeupCardsUsed),
 	}
 	if err := tx.Save(&rebuilt).Error; err != nil {
 		return UserCheckInStat{}, nil, err
 	}
-	err := tx.Model(&User{}).Where("id = ?", userID).Update("last_check_in_date", last.Format("2006-01-02")).Error
+	err = tx.Model(&User{}).Where("id = ?", userID).Update("last_check_in_date", last.Format("2006-01-02")).Error
 	return rebuilt, records, err
 }
 
@@ -480,6 +600,10 @@ func InspectUserCheckInStats(db *gorm.DB, userID uint) (*CheckInInconsistency, e
 
 	sort.SliceStable(records, func(i, j int) bool { return records[i].CheckInDate.Before(records[j].CheckInDate) })
 	current, longest := 0, 0
+	rewardDay, err := checkInRewardSchedule(db)
+	if err != nil {
+		return nil, err
+	}
 	cardsEarned := 0
 	var previous time.Time
 	var reasons []string
@@ -499,7 +623,7 @@ func InspectUserCheckInStats(db *gorm.DB, userID uint) (*CheckInInconsistency, e
 		if current > longest {
 			longest = current
 		}
-		if (index == 0 || !sameCheckInDate(records[index].CheckInDate, previous)) && IsCheckInMakeupCardRewardDay(current) {
+		if (index == 0 || !sameCheckInDate(records[index].CheckInDate, previous)) && rewardDay(current) {
 			cardsEarned++
 		}
 		if records[index].StreakDays != current {
@@ -510,6 +634,7 @@ func InspectUserCheckInStats(db *gorm.DB, userID uint) (*CheckInInconsistency, e
 	}
 
 	last := dateOnly(previous)
+	cardsEarned = max(0, cardsEarned-stat.MakeupCardsSkipped)
 	recordedCurrent := 0
 	recordedLongest := 0
 	recordedCards := 0

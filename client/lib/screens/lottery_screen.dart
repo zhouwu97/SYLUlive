@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../features/lottery/lottery_repository.dart';
 import '../models/lottery.dart';
 import '../providers/auth_provider.dart';
 import '../services/async_action_guard.dart';
@@ -13,6 +14,8 @@ import '../services/idempotency_key.dart';
 import '../services/publish_session_scope.dart';
 import '../utils/app_feedback.dart';
 import '../widgets/app_page_background.dart';
+import '../widgets/app_dialog.dart';
+import '../widgets/security_session_guard.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/lottery/lottery_widgets.dart';
@@ -34,6 +37,10 @@ class _LotteryScreenState extends State<LotteryScreen> {
   int _participantCount = 0;
   bool _joined = false;
   int _myWeight = 0;
+  int _cardBoost = 0;
+  int? _targetBoost;
+  int _boostCost(int level) => (1 << level) - (1 << _cardBoost);
+  int? _makeupCards;
   bool _academicConfigured = false;
   Duration _serverClockOffset = Duration.zero;
 
@@ -57,7 +64,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
   int? _boundUserId;
   int? _boundSessionEpoch;
 
-  late Dio _dio;
+  late LotteryRepository _repository;
   Timer? _countdownTimer;
 
   DateTime _now() => DateTime.now().add(_serverClockOffset);
@@ -69,7 +76,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
   void initState() {
     super.initState();
     final auth = context.read<AuthProvider>();
-    _dio = auth.dio;
+    _repository = LotteryRepository(auth.dio);
     _boundUserId = auth.user?.id;
     _boundSessionEpoch = auth.accountSessionEpoch;
     _academicConfigured = auth.user?.academicConfigured == true;
@@ -84,8 +91,9 @@ class _LotteryScreenState extends State<LotteryScreen> {
     final nextEpoch = auth.accountSessionEpoch;
     if (nextUserId != _boundUserId || nextEpoch != _boundSessionEpoch) {
       _boundUserId = nextUserId;
+      _targetBoost = null;
       _boundSessionEpoch = nextEpoch;
-      _dio = auth.dio;
+      _repository = LotteryRepository(auth.dio);
       _isSubmitting = false;
       _isLoading = true;
       _event = null;
@@ -146,7 +154,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
       });
     }
     try {
-      final response = await _dio.get('/lottery/current');
+      final response = await _repository.current();
       if (!mounted || !_isCurrentSession(requestSeq, userId, epoch)) return;
       final data = response.data is Map
           ? Map<String, dynamic>.from(response.data as Map)
@@ -187,10 +195,13 @@ class _LotteryScreenState extends State<LotteryScreen> {
       setState(() {
         if (_event?.id != event.id) _isSubmitting = false;
         _event = event;
+        _targetBoost = null;
         _participantCount = (data['participant_count'] as num?)?.toInt() ??
             event.participantCount;
         _joined = data['joined'] == true;
         _myWeight = (data['my_weight'] as num?)?.toInt() ?? 0;
+        _cardBoost = (data['card_boost'] as num?)?.toInt() ?? 0;
+        _makeupCards = (data['makeup_cards'] as num?)?.toInt();
         _academicConfigured = data.containsKey('academic_configured')
             ? data['academic_configured'] == true
             : authAcademic;
@@ -251,10 +262,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
       });
     }
     try {
-      final response = await _dio.get(
-        '/lottery/history',
-        queryParameters: const {'page': 1, 'page_size': 10},
-      );
+      final response = await _repository.history();
       if (!current()) return;
       final data = response.data is Map
           ? Map<String, dynamic>.from(response.data as Map)
@@ -351,12 +359,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
       _joinIdempotencyKey = newIdempotencyKey('lottery-join');
     }
     try {
-      final response = await _dio.post(
-        '/lottery/$eventId/join',
-        options: Options(headers: <String, dynamic>{
-          'Idempotency-Key': _joinIdempotencyKey!,
-        }, extra: session.requestExtra),
-      );
+      final response = await _repository.join(eventId, session, _joinIdempotencyKey!);
       if (!mounted || !_ownsAction(session, eventId)) return;
       AppFeedback.showSnackBar(context, '参与成功！');
       final data = response.data is Map
@@ -380,6 +383,65 @@ class _LotteryScreenState extends State<LotteryScreen> {
       if (_ownsAction(session, eventId)) {
         setState(() => _isSubmitting = false);
       }
+    }
+  }
+
+  Future<void> _boost(LotteryEvent event, int target) async {
+    final auth = context.read<AuthProvider>();
+    final userId = auth.user?.id;
+    if (_isSubmitting || userId == null) return;
+    final session = PublishSessionScope(
+        accountId: userId, accountSessionEpoch: auth.accountSessionEpoch);
+    final cost = _boostCost(target);
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => SecuritySessionGuard(
+        auth: auth,
+        session: session,
+        child: AppAlertDialog(
+          title: const Text('提升本期中奖权重？'),
+          content: Text('将消耗 $cost 张补签卡，本期加成从 +$_cardBoost 提升至 +$target。'
+              '开奖时会加上最新等级权重。'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text('确认消耗 $cost 张')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true ||
+        !_ownsAction(session, event.id) ||
+        !_joined ||
+        _isSubmitting ||
+        _cardBoost >= target ||
+        _isDrawTimeReached(event)) {
+      return;
+    }
+    setState(() => _isSubmitting = true);
+    try {
+      final response = await _repository.boost(event.id, target, session);
+      if (!mounted || !_ownsAction(session, event.id)) return;
+      final data = response.data!;
+      setState(() {
+        _requestSeq++;
+        _isLoading = false;
+        _targetBoost = null;
+        _cardBoost = data['card_boost'] as int;
+        _myWeight = data['my_weight'] as int;
+        _makeupCards = data['makeup_cards'] as int;
+      });
+      AppFeedback.showSnackBar(context, '本期权重已提升至 $_myWeight 份');
+    } on DioException catch (e) {
+      if (!mounted || !_ownsAction(session, event.id)) return;
+      AppFeedback.showSnackBar(
+          context, AppFeedback.dioErrorMessage(e, fallback: '加权失败，请刷新后重试'),
+          isError: true);
+      await _fetchLottery(silent: true);
+    } finally {
+      if (_ownsAction(session, event.id)) setState(() => _isSubmitting = false);
     }
   }
 
@@ -416,12 +478,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
       _drawIdempotencyKey = newIdempotencyKey('lottery-draw');
     }
     try {
-      await _dio.post(
-        '/admin/lottery/$eventId/draw',
-        options: Options(headers: <String, dynamic>{
-          'Idempotency-Key': _drawIdempotencyKey!,
-        }, extra: session.requestExtra),
-      );
+      await _repository.draw(eventId, session, _drawIdempotencyKey!);
       if (!mounted || !_ownsAction(session, eventId)) return;
       AppFeedback.showSnackBar(context, '开奖成功！');
       _drawIdempotencyKey = null;
@@ -570,15 +627,23 @@ class _LotteryScreenState extends State<LotteryScreen> {
             event: ev,
             participantCount: _participantCount,
             remaining: ev.drawTime.difference(_now()),
-            myWeight: ev.isOngoing && _joined ? _myWeight : null,
+            myWeight: _joined ? _myWeight : null,
+            cardBoost: _joined && _makeupCards != null ? _cardBoost : null,
           ),
+          if (ev.isOngoing &&
+              !drawTimeReached &&
+              _joined &&
+              _makeupCards != null) ...[
+            const SizedBox(height: 16),
+            _buildBoostCard(_makeupCards!),
+          ],
           if (ev.description.trim().isNotEmpty) ...[
             const SizedBox(height: 16),
             LotteryDescriptionCard(description: ev.description),
           ],
           if (ev.isOngoing) ...[
             const SizedBox(height: 16),
-            _buildLotteryRules(),
+            _disclosure('参与规则', _buildLotteryRules()),
           ],
           // 仅到点后仍未开奖时，给超级管理员提供兜底手动补开入口。
           if (isSuperAdmin && ev.isOngoing && drawTimeReached) ...[
@@ -597,66 +662,65 @@ class _LotteryScreenState extends State<LotteryScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          _buildHistorySection(),
+          if (_historyError != null || _historyLoading || _history.isEmpty)
+            _buildHistorySection()
+          else
+            _disclosure('往期抽奖', _buildHistorySection()),
         ],
       ),
     );
   }
 
-  /// 进行中时固定在底部：未参与显示参与按钮，已参与显示当前权重。
+  Widget _disclosure(String label, Widget content) {
+    final t = AppThemeTokens.of(context);
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      title: Text(label,
+          style: TextStyle(
+              fontSize: 15, color: t.textPrimary, fontWeight: FontWeight.w600)),
+      shape: const Border(),
+      collapsedShape: Border(top: BorderSide(color: t.divider)),
+      children: [content],
+    );
+  }
+
   Widget _buildBottomAction(LotteryEvent ev) {
     final tokens = AppThemeTokens.of(context);
     final drawTimeReached = _isDrawTimeReached(ev);
     final Widget child;
     if (_joined) {
-      final (fg, bg) = lotteryToneColors(context, LotteryTone.success);
-      child = Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: fg.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 13,
-              backgroundColor: fg,
-              child: Icon(Icons.check_rounded, size: 17, color: bg),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 3,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('已成功参与',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700, color: fg)),
-                  Text('开奖时按最新等级计算权重',
-                      style: TextStyle(
-                          fontSize: 11.5, color: tokens.textSecondary)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Semantics(
-                label: '当前权重 $_myWeight 份',
-                excludeSemantics: true,
-                child: Text('×$_myWeight',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w700, color: fg)),
-              ),
-            ),
-          ],
-        ),
-      );
+      final target = _targetBoost;
+      final ready = _makeupCards != null && !drawTimeReached && _cardBoost < 5;
+      final prompt = drawTimeReached
+          ? '已截止，等待系统开奖'
+          : _cardBoost == 5
+              ? '本期加成已达上限'
+              : !ready
+                  ? '已成功参与'
+                  : _makeupCards! < (1 << _cardBoost)
+                      ? '已参与 · 补签卡不足'
+                      : target == null
+                          ? '选择加成档位'
+                          : '消耗 ${_boostCost(target)} 张补签卡，增加 ${target - _cardBoost} 份权重';
+      child = SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 49),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                foregroundColor: tokens.onPrimaryFill,
+                backgroundColor: tokens.primaryFill,
+                disabledForegroundColor: tokens.onPrimaryContainer,
+                disabledBackgroundColor: tokens.primaryContainer),
+            onPressed: !ready || _isSubmitting || target == null
+                ? null
+                : () => _boost(ev, target),
+            child: Text(_isSubmitting ? '正在加权…' : prompt,
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          ));
     } else {
       final canJoin = !drawTimeReached && _academicConfigured && !_isSubmitting;
       final buttonText = drawTimeReached
@@ -721,6 +785,126 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
+  Widget _buildBoostCard(int balance) {
+    final t = AppThemeTokens.of(context);
+    final target = _targetBoost;
+    final cost = target == null ? 0 : _boostCost(target);
+    final gain = (target ?? _cardBoost) - _cardBoost;
+    Widget summary(String label, String value, Color color) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(children: [
+            Expanded(
+                child: Text(label,
+                    style: TextStyle(fontSize: 14, color: t.textSecondary))),
+            Text(value,
+                style: TextStyle(
+                    color: color, fontSize: 15, fontWeight: FontWeight.w700)),
+          ]),
+        );
+    Widget choice(int level, double width) {
+      final past = level <= _cardBoost;
+      final amount = _boostCost(level);
+      final enabled = !past && amount <= balance && !_isSubmitting;
+      final selected = target == level;
+      final fg = selected
+          ? t.onPrimary
+          : enabled
+              ? t.textPrimary
+              : t.textSecondary;
+      return SizedBox(
+          width: width,
+          child: Semantics(
+            button: true,
+            enabled: enabled,
+            selected: selected,
+            label: past ? '加成 $level 份，已获得' : '加成 $level 份，消耗 $amount 张补签卡',
+            child: Material(
+              color: selected
+                  ? t.primary
+                  : enabled
+                      ? t.card
+                      : t.surfaceMuted,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: selected ? t.primary : t.divider)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: enabled
+                    ? () =>
+                        setState(() => _targetBoost = selected ? null : level)
+                    : null,
+                child: ExcludeSemantics(
+                    child: Stack(alignment: Alignment.center, children: [
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(children: [
+                        Text('+$level',
+                            style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: fg)),
+                        const SizedBox(height: 5),
+                        Text(past ? '已获得' : '$amount 张',
+                            style: TextStyle(
+                                fontSize: 13,
+                                color: selected ? fg : t.textSecondary)),
+                      ])),
+                  if (selected)
+                    Positioned(
+                        top: 3,
+                        right: 4,
+                        child: Icon(Icons.check_rounded, size: 14, color: fg)),
+                ])),
+              ),
+            ),
+          ));
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 5,
+          children: [
+            const LotterySectionTitle('补签卡加权', size: 18),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.confirmation_number_outlined,
+                  color: t.primary, size: 18),
+              const SizedBox(width: 6),
+              Text('可用 $balance 张',
+                  style: TextStyle(
+                      color: t.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600)),
+            ]),
+          ]),
+      const SizedBox(height: 8),
+      Text(
+          _cardBoost == 5
+              ? '本期加成已达上限'
+              : balance < (1 << _cardBoost)
+                  ? '下一档需要 ${1 << _cardBoost} 张，补签卡不足'
+                  : '选择本期加成，继续提升只需补差额',
+          style: TextStyle(fontSize: 13, color: t.textSecondary)),
+      const SizedBox(height: 14),
+      LayoutBuilder(builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+        final count = box.maxWidth > 260 * scale + 24 ? 5 : 3;
+        final width = (box.maxWidth - (count - 1) * 6) / count;
+        return Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var i = 1; i <= 5; i++) choice(i, width),
+        ]);
+      }),
+      const SizedBox(height: 6),
+      summary('权重变化', '$_myWeight 份  →  ${_myWeight + gain} 份', t.primary),
+      summary('使用后剩余', '${balance - cost} 张补签卡', t.textPrimary),
+      const SizedBox(height: 12),
+      Text('仅本期有效，开奖时按最新等级加本期加成计算。',
+          style: TextStyle(fontSize: 12.5, color: t.textSecondary)),
+    ]);
+  }
+
   Widget _buildLotteryRules() {
     final tokens = AppThemeTokens.of(context);
     Widget row(IconData icon, String text) => Padding(
@@ -747,10 +931,9 @@ class _LotteryScreenState extends State<LotteryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const LotterySectionTitle('参与规则', size: 15),
           row(Icons.school_outlined, '已完成教务连接并同步课表配置的账号即可参与，每个账号仅可参与一次'),
           row(Icons.trending_up_rounded,
-              '用户等级就是抽奖权重，Lv.几就是几份权重（开奖前按最新等级实时重算）'),
+              '基础权重等于开奖时的等级。报名后可用补签卡额外加 1 至 5 份，每档依次消耗 1、2、4、8、16 张，仅限本期。'),
           row(Icons.verified_user_outlined, '系统到点自动按权重公平摇号，并公示置顶公告与站内中奖通知'),
         ],
       ),

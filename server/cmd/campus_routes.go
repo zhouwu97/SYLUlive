@@ -52,6 +52,7 @@ func (api routes) registerLottery() {
 		lotteryGroup.GET("/current", lotteryHandler.GetCurrent)
 		lotteryGroup.GET("/history", lotteryHandler.GetHistory)
 		lotteryGroup.POST("/:id/join", api.resourceWrite(":id", lotteryHandler.CanReplayJoin), lotteryHandler.Join)
+		lotteryGroup.POST("/:id/boost", lotteryHandler.Boost)
 	}
 
 	lotteryAdminGroup := r.Group("/api/admin/lottery")

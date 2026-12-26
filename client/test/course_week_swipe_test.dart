@@ -1090,6 +1090,10 @@ void main() {
         of: surface, matching: find.byType(DecoratedBox),
       )).map((box) => box.decoration).whereType<BoxDecoration>()
           .any((box) => (box.color?.a ?? 1) < 1), isTrue);
+      expect(tester.widgetList<Container>(find.descendant(
+        of: surface, matching: find.byType(Container),
+      )).map((container) => container.decoration).whereType<ShapeDecoration>()
+          .any((decoration) => decoration.shadows?.isNotEmpty ?? false), isTrue);
     }
     final course = find.descendant(of: overview, matching: find.text('今日测试课程'));
     expect(tester.widget<Text>(course).style!.color, Colors.white);

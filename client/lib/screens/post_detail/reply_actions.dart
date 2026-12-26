@@ -322,7 +322,7 @@ extension _ReplyActions on _PostDetailScreenState {
     if (!mounted || !_timeline.isCurrent || !confirmed) return;
 
     try {
-      await _dio.delete('/replies/${r.id}');
+      await _detailRepository.deleteReply(r.id);
       if (mounted) {
         AppFeedback.showSnackBar(context, '已删除');
         onDeleted?.call();

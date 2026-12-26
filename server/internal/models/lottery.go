@@ -63,5 +63,6 @@ type LotteryParticipant struct {
 	LotteryID uint      `gorm:"uniqueIndex:idx_lottery_user;not null" json:"lottery_id"`
 	UserID    uint      `gorm:"uniqueIndex:idx_lottery_user;not null" json:"user_id"`
 	Weight    int       `gorm:"default:1;not null" json:"weight"`
+	CardBoost int       `gorm:"not null;default:0" json:"card_boost"`
 	User      User      `gorm:"foreignKey:UserID" json:"-"`
 }

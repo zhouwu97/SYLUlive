@@ -11,9 +11,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/models"
+	"shenliyuan/internal/services"
 )
 
 // 注意：本单元测试文件使用内存 SQLite (glebarez/sqlite) 进行逻辑回归。
@@ -33,7 +35,8 @@ func newFeaturedTestDB(t *testing.T) *gorm.DB {
 		&models.WaterSectionModerator{},
 		&models.WaterSectionFeaturedPost{},
 		&models.WaterModerationLog{},
-		&models.FeaturedApplication{},
+		&models.FeaturedApplication{}, &models.AcademicIdentityBinding{}, &models.Notification{},
+		&models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{},
 	); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}
@@ -400,5 +403,68 @@ func TestEnsureHomeFeaturedApplication_PostAlreadyIsFeatured(t *testing.T) {
 	db.Model(&models.FeaturedApplication{}).Where("post_id = ?", post.ID).Count(&count)
 	if count != 0 {
 		t.Fatalf("expected 0 applications created, got %d", count)
+	}
+}
+
+func TestFeaturedCardOnceAcrossSectionAndHome(t *testing.T) {
+	db := newFeaturedTestDB(t)
+	section := models.WaterSection{Slug: "tech", Title: "科技", Status: "active"}
+	require.NoError(t, db.Create(&section).Error)
+	moderator := models.User{StudentID: "mod"}
+	require.NoError(t, db.Create(&moderator).Error)
+	require.NoError(t, db.Create(&models.WaterSectionModerator{SectionID: section.ID, UserID: moderator.ID, CanPinPost: true}).Error)
+	author := models.User{StudentID: "author"}
+	require.NoError(t, db.Create(&author).Error)
+	now, err := shanghaiNow()
+	require.NoError(t, err)
+	require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: author.ID, StudentID: "author", ProviderID: models.AcademicProviderUndergraduate, VerifiedAt: now, VerificationMethod: models.AcademicVerificationMethodSchoolProfile}).Error)
+	h := NewWaterModerationHandler(db)
+	ph := &PostHandler{db: db}
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("user_id", moderator.ID) })
+	r.POST("/sections/:slug/:post_id", h.FeaturePost)
+	r.DELETE("/sections/:slug/:post_id", h.UnfeaturePost)
+	r.POST("/approve/:id", ph.AdminApproveFeaturedApplication)
+	call := func(method, path string) {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(`{"reason":"优质科技文章"}`)))
+		require.Contains(t, []int{200, 201}, w.Code, w.Body.String())
+	}
+	require.NoError(t, db.AutoMigrate(&models.AppSchemaMigration{}))
+	// 升级前曾加精后又撤销的帖子，改走另一入口也不能再次结算。
+	oldSection := models.Post{AuthorID: author.ID, PostType: "tech", BoardID: models.BoardShuitie, Status: models.PostStatusNormal}
+	oldHome := oldSection
+	require.NoError(t, db.Create(&oldSection).Error)
+	require.NoError(t, db.Create(&oldHome).Error)
+	require.NoError(t, db.Create(&models.WaterSectionFeaturedPost{PostID: oldSection.ID, SectionID: section.ID, FeaturedBy: moderator.ID, Status: models.SectionFeaturedStatusInactive}).Error)
+	require.NoError(t, db.Create(&models.FeaturedApplication{PostID: oldHome.ID, ApplicantID: author.ID, Status: "approved"}).Error)
+	oldPending := models.FeaturedApplication{PostID: oldSection.ID, ApplicantID: author.ID, Status: "pending"}
+	require.NoError(t, db.Create(&oldPending).Error)
+	require.NoError(t, models.BackfillFeaturedCardSettlements(db))
+	call("POST", fmt.Sprintf("/approve/%d", oldPending.ID))
+	call("POST", fmt.Sprintf("/sections/tech/%d", oldHome.ID))
+	for i, uid := range []uint{author.ID, author.ID, moderator.ID} {
+		post := models.Post{AuthorID: uid, PostType: "tech", BoardID: models.BoardShuitie, Status: models.PostStatusNormal}
+		require.NoError(t, db.Create(&post).Error)
+		path := fmt.Sprintf("/sections/tech/%d", post.ID)
+		if i == 0 {
+			call("POST", path)
+			balance, err := services.MakeupCardBalance(db, uid, now)
+			require.NoError(t, err)
+			require.Equal(t, 1, balance)
+			call("DELETE", path)
+			call("POST", path)
+		} else {
+			require.NoError(t, db.Create(&models.FeaturedApplication{PostID: post.ID, ApplicantID: uid, Status: "pending"}).Error)
+		}
+		var app models.FeaturedApplication
+		require.NoError(t, db.First(&app, "post_id = ? AND status = ?", post.ID, "pending").Error)
+		call("POST", fmt.Sprintf("/approve/%d", app.ID))
+		call("POST", path)
+	}
+	for uid, want := range map[uint]int{author.ID: 2, moderator.ID: 0} {
+		balance, err := services.MakeupCardBalance(db, uid, now.AddDate(1, 0, 0))
+		require.NoError(t, err)
+		require.Equal(t, want, balance)
 	}
 }

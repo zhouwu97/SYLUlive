@@ -229,6 +229,11 @@ class _ThemeSectionState extends State<ThemeSection> {
           onTap: () => _open(const ThemeStoreScreen()),
         ),
         SettingsTile(
+          title: '主题仓库',
+          enabled: !_busy,
+          onTap: () => _open(const ThemeStoreScreen(library: true)),
+        ),
+        SettingsTile(
           title: '本机主题',
           enabled: !_busy,
           onTap: () => _open(const InstalledThemesScreen()),

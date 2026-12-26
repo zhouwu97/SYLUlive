@@ -60,7 +60,7 @@ func (h *SuperAdminHandler) GetUsers(c *gin.Context) {
 
 	var users []models.User
 	if err := query.
-		Select("id", "student_id", "nickname", "avatar", "role", "credit_score", "report_count", "edu_authorized", "edu_bound", "created_at").
+		Select("id", "student_id", "student_verified_at", "nickname", "avatar", "role", "credit_score", "report_count", "edu_authorized", "edu_bound", "created_at").
 		Order("created_at DESC").
 		Find(&users).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取用户列表失败"})
@@ -287,6 +287,11 @@ func (h *SuperAdminHandler) DeleteUser(c *gin.Context) {
 			ongoingEvents := tx.Model(&models.LotteryEvent{}).Select("id").Where("status = ?", models.LotteryStatusOngoing)
 			if err := tx.Where("user_id = ? AND lottery_id IN (?)", user.ID, ongoingEvents).
 				Delete(&models.LotteryParticipant{}).Error; err != nil {
+				return err
+			}
+		}
+		if tx.Migrator().HasTable(&models.ThemePurchase{}) {
+			if err := tx.Where("user_id = ?", user.ID).Delete(&models.ThemePurchase{}).Error; err != nil {
 				return err
 			}
 		}
@@ -951,7 +956,7 @@ func (h *SuperAdminHandler) GetLotteryParticipants(c *gin.Context) {
 		level := services.CalculateUserLevel(p.User.Exp)
 		currentWeight := p.Weight
 		if event.Status == models.LotteryStatusOngoing {
-			currentWeight = services.CalculateLotteryWeightByLevel(p.User.Exp)
+			currentWeight = services.CalculateLotteryWeightByLevel(p.User.Exp) + p.CardBoost
 		}
 		nickname := p.User.Nickname
 		if nickname == "" {

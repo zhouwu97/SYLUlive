@@ -7,7 +7,7 @@ import '../features/theme_pack/theme_store_screen.dart';
 import '../providers/theme_provider.dart';
 import 'setup_hint_card.dart';
 
-/// 首次使用时的主题商城试用引导，复用底栏首次提示的延迟展示与防重复逻辑。
+/// 首次使用时的主题商城引导，复用底栏首次提示的延迟展示与防重复逻辑。
 class ThemeStoreSetupHint extends StatefulWidget {
   const ThemeStoreSetupHint({
     super.key,
@@ -90,8 +90,8 @@ class _ThemeStoreSetupHintState extends State<ThemeStoreSetupHint>
     }
     return SetupHintCard(
       title: '发现主题商城',
-      message: '各种主题都能免费试用，随时可以换回默认外观。',
-      actionLabel: '去试用',
+      message: '在主题商城用 3 张补签卡购买喜欢的主题，前往主题仓库试用、切换和免费更新。',
+      actionLabel: '逛商城',
       onDismiss: () => _dismiss(theme),
       onAction: () {
         _dismiss(theme);

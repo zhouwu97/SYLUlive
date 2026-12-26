@@ -48,17 +48,12 @@ extension _ReplyThread on _PostDetailScreenState {
       refresh?.call();
       try {
         final read = _timeline.likes.startRead();
-        final resp = await _dio.get(
-          '/posts/${_screen.postId}/replies/${parentReply.id}/children',
-          queryParameters: {
-            'limit': childrenPageSize,
-            if (childrenCursor != null)
-              'cursor': childrenCursor
-            else if (pageAnchor != null)
-              'before_reply_id': pageAnchor.id,
-          },
-          cancelToken: cancelToken,
-        );
+        final resp = await _detailRepository.replyChildren(
+            _screen.postId, parentReply.id,
+            limit: childrenPageSize,
+            cursor: childrenCursor,
+            beforeReplyId: pageAnchor?.id,
+            cancelToken: cancelToken);
         if (!isCurrentThreadRequest()) return;
         final data = resp.data;
         if (data is! Map<String, dynamic> || data['replies'] is! List) {

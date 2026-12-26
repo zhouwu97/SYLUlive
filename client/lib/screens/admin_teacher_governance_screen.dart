@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../services/governance_alias_repository.dart';
 
 import '../models/teacher_governance.dart';
 import '../services/course_merge.dart';

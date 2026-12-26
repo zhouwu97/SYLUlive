@@ -124,6 +124,9 @@ func migrateDatabase(db *gorm.DB, cfg *config.Config) error {
 	if err := models.EnsureCheckInSchema(db); err != nil {
 		log.Fatal("签到系统迁移失败:", err)
 	}
+	if err := models.BackfillFeaturedCardSettlements(db); err != nil {
+		log.Fatal("历史精华奖励标记迁移失败:", err)
+	}
 	if err := models.EnsureCampusCalendarIndexes(db); err != nil {
 		log.Fatal("校历索引迁移失败:", err)
 	}
@@ -287,6 +290,7 @@ func migrateTables(db *gorm.DB) {
 		&models.CommunityEmojiPackAsset{},
 		&models.EmojiCreator{},
 		&models.ThemePack{},
+		&models.ThemePurchase{},
 		&models.ExamPaper{},
 		&models.ExamPaperUploadSession{},
 		&models.ExamPaperStorageJob{},

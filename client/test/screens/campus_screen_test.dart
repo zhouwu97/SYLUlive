@@ -44,7 +44,7 @@ void main() {
     return CampusScreen(articleService: CampusArticleService(dio));
   }
 
-  testWidgets('八宫格进入洗衣吹风，访客可看指引，返回后右上角仍打开校历', (tester) async {
+  testWidgets('八宫格进入宿舍设备，访客可看指引，返回后右上角仍打开校历', (tester) async {
     tester.view.devicePixelRatio = 1;
     await setGoldenViewport(tester, GoldenViewports.phone390x844);
     final calendar = CampusCalendarProvider(_LocalCalendar());
@@ -62,21 +62,21 @@ void main() {
 
     expect(find.byType(CampusServiceCard), findsNWidgets(8));
     expect(find.text('校历'), findsNothing);
-    expect(find.text('洗衣吹风'), findsOneWidget);
+    expect(find.text('宿舍设备'), findsOneWidget);
     expect(
         find.ancestor(
-            of: find.text('洗衣吹风'), matching: find.byType(CampusServiceCard)),
+            of: find.text('宿舍设备'), matching: find.byType(CampusServiceCard)),
         findsOneWidget);
-    await tap('洗衣吹风');
+    await tap('宿舍设备');
     expect(find.textContaining('示例数据'), findsNothing);
     expect(find.text('登录沈理校园'), findsOneWidget);
     expect(find.text('我的洗衣'), findsNothing);
-    await tap('吹风机');
-    expect(find.text('宿舍吹风机由企鹅共享提供'), findsOneWidget);
-    expect(find.text('用支付宝扫码'), findsOneWidget);
+    await tap('吹风');
+    expect(find.text('企鹅共享'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '扫码吹头发'), findsOneWidget);
     expect(find.text('打开 U净'), findsNothing);
-    await tap('洗衣机');
-    expect(find.text('打开 U净'), findsOneWidget);
+    await tap('洗衣');
+    expect(find.text('登录沈理校园'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('打开校历'));
@@ -86,7 +86,7 @@ void main() {
     expect(find.text('正在读取校历'), findsNothing);
   });
 
-  testWidgets('旧主题 calendar 只替换校历，移动端洗衣吹风保持独立图标', (tester) async {
+  testWidgets('旧主题 calendar 只替换校历，移动端宿舍设备保持独立图标', (tester) async {
     final fixture = themeFixture();
     fixture['light']['serviceIcons'] = {'calendar': 'icons/old-calendar.png'};
     final manifest = ThemeManifest.parse(fixture, appVersion: '9.0.0');
@@ -113,11 +113,11 @@ void main() {
       final calendar =
           find.byKey(const ValueKey('theme-service-icon-calendar'));
       if (platform == AppPlatform.web) {
-        expect(find.text('洗衣吹风'), findsNothing);
+        expect(find.text('宿舍设备'), findsNothing);
         expect(find.text('校历'), findsOneWidget);
         expect(calendar, findsOneWidget);
       } else {
-        expect(find.text('洗衣吹风'), findsOneWidget);
+        expect(find.text('宿舍设备'), findsOneWidget);
         expect(calendar, findsNothing);
         expect(
             find.byWidgetPredicate(

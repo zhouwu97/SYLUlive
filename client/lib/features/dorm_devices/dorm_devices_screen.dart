@@ -5,26 +5,29 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../screens/login_screen.dart';
 import '../../services/publish_session_scope.dart';
+import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
-import '../../widgets/app_action_sheet.dart';
-import '../../widgets/app_page_background.dart';
-import '../../widgets/motion/app_refresh_indicator.dart';
+import '../../widgets/app_art_icon.dart';
 import '../../widgets/required_legal_consent_dialog.dart';
 import '../../widgets/settings/campus_segmented_control.dart';
+import '../../widgets/settings/settings_page_scaffold.dart';
 import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_tile.dart';
-import '../../widgets/state_placeholder.dart';
+import 'dorm_building.dart';
+import 'dorm_found.dart';
+import 'dorm_platform.dart';
 import 'dryer_section.dart';
-import 'laundry_admin.dart';
+import 'laundry_account.dart';
 import 'laundry_controller.dart';
+import 'laundry_estimate.dart';
 import 'laundry_forms.dart';
+import 'laundry_history.dart';
 import 'laundry_locations.dart';
-import 'laundry_queries.dart';
+import 'laundry_orders.dart';
 import 'laundry_repository.dart';
-import 'laundry_timer.dart';
 import 'laundry_widgets.dart';
-import 'ujing_api.dart';
+import 'water_section.dart';
 
 class DormDevicesScreen extends StatelessWidget {
   const DormDevicesScreen({super.key});
@@ -72,14 +75,19 @@ class DormDevicesPage extends StatefulWidget {
 
 class _DevicesPageState extends State<DormDevicesPage>
     with WidgetsBindingObserver {
-  bool _dryer = false;
+  DormDevice _tab = DormDevice.washer;
+  bool _switching = false;
   bool _onlyFree = false;
   bool _background = false;
   late NavigatorState _navigator;
+  // 格子上的剩余分钟每分钟重算一次。
+  late final _minute =
+      Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
 
   @override
   void initState() {
     super.initState();
+    _minute;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -87,10 +95,13 @@ class _DevicesPageState extends State<DormDevicesPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _navigator = Navigator.of(context);
+    final admin = context.watch<AuthProvider?>()?.user?.isAdmin == true;
+    context.read<LaundryController?>()?.watchReviews(admin);
   }
 
   @override
   void dispose() {
+    _minute.cancel();
     WidgetsBinding.instance.removeObserver(this);
     // 会话代次变化时，关闭旧账号的表单和查询页，不影响其他路由。
     final navigator = _navigator;
@@ -108,301 +119,377 @@ class _DevicesPageState extends State<DormDevicesPage>
     if (state == AppLifecycleState.paused) _background = true;
     if (state != AppLifecycleState.resumed || !_background) return;
     _background = false;
-    if (!_dryer && ModalRoute.of(context)?.isCurrent == true) {
-      final model = context.read<LaundryController?>();
-      if (model != null && model.connected) model.refresh();
+    final model = context.read<LaundryController?>();
+    // 充值付款后回到 App 时，余额可能正被弹层盖着，照样刷新。
+    model?.water?.load();
+    if (_tab == DormDevice.washer &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        model?.connected == true) {
+      model!.refresh();
+    }
+  }
+
+  Future<void> _pickHome(LaundryController model) async {
+    final home = model.home!;
+    final id =
+        await pickBuilding(context, home, current: home.homeId, bind: true);
+    if (id == null || id == (home.homeId ?? 0) || !mounted || !model.active) {
+      return;
+    }
+    setState(() => _switching = true);
+    try {
+      await model.chooseBuilding(id == 0 ? null : id);
+    } on LaundryFailure catch (e) {
+      if (mounted) AppFeedback.error(e.message, context: context);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  Future<void> _pickView(LaundryController model) async {
+    final home = model.home!;
+    if (home.homeId == null) return _pickHome(model);
+    final id = await pickBuilding(context, home,
+        current: model.viewing ?? home.selected, clearable: true);
+    if (id == null || !mounted || !model.active) return;
+    if (id != 0 && id == (model.viewing ?? home.selected)) return;
+    setState(() => _switching = true);
+    try {
+      if (id == 0) {
+        await model.chooseBuilding(null);
+      } else {
+        await model.viewBuilding(id);
+      }
+    } on LaundryFailure catch (e) {
+      if (mounted) AppFeedback.error(e.message, context: context);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  Future<void> _setHome(LaundryController model) async {
+    final id = model.viewing ?? model.home?.selected;
+    if (id == null) return;
+    setState(() => _switching = true);
+    try {
+      await model.chooseBuilding(id);
+    } on LaundryFailure catch (e) {
+      if (mounted) AppFeedback.error(e.message, context: context);
+    } finally {
+      if (mounted) setState(() => _switching = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final model = context.watch<LaundryController?>();
-    final tokens = AppThemeTokens.of(context);
+    final home = model?.home;
+    final building = home?.buildings
+        .where((b) => b.id == (model?.viewing ?? home.selected))
+        .firstOrNull;
+    final usable = model != null && model.ready && !model.cleanupFailed;
+    final first = usable &&
+        home != null &&
+        home.homeId == null &&
+        (model.viewing ?? home.selected) == null &&
+        model.orders.isEmpty &&
+        model.favorites.isEmpty;
+    return SettingsPageScaffold(
+        title: '宿舍设备',
+        titleWidget: usable && home != null && !first
+            ? _title(model, building?.name ?? '选择楼栋')
+            : null,
+        onRefresh: !usable || first || _tab == DormDevice.dryer
+            ? null
+            : () async {
+                await Future.wait([
+                  model.reloadBuilding(),
+                  if (_tab == DormDevice.water)
+                    model.water?.load() ?? Future.value()
+                  else if (model.connected)
+                    model.refresh()
+                ]);
+              },
+        children: [
+          if (first)
+            FirstVisit(_switching ? null : () => _pickHome(model),
+                () => scanDorm(context, model))
+          else
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              CampusSegmentedControl<DormDevice>(
+                  items: [
+                    for (final device in DormDevice.values)
+                      CampusSegmentItem(value: device, label: device.tab)
+                  ],
+                  selectedValue: _tab,
+                  onSelectionChanged: (value) => setState(() => _tab = value)),
+              const SizedBox(height: 14),
+              if (usable &&
+                  home != null &&
+                  home.homeId != (model.viewing ?? home.selected))
+                LaundryLink(
+                    '设为我住的楼', _switching ? null : () => _setHome(model)),
+              if (_tab == DormDevice.dryer) ...[
+                DryerSection(
+                    brands: home?.brands(model?.viewing ?? home.selected,
+                            DormDevice.dryer) ??
+                        const []),
+                if (usable) _help(model, footer: '付款记录在支付宝账单里'),
+              ] else if (!usable)
+                _blocked(model)
+              else if (_tab == DormDevice.washer)
+                ..._washer(model)
+              else
+                ..._water(model, building),
+            ])
+        ]);
+  }
 
+  Widget _title(LaundryController model, String name) {
+    final t = AppThemeTokens.of(context);
+    return Tooltip(
+        message: '换楼',
+        child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: _switching ? null : () => _pickView(model),
+            child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: t.textPrimary))),
+                  const SizedBox(width: 4),
+                  SizedBox.square(
+                      dimension: 20,
+                      child: _switching
+                          ? const Padding(
+                              padding: EdgeInsets.all(3),
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.keyboard_arrow_down_rounded,
+                              size: 20, color: t.textSecondary)),
+                ]))));
+  }
+
+  Widget _help(LaundryController model, {String? footer}) =>
+      SettingsSection(footer: footer, children: [
+        SettingsTile(
+            art: AppArt.support,
+            title: '账号与帮助',
+            badge: model.waiting?.length ?? 0,
+            onTap: () => _account(model))
+      ]);
+
+  void _account(LaundryController model) => showLaundryAccount(context, model,
+      admin: context.read<AuthProvider?>()?.user?.isAdmin == true);
+
+  // 没登录、没确认协议或本机资料读不出来。
+  Widget _blocked(LaundryController? model) {
     final auth = context.read<AuthProvider?>();
-    final children = <Widget>[
-      Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: SizedBox(
-              height: 64,
-              child: Stack(alignment: Alignment.center, children: [
-                Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton.filled(
-                        tooltip: '返回',
-                        style: IconButton.styleFrom(
-                            backgroundColor: tokens.card,
-                            foregroundColor: tokens.textPrimary,
-                            fixedSize: const Size.square(44)),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                            size: 18),
-                        onPressed: () => Navigator.maybePop(context))),
-                Text('洗衣吹风',
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                        color: tokens.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700)),
-              ]))),
-      CampusSegmentedControl<bool>(
-          items: const [
-            CampusSegmentItem(value: false, label: '洗衣机'),
-            CampusSegmentItem(value: true, label: '吹风机')
-          ],
-          selectedValue: _dryer,
-          onSelectionChanged: (value) => setState(() => _dryer = value)),
-      const SizedBox(height: 16),
-      if (_dryer)
-        const DryerSection()
-      else ...[
-        if (model == null && auth?.isLoggedIn == true)
-          StatePlaceholder(
+    if (model == null) {
+      return auth?.isLoggedIn == true
+          ? LaundryState(
               icon: Icons.privacy_tip_outlined,
               title: '请先确认最新协议',
               actionLabel: '查看协议',
               onAction: () => showRequiredLegalConsentDialog(context,
                   requiresEduDataConsent: auth?.user?.eduAuthorized ?? false))
-        else if (model == null)
-          StatePlaceholder(
+          : LaundryState(
               icon: Icons.person_outline_rounded,
-              title: '登录后使用洗衣服务',
-              subtitle: '登录沈理校园后，选择宿舍楼、查看洗衣机和设置取衣提醒。',
+              title: '登录后使用宿舍设备',
+              subtitle: '登录沈理校园后，选好几号楼，就能看本楼的机器和接收取衣提醒。',
               actionLabel: '登录沈理校园',
               onAction: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const LoginScreen())))
-        else if (!model.ready || model.cleanupFailed)
-          StatePlaceholder(
-              loading: model.loading,
-              icon: Icons.lock_outline_rounded,
-              title: model.error ?? '正在读取本机收藏',
-              actionLabel: model.loading ? null : '重试',
-              onAction: model.cleanupFailed ? model.disconnect : model.init)
-        else ...[
-          LaundryTimer(model),
-          LaundryDirectory(model),
-        ],
-        const SizedBox(height: 16),
-        LaundryCard([
-          LaundryRow('打开 U净',
-              note: '选程序、付款和启动', press: () => openUjing(context)),
-          if (auth?.user?.isAdmin == true && model?.home != null)
-            LaundryRow('管理楼栋和洗衣机',
-                divider: true,
-                press: () => laundryPanel<void>(context, LaundryAdmin(model!),
-                    name: 'admin')),
-          if (model != null && model.api.enabled && model.ready)
-            LaundryRow(model.connected ? '解绑 U净 账号' : '绑定 U净 账号',
-                divider: true,
-                press: model.loading ? null : () => _manage(model)),
-        ]),
-        if (model != null && model.ready) ..._personal(model, tokens),
-      ],
-    ];
-    return AppPageBackground(builder: (context) {
-      Widget page = SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children));
-      if (!_dryer && model != null && model.ready) {
-        page = AppRefreshIndicator(
-            color: tokens.primary,
-            onRefresh: () async {
-              await Future.wait([
-                model.reloadBuilding(),
-                if (model.connected) model.refresh()
-              ]);
-            },
-            child: page);
-      }
-      return Scaffold(
-          backgroundColor: AppPageBackground.color(context, tokens.background),
-          body: SafeArea(
-              child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 680),
-                      child: page))));
-    });
-  }
-
-  Future<void> _manage(LaundryController model) async {
-    if (!model.connected) {
-      await laundryPanel<void>(context, ConnectUjing(model), name: 'connect');
-      return;
+                  MaterialPageRoute<void>(
+                      builder: (_) => const LoginScreen())));
     }
-    final confirmed = await AppFeedback.confirmDanger(context,
-        title: '断开 U净 连接？',
-        message: '清除本机登录凭据和取衣提醒，保留收藏。U净 中的订单不受影响。',
-        confirmText: '断开');
-    if (confirmed && mounted && model.active) await model.disconnect();
+    return LaundryState(
+        loading: model.loading,
+        icon: Icons.lock_outline_rounded,
+        title: model.error ?? '正在读取本机收藏',
+        actionLabel: model.loading ? null : '重试',
+        onAction: model.cleanupFailed ? model.disconnect : model.init);
   }
 
-  List<Widget> _personal(LaundryController model, AppThemeTokens tokens) {
-    final displayed = model.home?.washers.map((w) => w.code).toSet() ?? {};
-    final items = model.favorites
-        .where((w) => model.api.enabled || !displayed.contains(w.code))
-        .toList();
-    final free =
-        items.where((w) => model.states[w.code]?.free == true).toList();
-    final filter = model.connected && _onlyFree;
+  List<Widget> _water(LaundryController model, Dorm? building) => [
+        if (model.directoryError != null ||
+            model.home == null ||
+            !model.directoryCurrent)
+          LaundryState(
+              loading: model.directoryError == null,
+              icon: Icons.cloud_off_outlined,
+              title: model.directoryError ?? '正在读取宿舍楼',
+              actionLabel: model.directoryError == null ? null : '重试',
+              onAction: model.reloadBuilding)
+        else if (building == null)
+          LaundryState(
+              icon: Icons.apartment_outlined,
+              title: '先选你住的楼',
+              actionLabel: '选择楼栋',
+              onAction: () => _pickHome(model))
+        else
+          WaterSection(model, building),
+        if (model.water case final water?)
+          LaundryShortcuts([
+            LaundryShortcuts.art(
+                AppArt.history, '使用记录', () => showWaterRecords(context, water)),
+            LaundryShortcuts.art(AppArt.support, '账号与帮助', () => _account(model),
+                badge: model.waiting?.length ?? 0),
+          ])
+        else
+          _help(model),
+      ];
+
+  List<Widget> _washer(LaundryController model) {
+    final message = model.error ?? model.pickupError;
     return [
-      if (model.api.enabled && model.error != null)
-        SettingsSection(children: [
-          SettingsTile(
-              title: model.error!,
-              danger: true,
-              trailing: Text(model.connected ? '重试' : '重新连接'),
-              showChevron: false,
-              enabled: !model.loading,
-              onTap: model.connected ? model.refresh : () => _manage(model))
-        ]),
-      if (model.connected) ...[
-        if (model.loading) const LinearProgressIndicator(),
-        if (model.orders.isNotEmpty) ...[
-          const LaundryTitle('我的洗衣'),
-          SettingsSection(children: [
-            for (final order in model.orders) _order(model, order)
-          ]),
-        ],
-        const SizedBox(height: 16),
-        LaundryCard([
-          LaundryRow('附近洗衣房',
-              note: '按校区查空闲和套餐', press: () => showLaundryRooms(context, model))
-        ]),
+      if (model.api.enabled && message != null) _notice(model, message),
+      if (model.orders.isEmpty)
+        _start(model)
+      else ...[
+        LaundryOrders(model),
+        _block(AppArt.scan, '扫码洗衣', () => scanDorm(context, model)),
       ],
-      if (items.isNotEmpty ||
-          model.api.enabled ||
-          model.directoryError != null) ...[
-        LaundryTitle('本机收藏', actions: [
-          IconButton(
-              tooltip: '收藏洗衣机',
-              onPressed: model.loading
-                  ? null
-                  : () => laundrySheet(context, EditWasher(model)),
-              icon: const Icon(Icons.add_rounded)),
-        ]),
-        if (model.connected && items.isNotEmpty)
-          Row(children: [
-            Expanded(child: Text('${free.length} 台空闲')),
-            TextButton.icon(
-                onPressed: () => setState(() => _onlyFree = !_onlyFree),
-                icon: Icon(filter
-                    ? Icons.check_circle_rounded
-                    : Icons.circle_outlined),
-                label: const Text('只看空闲'))
-          ]),
-        if (items.isNotEmpty)
-          SettingsSection(children: [
-            if (filter && free.isEmpty)
-              const Padding(
-                  padding: EdgeInsets.all(16), child: Text('未查到空闲设备')),
-            for (final item in filter ? free : items) _tile(tokens, model, item)
-          ]),
-      ]
+      if (model.favorites.isNotEmpty) ..._favorites(model),
+      LaundryDirectory(model),
+      LaundryShortcuts([
+        LaundryShortcuts.art(
+            AppArt.history, '使用记录', () => showWashHistory(context, model)),
+        LaundryShortcuts.art(
+            AppArt.papers,
+            '费用试算',
+            () => laundryPanel<void>(context, WashEstimate(model),
+                name: 'estimate')),
+        LaundryShortcuts.art(AppArt.support, '账号与帮助', () => _account(model),
+            badge: model.waiting?.length ?? 0),
+      ]),
     ];
   }
 
-  Widget _tile(
-      AppThemeTokens tokens, LaundryController model, FavoriteWasher item) {
-    final state = model.states[item.code];
-    final name =
-        item.name.isNotEmpty ? item.name : '设备尾号 ${item.code.substring(14)}';
-    final text = model.api.enabled
-        ? state?.reason ?? (model.loading ? '查询中' : '未查询')
-        : null;
-    final color = state?.free == true ? tokens.success : tokens.textSecondary;
-    final subtitle = [
-      if (item.room.isNotEmpty) item.room,
-      if (state != null && state.label.isNotEmpty) state.label
-    ].join(' · ');
-    return SettingsTile(
-      title: name,
-      subtitle: subtitle,
-      customIcon: CircleAvatar(
-          radius: 20,
-          backgroundColor: color.withValues(alpha: .10),
-          child: Icon(Icons.local_laundry_service_outlined, color: color)),
-      value: text,
-      valueColor: color,
-      onTap: () async {
-        final action = await showAppActionSheet<String>(
-            context: context,
-            routeSettings: const RouteSettings(name: 'dorm/actions'),
-            title: name,
-            actions: [
-              if (model.home != null && model.directoryError == null)
-                const AppSheetAction('register', '查找或登记共享位置',
-                    subtitle: '仅向校园服务发送设备码，确认保存后共享'),
-              if (state != null)
-                AppSheetAction('program', '查看洗衣套餐', subtitle: text),
-              if (model.api.enabled && !model.connected)
-                const AppSheetAction('login', '连接 U净 查询状态和套餐'),
-              const AppSheetAction('open', '打开 U净 首页',
-                  subtitle: '请在现场核对机号，使用 U净 扫码下单'),
-              const AppSheetAction('link', '打开机身链接', subtitle: '通过系统浏览器访问 U净'),
-              if (!model.loading) const AppSheetAction('edit', '编辑或移除收藏'),
-            ]);
-        if (!mounted || !model.active || action == null) return;
-        switch (action) {
-          case 'register':
-            await lookupWasher(context, model, item.code);
-          case 'program':
-            showPrograms(context, model, name: name, deviceId: state!.deviceId);
-          case 'login':
-            await _manage(model);
-          case 'open':
-            await openUjing(context);
-          case 'link':
-            await openUjing(context, link: washerLink(item.code));
-          case 'edit':
-            await laundrySheet(context, EditWasher(model, initial: item));
-        }
-      },
-    );
+  Widget _notice(LaundryController model, String message) {
+    final t = AppThemeTokens.of(context);
+    return SettingsSection(children: [
+      Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          child: Row(children: [
+            Icon(Icons.info_outline_rounded, size: 20, color: t.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(message,
+                    style: TextStyle(
+                        fontSize: 15, height: 1.4, color: t.textPrimary))),
+            LaundryLink(
+                model.connected ? '重试' : '重新绑定',
+                model.loading
+                    ? null
+                    : model.connected
+                        ? model.refresh
+                        : () => connectUjing(context, model)),
+          ]))
+    ]);
   }
 
-  // 只重绘可见的计时行。手动提醒仅到点更新一次，不每秒刷新列表。
-  Widget _until(DateTime? end, Widget Function(Duration?) build,
-      {bool countdown = false}) {
-    if (end == null) return build(null);
-    return Builder(builder: (context) {
-      final left = end.difference(DateTime.now());
-      if (left <= Duration.zero) return build(null);
-      return StreamBuilder<int>(
-          stream: Stream.periodic(
-                  countdown ? const Duration(seconds: 1) : left, (i) => i)
-              .takeWhile((_) => end.isAfter(DateTime.now())),
-          builder: (context, _) {
-            final remaining = end.difference(DateTime.now());
-            return build(remaining > Duration.zero ? remaining : null);
-          });
-    });
+  // 没有订单时的首要操作。未绑定时先引导绑定。
+  Widget _start(LaundryController model) {
+    final home = model.home;
+    final brands = model.directoryCurrent
+        ? home!.brands(model.viewing ?? home.selected, DormDevice.washer)
+        : const <DormBrand>[];
+    if (brands.isNotEmpty && brands.every((b) => b != DormBrand.ujing)) {
+      return LaundryHero(
+          title: '扫机身码洗衣',
+          note: '到机器旁扫一下，\n付款后按面板启动',
+          brands: brands,
+          children: [
+            const SizedBox(height: 16),
+            LaundryButton('扫码洗衣', () => scanDorm(context, model)),
+          ]);
+    }
+    final bind = model.api.enabled && !model.connected;
+    final String title, note;
+    if (bind) {
+      title = '先绑定 U净 账号';
+      note =
+          model.api.checkoutEnabled ? '绑一次，以后洗衣\n不用再跳小程序' : '绑一次，就能查空闲、\n价格和进度';
+    } else {
+      title = '扫机身码洗衣';
+      note = model.api.checkoutEnabled
+          ? '选程序、启动、取消，\n都在这里完成'
+          : model.connected
+              ? '先看状态和价格，\n再去 U净 付款启动'
+              : '识别机器后去 U净 付款启动';
+    }
+    return LaundryHero(title: title, note: note, brands: brands, children: [
+      const SizedBox(height: 16),
+      LaundryButtons([
+        if (bind) LaundryButton('绑定账号', () => connectUjing(context, model)),
+        LaundryButton(bind ? '扫码看看' : '扫码洗衣', () => scanDorm(context, model),
+            soft: bind),
+        if (!bind && !model.connected)
+          LaundryButton('打开 U净', () => openUjing(context), soft: true),
+      ])
+    ]);
   }
 
-  Widget _order(LaundryController model, WashProgress order) =>
-      _until(order.finish, (remaining) {
-        final end = order.finish;
-        final String? subtitle;
-        if (remaining != null) {
-          final seconds =
-              remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
-          subtitle =
-              '剩余 ${remaining.inMinutes}:$seconds · 预计 ${clockTime(end!)} 洗完';
-        } else if (end != null) {
-          subtitle = '预计时间已到，请刷新';
-        } else {
-          subtitle = order.label.isEmpty ? null : order.phase;
-        }
-        return SettingsTile(
-            title: order.label.isEmpty ? order.phase : order.label,
-            subtitle: subtitle,
-            maxSubtitleLines: 4,
-            enabled: !model.changingAlarm,
-            value: remaining == null ? '刷新' : '提醒我',
-            onTap: remaining == null
-                ? model.refresh
-                : () => chooseLaundryAlarm(context, model, finish: end));
-      }, countdown: true);
+  Widget _block(AppArt art, String label, VoidCallback press) =>
+      SettingsSection(children: [
+        Material(
+            color: Colors.transparent,
+            child: InkWell(
+                onTap: press,
+                child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+                    child: Row(children: [
+                      AppArtIcon(art),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Text(label,
+                              style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      AppThemeTokens.of(context).textPrimary)))
+                    ]))))
+      ]);
+
+  List<Widget> _favorites(LaundryController model) {
+    final t = AppThemeTokens.of(context);
+    final filter = model.connected && _onlyFree;
+    final items = [
+      for (final w in model.favorites)
+        if (!filter || model.states[w.code]?.free == true) w
+    ];
+    return [
+      LaundryTitle('常用', actions: [
+        if (model.connected)
+          LaundryLink(filter ? '看全部' : '只看空闲',
+              () => setState(() => _onlyFree = !_onlyFree)),
+      ]),
+      SettingsSection(children: [
+        if (items.isEmpty)
+          Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text('常用的都在用', style: laundryNote(context))),
+        for (final item in items)
+          SettingsTile(
+              title: favoriteName(item),
+              subtitle: [
+                if (item.room.isNotEmpty) item.room,
+                if (model.states[item.code]?.number.isNotEmpty == true)
+                  '${model.states[item.code]!.number} 号机'
+              ].join(' · '),
+              value: washerStatus(model, item.code, long: true),
+              valueColor: model.states[item.code]?.free == true
+                  ? AppColors.successText(t.isDark)
+                  : null,
+              onTap: () => openWasher(context, model, item.code)),
+      ]),
+    ];
+  }
 }

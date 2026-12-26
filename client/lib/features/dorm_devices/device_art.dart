@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_motion.dart';
 import '../../widgets/app_art_icon.dart';
+import 'dorm_platform.dart';
 
 class DeviceArt extends StatelessWidget {
-  const DeviceArt({super.key, this.running = false, this.dryer = false});
-  final bool running, dryer;
+  const DeviceArt(
+      {super.key, this.running = false, this.device = DormDevice.washer});
+  final bool running;
+  final DormDevice device;
 
   @override
   Widget build(BuildContext context) {
@@ -14,7 +17,11 @@ class DeviceArt extends StatelessWidget {
       return const _MovingWater();
     }
     return Image.asset(
-        dryer ? 'assets/icons/entry/dryer.webp' : AppArt.laundry.asset,
+        switch (device) {
+          DormDevice.washer => AppArt.laundry.asset,
+          DormDevice.dryer => 'assets/icons/entry/dryer.webp',
+          DormDevice.water => 'assets/icons/entry/water.webp',
+        },
         excludeFromSemantics: true,
         filterQuality: FilterQuality.medium);
   }

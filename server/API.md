@@ -464,6 +464,22 @@ FEED-H1 加固：
 
 **文件生命周期**：`/upload` → `temporary/private` → 投稿 `ClaimPrivateFiles` → `active/private` → 管理员通过 `ClaimPublicImageFiles` → `active/public`；驳回保持 `private`；下架仅业务隐藏，不强制 revoke（文件可能被其他公开业务引用）。
 
+## 宿舍设备
+
+`GET /api/dorm` 与下列新平台接口同样要求登录和当前协议确认。写操作复用洗衣限流。旧 `/api/laundry` 仍只返回 U净 洗衣机，响应格式不变。
+
+| 方法和路径 | 请求及结果 |
+| --- | --- |
+| GET `/api/dorm?building_id=14` | 返回 `buildings`（每项含 `brands`，值为平台数组）、`home_id`、`building_id`、`devices`。不传 `building_id` 时看住处。只读，不改绑定。`devices` 含该楼已公开的 U净 洗衣机、新平台设备，以及本人待审设备（`pending: true`）。每台含 `id`（U净 没有）、`code`、`brand`、`device`、`building_id`、`floor`、`position`、`pending`、`mine`。 |
+| POST `/api/dorm/lookup` | 传 `brand`、`code`，返回 `device` 或 null。只查新平台，以及本人待审的该平台设备。 |
+| POST `/api/dorm/devices` | 登记非 U净 设备，传 `brand`、`code`、`device`、`building_id`、`floor`、`position`。返回 `device` 和 `pending: true`。登记人立刻能在列表里看到。维码器编号为 `^[0-9A-Za-z]{4,32}$`。慧生活798 和企鹅共享在取得真实样本前返回 400。 |
+| PUT `/api/dorm/devices/:id` | 登记人或管理员改 `building_id`、`floor`、`position`，立即生效。不是登记人也不是管理员时返回 403 和「只有登记人或管理员可以改位置」。 |
+| GET `/api/admin/dorm/pending` | 待审的新平台设备。 |
+| POST `/api/admin/dorm/devices/:id/review` | `{"decision":"approve"}` 或 `reject`。驳回即删除该行。 |
+| DELETE `/api/admin/dorm/devices/:id` | 管理员删除。 |
+
+新平台设备写在 `dorm_devices`，不改 `shared_washers`。洗衣机位置占用同时查两张表。注销时删除本人待审的新平台行，已公开的行去掉登记人。
+
 ## 洗衣吹风
 
 所有路径要求有效校园登录和当前基础协议确认，包括读取与查找。未登录返回 401，未确认或撤销返回 403。管理路径另需现有 `admin` 或 `super_admin` 权限。新增、换楼、取消绑定、纠错和管理写入复用账号窗口限流，同一 Go 实例每账号合计每分钟 20 次，超额返回 429 `laundry_rate_limited` 和 `Retry-After`。请求和响应均为 JSON，楼栋选择只取当前会话账号，不接受指定目标账号。
@@ -473,16 +489,28 @@ FEED-H1 加固：
 | GET `/api/laundry` | 返回 `buildings`（每项为 `id,name,active`）、本人 `building_id`（未绑定为 null）、本楼 `washers`（未绑定为空数组）。按楼层和序号升序。保留停用楼名称用于展示旧数据。 |
 | PUT 或 DELETE `/api/laundry/building` | PUT 传 `{"building_id":8}` 绑定或换楼，DELETE 无请求体，清除绑定。成功返回 `{"ok":true}`。不改变共享登记。 |
 | POST `/api/laundry/lookup` | 只读，传 `{"code":"000000000000000001"}`，返回 `{"washer":登记或null}`，可查到其他楼并保持绑定不变。 |
-| POST `/api/laundry/washers` | 主动登记。只传下述四字段。成功返回 `{"washer":登记,"pending":false}`。 |
+| POST `/api/laundry/washers` | 只传下述四字段。返回 `{"washer":申请位置,"pending":true}`，管理员审核通过前首页、楼栋机器列表和查找均不可见。 |
+| GET `/api/laundry/registrations` | 仅本人待审申请。`registrations` 数组每项包括登记四字段、整数 `id` 和 `created_at`，按申请 ID 升序。 |
+| GET `/api/admin/laundry/registrations` | 管理员查看全部待审，结构同上。 |
+| POST `/api/admin/laundry/registrations/:id/review` | 按申请 ID 传 `{"decision":"approve"}` 或 `{"decision":"reject"}`。通过后发布原申请，驳回后可重提。成功均移除待审并返回 `{"ok":true}`。重复审核返回 404。楼栋停用或位置已被占用时通过返回 409，保留待审。 |
 | PUT `/api/laundry/washers` | 按设备码更正位置，同上四字段。登记人和管理员立即生效，其他账号的意见未达成一致时返回 200、`pending:true` 和当前有效登记。 |
 | POST `/api/admin/laundry/buildings` | `{"name":"新苑"}`，名称去首尾空白，1 至 32 字符，不能重名。可附 `active`，默认启用。返回楼栋。 |
 | PATCH `/api/admin/laundry/buildings/:id` | 传 `name` 或 `active`，可同时传两项。改名和停用都保留原 ID、绑定和机器。 |
 | GET `/api/admin/laundry/washers?building_id=8` | 管理员读取指定楼栋的 `washers`，无住户信息。 |
 | PUT 或 DELETE `/api/admin/laundry/washers` | PUT 同纠错四字段，直接修改。DELETE 请求体只传 `code`，移除登记及对应纠错。 |
 
-共享登记形如 `{"code":"000000000000000001","building_id":8,"floor":3,"position":2}`。设备码为 18 位数字字符串，楼层与从门口数的序号为 1 至 99 的整数，楼栋由服务端下发。不存在的楼或停用楼不可作为新目标，返回 409 `building_inactive`。无效输入返回 400，纠错时目标已删除返回 404。重复登记设备码或占用现有位置返回 409 `washer_conflict`，`washer` 为已有登记，优先返回同码机器。所有成功和冲突响应均无登记人、投票人、住户名单和本机备注。
+共享登记形如 `{"code":"000000000000000001","building_id":8,"floor":3,"position":2}`。设备码为 18 位数字字符串，楼层与从门口数的序号为 1 至 99 的整数，楼栋由服务端下发。不存在的楼或停用楼不可作为新目标，返回 409 `building_inactive`。无效输入返回 400，纠错时目标已删除返回 404。重复待审设备码或位置返回 409 `washer_pending`，不返回申请详情。重复已发布设备码或占用现有位置返回 409 `washer_conflict`，`washer` 为已有登记，优先返回同码机器。所有成功和冲突响应均无登记人、投票人、住户名单和本机备注。
 
-设备码主键、楼栋与楼层及序号组合唯一索引共同约束写入。事务按账号、目标楼栋、纠错设备加锁。每账号每台只保留一个待处理意见，重交覆盖，提交原位置撤回本人意见。两个不同账号同意同一目标后更新位置并清空该机意见。管理员删除后可重新登记。注销时清除本人绑定、意见及登记人关联，保留共享位置。个人数据导出仅含本人的楼栋 ID，公开资料不含此项。迁移与回退见[接入决策](../docs/design/dorm-devices.md)。
+设备码主键、楼栋与楼层及序号组合唯一索引共同约束写入。事务按账号、目标楼栋、纠错设备加锁。每账号每台只保留一个待处理意见，重交覆盖，提交原位置撤回本人意见。两个不同账号同意同一目标后更新位置并清空该机意见。管理员删除后可重新登记。注销时清除本人绑定、待审申请、意见及登记人关联，保留共享位置。个人数据导出仅含本人的楼栋 ID，公开资料不含此项。启动迁移新增 `washer_registrations`，保留历史已发布机器。回退到直接发布的旧版本前须关闭登记写入口，保留待审表。
+
+### 洗衣进度共享与一次性空闲提醒
+
+以下接口沿用洗衣模块登录和协议同意校验。时间使用 RFC 3339。
+
+- `GET /api/laundry/live` 返回本楼的 `estimates`（机器码到预计结束时间）、本人 `own` 共享列表、`subscription`（无则 null）、本楼两分钟内的反馈 `observations` 和订阅开关 `subscriptions_enabled`。其他用户看不到共享者账号。时间由客户端提供，仅供估算。
+- `PUT /api/laundry/share` 提交 `{"code":"123456789012345678","ends_at":"2026-12-26T13:30:00Z"}`，时间须在未来三小时内。新建只接受本人绑定楼栋的已上线设备，一机一条，冲突返回 409。更新时带原记录 `id`。撤回用 `DELETE /api/laundry/share`，请求体为 `{"id":1}`。只操作本人的记录。
+- `PUT /api/laundry/subscription` 提交 `building_id` 表示整栋，加 `floor` 表示整层，或加 `code` 指定一台。仅限绑定的楼栋，每人一条，新建覆盖旧订阅，两小时失效。`DELETE /api/laundry/subscription` 取消本人订阅。
+- `PUT /api/laundry/observations` 接收 `items` 数组（每批 1 至 100 条），每条含 `code`、布尔值 `free` 和 RFC 3339 格式的 `observed_at`。仅接受本楼已上线设备，按时间保留最新反馈，两分钟失效。每分钟检查订阅后产生的有效反馈，空闲时生成站内提醒，已启用推送的用户另走极光。反馈未经 U净 服务端核验，不用于交易或设备控制。服务器不请求 U净。
 
 ## 6. 消息与通知 (Messages)
 
@@ -602,7 +630,9 @@ FEED-H1 加固：
 
 以下接口均要求本站登录，依次检查 `AI_AGENT_DEVICE_ENABLED`（默认关闭）、`AI_AGENT_DEVICE_USER_IDS`（逗号分隔，空名单放行所有登录账号）和有效教务配置（`models.HasAcademicConfig`）。端侧开关独立于 `AI_ENABLED`、`AI_AGENT_ENABLED`。拒绝时返回 403，错误码依次为 `agent_disabled`、`agent_not_allowed`、`agent_edu_required`。收到最后一种错误时引导绑定教务。
 
-- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、tools、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。预算含 timeout_seconds、max_rounds、max_tools_per_round 和 max_calls。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、tools、skills、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。skills 按本次可用工具生成指引，不授予权限。预算含 timeout_seconds、max_rounds、max_tools_per_round、max_calls 和可选的 context_tokens（默认 32768，供 App 选择上下文，旧版本可忽略）。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+  - 仅当考试识别器已就绪且客户端支持时下发 `propose_exam_import`。未下发时，通知技能只整理考试信息。
+  - 复习规划先查考试和空档。支持 `propose_study_plan` 的 App 接收整份计划提案，参数为 `{title, tasks: [{title, start, end}]}`，起止时间为本地 ISO 8601 日期时间，精确到分钟。一次最多连续 14 天，每天最多 3 项，每项最多 2 小时。用户勾选并确认后由 App 复核并逐项添加到个人日历。旧客户端继续用表格展示，并可按本人要求用 `propose_calendar_event` 提议单项添加。
 - `GET /api/ai/agent/policies?query=转专业 条件` 检索随服务端发布的学校规定原文，返回 `items`，每项含 `title`、`effective_from`（未知时省略）和 `text`，最多四段，没有匹配时为空数组。不计任务额度。
 - `POST /api/ai/agent/completions` 使用 OpenAI Chat Completions JSON，最大 8 MiB。model 必须匹配 AI_CHAT_MODEL。同一任务的每次请求使用相同的 `X-Agent-Task-Id` UUID。模型或任务 ID 错误返回 400，超长返回 413。服务端通过 AI_BASE_URL 和 AI_API_KEY 请求中转站。流式请求强制开启 stream_options.include_usage，并逐块转发 SSE。普通响应保留中转站状态码和正文。
 - 北京时间零点重置。AI_AGENT_DAILY_TASK_LIMIT 默认 5，AI_AGENT_TASK_MAX_CALLS 默认 12。超限返回 429 和 `agent_daily_limit` 或 `agent_task_limit`。AI_QUOTA_EXEMPT_USER_IDS 仅免每日限制，返回 unlimited=true、remaining=-1。一次调用在输出前失败时释放该调用的占位，仍计入该任务的调用次数。当天同任务存在其他在途或成功调用时仍占一次日额度。
@@ -616,7 +646,9 @@ FEED-H1 加固：
 | PUT | `/api/ai/personal-data-access` | 用 `scope` 和 `policy` 更新本账号的单项偏好，策略为 `ask`、`always` 或 `never`。 |
 | PUT | `/api/user/competition-capability-profile/ai-access` | 用 `enabled` 更新本账号的竞赛画像 AI 解释授权。 |
 
-`GET /api/ai/capabilities` 同时返回 `services` 和总览路径。连接范围仍由本人连接接口管理。机器人 runtime 新增 `publication`，每项含 `action`、`reason`、`message`。插件仅在 `/bot/policy` 包含 `publication_controls_supported: true` 时在心跳附加本机评论与发帖开关。详见[统一权限契约](../docs/design/adr/006-ai-permission-management.md)。
+`GET /api/ai/capabilities` 同时返回 `services` 和总览路径。`device_agent` 表示 App 校园助手站点开关，账号准入以 `/api/ai/agent/config` 为准。`campus_agent` 和顶层 `chat_enabled` 仍表示旧版服务端问答。
+
+连接范围仍由本人连接接口管理。机器人 runtime 新增 `publication`，每项含 `action`、`reason`、`message`。插件仅在 `/bot/policy` 包含 `publication_controls_supported: true` 时在心跳附加本机评论与发帖开关。详见[统一权限契约](../docs/design/adr/006-ai-permission-management.md)。
 
 ### 其他公共服务
 

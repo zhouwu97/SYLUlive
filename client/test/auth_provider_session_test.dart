@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 
 class _QueuedAuthAdapter implements HttpClientAdapter {
@@ -644,6 +645,32 @@ void main() {
     expect(provider.token, 'new-token');
     expect(provider.user?.id, 2);
     expect(provider.authState, AuthState.authenticated);
+  });
+
+  test('注销失败保留洗衣记录，注销成功只清理发起账号且不退出新账号', () async {
+    AppPreferencesStore.setMockInitialValues({
+      'laundry_history_1': ['old'],
+      'laundry_history_2': ['new'],
+    });
+    addTearDown(() => AppPreferencesStore.setMockInitialValues({}));
+    final prefs = await AppPreferencesStore.getInstance();
+    final adapter = _QueuedAuthAdapter()
+      ..enqueue(400, {'error': '密码错误'})
+      ..enqueue(200, {'success': true});
+    final provider = _provider(adapter, _FakeAuthCredentialStore());
+    await provider.applyAuthPayload('old-token', _userJson(1));
+    expect((await provider.deleteAccount('wrong')).success, isFalse);
+    expect(prefs.containsKey('laundry_history_1'), isTrue);
+
+    adapter.holdNext();
+    final deletion = provider.deleteAccount('password');
+    await adapter.held;
+    await provider.applyAuthPayload('new-token', _userJson(2));
+    adapter.release();
+    expect((await deletion).success, isTrue);
+    expect(prefs.containsKey('laundry_history_1'), isFalse);
+    expect(prefs.getStringList('laundry_history_2'), ['new']);
+    expect(provider.user?.id, 2);
   });
 
   test('确认新版协议后以服务端状态更新本地会话', () async {

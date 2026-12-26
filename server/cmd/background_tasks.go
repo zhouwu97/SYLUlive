@@ -111,6 +111,11 @@ func (b *backgroundTasks) startAI(db *gorm.DB, cfg *config.Config, runtime aiSer
 
 func (b *backgroundTasks) startJobs(db *gorm.DB, cfg *config.Config, school schoolServices, storage examPaperStorage, campus []*services.CampusSyncService) {
 	appCtx := b.ctx
+	b.every(time.Minute, func(time.Time) {
+		if err := services.PollLaundry(db.WithContext(b.ctx), cfg.JPushAppKey, cfg.JPushMasterSecret); err != nil {
+			log.Printf("洗衣提醒同步失败: %v", err)
+		}
+	})
 	if cfg.JWCSyncEnabled {
 		b.wg.Go(func() { tasks.StartCampusSyncTask(appCtx, campus, cfg) })
 	}

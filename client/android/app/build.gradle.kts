@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 import java.io.FileInputStream
 
 plugins {
@@ -7,7 +8,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// 与 Flutter 入口共用构建开关，常规包不合入支付 SDK 和它的 Manifest。
+val laundryCheckout = providers.gradleProperty("dart-defines").orNull
+    ?.split(",")?.any {
+        String(Base64.getDecoder().decode(it)) == "UJING_CHECKOUT=true"
+    } == true
+
 android {
+    sourceSets.getByName("main").java.srcDir(
+        if (laundryCheckout) "src/checkout/kotlin" else "src/official/kotlin"
+    )
     namespace = "com.example.shenliyuan"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
@@ -105,6 +115,7 @@ flutter {
 }
 
 dependencies {
+    if (laundryCheckout) implementation("com.alipay.sdk:alipaysdk-android:15.8.43")
     implementation("com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:1.2.2")
 

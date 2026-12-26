@@ -190,6 +190,9 @@ func ReviewWasher(db *gorm.DB, id uint, approve bool) error {
 }
 
 func clearMachine(tx *gorm.DB, code string) error {
+	if err := tx.Where("code = ?", code).Delete(&models.WasherObservation{}).Error; err != nil {
+		return err
+	}
 	if err := tx.Where("code = ?", code).Delete(&models.WasherShare{}).Error; err != nil {
 		return err
 	}

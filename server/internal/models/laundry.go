@@ -56,7 +56,13 @@ type WasherShare struct {
 	EndsAt    time.Time `gorm:"index;not null" json:"ends_at"`
 }
 
+type WasherObservation struct {
+	Code       string    `gorm:"primaryKey;size:18" json:"code"`
+	Free       bool      `json:"free"`
+	ObservedAt time.Time `gorm:"index;not null" json:"observed_at"`
+}
 type WasherSubscription struct {
+	CreatedAt  time.Time `json:"-"`
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	UserID     uint      `gorm:"uniqueIndex;not null" json:"-"`
 	BuildingID uint      `gorm:"index;not null" json:"building_id"`
@@ -92,7 +98,7 @@ func ClearLaundryLive(tx *gorm.DB, id uint) error {
 const InitialDormBuildings = 17
 
 func MigrateLaundry(db *gorm.DB) error {
-	if err := db.AutoMigrate(&DormBuilding{}, &DormBinding{}, &SharedWasher{}, &WasherRegistration{}, &WasherCorrection{}, &WasherShare{}, &WasherSubscription{}, &DormDevice{}); err != nil {
+	if err := db.AutoMigrate(&DormBuilding{}, &DormBinding{}, &SharedWasher{}, &WasherRegistration{}, &WasherCorrection{}, &WasherShare{}, &WasherSubscription{}, &WasherObservation{}, &DormDevice{}); err != nil {
 		return err
 	}
 	// 迁移按稳定种子标识补缺，管理员改名或停用后重启不覆盖。

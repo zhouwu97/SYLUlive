@@ -1,13 +1,9 @@
 package services
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
-	"os"
+
 	"time"
 
 	"gorm.io/gorm"
@@ -18,18 +14,22 @@ import (
 
 var ErrShareConflict = errors.New("该机器已有共享进度，请刷新")
 
-func LaundryPollingEnabled() bool { return os.Getenv("LAUNDRY_STATUS_TOKEN") != "" }
+const observationLife = 2 * time.Minute
 
 type LaundrySnapshot struct {
-	Estimates    map[string]time.Time       `json:"estimates"`
-	Own          []models.WasherShare       `json:"own"`
-	Subscription *models.WasherSubscription `json:"subscription"`
-	Polling      bool                       `json:"polling"`
+	Estimates            map[string]time.Time       `json:"estimates"`
+	Own                  []models.WasherShare       `json:"own"`
+	Subscription         *models.WasherSubscription `json:"subscription"`
+	Observations         []models.WasherObservation `json:"observations"`
+	SubscriptionsEnabled bool                       `json:"subscriptions_enabled"`
 }
 
 func LaundryLive(db *gorm.DB, user uint) (LaundrySnapshot, error) {
 	now := time.Now().UTC()
-	s := LaundrySnapshot{Estimates: map[string]time.Time{}, Polling: LaundryPollingEnabled()}
+	s := LaundrySnapshot{Estimates: map[string]time.Time{}, SubscriptionsEnabled: true}
+	if err := db.Table("washer_observations AS o").Select("o.*").Joins("JOIN shared_washers w ON w.code=o.code JOIN dorm_bindings b ON b.building_id=w.building_id JOIN dorm_buildings d ON d.id=w.building_id").Where("b.user_id=? AND d.active=? AND o.observed_at>?", user, true, now.Add(-observationLife)).Scan(&s.Observations).Error; err != nil {
+		return s, err
+	}
 	var rows []models.WasherShare
 	err := db.Table("washer_shares AS s").Select("s.code, s.ends_at").
 		Joins("JOIN shared_washers w ON w.code = s.code JOIN dorm_bindings b ON b.building_id = w.building_id JOIN dorm_buildings d ON d.id = w.building_id").
@@ -101,9 +101,14 @@ func machines(db *gorm.DB, s models.WasherSubscription) *gorm.DB {
 }
 
 func SubscribeLaundry(db *gorm.DB, s *models.WasherSubscription) error {
+	s.CreatedAt = time.Now().UTC()
 	s.ExpiresAt = s.ExpiresAt.UTC()
 	return db.Transaction(func(tx *gorm.DB) error {
 		if _, err := laundryTarget(tx, s.UserID, s.BuildingID); err != nil {
+			return err
+		}
+		var binding models.DormBinding
+		if err := tx.Where("user_id=? AND building_id=?", s.UserID, s.BuildingID).Take(&binding).Error; err != nil {
 			return err
 		}
 		var machine models.SharedWasher
@@ -117,40 +122,33 @@ func SubscribeLaundry(db *gorm.DB, s *models.WasherSubscription) error {
 	})
 }
 
-// 只接受设备接口明确返回的空闲信号。到点、网络异常或缺少字段都不能触发通知。
-func checkWasher(ctx context.Context, code string) bool {
-	body, _ := json.Marshal(map[string]string{"qrCode": "https://q.ujing.com.cn/ucqrc/index.html?cd=" + code})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://phoenix.ujing.online/api/v1/devices/scanWasherCode", bytes.NewReader(body))
-	if err != nil {
-		return false
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-app-code", "BA")
-	req.Header.Set("Authorization", "Bearer "+os.Getenv("LAUNDRY_STATUS_TOKEN"))
-	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-	var data struct {
-		Code json.Number
-		Data struct {
-			Result struct{ CreateOrderEnabled any }
+// 手机报告仅用于展示和提醒，不能修改订单或其他用户的共享进度。
+func ReportLaundry(db *gorm.DB, user uint, rows []models.WasherObservation) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var binding models.DormBinding
+		if err := tx.Where("user_id = ?", user).Take(&binding).Error; err != nil {
+			return err
 		}
-	}
-	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&data) != nil || data.Code != "0" {
-		return false
-	}
-	switch data.Data.Result.CreateOrderEnabled {
-	case true, float64(1), "1", "true":
-		return true
-	}
-	return false
+		if _, err := laundryTarget(tx, user, binding.BuildingID); err != nil {
+			return err
+		}
+		codes := make([]string, len(rows))
+		for i, r := range rows {
+			codes[i] = r.Code
+		}
+		var machines []models.SharedWasher
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("building_id=? AND code IN ?", binding.BuildingID, codes).Order("code").Find(&machines).Error; err != nil {
+			return err
+		}
+		if len(machines) != len(rows) {
+			return gorm.ErrRecordNotFound
+		}
+		return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "code"}}, DoUpdates: clause.AssignmentColumns([]string{"observed_at", "free"}), Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "washer_observations.observed_at < excluded.observed_at"}}}}).Create(&rows).Error
+	})
 }
 
 func PollLaundry(db *gorm.DB, key, secret string) error {
-	return pollLaundry(db, checkWasher, func(user uint, content string) {
+	return pollLaundry(db, func(user uint, content string) {
 		if key == "" || secret == "" {
 			return
 		}
@@ -165,7 +163,7 @@ func PollLaundry(db *gorm.DB, key, secret string) error {
 	})
 }
 
-func pollLaundry(db *gorm.DB, check func(context.Context, string) bool, notify func(uint, string)) error {
+func pollLaundry(db *gorm.DB, notify func(uint, string)) error {
 	now := time.Now().UTC()
 	if err := db.Where("ends_at <= ?", now).Delete(&models.WasherShare{}).Error; err != nil {
 		return err
@@ -173,36 +171,22 @@ func pollLaundry(db *gorm.DB, check func(context.Context, string) bool, notify f
 	if err := db.Where("expires_at <= ?", now).Delete(&models.WasherSubscription{}).Error; err != nil {
 		return err
 	}
-	if !LaundryPollingEnabled() {
-		return nil
-	}
-	var subs []models.WasherSubscription
-	if err := db.Table("washer_subscriptions AS s").Select("s.*").Joins("JOIN dorm_buildings d ON d.id = s.building_id AND d.active = ?", true).Where("s.expires_at > ?", now).Find(&subs).Error; err != nil {
+	if err := db.Where("observed_at <= ?", now.Add(-observationLife)).Delete(&models.WasherObservation{}).Error; err != nil {
 		return err
 	}
-	checked := map[string]bool{}
+	var subs []models.WasherSubscription
+	if err := db.Table("washer_subscriptions AS s").Select("s.*").Joins("JOIN dorm_bindings b ON b.user_id=s.user_id AND b.building_id=s.building_id JOIN dorm_buildings d ON d.id = s.building_id AND d.active = ?", true).Where("s.expires_at > ?", now).Find(&subs).Error; err != nil {
+		return err
+	}
+
 	for _, sub := range subs {
 		var list []models.SharedWasher
-		if err := machines(db, sub).Order("floor,position").Find(&list).Error; err != nil {
+		if err := machines(db, sub).Where("code IN (?)", db.Model(&models.WasherObservation{}).Select("code").Where("free = ? AND observed_at > ?", true, sub.CreatedAt)).Order("floor,position").Find(&list).Error; err != nil {
 			return err
 		}
 		for _, w := range list {
 			if err := db.Statement.Context.Err(); err != nil {
 				return err
-			}
-			free, ok := checked[w.Code]
-			if !ok {
-				free = check(db.Statement.Context, w.Code)
-				checked[w.Code] = free
-				if free {
-					// 查询期间新建或修正的共享属于更新的状态。
-					if err := db.Where("code = ? AND updated_at <= ?", w.Code, now.UnixNano()).Delete(&models.WasherShare{}).Error; err != nil {
-						return err
-					}
-				}
-			}
-			if !free {
-				continue
 			}
 			var content string
 			err := db.Transaction(func(tx *gorm.DB) error {
@@ -222,11 +206,15 @@ func pollLaundry(db *gorm.DB, check func(context.Context, string) bool, notify f
 				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("code = ? AND building_id = ? AND floor = ? AND position = ?", w.Code, w.BuildingID, w.Floor, w.Position).Take(&current).Error; err != nil {
 					return err
 				}
+				var observation models.WasherObservation
+				if err := tx.Where("code=? AND free=? AND observed_at>? AND observed_at>?", w.Code, true, sub.CreatedAt, time.Now().UTC().Add(-observationLife)).Take(&observation).Error; err != nil {
+					return err
+				}
 				del := tx.Where("id = ? AND expires_at > ?", sub.ID, time.Now().UTC()).Delete(&models.WasherSubscription{})
 				if del.Error != nil || del.RowsAffected == 0 {
 					return del.Error
 				}
-				content = fmt.Sprintf("%s %d 层第 %d 台刚刚空闲，请到场核对。", d.Name, w.Floor, w.Position)
+				content = fmt.Sprintf("%s %d 层第 %d 台有同学反馈空闲，请刷新核对。", d.Name, w.Floor, w.Position)
 				return tx.Create(&models.Notification{UserID: sub.UserID, Type: "laundry", Content: content}).Error
 			})
 			if errors.Is(err, gorm.ErrRecordNotFound) {

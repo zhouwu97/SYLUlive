@@ -21,6 +21,7 @@ func (api routes) registerLaundry() {
 	g := api.engine.Group("/api/laundry", auth)
 	g.GET("", h.Home)
 	g.GET("/live", h.Live)
+	g.PUT("/observations", writes, h.Report)
 	g.PUT("/share", writes, h.Share)
 	g.DELETE("/share", writes, h.StopSharing)
 	g.PUT("/subscription", writes, h.Subscribe)

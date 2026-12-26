@@ -214,10 +214,6 @@ func (h LaundryHandler) Subscribe(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "请选择一台机器、一层或一栋楼"})
 		return
 	}
-	if !services.LaundryPollingEnabled() {
-		c.JSON(503, gin.H{"error": "服务器暂未启用空闲核实，请使用本机提醒"})
-		return
-	}
 	row := models.WasherSubscription{UserID: c.GetUint("user_id"), BuildingID: req.BuildingID, Floor: req.Floor, Code: req.Code, ExpiresAt: time.Now().Add(2 * time.Hour)}
 	err := services.SubscribeLaundry(h.db(c), &row)
 	laundryReply(c, row, err)
@@ -320,4 +316,28 @@ func (h LaundryHandler) RemoveDorm(c *gin.Context) {
 		return
 	}
 	laundryReply(c, gin.H{"ok": true}, services.RemoveDormDevice(h.db(c), uint(id)))
+}
+
+func (h LaundryHandler) Report(c *gin.Context) {
+	var req struct {
+		Items []struct {
+			Code string    `json:"code" binding:"required,len=18,number"`
+			Free *bool     `json:"free" binding:"required"`
+			At   time.Time `json:"observed_at" binding:"required"`
+		} `json:"items" binding:"required,min=1,max=100,dive"`
+	}
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(400, gin.H{"error": "查询结果无效"})
+		return
+	}
+	now := time.Now().UTC()
+	rows := make([]models.WasherObservation, len(req.Items))
+	for i, item := range req.Items {
+		if item.At.Before(now.Add(-2*time.Minute)) || item.At.After(now.Add(10*time.Second)) {
+			c.JSON(400, gin.H{"error": "请重新查询机器状态"})
+			return
+		}
+		rows[i] = models.WasherObservation{Code: item.Code, Free: *item.Free, ObservedAt: item.At.UTC()}
+	}
+	laundryReply(c, gin.H{"ok": true}, services.ReportLaundry(h.db(c), c.GetUint("user_id"), rows))
 }

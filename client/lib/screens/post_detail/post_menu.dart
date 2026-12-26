@@ -328,13 +328,15 @@ extension _PostMenu on _PostDetailScreenState {
     }
 
     if (isOwn) {
-      entries.add(
-        const AppPopupAction(
-          value: 'edit',
-          label: '编辑帖子',
-          icon: Icons.edit_outlined,
-        ),
-      );
+      if (_post?.isArticle != true || _post?.hasSupportedArticleBlocks == true) {
+        entries.add(
+          const AppPopupAction(
+            value: 'edit',
+            label: '编辑帖子',
+            icon: Icons.edit_outlined,
+          ),
+        );
+      }
 
       if (_canMarkSellPostSold()) {
         entries.add(

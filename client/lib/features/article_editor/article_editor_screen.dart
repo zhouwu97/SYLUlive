@@ -88,6 +88,12 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
       mediaStore: mediaStore,
       editingPost: widget.editingPost,
       initialPostType: widget.initialPostType ?? 'campus_life',
+      isSessionValid: () {
+        if (!mounted) return false;
+        final current = context.read<AuthProvider>();
+        return current.user?.id == _accountId &&
+            current.accountSessionEpoch == _sessionEpoch;
+      },
     )..addListener(_onControllerChanged);
 
     _titleController = TextEditingController(text: _controller.doc.title);
@@ -294,6 +300,18 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
     }
   }
 
+  Future<void> _replaceImage(String blockId) async {
+    if (_controller.submitting) return;
+    try {
+      final picked = await _picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || picked.path.isEmpty || !mounted) return;
+      _controller.replaceBlockImage(blockId, picked.path);
+      AppHaptics.light();
+    } catch (_) {
+      if (mounted) AppFeedback.error('无法打开相册', context: context);
+    }
+  }
+
   Future<void> _pickImages() async {
     final remain = _controller.remainingImageSlots;
     if (remain <= 0) {
@@ -384,13 +402,27 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                         if (!_controller.doc.isEmpty)
                           TextButton(
                             onPressed: () async {
-                              await _controller.saveDraftNow();
+                              final saved = await _controller.saveDraftNow();
                               setSheetState(() {});
+                              if (!saved && _controller.draftBoxFull && mounted) {
+                                AppFeedback.info(
+                                  '草稿箱已满，请先删除旧草稿再保存',
+                                  context: context,
+                                );
+                              }
                             },
                             child: const Text('存当前草稿'),
                           ),
                       ],
                     ),
+                    if (_controller.draftBoxFull)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '草稿箱已满（${ArticleDraftStore.maxDrafts}/${ArticleDraftStore.maxDrafts}），请先删除旧草稿再新建保存。',
+                          style: TextStyle(fontSize: 12, color: tokens.error),
+                        ),
+                      ),
                     if (drafts.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 28),
@@ -599,7 +631,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
             actions: [
               if (!_controller.isEditing)
                 TextButton(
-                  onPressed: _openDraftBox,
+                  onPressed: _controller.submitting ? null : _openDraftBox,
                   child: Text(
                     '草稿 ${_controller.drafts.length}',
                     style: TextStyle(
@@ -633,9 +665,44 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
             ],
           ),
         ),
-        body: Column(
-          children: [
-            Expanded(
+        body: AbsorbPointer(
+          absorbing: _controller.submitting,
+          child: Column(
+            children: [
+              if (_controller.publishUncertain)
+                Material(
+                  color: tokens.error.withValues(alpha: 0.1),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: tokens.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '上次发布结果尚未确认，请先到个人主页核对是否已成功，避免重复发帖。',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _controller.confirmPublishChecked,
+                          child: const Text('已核对'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                 keyboardDismissBehavior:
@@ -709,8 +776,9 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                 ],
               ),
             ),
-            _buildBottomDock(context, sectionTitle, activeType),
-          ],
+              _buildBottomDock(context, sectionTitle, activeType),
+            ],
+          ),
         ),
       ),
     );
@@ -867,6 +935,48 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                               color: Colors.white,
                               fontWeight: FontWeight.w600,
                             ),
+                          ),
+                        ),
+                      ),
+                    if (asset == null ||
+                        asset.status == ArticleMediaStatus.missing)
+                      Positioned.fill(
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                asset?.errorMessage ?? '图片资源不可用（已保留原位置与图注）',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: () => _replaceImage(block.id),
+                                    child: const Text('重新选择'),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _controller.removeBlock(block.id),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.white70,
+                                    ),
+                                    child: const Text('删除'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ),

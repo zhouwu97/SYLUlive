@@ -107,12 +107,44 @@ class ArticleDraftDoc {
       if (b.type == ArticleBlockType.paragraph ||
           b.type == ArticleBlockType.heading) {
         total += b.text.trim().runes.length;
+      } else if (b.type == ArticleBlockType.image) {
+        total += b.caption.trim().runes.length;
       }
     }
     return total;
   }
 
   int get totalWordCount => title.trim().runes.length + textCharCount;
+
+  /// 与服务端 `ParseArticleBlocks` 一致的完整客户端内容边界校验。
+  String? get validationError {
+    if (title.trim().runes.length > kArticleMaxTitleChars) {
+      return '文章标题不能超过 $kArticleMaxTitleChars 字';
+    }
+    if (blocks.length > kArticleMaxBlocks) {
+      return '文章内容块不能超过 $kArticleMaxBlocks 个';
+    }
+    if (imageCount > kArticleMaxImages) {
+      return '文章图片不能超过 $kArticleMaxImages 张';
+    }
+    for (final b in blocks) {
+      if (b.type == ArticleBlockType.heading &&
+          b.text.trim().runes.length > kArticleMaxHeadingChars) {
+        return '小标题不能超过 $kArticleMaxHeadingChars 字';
+      }
+      if (b.type == ArticleBlockType.image &&
+          b.caption.trim().runes.length > kArticleMaxCaptionChars) {
+        return '图片描述不能超过 $kArticleMaxCaptionChars 字';
+      }
+    }
+    if (textCharCount > kArticleMaxTextChars) {
+      return '文章正文与图注总字数不能超过 $kArticleMaxTextChars 字';
+    }
+    if (!hasMeaningfulContent) {
+      return '请先填写正文或添加图片';
+    }
+    return null;
+  }
 
   bool get hasMeaningfulContent =>
       imageCount > 0 ||
@@ -168,7 +200,9 @@ class ArticleDraftDoc {
           break;
         case ArticleBlockType.image:
           final fileId = fileIdOf(b.assetId);
-          if (fileId <= 0) continue;
+          if (fileId <= 0) {
+            throw StateError('文章包含未就绪或缺失的图片块（${b.id}），禁止静默丢弃');
+          }
           out.add(ArticleBlock(
             id: b.id,
             type: ArticleBlockType.image,

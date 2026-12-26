@@ -1,6 +1,7 @@
 import {useLocation, useNavigate, useParams, useSearchParams} from 'react-router-dom';
 import {entity, query, useApi} from './api';
 import {useAuth} from './auth';
+import {hasSupportedArticleBlocks} from './article-blocks';
 import {Empty, Icon, QueryState} from './ui';
 import {PostForm} from './post-composer';
 
@@ -36,5 +37,8 @@ export function PostEditorPage() {
   if (editing && (!validId || !postQuery.isPending && !postQuery.error && !post.id)) return unavailable(<Empty title="未找到可编辑的帖子"/>);
   if (editing && (postQuery.isPending || postQuery.error)) return unavailable(<QueryState query={postQuery}><></></QueryState>);
   if (editing && !post.viewer_permissions?.can_edit) return unavailable(<Empty icon="lock" title="当前账号不能编辑此帖" description="返回帖子查看内容，或切换到拥有编辑权限的账号。"/>);
+  if (editing && post.content_kind === 'article' && !hasSupportedArticleBlocks(post.content_blocks)) {
+    return unavailable(<Empty icon="lock" title="当前版本暂不支持编辑此文章" description="该文章使用了更高版本或损坏的结构化格式。你可以返回继续阅读，请升级后再编辑。"/>);
+  }
   return <section className="post-editor-page" aria-label={title}><PostForm key={`${auth.user.id}:${id || (market ? 'market' : 'community')}`} market={market} post={editing ? post : undefined} onBack={back} origin={from}/></section>;
 }

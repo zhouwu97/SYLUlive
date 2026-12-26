@@ -27,6 +27,20 @@ class CreatePostScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     if (boardId == 1) {
       if (editingPost?.isArticle == true) {
+        if (!editingPost!.hasSupportedArticleBlocks) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('暂不支持编辑')),
+            body: const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  '该文章使用了当前客户端暂不支持的协议版本或结构已损坏。\n你可以返回继续阅读，请升级客户端后再编辑。',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          );
+        }
         return ArticleEditorScreen(
           editingPost: editingPost,
           initialPostType: defaultPostType,

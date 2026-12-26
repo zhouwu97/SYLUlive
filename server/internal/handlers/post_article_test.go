@@ -115,7 +115,8 @@ func TestArticleCreateReadUpdateAndCompat(t *testing.T) {
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &created))
 	require.Equal(t, models.PostContentKindArticle, created.ContentKind)
 	require.Equal(t, "沈理校园更新报告", created.Title)
-	require.Equal(t, "第一段正文\n\n一、核心更新\n\n结尾段落", created.Content)
+	// 图注也纳入兼容纯文本，使全文搜索、文本治理与旧端降级阅读均可覆盖图注。
+	require.Equal(t, "第一段正文\n\n一、核心更新\n\n首图描述\n\n第二张图\n\n结尾段落", created.Content)
 	require.Equal(t, 1, created.Revision)
 	require.NotNil(t, created.ArticleBlocks)
 	require.Equal(t, 1, created.ArticleBlocks.Version)
@@ -132,7 +133,7 @@ func TestArticleCreateReadUpdateAndCompat(t *testing.T) {
 	require.Len(t, listPosts, 1)
 	require.Nil(t, listPosts[0].ArticleBlocks)
 	require.Equal(t, models.PostContentKindArticle, listPosts[0].ContentKind)
-	require.Equal(t, "第一段正文\n\n一、核心更新\n\n结尾段落", listPosts[0].Content)
+	require.Equal(t, "第一段正文\n\n一、核心更新\n\n首图描述\n\n第二张图\n\n结尾段落", listPosts[0].Content)
 
 	// 3. 详情接口返回完整 content_blocks
 	detailResp := getPostDetailRequest(t, h, author.ID, "user", created.ID)
@@ -176,7 +177,7 @@ func TestArticleCreateReadUpdateAndCompat(t *testing.T) {
 	require.NoError(t, json.Unmarshal(upResp.Body.Bytes(), &updated))
 	require.Equal(t, 2, updated.Revision)
 	require.Equal(t, "", updated.Title)
-	require.Equal(t, "整改后的正文", updated.Content)
+	require.Equal(t, "整改后的正文\n\n新图", updated.Content)
 	require.Equal(t, models.PostStatusModeratedHidden, updated.Status)
 	require.Len(t, updated.Images, 1)
 	require.Equal(t, img3.ID, updated.Images[0].FileID)
@@ -236,6 +237,20 @@ func TestArticleCreateReadUpdateAndCompat(t *testing.T) {
 			wantCode: "invalid_article_blocks",
 		},
 		{
+			name: "重复引用同一file_id超过20个图片块也拒绝",
+			form: url.Values{
+				"board_id": {"1"}, "post_type": {"campus_life"}, "content_kind": {"article"},
+				"content_blocks_json": {func() string {
+					dup21 := make([]string, 0, 21)
+					for i := 1; i <= 21; i++ {
+						dup21 = append(dup21, fmt.Sprintf(`{"id":"d%d","type":"image","file_id":%d}`, i, img1.ID))
+					}
+					return fmt.Sprintf(`{"version":1,"blocks":[%s]}`, strings.Join(dup21, ","))
+				}()},
+			},
+			wantCode: "invalid_article_blocks",
+		},
+		{
 			name: "未知协议版本拒绝",
 			form: url.Values{
 				"board_id": {"1"}, "post_type": {"campus_life"}, "content_kind": {"article"},
@@ -287,4 +302,19 @@ func TestArticleCreateReadUpdateAndCompat(t *testing.T) {
 	convertResp := performArticlePostRequest(t, h.Update, author.ID, "user", normalPost.ID, convertForm)
 	require.Equal(t, http.StatusBadRequest, convertResp.Code, convertResp.Body.String())
 	require.Contains(t, convertResp.Body.String(), "cannot_change_post_kind")
+
+	// 10. 服务端已存储未来协议版本（version=2）的文章允许降级阅读，但禁止旧协议覆盖编辑（P0-06）
+	require.NoError(t, db.Model(&models.Post{}).Where("id = ?", created.ID).Updates(map[string]interface{}{
+		"content_blocks": `{"version":2,"blocks":[{"id":"b1","type":"paragraph","text":"未来版本正文"}]}`,
+	}).Error)
+	v2Detail := getPostDetailRequest(t, h, author.ID, "user", created.ID)
+	require.Equal(t, http.StatusOK, v2Detail.Code, v2Detail.Body.String())
+	v2Overwrite := url.Values{
+		"post_type":           {"campus_life"},
+		"expected_revision":   {"3"},
+		"content_blocks_json": {`{"version":1,"blocks":[{"id":"b1","type":"paragraph","text":"旧版降级覆盖"}]}`},
+	}
+	v2UpdateResp := performArticlePostRequest(t, h.Update, author.ID, "user", created.ID, v2Overwrite)
+	require.Equal(t, http.StatusBadRequest, v2UpdateResp.Code, v2UpdateResp.Body.String())
+	require.Contains(t, v2UpdateResp.Body.String(), "article_version_unsupported")
 }

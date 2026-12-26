@@ -1053,6 +1053,29 @@
   font-size: 18px;
   font-weight: 700;
 }
+.article-block-row.is-missing-image {
+  border-color: color-mix(in srgb, var(--danger, #c93434) 45%, var(--border, rgba(15, 23, 42, 0.08)));
+}
+.article-missing-image-box {
+  padding: 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger, #c93434) 7%, var(--surface, #fff));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.article-missing-image-box p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--danger, #c93434);
+  font-weight: 500;
+}
+.article-missing-image-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
 .article-block-preview-img {
   width: 100%;
   max-height: 360px;

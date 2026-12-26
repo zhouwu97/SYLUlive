@@ -2167,6 +2167,9 @@ func (h *PostHandler) Update(c *gin.Context) {
 		maxImages := 9
 		var parsedArticle *models.ParsedArticle
 		if post.ContentKind == models.PostContentKindArticle {
+			if _, supported := models.InspectStoredArticleVersion(post.ContentBlocks); !supported {
+				return fmt.Errorf("article_version_unsupported")
+			}
 			if input.ContentBlocksJSON == nil {
 				return fmt.Errorf("article_requires_article_payload")
 			}
@@ -2474,6 +2477,8 @@ func (h *PostHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"code": "poll_requires_poll_api", "error": "投票内容请使用投票编辑接口"})
 		case "article_requires_article_payload":
 			c.JSON(http.StatusBadRequest, gin.H{"code": "article_requires_article_payload", "error": "请使用支持图文文章的新版客户端编辑该内容"})
+		case "article_version_unsupported":
+			c.JSON(http.StatusBadRequest, gin.H{"code": "article_version_unsupported", "error": "该文章使用当前服务不支持的协议版本，暂不可覆盖编辑"})
 		case "revision_conflict":
 			c.JSON(http.StatusConflict, gin.H{"code": "revision_conflict", "error": "文章已在其他设备更新，请刷新后重试"})
 		case "cannot_change_post_kind":

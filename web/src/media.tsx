@@ -43,6 +43,11 @@ export const mediaLimits = {
   maxCount: 9,
 };
 
+export const articleMediaLimits = {
+  ...mediaLimits,
+  maxCount: 20,
+};
+
 export function mediaURL(item: MediaItem | Entity | undefined, variant: "thumb" | "medium" | "viewer" | "origin" = "origin") {
   if (!item) return undefined;
   const value = item[`${variant}_url`] || (variant === "origin" ? item.url : undefined) || item.file?.path || item.path || item.url;
@@ -141,6 +146,64 @@ export async function uploadIDs(form: FormData, limits = mediaLimits, options: {
   options.signal?.throwIfAborted();
   if (!isCurrent()) throw new Error('账号已切换，请重新确认上传');
   return [...new Set(files.map(file => cachedID(file)).filter((id): id is number => typeof id === 'number'))];
+}
+
+/**
+ * 文章模式专用分批图片上传：保持全局 mediaLimits.maxCount=9 不变，按 9 张/批上传最多 20 张，
+ * 并复用当前会话的 WeakMap 缓存，部分批次失败后重试不重复上传已成功图片。
+ */
+export async function uploadArticleFiles(
+  files: File[],
+  options: {signal?: AbortSignal; onProgress?: (done: number, total: number) => void} = {},
+): Promise<Map<File, number>> {
+  const isCurrent = captureAuthSession();
+  const valid = files.filter((item): item is File => item instanceof File && item.size > 0);
+  const rejected = rejectAttachmentFiles(valid, articleMediaLimits);
+  if (rejected.length) {
+    throw new Error(`附件未通过检查：${rejected.map(x => `${x.file}（${x.reason}）`).join('；')}`);
+  }
+  const cachedID = (file: File) => {
+    const cached = uploadedFileIDs.get(file);
+    return cached?.isCurrent() ? cached.id : undefined;
+  };
+  const progress = () => options.onProgress?.(valid.filter(file => cachedID(file) !== undefined).length, valid.length);
+  progress();
+
+  // 去重同一 File 对象，避免同一块或重复引用上传两次；按 9 张/批满足 uploadImageFiles 限制。
+  const uncached: File[] = [];
+  const seen = new Set<File>();
+  for (const file of valid) {
+    if (cachedID(file) === undefined && !seen.has(file)) {
+      seen.add(file);
+      uncached.push(file);
+    }
+  }
+  const batchSize = mediaLimits.maxCount;
+  for (let i = 0; i < uncached.length; i += batchSize) {
+    options.signal?.throwIfAborted();
+    if (!isCurrent()) throw new Error('账号已切换，请重新确认上传');
+    const batch = uncached.slice(i, i + batchSize);
+    await uploadImageFiles(batch, {
+      signal: options.signal,
+      onUploaded: (file, id) => {
+        if (!isCurrent() || options.signal?.aborted) return;
+        uploadedFileIDs.set(file, {id, isCurrent});
+        progress();
+      },
+    });
+  }
+  options.signal?.throwIfAborted();
+  if (!isCurrent()) throw new Error('账号已切换，请重新确认上传');
+
+  const result = new Map<File, number>();
+  for (const file of valid) {
+    const id = cachedID(file);
+    if (typeof id !== 'number' || id <= 0) {
+      throw new Error('部分图片未完成上传，请重试');
+    }
+    result.set(file, id);
+  }
+  return result;
 }
 
 function MediaTile({ item, src, fallback, title, index, extra, onOpen }: { item: MediaItem; src: string; fallback?: string; title: string; index: number; extra: number; onOpen: () => void }) {

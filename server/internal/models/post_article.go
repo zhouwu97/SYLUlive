@@ -90,6 +90,7 @@ func ParseArticleBlocks(raw string) (*ParsedArticle, error) {
 	seenBlockIDs := make(map[string]struct{}, len(doc.Blocks))
 	seenFileIDs := make(map[uint]struct{}, ArticleMaxImages)
 	imageFileIDs := make([]uint, 0, ArticleMaxImages)
+	imageBlockCount := 0
 	textParts := make([]string, 0, len(doc.Blocks))
 	totalTextRunes := 0
 	hasMeaningfulContent := false
@@ -155,14 +156,24 @@ func ParseArticleBlocks(raw string) (*ParsedArticle, error) {
 			if blk.FileID == 0 {
 				return nil, fmt.Errorf("%w: 图片块缺少有效的 file_id", ErrInvalidArticleBlocks)
 			}
+			imageBlockCount++
+			if imageBlockCount > ArticleMaxImages {
+				return nil, fmt.Errorf("%w: 文章图片数量不能超过 %d 张", ErrInvalidArticleBlocks, ArticleMaxImages)
+			}
 			caption := strings.TrimSpace(blk.Caption)
-			if utf8.RuneCountInString(caption) > ArticleMaxCaptionRunes {
+			captionRunes := utf8.RuneCountInString(caption)
+			if captionRunes > ArticleMaxCaptionRunes {
 				return nil, fmt.Errorf("%w: 图片描述不能超过 %d 字", ErrInvalidArticleBlocks, ArticleMaxCaptionRunes)
 			}
-			if _, exists := seenFileIDs[blk.FileID]; !exists {
-				if len(imageFileIDs) >= ArticleMaxImages {
-					return nil, fmt.Errorf("%w: 文章图片数量不能超过 %d 张", ErrInvalidArticleBlocks, ArticleMaxImages)
+			if caption != "" {
+				totalTextRunes += captionRunes
+				if totalTextRunes > ArticleMaxTextRunes {
+					return nil, fmt.Errorf("%w: 文章正文总字数不能超过 %d 字", ErrInvalidArticleBlocks, ArticleMaxTextRunes)
 				}
+				// 图注并入兼容纯文本，使全文搜索、文本治理与旧端降级阅读均可覆盖图注。
+				textParts = append(textParts, caption)
+			}
+			if _, exists := seenFileIDs[blk.FileID]; !exists {
 				seenFileIDs[blk.FileID] = struct{}{}
 				imageFileIDs = append(imageFileIDs, blk.FileID)
 			}
@@ -211,6 +222,21 @@ func ParseArticleBlocks(raw string) (*ParsedArticle, error) {
 		DerivedContent: strings.Join(textParts, "\n\n"),
 		ImageFileIDs:   imageFileIDs,
 	}, nil
+}
+
+// InspectStoredArticleVersion 检查已存储文章的协议版本，避免旧协议覆盖更高版本或损坏数据。
+func InspectStoredArticleVersion(raw string) (int, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, false
+	}
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal([]byte(raw), &head); err != nil {
+		return 0, false
+	}
+	return head.Version, head.Version == ArticleContentVersion
 }
 
 // HydrateArticleBlocks 为详情/编辑响应解析文章块，列表接口不调用以控制信息流载荷。

@@ -5,6 +5,8 @@ import type {WebArticleDraftBlock} from './article-blocks';
 export type PostDraft = {
   contentKind?: 'normal' | 'article';
   articleBlocks?: WebArticleDraftBlock[];
+  /** 编辑已发布文章时记录草稿基线 revision，防止跨设备修改后被旧草稿静默覆盖。 */
+  baseRevision?: number;
   title: string; content: string; postType: string; price: string; contactType: string; contact: string;
   files: File[]; existing: MediaItem[]; imagesChanged: boolean; uncertain: boolean;
 };

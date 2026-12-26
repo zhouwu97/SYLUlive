@@ -5,15 +5,18 @@ import {ApiError, captureAuthSession, errorText, request, rows, useApi, write, t
 import {useAuth} from './auth';
 import {Empty, Icon, useDialogCloseGuard, useUI} from './ui';
 import {LegalConfirmation} from './legal-consent';
-import {mediaURL, MediaUploadPicker, uploadIDs, type MediaItem} from './media';
+import {mediaURL, MediaUploadPicker, uploadArticleFiles, uploadIDs, type MediaItem} from './media';
 import {readPostDraft, removePostDraft, savePostDraft, type PostDraft} from './post-drafts';
 import {
   ARTICLE_MAX_BLOCKS,
   ARTICLE_MAX_CAPTION_CHARS,
+  ARTICLE_MAX_HEADING_CHARS,
   ARTICLE_MAX_IMAGES,
+  ARTICLE_MAX_TEXT_CHARS,
   ARTICLE_MAX_TITLE_CHARS,
   ArticleDraftPreview,
   articleDraftFromPost,
+  createArticleBlockId,
   serializeArticleDraft,
   type WebArticleDraftBlock,
 } from './article-blocks';
@@ -37,7 +40,8 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   // 社区普通帖子没有标题栏，编辑旧帖时把标题并进正文；文章模式保留可选标题与结构化内容块。
   const base = useRef<PostDraft>({
     contentKind: isEditingArticle ? 'article' : 'normal',
-    articleBlocks: isEditingArticle ? articleDraftFromPost(post) : [{id: 'b1', type: 'paragraph', text: '', caption: ''}],
+    articleBlocks: isEditingArticle ? articleDraftFromPost(post) : [{id: createArticleBlockId(), type: 'paragraph', text: '', caption: ''}],
+    baseRevision: post ? Number(post.revision || 1) : undefined,
     title: market || isEditingArticle ? post?.title || '' : '',
     content: market ? post?.content || '' : isEditingArticle ? '' : postText(post?.title, post?.content),
     postType: market ? marketTypes.some(([type]) => type === resolvedType) || resolvedType === 'exposure' && post ? resolvedType : 'marketplace_sell' : resolvedType,
@@ -51,15 +55,22 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   });
   const [draft, setDraft] = useState<PostDraft>(() => readPostDraft(key) || base.current);
   const articleMode = !market && draft.contentKind === 'article';
-  const articleBlocks = draft.articleBlocks || [{id: 'b1', type: 'paragraph', text: '', caption: ''}];
+  const articleBlocks = draft.articleBlocks || [{id: createArticleBlockId(), type: 'paragraph', text: '', caption: ''}];
   const articleImageCount = articleBlocks.filter(b => b.type === 'image').length;
+  const missingImageCount = articleBlocks.filter(b => b.type === 'image' && b.missingImage).length;
+  const serverRevision = post ? Number(post.revision || 1) : undefined;
+  const effectiveBaseRevision = draft.baseRevision ?? serverRevision;
+  const staleRevision = Boolean(post && articleMode && effectiveBaseRevision != null && serverRevision != null && effectiveBaseRevision !== serverRevision);
   const composerEmpty = articleMode
     ? !draft.title.trim() && !articleBlocks.some(b => b.type === 'image' || b.type === 'divider' || b.text.trim())
     : !draft.content.trim() && !draft.files.length && !draft.existing.length;
   const canSwitchKind = !market && !post && composerEmpty;
   const articleFileInputRef = useRef<HTMLInputElement>(null);
-  const blockSeqRef = useRef(articleBlocks.length + 10);
-  const nextBlockId = () => `b${++blockSeqRef.current}`;
+  const replaceImageInputRef = useRef<HTMLInputElement>(null);
+  const [replacingBlockId, setReplacingBlockId] = useState<string | null>(null);
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(articleBlocks[0]?.id || null);
+  const allocBlockId = (extraUsed: Iterable<string> = []) =>
+    createArticleBlockId([...articleBlocks.map(b => b.id), ...extraUsed]);
   const [preview, setPreview] = useState(false), [phase, setPhase] = useState<Phase>('editing');
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [error, setError] = useState(''), [rulesRequired, setRulesRequired] = useState(false), [legalRequired, setLegalRequired] = useState(false);
@@ -142,32 +153,38 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       if (length(draft.title.trim()) > ARTICLE_MAX_TITLE_CHARS) {setError(`文章标题最多 ${ARTICLE_MAX_TITLE_CHARS} 字。`); return;}
       if (articleBlocks.length > ARTICLE_MAX_BLOCKS) {setError(`文章内容块不能超过 ${ARTICLE_MAX_BLOCKS} 个。`); return;}
       if (articleImageCount > ARTICLE_MAX_IMAGES) {setError(`文章图片最多 ${ARTICLE_MAX_IMAGES} 张。`); return;}
-      const totalArticleText = articleBlocks.reduce((sum, b) => sum + (b.type === 'paragraph' || b.type === 'heading' ? length(b.text.trim()) : 0), 0);
-      if (totalArticleText > 10000) {setError('文章正文总字数不能超过 10000 字。'); return;}
+      if (missingImageCount > 0) {setError('文章中存在不可用的图片，请重新选择或删除后再提交。'); return;}
+      if (articleBlocks.some(b => b.type === 'heading' && length(b.text.trim()) > ARTICLE_MAX_HEADING_CHARS)) {setError(`小标题最多 ${ARTICLE_MAX_HEADING_CHARS} 字。`); return;}
       if (articleBlocks.some(b => b.type === 'image' && length(b.caption.trim()) > ARTICLE_MAX_CAPTION_CHARS)) {setError(`图片描述最多 ${ARTICLE_MAX_CAPTION_CHARS} 字。`); return;}
+      const totalArticleText = articleBlocks.reduce((sum, b) => {
+        if (b.type === 'paragraph' || b.type === 'heading') return sum + length(b.text.trim());
+        if (b.type === 'image') return sum + length(b.caption.trim());
+        return sum;
+      }, 0);
+      if (totalArticleText > ARTICLE_MAX_TEXT_CHARS) {setError(`文章正文与图注总字数不能超过 ${ARTICLE_MAX_TEXT_CHARS} 字。`); return;}
       if (!articleBlocks.some(b => b.type === 'image' || ((b.type === 'paragraph' || b.type === 'heading') && b.text.trim()))) {setError('文章至少需要包含一段文字或一张图片。'); return;}
-      const newImageBlocks = articleBlocks.filter(b => b.type === 'image' && b.file);
+      const snapshotBlocks = articleBlocks;
+      const snapshotTitle = draft.title.trim();
+      const snapshotPostType = draft.postType;
+      const snapshotRevision = effectiveBaseRevision;
+      const newImageBlocks = snapshotBlocks.filter(b => b.type === 'image' && b.file);
       locked.current = true; setError('');
       const controller = new AbortController(); abort.current = controller;
       let sent = false;
       try {
         setPhase(newImageBlocks.length ? 'uploading' : 'posting');
-        const uploadedByBlockId = new Map<string, number>();
-        if (newImageBlocks.length) {
-          const files = new FormData();
-          newImageBlocks.forEach(b => files.append('images', b.file!));
-          const uploaded = await uploadIDs(files, undefined, {signal: controller.signal, onProgress: (done, total) => {if (current()) setProgress({done, total});}});
-          if (!current() || controller.signal.aborted) return;
-          newImageBlocks.forEach((b, i) => {if (uploaded[i]) uploadedByBlockId.set(b.id, uploaded[i]);});
-        }
-        const doc = serializeArticleDraft(articleBlocks, b => b.existingImage ? fileID(b.existingImage) : (uploadedByBlockId.get(b.id) || 0));
+        const uploadedByFile = newImageBlocks.length
+          ? await uploadArticleFiles(newImageBlocks.map(b => b.file!), {signal: controller.signal, onProgress: (done, total) => {if (current()) setProgress({done, total});}})
+          : new Map<File, number>();
+        if (!current() || controller.signal.aborted) return;
+        const doc = serializeArticleDraft(snapshotBlocks, b => b.existingImage ? fileID(b.existingImage) : (b.file ? (uploadedByFile.get(b.file) || 0) : 0));
         const body = new FormData();
         body.set('board_id', '1');
-        body.set('post_type', draft.postType);
-        body.set('title', draft.title.trim());
+        body.set('post_type', snapshotPostType);
+        body.set('title', snapshotTitle);
         body.set('content_blocks_json', JSON.stringify(doc));
         if (!post) body.set('content_kind', 'article');
-        if (post) body.set('expected_revision', String(Number(post.revision || 1)));
+        if (post) body.set('expected_revision', String(snapshotRevision ?? 1));
         setPhase('posting'); sent = true;
         savePostDraft(key, {...draft, uncertain: true});
         const result = await request(post ? `/api/posts/${post.id}` : '/api/posts', {method: post ? 'PUT' : 'POST', body, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])});
@@ -250,7 +267,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
         {canSwitchKind && (
           <div className="post-composer-switch" role="group" aria-label="发帖模式">
             <button type="button" aria-pressed={!articleMode} disabled={busy} onClick={() => update('contentKind', 'normal')}>内容</button>
-            <button type="button" aria-pressed={articleMode} disabled={busy} onClick={() => {update('contentKind', 'article'); update('articleBlocks', [{id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>文章</button>
+            <button type="button" aria-pressed={articleMode} disabled={busy} onClick={() => {const firstId = createArticleBlockId(); update('contentKind', 'article'); update('articleBlocks', [{id: firstId, type: 'paragraph', text: '', caption: ''}]); setActiveBlockId(firstId);}}>文章</button>
           </div>
         )}
         <label className="post-composer-destination"><span>{market ? '发布类型' : '分区'}</span><select name="post_type" aria-label={market ? '发布类型' : '分区'} value={draft.postType} disabled={busy || (!market && (sections.isPending || !!sections.error || !available.length))} onChange={event => update('postType', event.target.value)}>
@@ -259,6 +276,15 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       </div>
       {!market && (sections.error || (!sections.isPending && !available.length)) && <div className="post-composer-section-error"><p role="alert">{sections.error ? errorText(sections.error) : '暂无可用分区'}</p><button className="link-btn" type="button" onClick={() => void sections.refetch()}>重新加载分区</button></div>}
       {!market && selected?.description && <p className="post-section-description">{selected.description}</p>}
+      {staleRevision && (
+        <section className="post-composer-warning" role="alert">
+          <h3>文章已在其他设备更新</h3>
+          <p>当前草稿基于版本 v{effectiveBaseRevision}，服务端最新版本为 v{serverRevision}。直接保存会被服务器拒绝以防覆盖他端修改。</p>
+          <div>
+            <button className="btn" type="button" onClick={() => {setDraft(base.current); removePostDraft(key); setError('');}}>载入服务器最新版（放弃本页草稿）</button>
+          </div>
+        </section>
+      )}
       <div className="post-composer-layout" hidden={preview}>
         <fieldset className="post-composer-editor" disabled={busy}>
           {articleMode ? (
@@ -268,31 +294,44 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
                 <input name="title" data-autofocus aria-label="文章标题（选填）" value={draft.title} maxLength={ARTICLE_MAX_TITLE_CHARS} placeholder="填写标题（选填）" onChange={event => update('title', event.target.value)} />
               </label>
               {articleBlocks.map((block, index) => (
-                <div key={block.id} className={`article-block-row ${block.type === 'heading' ? 'is-heading' : ''}`}>
+                <div key={block.id} className={`article-block-row ${block.type === 'heading' ? 'is-heading' : ''} ${block.missingImage ? 'is-missing-image' : ''}`}>
                   <div className="article-block-head">
-                    <span>{block.type === 'heading' ? '小标题' : block.type === 'image' ? (articleBlocks.find(b => b.type === 'image')?.id === block.id ? '图片（首图封面）' : '图片') : block.type === 'divider' ? '分割线' : '正文段落'}</span>
+                    <span>{block.type === 'heading' ? '小标题' : block.type === 'image' ? (block.missingImage ? '图片（资源不可用）' : articleBlocks.find(b => b.type === 'image')?.id === block.id ? '图片（首图封面）' : '图片') : block.type === 'divider' ? '分割线' : '正文段落'}</span>
                     <div className="article-block-ops">
                       {index > 0 && <button type="button" className="link-btn" onClick={() => {const next = [...articleBlocks]; const [m] = next.splice(index, 1); next.splice(index - 1, 0, m); update('articleBlocks', next);}}>上移</button>}
                       {index < articleBlocks.length - 1 && <button type="button" className="link-btn" onClick={() => {const next = [...articleBlocks]; const [m] = next.splice(index, 1); next.splice(index + 1, 0, m); update('articleBlocks', next);}}>下移</button>}
-                      <button type="button" className="link-btn" onClick={() => {const next = articleBlocks.filter(b => b.id !== block.id); update('articleBlocks', next.length ? next : [{id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>删除</button>
+                      <button type="button" className="link-btn" onClick={() => {const next = articleBlocks.filter(b => b.id !== block.id); update('articleBlocks', next.length ? next : [{id: allocBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>删除</button>
                     </div>
                   </div>
                   {(block.type === 'paragraph' || block.type === 'heading') && (
                     <textarea
                       rows={block.type === 'heading' ? 1 : 3}
+                      maxLength={block.type === 'heading' ? ARTICLE_MAX_HEADING_CHARS : undefined}
                       value={block.text}
                       placeholder={block.type === 'heading' ? '输入小标题…' : '输入正文内容…'}
+                      onFocus={() => setActiveBlockId(block.id)}
                       onChange={event => update('articleBlocks', articleBlocks.map(b => b.id === block.id ? {...b, text: event.target.value} : b))}
                     />
                   )}
                   {block.type === 'image' && (
                     <>
-                      <ArticleBlockImageThumb block={block} />
+                      {block.missingImage ? (
+                        <div className="article-missing-image-box" role="alert">
+                          <p>原图片资源已不可用（已保留原位置与图注）</p>
+                          <div className="article-missing-image-actions">
+                            <button type="button" className="btn" onClick={() => {setReplacingBlockId(block.id); replaceImageInputRef.current?.click();}}>重新选择图片</button>
+                            <button type="button" className="link-btn" onClick={() => {const next = articleBlocks.filter(b => b.id !== block.id); update('articleBlocks', next.length ? next : [{id: allocBlockId(), type: 'paragraph', text: '', caption: ''}]);}}>删除此图</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <ArticleBlockImageThumb block={block} />
+                      )}
                       <input
                         type="text"
                         maxLength={ARTICLE_MAX_CAPTION_CHARS}
                         value={block.caption}
                         placeholder="请输入图片描述（选填）"
+                        onFocus={() => setActiveBlockId(block.id)}
                         onChange={event => update('articleBlocks', articleBlocks.map(b => b.id === block.id ? {...b, caption: event.target.value} : b))}
                       />
                     </>
@@ -301,10 +340,10 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
                 </div>
               ))}
               <div className="article-toolbar-row">
-                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}])}>＋ 段落</button>
-                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'heading', level: 2, text: '', caption: ''}])}>＋ 小标题</button>
+                <button type="button" className="btn" onClick={() => {const id = allocBlockId(); update('articleBlocks', [...articleBlocks, {id, type: 'paragraph', text: '', caption: ''}]); setActiveBlockId(id);}}>＋ 段落</button>
+                <button type="button" className="btn" onClick={() => {const id = allocBlockId(); update('articleBlocks', [...articleBlocks, {id, type: 'heading', level: 2, text: '', caption: ''}]); setActiveBlockId(id);}}>＋ 小标题</button>
                 <button type="button" className="btn" disabled={articleImageCount >= ARTICLE_MAX_IMAGES} onClick={() => articleFileInputRef.current?.click()}>＋ 插入图片（{articleImageCount}/{ARTICLE_MAX_IMAGES}）</button>
-                <button type="button" className="btn" onClick={() => update('articleBlocks', [...articleBlocks, {id: nextBlockId(), type: 'divider', text: '', caption: ''}, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}])}>＋ 分割线</button>
+                <button type="button" className="btn" onClick={() => {const dId = allocBlockId(); const pId = allocBlockId([dId]); update('articleBlocks', [...articleBlocks, {id: dId, type: 'divider', text: '', caption: ''}, {id: pId, type: 'paragraph', text: '', caption: ''}]); setActiveBlockId(pId);}}>＋ 分割线</button>
                 <input
                   ref={articleFileInputRef}
                   type="file"
@@ -314,9 +353,35 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
                   onChange={event => {
                     const picked = Array.from(event.target.files || []).slice(0, ARTICLE_MAX_IMAGES - articleImageCount);
                     if (picked.length) {
-                      const imgBlocks: WebArticleDraftBlock[] = picked.map(file => ({id: nextBlockId(), type: 'image', text: '', caption: '', file}));
-                      update('articleBlocks', [...articleBlocks, ...imgBlocks, {id: nextBlockId(), type: 'paragraph', text: '', caption: ''}]);
+                      const batchUsed: string[] = [];
+                      const imgBlocks: WebArticleDraftBlock[] = picked.map(file => {
+                        const id = allocBlockId(batchUsed);
+                        batchUsed.push(id);
+                        return {id, type: 'image', text: '', caption: '', file};
+                      });
+                      const tailId = allocBlockId(batchUsed);
+                      const tailBlock: WebArticleDraftBlock = {id: tailId, type: 'paragraph', text: '', caption: ''};
+                      const anchor = activeBlockId ? articleBlocks.findIndex(b => b.id === activeBlockId) : -1;
+                      const insertAt = anchor >= 0 ? anchor + 1 : articleBlocks.length;
+                      const next = [...articleBlocks];
+                      next.splice(insertAt, 0, ...imgBlocks, tailBlock);
+                      update('articleBlocks', next);
+                      setActiveBlockId(tailId);
                     }
+                    event.target.value = '';
+                  }}
+                />
+                <input
+                  ref={replaceImageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  hidden
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    if (file && replacingBlockId) {
+                      update('articleBlocks', articleBlocks.map(b => b.id === replacingBlockId ? {...b, file, existingImage: undefined, missingImage: false, originalFileId: undefined} : b));
+                    }
+                    setReplacingBlockId(null);
                     event.target.value = '';
                   }}
                 />

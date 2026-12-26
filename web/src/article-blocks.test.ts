@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
   articleDraftFromPost,
+  createArticleBlockId,
   hasSupportedArticleBlocks,
   serializeArticleDraft,
   type WebArticleDraftBlock,
@@ -35,27 +36,40 @@ describe('article-blocks', () => {
     ]);
   });
 
-  it('restores draft blocks from post and safely falls back on unsupported version', () => {
+  it('preserves missing images and captions instead of silently dropping them, and refuses to serialize unresolved images', () => {
     const restored = articleDraftFromPost({
       content_blocks: {
         version: 1,
         blocks: [
           {id: 'h1', type: 'heading', level: 2, text: '小标题'},
-          {id: 'i1', type: 'image', file_id: 77, caption: '截图'},
+          {id: 'i1', type: 'image', file_id: 77, caption: '正常截图'},
+          {id: 'i2', type: 'image', file_id: 888, caption: '已丢失图片原图注'},
         ],
       },
       images: [{file_id: 77, url: '/u/77.jpg'}],
     });
-    expect(restored.map(b => b.type)).toEqual(['heading', 'image', 'paragraph']);
+    expect(restored.map(b => b.type)).toEqual(['heading', 'image', 'image', 'paragraph']);
     expect(restored[1].existingImage?.file_id).toBe(77);
-    expect(restored[1].caption).toBe('截图');
+    expect(restored[1].missingImage).toBeFalsy();
+    expect(restored[2].id).toBe('i2');
+    expect(restored[2].missingImage).toBe(true);
+    expect(restored[2].originalFileId).toBe(888);
+    expect(restored[2].caption).toBe('已丢失图片原图注');
 
-    const unsupported = articleDraftFromPost({
-      content_blocks: {version: 99, blocks: [{id: 'b1', type: 'paragraph', text: 'future'}]},
-      images: [],
-    });
-    expect(unsupported).toHaveLength(1);
-    expect(unsupported[0].type).toBe('paragraph');
-    expect(unsupported[0].text).toBe('');
+    // 禁止静默跳过缺失图片提交。
+    expect(() => serializeArticleDraft(restored, b => Number(b.existingImage?.file_id || 0))).toThrow(/不可用/);
+    // 预览模式允许跳过缺失图而不崩溃。
+    const previewDoc = serializeArticleDraft(restored, b => Number(b.existingImage?.file_id || 0), {allowUnresolvedForPreview: true});
+    expect(previewDoc.blocks.map(b => b.id)).toEqual(['h1', 'i1']);
+  });
+
+  it('generates collision-free server-valid block IDs even with sparse existing IDs', () => {
+    const existing = new Set(['b1', 'b14', 'b35']);
+    for (let i = 0; i < 50; i++) {
+      const id = createArticleBlockId(existing);
+      expect(existing.has(id)).toBe(false);
+      expect(id).toMatch(/^[a-zA-Z0-9_-]{1,40}$/);
+      existing.add(id);
+    }
   });
 });

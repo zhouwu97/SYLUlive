@@ -77,8 +77,14 @@ mixin _PostPublishing on _PostState {
         errorMessage: '发布失败 (${response.statusCode})',
       );
     } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      final uncertain = status == null || status >= 500;
       final msg = AppFeedback.dioErrorMessage(e, fallback: '发布失败');
-      return CreatePostResult(success: false, errorMessage: msg);
+      return CreatePostResult(
+        success: false,
+        errorMessage: msg,
+        outcomeUncertain: uncertain,
+      );
     } catch (e) {
       return CreatePostResult(success: false, errorMessage: '创建帖子失败: $e');
     }
@@ -157,8 +163,14 @@ mixin _PostPublishing on _PostState {
         errorMessage: '更新失败 (${response.statusCode})',
       );
     } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      final uncertain = status == null || status >= 500;
       final msg = AppFeedback.dioErrorMessage(e, fallback: '更新失败');
-      return CreatePostResult(success: false, errorMessage: msg);
+      return CreatePostResult(
+        success: false,
+        errorMessage: msg,
+        outcomeUncertain: uncertain,
+      );
     } catch (e) {
       return CreatePostResult(success: false, errorMessage: '更新帖子失败: $e');
     }

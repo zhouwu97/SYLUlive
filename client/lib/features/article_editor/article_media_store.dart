@@ -9,7 +9,7 @@ import '../../models/post.dart';
 import '../../models/publish_image_item.dart';
 import '../../services/publish_session_scope.dart';
 
-enum ArticleMediaStatus { idle, uploading, done, failed }
+enum ArticleMediaStatus { idle, uploading, done, failed, missing }
 
 /// 单个文章图片资源的上传与本地副本状态。
 class ArticleMediaAsset {
@@ -48,13 +48,17 @@ class ArticleMediaStore extends ChangeNotifier {
     required ArticleImageUploader uploader,
     required bool Function() isSessionValid,
     required PublishSessionScope Function() sessionOf,
+    Future<Directory> Function(int userId, String draftId)? draftDirResolver,
   })  : _uploader = uploader,
         _isSessionValid = isSessionValid,
-        _sessionOf = sessionOf;
+        _sessionOf = sessionOf,
+        _draftDirResolver = draftDirResolver;
 
   final ArticleImageUploader _uploader;
   final bool Function() _isSessionValid;
   final PublishSessionScope Function() _sessionOf;
+  final Future<Directory> Function(int userId, String draftId)?
+      _draftDirResolver;
 
   final Map<String, ArticleMediaAsset> _assets = {};
   int _seq = 0;
@@ -78,10 +82,38 @@ class ArticleMediaStore extends ChangeNotifier {
         return a != null && a.status == ArticleMediaStatus.failed;
       });
 
+  bool hasMissingAssets(Iterable<String> assetIds) => assetIds.any((id) {
+        final a = _assets[id];
+        return a == null || a.status == ArticleMediaStatus.missing;
+      });
+
   bool allReady(Iterable<String> assetIds) => assetIds.every((id) {
         final a = _assets[id];
         return a != null && a.isReady;
       });
+
+  /// 注册缺失图片占位，保留块位置与图注，等待用户显式重新选图或删除。
+  String registerMissing({String? preferredId, String? reason}) {
+    final id = preferredId ?? _nextId();
+    _assets[id] = ArticleMediaAsset(
+      assetId: id,
+      status: ArticleMediaStatus.missing,
+      errorMessage: reason ?? '图片资源不可用',
+    );
+    notifyListeners();
+    return id;
+  }
+
+  /// 就地替换缺失或失败图片的本地文件并重新上传，保持原块 ID 与图注不变。
+  void replaceWithLocalAndUpload(String assetId, String localPath) {
+    _assets[assetId] = ArticleMediaAsset(
+      assetId: assetId,
+      localPath: localPath,
+      status: ArticleMediaStatus.idle,
+    );
+    notifyListeners();
+    upload(assetId);
+  }
 
   /// 注册已发布文章的远程图片（编辑模式，无需重新上传）。
   String registerRemote(PostImage image) {
@@ -160,15 +192,24 @@ class ArticleMediaStore extends ChangeNotifier {
   }
 
   /// 把草稿引用的本地图片复制到应用私有目录，防止系统清缓存导致杀进程后丢图。
+  ///
+  /// 若复制期间会话失效或草稿世代过期（[shouldContinue] 返回 false），立刻中止并停止写入，
+  /// 不回写已过期的 `asset.localPath`。
   Future<Map<String, String>> persistLocalCopiesForDraft({
     required int userId,
     required String draftId,
     required Iterable<String> assetIds,
+    bool Function()? shouldContinue,
   }) async {
     final result = <String, String>{};
-    if (kIsWeb || userId <= 0) return result;
-    final dir = await _draftImagesDir(userId, draftId);
+    if (kIsWeb || userId <= 0 || assetIds.isEmpty) return result;
+    if (shouldContinue != null && !shouldContinue()) return result;
+    final resolver = _draftDirResolver;
+    final dir = resolver != null
+        ? await resolver(userId, draftId)
+        : await _draftImagesDir(userId, draftId);
     for (final aid in assetIds) {
+      if (shouldContinue != null && !shouldContinue()) return result;
       final asset = _assets[aid];
       final srcPath = asset?.localPath;
       if (srcPath == null || srcPath.isEmpty) continue;
@@ -184,6 +225,12 @@ class ArticleMediaStore extends ChangeNotifier {
       final ext = p.extension(srcPath).isEmpty ? '.jpg' : p.extension(srcPath);
       final dstPath = p.join(dir.path, '$aid$ext');
       await srcFile.copy(dstPath);
+      if (shouldContinue != null && !shouldContinue()) {
+        try {
+          await File(dstPath).delete();
+        } catch (_) {}
+        return result;
+      }
       asset!.localPath = dstPath;
       result[aid] = dstPath;
     }

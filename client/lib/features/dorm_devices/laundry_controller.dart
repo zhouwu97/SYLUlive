@@ -64,7 +64,7 @@ class LaundryController extends ChangeNotifier {
   static Future<void> clearConnection(int account) async {
     final prefs = await AppPreferencesStore.getInstance();
     await Future.wait([
-      if (kDebugMode) AppSecretStore.current().delete(_sessionKey(account)),
+      AppSecretStore.current().delete(_sessionKey(account)),
       if (prefs.containsKey(_reminderKey(account))) ...[
         ReminderNotificationClient.instance.cancelCalendarReminder(_alarmId),
         prefs.remove(_reminderKey(account)),

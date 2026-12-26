@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 class UjingFailure implements Exception {
   const UjingFailure(this.message, {this.expired = false});
@@ -66,7 +65,7 @@ String _label(_Json data) {
   return (free, total);
 }
 
-/// 授权后由官方验证组件完成验证并返回会话。凭据管理与查询不依赖验证实现。
+/// U净 短信登录验证。凭据管理与查询不依赖具体验证实现。
 abstract interface class UjingVerification {
   Future<void> sendCode(String mobile);
   Future<String> login(String mobile, String captcha);
@@ -75,8 +74,8 @@ abstract interface class UjingVerification {
 /// 独立客户端，绝不复用校园登录头、诊断拦截器或跨站重定向。
 class UjingApi implements UjingVerification {
   UjingApi({HttpClientAdapter? adapter, bool enableQueries = true}) {
-    // 测试可关闭查询。发布和性能分析构建始终不创建 U净 网络客户端。
-    if (!kDebugMode || !enableQueries) return;
+    // 测试可关闭查询；正式构建默认创建 U净 网络客户端。
+    if (!enableQueries) return;
     final dio = Dio(BaseOptions(
       baseUrl: 'https://phoenix.ujing.online/api/v1/',
       connectTimeout: const Duration(seconds: 10),

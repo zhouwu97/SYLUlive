@@ -483,7 +483,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('正式版忽略旧 U净 会话，收藏、菜单和前台恢复均不显示查询或发请求', (tester) async {
+  testWidgets('关闭 U净 查询时，收藏、菜单和前台恢复均不显示查询或发请求', (tester) async {
     FlutterSecureStorage.setMockInitialValues(
         {'ujing_session_42': 'old-fixture'});
     final previous = ReminderNotificationClient.instance;
@@ -542,7 +542,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('调试版从收藏和连接进入洗衣房与套餐，返回后可筛选空闲', (tester) async {
+  testWidgets('默认启用 U净 查询，启动时恢复已保存的会话并刷新', (tester) async {
+    FlutterSecureStorage.setMockInitialValues(
+        {'ujing_session_42': 'old-fixture'});
+    await open(tester);
+    expect(http.calls, isNotEmpty);
+    expect(http.calls.first.uri.pathSegments.last, 'running');
+    expect(http.calls.first.headers['Authorization'], 'Bearer old-fixture');
+    expect(find.text('我的洗衣'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('绑定 U净 后从收藏和连接进入洗衣房与套餐，返回后可筛选空闲', (tester) async {
     await open(tester);
     await model.saveFavorites([_busy]);
     await tester.pumpAndSettle();
@@ -743,7 +754,7 @@ void main() {
     expect(campus.selected, 1);
   });
 
-  testWidgets('分层、设为常用和纠错，正式版仅提示去 U净 查看空闲情况', (tester) async {
+  testWidgets('分层、设为常用和纠错，关闭 U净 查询时仅提示去 U净 查看空闲情况', (tester) async {
     campus.populate();
     await open(tester, localOnly: true);
     expect(find.text('三层'), findsOneWidget);

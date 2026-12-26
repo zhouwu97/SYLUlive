@@ -190,7 +190,7 @@ class _ConnectUjingState extends State<ConnectUjing> {
         canPop: !_busy,
         child: LaundryPanelBody(
             '绑定 U净 账号',
-            '调试功能，等待 U净 授权。手机号和验证码直发 U净，凭据只存在这台手机。绑定后查询常用设备和本人洗衣进度。',
+            '手机号和验证码直发 U净，登录令牌只存在这台手机。绑定后可查询附近洗衣房、套餐、收藏设备空闲和本人洗衣进度。',
             [
               TextField(
                   controller: _phone,

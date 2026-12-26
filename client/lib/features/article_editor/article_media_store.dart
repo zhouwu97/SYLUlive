@@ -60,7 +60,10 @@ class ArticleMediaStore extends ChangeNotifier {
   final Future<Directory> Function(int userId, String draftId)?
       _draftDirResolver;
 
+  static const int maxConcurrentUploads = 3;
   final Map<String, ArticleMediaAsset> _assets = {};
+  final List<String> _uploadQueue = [];
+  int _activeUploads = 0;
   int _seq = 0;
 
   String _nextId() {
@@ -74,7 +77,9 @@ class ArticleMediaStore extends ChangeNotifier {
 
   bool hasActiveUploads(Iterable<String> assetIds) => assetIds.any((id) {
         final a = _assets[id];
-        return a != null && a.status == ArticleMediaStatus.uploading;
+        return a != null &&
+            (a.status == ArticleMediaStatus.uploading ||
+                _uploadQueue.contains(id));
       });
 
   bool hasFailedUploads(Iterable<String> assetIds) => assetIds.any((id) {
@@ -142,13 +147,15 @@ class ArticleMediaStore extends ChangeNotifier {
     return id;
   }
 
+  /// 将图片入队并按并发上限 [maxConcurrentUploads] 调度上传，避免 20 图同时并发。
   Future<void> upload(String assetId) async {
     final asset = _assets[assetId];
     if (asset == null ||
         asset.localPath == null ||
         asset.localPath!.isEmpty ||
         asset.status == ArticleMediaStatus.uploading ||
-        asset.isReady) {
+        asset.isReady ||
+        _uploadQueue.contains(assetId)) {
       return;
     }
     if (!File(asset.localPath!).existsSync()) {
@@ -157,6 +164,24 @@ class ArticleMediaStore extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (_activeUploads >= maxConcurrentUploads) {
+      _uploadQueue.add(assetId);
+      notifyListeners();
+      return;
+    }
+    await _runUpload(assetId);
+  }
+
+  Future<void> _runUpload(String assetId) async {
+    final asset = _assets[assetId];
+    if (asset == null ||
+        asset.localPath == null ||
+        asset.localPath!.isEmpty ||
+        asset.status == ArticleMediaStatus.uploading ||
+        asset.isReady) {
+      return;
+    }
+    _activeUploads++;
     asset.status = ArticleMediaStatus.uploading;
     asset.progress = 0.05;
     asset.errorMessage = null;
@@ -187,8 +212,20 @@ class ArticleMediaStore extends ChangeNotifier {
       if (!_isSessionValid()) return;
       asset.status = ArticleMediaStatus.failed;
       asset.errorMessage = '图片上传失败';
+    } finally {
+      _activeUploads--;
+      if (_isSessionValid()) {
+        notifyListeners();
+        _drainUploadQueue();
+      }
     }
-    notifyListeners();
+  }
+
+  void _drainUploadQueue() {
+    while (_activeUploads < maxConcurrentUploads && _uploadQueue.isNotEmpty) {
+      final nextId = _uploadQueue.removeAt(0);
+      _runUpload(nextId);
+    }
   }
 
   /// 把草稿引用的本地图片复制到应用私有目录，防止系统清缓存导致杀进程后丢图。

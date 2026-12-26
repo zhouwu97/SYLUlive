@@ -194,7 +194,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   }
 
   Future<void> _handleBack() async {
-    if (_controller.submitting) return;
+    if (_controller.submitting || _controller.switchingDraft) return;
     if (!_controller.dirty || _controller.doc.isEmpty) {
       if (mounted) Navigator.of(context).pop();
       return;
@@ -249,8 +249,16 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
     );
     if (!mounted) return;
     if (choice == 'save') {
-      await _controller.saveDraftNow();
-      if (mounted) Navigator.of(context).pop();
+      final res = await _controller.saveDraftNow();
+      if (!mounted) return;
+      if (!res.isSuccess) {
+        AppFeedback.error(
+          res.errorMessage ?? '草稿保存失败，请处理后重试',
+          context: context,
+        );
+        return;
+      }
+      Navigator.of(context).pop();
     } else if (choice == 'discard') {
       Navigator.of(context).pop();
     }
@@ -402,13 +410,17 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                         if (!_controller.doc.isEmpty)
                           TextButton(
                             onPressed: () async {
-                              final saved = await _controller.saveDraftNow();
+                              final res = await _controller.saveDraftNow();
                               setSheetState(() {});
-                              if (!saved && _controller.draftBoxFull && mounted) {
-                                AppFeedback.info(
-                                  '草稿箱已满，请先删除旧草稿再保存',
+                              if (!mounted) return;
+                              if (!res.isSuccess) {
+                                AppFeedback.error(
+                                  res.errorMessage ?? '草稿保存失败，请稍后重试',
                                   context: context,
                                 );
+                              } else if (res.status ==
+                                  ArticleDraftSaveStatus.saved) {
+                                AppFeedback.success('草稿已保存', context: context);
                               }
                             },
                             child: const Text('存当前草稿'),
@@ -457,10 +469,23 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                                   color: tokens.textSecondary,
                                 ),
                               ),
-                              onTap: () async {
-                                Navigator.of(ctx).pop();
-                                await _controller.restoreDraft(d);
-                              },
+                              onTap: _controller.switchingDraft
+                                  ? null
+                                  : () async {
+                                      final sw =
+                                          await _controller.restoreDraft(d);
+                                      if (!mounted) return;
+                                      if (!sw.switched) {
+                                        setSheetState(() {});
+                                        AppFeedback.error(
+                                          sw.errorMessage ??
+                                              '当前草稿保存失败，已取消切换',
+                                          context: context,
+                                        );
+                                        return;
+                                      }
+                                      if (ctx.mounted) Navigator.of(ctx).pop();
+                                    },
                               trailing: IconButton(
                                 icon: Icon(
                                   Icons.delete_outline_rounded,

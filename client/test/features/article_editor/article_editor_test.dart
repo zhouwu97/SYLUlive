@@ -1,19 +1,47 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/article_editor/article_document.dart';
 import 'package:shenliyuan/features/article_editor/article_editor_controller.dart';
+import 'package:shenliyuan/features/article_editor/article_editor_screen.dart';
 import 'package:shenliyuan/features/article_editor/article_media_store.dart';
 import 'package:shenliyuan/models/article_blocks.dart';
 import 'package:shenliyuan/models/post.dart';
 import 'package:shenliyuan/models/publish_image_item.dart';
 import 'package:shenliyuan/models/topic.dart';
+import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
+import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/services/publish_session_scope.dart';
 import 'package:shenliyuan/widgets/feed/article_body_view.dart';
+
+class _StubAuthProvider extends Fake
+    with ChangeNotifier
+    implements AuthProvider {
+  _StubAuthProvider({this.uid = 99});
+  final int uid;
+
+  @override
+  Dio get dio => Dio();
+
+  @override
+  User? get user => User(
+        id: uid,
+        studentId: '20260001',
+        nickname: '测试作者',
+        avatar: '',
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+  @override
+  int get accountSessionEpoch => 1;
+}
 
 class _StubPostProvider extends Fake
     with ChangeNotifier
@@ -426,6 +454,16 @@ void main() {
       expect(ctrl.canPublish, isTrue);
 
       // 草稿箱满 10 条时新建第 11 条不静默淘汰最旧草稿
+      await ArticleDraftStore.clearAccount(60);
+      final mediaStore11 = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(303),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 60, accountSessionEpoch: 1),
+      );
+      final ctrl11 = ArticleEditorController(userId: 60, mediaStore: mediaStore11);
+      ctrl11.updateBlockText(ctrl11.doc.blocks.first.id, '第十一篇正文');
       for (var i = 0; i < ArticleDraftStore.maxDrafts; i++) {
         await ArticleDraftStore.upsert(
           60,
@@ -445,14 +483,331 @@ void main() {
           ),
         );
       }
-      final saved11 = await ctrl.saveDraftNow();
-      expect(saved11, isFalse);
-      expect(ctrl.draftBoxFull, isTrue);
+      final saved11 = await ctrl11.saveDraftNow();
+      expect(saved11.isSuccess, isFalse);
+      expect(saved11.status, ArticleDraftSaveStatus.boxFull);
+      expect(ctrl11.draftBoxFull, isTrue);
       final stored = await ArticleDraftStore.loadAll(60);
       expect(stored.length, ArticleDraftStore.maxDrafts);
       expect(stored.any((e) => e.id == 'd_full_0'), isTrue);
       ctrl.dispose();
+      ctrl11.dispose();
     });
+
+    test('第二轮复审回归: 磁盘写失败阻止切稿、重复点击当前草稿不丢字、跨进程恢复保留待核对、失败后保稿、换图可无损撤销、上传并发上限', () async {
+      final tempDir = await Directory.systemTemp.createTemp('sylu_r2_');
+      addTearDown(() async {
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+      final imgA = File('${tempDir.path}/a.jpg')..writeAsBytesSync([1, 2]);
+      final imgB = File('${tempDir.path}/b.jpg')..writeAsBytesSync([3, 4]);
+
+      // 1. 磁盘写入失败时切换草稿 -> 必须中止切换，原文档完整保留
+      final targetDraft = ArticleDraftEntry(
+        id: 'd_other',
+        title: '另一篇草稿',
+        postType: 'campus_life',
+        blocks: const [
+          ArticleDraftBlock(
+            id: 'p_other',
+            type: ArticleBlockType.paragraph,
+            text: '另一篇正文',
+          ),
+        ],
+        assetPaths: const {},
+        updatedAt: DateTime(2026, 12, 20),
+      );
+      final mediaFail = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(11),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 71, accountSessionEpoch: 1),
+      );
+      final failCtrl = ArticleEditorController(
+        userId: 71,
+        mediaStore: mediaFail,
+        draftUpserter: (_, __, {expectedClearEpoch}) async =>
+            throw const FileSystemException('磁盘已满'),
+      );
+      failCtrl.updateTitle('不能丢失的新文章');
+      final swFail = await failCtrl.restoreDraft(targetDraft);
+      expect(swFail.switched, isFalse);
+      expect(failCtrl.doc.title, '不能丢失的新文章');
+      failCtrl.dispose();
+
+      // 2. 重复点击当前正在编辑的草稿 -> 不覆盖尚未自动保存的新输入
+      final mediaSame = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(12),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 72, accountSessionEpoch: 1),
+      );
+      final sameCtrl = ArticleEditorController(
+        userId: 72,
+        mediaStore: mediaSame,
+      );
+      sameCtrl.updateTitle('初版标题');
+      expect((await sameCtrl.saveDraftNow()).isSuccess, isTrue);
+      final savedEntry = (await ArticleDraftStore.loadAll(72)).first;
+      sameCtrl.updateTitle('刚打完未落盘的新标题');
+      final swSame = await sameCtrl.restoreDraft(savedEntry);
+      expect(swSame.switched, isTrue);
+      expect(sameCtrl.doc.title, '刚打完未落盘的新标题');
+      sameCtrl.dispose();
+
+      // 3. 发布响应丢失后重启 App 恢复草稿 -> 仍保留 publishUncertain 禁止直接重发
+      final mediaUncertain1 = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(13),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 73, accountSessionEpoch: 1),
+      );
+      final ctrlBeforeKill = ArticleEditorController(
+        userId: 73,
+        mediaStore: mediaUncertain1,
+      );
+      ctrlBeforeKill.updateBlockText(
+        ctrlBeforeKill.doc.blocks.first.id,
+        '可能已发布但断网的正文',
+      );
+      final lostRespProvider = _StubPostProvider(
+        createResult: const CreatePostResult(
+          success: false,
+          errorMessage: '连接重置',
+          outcomeUncertain: true,
+        ),
+      );
+      final lostRes = await ctrlBeforeKill.submit(
+        postProvider: lostRespProvider,
+        session: const PublishSessionScope(accountId: 73, accountSessionEpoch: 1),
+      );
+      expect(lostRes.success, isFalse);
+      expect(ctrlBeforeKill.publishUncertain, isTrue);
+      ctrlBeforeKill.dispose();
+
+      // 模拟杀进程重启，新建控制器从磁盘恢复草稿
+      final persistedAfterKill = await ArticleDraftStore.loadAll(73);
+      expect(persistedAfterKill, hasLength(1));
+      expect(persistedAfterKill.first.publishUncertain, isTrue);
+      final mediaUncertain2 = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(14),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 73, accountSessionEpoch: 1),
+      );
+      final ctrlAfterRestart = ArticleEditorController(
+        userId: 73,
+        mediaStore: mediaUncertain2,
+      );
+      expect(
+        (await ctrlAfterRestart.restoreDraft(persistedAfterKill.first)).switched,
+        isTrue,
+      );
+      expect(ctrlAfterRestart.publishUncertain, isTrue);
+      expect(ctrlAfterRestart.canPublish, isFalse);
+      ctrlAfterRestart.confirmPublishChecked();
+      await Future<void>.delayed(Duration.zero);
+      expect(ctrlAfterRestart.canPublish, isTrue);
+      ctrlAfterRestart.dispose();
+
+      // 4. 明确业务失败（非待核对）后立即退出 -> 最近输入已落盘且不误报待核对
+      final mediaReject = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(15),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 74, accountSessionEpoch: 1),
+      );
+      final rejectCtrl = ArticleEditorController(
+        userId: 74,
+        mediaStore: mediaReject,
+      );
+      rejectCtrl.updateBlockText(rejectCtrl.doc.blocks.first.id, '业务拒绝前刚写好的正文');
+      final rejectProvider = _StubPostProvider(
+        createResult: const CreatePostResult(
+          success: false,
+          errorMessage: '标题或分区不合法',
+          outcomeUncertain: false,
+        ),
+      );
+      await rejectCtrl.submit(
+        postProvider: rejectProvider,
+        session: const PublishSessionScope(accountId: 74, accountSessionEpoch: 1),
+      );
+      rejectCtrl.dispose();
+      final afterReject = await ArticleDraftStore.loadAll(74);
+      expect(afterReject, hasLength(1));
+      expect(afterReject.first.publishUncertain, isFalse);
+      expect(afterReject.first.blocks.first.text, '业务拒绝前刚写好的正文');
+
+      // 5. 替换图片后撤销与重做：保留各自资源与图注，且不重复上传
+      var nextFid = 200;
+      var uploadCount = 0;
+      final mediaReplace = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async {
+          uploadCount++;
+          return UploadImageResult.success(++nextFid);
+        },
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 75, accountSessionEpoch: 1),
+      );
+      final replaceCtrl = ArticleEditorController(
+        userId: 75,
+        mediaStore: mediaReplace,
+      );
+      replaceCtrl.insertLocalImages([imgA.path]);
+      await Future<void>.delayed(Duration.zero);
+      final imgBlock = replaceCtrl.doc.blocks
+          .firstWhere((b) => b.type == ArticleBlockType.image);
+      replaceCtrl.updateImageCaption(imgBlock.id, '重要图注');
+      final oldAssetId = imgBlock.assetId;
+      final oldFileId = mediaReplace.fileIdOf(oldAssetId);
+      expect(oldFileId, 201);
+
+      replaceCtrl.replaceBlockImage(imgBlock.id, imgB.path);
+      await Future<void>.delayed(Duration.zero);
+      final replacedBlock =
+          replaceCtrl.doc.blocks.firstWhere((b) => b.id == imgBlock.id);
+      final newAssetId = replacedBlock.assetId;
+      expect(newAssetId, isNot(oldAssetId));
+      expect(mediaReplace.fileIdOf(newAssetId), 202);
+      expect(replacedBlock.caption, '重要图注');
+
+      // 撤销恢复原图与原图注；重做恢复新图与原图注；全程只上传 2 次
+      expect(replaceCtrl.undo(), isTrue);
+      final undoneBlock =
+          replaceCtrl.doc.blocks.firstWhere((b) => b.id == imgBlock.id);
+      expect(undoneBlock.assetId, oldAssetId);
+      expect(mediaReplace.fileIdOf(undoneBlock.assetId), 201);
+      expect(undoneBlock.caption, '重要图注');
+
+      expect(replaceCtrl.redo(), isTrue);
+      final redoneBlock =
+          replaceCtrl.doc.blocks.firstWhere((b) => b.id == imgBlock.id);
+      expect(redoneBlock.assetId, newAssetId);
+      expect(mediaReplace.fileIdOf(redoneBlock.assetId), 202);
+      expect(uploadCount, 2);
+      replaceCtrl.dispose();
+
+      // 6. 预上传并发上限校验（最多 3 并发）
+      var inflight = 0;
+      var maxObserved = 0;
+      final gates = <Completer<UploadImageResult>>[];
+      final mediaQueue = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) {
+          inflight++;
+          if (inflight > maxObserved) maxObserved = inflight;
+          final c = Completer<UploadImageResult>();
+          gates.add(c);
+          return c.future.whenComplete(() => inflight--);
+        },
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 76, accountSessionEpoch: 1),
+      );
+      final ids = List.generate(
+        6,
+        (_) => mediaQueue.registerLocalAndUpload(imgA.path),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(maxObserved, ArticleMediaStore.maxConcurrentUploads);
+      expect(gates.length, ArticleMediaStore.maxConcurrentUploads);
+      // 逐批放行全部 6 张
+      var fid = 500;
+      while (gates.isNotEmpty) {
+        final batch = List<Completer<UploadImageResult>>.from(gates);
+        gates.clear();
+        for (final g in batch) {
+          g.complete(UploadImageResult.success(++fid));
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(mediaQueue.allReady(ids), isTrue);
+      expect(maxObserved, ArticleMediaStore.maxConcurrentUploads);
+      mediaQueue.dispose();
+    });
+  });
+
+  testWidgets('P0-01 UI 回归: 草稿箱已满时点击返回并选择“保存草稿”，编辑页不得关闭且输入保留',
+      (tester) async {
+    // 预填 10 条已满草稿
+    for (var i = 0; i < ArticleDraftStore.maxDrafts; i++) {
+      await ArticleDraftStore.upsert(
+        99,
+        ArticleDraftEntry(
+          id: 'd_ui_full_$i',
+          title: '已有草稿 $i',
+          postType: 'campus_life',
+          blocks: const [
+            ArticleDraftBlock(
+              id: 'p1',
+              type: ArticleBlockType.paragraph,
+              text: '旧内容',
+            ),
+          ],
+          assetPaths: const {},
+          updatedAt: DateTime(2026, 12, 1 + i),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: _StubAuthProvider(uid: 99),
+          ),
+          ChangeNotifierProvider<PostProvider>.value(
+            value: _StubPostProvider(),
+          ),
+          Provider<WaterSectionProvider?>.value(value: null),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ArticleEditorScreen(),
+                    ),
+                  ),
+                  child: const Text('打开文章编辑器'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('打开文章编辑器'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArticleEditorScreen), findsOneWidget);
+
+    // 输入第 11 篇文章标题
+    await tester.enterText(
+      find.byKey(const ValueKey('article-title-input')),
+      '第十一篇不能丢失的文章',
+    );
+    await tester.pump();
+
+    // 点击返回 -> 弹出保存确认框 -> 点击“保存草稿”
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('是否保存草稿？'), findsOneWidget);
+
+    await tester.tap(find.text('保存草稿'));
+    await tester.pumpAndSettle();
+
+    // 保存失败（草稿箱已满）时编辑器必须保持打开，且标题内容完好无损。
+    expect(find.byType(ArticleEditorScreen), findsOneWidget);
+    expect(find.text('第十一篇不能丢失的文章'), findsOneWidget);
   });
 
   testWidgets('ArticleBodyView 渲染无标题与带小标题、段落、分割线文章', (tester) async {

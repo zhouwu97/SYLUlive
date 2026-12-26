@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState, type FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {useNavigate, useSearchParams} from 'react-router-dom';
-import {ApiError, captureAuthSession, errorText, request, rows, useApi, write, type Entity} from './api';
+import {ApiError, captureAuthSession, entity, errorText, request, rows, useApi, write, type Entity} from './api';
 import {useAuth} from './auth';
 import {Empty, Icon, useDialogCloseGuard, useUI} from './ui';
 import {LegalConfirmation} from './legal-consent';
@@ -60,7 +60,11 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const missingImageCount = articleBlocks.filter(b => b.type === 'image' && b.missingImage).length;
   const serverRevision = post ? Number(post.revision || 1) : undefined;
   const effectiveBaseRevision = draft.baseRevision ?? serverRevision;
-  const staleRevision = Boolean(post && articleMode && effectiveBaseRevision != null && serverRevision != null && effectiveBaseRevision !== serverRevision);
+  const [serverConflict, setServerConflict] = useState(false);
+  const [reloadingLatest, setReloadingLatest] = useState(false);
+  const staleRevision = Boolean(
+    post && articleMode && (serverConflict || (effectiveBaseRevision != null && serverRevision != null && effectiveBaseRevision !== serverRevision)),
+  );
   const composerEmpty = articleMode
     ? !draft.title.trim() && !articleBlocks.some(b => b.type === 'image' || b.type === 'divider' || b.text.trim())
     : !draft.content.trim() && !draft.files.length && !draft.existing.length;
@@ -200,6 +204,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
         setError(errorText(failure));
         if (failure instanceof ApiError && failure.code === 'community_rules_required') setRulesRequired(true);
         else if (failure instanceof ApiError && failure.code === 'legal_consent_required') setLegalRequired(true);
+        else if (failure instanceof ApiError && (failure.status === 409 || failure.code === 'revision_conflict')) setServerConflict(true);
         else if (sent && (!(failure instanceof ApiError) || failure.status >= 500)) setDraft(value => ({...value, uncertain: true}));
         if (sent && failure instanceof ApiError && failure.status < 500) setDraft(value => ({...value, uncertain: false}));
       } finally {
@@ -279,9 +284,47 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
       {staleRevision && (
         <section className="post-composer-warning" role="alert">
           <h3>文章已在其他设备更新</h3>
-          <p>当前草稿基于版本 v{effectiveBaseRevision}，服务端最新版本为 v{serverRevision}。直接保存会被服务器拒绝以防覆盖他端修改。</p>
+          <p>当前草稿基于版本 v{effectiveBaseRevision}{serverRevision && serverRevision !== effectiveBaseRevision ? `，服务端最新版本为 v${serverRevision}` : ''}。直接保存会被服务器拒绝以防覆盖他端修改。</p>
           <div>
-            <button className="btn" type="button" onClick={() => {setDraft(base.current); removePostDraft(key); setError('');}}>载入服务器最新版（放弃本页草稿）</button>
+            <button
+              className="btn"
+              type="button"
+              disabled={reloadingLatest || busy}
+              onClick={async () => {
+                if (!post?.id) return;
+                setReloadingLatest(true);
+                setError('');
+                try {
+                  const res = await request(`/api/posts/${post.id}`);
+                  if (!current()) return;
+                  const latest = entity(res, 'post');
+                  if (!latest.id) throw new Error('未能读取最新文章内容，请刷新页面重试');
+                  const freshDraft: PostDraft = {
+                    ...base.current,
+                    contentKind: 'article',
+                    articleBlocks: articleDraftFromPost(latest),
+                    baseRevision: Number(latest.revision || 1),
+                    title: latest.title || '',
+                    content: '',
+                    postType: latest.post_type || base.current.postType,
+                    existing: latest.images || [],
+                    files: [],
+                    imagesChanged: false,
+                    uncertain: false,
+                  };
+                  base.current = freshDraft;
+                  setDraft(freshDraft);
+                  setServerConflict(false);
+                  removePostDraft(key);
+                  void qc.invalidateQueries({queryKey: ['api']});
+                  ui.notify(`已载入服务器最新版本（v${freshDraft.baseRevision}）`);
+                } catch (err) {
+                  if (current()) setError(errorText(err));
+                } finally {
+                  if (current()) setReloadingLatest(false);
+                }
+              }}
+            >{reloadingLatest ? '正在拉取最新版…' : '载入服务器最新版（放弃本页草稿）'}</button>
           </div>
         </section>
       )}

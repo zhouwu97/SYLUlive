@@ -66,9 +66,15 @@ mixin _PostPublishing on _PostState {
         final created = response.data is Map<String, dynamic>
             ? Post.fromJson(response.data as Map<String, dynamic>)
             : null;
-        if (created != null) {
-          _upsertPostInBoards(created);
+        if (created == null || created.id <= 0) {
+          // 响应已 201 但缺少有效帖子 ID，保留幂等键并标记待核对，避免重复发帖。
+          return const CreatePostResult(
+            success: false,
+            errorMessage: '服务器已接收内容但未返回有效帖子编号，请先到个人主页核对，避免重复发帖',
+            outcomeUncertain: true,
+          );
         }
+        _upsertPostInBoards(created);
         _idempotencyKeys.remove(actionKey);
         return CreatePostResult(success: true, post: created);
       }

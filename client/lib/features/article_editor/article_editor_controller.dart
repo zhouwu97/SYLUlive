@@ -14,6 +14,34 @@ import '../../services/publish_session_scope.dart';
 import 'article_document.dart';
 import 'article_media_store.dart';
 
+enum ArticleDraftSaveStatus {
+  saved,
+  skippedEmpty,
+  boxFull,
+  staleOrCancelled,
+  failed,
+}
+
+/// 草稿保存结果，供退出确认、草稿箱切换与主动保存统一判断。
+class ArticleDraftSaveResult {
+  const ArticleDraftSaveResult(this.status, {this.errorMessage});
+
+  final ArticleDraftSaveStatus status;
+  final String? errorMessage;
+
+  bool get isSuccess =>
+      status == ArticleDraftSaveStatus.saved ||
+      status == ArticleDraftSaveStatus.skippedEmpty;
+}
+
+typedef ArticleDraftUpserter
+    = Future<({List<ArticleDraftEntry> drafts, bool saved, bool boxFull})>
+        Function(
+  int userId,
+  ArticleDraftEntry entry, {
+  int? expectedClearEpoch,
+});
+
 /// 单条本机文章草稿（按账号隔离，不跨设备同步）。
 class ArticleDraftEntry {
   const ArticleDraftEntry({
@@ -25,6 +53,7 @@ class ArticleDraftEntry {
     required this.updatedAt,
     this.waterTagId,
     this.topics = const [],
+    this.publishUncertain = false,
   });
 
   final String id;
@@ -35,6 +64,8 @@ class ArticleDraftEntry {
   final DateTime updatedAt;
   final int? waterTagId;
   final List<TopicSelection> topics;
+  /// 发帖请求发出前持久化置 true，明确成功/明确失败或用户核对后清零，跨进程保留。
+  final bool publishUncertain;
 
   String get displayTitle {
     if (title.trim().isNotEmpty) return title.trim();
@@ -61,6 +92,7 @@ class ArticleDraftEntry {
         'blocks': blocks.map((b) => b.toDraftJson()).toList(growable: false),
         'asset_paths': assetPaths,
         'updated_at': updatedAt.toUtc().toIso8601String(),
+        if (publishUncertain) 'publish_uncertain': true,
       };
 
   static ArticleDraftEntry? fromJson(Map<String, dynamic> json) {
@@ -110,6 +142,7 @@ class ArticleDraftEntry {
       assetPaths: paths,
       updatedAt:
           DateTime.tryParse(json['updated_at']?.toString() ?? '') ?? DateTime.now(),
+      publishUncertain: json['publish_uncertain'] == true,
     );
   }
 }
@@ -167,7 +200,9 @@ abstract final class ArticleDraftStore {
     ArticleDraftEntry entry, {
     int? expectedClearEpoch,
   }) async {
-    if (userId <= 0) return (drafts: const <ArticleDraftEntry>[], saved: false, boxFull: false);
+    if (userId <= 0) {
+      return (drafts: const <ArticleDraftEntry>[], saved: false, boxFull: false);
+    }
     return _synchronized(userId, () async {
       if (expectedClearEpoch != null &&
           clearEpochOf(userId) != expectedClearEpoch) {
@@ -232,13 +267,16 @@ class ArticleEditorController extends ChangeNotifier {
     this.editingPost,
     String initialPostType = 'campus_life',
     bool Function()? isSessionValid,
+    ArticleDraftUpserter? draftUpserter,
   })  : _postType = initialPostType.isEmpty ? 'campus_life' : initialPostType,
-        _isSessionValid = isSessionValid ?? _alwaysValid {
+        _isSessionValid = isSessionValid ?? _alwaysValid,
+        _draftUpserter = draftUpserter ?? ArticleDraftStore.upsert {
     mediaStore.addListener(_onMediaChanged);
     if (editingPost != null) {
       _initFromEditingPost(editingPost!);
     } else {
       _doc = ArticleDraftDoc.empty(_generateBlockId());
+      _isDocInitialized = true;
       _activeBlockId = _doc.blocks.first.id;
       _history = ArticleUndoHistory(_doc);
       _currentDraftId = _newDraftId();
@@ -252,6 +290,7 @@ class ArticleEditorController extends ChangeNotifier {
   final ArticleMediaStore mediaStore;
   final Post? editingPost;
   final bool Function() _isSessionValid;
+  final ArticleDraftUpserter _draftUpserter;
 
   late ArticleDraftDoc _doc;
   late ArticleUndoHistory _history;
@@ -264,6 +303,7 @@ class ArticleEditorController extends ChangeNotifier {
   List<ArticleDraftEntry> _drafts = const [];
   bool _dirty = false;
   bool _submitting = false;
+  bool _switchingDraft = false;
   bool _publishUncertain = false;
   bool _draftBoxFull = false;
   bool _draftPersistenceDisabled = false;
@@ -284,12 +324,14 @@ class ArticleEditorController extends ChangeNotifier {
   List<ArticleDraftEntry> get drafts => _drafts;
   bool get dirty => _dirty;
   bool get submitting => _submitting;
+  bool get switchingDraft => _switchingDraft;
   bool get publishUncertain => _publishUncertain;
   bool get draftBoxFull => _draftBoxFull;
   String get autoSaveStatus => _autoSaveStatus;
-  bool get canUndo => !_submitting && _history.canUndo;
-  bool get canRedo => !_submitting && _history.canRedo;
-  bool get canSwitchMode => !isEditing && !_submitting && _doc.isEmpty;
+  bool get _isLocked => _submitting || _switchingDraft;
+  bool get canUndo => !_isLocked && _history.canUndo;
+  bool get canRedo => !_isLocked && _history.canRedo;
+  bool get canSwitchMode => !isEditing && !_isLocked && _doc.isEmpty;
 
   int get remainingImageSlots =>
       (kArticleMaxImages - _doc.imageCount).clamp(0, kArticleMaxImages);
@@ -304,6 +346,7 @@ class ArticleEditorController extends ChangeNotifier {
 
   String? get publishBlockReason {
     if (_submitting) return '正在提交，请稍候';
+    if (_switchingDraft) return '正在切换草稿，请稍候';
     if (_publishUncertain) return '发布结果尚未确认，请先核对个人主页';
     if (hasMissingImages) return '存在不可用的图片，请重新选择或删除';
     if (hasUploadingImages) return '图片仍在上传中，请稍候';
@@ -359,8 +402,9 @@ class ArticleEditorController extends ChangeNotifier {
     final usedIds = <String>{};
     String allocId([String? preferred]) {
       final clean = (preferred ?? '').trim();
-      final id =
-          (clean.isNotEmpty && !usedIds.contains(clean)) ? clean : _generateBlockId(usedIds);
+      final id = (clean.isNotEmpty && !usedIds.contains(clean))
+          ? clean
+          : _generateBlockId(usedIds);
       usedIds.add(id);
       return id;
     }
@@ -371,10 +415,7 @@ class ArticleEditorController extends ChangeNotifier {
       if (src.type == ArticleBlockType.image) {
         final img = byFileId[src.fileId];
         if (img == null) {
-          // 缺失图片不静默跳过，保留原块与图注供用户重新选图或显式删除。
-          final missingAid = mediaStore.registerMissing(
-            reason: '原图片资源不可用',
-          );
+          final missingAid = mediaStore.registerMissing(reason: '原图片资源不可用');
           blocks.add(ArticleDraftBlock(
             id: id,
             type: ArticleBlockType.image,
@@ -418,7 +459,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   void setSection(String slug, {int? tagId}) {
-    if (_submitting) return;
+    if (_isLocked) return;
     _postType = slug;
     _waterTagId = tagId;
     _markDirty(immediateHistory: false);
@@ -426,20 +467,20 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   void setActiveCursor(String blockId, int offset) {
-    if (_submitting) return;
+    if (_isLocked) return;
     _activeBlockId = blockId;
     _cursorOffset = offset;
   }
 
   void updateTitle(String value) {
-    if (_submitting || _doc.title == value) return;
+    if (_isLocked || _doc.title == value) return;
     _doc = _doc.copyWith(title: value);
     _markDirty(immediateHistory: false);
     notifyListeners();
   }
 
   void updateBlockText(String blockId, String value, {int? cursorOffset}) {
-    if (_submitting) return;
+    if (_isLocked) return;
     final idx = _doc.blocks.indexWhere((b) => b.id == blockId);
     if (idx < 0 || _doc.blocks[idx].text == value) return;
     final next = List<ArticleDraftBlock>.from(_doc.blocks);
@@ -452,7 +493,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   void updateImageCaption(String blockId, String caption) {
-    if (_submitting) return;
+    if (_isLocked) return;
     final idx = _doc.blocks.indexWhere((b) => b.id == blockId);
     if (idx < 0 || _doc.blocks[idx].caption == caption) return;
     final next = List<ArticleDraftBlock>.from(_doc.blocks);
@@ -471,7 +512,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   String insertLocalImages(List<String> localPaths) {
-    if (_submitting || localPaths.isEmpty || remainingImageSlots <= 0) {
+    if (_isLocked || localPaths.isEmpty || remainingImageSlots <= 0) {
       return _activeBlockId ?? _doc.blocks.last.id;
     }
     _flushPendingTextHistory();
@@ -500,27 +541,23 @@ class ArticleEditorController extends ChangeNotifier {
     return res.focusBlockId;
   }
 
-  /// 就地替换缺失或上传失败图片块的本地图片，保留块位置、块 ID 与图注。
+  /// 替换图片时分配独立的新 `assetId`，保留旧资源映射使撤销/重做能无损恢复替换前后的图片与图注。
   void replaceBlockImage(String blockId, String localPath) {
-    if (_submitting || localPath.isEmpty) return;
+    if (_isLocked || localPath.isEmpty) return;
     final idx = _doc.blocks.indexWhere((b) => b.id == blockId);
     if (idx < 0 || _doc.blocks[idx].type != ArticleBlockType.image) return;
     _flushPendingTextHistory();
     final block = _doc.blocks[idx];
-    final assetId =
-        block.assetId.isNotEmpty ? block.assetId : 'a_${_randomHex(6)}';
-    mediaStore.replaceWithLocalAndUpload(assetId, localPath);
-    if (block.assetId != assetId) {
-      final next = List<ArticleDraftBlock>.from(_doc.blocks);
-      next[idx] = block.copyWith(assetId: assetId);
-      _doc = _doc.copyWith(blocks: next);
-    }
+    final newAssetId = mediaStore.registerLocalAndUpload(localPath);
+    final next = List<ArticleDraftBlock>.from(_doc.blocks);
+    next[idx] = block.copyWith(assetId: newAssetId);
+    _doc = _doc.copyWith(blocks: next);
     _markDirty(immediateHistory: true);
     notifyListeners();
   }
 
   String removeBlock(String blockId) {
-    if (_submitting) return _activeBlockId ?? _doc.blocks.first.id;
+    if (_isLocked) return _activeBlockId ?? _doc.blocks.first.id;
     _flushPendingTextHistory();
     final res = ArticleDocCommands.removeBlock(
       doc: _doc,
@@ -535,7 +572,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   void moveBlock(String blockId, int delta) {
-    if (_submitting) return;
+    if (_isLocked) return;
     _flushPendingTextHistory();
     final nextDoc = ArticleDocCommands.moveBlock(
       doc: _doc,
@@ -550,7 +587,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   String setStyleOrDivider(ArticleBlockType targetType) {
-    if (_submitting) return _activeBlockId ?? _doc.blocks.first.id;
+    if (_isLocked) return _activeBlockId ?? _doc.blocks.first.id;
     _flushPendingTextHistory();
     final batchUsed = <String>{};
     String allocId() {
@@ -573,7 +610,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   bool undo() {
-    if (_submitting) return false;
+    if (_isLocked) return false;
     _flushPendingTextHistory();
     final prev = _history.undo();
     if (prev == null) return false;
@@ -587,7 +624,7 @@ class ArticleEditorController extends ChangeNotifier {
   }
 
   bool redo() {
-    if (_submitting) return false;
+    if (_isLocked) return false;
     final next = _history.redo();
     if (next == null) return false;
     _doc = next;
@@ -603,21 +640,30 @@ class ArticleEditorController extends ChangeNotifier {
     if (!_publishUncertain) return;
     _publishUncertain = false;
     notifyListeners();
+    // 将核对状态持久化落盘，重启后不再误报待核对。
+    if (!isEditing && !_doc.isEmpty) {
+      unawaited(saveDraftNow(publishUncertainOverride: false));
+    }
   }
 
-  /// 捕获当前不可变文档快照并串行落盘；在复制图片前后均复核会话、世代与发布状态。
-  Future<bool> saveDraftNow() {
+  /// 捕获当前不可变文档快照并串行落盘；明确返回保存结果供调用方决定是否允许退页或切换。
+  Future<ArticleDraftSaveResult> saveDraftNow({
+    bool? publishUncertainOverride,
+  }) {
     if (isEditing ||
         userId <= 0 ||
         _draftPersistenceDisabled ||
         _disposed ||
         !_isSessionValid()) {
-      return Future<bool>.value(false);
+      return Future<ArticleDraftSaveResult>.value(
+        const ArticleDraftSaveResult(
+          ArticleDraftSaveStatus.staleOrCancelled,
+          errorMessage: '当前会话已变更，无法保存草稿',
+        ),
+      );
     }
     _draftDebounce?.cancel();
-    if (_doc.isEmpty) return Future<bool>.value(false);
 
-    // 在任何 await 之前冻结全部不可变快照，杜绝文档与图片跨快照错配。
     final snapshotDoc = _doc;
     final snapshotPostType = _postType;
     final snapshotWaterTagId = _waterTagId;
@@ -625,6 +671,7 @@ class ArticleEditorController extends ChangeNotifier {
     final snapshotDraftId = _currentDraftId ??= _newDraftId();
     final snapshotGen = _draftGeneration;
     final snapshotClearEpoch = ArticleDraftStore.clearEpochOf(userId);
+    final snapshotUncertain = publishUncertainOverride ?? _publishUncertain;
     final snapshotAssetIds = snapshotDoc.blocks
         .where((b) => b.type == ArticleBlockType.image)
         .map((b) => b.assetId)
@@ -637,12 +684,37 @@ class ArticleEditorController extends ChangeNotifier {
         snapshotGen == _draftGeneration &&
         ArticleDraftStore.clearEpochOf(userId) == snapshotClearEpoch;
 
-    final resultCompleter = Completer<bool>();
+    final resultCompleter = Completer<ArticleDraftSaveResult>();
     _saveChain = _saveChain.catchError((_) {}).then((_) async {
       if (!isStillValid()) {
-        resultCompleter.complete(false);
+        resultCompleter.complete(
+          const ArticleDraftSaveResult(
+            ArticleDraftSaveStatus.staleOrCancelled,
+            errorMessage: '草稿状态已变化，请重试',
+          ),
+        );
         return;
       }
+      // 若用户将已保存草稿清空且非待核对状态，同步删除旧草稿文件，避免空壳残留。
+      if (snapshotDoc.isEmpty) {
+        if (!snapshotUncertain &&
+            _drafts.any((e) => e.id == snapshotDraftId)) {
+          try {
+            _drafts = await ArticleDraftStore.remove(userId, snapshotDraftId);
+            _draftBoxFull = false;
+          } catch (_) {}
+        }
+        if (isStillValid()) {
+          _dirty = false;
+          _autoSaveStatus = '';
+          notifyListeners();
+        }
+        resultCompleter.complete(
+          const ArticleDraftSaveResult(ArticleDraftSaveStatus.skippedEmpty),
+        );
+        return;
+      }
+
       try {
         final copiedPaths = await mediaStore.persistLocalCopiesForDraft(
           userId: userId,
@@ -651,7 +723,12 @@ class ArticleEditorController extends ChangeNotifier {
           shouldContinue: isStillValid,
         );
         if (!isStillValid()) {
-          resultCompleter.complete(false);
+          resultCompleter.complete(
+            const ArticleDraftSaveResult(
+              ArticleDraftSaveStatus.staleOrCancelled,
+              errorMessage: '草稿已更新或会话失效，请重试',
+            ),
+          );
           return;
         }
         final entry = ArticleDraftEntry(
@@ -663,14 +740,20 @@ class ArticleEditorController extends ChangeNotifier {
           blocks: snapshotDoc.blocks,
           assetPaths: copiedPaths,
           updatedAt: DateTime.now(),
+          publishUncertain: snapshotUncertain,
         );
-        final res = await ArticleDraftStore.upsert(
+        final res = await _draftUpserter(
           userId,
           entry,
           expectedClearEpoch: snapshotClearEpoch,
         );
         if (!isStillValid()) {
-          resultCompleter.complete(false);
+          resultCompleter.complete(
+            const ArticleDraftSaveResult(
+              ArticleDraftSaveStatus.staleOrCancelled,
+              errorMessage: '草稿已更新或会话失效，请重试',
+            ),
+          );
           return;
         }
         _drafts = res.drafts;
@@ -678,103 +761,159 @@ class ArticleEditorController extends ChangeNotifier {
         if (res.saved) {
           _dirty = false;
           _autoSaveStatus = '已自动保存';
+          notifyListeners();
+          resultCompleter.complete(
+            const ArticleDraftSaveResult(ArticleDraftSaveStatus.saved),
+          );
         } else if (res.boxFull) {
-          _autoSaveStatus = '草稿箱已满（${ArticleDraftStore.maxDrafts}/${ArticleDraftStore.maxDrafts}），请先删除旧草稿';
+          const msg =
+              '草稿箱已满（${ArticleDraftStore.maxDrafts}/${ArticleDraftStore.maxDrafts}），请先删除旧草稿再保存';
+          _autoSaveStatus = msg;
+          notifyListeners();
+          resultCompleter.complete(
+            const ArticleDraftSaveResult(
+              ArticleDraftSaveStatus.boxFull,
+              errorMessage: msg,
+            ),
+          );
+        } else {
+          _autoSaveStatus = '草稿保存失败，请重试';
+          notifyListeners();
+          resultCompleter.complete(
+            const ArticleDraftSaveResult(
+              ArticleDraftSaveStatus.failed,
+              errorMessage: '草稿保存失败，请稍后重试',
+            ),
+          );
         }
-        notifyListeners();
-        resultCompleter.complete(res.saved);
       } catch (_) {
         if (!_disposed) {
-          _autoSaveStatus = '草稿保存失败，请手动重试';
+          _autoSaveStatus = '草稿保存失败，请检查存储后重试';
           notifyListeners();
         }
-        resultCompleter.complete(false);
+        resultCompleter.complete(
+          const ArticleDraftSaveResult(
+            ArticleDraftSaveStatus.failed,
+            errorMessage: '草稿保存失败，请检查存储空间后重试',
+          ),
+        );
       }
     });
     return resultCompleter.future;
   }
 
-  Future<void> restoreDraft(ArticleDraftEntry entry) async {
-    if (_submitting) return;
-    // 切换草稿前先可靠落盘当前未保存修改，防止静默丢稿。
-    if (!isEditing && _dirty && !_doc.isEmpty && _currentDraftId != entry.id) {
-      await saveDraftNow();
+  /// 安全切换草稿：重复点击当前草稿不回滚未保存输入；切换前先保存当前草稿，保存失败则中止切换。
+  Future<({bool switched, String? errorMessage})> restoreDraft(
+    ArticleDraftEntry entry,
+  ) async {
+    if (_submitting || _switchingDraft || _disposed || !_isSessionValid()) {
+      return (switched: false, errorMessage: '当前操作进行中，请稍候');
     }
-    _draftDebounce?.cancel();
-    _historyDebounce?.cancel();
-    _draftGeneration++;
-    _currentDraftId = entry.id;
-    _postType = entry.postType.isEmpty ? 'campus_life' : entry.postType;
-    _waterTagId = entry.waterTagId;
-    _topics = entry.topics;
-    final restoredBlocks = <ArticleDraftBlock>[];
-    final usedIds = <String>{};
-    String allocId([String? preferred]) {
-      final clean = (preferred ?? '').trim();
-      final id =
-          (clean.isNotEmpty && !usedIds.contains(clean)) ? clean : _generateBlockId(usedIds);
-      usedIds.add(id);
-      return id;
+    // 点击正在编辑的同一篇草稿：保留当前内存修改，不重新加载旧快照。
+    if (!isEditing && _currentDraftId == entry.id && !_doc.isEmpty) {
+      return (switched: true, errorMessage: null);
     }
-
-    for (final b in entry.blocks) {
-      final id = allocId(b.id);
-      if (b.type == ArticleBlockType.image) {
-        final path = entry.assetPaths[b.assetId];
-        if (path == null || path.isEmpty || (!kIsWeb && !File(path).existsSync())) {
-          // 图片路径缺失或文件已被清理：保留块位置与图注，显示不可用占位等待用户处理。
-          final aid = mediaStore.registerMissing(
-            preferredId: b.assetId.isNotEmpty ? b.assetId : null,
-            reason: '草稿图片文件已不可用',
+    _switchingDraft = true;
+    notifyListeners();
+    try {
+      if (!isEditing && _dirty && !_doc.isEmpty && _currentDraftId != entry.id) {
+        final saveRes = await saveDraftNow();
+        if (!saveRes.isSuccess) {
+          return (
+            switched: false,
+            errorMessage: saveRes.errorMessage ?? '当前草稿保存失败，已取消切换',
           );
+        }
+      }
+      if (_disposed || !_isSessionValid()) {
+        return (switched: false, errorMessage: '当前会话已变更，无法切换草稿');
+      }
+      _draftDebounce?.cancel();
+      _historyDebounce?.cancel();
+      _draftGeneration++;
+      _currentDraftId = entry.id;
+      _postType = entry.postType.isEmpty ? 'campus_life' : entry.postType;
+      _waterTagId = entry.waterTagId;
+      _topics = entry.topics;
+      _publishUncertain = entry.publishUncertain;
+      final restoredBlocks = <ArticleDraftBlock>[];
+      final usedIds = <String>{};
+      String allocId([String? preferred]) {
+        final clean = (preferred ?? '').trim();
+        final id = (clean.isNotEmpty && !usedIds.contains(clean))
+            ? clean
+            : _generateBlockId(usedIds);
+        usedIds.add(id);
+        return id;
+      }
+
+      for (final b in entry.blocks) {
+        final id = allocId(b.id);
+        if (b.type == ArticleBlockType.image) {
+          final path = entry.assetPaths[b.assetId];
+          if (path == null ||
+              path.isEmpty ||
+              (!kIsWeb && !File(path).existsSync())) {
+            final aid = mediaStore.registerMissing(
+              preferredId: b.assetId.isNotEmpty ? b.assetId : null,
+              reason: '草稿图片文件已不可用',
+            );
+            restoredBlocks.add(ArticleDraftBlock(
+              id: id,
+              type: ArticleBlockType.image,
+              assetId: aid,
+              caption: b.caption,
+            ));
+            continue;
+          }
+          mediaStore.registerLocalAndUpload(path, preferredId: b.assetId);
           restoredBlocks.add(ArticleDraftBlock(
             id: id,
             type: ArticleBlockType.image,
-            assetId: aid,
+            assetId: b.assetId,
             caption: b.caption,
           ));
-          continue;
+        } else {
+          restoredBlocks.add(ArticleDraftBlock(
+            id: id,
+            type: b.type,
+            level: b.level,
+            text: b.text,
+          ));
         }
-        mediaStore.registerLocalAndUpload(path, preferredId: b.assetId);
+      }
+      if (restoredBlocks.isEmpty ||
+          restoredBlocks.last.type != ArticleBlockType.paragraph) {
         restoredBlocks.add(ArticleDraftBlock(
-          id: id,
-          type: ArticleBlockType.image,
-          assetId: b.assetId,
-          caption: b.caption,
-        ));
-      } else {
-        restoredBlocks.add(ArticleDraftBlock(
-          id: id,
-          type: b.type,
-          level: b.level,
-          text: b.text,
+          id: allocId(),
+          type: ArticleBlockType.paragraph,
         ));
       }
+      _doc = ArticleDraftDoc(title: entry.title, blocks: restoredBlocks);
+      _isDocInitialized = true;
+      _activeBlockId = restoredBlocks.first.id;
+      _history.reset(_doc);
+      _dirty = false;
+      _draftBoxFull = false;
+      _autoSaveStatus =
+          _publishUncertain ? '已恢复草稿（上次发布待核对）' : '已恢复草稿';
+      return (switched: true, errorMessage: null);
+    } finally {
+      _switchingDraft = false;
+      if (!_disposed) notifyListeners();
     }
-    if (restoredBlocks.isEmpty ||
-        restoredBlocks.last.type != ArticleBlockType.paragraph) {
-      restoredBlocks.add(ArticleDraftBlock(
-        id: allocId(),
-        type: ArticleBlockType.paragraph,
-      ));
-    }
-    _doc = ArticleDraftDoc(title: entry.title, blocks: restoredBlocks);
-    _isDocInitialized = true;
-    _activeBlockId = restoredBlocks.first.id;
-    _history.reset(_doc);
-    _dirty = false;
-    _draftBoxFull = false;
-    _autoSaveStatus = '已恢复草稿';
-    notifyListeners();
   }
 
   Future<void> deleteDraft(String draftId) async {
-    if (userId <= 0 || _submitting) return;
+    if (userId <= 0 || _isLocked) return;
     _drafts = await ArticleDraftStore.remove(userId, draftId);
     _draftBoxFull = false;
     if (_currentDraftId == draftId) {
       _currentDraftId = _newDraftId();
       _draftGeneration++;
+      if (!_doc.isEmpty) {
+        _dirty = true;
+      }
     }
     if (!_disposed) notifyListeners();
   }
@@ -788,7 +927,6 @@ class ArticleEditorController extends ChangeNotifier {
       return CreatePostResult(success: false, errorMessage: reason);
     }
     _flushPendingTextHistory();
-    // 发布前冻结本次提交快照，提交期间拒绝一切文档变更。
     final snapshotDoc = _doc;
     final snapshotTitle = snapshotDoc.title.trim();
     final snapshotPostType = _postType;
@@ -804,6 +942,12 @@ class ArticleEditorController extends ChangeNotifier {
     _submitting = true;
     _draftDebounce?.cancel();
     notifyListeners();
+
+    // 发帖请求发出前先将“待核对”标记落盘，杀进程或断网后重开草稿仍阻止盲目重发。
+    if (!isEditing && userId > 0) {
+      await saveDraftNow(publishUncertainOverride: true);
+    }
+
     try {
       final result = isEditing
           ? await postProvider.updatePost(
@@ -831,7 +975,6 @@ class ArticleEditorController extends ChangeNotifier {
               session: session,
             );
       if (result.success && !isEditing) {
-        // 先关闭持久化并递增世代，再等待在途写入队列排空后删稿，彻底杜绝草稿复活。
         _draftPersistenceDisabled = true;
         _draftGeneration++;
         _draftDebounce?.cancel();
@@ -843,6 +986,12 @@ class ArticleEditorController extends ChangeNotifier {
         }
       } else if (!result.success && result.outcomeUncertain) {
         _publishUncertain = true;
+        // 保留已持久化的待核对草稿，不再降级覆盖。
+      } else if (!result.success && !isEditing) {
+        // 明确业务失败（非待核对）：清除待核对标记并立即落盘最新内容，避免退出丢稿。
+        _publishUncertain = false;
+        _dirty = true;
+        await saveDraftNow(publishUncertainOverride: false);
       }
       return result;
     } finally {
@@ -873,6 +1022,13 @@ class ArticleEditorController extends ChangeNotifier {
     _draftDebounce?.cancel();
     if (_doc.isEmpty) {
       _autoSaveStatus = '';
+      if (!_publishUncertain &&
+          _currentDraftId != null &&
+          _drafts.any((e) => e.id == _currentDraftId)) {
+        _draftDebounce = Timer(const Duration(milliseconds: 800), () {
+          unawaited(saveDraftNow());
+        });
+      }
       return;
     }
     _autoSaveStatus = '正在保存…';

@@ -228,6 +228,8 @@ func TestLaundryRoutes(t *testing.T) {
 }
 
 func TestDormRoutes(t *testing.T) {
+	middleware.InvalidateTokenVersionCache(0)
+	t.Cleanup(func() { middleware.InvalidateTokenVersionCache(0) })
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)

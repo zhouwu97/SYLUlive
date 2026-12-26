@@ -29,9 +29,11 @@ Future<T?> showAppActionSheet<T>({
   required BuildContext context,
   required String title,
   required List<AppSheetAction<T>> actions,
+  RouteSettings? routeSettings,
 }) =>
     showAppModalBottomSheet<T>(
       context: context,
+      routeSettings: routeSettings,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: AppThemeTokens.of(context).background,

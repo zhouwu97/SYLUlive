@@ -22,6 +22,9 @@ func migrateDatabase(db *gorm.DB, cfg *config.Config) error {
 	freshCompetitionCalendar := !db.Migrator().HasTable(&models.UserCompetitionCalendarItem{})
 
 	migrateTables(db)
+	if err := models.MigrateLaundry(db); err != nil {
+		return err
+	}
 	if err := models.EnsureIdempotencySchema(db); err != nil {
 		return err
 	}

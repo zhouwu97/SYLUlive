@@ -206,6 +206,11 @@ func TestPrivacyExportExcludesCredentials(t *testing.T) {
 
 func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 	handler, db, user := newPrivacyTestHandler(t)
+	require.NoError(t, models.MigrateLaundry(db))
+	require.NoError(t, db.Create(&models.DormBinding{UserID: user.ID, BuildingID: 1}).Error)
+	const code = "123456789012345678"
+	require.NoError(t, db.Create(&models.SharedWasher{Code: code, RegistrarID: &user.ID, BuildingID: 1, Floor: 1, Position: 2}).Error)
+	require.NoError(t, db.Create(&models.WasherCorrection{Code: "223456789012345678", UserID: user.ID}).Error)
 	const provider = models.AcademicProviderUndergraduate
 	require.NoError(t, db.AutoMigrate(&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.ThemePurchase{}))
 	require.NoError(t, db.Create(&models.ThemePurchase{UserID: user.ID, FamilyID: "own-theme"}).Error)
@@ -240,7 +245,10 @@ func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 		t.Fatalf("token version=%d want %d", cancelled.TokenVersion, user.TokenVersion+1)
 	}
 	require.NoError(t, bind(other.ID))
-	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.ThemePurchase{}} {
+	var shared models.SharedWasher
+	require.NoError(t, db.Where("code = ?", code).Take(&shared).Error)
+	require.Nil(t, shared.RegistrarID)
+	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.ThemePurchase{}, &models.DormBinding{}, &models.WasherCorrection{}} {
 		var count int64
 		require.NoError(t, db.Model(model).Where("user_id = ?", user.ID).Count(&count).Error)
 		require.Zero(t, count)

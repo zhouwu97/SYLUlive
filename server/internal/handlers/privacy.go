@@ -174,6 +174,14 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 			return nil, err
 		}
 	}
+	if h.db.Migrator().HasTable(&models.DormBinding{}) {
+		var binding models.DormBinding
+		if err := h.db.Where("user_id = ?", userID).Take(&binding).Error; err == nil {
+			payload["dorm_building_id"] = binding.BuildingID
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+	}
 	if h.db.Migrator().HasTable(&models.CanteenFavorite{}) {
 		favorites := make([]models.CanteenFavorite, 0)
 		if err := h.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&favorites).Error; err != nil {
@@ -666,6 +674,9 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 		}
 	}
 	if err := services.WithdrawThemePacksForUser(tx, userID); err != nil {
+		return err
+	}
+	if err := models.DeleteLaundryAccountData(tx, userID); err != nil {
 		return err
 	}
 	if err := models.DeleteCampusCatData(tx, userID); err != nil {

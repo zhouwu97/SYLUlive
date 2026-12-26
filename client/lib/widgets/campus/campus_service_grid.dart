@@ -9,6 +9,7 @@ import '../app_page_background.dart';
 import '../app_art_icon.dart';
 
 class CampusServiceGrid extends StatelessWidget {
+  final VoidCallback? onDormDevicesTap;
   final VoidCallback onEduTap;
   final VoidCallback onCanteenTap;
   final VoidCallback onRateTap;
@@ -21,6 +22,7 @@ class CampusServiceGrid extends StatelessWidget {
 
   const CampusServiceGrid({
     super.key,
+    this.onDormDevicesTap,
     required this.onEduTap,
     required this.onCanteenTap,
     required this.onRateTap,
@@ -72,12 +74,19 @@ class CampusServiceGrid extends StatelessWidget {
         art: AppArt.map,
         onTap: onMapTap,
       ),
-      CampusServiceItem(
-        title: '校历',
-        themeKey: 'calendar',
-        art: AppArt.calendar,
-        onTap: onCalendarTap,
-      ),
+      if (onDormDevicesTap != null)
+        CampusServiceItem(
+          title: '洗衣吹风',
+          art: AppArt.laundry,
+          onTap: onDormDevicesTap!,
+        )
+      else
+        CampusServiceItem(
+          title: '校历',
+          themeKey: 'calendar',
+          art: AppArt.calendar,
+          onTap: onCalendarTap,
+        ),
       CampusServiceItem(
         title: '竞赛',
         art: AppArt.contest,
@@ -156,14 +165,15 @@ class CampusSectionTitle extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   heightFactor: 1,
-                  child: PhotoTextGlow(child: ThemeSectionTitle(
-                  title,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppThemeTokens.of(context).textPrimary,
-                  ),
-                )),
+                  child: PhotoTextGlow(
+                      child: ThemeSectionTitle(
+                    title,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppThemeTokens.of(context).textPrimary,
+                    ),
+                  )),
                 ),
               ),
               if (action != null) action!,

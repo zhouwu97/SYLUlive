@@ -462,6 +462,26 @@ FEED-H1 加固：
 
 **文件生命周期**：`/upload` → `temporary/private` → 投稿 `ClaimPrivateFiles` → `active/private` → 管理员通过 `ClaimPublicImageFiles` → `active/public`；驳回保持 `private`；下架仅业务隐藏，不强制 revoke（文件可能被其他公开业务引用）。
 
+## 洗衣吹风
+
+所有路径要求有效校园登录和当前基础协议确认，包括读取与查找。未登录返回 401，未确认或撤销返回 403。管理路径另需现有 `admin` 或 `super_admin` 权限。新增、换楼、取消绑定、纠错和管理写入复用账号窗口限流，同一 Go 实例每账号合计每分钟 20 次，超额返回 429 `laundry_rate_limited` 和 `Retry-After`。请求和响应均为 JSON，楼栋选择只取当前会话账号，不接受指定目标账号。
+
+| 方法和路径 | 请求及结果 |
+| --- | --- |
+| GET `/api/laundry` | 返回 `buildings`（每项为 `id,name,active`）、本人 `building_id`（未绑定为 null）、本楼 `washers`（未绑定为空数组）。按楼层和序号升序。保留停用楼名称用于展示旧数据。 |
+| PUT 或 DELETE `/api/laundry/building` | PUT 传 `{"building_id":8}` 绑定或换楼，DELETE 无请求体，清除绑定。成功返回 `{"ok":true}`。不改变共享登记。 |
+| POST `/api/laundry/lookup` | 只读，传 `{"code":"000000000000000001"}`，返回 `{"washer":登记或null}`，可查到其他楼并保持绑定不变。 |
+| POST `/api/laundry/washers` | 主动登记。只传下述四字段。成功返回 `{"washer":登记,"pending":false}`。 |
+| PUT `/api/laundry/washers` | 按设备码更正位置，同上四字段。登记人和管理员立即生效，其他账号的意见未达成一致时返回 200、`pending:true` 和当前有效登记。 |
+| POST `/api/admin/laundry/buildings` | `{"name":"新苑"}`，名称去首尾空白，1 至 32 字符，不能重名。可附 `active`，默认启用。返回楼栋。 |
+| PATCH `/api/admin/laundry/buildings/:id` | 传 `name` 或 `active`，可同时传两项。改名和停用都保留原 ID、绑定和机器。 |
+| GET `/api/admin/laundry/washers?building_id=8` | 管理员读取指定楼栋的 `washers`，无住户信息。 |
+| PUT 或 DELETE `/api/admin/laundry/washers` | PUT 同纠错四字段，直接修改。DELETE 请求体只传 `code`，移除登记及对应纠错。 |
+
+共享登记形如 `{"code":"000000000000000001","building_id":8,"floor":3,"position":2}`。设备码为 18 位数字字符串，楼层与从门口数的序号为 1 至 99 的整数，楼栋由服务端下发。不存在的楼或停用楼不可作为新目标，返回 409 `building_inactive`。无效输入返回 400，纠错时目标已删除返回 404。重复登记设备码或占用现有位置返回 409 `washer_conflict`，`washer` 为已有登记，优先返回同码机器。所有成功和冲突响应均无登记人、投票人、住户名单和本机备注。
+
+设备码主键、楼栋与楼层及序号组合唯一索引共同约束写入。事务按账号、目标楼栋、纠错设备加锁。每账号每台只保留一个待处理意见，重交覆盖，提交原位置撤回本人意见。两个不同账号同意同一目标后更新位置并清空该机意见。管理员删除后可重新登记。注销时清除本人绑定、意见及登记人关联，保留共享位置。个人数据导出仅含本人的楼栋 ID，公开资料不含此项。迁移与回退见[接入决策](../docs/design/dorm-devices.md)。
+
 ## 6. 消息与通知 (Messages)
 
 | Method | Endpoint | Description |

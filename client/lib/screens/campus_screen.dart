@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+import '../platform/app_platform.dart';
+import '../features/dorm_devices/dorm_devices_screen.dart';
 import '../features/agent/agent_entry.dart';
 import '../widgets/app_page_background.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
@@ -414,6 +416,10 @@ class _CampusScreenState extends State<CampusScreen>
                     HomeTabRevealItem(
                       index: 2,
                       child: CampusServiceGrid(
+                        onDormDevicesTap: AppPlatforms.current.isAndroid ||
+                                AppPlatforms.current.isIOS
+                            ? () => _openPage(const DormDevicesScreen())
+                            : null,
                         onEduTap: () => _openPage(const EduScreen()),
                         onCanteenTap: () => _openPage(const CanteenScreen()),
                         onRateTap: () => _openPage(const CampusRankingScreen()),

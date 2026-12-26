@@ -56,6 +56,10 @@ func denied(status int, code, message string) requestAuth {
 }
 
 func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
+	return authenticateWithConsent(c, db, secret, legalConsentEnforcement)
+}
+
+func authenticateWithConsent(c *gin.Context, db *gorm.DB, secret, mode string) requestAuth {
 	raw := tokenFromRequest(c)
 	if raw == "" {
 		return denied(http.StatusUnauthorized, "authentication_required", "未登录")
@@ -86,7 +90,7 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 			WHERE user_id = users.id AND token_family = ? AND revoked_at IS NULL AND expires_at > ?) AS session_active`
 		args = append(args, claims.SessionID, now)
 	}
-	checkConsent := legalConsentEnforcement != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c)
+	checkConsent := mode != LegalConsentEnforcementOff && !isLegalConsentExemptRequest(c)
 	if checkConsent {
 		// 用同一行的教务状态过滤签署记录，避免为两套文档分别构造子查询。
 		consents := models.RequiredConsentCount(db, claims.UserID, true).
@@ -119,7 +123,7 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 	if checkConsent {
 		consent := state.User.ConsentState(state.AcceptedCount)
 		if consent != models.LegalConsentStateActive {
-			if legalConsentEnforcement == LegalConsentEnforcementHard {
+			if mode == LegalConsentEnforcementHard {
 				if consent == models.LegalConsentStateRequired {
 					return denied(http.StatusForbidden, "legal_consent_required", "请先确认最新协议与隐私政策")
 				}
@@ -132,17 +136,26 @@ func authenticate(c *gin.Context, db *gorm.DB, secret string) requestAuth {
 }
 
 func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
-	return withIdentity(db, jwtSecret, true)
+	return withIdentity(db, jwtSecret, true, false)
+}
+
+// 新增个人数据功能即使在协议灰度期也必须取得有效确认。
+func ConsentedAuth(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
+	return withIdentity(db, jwtSecret, true, true)
 }
 
 // OptionalAuthMiddleware 公开路由对无效、撤销或未通过协议门禁的身份按匿名处理。
 func OptionalAuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
-	return withIdentity(db, jwtSecret, false)
+	return withIdentity(db, jwtSecret, false, false)
 }
 
-func withIdentity(db *gorm.DB, jwtSecret string, required bool) gin.HandlerFunc {
+func withIdentity(db *gorm.DB, jwtSecret string, required, strict bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		auth := authenticate(c, db, jwtSecret)
+		mode := legalConsentEnforcement
+		if strict {
+			mode = LegalConsentEnforcementHard
+		}
+		auth := authenticateWithConsent(c, db, jwtSecret, mode)
 		if auth.claims != nil {
 			c.Set("user_id", auth.claims.UserID)
 			c.Set("role", auth.claims.Role)

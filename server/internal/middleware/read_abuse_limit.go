@@ -41,6 +41,11 @@ func ExamImportRateLimit() gin.HandlerFunc {
 	return routeRateLimit(8, 8, time.Minute, http.MethodPost, "exam_import_rate_limited", "考试识别过于频繁，请稍后再试", "/api/ai/exam-import")
 }
 
+// 只挂载在写路由，新增、换楼、纠错和管理操作共享账号额度。
+func LaundryWriteRateLimit() gin.HandlerFunc {
+	return routeRateLimit(20, 20, time.Minute, "", "laundry_rate_limited", "操作过于频繁，请稍后再试", "/api")
+}
+
 func routeRateLimit(limit, accountLimit int, window time.Duration, method, code, message string, prefixes ...string) gin.HandlerFunc {
 	if limit <= 0 {
 		limit = 120
@@ -55,7 +60,7 @@ func routeRateLimit(limit, accountLimit int, window time.Duration, method, code,
 	var mu sync.Mutex
 
 	return func(c *gin.Context) {
-		if c.Request.Method != method && !(method == http.MethodGet && c.Request.Method == http.MethodHead) {
+		if method != "" && c.Request.Method != method && !(method == http.MethodGet && c.Request.Method == http.MethodHead) {
 			c.Next()
 			return
 		}

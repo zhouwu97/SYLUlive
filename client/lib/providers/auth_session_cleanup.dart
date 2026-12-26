@@ -68,6 +68,7 @@ class _SessionCleanup {
   }
 
   Future<void> _clearConsentDependentLocalData(User user) async {
+    await _clearLaundryConnection(user.id);
     await KeepAliveService.instance.syncAuthToken(null);
     await _clearPushAlias();
   }
@@ -154,7 +155,8 @@ class _SessionCleanup {
       },
     );
 
-    // 认证凭据清除成功后再提交内存状态。
+    // 凭据清除成功后先使旧请求失效，避免清理期间重新写入外部会话。
+    if (hadSession) _auth._accountSessionEpoch++;
     await _clearPreviousAccountState();
     _auth._token = null;
     _auth._refreshToken = null;
@@ -164,10 +166,7 @@ class _SessionCleanup {
     if (_auth._authState != AuthState.expired) {
       _auth._setAuthState(AuthState.guest);
     }
-    if (hadSession) {
-      _auth._sessionGeneration++;
-      _auth._accountSessionEpoch++;
-    }
+    if (hadSession) _auth._sessionGeneration++;
     _auth._applyAuthHeader();
     _notify();
 
@@ -204,9 +203,19 @@ class _SessionCleanup {
     }
   }
 
+  Future<void> _clearLaundryConnection(int account) async {
+    if (!AppPlatforms.current.isAndroid && !AppPlatforms.current.isIOS) return;
+    try {
+      await LaundryController.clearConnection(account);
+    } catch (error) {
+      debugPrint('清理洗衣连接失败: ${error.runtimeType}');
+    }
+  }
+
   Future<void> _clearPreviousAccountState() async {
     final account = _auth._user?.id;
     if (account != null) {
+      await _clearLaundryConnection(account);
       try {
         await ReplySubmissionStore.shared.clear(account);
       } catch (error) {

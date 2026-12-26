@@ -13,6 +13,7 @@ enum AppArt {
   cats,
   map,
   calendar,
+  laundry,
   contest,
   toolbox,
   // 学习与娱乐

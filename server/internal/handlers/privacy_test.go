@@ -202,6 +202,14 @@ func TestPrivacyExportExcludesCredentials(t *testing.T) {
 
 func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 	handler, db, user := newPrivacyTestHandler(t)
+	require.NoError(t, models.MigrateLaundry(db))
+	require.NoError(t, db.Create(&models.DormBinding{UserID: user.ID, BuildingID: 1}).Error)
+	const code = "123456789012345678"
+	require.NoError(t, db.Create(&models.SharedWasher{Code: code, RegistrarID: &user.ID, BuildingID: 1, Floor: 1, Position: 2}).Error)
+	require.NoError(t, db.Create(&models.WasherCorrection{Code: "223456789012345678", UserID: user.ID}).Error)
+	require.NoError(t, db.Create(&models.WasherRegistration{Code: "323456789012345678", RegistrarID: user.ID, BuildingID: 1, Floor: 1, Position: 3}).Error)
+	require.NoError(t, db.Create(&models.DormDevice{Brand: "weimaqi", Code: "4GF03692", Device: "washer", BuildingID: 1, Floor: 2, Position: 1, RegistrarID: &user.ID}).Error)
+	require.NoError(t, db.Create(&models.DormDevice{Brand: "weimaqi", Code: "4GF03693", Device: "washer", BuildingID: 1, Floor: 2, Position: 2, Approved: true, RegistrarID: &user.ID}).Error)
 	const provider = models.AcademicProviderUndergraduate
 	require.NoError(t, db.AutoMigrate(&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}))
 	bind := func(owner uint) error {
@@ -235,7 +243,19 @@ func TestCancelAccountAnonymizesIdentityAndInvalidatesSession(t *testing.T) {
 		t.Fatalf("token version=%d want %d", cancelled.TokenVersion, user.TokenVersion+1)
 	}
 	require.NoError(t, bind(other.ID))
-	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}} {
+	var shared models.SharedWasher
+	require.NoError(t, db.Where("code = ?", code).Take(&shared).Error)
+	require.Nil(t, shared.RegistrarID)
+	var pendingDorm int64
+	require.NoError(t, db.Model(&models.DormDevice{}).Where("approved = ?", false).Count(&pendingDorm).Error)
+	require.Zero(t, pendingDorm)
+	var kept models.DormDevice
+	require.NoError(t, db.Where("code = ?", "4GF03693").Take(&kept).Error)
+	require.Nil(t, kept.RegistrarID)
+	var pending int64
+	require.NoError(t, db.Model(&models.WasherRegistration{}).Count(&pending).Error)
+	require.Zero(t, pending)
+	for _, model := range []any{&models.AcademicIdentityBinding{}, &models.AcademicAccountConfig{}, &models.AcademicConfigReceipt{}, &models.DormBinding{}, &models.WasherCorrection{}} {
 		var count int64
 		require.NoError(t, db.Model(model).Where("user_id = ?", user.ID).Count(&count).Error)
 		require.Zero(t, count)

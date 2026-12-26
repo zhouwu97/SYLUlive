@@ -20,6 +20,11 @@ func (api routes) registerLaundry() {
 	writes := middleware.LaundryWriteRateLimit()
 	g := api.engine.Group("/api/laundry", auth)
 	g.GET("", h.Home)
+	g.GET("/live", h.Live)
+	g.PUT("/share", writes, h.Share)
+	g.DELETE("/share", writes, h.StopSharing)
+	g.PUT("/subscription", writes, h.Subscribe)
+	g.DELETE("/subscription", writes, h.Unsubscribe)
 	g.POST("/lookup", h.Lookup)
 	g.PUT("/building", writes, h.Bind)
 	g.DELETE("/building", writes, h.Bind)
@@ -35,4 +40,15 @@ func (api routes) registerLaundry() {
 	admin.PATCH("/buildings/:id", writes, h.Building)
 	admin.PUT("/washers", writes, h.Place)
 	admin.DELETE("/washers", writes, h.Remove)
+
+	dorm := api.engine.Group("/api/dorm", auth)
+	dorm.GET("", h.DormHome)
+	dorm.POST("/lookup", h.DormLookup)
+	dorm.POST("/devices", writes, h.PlaceDorm)
+	dorm.PUT("/devices/:id", writes, h.MoveDorm)
+
+	dormAdmin := api.engine.Group("/api/admin/dorm", auth, middleware.AdminMiddleware())
+	dormAdmin.GET("/pending", h.PendingDorm)
+	dormAdmin.POST("/devices/:id/review", writes, h.ReviewDorm)
+	dormAdmin.DELETE("/devices/:id", writes, h.RemoveDorm)
 }

@@ -292,6 +292,9 @@ func (h *PrivacyHandler) WithdrawConsent(c *gin.Context) {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
 			return err
 		}
+		if err := models.ClearLaundryLive(tx, userID); err != nil {
+			return err
+		}
 		needsEduCredentialCleanup := hasEduCredentialsToRevoke(user)
 		updates := map[string]interface{}{
 			"legal_consent_revoked_at":     &now,

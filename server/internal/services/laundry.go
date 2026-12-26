@@ -12,6 +12,7 @@ var (
 	ErrBuildingInactive = errors.New("该楼栋已停用，请重新选择")
 	ErrWasherConflict   = errors.New("设备码或位置已有登记")
 	ErrWasherPending    = errors.New("设备码或位置正在审核，请勿重复登记")
+	ErrDormMoveDenied   = errors.New("只有登记人或管理员可以改位置")
 )
 
 type LaundryHome struct {
@@ -112,6 +113,11 @@ func PlaceWasher(db *gorm.DB, userID uint, place models.SharedWasher, correct bo
 			result.Washer = occupied
 			return ErrWasherConflict
 		}
+		if taken, err := dormWasherTaken(tx, place.BuildingID, place.Floor, place.Position, 0); err != nil {
+			return err
+		} else if taken {
+			return ErrWasherConflict
+		}
 		if !correct {
 			result = WasherResult{Washer: place, Pending: true}
 			return nil
@@ -139,6 +145,9 @@ func PlaceWasher(db *gorm.DB, userID uint, place models.SharedWasher, correct bo
 			return err
 		}
 		result.Washer = place
+		if err := clearMachine(tx, place.Code); err != nil {
+			return err
+		}
 		return tx.Where("code = ?", place.Code).Delete(&models.WasherCorrection{}).Error
 	})
 	return result, err
@@ -166,6 +175,11 @@ func ReviewWasher(db *gorm.DB, id uint, approve bool) error {
 		if !approve {
 			return nil
 		}
+		if taken, err := dormWasherTaken(tx, reg.BuildingID, reg.Floor, reg.Position, 0); err != nil {
+			return err
+		} else if taken {
+			return ErrWasherConflict
+		}
 		w := models.SharedWasher{Code: reg.Code, BuildingID: reg.BuildingID, Floor: reg.Floor, Position: reg.Position, RegistrarID: &reg.RegistrarID}
 		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&w)
 		if insert.Error == nil && insert.RowsAffected == 0 {
@@ -175,9 +189,19 @@ func ReviewWasher(db *gorm.DB, id uint, approve bool) error {
 	})
 }
 
+func clearMachine(tx *gorm.DB, code string) error {
+	if err := tx.Where("code = ?", code).Delete(&models.WasherShare{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("code = ?", code).Delete(&models.WasherSubscription{}).Error
+}
+
 func RemoveWasher(db *gorm.DB, code string) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("code = ?", code).Delete(&models.SharedWasher{}).Error; err != nil {
+			return err
+		}
+		if err := clearMachine(tx, code); err != nil {
 			return err
 		}
 		return tx.Where("code = ?", code).Delete(&models.WasherCorrection{}).Error

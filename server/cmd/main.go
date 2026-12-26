@@ -1477,6 +1477,20 @@ func main() {
 			eduBindingRecoveryCron = tasks.StartEduBindingRecoveryCron(appCtx, eduBindingRecovery)
 		}
 	}
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-appCtx.Done():
+				return
+			case <-ticker.C:
+				if err := services.PollLaundry(db.WithContext(appCtx), cfg.JPushAppKey, cfg.JPushMasterSecret); err != nil {
+					log.Printf("洗衣提醒同步失败: %v", err)
+				}
+			}
+		}
+	}()
 	idempotencyCleanupCron := tasks.StartIdempotencyCleanupCron(appCtx, db)
 	competitionObservabilityCron := tasks.StartCompetitionObservabilityCron(appCtx, db)
 	uploadMaintenanceCron := tasks.StartUploadMaintenanceCron(

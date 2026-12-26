@@ -66,6 +66,14 @@ type Claims struct {
 
 // AuthMiddleware JWT认证中间件
 func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
+	return authWithConsent(db, jwtSecret, false)
+}
+
+func ConsentedAuth(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
+	return authWithConsent(db, jwtSecret, true)
+}
+
+func authWithConsent(db *gorm.DB, jwtSecret string, required bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 只有通过所有前置门禁才清除此标记，避免幂等层永久重放认证拒绝。
 		c.Set("idempotency_auth_rejected", true)
@@ -142,7 +150,11 @@ func AuthMiddleware(db *gorm.DB, jwtSecret string) gin.HandlerFunc {
 		// 社区规则确认门禁不在这里按路径前缀猜，而是由 RequireCommunityRules
 		// 显式挂在需要门禁的路由组上（见 community_rules.go）。
 		if state.legalConsentState != models.LegalConsentStateActive && !isLegalConsentExemptRequest(c) {
-			switch legalConsentEnforcement {
+			mode := legalConsentEnforcement
+			if required {
+				mode = LegalConsentEnforcementHard
+			}
+			switch mode {
 			case LegalConsentEnforcementHard:
 				if state.legalConsentState == models.LegalConsentStateRequired {
 					writeAPIError(c, http.StatusForbidden, "legal_consent_required", "请先确认最新协议与隐私政策")

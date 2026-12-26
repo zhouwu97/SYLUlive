@@ -461,6 +461,9 @@ func main() {
 			}
 		}
 	}()
+	if err := models.MigrateLaundry(db); err != nil {
+		log.Fatal("洗衣登记迁移失败:", err)
+	}
 	if err := services.MigrateAcademicIdentities(db); err != nil {
 		log.Fatal("学生身份回填失败:", err)
 	}
@@ -1488,6 +1491,7 @@ func main() {
 	)
 
 	// 应用内更新：公开版本检查接口，不需要登录。下载路由在阶段 A5 追加。
+	routes{engine: r, db: db, cfg: cfg}.registerLaundry()
 	appPublic := r.Group("/api/app")
 	{
 		appPublic.GET("/update", appUpdateHandler.CheckUpdate)

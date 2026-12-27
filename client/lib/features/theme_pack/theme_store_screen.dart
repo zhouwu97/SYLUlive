@@ -15,9 +15,16 @@ import '../../utils/share_position.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../screens/user_home_screen.dart';
+import '../../theme/app_haptics.dart';
+import '../../theme/app_motion.dart';
+import '../../theme/app_palette.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/app_choice_chip.dart';
 import '../../widgets/app_dialog.dart';
+import '../../widgets/cached_avatar.dart';
+import '../../widgets/state_placeholder.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import 'theme_current_banner.dart';
 import '../../widgets/report_sheet.dart';
@@ -426,7 +433,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (widget.library) ...[
             const Text('排序',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
               for (final entry in const {
@@ -434,7 +441,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                 'popular': '热门',
                 'official': '官方'
               }.entries)
-                ChoiceChip(
+                AppChoiceChip(
                     label: Text(entry.value),
                     selected: _sort == entry.key,
                     onSelected: (_) => Navigator.pop(ctx, entry.key)),
@@ -442,11 +449,11 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             const SizedBox(height: 16),
           ],
           const Text('主题风格',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 5, children: [
             for (final tag in ['全部', ...ThemeReviewReasons.allowedTags])
-              ChoiceChip(
+              AppChoiceChip(
                   label: Text(tag),
                   selected: (_selectedTag ?? '全部') == tag,
                   onSelected: (_) => Navigator.pop(ctx, tag)),
@@ -509,6 +516,12 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         ),
       );
 
+  Widget _state(Widget child) => SliverToBoxAdapter(
+      child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          // 本页自带实底，占位内容不用再垫一层卡片。
+          child: AppSolidSurfaceScope(child: child)));
+
   Future<void> _openOther() async {
     if (widget.library && Navigator.canPop(context) && widget.fromStore) {
       Navigator.pop(context);
@@ -531,7 +544,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
       return Row(children: [
         const Expanded(
             child: Text('我的主题',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
         TextButton(
             onPressed: _chooseFilter,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -561,8 +574,10 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                         selected: _sort == entry.key,
                         button: true,
                         child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
                           onTap: () {
                             if (_sort == entry.key) return;
+                            AppHaptics.tick();
                             setState(() => _sort = entry.key);
                             unawaited(_refreshAll());
                           },
@@ -579,20 +594,22 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                                               ? t.textPrimary
                                               : t.textSecondary,
                                           fontWeight: _sort == entry.key
-                                              ? FontWeight.w700
+                                              ? FontWeight.w600
                                               : FontWeight.w500,
-                                          fontSize:
-                                              _sort == entry.key ? 17 : 15)),
+                                          fontSize: 16)),
                                   const SizedBox(height: 5),
-                                  Container(
-                                      width: 23,
+                                  AnimatedContainer(
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                                  context)
+                                              ? Duration.zero
+                                              : AppMotion.fast,
+                                      width: _sort == entry.key ? 22 : 0,
                                       height: 3,
                                       decoration: BoxDecoration(
                                           borderRadius:
                                               BorderRadius.circular(2),
-                                          color: _sort == entry.key
-                                              ? t.primary
-                                              : Colors.transparent)),
+                                          color: t.primary)),
                                 ]),
                           ),
                         ),
@@ -619,6 +636,16 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
     );
   }
 
+  /// 预览图多是浅底，加一圈细边才和卡片分得开。
+  Widget _framed(AppThemeTokens t, double radius, Widget child) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(radius)),
+        foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: t.outline.withValues(alpha: .35))),
+        child: child,
+      );
+
   Widget _catalogItem(
       ThemeCatalogItem item, ThemeStoreRepository repo, bool canRemove) {
     final t = AppThemeTokens.of(context);
@@ -633,9 +660,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
                 child: Stack(fit: StackFit.expand, children: [
-              ClipRRect(
-                  borderRadius: BorderRadius.circular(17),
-                  child: _cover(item, repo)),
+              _framed(t, 17, _cover(item, repo)),
               if (canRemove)
                 Positioned(
                     top: 6,
@@ -646,8 +671,10 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                             backgroundColor: t.card,
                             foregroundColor:
                                 Theme.of(context).colorScheme.error,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            minimumSize: const Size(48, 44)),
+                            side: BorderSide(color: t.divider),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            visualDensity: VisualDensity.compact,
+                            minimumSize: const Size(48, 34)),
                         onPressed:
                             _removingTheme ? null : () => _removeTheme(item),
                         child: const Text('下架'))),
@@ -663,7 +690,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: t.textPrimary)),
                     const SizedBox(height: 3),
                     Text(item.author.nickname,
@@ -714,15 +741,15 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
       color: Colors.transparent,
       child: InkWell(
         onTap: action,
-        borderRadius: BorderRadius.circular(14),
         child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             child: Row(children: [
-              ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
-                  child: SizedBox(
-                    width: 70,
-                    height: 90,
+              _framed(
+                  t,
+                  10,
+                  SizedBox(
+                    width: 60,
+                    height: 80,
                     child: classic
                         ? IgnorePointer(
                             child: ExcludeSemantics(
@@ -747,7 +774,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             color: t.textPrimary)),
                     const SizedBox(height: 6),
                     Text(label,
@@ -759,8 +786,8 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
               const SizedBox(width: 7),
               FilledButton(
                   style: FilledButton.styleFrom(
-                      minimumSize: const Size(71, 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(64, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       backgroundColor: update ? t.primaryFill : t.primaryContainer,
                       foregroundColor:
                           update ? t.onPrimaryFill : t.onPrimaryContainer),
@@ -853,7 +880,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         sliver: SliverToBoxAdapter(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -877,59 +904,78 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                                 if (_selectedTag != null && !widget.library)
                                   Align(
                                       alignment: Alignment.centerLeft,
-                                      child: InputChip(
-                                          label: Text(_selectedTag!),
-                                          onDeleted: () {
+                                      child: AppChoiceChip(
+                                          selected: true,
+                                          tooltip: '取消筛选',
+                                          label: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(_selectedTag!),
+                                                const SizedBox(width: 4),
+                                                Icon(Icons.close_rounded,
+                                                    size: 15, color: t.card),
+                                              ]),
+                                          onSelected: (_) {
                                             setState(() => _selectedTag = null);
                                             unawaited(_refreshAll());
                                           })),
                               ]),
                         )),
                     if (widget.library && _librarySession == null)
-                      const SliverToBoxAdapter(
-                          child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('登录后可查看账号中的主题，离线主题可在「本机主题」中使用。')))
+                      _state(const StatePlaceholder(
+                        compact: true,
+                        icon: Icons.person_outline_rounded,
+                        title: '登录后查看账号中的主题',
+                        subtitle: '离线主题可以在「本机主题」中使用',
+                      ))
                     else if (!_loading && _error != null)
-                      SliverToBoxAdapter(
-                          child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(children: [
-                                const Icon(Icons.cloud_off_outlined, size: 42),
-                                const SizedBox(height: 8),
-                                Text(_error!),
-                                const SizedBox(height: 8),
-                                FilledButton.tonal(
-                                    key: const ValueKey('theme-store-retry'),
-                                    onPressed: _refreshAll,
-                                    child: const Text('重试')),
-                              ])))
-                    else if (!_loading &&
-                        _error == null &&
-                        _items.isEmpty)
-                      SliverToBoxAdapter(
-                          child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Center(
-                                  child: widget.library &&
-                                          _selectedTag == null &&
-                                          _appliedQuery.isEmpty
-                                      ? const Text('还没有已购主题，可前往主题商城选购。',
-                                          key: ValueKey('theme-library-empty'))
-                                      : const Text('暂无符合条件的主题')))),
-                    if (widget.library)
+                      _state(StatePlaceholder(
+                        compact: true,
+                        icon: Icons.cloud_off_rounded,
+                        title: _error!,
+                        actionLabel: '重试',
+                        onAction: _refreshAll,
+                      ))
+                    else if (!_loading && _items.isEmpty)
+                      _state(widget.library &&
+                              _selectedTag == null &&
+                              _appliedQuery.isEmpty
+                          ? const StatePlaceholder(
+                              key: ValueKey('theme-library-empty'),
+                              compact: true,
+                              icon: Icons.palette_outlined,
+                              title: '还没有已购主题',
+                              subtitle: '可以去主题商城选一款',
+                            )
+                          : const StatePlaceholder(
+                              compact: true,
+                              icon: Icons.search_off_rounded,
+                              title: '暂无符合条件的主题',
+                            )),
+                    if (widget.library && libraryItems.isNotEmpty)
                       SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          sliver: SliverList.separated(
-                            itemCount: libraryItems.length,
-                            separatorBuilder: (_, __) => Divider(
-                                height: 1, indent: 84, color: t.divider),
-                            itemBuilder: (_, i) =>
-                                _libraryRow(libraryItems[i], repo),
-                          ))
-                    else if (!_storeDisabled)
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: SliverToBoxAdapter(
+                              child: AppCardSurface(
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                      color: t.card,
+                                      borderRadius: BorderRadius.circular(
+                                          AppShape.of(context).lg)),
+                                  child: Column(children: [
+                                    for (final (i, item)
+                                        in libraryItems.indexed) ...[
+                                      if (i > 0)
+                                        const AppCardDivider(
+                                            height: 1,
+                                            thickness: .5,
+                                            indent: 88),
+                                      _libraryRow(item, repo),
+                                    ],
+                                  ]))))
+                    else if (!widget.library && !_storeDisabled)
                       SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
                           sliver: SliverLayoutBuilder(builder: (context, size) {
                             final columns = size.crossAxisExtent >= 620
                                 ? 3
@@ -961,7 +1007,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                         child: Semantics(
                           label: '正在加载主题',
                           child: Padding(
-                            padding: const EdgeInsets.all(18),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Row(children: [
                               for (int i = 0; i < 2; i++) ...[
                                 if (i != 0) const SizedBox(width: 10),
@@ -990,16 +1036,15 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                       SliverToBoxAdapter(
                           child: Padding(
                               padding:
-                                  const EdgeInsets.fromLTRB(18, 18, 18, 24),
+                                  const EdgeInsets.fromLTRB(16, 18, 16, 24),
                               child: FilledButton.tonalIcon(
                                   onPressed: _openOther,
-                                  icon: const Icon(Icons.shopping_bag_outlined,
+                                  icon: const Icon(Icons.storefront_outlined,
                                       size: 19),
                                   style: FilledButton.styleFrom(
-                                      minimumSize: const Size.fromHeight(46),
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(14))),
+                                      minimumSize: const Size.fromHeight(48),
+                                      backgroundColor: t.primaryContainer,
+                                      foregroundColor: t.onPrimaryContainer),
                                   label: const Text('去主题商城'))))
                     else
                       SliverToBoxAdapter(
@@ -1660,33 +1705,23 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
         ],
       )),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppSolidSurfaceScope(
+              child: StatePlaceholder(loading: true, title: '正在加载主题'))
           : _notFound
-              ? const Center(
+              ? const AppSolidSurfaceScope(
+                  child: StatePlaceholder(
                   key: ValueKey('theme-detail-not-found'),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.remove_circle_outline, size: 48),
-                      SizedBox(height: 10),
-                      Text('主题不存在或已下架'),
-                    ],
-                  ),
-                )
+                  icon: Icons.remove_circle_outline_rounded,
+                  title: '主题不存在或已下架',
+                ))
               : _error != null && item == null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!),
-                          const SizedBox(height: 8),
-                          FilledButton.tonal(
-                            onPressed: _loadDetail,
-                            child: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    )
+                  ? AppSolidSurfaceScope(
+                      child: StatePlaceholder(
+                      icon: Icons.cloud_off_rounded,
+                      title: _error!,
+                      actionLabel: '重试',
+                      onAction: _loadDetail,
+                    ))
                   : _buildContent(context, item!, tokens),
       bottomNavigationBar: item == null
           ? null
@@ -1789,8 +1824,8 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                     Expanded(
                         child: Text(item.name,
                             style: TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
                                 color: t.textPrimary))),
                     const SizedBox(width: 10),
                     if (_access != null)
@@ -1829,16 +1864,12 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                       child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 44),
                           child: Row(children: [
-                            CircleAvatar(
+                            CachedAvatar(
                                 radius: 12,
-                                backgroundColor: t.primaryContainer,
-                                child: Text(
-                                    item.author.nickname.characters
-                                            .firstOrNull ??
-                                        '作',
-                                    style: TextStyle(
-                                        fontSize: 12,
-                                        color: t.onPrimaryContainer))),
+                                imageUrl: item.author.avatarUrl.isEmpty
+                                    ? null
+                                    : repo.resolveUrl(item.author.avatarUrl),
+                                fallbackText: item.author.nickname),
                             const SizedBox(width: 8),
                             Flexible(
                                 child: Text(item.author.nickname,
@@ -1882,8 +1913,8 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                             Text(fact.value,
                                 style: TextStyle(
                                     color: t.textPrimary,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700)),
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600)),
                           ]))
                   ]),
                   const SizedBox(height: 16),

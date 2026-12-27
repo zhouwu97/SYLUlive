@@ -225,16 +225,19 @@ class _ThemeSectionState extends State<ThemeSection> {
         ),
         SettingsTile(
           title: '主题商城',
+          subtitle: '用补签卡换新主题',
           enabled: !_busy,
           onTap: () => _open(const ThemeStoreScreen()),
         ),
         SettingsTile(
           title: '主题仓库',
+          subtitle: '账号里已拥有的主题，换手机也在',
           enabled: !_busy,
           onTap: () => _open(const ThemeStoreScreen(library: true)),
         ),
         SettingsTile(
           title: '本机主题',
+          subtitle: '下载或导入到这台手机的，离线可用',
           enabled: !_busy,
           onTap: () => _open(const InstalledThemesScreen()),
         ),

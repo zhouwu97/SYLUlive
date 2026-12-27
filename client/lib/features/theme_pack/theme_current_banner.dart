@@ -160,13 +160,16 @@ class ThemeCurrentBanner extends StatelessWidget {
                       const Spacer(),
                       FractionallySizedBox(
                           widthFactor: .66,
-                          child: Text(name,
-                              style: TextStyle(
-                                  fontSize: name.length > 6 ? 19 : 23,
-                                  fontWeight: FontWeight.w800,
-                                  color: t.textPrimary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis)),
+                          // 标题本来就大，放大字号时少放一点，名字才不会被截断。
+                          child: MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.3,
+                              child: Text(name,
+                                  style: TextStyle(
+                                      fontSize: name.length > 6 ? 19 : 22,
+                                      fontWeight: FontWeight.w600,
+                                      color: t.textPrimary),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis))),
                       const SizedBox(height: 6),
                       if (library && subtitle != null)
                         Text(subtitle!,

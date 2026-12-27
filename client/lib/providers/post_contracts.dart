@@ -136,12 +136,14 @@ class CreatePostResult {
   final Post? post;
   /// 网络中断、超时或 5xx 导致无法确认服务端是否已落库。
   final bool outcomeUncertain;
+  final bool revisionConflict;
 
   const CreatePostResult({
     required this.success,
     this.errorMessage,
     this.post,
     this.outcomeUncertain = false,
+    this.revisionConflict = false,
   });
 }
 

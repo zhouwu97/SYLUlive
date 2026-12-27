@@ -101,10 +101,11 @@ class ArticleContentBlocks {
     final blocks = <ArticleBlock>[];
     if (rawBlocks is List) {
       for (final item in rawBlocks) {
-        if (item is Map) {
-          final parsed = ArticleBlock.fromJson(Map<String, dynamic>.from(item));
-          if (parsed != null) blocks.add(parsed);
-        }
+        // 部分解析会让编辑保存静默删除未识别的块，整篇回退到只读正文。
+        if (item is! Map) return null;
+        final parsed = ArticleBlock.fromJson(Map<String, dynamic>.from(item));
+        if (parsed == null) return null;
+        blocks.add(parsed);
       }
     }
     return ArticleContentBlocks(version: version, blocks: blocks);

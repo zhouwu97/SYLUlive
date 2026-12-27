@@ -64,28 +64,32 @@ void main() {
           ));
           await tester.pumpAndSettle();
           final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-          expect(scaffold.backgroundColor == Colors.transparent, !clean);
+          expect(scaffold.backgroundColor == Colors.transparent,
+              page != 'water' && !clean);
           final appBar = tester.widget<AppBar>(find.byType(AppBar));
           expect(appBar.systemOverlayStyle!.systemNavigationBarColor,
               Colors.transparent);
           expect(appBar.systemOverlayStyle!.systemNavigationBarContrastEnforced,
               false);
-          expect(find.byType(CustomBackgroundLayer), findsOneWidget);
+          expect(find.byType(CustomBackgroundLayer),
+              page == 'water' ? findsNothing : findsOneWidget);
+          if (page == 'water') {
+            expect(scaffold.backgroundColor!.a, 1);
+            if (!dark) expect(scaffold.backgroundColor, Colors.white);
+            expect(appBar.backgroundColor, scaffold.backgroundColor);
+          }
 
           final bottom = find.byKey(ValueKey('$page-publish-bottom-surface'));
-          // 写帖子的发布按钮在顶栏，没有底部操作栏。
-          if (page != 'water') {
-            expect(
-                find.descendant(
-                    of: bottom, matching: activeBackdropFilters()),
-                findsNothing,
-                reason: '发布底部固定操作栏独立于卡片透明度与毛玻璃，始终保持实色底面');
-            // 材质包住 SafeArea，手势区不会露出另一层不透明底色。
-            expect(tester.getRect(bottom).bottom, closeTo(844, .1));
-            final bottomSurface = tester.widget<AppCardSurface>(bottom);
-            expect((bottomSurface.decoration! as BoxDecoration).borderRadius,
-                BorderRadius.zero);
-          }
+          expect(
+              find.descendant(
+                  of: bottom, matching: activeBackdropFilters()),
+              findsNothing,
+              reason: '发布底部固定操作栏独立于卡片透明度与毛玻璃，始终保持实色底面');
+          // 材质包住 SafeArea，手势区不会露出另一层不透明底色。
+          expect(tester.getRect(bottom).bottom, closeTo(844, .1));
+          final bottomSurface = tester.widget<AppCardSurface>(bottom);
+          expect((bottomSurface.decoration! as BoxDecoration).borderRadius,
+              BorderRadius.zero);
 
           if (page == 'market') {
             final body = tester.widget<DecoratedBox>(

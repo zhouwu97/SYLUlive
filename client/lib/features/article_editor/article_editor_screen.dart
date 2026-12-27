@@ -1,27 +1,23 @@
-import 'dart:io';
-
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
-import '../../config/api_constants.dart';
 import '../../config/water_post_taxonomy.dart';
 import '../../models/article_blocks.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/post_provider.dart';
 import '../../providers/water_section_provider.dart';
-import '../../screens/publish/water_post_composer.dart';
+import '../../screens/publish/widgets/publish_editor_controls.dart';
+import '../../screens/publish/widgets/publish_image_picker.dart';
+import '../../screens/publish/widgets/publish_section_selector.dart';
 import '../../services/publish_session_scope.dart';
 import '../../theme/app_haptics.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
-import '../../utils/post_image_cache.dart';
+import '../../utils/post_media_access.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/app_dialog.dart';
-import '../../widgets/app_page_background.dart';
 import '../../widgets/fading_app_bar.dart';
 import '../../widgets/feed/article_body_view.dart';
 import 'article_document.dart';
@@ -35,11 +31,17 @@ class ArticleEditorScreen extends StatefulWidget {
   const ArticleEditorScreen({
     super.key,
     this.editingPost,
+    this.onReload,
     this.initialPostType,
+    this.onSwitchToContent,
+    this.openDrafts = false,
   });
 
   final Post? editingPost;
+  final Future<void> Function()? onReload;
   final String? initialPostType;
+  final ValueChanged<String>? onSwitchToContent;
+  final bool openDrafts;
 
   @override
   State<ArticleEditorScreen> createState() => _ArticleEditorScreenState();
@@ -51,18 +53,27 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   final Map<String, TextEditingController> _textControllers = {};
   final Map<String, TextEditingController> _captionControllers = {};
   final Map<String, FocusNode> _focusNodes = {};
-  final ImagePicker _picker = ImagePicker();
   bool _showFormatBar = false;
+  bool _revisionConflict = false;
+  bool _reloading = false;
 
-  late int _accountId;
-  late int _sessionEpoch;
+  late final PublishSessionScope _session;
+
+  bool _ownsSession(AuthProvider auth) => _session.owns(
+        userId: auth.user?.id,
+        sessionEpoch: auth.accountSessionEpoch,
+      );
+
+  bool _isCurrent() => mounted && _ownsSession(context.read<AuthProvider>());
 
   @override
   void initState() {
     super.initState();
     final auth = context.read<AuthProvider>();
-    _accountId = auth.user?.id ?? 0;
-    _sessionEpoch = auth.accountSessionEpoch;
+    _session = PublishSessionScope(
+      accountId: auth.user?.id ?? 0,
+      accountSessionEpoch: auth.accountSessionEpoch,
+    );
 
     final mediaStore = ArticleMediaStore(
       uploader: (file, {required session, onProgress}) =>
@@ -71,36 +82,25 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                 session: session,
                 onProgress: onProgress,
               ),
-      isSessionValid: () {
-        if (!mounted) return false;
-        final current = context.read<AuthProvider>();
-        return current.user?.id == _accountId &&
-            current.accountSessionEpoch == _sessionEpoch;
-      },
-      sessionOf: () => PublishSessionScope(
-        accountId: _accountId,
-        accountSessionEpoch: _sessionEpoch,
-      ),
+      isSessionValid: _isCurrent,
+      sessionOf: () => _session,
     );
 
     _controller = ArticleEditorController(
-      userId: _accountId,
+      userId: _session.accountId,
       mediaStore: mediaStore,
       editingPost: widget.editingPost,
       initialPostType: widget.initialPostType ?? 'campus_life',
-      isSessionValid: () {
-        if (!mounted) return false;
-        final current = context.read<AuthProvider>();
-        return current.user?.id == _accountId &&
-            current.accountSessionEpoch == _sessionEpoch;
-      },
+      isSessionValid: _isCurrent,
     )..addListener(_onControllerChanged);
 
     _titleController = TextEditingController(text: _controller.doc.title);
     _syncBlockControllers();
-    _controller.loadDrafts();
+    _controller.loadDrafts().then((_) {
+      if (_isCurrent() && widget.openDrafts) _openDraftBox();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<WaterSectionProvider?>()?.loadSections();
+      if (mounted) context.read<WaterSectionProvider?>()?.loadSections();
     });
   }
 
@@ -194,8 +194,11 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   }
 
   Future<void> _handleBack() async {
-    if (_controller.submitting || _controller.switchingDraft) return;
-    if (!_controller.dirty || _controller.doc.isEmpty) {
+    if (_controller.submitting || _controller.switchingDraft || _reloading) {
+      return;
+    }
+    if (!_controller.dirty ||
+        (!_controller.isEditing && _controller.doc.isEmpty)) {
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -264,59 +267,44 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
     }
   }
 
-  Future<void> _openModeSwitcher() async {
+  void _switchToContent() {
     if (!_controller.canSwitchMode) return;
-    final selected = await showAppModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        final tokens = AppThemeTokens.of(ctx);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('内容（普通动态）'),
-                subtitle: Text(
-                  '纯文字 + 底部九宫格，最多 9 张图',
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
-                ),
-                onTap: () => Navigator.of(ctx).pop('normal'),
-              ),
-              ListTile(
-                title: const Text('文章（图文混排）'),
-                subtitle: Text(
-                  '可选标题 + 文图穿插 + 图注，最多 20 张图',
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
-                ),
-                trailing: Icon(Icons.check_rounded, color: tokens.primary),
-                onTap: () => Navigator.of(ctx).pop('article'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (selected == 'normal' && mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => WaterPostComposer(
-            initialPostType: _controller.postType,
-          ),
-        ),
-      );
+    FocusScope.of(context).unfocus();
+    widget.onSwitchToContent?.call(_controller.postType);
+  }
+
+  Future<void> _insertEmoji() async {
+    final focus = FocusManager.instance.primaryFocus;
+    final field = focus?.context?.findAncestorStateOfType<EditableTextState>();
+    final blockId = _controller.activeBlockId;
+    final text = field?.widget.controller ?? _textControllers[blockId];
+    if (text == null) {
+      AppFeedback.info('请先点选要插入表情的位置', context: context);
+      return;
+    }
+    final next = await pickPublishEmoji(context, text.value);
+    if (!_isCurrent() || next == null) return;
+    if (field != null) {
+      if (!field.mounted) return;
+      field.userUpdateTextEditingValue(next, SelectionChangedCause.toolbar);
+    } else if (blockId != null) {
+      text.value = next;
+      _controller.updateBlockText(blockId, next.text,
+          cursorOffset: next.selection.end);
     }
   }
 
   Future<void> _replaceImage(String blockId) async {
     if (_controller.submitting) return;
     try {
-      final picked = await _picker.pickImage(source: ImageSource.gallery);
-      if (picked == null || picked.path.isEmpty || !mounted) return;
-      _controller.replaceBlockImage(blockId, picked.path);
+      final picked = await selectPostPhotos(context, 1);
+      if (picked.isEmpty || !_isCurrent()) return;
+      _controller.replaceBlockImage(blockId, picked.first.path);
       AppHaptics.light();
     } catch (_) {
-      if (mounted) AppFeedback.error('无法打开相册', context: context);
+      if (mounted && _ownsSession(context.read<AuthProvider>())) {
+        AppFeedback.error('无法读取图片，请重新选择', context: context);
+      }
     }
   }
 
@@ -327,8 +315,8 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
       return;
     }
     try {
-      final picked = await _picker.pickMultiImage(limit: remain);
-      if (picked.isEmpty || !mounted) return;
+      final picked = await selectPostPhotos(context, remain);
+      if (picked.isEmpty || !_isCurrent()) return;
       final paths = picked
           .map((f) => f.path)
           .where((p) => p.isNotEmpty)
@@ -337,10 +325,12 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
       final focusId = _controller.insertLocalImages(paths);
       AppHaptics.light();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _focusNodes[focusId]?.requestFocus();
+        if (mounted) _focusNodes[focusId]?.requestFocus();
       });
     } catch (_) {
-      if (mounted) AppFeedback.error('无法打开相册', context: context);
+      if (mounted && _ownsSession(context.read<AuthProvider>())) {
+        AppFeedback.error('无法读取图片，请重新选择', context: context);
+      }
     }
   }
 
@@ -478,8 +468,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                                       if (!sw.switched) {
                                         setSheetState(() {});
                                         AppFeedback.error(
-                                          sw.errorMessage ??
-                                              '当前草稿保存失败，已取消切换',
+                                          sw.errorMessage ?? '当前草稿保存失败，已取消切换',
                                           context: context,
                                         );
                                         return;
@@ -539,27 +528,38 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
         ));
       }
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => _ArticlePreviewPage(
-          title: _controller.doc.title,
-          blocks: previewBlocks,
-          resolveImage: (b) => sources[b.id],
-        ),
-      ),
+    final preview = _ArticlePreviewPage(
+      editingPost: widget.editingPost,
+      session: _session,
+      title: _controller.doc.title,
+      blocks: previewBlocks,
+      resolveImage: (b) => sources[b.id],
     );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => preview));
+  }
+
+  Future<void> _reloadLatest() async {
+    FocusScope.of(context).unfocus();
+    final confirmed = await AppFeedback.confirmDanger(
+      context,
+      title: '载入最新版本？',
+      message: '载入成功后将放弃本次未保存的修改。读取失败时会保留当前内容。',
+      confirmText: '放弃修改并载入',
+    );
+    if (!confirmed || !_isCurrent()) return;
+    setState(() => _reloading = true);
+    await widget.onReload!();
+    if (mounted) setState(() => _reloading = false);
   }
 
   Future<void> _submit() async {
+    if (!_isCurrent()) return;
     FocusScope.of(context).unfocus();
     final result = await _controller.submit(
       postProvider: context.read<PostProvider>(),
-      session: PublishSessionScope(
-        accountId: _accountId,
-        accountSessionEpoch: _sessionEpoch,
-      ),
+      session: _session,
     );
-    if (!mounted) return;
+    if (!mounted || !_ownsSession(context.read<AuthProvider>())) return;
     if (result.success) {
       AppHaptics.light();
       AppFeedback.success(
@@ -567,6 +567,8 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
         context: context,
       );
       Navigator.of(context).pop(true);
+    } else if (result.revisionConflict && widget.onReload != null) {
+      setState(() => _revisionConflict = true);
     } else {
       AppFeedback.error(
         result.errorMessage ?? '提交失败，请重试',
@@ -576,10 +578,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      AppPageBackground(builder: _buildPageWithBackground);
-
-  Widget _buildPageWithBackground(BuildContext context) {
+  Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sections = context.watch<WaterSectionProvider?>();
@@ -595,6 +594,10 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
         .where((b) => b.id == _controller.activeBlockId)
         .firstOrNull;
     final activeType = activeBlock?.type ?? ArticleBlockType.paragraph;
+    final blockReason = _controller.publishBlockReason;
+    final canSwitch =
+        _controller.canSwitchMode && widget.onSwitchToContent != null;
+    final surface = publishEditorSurface(tokens);
 
     return PopScope(
       canPop: false,
@@ -602,10 +605,11 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        backgroundColor: AppPageBackground.color(context, tokens.card),
+        backgroundColor: surface,
         appBar: FadingAppBar(
           child: AppBar(
-            backgroundColor: AppPageBackground.color(context, tokens.card),
+            backgroundColor: surface,
+            shape: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
             systemOverlayStyle: (isDark
@@ -614,62 +618,27 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                 .copyWith(statusBarColor: Colors.transparent),
             leading: BackButton(onPressed: _handleBack),
             centerTitle: true,
-            title: _controller.canSwitchMode
-                ? InkWell(
-                    key: const ValueKey('article-mode-switch'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: _openModeSwitcher,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '文章',
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: tokens.textSecondary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : Text(
-                    _controller.isEditing ? '编辑文章' : '文章',
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+            titleSpacing: 0,
+            title: PublishModeTitle(
+              article: true,
+              editing: _controller.isEditing,
+              onSwitch: canSwitch ? _switchToContent : null,
+            ),
             actions: [
-              if (!_controller.isEditing)
-                TextButton(
+              if (!_controller.isEditing) ...[
+                PublishDraftButton(
+                  count: _controller.drafts.length,
                   onPressed: _controller.submitting ? null : _openDraftBox,
-                  child: Text(
-                    '草稿 ${_controller.drafts.length}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
                 ),
+                const SizedBox(width: 6),
+              ],
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: FilledButton(
                   key: const ValueKey('article-publish-btn'),
-                  onPressed: _controller.canPublish ? _submit : null,
+                  onPressed: blockReason == null && !_revisionConflict
+                      ? _submit
+                      : null,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(64, 34),
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -691,10 +660,10 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
           ),
         ),
         body: AbsorbPointer(
-          absorbing: _controller.submitting,
+          absorbing: _controller.submitting || _reloading,
           child: Column(
             children: [
-              if (_controller.publishUncertain)
+              if (_revisionConflict || _controller.publishUncertain)
                 Material(
                   color: tokens.error.withValues(alpha: 0.1),
                   child: Padding(
@@ -712,7 +681,11 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '上次发布结果尚未确认，请先到个人主页核对是否已成功，避免重复发帖。',
+                            _revisionConflict
+                                ? '原文已更新，本次修改尚未保存。'
+                                : _controller.isEditing
+                                    ? '保存结果尚未确认，请先核对原文，避免重复保存。'
+                                    : '上次发布结果尚未确认，请先到个人主页核对是否已成功，避免重复发帖。',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: tokens.textPrimary,
@@ -720,87 +693,112 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: _controller.confirmPublishChecked,
-                          child: const Text('已核对'),
+                          onPressed: _revisionConflict
+                              ? _reloadLatest
+                              : _controller.confirmPublishChecked,
+                          child: Text(_revisionConflict
+                              ? (_reloading ? '读取中…' : '载入最新版')
+                              : '已核对'),
                         ),
                       ],
                     ),
                   ),
                 ),
               Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                children: [
-                  if (_controller.autoSaveStatus.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        _controller.autoSaveStatus,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: ColoredBox(
+                  color: surface,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('article-title-input'),
-                          controller: _titleController,
-                          maxLines: null,
-                          inputFormatters: [
-                            LengthLimitingTextInputFormatter(
-                                kArticleMaxTitleChars),
-                          ],
-                          onChanged: _controller.updateTitle,
-                          style: TextStyle(
-                            fontSize: 21,
-                            height: 1.38,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '填写标题（选填）',
-                            hintStyle: TextStyle(
-                              color: tokens.textSecondary.withValues(alpha: 0.7),
-                              fontWeight: FontWeight.w600,
+                      // 保持标题和正文在列表中的位置，避免首次自动保存时重建输入框。
+                      if (_controller.autoSaveStatus.isEmpty)
+                        const SizedBox.shrink()
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            _controller.autoSaveStatus,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.textSecondary,
                             ),
-                            border: InputBorder.none,
-                            isDense: true,
                           ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6, left: 6),
-                        child: Text(
-                          '${_controller.doc.title.runes.length}/$kArticleMaxTitleChars',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: tokens.textSecondary,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('article-title-input'),
+                              controller: _titleController,
+                              maxLines: null,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(
+                                    kArticleMaxTitleChars),
+                              ],
+                              onChanged: _controller.updateTitle,
+                              style: TextStyle(
+                                fontSize: 21,
+                                height: 1.38,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.textPrimary,
+                              ),
+                              decoration: InputDecoration(
+                                filled: false,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(vertical: 8),
+                                hintText: '标题（选填）',
+                                hintStyle: TextStyle(
+                                  color: tokens.textSecondary
+                                      .withValues(alpha: 0.7),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                            ),
                           ),
-                        ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, left: 6),
+                            child: Text(
+                              '${_controller.doc.title.runes.length}/$kArticleMaxTitleChars',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      Divider(
+                        height: 18,
+                        color: tokens.outline.withValues(alpha: 0.7),
+                      ),
+                      for (var i = 0; i < _controller.doc.blocks.length; i++)
+                        _buildBlockTile(
+                          context,
+                          _controller.doc.blocks[i],
+                          index: i,
+                          total: _controller.doc.blocks.length,
+                          isCover: _controller.doc.blocks[i].id == firstImageId,
+                        ),
                     ],
                   ),
-                  Divider(
-                    height: 18,
-                    color: tokens.outline.withValues(alpha: 0.7),
-                  ),
-                  for (var i = 0; i < _controller.doc.blocks.length; i++)
-                    _buildBlockTile(
-                      context,
-                      _controller.doc.blocks[i],
-                      index: i,
-                      total: _controller.doc.blocks.length,
-                      isCover: _controller.doc.blocks[i].id == firstImageId,
-                    ),
-                ],
+                ),
               ),
-            ),
+              if (_controller.isEditing &&
+                  blockReason != null &&
+                  !_controller.submitting &&
+                  !_controller.publishUncertain &&
+                  !_revisionConflict)
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Text(blockReason,
+                      style: TextStyle(color: tokens.error, fontSize: 13)),
+                ),
               _buildBottomDock(context, sectionTitle, activeType),
             ],
           ),
@@ -846,9 +844,9 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
               color: tokens.textPrimary,
             ),
             decoration: InputDecoration(
-              hintText: isHeading
-                  ? '输入小标题…'
-                  : (index == 0 ? '开始正文，点下方图片图标可在光标处插入配图…' : '继续输入文字…'),
+              filled: false,
+              hintText:
+                  isHeading ? '输入小标题…' : (index == 0 ? '开始写正文…' : '继续输入文字…'),
               hintStyle: TextStyle(
                 color: tokens.textSecondary.withValues(alpha: 0.65),
               ),
@@ -923,25 +921,25 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                         ),
                       ),
                     Positioned(
-                      top: 8,
-                      right: 8,
+                      top: 0,
+                      right: 0,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (index > 0)
                             _imgActionBtn(
+                              label: '上移图片',
                               icon: Icons.arrow_upward_rounded,
                               onTap: () => _controller.moveBlock(block.id, -1),
                             ),
-                          if (index < total - 1) ...[
-                            const SizedBox(width: 6),
+                          if (index < total - 1)
                             _imgActionBtn(
+                              label: '下移图片',
                               icon: Icons.arrow_downward_rounded,
                               onTap: () => _controller.moveBlock(block.id, 1),
                             ),
-                          ],
-                          const SizedBox(width: 6),
                           _imgActionBtn(
+                            label: '删除图片',
                             icon: Icons.close_rounded,
                             onTap: () => _controller.removeBlock(block.id),
                           ),
@@ -1019,10 +1017,21 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                                 style: const TextStyle(color: Colors.white),
                               ),
                               const SizedBox(height: 8),
-                              FilledButton.tonal(
-                                onPressed: () =>
-                                    _controller.mediaStore.upload(asset.assetId),
-                                child: const Text('重试'),
+                              Wrap(
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: () => _controller.mediaStore
+                                        .upload(asset.assetId),
+                                    child: const Text('重试'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        _controller.removeBlock(block.id),
+                                    style: TextButton.styleFrom(
+                                        foregroundColor: Colors.white),
+                                    child: const Text('删除'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -1044,6 +1053,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                   color: tokens.textSecondary,
                 ),
                 decoration: InputDecoration(
+                  filled: false,
                   hintText: '请输入图片描述（选填）',
                   hintStyle: TextStyle(
                     fontSize: 12.5,
@@ -1061,30 +1071,19 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   }
 
   Widget _buildEditorImage(ArticleMediaAsset? asset, AppThemeTokens tokens) {
-    if (asset?.localPath != null && asset!.localPath!.isNotEmpty) {
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 360),
-        child: Image.file(
-          File(asset.localPath!),
-          width: double.infinity,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
     final remote = asset?.remoteImage;
-    if (remote != null && remote.resolvedOriginUrl.isNotEmpty) {
-      final url = ApiConstants.fullUrl(
-        remote.resolvedMediumUrl.isNotEmpty
-            ? remote.resolvedMediumUrl
-            : remote.resolvedOriginUrl,
-      );
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 360),
-        child: CachedNetworkImage(
-          imageUrl: url,
-          cacheManager: PostImageCache.manager,
+    if (asset?.localPath?.isNotEmpty == true ||
+        remote?.resolvedOriginUrl.isNotEmpty == true) {
+      final source =
+          ArticleImageSource(postImage: remote, localPath: asset?.localPath);
+      final access = widget.editingPost == null
+          ? const PostMediaAccess.public()
+          : resolvePostMediaAccess(context, widget.editingPost!);
+      return GestureDetector(
+        onTap: () => ArticleBodyView.openGallery(context, access, [source], 0),
+        child: SizedBox(
           width: double.infinity,
-          fit: BoxFit.cover,
+          child: ArticleBlockImage(source: source, access: access),
         ),
       );
     }
@@ -1097,12 +1096,15 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
   }
 
   Widget _imgActionBtn({
+    required String label,
     required IconData icon,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return IconButton(
+      tooltip: label,
+      onPressed: onTap,
+      iconSize: 28,
+      icon: Container(
         width: 28,
         height: 28,
         decoration: BoxDecoration(
@@ -1120,71 +1122,31 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
     ArticleBlockType activeType,
   ) {
     final tokens = AppThemeTokens.of(context);
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: BoxDecoration(
-          color: tokens.card,
-          border: Border(
-            top: BorderSide(color: tokens.outline.withValues(alpha: 0.7)),
-          ),
-        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: publishEditorSurface(tokens),
+        border: Border(top: BorderSide(color: tokens.divider, width: .5)),
+      ),
+      child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 14, 6),
-              child: Row(
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: _openSectionPicker,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            sectionTitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: tokens.primary,
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_drop_down_rounded,
-                            size: 16,
-                            color: tokens.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${_controller.doc.totalWordCount} 字 · ${_controller.doc.imageCount}/$kArticleMaxImages 图',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: tokens.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+            PublishSectionSelector(
+              title: sectionTitle,
+              onTap: _openSectionPicker,
+              count:
+                  '${_controller.doc.totalWordCount} 字 · ${_controller.doc.imageCount}/$kArticleMaxImages 图',
             ),
             if (_showFormatBar)
               Container(
+                width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 color: tokens.background,
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     _formatChip(
                       label: '正文',
@@ -1192,14 +1154,12 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                       onTap: () => _controller
                           .setStyleOrDivider(ArticleBlockType.paragraph),
                     ),
-                    const SizedBox(width: 8),
                     _formatChip(
                       label: '小标题',
                       selected: activeType == ArticleBlockType.heading,
                       onTap: () => _controller
                           .setStyleOrDivider(ArticleBlockType.heading),
                     ),
-                    const SizedBox(width: 8),
                     _formatChip(
                       label: '＋ 分割线',
                       selected: false,
@@ -1215,6 +1175,12 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                 children: [
                   const SizedBox(width: 6),
                   IconButton(
+                    tooltip: '插入表情',
+                    icon: const Icon(Icons.sentiment_satisfied_alt_rounded,
+                        size: 23),
+                    onPressed: _insertEmoji,
+                  ),
+                  IconButton(
                     tooltip: '插入图片',
                     icon: const Icon(Icons.photo_outlined, size: 22),
                     onPressed: _pickImages,
@@ -1223,6 +1189,7 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                     onPressed: () =>
                         setState(() => _showFormatBar = !_showFormatBar),
                     style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
                       minimumSize: const Size(44, 36),
                       foregroundColor:
                           _showFormatBar ? tokens.primary : tokens.textPrimary,
@@ -1248,11 +1215,13 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.only(right: 10),
-                    child: OutlinedButton(
+                    child: TextButton(
                       onPressed: _openPreview,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(56, 30),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      style: TextButton.styleFrom(
+                        backgroundColor: tokens.surfaceMuted,
+                        foregroundColor: tokens.textPrimary,
+                        minimumSize: const Size(48, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         shape: const StadiumBorder(),
                       ),
                       child: const Text('预览', style: TextStyle(fontSize: 12.5)),
@@ -1301,11 +1270,15 @@ class _ArticleEditorScreenState extends State<ArticleEditorScreen> {
 /// 发布前预览页：直接复用 [ArticleBodyView]，确保与详情页排版完全一致。
 class _ArticlePreviewPage extends StatelessWidget {
   const _ArticlePreviewPage({
+    required this.editingPost,
+    required this.session,
     required this.title,
     required this.blocks,
     required this.resolveImage,
   });
 
+  final Post? editingPost;
+  final PublishSessionScope session;
   final String title;
   final List<ArticleBlock> blocks;
   final ArticleImageSource? Function(ArticleBlock block) resolveImage;
@@ -1313,17 +1286,28 @@ class _ArticlePreviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
+    final auth = context.watch<AuthProvider>();
+    if (!session.owns(
+        userId: auth.user?.id, sessionEpoch: auth.accountSessionEpoch)) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: Text('登录状态已变化，请重新打开文章')),
+      );
+    }
     return Scaffold(
-      backgroundColor: tokens.background,
+      backgroundColor: publishEditorSurface(tokens),
       appBar: AppBar(
-        title: const Text('发布前预览'),
+        title: Text(editingPost == null ? '发布前预览' : '文章预览'),
         centerTitle: true,
-        backgroundColor: tokens.background,
+        backgroundColor: publishEditorSurface(tokens),
         surfaceTintColor: Colors.transparent,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 32),
         child: ArticleBodyView(
+          access: editingPost == null
+              ? const PostMediaAccess.public()
+              : resolvePostMediaAccess(context, editingPost!),
           title: title,
           blocks: blocks,
           resolveImage: resolveImage,

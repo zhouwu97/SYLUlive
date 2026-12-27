@@ -216,33 +216,27 @@ abstract final class ArticleDraftStore {
       }
       current.removeWhere((e) => e.id == entry.id);
       current.insert(0, entry);
-      final prefs = await AppPreferencesStore.getInstance();
-      await prefs.setString(
-        _key(userId),
-        jsonEncode(current.map((e) => e.toJson()).toList(growable: false)),
-      );
+      await _writeDrafts(userId, current);
       return (drafts: current, saved: true, boxFull: false);
     });
   }
 
+  /// 删除草稿元数据。写入失败时抛错，且不得继续删除关联图片。
+  ///
+  /// [deleteFiles] 为 false 时只去掉草稿记录，把图片目录留给仍在编辑或撤销历史中的文档。
   static Future<List<ArticleDraftEntry>> remove(
     int userId,
-    String draftId,
-  ) async {
+    String draftId, {
+    bool deleteFiles = true,
+  }) async {
     if (userId <= 0) return const [];
     return _synchronized(userId, () async {
       final current = List<ArticleDraftEntry>.from(await loadAll(userId));
       current.removeWhere((e) => e.id == draftId);
-      final prefs = await AppPreferencesStore.getInstance();
-      if (current.isEmpty) {
-        await prefs.remove(_key(userId));
-      } else {
-        await prefs.setString(
-          _key(userId),
-          jsonEncode(current.map((e) => e.toJson()).toList(growable: false)),
-        );
+      await _writeDrafts(userId, current);
+      if (deleteFiles) {
+        await ArticleMediaStore.deleteDraftFiles(userId, draftId);
       }
-      await ArticleMediaStore.deleteDraftFiles(userId, draftId);
       return current;
     });
   }
@@ -253,9 +247,33 @@ abstract final class ArticleDraftStore {
     _accountClearEpochs[userId] = clearEpochOf(userId) + 1;
     await _synchronized(userId, () async {
       final prefs = await AppPreferencesStore.getInstance();
-      await prefs.remove(_key(userId));
+      final removed = await prefs.remove(_key(userId));
+      if (!removed) {
+        throw StateError('文章草稿清理失败');
+      }
       await ArticleMediaStore.clearAccountDraftFiles(userId);
     });
+  }
+
+  static Future<void> _writeDrafts(
+    int userId,
+    List<ArticleDraftEntry> current,
+  ) async {
+    final prefs = await AppPreferencesStore.getInstance();
+    if (current.isEmpty) {
+      final removed = await prefs.remove(_key(userId));
+      if (!removed) {
+        throw StateError('文章草稿删除失败');
+      }
+      return;
+    }
+    final saved = await prefs.setString(
+      _key(userId),
+      jsonEncode(current.map((e) => e.toJson()).toList(growable: false)),
+    );
+    if (!saved) {
+      throw StateError('文章草稿写入失败');
+    }
   }
 }
 
@@ -313,6 +331,8 @@ class ArticleEditorController extends ChangeNotifier {
   Future<void> _saveChain = Future<void>.value();
   Timer? _historyDebounce;
   Timer? _draftDebounce;
+  /// 草稿记录已删、但当前文档或撤销历史仍可能引用其图片目录。
+  final Set<String> _retainedDraftFileIds = <String>{};
 
   bool get isEditing => editingPost != null;
   ArticleDraftDoc get doc => _doc;
@@ -695,14 +715,28 @@ class ArticleEditorController extends ChangeNotifier {
         );
         return;
       }
-      // 若用户将已保存草稿清空且非待核对状态，同步删除旧草稿文件，避免空壳残留。
+      // 若用户将已保存草稿清空且非待核对状态，只删除草稿记录。
+      // 图片目录留给撤销恢复；真正删文件要等文档和历史都不再引用。
       if (snapshotDoc.isEmpty) {
         if (!snapshotUncertain &&
             _drafts.any((e) => e.id == snapshotDraftId)) {
           try {
-            _drafts = await ArticleDraftStore.remove(userId, snapshotDraftId);
+            _drafts = await ArticleDraftStore.remove(
+              userId,
+              snapshotDraftId,
+              deleteFiles: false,
+            );
+            _retainedDraftFileIds.add(snapshotDraftId);
             _draftBoxFull = false;
-          } catch (_) {}
+          } catch (_) {
+            resultCompleter.complete(
+              const ArticleDraftSaveResult(
+                ArticleDraftSaveStatus.failed,
+                errorMessage: '草稿保存失败，请稍后重试',
+              ),
+            );
+            return;
+          }
         }
         if (isStillValid()) {
           _dirty = false;
@@ -761,6 +795,8 @@ class ArticleEditorController extends ChangeNotifier {
         if (res.saved) {
           _dirty = false;
           _autoSaveStatus = '已自动保存';
+          _retainedDraftFileIds.remove(snapshotDraftId);
+          await _purgeUnreferencedDraftFiles(keepDraftId: snapshotDraftId);
           notifyListeners();
           resultCompleter.complete(
             const ArticleDraftSaveResult(ArticleDraftSaveStatus.saved),
@@ -831,6 +867,7 @@ class ArticleEditorController extends ChangeNotifier {
       _draftDebounce?.cancel();
       _historyDebounce?.cancel();
       _draftGeneration++;
+      final previousDraftId = _currentDraftId;
       _currentDraftId = entry.id;
       _postType = entry.postType.isEmpty ? 'campus_life' : entry.postType;
       _waterTagId = entry.waterTagId;
@@ -897,6 +934,9 @@ class ArticleEditorController extends ChangeNotifier {
       _draftBoxFull = false;
       _autoSaveStatus =
           _publishUncertain ? '已恢复草稿（上次发布待核对）' : '已恢复草稿';
+      if (previousDraftId != null && previousDraftId != entry.id) {
+        await _purgeUnreferencedDraftFiles(keepDraftId: entry.id);
+      }
       return (switched: true, errorMessage: null);
     } finally {
       _switchingDraft = false;
@@ -906,9 +946,20 @@ class ArticleEditorController extends ChangeNotifier {
 
   Future<void> deleteDraft(String draftId) async {
     if (userId <= 0 || _isLocked) return;
-    _drafts = await ArticleDraftStore.remove(userId, draftId);
+    final deletingCurrent = _currentDraftId == draftId;
+    try {
+      _drafts = await ArticleDraftStore.remove(
+        userId,
+        draftId,
+        deleteFiles: !deletingCurrent,
+      );
+    } catch (_) {
+      return;
+    }
     _draftBoxFull = false;
-    if (_currentDraftId == draftId) {
+    if (deletingCurrent) {
+      // 编辑器仍保留当前文档，图片目录改挂到新草稿 ID，保存成功后再删旧目录。
+      _retainedDraftFileIds.add(draftId);
       _currentDraftId = _newDraftId();
       _draftGeneration++;
       if (!_doc.isEmpty) {
@@ -943,12 +994,19 @@ class ArticleEditorController extends ChangeNotifier {
     _draftDebounce?.cancel();
     notifyListeners();
 
-    // 发帖请求发出前先将“待核对”标记落盘，杀进程或断网后重开草稿仍阻止盲目重发。
-    if (!isEditing && userId > 0) {
-      await saveDraftNow(publishUncertainOverride: true);
-    }
-
     try {
+      // 发帖请求发出前先将“待核对”标记落盘；保存失败则禁止发出创建请求。
+      if (!isEditing && userId > 0) {
+        final persist = await saveDraftNow(publishUncertainOverride: true);
+        if (persist.status != ArticleDraftSaveStatus.saved) {
+          return CreatePostResult(
+            success: false,
+            errorMessage: persist.errorMessage ?? '发布前未能保存待核对草稿，请稍后重试',
+          );
+        }
+        _publishUncertain = true;
+      }
+
       final result = isEditing
           ? await postProvider.updatePost(
               postId: editingPost!.id,
@@ -983,6 +1041,8 @@ class ArticleEditorController extends ChangeNotifier {
         await _saveChain.catchError((_) {});
         if (_currentDraftId != null && userId > 0) {
           _drafts = await ArticleDraftStore.remove(userId, _currentDraftId!);
+          _retainedDraftFileIds.remove(_currentDraftId);
+          await _purgeUnreferencedDraftFiles();
         }
       } else if (!result.success && result.outcomeUncertain) {
         _publishUncertain = true;
@@ -1017,6 +1077,17 @@ class ArticleEditorController extends ChangeNotifier {
     _scheduleDraftSave();
   }
 
+  Future<void> _purgeUnreferencedDraftFiles({String? keepDraftId}) async {
+    if (userId <= 0 || _retainedDraftFileIds.isEmpty) return;
+    final persisted = _drafts.map((e) => e.id).toSet();
+    final keep = keepDraftId ?? _currentDraftId;
+    for (final id in _retainedDraftFileIds.toList(growable: false)) {
+      if (id == keep || persisted.contains(id)) continue;
+      await ArticleMediaStore.deleteDraftFiles(userId, id);
+      _retainedDraftFileIds.remove(id);
+    }
+  }
+
   void _scheduleDraftSave() {
     if (isEditing || userId <= 0 || _draftPersistenceDisabled) return;
     _draftDebounce?.cancel();
@@ -1043,8 +1114,15 @@ class ArticleEditorController extends ChangeNotifier {
     _draftGeneration++;
     _historyDebounce?.cancel();
     _draftDebounce?.cancel();
+    final retained = _retainedDraftFileIds.toList(growable: false);
+    final persisted = _drafts.map((e) => e.id).toSet();
+    final uid = userId;
     mediaStore.removeListener(_onMediaChanged);
     mediaStore.dispose();
+    for (final id in retained) {
+      if (persisted.contains(id)) continue;
+      unawaited(ArticleMediaStore.deleteDraftFiles(uid, id));
+    }
     super.dispose();
   }
 }

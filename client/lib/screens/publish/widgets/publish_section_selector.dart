@@ -1,97 +1,78 @@
 import 'package:flutter/material.dart';
 
-import '../../../models/water_section.dart';
 import '../../../theme/app_colors.dart';
 import '../../../theme/app_palette.dart';
 import '../../../theme/app_text_styles.dart';
 import '../../../theme/app_theme_tokens.dart';
-import '../../../widgets/water_section/section_avatar.dart';
 
-/// 发帖页正文下方的「发布到」一行，点开选择版块。
 class PublishSectionSelector extends StatelessWidget {
-  final WaterSection section;
-  final VoidCallback onTap;
-
   const PublishSectionSelector({
     super.key,
-    required this.section,
+    required this.title,
     required this.onTap,
+    required this.count,
+    this.notice,
   });
+
+  final String title;
+  final VoidCallback? onTap;
+  final String count;
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    final accent = section.colorHex.isNotEmpty
-        ? colorHexToColor(section.colorHex, fallback: tokens.primary)
-        : tokens.primary;
-    final line = BorderSide(color: tokens.divider, width: .5);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: true,
-          label: '发布到${section.title}',
-          excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              child: Container(
-                key: const ValueKey('publish-section-surface'),
-                constraints: const BoxConstraints(minHeight: 54),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  border: Border(top: line, bottom: line),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      '发布到',
-                      style: TextStyle(fontSize: 16, color: tokens.textPrimary),
+        if (notice != null)
+          _SensitiveNotice(
+              text: notice!.trim().isNotEmpty
+                  ? notice!
+                  : '请避免泄露个人隐私、联系方式或未经核实的信息'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Semantics(
+                  label: '发布到$title',
+                  button: true,
+                  excludeSemantics: true,
+                  onTap: onTap,
+                  child: TextButton(
+                    key: const ValueKey('publish-section-surface'),
+                    onPressed: onTap,
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.primary,
+                      backgroundColor: tokens.primary.withValues(alpha: .10),
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+                      textStyle: Theme.of(context)
+                          .textTheme
+                          .labelMedium
+                          ?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          SectionAvatar(
-                            section: section,
-                            size: 22,
-                            radius: 11,
-                            accentColor: accent,
-                            isDark: tokens.isDark,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              section.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                color: tokens.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppThemeTokens.of(context).chevron),
-                  ],
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.place_outlined, size: 16),
+                      const SizedBox(width: 4),
+                      Flexible(
+                          child: Text(title,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                    ]),
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Text(count,
+                  style: TextStyle(fontSize: 12, color: tokens.textSecondary)),
+            ],
           ),
         ),
-        if (section.isSensitive)
-          _SensitiveNotice(
-            text: section.noticeText.trim().isNotEmpty
-                ? section.noticeText.trim()
-                : '请避免泄露个人隐私、联系方式或未经核实的信息',
-          ),
+        Divider(height: 1, thickness: .5, color: tokens.divider),
       ],
     );
   }

@@ -44,16 +44,27 @@ class PublishMediaSection extends StatelessWidget {
       button: true,
       label: '添加图片',
       child: Material(
-        color: tokens.surfaceMuted,
-        borderRadius: BorderRadius.circular(16),
+        color: tokens.surfaceMuted.withValues(alpha: .65),
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: tokens.outline.withValues(alpha: .65)),
+          borderRadius: BorderRadius.circular(16),
+        ),
         child: InkWell(
           key: const ValueKey('water-image-add-surface'),
           onTap: canAddMore ? onAdd : null,
           borderRadius: BorderRadius.circular(16),
           child: SizedBox.square(
-            dimension: 92,
-            child: Icon(Icons.add_photo_alternate_outlined,
-                size: 26, color: tokens.textSecondary),
+            dimension: 106,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_rounded, size: 30, color: tokens.textSecondary),
+                const SizedBox(height: 5),
+                Text('0/9',
+                    style:
+                        TextStyle(fontSize: 12, color: tokens.textSecondary)),
+              ],
+            ),
           ),
         ),
       ),

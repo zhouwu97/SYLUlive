@@ -15,11 +15,14 @@ import {
   ARTICLE_MAX_TEXT_CHARS,
   ARTICLE_MAX_TITLE_CHARS,
   ArticleDraftPreview,
+  ArticleImage,
   articleDraftFromPost,
   createArticleBlockId,
+  hasSupportedArticleBlocks,
   serializeArticleDraft,
   type WebArticleDraftBlock,
 } from './article-blocks';
+import {ImageViewer} from './image-viewer';
 import {postText} from './post-text';
 import {ServerAvatar} from './server-avatar';
 import './post-composer.css';
@@ -88,7 +91,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   const available = rows(sections.data, 'sections').filter(section => section.status === undefined || section.status === 'active');
   const selected = available.find(section => section.slug === draft.postType);
   const selectedType = market ? marketTypes.find(([value]) => value === draft.postType)?.[1] : selected?.title || selected?.name;
-  const busy = phase !== 'editing';
+  const busy = phase !== 'editing' || reloadingLatest;
   const dirty = articleMode
     ? draft.uncertain || draft.title !== base.current.title || JSON.stringify(articleBlocks.map(b => ({id: b.id, type: b.type, text: b.text, caption: b.caption, fid: b.existingImage ? fileID(b.existingImage) : 0, file: b.file?.name || ''}))) !== JSON.stringify((base.current.articleBlocks || []).map(b => ({id: b.id, type: b.type, text: b.text, caption: b.caption, fid: b.existingImage ? fileID(b.existingImage) : 0, file: b.file?.name || ''}))) || Boolean(post && draft.postType !== base.current.postType)
     : draft.files.length > 0 || draft.imagesChanged || draft.uncertain || ['title', 'content', 'price', 'contact', 'contactType'].some(field => draft[field as keyof PostDraft] !== base.current[field as keyof PostDraft]) || Boolean(post && draft.postType !== base.current.postType);
@@ -152,7 +155,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (locked.current || !current() || !ready || draft.uncertain || rulesRequired || legalRequired) return;
+    if (locked.current || reloadingLatest || !current() || !ready || draft.uncertain || rulesRequired || legalRequired) return;
     if (articleMode) {
       if (length(draft.title.trim()) > ARTICLE_MAX_TITLE_CHARS) {setError(`文章标题最多 ${ARTICLE_MAX_TITLE_CHARS} 字。`); return;}
       if (articleBlocks.length > ARTICLE_MAX_BLOCKS) {setError(`文章内容块不能超过 ${ARTICLE_MAX_BLOCKS} 个。`); return;}
@@ -299,6 +302,9 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
                   if (!current()) return;
                   const latest = entity(res, 'post');
                   if (!latest.id) throw new Error('未能读取最新文章内容，请刷新页面重试');
+                  if (latest.content_kind === 'article' && !hasSupportedArticleBlocks(latest.content_blocks)) {
+                    throw new Error('当前版本暂不支持编辑此文章，请升级后再试');
+                  }
                   const freshDraft: PostDraft = {
                     ...base.current,
                     contentKind: 'article',
@@ -470,6 +476,7 @@ export function PostForm({market = false, post, onBack, origin}: {market?: boole
 }
 
 function ArticleBlockImageThumb({block}: {block: WebArticleDraftBlock}) {
+  const ui = useUI();
   const [url, setUrl] = useState('');
   useEffect(() => {
     if (!block.file) {setUrl(''); return;}
@@ -478,7 +485,14 @@ function ArticleBlockImageThumb({block}: {block: WebArticleDraftBlock}) {
     return () => URL.revokeObjectURL(next);
   }, [block.file]);
   const src = url || (block.existingImage ? (mediaURL(block.existingImage, 'medium') || mediaURL(block.existingImage, 'origin')) : '');
-  return src ? <img className="article-block-preview-img" src={src} alt={block.caption || '待发布图片'} /> : null;
+  if (!src) return null;
+  const open = () => {
+    const item = block.existingImage;
+    const original = url || (item && mediaURL(item, 'origin')) || src;
+    const viewer = url || (item && mediaURL(item, 'viewer')) || original;
+    ui.open('图片预览', <ImageViewer images={[{src: viewer, original}]} title={block.caption || '文章图片'} />, 'media');
+  };
+  return <ArticleImage key={src} src={src} alt={block.caption || '待发布图片'} onOpen={open} />;
 }
 
 function ExistingImage({image, index}: {image: MediaItem; index: number}) {

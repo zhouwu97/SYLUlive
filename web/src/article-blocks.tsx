@@ -134,6 +134,24 @@ export function serializeArticleDraft(
   return {version: ARTICLE_CONTENT_VERSION, blocks: out};
 }
 
+export function ArticleImage({src, alt, onOpen}: {src: string; alt: string; onOpen: () => void}) {
+  const [shape, setShape] = useState('normal');
+  return (
+    <button type="button" className={`article-inline-image is-${shape}`} onClick={onOpen}>
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        onLoad={({currentTarget: image}) => {
+          const ratio = image.naturalHeight / image.naturalWidth;
+          setShape(ratio > 2.4 ? 'long' : ratio > 1 ? 'portrait' : 'normal');
+        }}
+      />
+      {shape === 'long' && <span>长图 · 点击查看完整</span>}
+    </button>
+  );
+}
+
 /** 图文混排文章只读渲染器，供详情页与 Web 发布前预览共用，复用全站 ImageViewer。 */
 export function ArticleBody({
   title,
@@ -206,12 +224,7 @@ export function ArticleBody({
           if (!src) return null;
           return (
             <figure className="article-figure" key={block.id}>
-              <img
-                src={src}
-                alt={block.caption?.trim() || '文章图片'}
-                loading="lazy"
-                onClick={() => openViewerAt(block.id)}
-              />
+              <ArticleImage key={src} src={src} alt={block.caption?.trim() || '文章图片'} onOpen={() => openViewerAt(block.id)} />
               {block.caption?.trim() && <figcaption>{block.caption.trim()}</figcaption>}
             </figure>
           );

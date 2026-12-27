@@ -328,7 +328,9 @@ extension _PostMenu on _PostDetailScreenState {
     }
 
     if (isOwn) {
-      if (_post?.isArticle != true || _post?.hasSupportedArticleBlocks == true) {
+      if (_post?.isArticle != true ||
+          (_post?.viewerPermissions?.canEdit != false &&
+              (_post?.articleBlocks == null || _post!.hasSupportedArticleBlocks))) {
         entries.add(
           const AppPopupAction(
             value: 'edit',

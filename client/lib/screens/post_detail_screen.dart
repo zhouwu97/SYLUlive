@@ -356,7 +356,8 @@ class _PostDetailScreenState extends State<_PostDetailView> with RouteAware {
       _loadFeaturedApplicationStatus();
 
       final fallbackPost = _initialPost;
-      final mergedPost = fallbackPost != null &&
+      final mergedPost = !fetchedPost.isArticle &&
+              fallbackPost != null &&
               fallbackPost.images.length > fetchedPost.images.length
           ? fetchedPost.copyWith(images: fallbackPost.images)
           : fetchedPost;

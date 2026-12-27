@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/article_editor/article_document.dart';
 import 'package:shenliyuan/features/article_editor/article_editor_controller.dart';
@@ -18,8 +21,12 @@ import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/providers/water_section_provider.dart';
+import 'package:shenliyuan/screens/publish/create_post_screen.dart';
+import 'package:shenliyuan/screens/image_viewer_screen.dart';
 import 'package:shenliyuan/services/publish_session_scope.dart';
 import 'package:shenliyuan/widgets/feed/article_body_view.dart';
+
+import '../../helpers/emoji_flow_qa.dart' show settleEmojiQAImages;
 
 class _StubAuthProvider extends Fake
     with ChangeNotifier
@@ -28,7 +35,7 @@ class _StubAuthProvider extends Fake
   final int uid;
 
   @override
-  Dio get dio => Dio();
+  final Dio dio = Dio();
 
   @override
   User? get user => User(
@@ -40,7 +47,12 @@ class _StubAuthProvider extends Fake
       );
 
   @override
-  int get accountSessionEpoch => 1;
+  int accountSessionEpoch = 1;
+
+  void changeSession() {
+    accountSessionEpoch++;
+    notifyListeners();
+  }
 }
 
 class _StubPostProvider extends Fake
@@ -76,9 +88,90 @@ class _StubPostProvider extends Fake
   }
 }
 
+class _BoolFailPreferencesStore extends MemoryPreferencesStore {
+  bool failSetString = false;
+  bool failRemove = false;
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (failSetString) return false;
+    return super.setString(key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (failRemove) return false;
+    return super.remove(key);
+  }
+}
+
+class _TestDocumentsPath extends PathProviderPlatform {
+  _TestDocumentsPath(this.root);
+  final String root;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+}
+
 void main() {
   setUp(() {
     AppPreferencesStore.setMockInitialValues({});
+  });
+
+  testWidgets('正文按实际比例展示横图和手机截图，仅超长图截取顶部并可打开完整图', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('article-render-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    for (final h in [45, 220, 240, 500]) {
+      final file = File('${folder.path}/$h.png');
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        canvas.drawColor(Colors.blue, BlendMode.src);
+        canvas.drawRect(
+            Rect.fromLTWH(0, h - 10, 100, 10), Paint()..color = Colors.red);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(100, h);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        file.writeAsBytesSync(data!.buffer.asUint8List());
+        image.dispose();
+        picture.dispose();
+      });
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+        child: SizedBox(
+            width: 232,
+            child: ArticleBodyView(
+              title: '',
+              blocks: const [
+                ArticleBlock(id: 'i', type: ArticleBlockType.image)
+              ],
+              resolveImage: (_) => ArticleImageSource(localPath: file.path),
+            )),
+      ))));
+      final image = tester.widget<Image>(find.byType(Image));
+      await settleEmojiQAImages(
+          tester, tester.element(find.byType(Image)), [image.image]);
+      await tester.pumpAndSettle();
+      final long = h > 240;
+      expect(tester.getSize(find.byType(ArticleBlockImage)),
+          Size(200, long ? 440 : h * 2.0));
+      expect(find.text('长图 · 点击查看完整'), long ? findsOneWidget : findsNothing);
+      final rendered = tester.widget<Image>(find.byType(Image));
+      expect(rendered.fit, long ? BoxFit.cover : BoxFit.contain);
+      if (long) {
+        expect(rendered.alignment, Alignment.topCenter);
+        await tester.tap(find.byType(ArticleBlockImage));
+        await tester.pumpAndSettle();
+        expect(
+            tester
+                .widget<ImageViewerScreen>(find.byType(ImageViewerScreen))
+                .items!
+                .single
+                .localPath,
+            file.path);
+      }
+    }
   });
 
   group('ArticleDocCommands & ArticleUndoHistory', () {
@@ -731,6 +824,518 @@ void main() {
       expect(maxObserved, ArticleMediaStore.maxConcurrentUploads);
       mediaQueue.dispose();
     });
+
+    test('第三轮复审: 草稿箱满或预保存失败时不得发帖；存储返回 false 保留文档；清空/删除草稿不提前删仍被引用的图片',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final tempDir = await Directory.systemTemp.createTemp('sylu_r3_');
+      final oldPaths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _TestDocumentsPath(tempDir.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = oldPaths;
+        AppPreferencesStore.setMockInitialValues({});
+        if (tempDir.existsSync()) await tempDir.delete(recursive: true);
+      });
+      final img = File('${tempDir.path}/keep.jpg')..writeAsBytesSync([7, 7, 7]);
+
+      Future<void> waitUpload(ArticleMediaStore store, String assetId) async {
+        for (var i = 0; i < 40; i++) {
+          if (store.fileIdOf(assetId) > 0) return;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+
+      // 1. 草稿箱已满时点击发布 -> 创建接口调用次数必须为 0
+      for (var i = 0; i < ArticleDraftStore.maxDrafts; i++) {
+        await ArticleDraftStore.upsert(
+          81,
+          ArticleDraftEntry(
+            id: 'd_pub_full_$i',
+            title: '占位 $i',
+            postType: 'campus_life',
+            blocks: const [
+              ArticleDraftBlock(
+                id: 'p1',
+                type: ArticleBlockType.paragraph,
+                text: '旧内容',
+              ),
+            ],
+            assetPaths: const {},
+            updatedAt: DateTime(2026, 12, 1 + i),
+          ),
+        );
+      }
+      final mediaFull = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(811),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 81, accountSessionEpoch: 1),
+      );
+      final fullCtrl = ArticleEditorController(userId: 81, mediaStore: mediaFull);
+      fullCtrl.updateBlockText(fullCtrl.doc.blocks.first.id, '第十一篇准备发布');
+      final fullProvider = _StubPostProvider();
+      final fullRes = await fullCtrl.submit(
+        postProvider: fullProvider,
+        session: const PublishSessionScope(accountId: 81, accountSessionEpoch: 1),
+      );
+      expect(fullRes.success, isFalse);
+      expect(fullProvider.createCalls, 0);
+      expect(fullCtrl.doc.blocks.first.text, '第十一篇准备发布');
+      fullCtrl.dispose();
+
+      // 2. 预保存时 setString 返回 false -> 同样不得发帖，文档保留
+      final failStore = _BoolFailPreferencesStore()..failSetString = true;
+      AppPreferencesStore.setCustomInstance(failStore);
+      final mediaFailWrite = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(812),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 82, accountSessionEpoch: 1),
+      );
+      final failWriteCtrl =
+          ArticleEditorController(userId: 82, mediaStore: mediaFailWrite);
+      failWriteCtrl.updateTitle('写入失败也不能丢');
+      final failWriteProvider = _StubPostProvider();
+      final failWriteRes = await failWriteCtrl.submit(
+        postProvider: failWriteProvider,
+        session: const PublishSessionScope(accountId: 82, accountSessionEpoch: 1),
+      );
+      expect(failWriteRes.success, isFalse);
+      expect(failWriteProvider.createCalls, 0);
+      expect(failWriteCtrl.doc.title, '写入失败也不能丢');
+      final saveFalse = await failWriteCtrl.saveDraftNow();
+      expect(saveFalse.isSuccess, isFalse);
+      expect(saveFalse.status, ArticleDraftSaveStatus.failed);
+      failWriteCtrl.dispose();
+      AppPreferencesStore.setMockInitialValues({});
+
+      // 3. 存储接口返回 false 时，编辑器保留当前文档并报告失败
+      final keepStore = _BoolFailPreferencesStore();
+      AppPreferencesStore.setCustomInstance(keepStore);
+      final mediaKeep = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(813),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 83, accountSessionEpoch: 1),
+      );
+      final keepCtrl = ArticleEditorController(userId: 83, mediaStore: mediaKeep);
+      keepCtrl.updateTitle('先成功保存');
+      expect((await keepCtrl.saveDraftNow()).isSuccess, isTrue);
+      keepStore.failSetString = true;
+      keepCtrl.updateTitle('失败后仍要留下的标题');
+      final failedSave = await keepCtrl.saveDraftNow();
+      expect(failedSave.status, ArticleDraftSaveStatus.failed);
+      expect(keepCtrl.doc.title, '失败后仍要留下的标题');
+      expect((await ArticleDraftStore.loadAll(83)).first.title, '先成功保存');
+      keepCtrl.dispose();
+      AppPreferencesStore.setMockInitialValues({});
+
+      // 4. 清空带图草稿后撤销，图片仍可使用并重新保存
+      final mediaClear = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(814),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 84, accountSessionEpoch: 1),
+      );
+      final clearCtrl =
+          ArticleEditorController(userId: 84, mediaStore: mediaClear);
+      clearCtrl.insertLocalImages([img.path]);
+      final clearAsset = clearCtrl.doc.blocks
+          .firstWhere((b) => b.type == ArticleBlockType.image)
+          .assetId;
+      await waitUpload(mediaClear, clearAsset);
+      expect((await clearCtrl.saveDraftNow()).isSuccess, isTrue);
+      final savedClear = (await ArticleDraftStore.loadAll(84)).first;
+      final persistedPath = savedClear.assetPaths[clearAsset]!;
+      expect(File(persistedPath).existsSync(), isTrue);
+
+      clearCtrl.removeBlock(
+        clearCtrl.doc.blocks
+            .firstWhere((b) => b.type == ArticleBlockType.image)
+            .id,
+      );
+      expect(clearCtrl.doc.isEmpty, isTrue);
+      expect((await clearCtrl.saveDraftNow()).status,
+          ArticleDraftSaveStatus.skippedEmpty);
+      expect(await ArticleDraftStore.loadAll(84), isEmpty);
+      expect(File(persistedPath).existsSync(), isTrue);
+
+      expect(clearCtrl.undo(), isTrue);
+      expect(clearCtrl.doc.imageCount, 1);
+      expect(File(persistedPath).existsSync(), isTrue);
+      expect(clearCtrl.hasMissingImages, isFalse);
+      expect((await clearCtrl.saveDraftNow()).isSuccess, isTrue);
+      expect(await ArticleDraftStore.loadAll(84), hasLength(1));
+      clearCtrl.dispose();
+
+      // 5. 删除当前草稿时，不破坏仍在编辑的文档资源
+      final mediaDelete = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(815),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 85, accountSessionEpoch: 1),
+      );
+      final deleteCtrl =
+          ArticleEditorController(userId: 85, mediaStore: mediaDelete);
+      deleteCtrl.insertLocalImages([img.path]);
+      final deleteAsset = deleteCtrl.doc.blocks
+          .firstWhere((b) => b.type == ArticleBlockType.image)
+          .assetId;
+      await waitUpload(mediaDelete, deleteAsset);
+      expect((await deleteCtrl.saveDraftNow()).isSuccess, isTrue);
+      final currentId = deleteCtrl.currentDraftId!;
+      final deletePath =
+          (await ArticleDraftStore.loadAll(85)).first.assetPaths[deleteAsset]!;
+      expect(File(deletePath).existsSync(), isTrue);
+
+      await deleteCtrl.deleteDraft(currentId);
+      expect(await ArticleDraftStore.loadAll(85), isEmpty);
+      expect(deleteCtrl.doc.imageCount, 1);
+      expect(File(deletePath).existsSync(), isTrue);
+      expect(deleteCtrl.hasMissingImages, isFalse);
+      expect(mediaDelete.get(deleteAsset)?.localPath, isNotNull);
+      expect(File(mediaDelete.get(deleteAsset)!.localPath!).existsSync(), isTrue);
+      expect((await deleteCtrl.saveDraftNow()).isSuccess, isTrue);
+      expect(await ArticleDraftStore.loadAll(85), hasLength(1));
+      deleteCtrl.dispose();
+
+      // 6. 元数据删除失败时不得继续删除关联图片
+      final removeFailStore = _BoolFailPreferencesStore();
+      AppPreferencesStore.setCustomInstance(removeFailStore);
+      final mediaRemove = ArticleMediaStore(
+        uploader: (_, {required session, onProgress}) async =>
+            const UploadImageResult.success(816),
+        isSessionValid: () => true,
+        sessionOf: () =>
+            const PublishSessionScope(accountId: 86, accountSessionEpoch: 1),
+      );
+      final removeCtrl =
+          ArticleEditorController(userId: 86, mediaStore: mediaRemove);
+      removeCtrl.insertLocalImages([img.path]);
+      final removeAsset = removeCtrl.doc.blocks
+          .firstWhere((b) => b.type == ArticleBlockType.image)
+          .assetId;
+      await waitUpload(mediaRemove, removeAsset);
+      expect((await removeCtrl.saveDraftNow()).isSuccess, isTrue);
+      final removePath =
+          (await ArticleDraftStore.loadAll(86)).first.assetPaths[removeAsset]!;
+      removeFailStore.failRemove = true;
+      removeFailStore.failSetString = true;
+      await expectLater(
+        ArticleDraftStore.remove(86, removeCtrl.currentDraftId!),
+        throwsStateError,
+      );
+      expect(File(removePath).existsSync(), isTrue);
+      expect(await ArticleDraftStore.loadAll(86), hasLength(1));
+      removeCtrl.dispose();
+    });
+  });
+
+  group('编辑已发布文章', () {
+    const summary = {
+      'id': 42,
+      'author_id': 99,
+      'content_kind': 'article',
+      'title': '列表旧标题',
+      'content': '列表摘要',
+    };
+    final detail = {
+      ...summary,
+      'title': '校园散步',
+      'revision': 7,
+      'viewer_permissions': {'can_edit': true},
+      'content_blocks': {
+        'version': 1,
+        'blocks': [
+          {'id': 'p', 'type': 'paragraph', 'text': '图书馆前的银杏'},
+          {'id': 'i', 'type': 'image', 'file_id': 71, 'caption': '秋天'},
+        ],
+      },
+      'images': [
+        {'file_id': 71}
+      ],
+    };
+
+    Future<_StubAuthProvider> openEditor(
+      WidgetTester tester,
+      InterceptorSendCallback respond, {
+      Map<String, dynamic> initial = summary,
+    }) async {
+      final auth = _StubAuthProvider();
+      auth.dio.interceptors.add(InterceptorsWrapper(onRequest: respond));
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider(
+              create: (_) => PostProvider(auth.dio, enableCache: false)),
+        ],
+        child: MaterialApp(
+          home: Builder(
+              builder: (context) => Scaffold(
+                    body: TextButton(
+                      onPressed: () => Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CreatePostScreen(
+                                boardId: 1,
+                                editingPost: Post.fromJson(initial)),
+                          )),
+                      child: const Text('编辑帖子'),
+                    ),
+                  )),
+        ),
+      ));
+      await tester.tap(find.text('编辑帖子'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return auth;
+    }
+
+    testWidgets('列表摘要先读详情，离线可重试，预览并保存时保留原图和详情版本', (tester) async {
+      final requests = <RequestOptions>[];
+      await openEditor(tester, (options, handler) {
+        requests.add(options);
+        if (requests.length == 1) {
+          handler.reject(DioException(
+              requestOptions: options, type: DioExceptionType.connectionError));
+          return;
+        }
+        handler.resolve(
+            Response(requestOptions: options, statusCode: 200, data: detail));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('重试'), findsOneWidget);
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(find.text('校园散步'), findsOneWidget);
+      expect(find.text('图书馆前的银杏'), findsOneWidget);
+      expect(find.text('秋天'), findsOneWidget);
+      expect(find.text('列表摘要'), findsNothing);
+      await tester.enterText(
+          find.byKey(const ValueKey('article-title-input')), '银杏大道');
+      await tester.tap(find.text('预览'));
+      await tester.pumpAndSettle();
+      expect(find.text('银杏大道'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑帖子'), findsOneWidget);
+      expect(requests.map((r) => r.method), ['GET', 'GET', 'PUT']);
+      expect(requests.every((r) => r.path == '/posts/42'), isTrue);
+      final fields = Map.fromEntries((requests.last.data as FormData).fields);
+      expect(fields['expected_revision'], '7');
+      expect(fields['title'], '银杏大道');
+      expect(
+          jsonDecode(fields['content_blocks_json']!), detail['content_blocks']);
+      expect(fields, isNot(contains('file_ids')));
+    });
+
+    testWidgets('版本冲突保留修改，取消或读取失败不清空，成功后使用新版本保存', (tester) async {
+      var reads = 0;
+      final revisions = <String?>[];
+      final latest = {...detail, 'revision': 8, 'title': '新版标题'};
+      await openEditor(tester, (options, handler) {
+        if (options.method == 'PUT') {
+          revisions.add(Map.fromEntries(
+              (options.data as FormData).fields)['expected_revision']);
+          if (revisions.length == 1) {
+            handler.reject(DioException.badResponse(
+              statusCode: 409,
+              requestOptions: options,
+              response: Response(
+                  requestOptions: options,
+                  statusCode: 409,
+                  data: {'code': 'revision_conflict'}),
+            ));
+            return;
+          }
+        } else if (++reads == 1) {
+          handler.reject(DioException(
+              requestOptions: options, type: DioExceptionType.connectionError));
+          return;
+        }
+        handler.resolve(
+            Response(requestOptions: options, statusCode: 200, data: latest));
+      }, initial: detail);
+      final title = find.byKey(const ValueKey('article-title-input'));
+      final save = find.byKey(const ValueKey('article-publish-btn'));
+      await tester.enterText(title, '本次修改');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      for (final action in ['取消', '放弃修改并载入', '放弃修改并载入']) {
+        expect(find.text('本次修改'), findsOneWidget);
+        await tester.tap(find.text('载入最新版'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(action));
+        await tester.pumpAndSettle();
+      }
+      expect(reads, 2);
+      expect(find.text('新版标题'), findsOneWidget);
+      expect(find.text('载入最新版'), findsNothing);
+      await tester.enterText(title, '合并后标题');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(revisions, ['7', '8']);
+      expect(find.text('编辑帖子'), findsOneWidget);
+    });
+
+    testWidgets('清空原文仍需确认退出，继续编辑可撤销', (tester) async {
+      await openEditor(tester, (_, __) => fail('完整详情不应重复加载'), initial: {
+        ...detail,
+        'title': '',
+        'content_blocks': {
+          'version': 1,
+          'blocks': [
+            {'id': 'p', 'type': 'paragraph', 'text': '原文'},
+          ]
+        },
+      });
+      await tester.enterText(find.widgetWithText(TextField, '原文'), '');
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('请先填写正文或添加图片'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃编辑？'), findsOneWidget);
+      await tester.tap(find.text('继续编辑'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('撤销'));
+      await tester.pumpAndSettle();
+      expect(find.text('原文'), findsOneWidget);
+    });
+
+    testWidgets('删图后撤销可恢复图注，保存回包缺少编号时阻止重复写入', (tester) async {
+      var writes = 0;
+      await openEditor(tester, (options, handler) {
+        writes++;
+        handler.resolve(Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: <String, dynamic>{}));
+      }, initial: detail);
+      await tester.enterText(find.widgetWithText(TextField, '秋天'), '初秋');
+      await tester.tap(find.byTooltip('删除图片'));
+      await tester.pumpAndSettle();
+      expect(find.text('初秋'), findsNothing);
+      await tester.tap(find.byTooltip('撤销'));
+      await tester.pumpAndSettle();
+      expect(find.text('初秋'), findsOneWidget);
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('已核对'), findsOneWidget);
+      expect(find.text('初秋'), findsOneWidget);
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.byKey(const ValueKey('article-publish-btn')))
+              .onPressed,
+          isNull);
+      expect(writes, 1);
+    });
+
+    test('满 80 块且图片结尾的文章可原样保存，新增有效段落则超限', () {
+      final doc = ArticleDraftDoc(blocks: [
+        for (var i = 1; i < kArticleMaxBlocks; i++)
+          ArticleDraftBlock(
+              id: 'p$i', type: ArticleBlockType.paragraph, text: '段落'),
+        const ArticleDraftBlock(
+            id: 'i', type: ArticleBlockType.image, assetId: 'a'),
+        const ArticleDraftBlock(id: 'tail', type: ArticleBlockType.paragraph),
+      ]);
+      expect(doc.validationError, isNull);
+      expect(
+          doc.toProtocolBlocks((_) => 71).blocks, hasLength(kArticleMaxBlocks));
+      final changed = doc.copyWith(
+          blocks: [...doc.blocks]..last = doc.blocks.last.copyWith(text: '新增'));
+      expect(changed.validationError, contains('80'));
+    });
+
+    testWidgets('保存中切换账号，旧回包不更新新列表也不关闭新页面', (tester) async {
+      final pending = Completer<void>();
+      final auth = await openEditor(tester, (options, handler) async {
+        await pending.future;
+        handler.resolve(
+            Response(requestOptions: options, statusCode: 200, data: detail));
+      }, initial: detail);
+      final posts =
+          tester.element(find.byType(ArticleEditorScreen)).read<PostProvider>();
+      await tester.enterText(
+          find.byKey(const ValueKey('article-title-input')), '修改标题');
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+      auth.changeSession();
+      await posts.invalidateHomeFeedCaches();
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(posts.postFor(42), isNull);
+      expect(find.text('登录状态已变化，请重新打开文章'), findsOneWidget);
+      expect(find.text('文章已更新'), findsNothing);
+    });
+
+    testWidgets('详情加载中切换会话，迟到的旧正文不能打开编辑器', (tester) async {
+      final pending = Completer<void>();
+      final auth = await openEditor(tester, (options, handler) async {
+        await pending.future;
+        handler.resolve(
+            Response(requestOptions: options, statusCode: 200, data: detail));
+      });
+      expect(find.text('正在读取文章…'), findsOneWidget);
+      auth.changeSession();
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('登录状态已变化，请重新打开文章'), findsOneWidget);
+      expect(find.byType(ArticleEditorScreen), findsNothing);
+    });
+
+    for (final (name, response, message) in [
+      ('空数据', <String, dynamic>{}, '文章不存在或已删除'),
+      (
+        '权限不足',
+        {
+          ...detail,
+          'viewer_permissions': {'can_edit': false}
+        },
+        '当前账号不能编辑这篇文章'
+      ),
+      (
+        '未来版本',
+        {
+          ...detail,
+          'content_blocks': {'version': 2, 'blocks': []}
+        },
+        '暂不支持编辑'
+      ),
+      (
+        '未知内容块',
+        {
+          ...detail,
+          'content_blocks': {
+            'version': 1,
+            'blocks': [
+              {'id': 'p', 'type': 'paragraph', 'text': '已知段落'},
+              {'id': 'x', 'type': 'future'},
+            ]
+          }
+        },
+        '暂不支持编辑'
+      ),
+    ]) {
+      testWidgets('$name 阻止写入', (tester) async {
+        await openEditor(tester, (options, handler) {
+          handler.resolve(Response(
+              requestOptions: options, statusCode: 200, data: response));
+        });
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
+        expect(find.byType(ArticleEditorScreen), findsNothing);
+      });
+    }
   });
 
   testWidgets('P0-01 UI 回归: 草稿箱已满时点击返回并选择“保存草稿”，编辑页不得关闭且输入保留',

@@ -90,13 +90,12 @@ class ArticleDraftDoc {
         ],
       );
 
-  bool get isEmpty {
-    if (title.trim().isNotEmpty) return false;
-    return !blocks.any((b) =>
-        b.type == ArticleBlockType.image ||
-        b.type == ArticleBlockType.divider ||
-        b.text.trim().isNotEmpty);
-  }
+  Iterable<ArticleDraftBlock> get _nonEmptyBlocks => blocks.where((b) =>
+      b.type == ArticleBlockType.image ||
+      b.type == ArticleBlockType.divider ||
+      b.text.trim().isNotEmpty);
+
+  bool get isEmpty => title.trim().isEmpty && _nonEmptyBlocks.isEmpty;
 
   int get imageCount =>
       blocks.where((b) => b.type == ArticleBlockType.image).length;
@@ -121,7 +120,9 @@ class ArticleDraftDoc {
     if (title.trim().runes.length > kArticleMaxTitleChars) {
       return '文章标题不能超过 $kArticleMaxTitleChars 字';
     }
-    if (blocks.length > kArticleMaxBlocks) {
+    // 编辑器自动补出的空尾段不属于提交内容。
+    if (blocks.length > kArticleMaxBlocks &&
+        _nonEmptyBlocks.length > kArticleMaxBlocks) {
       return '文章内容块不能超过 $kArticleMaxBlocks 个';
     }
     if (imageCount > kArticleMaxImages) {
@@ -177,25 +178,21 @@ class ArticleDraftDoc {
   /// 序列化为提交给服务端的单一数据源协议（version 1）。
   ArticleContentBlocks toProtocolBlocks(int Function(String assetId) fileIdOf) {
     final out = <ArticleBlock>[];
-    for (final b in blocks) {
+    for (final b in _nonEmptyBlocks) {
       switch (b.type) {
         case ArticleBlockType.paragraph:
-          final text = b.text.trim();
-          if (text.isEmpty) continue;
           out.add(ArticleBlock(
             id: b.id,
             type: ArticleBlockType.paragraph,
-            text: text,
+            text: b.text.trim(),
           ));
           break;
         case ArticleBlockType.heading:
-          final text = b.text.trim();
-          if (text.isEmpty) continue;
           out.add(ArticleBlock(
             id: b.id,
             type: ArticleBlockType.heading,
             level: 2,
-            text: text,
+            text: b.text.trim(),
           ));
           break;
         case ArticleBlockType.image:

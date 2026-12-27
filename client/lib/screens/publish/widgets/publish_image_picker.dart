@@ -1,12 +1,50 @@
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:photo_manager/photo_manager.dart' show AssetEntity;
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../features/agent/agent_photo_picker.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/publish_session_scope.dart';
 import '../../../utils/app_feedback.dart';
 import '../../../utils/public_image_upload_policy.dart';
+
+/// 发帖沿用原文件和上传策略，不能用相册网格的缩略图替代正文图片。
+Future<List<XFile>> selectPostPhotos(BuildContext context, int limit) async {
+  final picker = ImagePicker();
+  if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
+    final selection = await showAgentPhotoPicker(
+        context, const SystemPhotoLibrary(), limit,
+        accessHint: '允许访问后可在应用内选图，只有确认添加的图片才会上传');
+    if (!context.mounted) return [];
+    switch (selection) {
+      case null:
+        return [];
+      case PickedPhotos(:final items):
+        final files = <XFile>[];
+        for (final item in items) {
+          final file = await (item.raw as AssetEntity).file;
+          if (file == null) throw const FormatException('照片不可用');
+          files.add(XFile(file.path));
+        }
+        return files;
+      case PickWithCamera():
+        final image = await picker.pickImage(source: ImageSource.camera);
+        return image == null ? [] : [image];
+      case PickWithSystem():
+        break;
+    }
+  }
+  if (limit == 1) {
+    final file = await picker.pickImage(
+        source: ImageSource.gallery, requestFullMetadata: false);
+    return file == null ? [] : [file];
+  }
+  return picker.pickMultiImage(limit: limit, requestFullMetadata: false);
+}
 
 /// Mixin that provides image picking logic for publish forms.
 ///
@@ -29,7 +67,7 @@ mixin PublishImagePickerMixin<T extends StatefulWidget> on State<T> {
   // Pick a single image from the given source
   // ---------------------------------------------------------------------------
 
-  Future<void> pickImage(ImageSource source) async {
+  Future<void> pickImage([ImageSource? source]) async {
     if (_pickingImages || !canAddMoreImages) return;
     final auth = context.read<AuthProvider>();
     final accountId = auth.user?.id;
@@ -44,7 +82,9 @@ mixin PublishImagePickerMixin<T extends StatefulWidget> on State<T> {
     _pickingImages = true;
     try {
       final List<XFile> images;
-      if (source == ImageSource.gallery) {
+      if (source == null) {
+        images = await selectPostPhotos(context, remainingImageSlots);
+      } else if (source == ImageSource.gallery) {
         // 插件的 limit 至少为 2；剩一格时仍由下面的数量门禁收口。
         images = await _picker.pickMultiImage(
           limit: remainingImageSlots.clamp(2, 9),

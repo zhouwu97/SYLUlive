@@ -165,14 +165,15 @@ class ArticleBodyView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   GestureDetector(
-                    onTap: () => _openGallery(
+                    onTap: () => openGallery(
                       context,
+                      access,
                       gallerySources,
                       galleryIndex,
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(14),
-                      child: _ArticleBlockImage(
+                      child: ArticleBlockImage(
                         source: source,
                         access: access,
                       ),
@@ -208,8 +209,9 @@ class ArticleBodyView extends StatelessWidget {
     );
   }
 
-  void _openGallery(
+  static void openGallery(
     BuildContext context,
+    PostMediaAccess access,
     List<ArticleImageSource> sources,
     int initialIndex,
   ) {
@@ -234,8 +236,9 @@ class ArticleBodyView extends StatelessWidget {
   }
 }
 
-class _ArticleBlockImage extends StatelessWidget {
-  const _ArticleBlockImage({
+class ArticleBlockImage extends StatelessWidget {
+  const ArticleBlockImage({
+    super.key,
     required this.source,
     required this.access,
   });
@@ -245,12 +248,11 @@ class _ArticleBlockImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    if (source.localPath != null && source.localPath!.isNotEmpty) {
-      return Image.file(
-        File(source.localPath!),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _errorBox(tokens),
+    final path = source.localPath;
+    if (path != null && path.isNotEmpty) {
+      return _ArticlePhoto(
+        provider: ResizeImage(FileImage(File(path)),
+            width: 1440, height: 6000, policy: ResizeImagePolicy.fit),
       );
     }
     final img = source.postImage!;
@@ -261,34 +263,103 @@ class _ArticleBlockImage extends StatelessWidget {
     );
     final w = img.file?.width ?? 0;
     final h = img.file?.height ?? 0;
-    final aspect = (w > 0 && h > 0) ? (w / h).clamp(0.55, 2.2) : null;
-    final widget = CachedNetworkImage(
-      imageUrl: url,
-      cacheKey: access.isAuthorized ? access.cacheKeyFor(url) : null,
-      httpHeaders: access.httpHeaders,
-      cacheManager: access.isAuthorized
-          ? GovernedPostImageCache.instance.manager
-          : PostImageCache.manager,
-      fit: BoxFit.cover,
-      placeholder: (_, __) => Container(
-        height: 200,
-        color: tokens.background,
+    return _ArticlePhoto(
+      heightRatio: w > 0 && h > 0 ? h / w : null,
+      provider: CachedNetworkImageProvider(
+        url,
+        cacheKey: access.isAuthorized ? access.cacheKeyFor(url) : null,
+        headers: access.httpHeaders,
+        cacheManager: access.isAuthorized
+            ? GovernedPostImageCache.instance.manager
+            : PostImageCache.manager,
       ),
-      errorWidget: (_, __, ___) => _errorBox(tokens),
-    );
-    if (aspect != null) {
-      return AspectRatio(aspectRatio: aspect, child: widget);
-    }
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 460),
-      child: widget,
     );
   }
+}
 
-  Widget _errorBox(AppThemeTokens tokens) => Container(
+class _ArticlePhoto extends StatefulWidget {
+  _ArticlePhoto({required this.provider, this.heightRatio})
+      : super(key: ValueKey(provider));
+
+  final ImageProvider provider;
+  final double? heightRatio;
+
+  @override
+  State<_ArticlePhoto> createState() => _ArticlePhotoState();
+}
+
+class _ArticlePhotoState extends State<_ArticlePhoto> {
+  ImageStream? _stream;
+  double? _decodedRatio;
+  late final ImageStreamListener _listener =
+      ImageStreamListener((info, synchronous) {
+    final ratio = info.image.height / info.image.width;
+    info.dispose();
+    _stream!.removeListener(_listener);
+    if (synchronous) {
+      _decodedRatio = ratio;
+    } else {
+      setState(() => _decodedRatio = ratio);
+    }
+  }, onError: (_, __) => _stream!.removeListener(_listener));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 本机图和旧文章缺少尺寸，复用 Image 的首帧获取实际比例。
+    if (widget.heightRatio != null || _stream != null) return;
+    _stream = widget.provider.resolve(createLocalImageConfiguration(context));
+    _stream!.addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppThemeTokens.of(context);
+    final ratio = widget.heightRatio ?? _decodedRatio;
+    final isLong = ratio != null && ratio > 2.4;
+    final image = Image(
+      image: widget.provider,
+      width: double.infinity,
+      fit: isLong ? BoxFit.cover : BoxFit.contain,
+      alignment: Alignment.topCenter,
+      frameBuilder: (_, child, frame, __) => frame == null
+          ? Container(height: 200, color: tokens.background)
+          : child,
+      errorBuilder: (_, __, ___) => Container(
         height: 160,
         color: tokens.background,
         alignment: Alignment.center,
         child: Icon(Icons.broken_image_outlined, color: tokens.textSecondary),
-      );
+      ),
+    );
+    if (ratio == null) return image;
+    if (!isLong) return AspectRatio(aspectRatio: 1 / ratio, child: image);
+    return AspectRatio(
+      aspectRatio: 1 / 2.2,
+      child: Stack(fit: StackFit.expand, children: [
+        image,
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: .68),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text('长图 · 点击查看完整',
+                  style: TextStyle(fontSize: 12, color: Colors.white)),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 }

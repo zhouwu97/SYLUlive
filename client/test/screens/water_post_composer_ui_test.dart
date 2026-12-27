@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:photo_manager/photo_manager.dart' show PermissionState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
+import 'package:shenliyuan/features/agent/agent_photo_picker.dart';
 import 'package:shenliyuan/models/publish_image_item.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/models/topic.dart';
@@ -15,9 +18,12 @@ import 'package:shenliyuan/providers/post_provider.dart';
 import 'package:shenliyuan/services/publish_session_scope.dart';
 import 'package:shenliyuan/providers/water_section_provider.dart';
 import 'package:shenliyuan/screens/publish/water_post_composer.dart';
+import 'package:shenliyuan/screens/publish/create_post_screen.dart';
 import 'package:shenliyuan/screens/publish/widgets/publish_image_grid.dart';
 import 'package:shenliyuan/services/post_draft_service.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+
+import '../helpers/load_test_fonts.dart';
 
 class FakeAuthProvider extends Fake
     with ChangeNotifier
@@ -207,7 +213,7 @@ Widget buildComposerNavigationTestApp(
             child: ElevatedButton(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const WaterPostComposer(),
+                  builder: (_) => const CreatePostScreen(boardId: 1),
                 ),
               ),
               child: const Text('打开发布页'),
@@ -220,6 +226,7 @@ Widget buildComposerNavigationTestApp(
 }
 
 void main() {
+  setUpAll(loadTestFonts);
   setUp(() {
     AppPreferencesStore.setMockInitialValues({});
   });
@@ -235,6 +242,7 @@ void main() {
       final dynamic state = tester.state(find.byType(WaterPostComposer));
       state.onImageAdded(XFile('/tmp/removable.jpg'));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('切换发帖模式'), findsNothing);
       final id = tester
           .widget<PublishImageGrid>(find.byType(PublishImageGrid))
           .images
@@ -245,6 +253,7 @@ void main() {
       await tester.tap(remove);
       await tester.pumpAndSettle();
       expect(find.byType(PublishImageGrid), findsNothing);
+      expect(find.byTooltip('切换发帖模式'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).last, '只发文字');
       await tester.tap(find.text('发布'));
       await tester.pumpAndSettle();
@@ -335,6 +344,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(provider.uploadCalls, 9);
     expect(provider.lastFileIds, hasLength(9));
+  });
+
+  testWidgets('普通内容和文章点插图后才打开内置相册，拒绝权限可退出或改用系统相册', (tester) async {
+    const channel = MethodChannel('com.fluttercandies/photo_manager');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'requestPermissionExtend') requests++;
+      return PermissionState.denied.index;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final provider = FakePostProvider();
+    await tester.pumpWidget(buildComposerTestApp(provider));
+    await tester.pumpAndSettle();
+    for (final limit in [9, 20]) {
+      if (limit == 20) {
+        await tester.tap(find.text('内容'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('文章'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+            Colors.white);
+      }
+      expect(find.byType(AgentPhotoPicker), findsNothing);
+      expect(requests, limit == 9 ? 0 : 1);
+      await tester.tap(find.byTooltip('插入图片'));
+      await tester.pumpAndSettle();
+      expect(
+          tester.widget<AgentPhotoPicker>(find.byType(AgentPhotoPicker)).limit,
+          limit);
+      expect(requests, limit == 9 ? 1 : 2);
+      expect(find.text('去设置开启'), findsOneWidget);
+      expect(find.text('用系统相册选择'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(AgentPhotoPicker))).pop();
+      await tester.pumpAndSettle();
+      expect(provider.uploadCalls, 0);
+    }
   });
 
   testWidgets('相册支持多选，剩一格时忽略超选并接受大于10MB的可处理图片', (tester) async {
@@ -450,8 +496,10 @@ void main() {
     await tester.pumpWidget(buildComposerTestApp(postProvider));
     await tester.pumpAndSettle();
 
-    expect(find.text('写帖子'), findsOneWidget);
-    expect(find.text('发布到'), findsOneWidget);
+    expect(find.text('内容'), findsOneWidget);
+    expect(find.byTooltip('切换发帖模式'), findsOneWidget);
+    expect(find.text('切换到文章'), findsNothing);
+    expect(find.bySemanticsLabel('发布到校园生活'), findsOneWidget);
     expect(find.text('校园生活'), findsOneWidget);
     expect(find.text('有什么想说的？'), findsOneWidget);
     expect(find.byType(TextFormField), findsOneWidget, reason: '帖子没有标题');
@@ -459,6 +507,83 @@ void main() {
     expect(find.text('地点'), findsNothing);
     expect(find.text('发布'), findsOneWidget);
     expect(find.byIcon(Icons.post_add_outlined), findsNothing);
+  });
+
+  testWidgets('首页写帖子进入后，点顶部内容切文章，清空后能原路切回', (tester) async {
+    await tester.pumpWidget(buildComposerNavigationTestApp(FakePostProvider()));
+    await tester.tap(find.text('打开发布页'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('内容'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文章'));
+    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('article-title-input'));
+    expect(title, findsOneWidget);
+    expect(find.text('切回普通内容'), findsNothing);
+    await tester.enterText(title, '校园一角');
+    await tester.pump();
+    expect(find.byTooltip('切换发帖模式'), findsNothing);
+    await tester.enterText(title, '');
+    await tester.pump();
+    await tester.tap(find.text('文章'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('内容'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '已有文字');
+    await tester.pump();
+    expect(find.byTooltip('切换发帖模式'), findsNothing);
+    await tester.enterText(find.byType(TextFormField), '');
+    await tester.pump();
+    expect(find.byTooltip('切换发帖模式'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('打开发布页'), findsOneWidget);
+  });
+
+  testWidgets('小屏大字体下可切换文章并在标题光标处插入表情', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(buildComposerTestApp(FakePostProvider()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('内容'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文章'));
+    await tester.pumpAndSettle();
+    final title = find.byKey(const ValueKey('article-title-input'));
+    await tester.enterText(title, '春天');
+    tester.widget<TextField>(title).controller!.selection =
+        const TextSelection.collapsed(offset: 1);
+    await tester.tap(find.byTooltip('插入表情'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('😀'));
+    await tester.pumpAndSettle();
+    expect(find.text('春😀天'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('普通内容用表情和撤销重做，切换后可打开文章草稿箱', (tester) async {
+    await tester.pumpWidget(buildComposerTestApp(FakePostProvider()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('插入表情'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('😀'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('😀'), findsOneWidget);
+    await tester.tap(find.byTooltip('撤销'));
+    await tester.pumpAndSettle();
+    expect(find.text('😀'), findsNothing);
+    await tester.tap(find.byTooltip('重做'));
+    await tester.pumpAndSettle();
+    expect(find.text('😀'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '');
+    await tester.pump();
+    await tester.tap(find.text('草稿'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无文章草稿'), findsOneWidget);
   });
 
   testWidgets('content publishes without a title',
@@ -505,7 +630,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('12/2000'), findsOneWidget);
+    expect(find.text('12/2000  ·  0/9 图'), findsOneWidget);
+    expect(find.byTooltip('切换发帖模式'), findsNothing);
   });
 
   testWidgets('content input enforces 2000 character limit',
@@ -519,7 +645,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).last, longContent);
     await tester.pump();
 
-    expect(find.text('2000/2000'), findsOneWidget);
+    expect(find.text('2000/2000  ·  0/9 图'), findsOneWidget);
 
     await tester.tap(find.text('发布'));
     await tester.pumpAndSettle();
@@ -559,6 +685,7 @@ void main() {
       buildComposerTestApp(postProvider, editingPost: oldPost),
     );
     await tester.pumpAndSettle();
+    expect(find.byTooltip('切换发帖模式'), findsNothing);
     await tester.tap(find.text('保存'));
     await tester.pumpAndSettle();
 

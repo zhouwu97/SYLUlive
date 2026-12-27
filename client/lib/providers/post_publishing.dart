@@ -63,9 +63,19 @@ mixin _PostPublishing on _PostState {
         () => _repository.create(formData, idempotencyKey, session),
       );
       if (response.statusCode == 201) {
-        final created = response.data is Map<String, dynamic>
-            ? Post.fromJson(response.data as Map<String, dynamic>)
-            : null;
+        Post? created;
+        try {
+          created = response.data is Map<String, dynamic>
+              ? Post.fromJson(response.data as Map<String, dynamic>)
+              : null;
+        } catch (_) {
+          // HTTP 已成功但正文无法解析，服务端可能已落库，必须按待核对处理。
+          return const CreatePostResult(
+            success: false,
+            errorMessage: '服务器已接收内容但返回数据无法解析，请先到个人主页核对，避免重复发帖',
+            outcomeUncertain: true,
+          );
+        }
         if (created == null || created.id <= 0) {
           // 响应已 201 但缺少有效帖子 ID，保留幂等键并标记待核对，避免重复发帖。
           return const CreatePostResult(
@@ -119,8 +129,10 @@ mixin _PostPublishing on _PostState {
     PublishSessionScope? session,
   }) async {
     final isArticle = contentBlocksJson != null;
+    final cacheEpoch = PostCacheService.activeSessionEpoch;
     final actionKey =
-        'post-update:$postId:$boardId:$contentBlocksJson:$expectedRevision:$content:$title:$postType:$waterTagId:'
+        'post-update:${session?.accountId}:${session?.accountSessionEpoch}:'
+        '$postId:$boardId:$contentBlocksJson:$expectedRevision:$content:$title:$postType:$waterTagId:'
         '$price:$contactType:$contact:$fileIds:$marketTags:$teamNeededCount:'
         '$teamRoles:$teamDeadline:$sendTeamFields:$sendWaterTagField:$topics';
     final idempotencyKey =
@@ -158,9 +170,23 @@ mixin _PostPublishing on _PostState {
         () => _repository.update(postId, formData, idempotencyKey, session),
       );
       if (response.statusCode == 200) {
-        final updated = Post.fromJson(response.data as Map<String, dynamic>);
-        _replacePostInBoards(updated);
-        notifyListeners();
+        late final Post updated;
+        try {
+          updated = Post.fromJson(response.data as Map<String, dynamic>);
+          if (updated.id != postId) {
+            throw const FormatException('更新结果与原帖编号不符');
+          }
+        } catch (_) {
+          return const CreatePostResult(
+            success: false,
+            errorMessage: '服务器已接收修改但返回数据无法解析，请先刷新文章核对，避免重复提交',
+            outcomeUncertain: true,
+          );
+        }
+        if (cacheEpoch == PostCacheService.activeSessionEpoch) {
+          _replacePostInBoards(updated);
+          notifyListeners();
+        }
         _idempotencyKeys.remove(actionKey);
         return CreatePostResult(success: true, post: updated);
       }
@@ -172,10 +198,15 @@ mixin _PostPublishing on _PostState {
       final status = e.response?.statusCode;
       final uncertain = status == null || status >= 500;
       final msg = AppFeedback.dioErrorMessage(e, fallback: '更新失败');
+      final data = e.response?.data;
       return CreatePostResult(
         success: false,
         errorMessage: msg,
         outcomeUncertain: uncertain,
+        revisionConflict: isArticle &&
+            status == 409 &&
+            data is Map &&
+            data['code'] == 'revision_conflict',
       );
     } catch (e) {
       return CreatePostResult(success: false, errorMessage: '更新帖子失败: $e');

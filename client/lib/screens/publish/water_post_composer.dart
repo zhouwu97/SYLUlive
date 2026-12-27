@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
-import '../../widgets/app_page_background.dart';
 import '../../config/api_constants.dart';
 import '../../config/water_post_taxonomy.dart';
 import '../../features/article_editor/article_editor_screen.dart';
@@ -21,7 +20,7 @@ import '../../services/publish_image_upload_queue.dart';
 import '../../providers/water_section_provider.dart';
 import '../../services/post_draft_service.dart';
 import '../../theme/app_theme_tokens.dart';
-import '../../theme/app_spacing.dart';
+import 'widgets/publish_editor_controls.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/cached_avatar.dart';
 import '../../widgets/water_section/section_avatar.dart';
@@ -49,6 +48,11 @@ class _WaterPostComposerState extends State<WaterPostComposer>
   static const _maxImages = 9;
   static const _maxContentLength = 2000;
   static const double _contentFontSize = 17;
+
+  final _undo = UndoHistoryController();
+  bool _articleMode = false;
+  bool _openArticleDrafts = false;
+  bool _restoring = false;
 
   final _formKey = GlobalKey<FormState>();
   final _contentController = TextEditingController();
@@ -216,8 +220,6 @@ class _WaterPostComposerState extends State<WaterPostComposer>
 
   int get _charCount => _contentController.text.length;
 
-  String get _pageTitle => _isEditing ? '编辑帖子' : '写帖子';
-
   String _userFacingPostError(String? message) {
     final text = message ?? (_isEditing ? '更新失败' : '发布失败');
     if (text.contains('禁言')) {
@@ -261,10 +263,14 @@ class _WaterPostComposerState extends State<WaterPostComposer>
         : 'campus_life';
     _contentController.addListener(_onContentChanged);
     if (!_isEditing) {
-      unawaited(_restoreDraft());
+      _restoring = true;
+      unawaited(_restoreDraft().whenComplete(() {
+        if (mounted) setState(() => _restoring = false);
+      }));
     }
     // 加载版块列表供标签选择
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final provider = context.read<WaterSectionProvider>();
       if (provider.sections.isEmpty) provider.loadSections();
     });
@@ -278,6 +284,7 @@ class _WaterPostComposerState extends State<WaterPostComposer>
       unawaited(_persistDraft()); // 普通退出仍保留当前草稿
     }
     _contentController.removeListener(_onContentChanged);
+    _undo.dispose();
     _contentController.dispose();
     super.dispose();
   }
@@ -667,66 +674,55 @@ class _WaterPostComposerState extends State<WaterPostComposer>
   }
 
   bool get _canSwitchToArticle =>
-      !_isEditing && _contentController.text.trim().isEmpty && _images.isEmpty;
+      !_isEditing &&
+      !_restoring &&
+      !_isLoading &&
+      _contentController.text.trim().isEmpty &&
+      _images.isEmpty;
 
-  Future<void> _openModeSwitcher() async {
+  void _switchToArticle({bool drafts = false}) {
     if (!_canSwitchToArticle) return;
-    final selected = await showAppModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        final tokens = AppThemeTokens.of(ctx);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('内容（普通动态）'),
-                subtitle: Text(
-                  '纯文字 + 底部九宫格，最多 9 张图',
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
-                ),
-                trailing: Icon(Icons.check_rounded, color: tokens.primary),
-                onTap: () => Navigator.of(ctx).pop('normal'),
-              ),
-              ListTile(
-                title: const Text('文章（图文混排）'),
-                subtitle: Text(
-                  '可选标题 + 文图穿插 + 图注，最多 20 张图',
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12.5),
-                ),
-                onTap: () => Navigator.of(ctx).pop('article'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (selected == 'article' && mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => ArticleEditorScreen(
-            initialPostType: _selectedPostType,
-          ),
-        ),
-      );
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _openArticleDrafts = drafts;
+      _articleMode = true;
+    });
+  }
+
+  Future<void> _insertEmoji() async {
+    final next = await pickPublishEmoji(context, _contentController.value);
+    if (!mounted || next == null || _isLoading) return;
+    if (next.text.length > _maxContentLength) {
+      AppFeedback.info('正文最多 2000 字', context: context);
+      return;
     }
+    _contentController.value = next;
   }
 
   @override
-  Widget build(BuildContext context) =>
-      AppPageBackground(builder: _buildPageWithBackground);
+  Widget build(BuildContext context) {
+    if (_articleMode) {
+      return ArticleEditorScreen(
+        initialPostType: _selectedPostType,
+        openDrafts: _openArticleDrafts,
+        onSwitchToContent: (section) => setState(() {
+          _selectedPostType = section;
+          _articleMode = false;
+        }),
+      );
+    }
 
-  Widget _buildPageWithBackground(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = context.watch<AuthProvider>().user;
-    const noBorder = InputBorder.none;
-
+    context.watch<WaterSectionProvider>();
+    final section = _selectedSection;
+    final surface = publishEditorSurface(tokens);
     return Scaffold(
-      backgroundColor: AppPageBackground.color(context, tokens.card),
-      appBar: FadingAppBar(child: AppBar(
-        backgroundColor: AppPageBackground.color(context, tokens.card),
+      backgroundColor: surface,
+      appBar: FadingAppBar(
+          child: AppBar(
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         systemOverlayStyle:
@@ -739,142 +735,161 @@ class _WaterPostComposerState extends State<WaterPostComposer>
           systemNavigationBarContrastEnforced: false,
         ),
         leading: BackButton(onPressed: _handleBack),
-        title: _canSwitchToArticle
-            ? InkWell(
-                key: const ValueKey('water-composer-mode-switch'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: _openModeSwitcher,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+        titleSpacing: 0,
+        title: PublishModeTitle(
+          article: false,
+          editing: _isEditing,
+          onSwitch: _canSwitchToArticle ? _switchToArticle : null,
+        ),
+        centerTitle: true,
+        actions: [
+          if (_canSwitchToArticle) ...[
+            PublishDraftButton(onPressed: () => _switchToArticle(drafts: true)),
+            const SizedBox(width: 6),
+          ],
+          _buildPublishButton(tokens),
+          const SizedBox(width: 12),
+        ],
+        shape: Border(bottom: BorderSide(color: tokens.divider, width: .5)),
+      )),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ColoredBox(
+              color: surface,
+              child: Form(
+                key: _formKey,
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  child: Column(
                     children: [
-                      Text(
-                        _pageTitle,
-                        style: TextStyle(
-                          color: tokens.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 18,
-                        color: tokens.textSecondary,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CachedAvatar(
+                            radius: 20,
+                            imageUrl: user == null || user.avatar.isEmpty
+                                ? null
+                                : ApiConstants.fullUrl(user.avatar),
+                            fallbackText: user?.nickname,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                TextFormField(
+                                  controller: _contentController,
+                                  undoController: _undo,
+                                  autofocus: !_isEditing,
+                                  inputFormatters: [
+                                    LengthLimitingTextInputFormatter(
+                                        _maxContentLength),
+                                  ],
+                                  decoration: InputDecoration(
+                                    hintText: '有什么想说的？',
+                                    hintStyle: TextStyle(
+                                      color: tokens.textSecondary,
+                                      fontSize: _contentFontSize,
+                                    ),
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding:
+                                        const EdgeInsets.symmetric(vertical: 7),
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: _contentFontSize,
+                                    height: 1.55,
+                                    color: tokens.textPrimary,
+                                  ),
+                                  minLines: 1,
+                                  maxLines: null,
+                                  textAlignVertical: TextAlignVertical.top,
+                                ),
+                                const SizedBox(height: 16),
+                                PublishMediaSection(
+                                  images: _images,
+                                  canAddMore: canAddMoreImages,
+                                  canRemove: !_isWritingPost,
+                                  onAdd: pickImage,
+                                  onRemove: _removeImage,
+                                  onReorder: _moveImage,
+                                  onRetry: _retryImage,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              )
-            : Text(
-                _pageTitle,
-                style: TextStyle(
-                  color: tokens.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-        centerTitle: true,
-        actions: [_buildPublishButton(tokens), const SizedBox(width: 12)],
-      )),
-      body: SafeArea(
-        top: false,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-            child: AppCardSurface(
-              applyCardStyle: false,
-              themeArt: false,
-              decoration: BoxDecoration(color: tokens.card),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CachedAvatar(
-                          radius: 21,
-                          imageUrl: user == null || user.avatar.isEmpty
-                              ? null
-                              : ApiConstants.fullUrl(user.avatar),
-                          fallbackText: user?.nickname,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              TextFormField(
-                                controller: _contentController,
-                                autofocus: !_isEditing,
-                                inputFormatters: [
-                                  LengthLimitingTextInputFormatter(
-                                      _maxContentLength),
-                                ],
-                                decoration: InputDecoration(
-                                  hintText: '有什么想说的？',
-                                  hintStyle: TextStyle(
-                                    color: tokens.textSecondary,
-                                    fontSize: _contentFontSize,
-                                  ),
-                                  filled: false,
-                                  border: noBorder,
-                                  enabledBorder: noBorder,
-                                  focusedBorder: noBorder,
-                                  contentPadding:
-                                      const EdgeInsets.symmetric(vertical: 8),
-                                ),
-                                style: TextStyle(
-                                  fontSize: _contentFontSize,
-                                  height: 1.55,
-                                  color: tokens.textPrimary,
-                                ),
-                                minLines: 4,
-                                maxLines: null,
-                                textAlignVertical: TextAlignVertical.top,
-                              ),
-                              if (_charCount > 0)
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Text(
-                                    '$_charCount/$_maxContentLength',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: tokens.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 10),
-                              PublishMediaSection(
-                                images: _images,
-                                canAddMore: canAddMoreImages,
-                                canRemove: !_isWritingPost,
-                                onAdd: showImageSourceDialog,
-                                onRemove: _removeImage,
-                                onReorder: _moveImage,
-                                onRetry: _retryImage,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  PublishSectionSelector(
-                    section: _selectedSection,
-                    onTap: _showCategorySheet,
-                  ),
-                ],
               ),
             ),
           ),
-        ),
+          AppCardSurface(
+            key: const ValueKey('water-publish-bottom-surface'),
+            followCardOpacity: false,
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.zero,
+              border: Border(top: BorderSide(color: tokens.divider, width: .5)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                PublishSectionSelector(
+                  title: section.title,
+                  notice: section.isSensitive ? section.noticeText : null,
+                  onTap: _isLoading ? null : _showCategorySheet,
+                  count:
+                      '$_charCount/$_maxContentLength  ·  $_totalImageCount/$_maxImages 图',
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [
+                    IconButton(
+                      tooltip: '插入表情',
+                      icon: const Icon(Icons.sentiment_satisfied_alt_rounded,
+                          size: 23),
+                      onPressed: _isLoading ? null : _insertEmoji,
+                    ),
+                    IconButton(
+                      tooltip: '插入图片',
+                      icon: const Icon(Icons.photo_outlined, size: 23),
+                      onPressed: canAddMoreImages ? pickImage : null,
+                    ),
+                    const Spacer(),
+                    ValueListenableBuilder(
+                      valueListenable: _undo,
+                      builder: (_, history, __) => Row(children: [
+                        IconButton(
+                          tooltip: '撤销',
+                          icon: const Icon(Icons.undo_rounded, size: 21),
+                          onPressed: !_isLoading && history.canUndo
+                              ? _undo.undo
+                              : null,
+                        ),
+                        IconButton(
+                          tooltip: '重做',
+                          icon: const Icon(Icons.redo_rounded, size: 21),
+                          onPressed: !_isLoading && history.canRedo
+                              ? _undo.redo
+                              : null,
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -883,10 +898,14 @@ class _WaterPostComposerState extends State<WaterPostComposer>
         child: FilledButton(
           onPressed: _isLoading ? null : _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: tokens.primaryFill,
-            foregroundColor: tokens.onPrimaryFill,
+            backgroundColor: _contentController.text.trim().isEmpty
+                ? tokens.primary.withValues(alpha: .12)
+                : tokens.primaryFill,
+            foregroundColor: _contentController.text.trim().isEmpty
+                ? tokens.primary
+                : tokens.onPrimaryFill,
             minimumSize: const Size(64, 36),
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             shape: const StadiumBorder(),
           ),
           child: _isLoading

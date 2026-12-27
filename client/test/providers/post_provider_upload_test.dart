@@ -239,6 +239,43 @@ void main() {
       expect(result.message, '服务器暂时不可用，请稍后再试');
     });
   });
+
+  test('HTTP 201/200 成功但正文无法解析时标记结果待核对', () async {
+    Future<PostProvider> providerWith(int status, Object data) async {
+      final dio = Dio()
+        ..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+          handler.resolve(Response(
+            requestOptions: options,
+            statusCode: status,
+            data: data,
+          ));
+        }));
+      return PostProvider(dio, enableCache: false);
+    }
+
+    final createProvider = await providerWith(201, {
+      'id': 12,
+      'water_tag_id': 'bad',
+    });
+    final created = await createProvider.createPost(
+      boardId: 1,
+      content: '解析失败也不得当成普通业务失败',
+    );
+    expect(created.success, isFalse);
+    expect(created.outcomeUncertain, isTrue);
+
+    final updateProvider = await providerWith(200, {
+      'id': 12,
+      'water_tag_id': 'bad',
+    });
+    final updated = await updateProvider.updatePost(
+      postId: 12,
+      boardId: 1,
+      content: '更新解析失败',
+    );
+    expect(updated.success, isFalse);
+    expect(updated.outcomeUncertain, isTrue);
+  });
 }
 
 class _CancelWhilePreparingFile extends XFile {

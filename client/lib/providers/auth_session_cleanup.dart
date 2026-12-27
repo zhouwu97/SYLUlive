@@ -68,7 +68,9 @@ class _SessionCleanup {
   }
 
   Future<void> _clearConsentDependentLocalData(User user) async {
-    await _clearLaundryConnection(user.id);
+    // 补签期间暂停后台查询，确认新版协议后仍可用本账号的 U净 会话。
+    await _clearLaundryConnection(user.id,
+        keepSession: user.legalConsentsRequired);
     await KeepAliveService.instance.syncAuthToken(null);
     await _clearPushAlias();
   }
@@ -203,10 +205,11 @@ class _SessionCleanup {
     }
   }
 
-  Future<void> _clearLaundryConnection(int account) async {
+  Future<void> _clearLaundryConnection(int account,
+      {bool keepSession = false}) async {
     if (!AppPlatforms.current.isAndroid && !AppPlatforms.current.isIOS) return;
     try {
-      await LaundryController.clearConnection(account);
+      await LaundryController.clearConnection(account, keepSession: keepSession);
     } catch (error) {
       debugPrint('清理洗衣连接失败: ${error.runtimeType}');
     }
@@ -216,6 +219,11 @@ class _SessionCleanup {
     final account = _auth._user?.id;
     if (account != null) {
       await _clearLaundryConnection(account);
+      try {
+        await AgentApiStore(account).clear();
+      } catch (error) {
+        debugPrint('清理助手接口失败: ${error.runtimeType}');
+      }
       try {
         await ReplySubmissionStore.shared.clear(account);
       } catch (error) {

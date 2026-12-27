@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -100,6 +101,9 @@ func (m *deviceMeter) stream(w http.ResponseWriter, body io.Reader) error {
 	}
 }
 
+// 覆盖旧客户端会尝试移除强度重发的参数别名，避免把 reasoning_content 误判为强度。
+var deviceEffortField = regexp.MustCompile(`(?i)reasoning[._ ]effort|\b(reasoning|thinking)\b|思考强度`)
+
 func (a *DeviceAgent) Forward(ctx context.Context, w http.ResponseWriter, payload []byte, stream bool, usage *models.AIUsageRecord) bool {
 	started := time.Now()
 	defer func() { usage.LatencyMilliseconds = time.Since(started).Milliseconds() }()
@@ -123,6 +127,9 @@ func (a *DeviceAgent) Forward(ctx context.Context, w http.ResponseWriter, payloa
 	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
 	w.Header().Set("Cache-Control", "no-store")
 	status := resp.StatusCode
+	if status == http.StatusTooManyRequests && resp.Header.Get("Retry-After") != "" {
+		w.Header().Set("Retry-After", resp.Header.Get("Retry-After"))
+	}
 	if stream && status == http.StatusOK {
 		w.Header().Set("X-Accel-Buffering", "no")
 		err = meter.stream(w, resp.Body)
@@ -130,6 +137,14 @@ func (a *DeviceAgent) Forward(ctx context.Context, w http.ResponseWriter, payloa
 		var body []byte
 		body, err = io.ReadAll(resp.Body)
 		if err == nil {
+			// 内置模型必须能执行上限，不能去掉强度后依赖未知的网关默认值。
+			if (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity) && deviceEffortField.Match(body) {
+				usage.ErrorClass = "agent_reasoning_unsupported"
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, `{"code":"agent_reasoning_unsupported"}`)
+				return false
+			}
 			meter.observe(body)
 			meter.finished = true
 			if status != http.StatusOK {

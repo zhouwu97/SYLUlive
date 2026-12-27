@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/screens/privacy_center_screen.dart';
 
@@ -73,6 +75,13 @@ void main() {
   testWidgets('受限模式保留数据权利、重新授权、注销和退出登录', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    // 撤回授权会清理本机的宿舍设备会话和空闲提醒。
+    AppPreferencesStore.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('shenliyuan/washer_watch'),
+      (_) async => null,
+    );
     final adapter = _PrivacyAdapter();
     final provider =
         await _provider(active: false, required: false, adapter: adapter);

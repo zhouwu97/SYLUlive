@@ -76,7 +76,7 @@ class CampusServiceGrid extends StatelessWidget {
       ),
       if (onDormDevicesTap != null)
         CampusServiceItem(
-          title: '洗衣吹风',
+          title: '宿舍设备',
           art: AppArt.laundry,
           onTap: onDormDevicesTap!,
         )

@@ -11,10 +11,18 @@ AiEndpointException? endpointTimeout(int status, Object? data) {
   const upstream = '上游服务响应超时，请稍后重试';
   const request = '接口报告请求超时，请稍后重试';
   if (status == HttpStatus.gatewayTimeout) {
-    return AiEndpointException(upstream, statusCode: status);
+    return AiEndpointException(
+      upstream,
+      statusCode: status,
+      kind: AiErrorKind.interrupted,
+    );
   }
   if (status == HttpStatus.requestTimeout) {
-    return AiEndpointException(request, statusCode: status);
+    return AiEndpointException(
+      request,
+      statusCode: status,
+      kind: AiErrorKind.interrupted,
+    );
   }
   // 保留鉴权、余额、模型不存在及限流等明确的状态。
   if (const {401, 402, 403, 404, 429}.contains(status)) return null;
@@ -26,9 +34,17 @@ AiEndpointException? endpointTimeout(int status, Object? data) {
     if (field is! String) continue;
     switch (field.toLowerCase()) {
       case 'upstream_timeout' || 'gateway_timeout':
-        return AiEndpointException(upstream, statusCode: status);
+        return AiEndpointException(
+          upstream,
+          statusCode: status,
+          kind: AiErrorKind.interrupted,
+        );
       case 'timeout' || 'timeout_error' || 'request_timeout':
-        return AiEndpointException(request, statusCode: status);
+        return AiEndpointException(
+          request,
+          statusCode: status,
+          kind: AiErrorKind.interrupted,
+        );
     }
   }
   return null;
@@ -39,16 +55,24 @@ bool modelBusy(Object? error) => RegExp(
   caseSensitive: false,
 ).hasMatch(error.toString());
 
+/// 只有运行中断能保留安全断点。未知错误默认视为拒绝。
+enum AiErrorKind { interrupted, rejected }
+
 class AiEndpointException implements Exception {
+  const AiEndpointException.interrupted(String message)
+    : this(message, kind: AiErrorKind.interrupted);
+
   const AiEndpointException(
     this.message, {
     this.statusCode,
     this.modelMissing = false,
     this.busy = false,
+    this.kind = AiErrorKind.rejected,
   });
   final int? statusCode;
   final bool modelMissing;
   final bool busy;
+  final AiErrorKind kind;
   final String message;
   @override
   String toString() => message;
@@ -63,7 +87,7 @@ bool rejectsEffort(int status, String body) =>
     RegExp(
       r'unsupported|not (supported|allowed|permitted)|does not support|only supports?|unknown|unrecognized|invalid|unexpected|extra inputs|不支持|无效|不允许',
       caseSensitive: false,
-    ).hasMatch(body);
+    ).hasMatch(body.toLowerCase().replaceAll('invalid_request', ''));
 
 const effortLabels = {
   'low': '轻度',

@@ -77,6 +77,17 @@ void main() {
     expect((result.single as PickedPhotos).items.single.id, 'all1');
   });
 
+  testWidgets('部分授权时可从已允许的照片中选一张替换', (tester) async {
+    final result = await open(tester, _Library(PhotoAccess.limited), limit: 1);
+    expect(find.text('只显示你允许访问的照片'), findsOneWidget);
+    expect(find.text('添加更多'), findsOneWidget);
+    await tester.tap(photo('all0'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
+    expect((result.single as PickedPhotos).items.single.id, 'all0');
+  });
+
   testWidgets('没有相册权限时可改用系统相册', (tester) async {
     final result = await open(tester, _Library(PhotoAccess.denied));
     await tester.tap(find.text('用系统相册选择'));

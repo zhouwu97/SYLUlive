@@ -1,15 +1,19 @@
 import 'dart:async';
+
 import 'package:agent_core/agent_core.dart' show AgentBudget;
 import 'package:flutter/material.dart';
+
 import '../../platform/contracts/preferences_store.dart';
 import '../../theme/app_theme_tokens.dart';
-import 'agent_motion.dart';
+import '../../widgets/app_card.dart';
+import '../../widgets/motion/loading_motion.dart';
 import 'agent_surface.dart';
 
 enum PermissionChoice { once, conversation, always, deny }
 
 class AgentAccess {
-  AgentAccess(this.prefs, this.key);
+  AgentAccess(this.prefs, this.key, {this.receiver});
+  final Uri? receiver;
   final AppPreferencesStore prefs;
   final String key;
   bool conversation = false;
@@ -25,6 +29,8 @@ const schoolSources = {
 };
 
 const _data = {
+  'history': ('这段对话中的历史资料', '接着上次的结果回答，含已查到的个人资料和问答'),
+  'get_laundry_status': ('已绑定楼栋的洗衣机状态', '查看最近共享的空闲机位'),
   'get_schedule': ('课表', '查看课程时间和地点'),
   'find_free_slots': ('课表、考试和个人日历', '算出可用的空闲时间'),
   'get_exams': ('考试安排', '核对考试时间与考场'),
@@ -38,10 +44,11 @@ const _data = {
 
 class AgentPermission {
   final _response = Completer<PermissionChoice>();
-  AgentPermission(String name)
+  AgentPermission(String name, {this.receiver})
       : data = _data[name]!,
         refresh = schoolSources.containsKey(name);
   final bool refresh;
+  final Uri? receiver;
   final (String, String) data;
   void choose(PermissionChoice value) {
     if (!_response.isCompleted) _response.complete(value);
@@ -52,6 +59,8 @@ class TurnAccess {
   AgentPermission? pending;
   String? decision;
   bool denied = false;
+  bool readPersonal = false;
+  bool needsStandingAccess = false;
   void cancel() => pending?.choose(PermissionChoice.deny);
 
   Future<Object> read(String name, AgentAccess access, AgentBudget budget,
@@ -60,8 +69,10 @@ class TurnAccess {
     while (pending != null) {
       await pending!._response.future;
     }
+    var once = false;
     if (!denied && !access.allowed) {
-      final request = pending = AgentPermission(name);
+      final request =
+          pending = AgentPermission(name, receiver: access.receiver);
       changed();
       final PermissionChoice choice;
       try {
@@ -70,14 +81,17 @@ class TurnAccess {
         pending = null;
       }
       denied = choice == PermissionChoice.deny;
+      once = choice == PermissionChoice.once;
       if (choice == PermissionChoice.conversation) access.conversation = true;
       if (choice == PermissionChoice.always) {
-        access.prefs.setBool(access.key, true);
+        await access.prefs.setBool(access.key, true);
       }
       decision = denied ? '已拒绝，仅使用公开信息' : '已允许读取${request.data.$1}';
       changed();
     }
     if (denied) return {'status': '用户未授权读取个人资料，请只用公开信息回答'};
+    readPersonal = true;
+    needsStandingAccess |= !once;
     return load();
   }
 }
@@ -88,85 +102,51 @@ class ConsentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
-    final wall = AgentStyle.wall(context);
     final (name, purpose) = request.data;
-    final options = Container(
-        decoration: BoxDecoration(
-            color: wall ? t.surfaceMuted : null,
-            borderRadius: BorderRadius.circular(16)),
-        padding: EdgeInsets.symmetric(horizontal: wall ? 16 : 0),
-        child: Column(children: [
-          for (final (choice, label, hint) in const [
-            (PermissionChoice.once, '仅此一次', ''),
-            (PermissionChoice.conversation, '本次对话都允许', '离开页面即失效'),
-            (PermissionChoice.always, '始终允许，不再询问', '可在 设置 › 隐私与数据 撤销')
-          ]) ...[
-            if (!wall || choice != PermissionChoice.once)
-              Divider(height: .6, thickness: .6, color: t.divider),
-            AiPressable(
-                onTap: () => request.choose(choice),
-                child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(vertical: 5),
-                    child: Row(children: [
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text(label,
-                                style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    color: wall ? t.primary : t.textPrimary)),
-                            if (hint.isNotEmpty)
-                              Text(hint,
-                                  style: TextStyle(
-                                      fontSize: 11, color: t.textSecondary))
-                          ])),
-                      Icon(Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppThemeTokens.of(context).chevron)
-                    ])))
-          ],
-          if (!wall) Divider(height: .6, thickness: .6, color: t.divider)
-        ]));
-    return AiRise(
+    Widget option(PermissionChoice choice, String label,
+            {bool muted = false}) =>
+        FilledButton(
+            onPressed: () => request.choose(choice),
+            style: agentButton(context, muted: muted),
+            child: Text(label, textAlign: TextAlign.center));
+    return ContentReveal(
         key: ObjectKey(request),
-        child: Container(
-            padding: wall
-                ? EdgeInsets.zero
-                : const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            decoration: wall
-                ? null
-                : BoxDecoration(
-                    color: t.card,
-                    border: Border.all(width: .6, color: t.cardBorder),
-                    borderRadius: BorderRadius.circular(20)),
+        child: AgentPanel(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('允许助手读取你的$name？',
-                      style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          color: t.textPrimary)),
-                  const SizedBox(height: 8),
-                  Text(
-                      '用来$purpose。${request.refresh ? '会先从学校拉取最新数据，失败或超时时使用本机缓存。' : ''}选“本次对话”或“始终允许”后，提问时会附上你的学院、专业和年级。内容会经本站转发给模型，服务端和模型都不保存对话。',
-                      style: TextStyle(
-                          fontSize: 13.5,
-                          height: 1.55,
-                          color: t.textSecondary)),
-                  const SizedBox(height: 18),
-                  options,
-                  AiPressable(
-                      onTap: () => request.choose(PermissionChoice.deny),
-                      child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text('不允许，只用公开信息回答',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 14, color: t.textSecondary))))
-                ])));
+              AgentAskTitle('允许助手读取你的$name？', '用来$purpose。'),
+              const SizedBox(height: 12),
+              if (request.refresh)
+                const AgentFact(Icons.sync_rounded, '先从学校拉最新数据',
+                    note: '失败或超时时用本机缓存'),
+              if (request.receiver case final receiver?)
+                AgentFact(Icons.send_rounded, '直接发送至 $receiver',
+                    note: '由你选择的服务商处理，按该服务商的政策留存')
+              else
+                const AgentFact(Icons.send_rounded, '内容经本站转发给模型',
+                    note: '本站代理不保存对话正文'),
+              const SizedBox(height: 8),
+              option(PermissionChoice.once, '仅此一次'),
+              const SizedBox(height: 8),
+              option(PermissionChoice.conversation, '本次对话都允许', muted: true),
+              const SizedBox(height: 8),
+              Row(spacing: 8, children: [
+                Expanded(
+                    child: option(PermissionChoice.deny, '不允许', muted: true)),
+                Expanded(
+                    child: option(PermissionChoice.always, '始终允许', muted: true))
+              ]),
+              const SizedBox(height: 12),
+              Text(
+                  '选“本次对话”或“始终允许”，会附上学院、专业和年级，并可使用已开启的相关记忆与历史资料。\n'
+                  '在左侧栏的“资料授权”中可撤销始终允许。\n'
+                  '“本次对话”离开页面即失效。不允许时只用公开信息回答。',
+                  style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color:
+                          appContentSecondaryColor(context, t.textSecondary)))
+            ])));
   }
 }

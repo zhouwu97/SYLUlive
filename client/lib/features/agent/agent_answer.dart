@@ -72,7 +72,7 @@ class AgentAnswer extends StatelessWidget {
     final theme = Theme.of(context);
     final t = AppThemeTokens.of(context);
     final body = theme.textTheme.bodyLarge!
-        .copyWith(color: t.textPrimary, fontSize: 15, height: 25 / 15);
+        .copyWith(color: t.textPrimary, fontSize: 16, height: 26 / 16);
     return _Markdown(
       data: prepareAgentAnswer(text, streaming: streaming),
       selectable: !streaming,
@@ -84,8 +84,7 @@ class AgentAnswer extends StatelessWidget {
         h2: theme.textTheme.titleMedium
             ?.copyWith(color: t.textPrimary, fontWeight: FontWeight.bold),
         h3: body.copyWith(fontWeight: FontWeight.w600),
-        strong: const TextStyle(
-            fontSize: 16.5, height: 27 / 16.5, fontWeight: FontWeight.bold),
+        strong: const TextStyle(fontWeight: FontWeight.w700),
         code: theme.textTheme.bodyMedium?.copyWith(
             fontFamily: 'monospace',
             color: t.textPrimary,
@@ -101,10 +100,10 @@ class AgentAnswer extends StatelessWidget {
         tableBody: theme.textTheme.bodyMedium?.copyWith(color: t.textPrimary),
         tableHeadAlign: TextAlign.left,
         tableBorder: TableBorder(
+            top: BorderSide(color: t.divider),
             horizontalInside: BorderSide(color: t.divider),
             bottom: BorderSide(color: t.divider)),
-        tableCellsPadding:
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        tableCellsPadding: const EdgeInsets.fromLTRB(0, 9, 12, 9),
       ),
     );
   }

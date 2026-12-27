@@ -298,9 +298,11 @@ class AppFeedback {
     required String title,
     required String message,
     String confirmText = '删除',
+    RouteSettings? routeSettings,
   }) async {
     final ok = await showAppDialog<bool>(
       context: context,
+      routeSettings: routeSettings,
       builder: (ctx) => AppAlertDialog(
         title: Text(title),
         content: Text(message),

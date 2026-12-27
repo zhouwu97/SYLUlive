@@ -2,7 +2,7 @@ part of 'agent_tools.dart';
 
 class AgentProposal extends Proposal {
   AgentProposal(String type, String details, int revision, this.apply,
-      {DateTime? expiresAt})
+      {DateTime? expiresAt, this.plan, this.sources = const []})
       : super(
             type: type,
             display: {'title': _writes[type]!.$1, 'details': details},
@@ -10,6 +10,9 @@ class AgentProposal extends Proposal {
             expiresAt:
                 expiresAt ?? DateTime.now().add(const Duration(minutes: 5)));
   final Future<String> Function() apply;
+  final AgentStudyPlan? plan;
+  final List<String> sources;
+  bool applying = false;
   String? result;
 }
 
@@ -19,6 +22,7 @@ ProposalRegistry proposalRegistry(int Function() revision) {
     registry.register(type, currentRevision: revision,
         execute: (proposal) async {
       final card = proposal as AgentProposal;
+      if (card.result != null) throw StateError('提案已结束');
       card.result = await card.apply();
     });
   }
@@ -27,10 +31,40 @@ ProposalRegistry proposalRegistry(int Function() revision) {
 
 String _stamp(DateTime time) => time.toLocal().toString().substring(0, 16);
 
+String proposalDay(DateTime d) =>
+    '${weekday(d)} ${d.year == DateTime.now().year ? '' : '${d.year} 年 '}${d.month} 月 ${d.day} 日';
+
+/// 提案里给人看的起止时间，同一天只写一次日期。
+String _span(DateTime start, DateTime end) {
+  final from = start.toLocal(), to = end.toLocal();
+  return '${proposalDay(from)} ${clock(from)}–${DateUtils.isSameDay(from, to) ? '' : '${proposalDay(to)} '}${clock(to)}';
+}
+
 extension _Proposals on AgentTools {
   Future<Proposal> _proposal(String name, Data args) async {
-    final key = newIdempotencyKey('agent');
+    final selected = (args['source_title'] as String?)?.trim();
+    final sources = [
+      for (final item in _sources)
+        if (selected == null || item.title == selected)
+          '${item.tool} · ${item.title.replaceAll(RegExp(r'\s+'), ' ')}'
+    ];
+    if (selected != null && sources.isEmpty) {
+      throw const ToolInputException('未查到此来源，请用查询结果里的原始标题或名称');
+    }
+    late final AgentProposal card;
+    AgentProposal preview(String details, Future<String> Function() apply,
+            {AgentStudyPlan? plan}) =>
+        card = AgentProposal(name, details, revision, () {
+          if (!_active()) throw StateError('会话已结束');
+          return apply();
+        }, plan: plan, sources: sources);
+    late final key = newIdempotencyKey('agent');
     switch (name) {
+      case 'propose_study_plan':
+        final plan = AgentStudyPlan.parse(args, _studySlots);
+        // 本人勾选确定本轮要保存的任务，失败或跳过的部分不得由模型另列计划补交。
+        return preview(plan.title, () => _savePlan(plan), plan: plan)
+          ..blockFurtherWrites = true;
       case 'propose_calendar_event':
         final title = args['title'] as String;
         final start = DateTime.parse(args['start']).toLocal(),
@@ -42,15 +76,13 @@ extension _Proposals on AgentTools {
             minutes != null && (minutes < 1 || minutes > 1440)) {
           throw const FormatException();
         }
-        return AgentProposal(
-            name,
+        return preview(
             [
               title,
-              '${_stamp(start)} 至 ${_stamp(end)}',
+              _span(start, end),
               if (location.isNotEmpty) location,
               if (minutes != null) '提前 $minutes 分钟提醒'
-            ].join('\n'),
-            revision, () async {
+            ].join('\n'), () async {
           final event = await calendar.createEvent(
               title: title,
               startAt: start,
@@ -58,12 +90,13 @@ extension _Proposals on AgentTools {
               location: location,
               idempotencyKey: key);
           if (minutes == null) return '已添加到个人日历';
-          if (!current()) return '已添加到个人日历，会话结束，未设置提醒';
+          if (!_active()) return '已添加到个人日历，会话结束，未设置提醒';
           try {
             await calendar.createReminder(event.id, minutes,
                 idempotencyKey: newIdempotencyKey('agent'));
             return '已添加到个人日历，提前 $minutes 分钟提醒';
           } on DioException {
+            card.blockFurtherWrites = true;
             return '已添加到个人日历，提醒设置未确认，请到个人日历核对';
           }
         });
@@ -71,15 +104,14 @@ extension _Proposals on AgentTools {
         final event = events[args['event_id']];
         final minutes = args['minutes_before'] as int;
         if (event == null || minutes < 1 || minutes > 1440) {
-          throw const AiEndpointException('请先查询个人日历，选择事件并指定提前提醒的分钟数');
+          throw const ToolInputException('请先查询个人日历，选择事件并指定提前提醒的分钟数');
         }
-        return AgentProposal(
-            name,
-            '${event.title} · ${_stamp(event.startAt)}\n提前 $minutes 分钟提醒',
-            revision, () async {
+        return preview(
+            '${event.title}\n${_span(event.startAt, event.endAt)}\n提前 $minutes 分钟提醒',
+            () async {
           final latest =
               await calendar.listEvents(from: event.startAt, to: event.endAt);
-          if (!current() ||
+          if (!_active() ||
               !latest
                   .any((e) => e.id == event.id && e.version == event.version)) {
             throw const AiEndpointException('日程已变更，请重新查询');
@@ -93,7 +125,7 @@ extension _Proposals on AgentTools {
         final result = await ExamNoticeImportService(dio).recognize((
           text: [turn.question, if (turn.file != null) turn.file!.text!]
               .join('\n'),
-          imageBytes: turn.photos.firstOrNull?.bytes,
+          imageBytes: turn.photos.singleOrNull?.bytes,
           classLabel: args['class_label'],
           referenceDate: now.toIso8601String().substring(0, 10),
           authEpoch: epoch,
@@ -101,18 +133,19 @@ extension _Proposals on AgentTools {
           cancelToken: cancel
         ), term);
         if (result.classes.isNotEmpty) {
-          throw AiEndpointException('请注明班级后重新发送通知：${result.classes.join('、')}');
+          throw AiEndpointException(
+              '请注明班级（${result.classes.join('、')}），连同原通知文字或单张图片重新发送');
         }
         if (result.items.isEmpty) {
-          throw const AiEndpointException('未识别到考试，请补充日期和起止时间');
+          throw const ToolInputException('未识别到考试，请用户补充日期和起止时间');
         }
         final details = result.items
             .map((e) =>
-                '${e.name} · ${e.location}\n${_stamp(e.startTime)} 至 ${_stamp(e.endTime)}')
+                '${e.name} · ${e.location}\n${_span(e.startTime, e.endTime)}')
             .join('\n\n');
-        return AgentProposal(name, details, revision, () async {
+        return preview(details, () async {
           final count = await ExamScheduleRepository()
-              .addRecognized(result.items, isCurrent: current);
+              .addRecognized(result.items, isCurrent: _active);
           return '新增 $count 场考试，跳过 ${result.items.length - count} 场重复考试';
         });
       default:
@@ -127,10 +160,8 @@ extension _Proposals on AgentTools {
         if (draft.title.trim().isEmpty || draft.content.trim().isEmpty) {
           throw const FormatException();
         }
-        return AgentProposal(
-            name,
+        return preview(
             '${draft.title}\n${draft.content}\n${turn.photos.isEmpty ? '' : '附图 1 张 · '}仅生成草稿，请在集市发布页自行发布',
-            revision,
             () => openDraft(draft));
     }
   }

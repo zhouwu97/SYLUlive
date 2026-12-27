@@ -4,7 +4,9 @@ import '../campus_data/storage/account_scoped_snapshot_store.dart';
 import '../campus_data/storage/personal_snapshot_models.dart';
 
 class AgentMemory {
-  AgentMemory(this.text, {DateTime? at}) : at = at ?? DateTime.now();
+  AgentMemory(this.text, {DateTime? at, this.requiresAccess = false})
+      : at = at ?? DateTime.now();
+  final bool requiresAccess;
   final String text;
   final DateTime at;
 }
@@ -54,7 +56,9 @@ class AgentStore {
     try {
       memories.addAll([
         for (final m in await _read(PersonalDataType.agentMemory))
-          AgentMemory(m['text'], at: DateTime.parse(m['at']))
+          AgentMemory(m['text'],
+              at: DateTime.parse(m['at']),
+              requiresAccess: m['personal'] == true)
       ]);
       chats.addAll((await _read(PersonalDataType.agentHistory)).cast<Data>());
     } catch (_) {
@@ -63,7 +67,12 @@ class AgentStore {
   }
 
   Future<void> _saveMemories() => _write(PersonalDataType.agentMemory, [
-        for (final m in memories) {'text': m.text, 'at': m.at.toIso8601String()}
+        for (final m in memories)
+          {
+            'text': m.text,
+            'at': m.at.toIso8601String(),
+            if (m.requiresAccess) 'personal': true
+          }
       ]);
 
   /// 新增、替换或删除一条，新内容排在最前。
@@ -89,14 +98,43 @@ class AgentStore {
     change.undone = true;
   }
 
+  /// 置顶的在前，其余按最近更新排列。
+  List<Data> get ordered => [
+        ...chats.where((c) => c['pinned'] == true),
+        ...chats.where((c) => c['pinned'] != true)
+      ];
+
+  static String nameOf(Data chat) => chat['name'] ?? chat['title'];
+
   Future<void> saveChat(Data chat) async {
     await ready;
     if (broken) return;
+    final old = chats.where((c) => c['id'] == chat['id']).firstOrNull;
     chats
-      ..removeWhere((c) => c['id'] == chat['id'])
-      ..insert(0, chat);
-    if (chats.length > maxChats) chats.removeRange(maxChats, chats.length);
+      ..remove(old)
+      ..insert(0, {
+        ...chat,
+        for (final key in const ['name', 'pinned'])
+          if (old?[key] case final value?) key: value
+      });
+    while (chats.length > maxChats) {
+      final oldest = chats.lastIndexWhere((c) => c['pinned'] != true);
+      // 第一项是刚保存的对话，其余全部置顶时移除最旧的一段。
+      chats.removeAt(oldest > 0 ? oldest : chats.length - 1);
+    }
     await _write(PersonalDataType.agentHistory, chats);
+  }
+
+  /// 改名或置顶，[value] 为空时恢复默认。
+  Future<void> markChat(Data chat, String key, Object? value) async {
+    final before = chat[key];
+    value == null ? chat.remove(key) : chat[key] = value;
+    try {
+      await _write(PersonalDataType.agentHistory, chats);
+    } catch (_) {
+      before == null ? chat.remove(key) : chat[key] = before;
+      rethrow;
+    }
   }
 
   Future<void> deleteChat(Data chat) {

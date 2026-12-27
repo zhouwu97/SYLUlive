@@ -82,6 +82,7 @@ class AgentBudget {
   final Stopwatch _elapsed;
   final _timers = <void Function()>{};
   int _spentMs = 0, _models = 0;
+  int get remainingModels => maxRequests - _models;
   int _repairs = 0, _compatibility = 0, _supplements = 0;
   int get repairRequests => _repairs;
   bool get reportSupplemented => _supplements != 0;
@@ -110,7 +111,7 @@ class AgentBudget {
   Future<T> wait<T>(Future<T> work) => Future.any([
     work,
     whenCancelled.then<T>(
-      (_) => throw AiEndpointException(stopReason ?? '已停止'),
+      (_) => throw AiEndpointException.interrupted(stopReason ?? '已停止'),
     ),
   ]);
 
@@ -166,21 +167,23 @@ class AgentBudget {
   }
 
   void check({bool model = false}) {
-    if (_cancelled) throw AiEndpointException(stopReason ?? '已停止');
-    if (expired) throw AiEndpointException(timeoutMessage);
+    if (_cancelled) throw AiEndpointException.interrupted(stopReason ?? '已停止');
+    if (expired) throw AiEndpointException.interrupted(timeoutMessage);
     if (model && _models >= maxRequests) {
-      throw const AiEndpointException('模型请求次数已达上限');
+      throw const AiEndpointException.interrupted('模型请求次数已达上限');
     }
   }
 
   int get _attempts => _tools.values.fold(0, (n, v) => n + v);
+  int get remainingTools => maxTools - _attempts;
+  bool toolExhausted(String name, int maximum) =>
+      remainingTools <= 0 || (_tools[name] ?? 0) >= maximum;
   void tool(String name, int maximum) {
     check();
-    final n = _tools[name] ?? 0;
-    if (n >= maximum || _attempts >= maxTools) {
-      throw const AiEndpointException('本轮工具调用已达上限');
+    if (toolExhausted(name, maximum)) {
+      throw const AiEndpointException.interrupted('本轮工具调用已达上限');
     }
-    _tools[name] = n + 1;
+    _tools[name] = (_tools[name] ?? 0) + 1;
   }
 
   double _price(int i, int o) => i * policy.inputPrice + o * policy.outputPrice;
@@ -189,7 +192,7 @@ class AgentBudget {
     if (input < 0 ||
         requested <= 0 ||
         policy.input > 0 && _input + input > policy.input) {
-      throw const AiEndpointException('本轮输入 Token 预算不足');
+      throw const AiEndpointException.interrupted('本轮输入 Token 预算不足');
     }
     var out = policy.output > 0
         ? math.min(requested, policy.output - _output)
@@ -205,7 +208,7 @@ class AgentBudget {
             .floor(),
       );
     }
-    if (out < 1) throw const AiEndpointException('本轮输出或费用预算不足');
+    if (out < 1) throw const AiEndpointException.interrupted('本轮输出或费用预算不足');
     return out;
   }
 
@@ -222,7 +225,7 @@ class AgentBudget {
       throw const AiEndpointException('本轮已发起报告补充');
     }
     if (allocation(input, output) < output) {
-      throw const AiEndpointException('本轮模型预算不足');
+      throw const AiEndpointException.interrupted('本轮模型预算不足');
     }
     _models++;
     if (repair) _repairs++;

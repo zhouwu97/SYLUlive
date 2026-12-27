@@ -10,6 +10,116 @@ Data _call(String name, Data args, {String? id}) => {
 };
 
 void main() {
+  test('参数错误可以修正，已提交或被拒绝的提案不能换来源重复申请', () async {
+    var attempts = 0, previews = 0;
+    final results = <String>[];
+    final answer = await AgentRuntime(
+      tools: [
+        WriteTool(
+          toolSchema(
+            'event',
+            '添加事件',
+            {
+              'when': {'type': 'integer'},
+              'source': {'type': 'string'},
+            },
+            optional: {'source'},
+          ),
+          '事件',
+          (args) {
+            attempts++;
+            if (attempts == 1) throw const ToolInputException('请先读取日历');
+            return Proposal(
+              type: 'event',
+              display: {},
+              revision: 1,
+              expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+            );
+          },
+          preview: (_) => previews++,
+          ignoredForDedup: {'source'},
+        ),
+      ],
+      maxSteps: 6,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      awaitReceipt: (p) async {
+        if (previews == 1) return '已添加';
+        p.blockFurtherWrites = true;
+        return '已取消';
+      },
+      model: (history, schemas, round) async {
+        if (round == 1) results.add(history[1]['content']);
+        if (round > 0) results.add(history.last['content']);
+        final args = <Data>[
+          {'when': 1},
+          {'when': 1},
+          {'when': 1, 'source': '其他'},
+          {'when': 2},
+        ];
+        if (round == args.length) {
+          expect(schemas, isEmpty);
+          return Completion()..text = '仅添加了一项';
+        }
+        final answer = Completion()..calls[0] = _call('event', args[round]);
+        if (round == 0) {
+          answer.calls[1] = answer.calls[0]!;
+          answer.calls[0] = _call('event', {}, id: 'missing');
+        }
+        if (round == 3)
+          answer.calls[1] = _call('event', {'when': 3}, id: 'another');
+        return answer;
+      },
+      validate: (_, _) {},
+    ).execute([]);
+    expect(answer.text, '仅添加了一项');
+    expect(attempts, 3);
+    expect(previews, 2);
+    expect(results[0], contains('缺少必填参数 when'));
+    expect(results[1], contains('请先读取日历'));
+    expect(results[2], contains('已添加'));
+    expect(results[3], contains('不能自动重复'));
+    expect(results[4], contains('不能自动重复'));
+  });
+
+  test('同批失败不泄露异常或打断其他查询，工具配额耗尽后只整理答案', () async {
+    final budget = AgentBudget();
+    for (var i = 0; i < AgentBudget.maxTools - 2; i++) {
+      budget.tool('previous', AgentBudget.maxTools);
+    }
+    final answer = await AgentRuntime(
+      budget: budget,
+      tools: [
+        ReadTool(
+          toolSchema('bad', '失败', {}),
+          '失败',
+          (_) => throw StateError('private'),
+        ),
+        ReadTool(toolSchema('ok', '查询', {}), '查询', (_) => '{"ok":true}'),
+      ],
+      maxSteps: 6,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      model: (history, schemas, round) async {
+        if (round == 0)
+          return Completion()
+            ..calls[0] = _call('bad', {})
+            ..calls[1] = _call('ok', {})
+            ..calls[2] = _call('ok', {}, id: 'extra');
+        expect(schemas, isEmpty);
+        expect(history[1]['content'], isNot(contains('private')));
+        expect(history[2]['content'], '{"ok":true}');
+        expect(history[3]['content'], contains('次数已用完'));
+        return Completion()..text = '已查到';
+      },
+      validate: (_, _) {},
+    ).execute([]);
+    expect(answer.text, '已查到');
+    expect(budget.remainingTools, 0);
+  });
+
   for (final (scenario, seconds, after, reason) in [
     ('允许后正常返回', 20, 2, null),
     ('等待时立即取消', 20, 0, '已取消'),
@@ -68,6 +178,74 @@ void main() {
       await checked;
     });
   }
+
+  test('连续失败后只允许根据已有结果收尾', () async {
+    var attempts = 0;
+    final answer = await AgentRuntime(
+      tools: [
+        ReadTool(
+          toolSchema('query', '查询', {}),
+          '查询',
+          (_) => ++attempts == 1 ? '{"found":3}' : toolError('不可用'),
+        ),
+      ],
+      maxSteps: 8,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      validate: (_, _) {},
+      model: (history, schemas, round) async {
+        if (round < 3) {
+          expect(schemas, isNotEmpty);
+          return Completion()..calls[0] = _call('query', {}, id: 'q$round');
+        }
+        expect(schemas, isEmpty);
+        expect(history[1]['content'], '{"found":3}');
+        return Completion()..text = '只查到三条';
+      },
+    ).execute([]);
+    expect(answer.text, '只查到三条');
+    expect(attempts, 3);
+  });
+
+  test('同轮等待用户处理后回传真实结果，最后一次请求不再提出操作', () async {
+    final decision = Completer<String>();
+    final shown = Completer<void>();
+    final budget = AgentBudget(maxRequests: 2);
+    final run = AgentRuntime(
+      tools: [
+        WriteTool(
+          toolSchema('plan', '计划', {}),
+          '计划',
+          (_) => Proposal(
+            type: 'plan',
+            display: {},
+            revision: 1,
+            expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+          ),
+          preview: (_) => shown.complete(),
+        ),
+      ],
+      maxSteps: 8,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      validate: (_, _) {},
+      awaitReceipt: (_) => decision.future,
+      budget: budget,
+      model: (history, schemas, round) async {
+        budget.model();
+        if (round == 0) return Completion()..calls[0] = _call('plan', {});
+        expect(schemas, isEmpty);
+        expect(jsonDecode(history.last['content'])['receipt'], '已取消');
+        return Completion()..text = '未添加';
+      },
+    ).execute([]);
+    await shown.future;
+    expect(budget.remainingModels, 1);
+    decision.complete('已取消');
+    expect((await run).text, '未添加');
+  });
 
   test('工具名称不允许静默覆盖，错误结果不会被记录为成功', () async {
     final t = ReadTool(

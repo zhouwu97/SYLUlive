@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 
 class _QueuedAuthAdapter implements HttpClientAdapter {
@@ -646,7 +648,40 @@ void main() {
     expect(provider.authState, AuthState.authenticated);
   });
 
-  test('确认新版协议后以服务端状态更新本地会话', () async {
+  test('注销失败保留洗衣记录，注销成功只清理发起账号且不退出新账号', () async {
+    AppPreferencesStore.setMockInitialValues({
+      'laundry_history_1': ['old'],
+      'laundry_history_2': ['new'],
+    });
+    addTearDown(() => AppPreferencesStore.setMockInitialValues({}));
+    final prefs = await AppPreferencesStore.getInstance();
+    final adapter = _QueuedAuthAdapter()
+      ..enqueue(400, {'error': '密码错误'})
+      ..enqueue(200, {'success': true});
+    final provider = _provider(adapter, _FakeAuthCredentialStore());
+    await provider.applyAuthPayload('old-token', _userJson(1));
+    expect((await provider.deleteAccount('wrong')).success, isFalse);
+    expect(prefs.containsKey('laundry_history_1'), isTrue);
+
+    adapter.holdNext();
+    final deletion = provider.deleteAccount('password');
+    await adapter.held;
+    await provider.applyAuthPayload('new-token', _userJson(2));
+    adapter.release();
+    expect((await deletion).success, isTrue);
+    expect(prefs.containsKey('laundry_history_1'), isFalse);
+    expect(prefs.getStringList('laundry_history_2'), ['new']);
+    expect(provider.user?.id, 2);
+  });
+
+  test('补签前重启并确认新版协议后保留同账号的 U净 和胖乖会话，切换账号时清除', () async {
+    final penguin = jsonEncode(
+        {'token': 'fixture-token', 'masked': '138****5678', 'name': '小沈'});
+    FlutterSecureStorage.setMockInitialValues({
+      'ujing_session_1': 'saved',
+      'penguin_session_1': penguin,
+    });
+    AppPreferencesStore.setMockInitialValues({});
     final adapter = _QueuedAuthAdapter()
       ..enqueue(200, {
         'user': {
@@ -655,12 +690,17 @@ void main() {
           'legal_consents_required': false,
         },
       });
-    final provider = _provider(adapter, _FakeAuthCredentialStore());
-    await provider.applyAuthPayload('token', {
+    final store = _FakeAuthCredentialStore();
+    await _provider(adapter, store).applyAuthPayload('token', {
       ..._userJson(1),
       'legal_consents_active': false,
       'legal_consents_required': true,
     });
+    final provider = _provider(adapter, store);
+    await provider.initializeStoredAuth();
+    expect(provider.user?.legalConsentsRequired, isTrue);
+    const storage = FlutterSecureStorage();
+    expect(await storage.read(key: 'penguin_session_1'), penguin);
 
     final result = await provider.acceptRequiredLegalConsents(
       includeEduDataConsent: false,
@@ -669,6 +709,11 @@ void main() {
     expect(result.success, isTrue, reason: result.errorMessage);
     expect(provider.user?.legalConsentsActive, isTrue);
     expect(provider.user?.legalConsentsRequired, isFalse);
+    expect(await storage.read(key: 'ujing_session_1'), 'saved');
+    expect(await storage.read(key: 'penguin_session_1'), penguin);
+    await provider.applyAuthPayload('next-token', _userJson(2));
+    expect(await storage.read(key: 'ujing_session_1'), isNull);
+    expect(await storage.read(key: 'penguin_session_1'), isNull);
   });
 }
 

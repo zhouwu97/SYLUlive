@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/models/post.dart';
@@ -263,8 +264,20 @@ void main() {
         await provider.applyAuthPayload('token', _userJson(1));
         final generation = provider.sessionGeneration;
 
-        await _ignoreError(provider.dio.get('/protected'));
-        await pumpEventQueue(times: 20);
+        // 退出要等外部设备会话等异步清理完成，固定轮次无法保证磁盘操作结束。
+        final cleared = Completer<void>();
+        void onSessionChanged() {
+          if (provider.authState == AuthState.guest && !cleared.isCompleted) {
+            cleared.complete();
+          }
+        }
+        provider.addListener(onSessionChanged);
+        try {
+          await _ignoreError(provider.dio.get('/protected'));
+          await cleared.future.timeout(const Duration(seconds: 5));
+        } finally {
+          provider.removeListener(onSessionChanged);
+        }
 
         expect(provider.token, isNull);
         expect(provider.user, isNull);
@@ -702,7 +715,15 @@ void main() {
       'legal_consent_required',
       'legal_consent_withdrawn',
     ]) {
-      test('$code 正确区分补签协议和撤销教务授权', () async {
+      test('$code 正确区分协议补签和撤回时的教务授权与宿舍设备登录', () async {
+        FlutterSecureStorage.setMockInitialValues({
+          'ujing_session_1': 'current',
+          'ujing_session_2': 'other',
+          'penguin_session_1': 'dryer',
+          'penguin_session_2': 'other-dryer',
+          'life798_session_1': 'water',
+          'life798_session_2': 'another',
+        });
         final adapter = _QueuedAuthAdapter()..enqueue(403, {'code': code});
         final store = _FakeAuthCredentialStore();
         final provider = makeProvider(adapter, store: store);
@@ -717,6 +738,16 @@ void main() {
         await pumpEventQueue(times: 30);
 
         final keepsEduConsent = code != 'legal_consent_withdrawn';
+        const storage = FlutterSecureStorage();
+        expect(await storage.read(key: 'ujing_session_1'),
+            keepsEduConsent ? 'current' : null);
+        expect(await storage.read(key: 'ujing_session_2'), 'other');
+        expect(await storage.read(key: 'penguin_session_1'),
+            keepsEduConsent ? 'dryer' : null);
+        expect(await storage.read(key: 'penguin_session_2'), 'other-dryer');
+        expect(await storage.read(key: 'life798_session_1'),
+            keepsEduConsent ? 'water' : null);
+        expect(await storage.read(key: 'life798_session_2'), 'another');
         expect(provider.user?.legalConsentsActive,
             code == 'community_rules_required');
         expect(provider.user?.legalConsentsRequired,

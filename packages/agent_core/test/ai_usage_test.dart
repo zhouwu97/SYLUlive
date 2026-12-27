@@ -144,6 +144,245 @@ void main() {
     });
   }
 
+  Future<Completion> chat(
+    ModelLoopback model,
+    HttpClient client,
+    AgentBudget budget, {
+    void Function()? check,
+    void Function(Completion)? update,
+    int? maxTokens,
+  }) => ModelExchange(client, budget).chat(
+    model,
+    ModelAdapter(),
+    [
+      {'role': 'user', 'content': '提问'},
+    ],
+    [toolSchema('probe', '查询', {})],
+    update: update ?? (_) {},
+    checkAccess: check,
+    maxTokens: maxTokens,
+  );
+
+  for (final scenario in [
+    '断流',
+    '正文停滞',
+    '长度截断',
+    '空答',
+    '补写失败',
+    '补写超时',
+    '补写索要工具',
+    '服务繁忙',
+  ]) {
+    test('只允许在安全断点继续正文 · $scenario', () async {
+      final (model, client) = await setupModel();
+      final hold = Completer<void>();
+      model.replies.add((res) async {
+        final empty = scenario == '空答';
+        res.bufferOutput = false;
+        final delta = {
+          'delta': {'content': empty ? '' : '前文'},
+          if (empty || scenario == '长度截断')
+            'finish_reason': empty ? 'stop' : 'length',
+        };
+        res.write(
+          'data: ${jsonEncode({
+            'choices': [delta],
+          })}\n\n',
+        );
+        if (scenario == '正文停滞') {
+          await res.flush();
+          await hold.future;
+        }
+        if (scenario == '服务繁忙')
+          res.write('data: {"error":{"message":"busy"}}\n\n');
+      });
+      if (scenario == '补写失败') {
+        reject(model, 'unknown', status: 503);
+      } else if (scenario == '补写超时') {
+        model.replies.add((_) => hold.future);
+      } else if (scenario == '补写索要工具') {
+        model.tool('probe', {});
+      } else {
+        model.replies.add(
+          (res) => res.write(
+            'data: {"choices":[{"delta":{"content":"前"}}]}\n\n'
+            'data: {"choices":[{"delta":{"content":"文后文"}}]}\n\ndata: [DONE]\n\n',
+          ),
+        );
+      }
+      final updates = <String>[];
+      final budget = AgentBudget(deadline: const Duration(seconds: 3));
+      final result = await chat(
+        model,
+        client,
+        budget,
+        update: (c) => updates.add(c.text),
+      ).whenComplete(hold.complete);
+      expect(result.calls, isEmpty);
+      expect(model.bodies, hasLength(scenario == '服务繁忙' ? 1 : 2));
+      if (scenario != '服务繁忙') {
+        expect(model.bodies.last, isNot(contains('tools')));
+        if (scenario != '空答') {
+          expect(
+            model.bodies.last['messages'][1],
+            containsPair('content', '前文'),
+          );
+        }
+      }
+      if (['补写失败', '补写超时', '补写索要工具', '服务繁忙'].contains(scenario)) {
+        expect(result.text, startsWith('前文'));
+        expect(result.text, contains('回答中断'));
+      } else {
+        expect(result.text, '前文后文');
+        expect(updates, isNot(contains('前文前')));
+      }
+    });
+  }
+
+  for (final reason in ['length', 'content_filter', 'refusal']) {
+    test('截断、过滤或拒答都不交付残缺工具 · $reason', () async {
+      final (model, client) = await setupModel();
+      model.replies.add((res) {
+        res.write(
+          jsonEncode({
+            'choices': [
+              {
+                'finish_reason': reason,
+                'message': {
+                  if (reason == 'refusal')
+                    'refusal': '不能回答'
+                  else
+                    'content': '开头',
+                  'tool_calls': [
+                    {
+                      'function': {'name': 'probe', 'arguments': '{'},
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        );
+      });
+      final result = chat(model, client, AgentBudget());
+      if (reason == 'length') {
+        await expectLater(result, throwsA(isA<AiEndpointException>()));
+      } else {
+        final value = await result;
+        expect(value.calls, isEmpty);
+        expect(value.text, reason == 'refusal' ? '不能回答' : '开头');
+      }
+      expect(model.bodies, hasLength(1));
+    });
+  }
+
+  for (final (code, after, error, mayRetry) in [
+    (429, '0', 'rate_limit_exceeded', true),
+    (429, '1', 'rate_limit_exceeded', true),
+    (429, '0', 'insufficient_quota', false),
+    (503, '31', 'overloaded', false),
+    (503, '999999999999999999999', 'overloaded', false),
+    (503, '0', 'overloaded', true),
+    (200, '0', 'permission_error', false),
+    (200, '0', 'invalid_request_error', false),
+    (200, '0', 'insufficient_quota', false),
+    (200, '0', 'overloaded', true),
+  ]) {
+    test('区分临时繁忙和明确拒绝，最后一包撤下工具 · $code $error $after', () async {
+      final (model, client) = await setupModel();
+      final budget = AgentBudget(maxRequests: 2);
+      var checked = 0;
+      model.replies.add((res) {
+        res.statusCode = code;
+        res.headers.set(HttpHeaders.retryAfterHeader, after);
+        res.write(
+          jsonEncode({
+            'error': {'code': error, 'message': 'busy echo_PRIVATE'},
+          }),
+        );
+      });
+      model.reply('已恢复');
+      final answer = chat(model, client, budget, check: () => checked++);
+      if (mayRetry) {
+        expect((await answer).text, '已恢复');
+        if (after == '1') {
+          expect(
+            budget.elapsed,
+            greaterThanOrEqualTo(const Duration(seconds: 1)),
+          );
+        }
+        expect(model.bodies.first, contains('tools'));
+        expect(model.bodies.last, isNot(contains('tools')));
+        expect(checked, greaterThanOrEqualTo(2));
+      } else {
+        await expectLater(
+          answer,
+          throwsA(
+            isA<AiEndpointException>()
+                .having(
+                  (e) => e.kind,
+                  '类别',
+                  code == 503 ? AiErrorKind.interrupted : AiErrorKind.rejected,
+                )
+                .having(
+                  (e) => e.message,
+                  '提示',
+                  isNot(contains('echo_PRIVATE')),
+                ),
+          ),
+        );
+      }
+      expect(model.bodies, hasLength(mayRetry ? 2 : 1));
+    });
+  }
+
+  test('最大输出兼容回退保留硬限，二次拒绝不再发包', () async {
+    final (model, client) = await setupModel();
+    reject(model, 'max_tokens');
+    reject(model, 'max_completion_tokens');
+    await expectLater(
+      chat(model, client, AgentBudget(), maxTokens: 4096),
+      throwsA(isA<AiEndpointException>()),
+    );
+    expect(model.bodies, hasLength(2));
+    expect(model.bodies.first, containsPair('max_tokens', 4096));
+    expect(model.bodies.last, containsPair('max_completion_tokens', 4096));
+  });
+
+  test('续写前授权失效，拦下补写和首稿', () async {
+    final (model, client) = await setupModel();
+    var checks = 0;
+    model.replies.add(
+      (res) => res.write('data: {"choices":[{"delta":{"content":"前文"}}]}\n\n'),
+    );
+    await expectLater(
+      chat(
+        model,
+        client,
+        AgentBudget(),
+        check: () {
+          if (++checks >= 3) throw const AiEndpointException('已撤权');
+        },
+      ),
+      throwsA(isA<AiEndpointException>().having((e) => e.message, '提示', '已撤权')),
+    );
+    expect(model.bodies, hasLength(1));
+  });
+
+  test('重定向到另一来源仍停止，不追随转发', () async {
+    final (model, client) = await setupModel();
+    final other = await ModelLoopback.start();
+    model.replies.add((res) {
+      res.statusCode = HttpStatus.seeOther;
+      res.headers.set(HttpHeaders.locationHeader, other.url.toString());
+    });
+    await expectLater(
+      chat(model, client, AgentBudget()),
+      throwsA(isA<AiEndpointException>()),
+    );
+    expect(other.bytes, isEmpty);
+  });
+
   test('服务不支持工具时用 JSON 查询，查询后返回回答', () async {
     final (model, client) = await setupModel();
     reject(model, 'tools');

@@ -91,23 +91,89 @@ AiEndpointException completionProblem(int status, Object payload) {
       // 网关返回纯文本或不完整 JSON 时按 HTTP 状态判断。
     }
   }
-  if (endpointTimeout(status, data) case final error?) return error;
+  final error = data is Map ? data['error'] ?? data : null;
+  final codes = error is Map
+      ? [
+          error['code'],
+          error['type'],
+        ].whereType<String>().map((e) => e.toLowerCase()).toSet()
+      : const <String>{};
+  final denial = switch (status) {
+    401 || 403 => '接口拒绝访问，请检查凭据和模型权限',
+    402 => '接口额度不足，请检查账户余额',
+    404 => '未找到接口或模型，请检查地址和模型名称',
+    >= 300 && < 400 => '接口要求重定向，已停止发送，请填写最终接口地址',
+    _
+        when codes.any(
+          const {
+            'authentication_error',
+            'invalid_api_key',
+            'invalid_authentication',
+            'unauthorized',
+            'permission_denied',
+            'permission_error',
+            'forbidden',
+            'account_deactivated',
+          }.contains,
+        ) =>
+      '接口拒绝访问，请检查凭据和模型权限',
+    _
+        when codes.any(
+          const {
+            'insufficient_quota',
+            'quota_exceeded',
+            'billing_hard_limit_reached',
+            'insufficient_balance',
+          }.contains,
+        ) =>
+      '接口额度不足，请检查账户余额',
+    _
+        when codes.any(
+          const {
+            'content_policy_violation',
+            'content_filter',
+            'invalid_prompt',
+          }.contains,
+        ) =>
+      '接口拒绝了本次内容，请修改后重试',
+    _ when codes.any(const {'model_not_found', 'not_found_error'}.contains) =>
+      '未找到接口或模型，请检查地址和模型名称',
+    _
+        when codes.any(
+          const {
+            'invalid_request_error',
+            'bad_request',
+            'invalid_request',
+          }.contains,
+        ) =>
+      '接口拒绝请求，请检查模型和参数格式',
+    _ => null,
+  };
+  if (denial == null) {
+    if (endpointTimeout(status, data) case final timeout?) return timeout;
+  }
   final detail = payload.toString();
-  final busy = modelBusy(detail);
+  final busy = denial == null && modelBusy(detail);
+  final limited =
+      status == 429 ||
+      codes.any(const {'rate_limit_exceeded', 'rate_limit_error'}.contains);
   return AiEndpointException(
-    switch (status) {
-      401 || 403 => '接口拒绝访问，请检查登录状态和模型权限',
-      404 => '未找到接口或模型，请检查地址和模型名称',
-      429 => '请求过于频繁或额度不足，请稍后再试',
-      _ when busy => '模型服务繁忙，请稍后重试',
-      >= 500 => '模型服务暂时不可用（$status），请稍后重试',
-      200 => '模型服务中断了回答，请重试',
-      _ => '接口返回 $status，请检查模型和请求格式',
-    },
+    denial ??
+        switch (status) {
+          _ when limited => '请求过于频繁，请稍后再试',
+          _ when busy => '模型服务繁忙，请稍后重试',
+          >= 500 => '模型服务暂时不可用（$status），请稍后重试',
+          200 => '模型服务中断了回答，请重试',
+          _ => '接口返回 $status，请检查模型和请求格式',
+        },
     statusCode: status,
     busy: busy,
+    kind: denial == null && (limited || busy || status >= 500 || status == 200)
+        ? AiErrorKind.interrupted
+        : AiErrorKind.rejected,
     modelMissing:
         status == 404 ||
+        codes.contains('model_not_found') ||
         RegExp(
           r'model[_ -]not[_ -]found|model.{0,60}(?:does not exist|not found|不存在)',
           caseSensitive: false,
@@ -185,6 +251,10 @@ class Completion {
       text.length + _toolLength + reasoning.length + summary.length;
   bool finished = false, streamed = false;
   String? finishReason;
+  String _refusal = '';
+  bool get refused =>
+      finishReason == 'refusal' || finishReason == 'content_filter';
+  bool get interrupted => finishReason == 'length' || streamed && !finished;
   void add(Object? event) {
     if (event is! Data) throw const FormatException('无效的回复');
     if (event['usage'] case final Map raw) {
@@ -223,12 +293,21 @@ class Completion {
     final m = choice['delta'] ?? choice['message'];
     if (choice['finish_reason'] != null || choice['message'] != null) {
       if (choice['finish_reason'] case final String reason) {
-        finishReason = reason;
+        if (!refused) finishReason = reason;
       }
       finished = true;
+      if (refused) calls.clear();
     }
     if (m == null) return;
     if (m is! Map) throw const FormatException('无效的内容');
+    if (m['refusal'] case final String value when value.trim().isNotEmpty) {
+      _refusal += value;
+      finishReason = 'refusal';
+      calls.clear();
+    }
+    if (choice['message'] != null && m['content'] is String) {
+      finishReason ??= 'stop';
+    }
     text += switch (m['content']) {
       final String value => value,
       final List parts =>
@@ -250,6 +329,7 @@ class Completion {
           .where((text) => text.isNotEmpty)
           .join('\n');
     }
+    if (refused) return;
     final tools = m['tool_calls'];
     if (tools == null) return;
     if (tools is! List) throw const FormatException('无效的工具请求');
@@ -285,7 +365,8 @@ class Completion {
 
 /// 流结束时缺少完整回答，区别于服务端明确拒绝或输出达到限制。
 class IncompleteCompletion extends AiEndpointException {
-  const IncompleteCompletion() : super('未收到完整回答，请重试');
+  const IncompleteCompletion()
+    : super('未收到完整回答，请重试', kind: AiErrorKind.interrupted);
 }
 
 Future<Completion> readCompletion(
@@ -295,6 +376,7 @@ Future<Completion> readCompletion(
   void Function()? progress,
   bool Function()? active,
   bool observeUsage = observeTokenUsage,
+  bool allowEmpty = false,
   void Function(TokenUsage?)? onReport,
 }) async {
   final result = Completion(observeUsage: observeUsage);
@@ -306,7 +388,10 @@ Future<Completion> readCompletion(
       idleTimeout,
       progress,
       active,
+      allowEmpty,
     );
+  } on FormatException {
+    throw const AiEndpointException('接口返回格式无效，请检查接口地址和模型');
   } finally {
     // 错误、截断或协议拒绝时也接收实报。只交付一次，不在这里结算预算。
     if (observeUsage) onReport?.call(result.reportedUsage);
@@ -320,6 +405,7 @@ Future<Completion> _readCompletion(
   Duration idleTimeout,
   void Function()? progress,
   bool Function()? active,
+  bool allowEmpty,
 ) async {
   void receive(String raw) {
     if (!raw.trimLeft().startsWith('{') && modelBusy(raw)) {
@@ -331,8 +417,11 @@ Future<Completion> _readCompletion(
     if (result._progressLength > before) progress?.call();
     update(result);
     // 最后一片同时携带正文与截断标记时，先交给展示层，绝不执行其中的工具。
-    if (data case {'choices': [{'finish_reason': 'length'}, ...]}) {
-      throw const AiEndpointException('输出达到限制，请缩短请求');
+    if (result.finishReason == 'length') {
+      throw const AiEndpointException(
+        '输出达到限制，请缩短请求',
+        kind: AiErrorKind.interrupted,
+      );
     }
   }
 
@@ -363,8 +452,16 @@ Future<Completion> _readCompletion(
     if (active?.call() == false) throw const AiEndpointException('已停止');
     receive(plain.toString());
   }
+  if (result.refused && result.text.trim().isEmpty) {
+    if (result._refusal.isEmpty)
+      throw const AiEndpointException('接口拒绝了本次内容，请修改后重试');
+    result.text = result._refusal;
+    update(result);
+  }
   if (!result.finished ||
-      (result.text.trim().isEmpty && result.calls.isEmpty)) {
+      (result.text.trim().isEmpty &&
+          result.calls.isEmpty &&
+          !(allowEmpty && result.finishReason == 'stop'))) {
     throw const IncompleteCompletion();
   }
   if (beforeToolProtocol(result.text, streaming: false) != result.text) {

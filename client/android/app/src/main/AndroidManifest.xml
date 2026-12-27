@@ -231,6 +231,10 @@
             android:name=".KeepAliveForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".WasherWatchService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- WorkManager 的长时更新下载同样必须声明 dataSync；Android 14+ 会校验。 -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

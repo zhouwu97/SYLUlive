@@ -22,6 +22,7 @@ class ModelAdapter {
     'tools',
     'stream_options',
     'max_tokens',
+    'max_completion_tokens',
   ];
   static const _numbers = [
     'toolAttempts',
@@ -126,7 +127,10 @@ class ModelAdapter {
     ).hasMatch(body);
     var refused = false;
     for (final field in sent.keys) {
-      if (field == 'thinking' ? !thinking : !reasoning) continue;
+      if (field == 'thinking'
+          ? !thinking
+          : !reasoning && !(thinking && sent.length == 1))
+        continue;
       _profile[field] = false;
       refused = true;
       if (retry) {
@@ -142,7 +146,7 @@ class ModelAdapter {
     if (_flags.contains(field)) _profile[field] = false;
     _count(switch (field) {
       'stream_options' => 'streamFallbacks',
-      'max_tokens' => 'outputFallbacks',
+      'max_tokens' || 'max_completion_tokens' => 'outputFallbacks',
       'tools' => 'toolFallbacks',
       'context' => 'contextFallbacks',
       _ => 'effortFallbacks',

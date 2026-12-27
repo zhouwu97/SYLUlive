@@ -24,8 +24,8 @@ type DeviceAgentHandler struct {
 	agent *ai.DeviceAgent
 }
 
-func NewDeviceAgentHandler(db *gorm.DB, cfg *config.Config) *DeviceAgentHandler {
-	return &DeviceAgentHandler{db, cfg, ai.NewDeviceAgent(db, cfg)}
+func NewDeviceAgentHandler(db *gorm.DB, cfg *config.Config, examImportReady bool) *DeviceAgentHandler {
+	return &DeviceAgentHandler{db, cfg, ai.NewDeviceAgent(db, cfg, examImportReady)}
 }
 
 func (h *DeviceAgentHandler) admit(c *gin.Context) bool {
@@ -101,17 +101,33 @@ func (h *DeviceAgentHandler) Completions(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "agent_invalid_request"})
 		return
 	}
+	// 仅转发端侧协议字段。中转站会展开供应商参数，不能靠删除已知的思考字段限制强度。
+	upstream := map[string]any{"model": model, "stream": stream}
+	for _, key := range []string{"messages", "tools", "tool_choice", "temperature", "max_tokens", "max_completion_tokens"} {
+		if value, ok := fields[key]; ok {
+			upstream[key] = value
+		}
+	}
+	var effort string
+	if json.Unmarshal(fields["reasoning_effort"], &effort) != nil || effort != "low" {
+		effort = ai.MaxDeviceReasoningEffort
+	}
+	upstream["reasoning_effort"] = effort
 	if stream {
 		options := make(map[string]json.RawMessage)
 		if raw, ok := fields["stream_options"]; ok && string(raw) != "null" && json.Unmarshal(raw, &options) != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"code": "agent_invalid_request"})
 			return
 		}
-		options["include_usage"] = json.RawMessage("true")
-		fields["stream_options"], _ = json.Marshal(options)
+		flags := map[string]bool{"include_usage": true}
+		for _, key := range []string{"include_obfuscation", "other"} {
+			if v := string(options[key]); v == "true" || v == "false" {
+				flags[key] = v == "true"
+			}
+		}
+		upstream["stream_options"] = flags
 	}
-	// 使用校验后的唯一模型字段，防止中转站对重复 JSON 键采用不同的取值顺序。
-	body, _ = json.Marshal(fields)
+	body, _ = json.Marshal(upstream)
 	task, err := uuid.Parse(c.GetHeader("X-Agent-Task-Id"))
 	if err != nil || task == uuid.Nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "agent_invalid_task_id"})

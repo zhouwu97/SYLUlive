@@ -11,6 +11,8 @@ import (
 var (
 	ErrBuildingInactive = errors.New("该楼栋已停用，请重新选择")
 	ErrWasherConflict   = errors.New("设备码或位置已有登记")
+	ErrWasherPending    = errors.New("设备码或位置正在审核，请勿重复登记")
+	ErrDormMoveDenied   = errors.New("只有登记人或管理员可以改位置")
 )
 
 type LaundryHome struct {
@@ -83,16 +85,15 @@ func PlaceWasher(db *gorm.DB, userID uint, place models.SharedWasher, correct bo
 			return err
 		}
 		if !correct {
-			place.RegistrarID = &userID
-			insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&place)
+			reg := models.WasherRegistration{Code: place.Code, BuildingID: place.BuildingID, Floor: place.Floor, Position: place.Position, RegistrarID: userID}
+			insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&reg)
 			if insert.Error != nil {
 				return insert.Error
 			}
-			if insert.RowsAffected == 1 {
-				result.Washer = place
-				return nil
+			if insert.RowsAffected == 0 {
+				return ErrWasherPending
 			}
-			// 同一设备在另一栋楼同时提交时由主键裁决，优先返回该设备。
+			// 先取得待审唯一键，再检查已发布记录，冲突时事务撤回申请。
 			if err := tx.Where("code = ?", place.Code).Find(&result.Washer).Error; err != nil {
 				return err
 			}
@@ -112,8 +113,14 @@ func PlaceWasher(db *gorm.DB, userID uint, place models.SharedWasher, correct bo
 			result.Washer = occupied
 			return ErrWasherConflict
 		}
+		if taken, err := dormWasherTaken(tx, place.BuildingID, place.Floor, place.Position, 0); err != nil {
+			return err
+		} else if taken {
+			return ErrWasherConflict
+		}
 		if !correct {
-			return gorm.ErrRecordNotFound
+			result = WasherResult{Washer: place, Pending: true}
+			return nil
 		}
 		owner := result.Washer.RegistrarID
 		if !user.IsAdmin() && (owner == nil || *owner != userID) {
@@ -138,14 +145,66 @@ func PlaceWasher(db *gorm.DB, userID uint, place models.SharedWasher, correct bo
 			return err
 		}
 		result.Washer = place
+		if err := clearMachine(tx, place.Code); err != nil {
+			return err
+		}
 		return tx.Where("code = ?", place.Code).Delete(&models.WasherCorrection{}).Error
 	})
 	return result, err
 }
 
+func ReviewWasher(db *gorm.DB, id uint, approve bool) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		var reg models.WasherRegistration
+		if err := tx.First(&reg, id).Error; err != nil {
+			return err
+		}
+		if approve {
+			if _, err := laundryTarget(tx, reg.RegistrarID, reg.BuildingID); err != nil {
+				return err
+			}
+		}
+		// 按申请 ID 竞争审核权。若位置已被纠错占用，回滚后仍可驳回。
+		del := tx.Delete(&reg)
+		if del.Error != nil {
+			return del.Error
+		}
+		if del.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		if !approve {
+			return nil
+		}
+		if taken, err := dormWasherTaken(tx, reg.BuildingID, reg.Floor, reg.Position, 0); err != nil {
+			return err
+		} else if taken {
+			return ErrWasherConflict
+		}
+		w := models.SharedWasher{Code: reg.Code, BuildingID: reg.BuildingID, Floor: reg.Floor, Position: reg.Position, RegistrarID: &reg.RegistrarID}
+		insert := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&w)
+		if insert.Error == nil && insert.RowsAffected == 0 {
+			return ErrWasherConflict
+		}
+		return insert.Error
+	})
+}
+
+func clearMachine(tx *gorm.DB, code string) error {
+	if err := tx.Where("code = ?", code).Delete(&models.WasherObservation{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("code = ?", code).Delete(&models.WasherShare{}).Error; err != nil {
+		return err
+	}
+	return tx.Where("code = ?", code).Delete(&models.WasherSubscription{}).Error
+}
+
 func RemoveWasher(db *gorm.DB, code string) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("code = ?", code).Delete(&models.SharedWasher{}).Error; err != nil {
+			return err
+		}
+		if err := clearMachine(tx, code); err != nil {
 			return err
 		}
 		return tx.Where("code = ?", code).Delete(&models.WasherCorrection{}).Error

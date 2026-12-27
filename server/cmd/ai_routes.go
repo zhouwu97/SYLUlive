@@ -52,15 +52,18 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 		cfg.AIEnabled,
 		handlers.AICapabilitiesOptions{
 			CompetitionExplanationConfigured: cfg.CompetitionCandidateEngineV2Enabled && cfg.CompetitionAIExplanationEnabled,
-			IntegrationsEnabled:              integrationHandler != nil, ScheduleImportReady: scheduleImporter != nil,
-			Runtime: runtime.runtime, PolicyRAGEnabled: cfg.AIPolicyRAGEnabled && runtime.runtime != nil,
-			HourlyLimit:           cfg.AIHourlyMessageLimit,
-			MaxMessageChars:       cfg.AIMaxMessageChars,
-			QuotaExemptUserIDs:    cfg.AIQuotaExemptUserIDs,
-			ExternalMCPConfigured: cfg.AIExternalMCPEnabled,
-			ExternalMCPHealth:     runtime.external,
-			ToolRegistry:          runtime.tools,
-			CapabilityRegistry:    runtime.capabilities,
+			IntegrationsEnabled:              integrationHandler != nil,
+			ScheduleImportReady:              scheduleImporter != nil,
+			DeviceAgentEnabled:               cfg.AIAgentDeviceEnabled,
+			Runtime:                          runtime.runtime,
+			PolicyRAGEnabled:                 cfg.AIPolicyRAGEnabled && runtime.runtime != nil,
+			HourlyLimit:                      cfg.AIHourlyMessageLimit,
+			MaxMessageChars:                  cfg.AIMaxMessageChars,
+			QuotaExemptUserIDs:               cfg.AIQuotaExemptUserIDs,
+			ExternalMCPConfigured:            cfg.AIExternalMCPEnabled,
+			ExternalMCPHealth:                runtime.external,
+			ToolRegistry:                     runtime.tools,
+			CapabilityRegistry:               runtime.capabilities,
 		},
 	)
 	var aiRuntimeHandler *handlers.AIRuntimeHandler
@@ -101,7 +104,7 @@ func (api routes) registerAI(runtime aiServices, school schoolServices, integrat
 	// 能力探测保持可达，客户端据此读取统一的服务状态与账号配额。
 
 	aiRoutes := r.Group("/api/ai", middleware.AuthMiddleware(db, cfg.JWTSecret))
-	device := handlers.NewDeviceAgentHandler(db, cfg)
+	device := handlers.NewDeviceAgentHandler(db, cfg, scheduleImporter != nil)
 	aiRoutes.GET("/agent/config", device.Config)
 	aiRoutes.GET("/agent/policies", device.Policies)
 	aiRoutes.POST("/agent/completions", device.Completions)

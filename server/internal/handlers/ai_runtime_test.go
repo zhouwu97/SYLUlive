@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -448,7 +449,7 @@ func deviceFixture(t *testing.T, upstream http.HandlerFunc) (*DeviceAgentHandler
 	server := httptest.NewServer(upstream)
 	t.Cleanup(server.Close)
 	cfg := &config.Config{AIAgentDeviceEnabled: true, AIAgentDailyTaskLimit: 5, AIAgentTaskMaxCalls: 12, AIBaseURL: server.URL, AIAPIKey: "gateway", AIChatModel: "gpt-5.4", JWTSecret: "test-only"}
-	return NewDeviceAgentHandler(db, cfg), db
+	return NewDeviceAgentHandler(db, cfg, false), db
 }
 
 func deviceRequest(h *DeviceAgentHandler, id uint, method, query, task, body string) *httptest.ResponseRecorder {
@@ -524,6 +525,7 @@ func TestDeviceAgentAccess(t *testing.T) {
 		require.NotEmpty(t, skill.Body)
 	}
 	require.Equal(t, h.cfg.AIChatModel, d.Model)
+	require.Equal(t, "medium", d.MaxReasoningEffort)
 	w = httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint(1))
@@ -538,6 +540,112 @@ func TestDeviceAgentAccess(t *testing.T) {
 	var n int64
 	require.NoError(t, db.Model(&models.AIQuotaEntry{}).Count(&n).Error)
 	require.Zero(t, n)
+}
+
+func TestDeviceAgentNegotiatesSkills(t *testing.T) {
+	h, db := deviceFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected proxy call") })
+	h.cfg.CampusCatsEnabled = true
+	ready := NewDeviceAgentHandler(db, h.cfg, true)
+	for _, tc := range []struct {
+		name      string
+		handler   *DeviceAgentHandler
+		requested string
+		plan      bool
+		exam      bool
+	}{
+		{"import disabled", h, ",propose_study_plan,propose_exam_import", true, false},
+		{"new client", ready, ",propose_study_plan,propose_exam_import", true, true},
+		{"old client", ready, ",propose_exam_import", false, true},
+		{"no import support", ready, ",propose_study_plan", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := deviceRequest(tc.handler, 1, "GET", "client_version=1.7.21&tools=get_exams,find_free_slots,propose_calendar_event"+tc.requested, "", "")
+			require.Equal(t, http.StatusOK, w.Code)
+			var d ai.DeviceConfig
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &d))
+			require.Positive(t, d.Budget.ContextTokens)
+			require.Equal(t, tc.plan, d.Tools["propose_study_plan"] != "")
+			require.Equal(t, tc.exam, d.Tools["propose_exam_import"] != "")
+			bodies := make(map[string]string)
+			for _, skill := range d.Skills {
+				bodies[skill.ID] = skill.Body
+			}
+			require.NotContains(t, bodies, "gpa-plan")
+			require.NotContains(t, bodies, "graduation")
+			require.Contains(t, bodies["review-plan"], "find_free_slots")
+			require.Equal(t, tc.plan, strings.Contains(bodies["review-plan"], "propose_study_plan"))
+			require.Equal(t, !tc.plan, strings.Contains(bodies["review-plan"], "propose_calendar_event"))
+			require.Equal(t, tc.exam, strings.Contains(bodies["notice"], "propose_exam_import"))
+			require.NotContains(t, bodies["notice"], "get_schedule")
+		})
+	}
+	const query = "client_version=1.7.21&tools=get_laundry_status,search_teams,search_exam_papers,search_teachers,search_campus_cats,search_campus_notices,get_grades,calculate_academics,check_graduation_requirements,get_erke,get_physical_tests,get_exams,find_free_slots"
+	for _, handler := range []*DeviceAgentHandler{h, ready} {
+		w := deviceRequest(handler, 1, "GET", query, "", "")
+		require.Equal(t, http.StatusOK, w.Code)
+		var d ai.DeviceConfig
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &d))
+		require.Len(t, d.Skills, 4)
+		for _, name := range []string{"get_laundry_status", "search_teams", "search_exam_papers", "search_teachers"} {
+			require.NotEmpty(t, d.Tools[name])
+		}
+		require.Equal(t, handler == ready, d.Tools["search_campus_cats"] != "")
+	}
+}
+
+func TestDeviceAgentEffort(t *testing.T) {
+	requests := make(chan []byte, 1)
+	h, _ := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || r.Header.Get("Authorization") != "Bearer gateway" || r.Header.Get("X-Agent-Task-Id") != "" {
+			t.Error("invalid gateway request")
+		}
+		requests <- body
+		io.WriteString(w, "data: "+deviceReply+"\n\ndata: [DONE]\n\n")
+	})
+	task := uuid.NewString()
+	for _, tc := range []struct{ fields, want string }{
+		{`"reasoning_effort":"low",`, "low"},
+		{`"reasoning_effort":"medium",`, "medium"},
+		{`"reasoning_effort":"high",`, "medium"},
+		{`"reasoning_effort":"xhigh",`, "medium"},
+		{`"reasoning_effort":"max",`, "medium"},
+		{`"reasoning_effort":"unknown",`, "medium"},
+		{`"reasoning_effort":{"effort":"max"},`, "medium"},
+		{"", "medium"},
+		{`"reasoning_effort":"low","reasoning":{"effort":"high"},"thinking":{"budget_tokens":99999},"enable_thinking":true,"extra_body":{"reasoning_effort":"max"},"provider_options":{"thinking":true},"stream_options":{"enable_thinking":true,"reasoning":{"effort":"high"}},`, "low"},
+		{`"model":"other","Model":"other","Reasoning_Effort":"max","reasoning_effort":"low","reasoning_effort":"max",`, "medium"},
+	} {
+		body := `{` + tc.fields + `"model":"gpt-5.4","stream":true,"messages":[{"role":"user","content":"thinking"}],"tools":[]}`
+		w := deviceRequest(h, 1, "POST", "", task, body)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.JSONEq(t, `{"model":"gpt-5.4","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"thinking"}],"tools":[],"reasoning_effort":"`+tc.want+`"}`, string(<-requests))
+	}
+}
+
+func TestDeviceAgentRejectsUnsupportedEffort(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		reply  string
+	}{
+		{400, `{"error":{"param":"reasoning_effort","code":"unsupported_parameter"}}`},
+		{422, `{"error":{"message":"thinking is not supported"}}`},
+	} {
+		var calls atomic.Int32
+		h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			w.WriteHeader(tc.status)
+			io.WriteString(w, tc.reply)
+		})
+		w := deviceRequest(h, 1, "POST", "", uuid.NewString(), deviceBody)
+		require.Equal(t, int32(1), calls.Load())
+		require.Equal(t, 422, w.Code)
+		require.JSONEq(t, `{"code":"agent_reasoning_unsupported"}`, w.Body.String())
+		var entries []models.AIQuotaEntry
+		require.NoError(t, db.Find(&entries).Error)
+		require.Len(t, entries, 1)
+		require.Equal(t, "released", entries[0].Status)
+	}
 }
 
 func TestDeviceAgentQuota(t *testing.T) {
@@ -610,14 +718,25 @@ func TestDeviceAgentOutput(t *testing.T) {
 		left         int
 	}{
 		{503, `{"error":"unavailable"}`, "upstream_http_503", 5},
+		{429, `{"error":"rate_limited"}`, "upstream_http_429", 5},
+		{400, `{"error":"invalid reasoning_content"}`, "upstream_http_400", 5},
 		{200, "data: {\"error\":{\"message\":\"private\"}}\n\n", "upstream_error", 5},
 		{200, ": keepalive\n\ndata: [DONE]\n\n", "empty_response", 5},
 		{200, "data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n", "incomplete_stream", 4},
 	} {
 		t.Run(tc.class, func(t *testing.T) {
-			h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(tc.status); io.WriteString(w, tc.reply) })
+			h, db := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == 429 {
+					w.Header().Set("Retry-After", "7")
+				}
+				w.WriteHeader(tc.status)
+				io.WriteString(w, tc.reply)
+			})
 			w := deviceRequest(h, 1, "POST", "", uuid.NewString(), `{"model":"gpt-5.4","stream":true}`)
 			require.Equal(t, tc.status, w.Code)
+			if tc.status == 429 {
+				require.Equal(t, "7", w.Header().Get("Retry-After"))
+			}
 			require.Equal(t, tc.reply, w.Body.String())
 			var u models.AIUsageRecord
 			require.NoError(t, db.First(&u).Error)

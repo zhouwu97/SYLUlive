@@ -2,6 +2,7 @@
 
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -52,13 +53,19 @@ class GitleaksConfigTest(unittest.TestCase):
                 self.assertIn("private-key", rules)
 
     def test_public_protocol_exception_requires_both_value_and_path(self):
-        value = "8d6c5b73a50d4707bd71c93882ddbc8b"
-        fixture = f'const apiKey = "{value}";'
-        self.assertEqual(self.scan("browser-extension/src/school.ts", fixture), [])
-        self.assertTrue(self.scan("different.ts", fixture))
+        protocol = "client/lib/features/dorm_devices/penguin_protocol.dart"
+        source = (ROOT / protocol).read_text(encoding="utf-8")
+        public_value = re.search(r"const _appSecret = '([^']+)';", source).group(1)
         other = "f48a71d9b60e325c" + "94ad801f9c73e62b"
-        self.assertTrue(self.scan("browser-extension/src/school.ts",
-                                  f'const apiKey = "{other}";'))
+        for path, value in (
+            ("browser-extension/src/school.ts", "8d6c5b73a50d4707bd71c93882ddbc8b"),
+            (protocol, public_value),
+        ):
+            with self.subTest(path=path):
+                fixture = f'const apiKey = "{value}";'
+                self.assertEqual(self.scan(path, fixture), [])
+                self.assertTrue(self.scan("different.ts", fixture))
+                self.assertTrue(self.scan(path, f'const apiKey = "{other}";'))
 
     def test_other_exceptions_cannot_hide_new_credentials_in_the_same_file(self):
         paths = (

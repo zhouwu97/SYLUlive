@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 import java.io.FileInputStream
 
 plugins {
@@ -7,7 +8,18 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// 与 Flutter 入口共用构建开关，常规包不合入支付 SDK 和它的 Manifest。
+val dartFlags = providers.gradleProperty("dart-defines").orNull
+    ?.split(",")?.map { String(Base64.getDecoder().decode(it)) }.orEmpty()
+val dryerDemo = "PENGUIN_DEMO=true" in dartFlags
+// 常规安装包必须带支付宝组件，胖乖吹风机才能完成应用内付款。
+val laundryCheckout = !dryerDemo
+
 android {
+    if (dryerDemo) sourceSets.getByName("main").manifest.srcFile("src/dryerDemo/AndroidManifest.xml")
+    sourceSets.getByName("main").java.srcDir(
+        if (laundryCheckout) "src/checkout/kotlin" else "src/official/kotlin"
+    )
     namespace = "com.example.shenliyuan"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
@@ -39,7 +51,7 @@ android {
         targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["JPUSH_PKGNAME"] = "com.example.shenliyuan"
+        manifestPlaceholders["JPUSH_PKGNAME"] = if (dryerDemo) "com.example.shenliyuan.dryerdemo" else "com.example.shenliyuan"
         manifestPlaceholders["JPUSH_APPKEY"] = "fbbd87f741e919f39519afe6"
         manifestPlaceholders["JPUSH_CHANNEL"] = "developer-default"
     }
@@ -84,6 +96,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
+            if (dryerDemo) applicationIdSuffix = ".dryerdemo"
             signingConfig = signingConfigs.getByName("debug")
             ndk {
                 abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
@@ -93,6 +106,7 @@ android {
 }
 
 androidComponents {
+    if (dryerDemo) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants(selector().withBuildType("release")) { variant ->
         variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
             // 校园猫只显示公开目击点，不调用高德定位或地理围栏。
@@ -105,6 +119,10 @@ flutter {
 }
 
 dependencies {
+    if (laundryCheckout) implementation("com.alipay.sdk:alipaysdk-android:15.8.43")
+    // 胖乖登录前的人机验证；SDK 还会带入旧版 support 依赖，显式升级到 AndroidX 版 Glide。
+    implementation("io.github.yidun:captcha:3.7.1.1")
+    implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:1.2.2")
 

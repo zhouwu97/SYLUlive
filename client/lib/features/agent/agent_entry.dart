@@ -37,7 +37,7 @@ class _AgentPrivacySettingState extends State<AgentPrivacySetting> {
 
         return SettingsTile(
           title: '校园助手始终允许读取个人资料',
-          subtitle: '成绩、学分要求、二课和体测会先从学校拉取，失败或超时时使用本机缓存。关闭后，助手每次读取前会询问',
+          subtitle: '仅限内置 AI。成绩、学分要求、二课和体测优先从学校拉取，失败时使用缓存。自己的 API 在助手的“模型与接口”中单独管理授权。',
           maxSubtitleLines: 4,
           onTap: s.data == null ? null : () => save(!value),
           trailing: SettingsSwitch(

@@ -6,7 +6,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import 'agent_motion.dart';
-import 'agent_surface.dart';
+import '../../widgets/app_card.dart';
 
 enum PhotoAccess { granted, limited, denied }
 
@@ -114,7 +114,8 @@ class PickWithSystem extends PhotoPick {
 }
 
 Future<PhotoPick?> showAgentPhotoPicker(
-        BuildContext context, PhotoLibrary library, int limit) =>
+        BuildContext context, PhotoLibrary library, int limit,
+        {bool single = false, String? accessHint}) =>
     showAppModalBottomSheet<PhotoPick>(
         glass: false,
         context: context,
@@ -122,13 +123,22 @@ Future<PhotoPick?> showAgentPhotoPicker(
         useSafeArea: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        builder: (_) => AgentPhotoPicker(library: library, limit: limit));
+        builder: (_) => AgentPhotoPicker(
+            library: library, limit: limit, single: single, accessHint: accessHint));
 
 class AgentPhotoPicker extends StatefulWidget {
   const AgentPhotoPicker(
-      {super.key, required this.library, required this.limit});
+      {super.key,
+      required this.library,
+      required this.limit,
+      this.accessHint,
+      this.single = false});
   final PhotoLibrary library;
   final int limit;
+
+  /// 只在本机识别一张照片：点一下就返回，没有拍照格和多选。
+  final bool single;
+  final String? accessHint;
 
   @override
   State<AgentPhotoPicker> createState() => _AgentPhotoPickerState();
@@ -203,6 +213,10 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
   }
 
   void toggle(PhotoItem item) {
+    if (widget.single) {
+      Navigator.pop(context, PickedPhotos([item]));
+      return;
+    }
     final at = picked.indexWhere((p) => p.id == item.id);
     if (at < 0 && picked.length >= widget.limit) {
       HapticFeedback.heavyImpact();
@@ -234,10 +248,10 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
     final t = AppThemeTokens.of(context);
     return DraggableScrollableSheet(
         expand: false,
-        initialChildSize: .58,
+        initialChildSize: widget.single ? .86 : .58,
         minChildSize: .3,
         snap: true,
-        snapSizes: const [.58],
+        snapSizes: [widget.single ? .86 : .58],
         builder: (_, scroll) => Material(
             color: t.card,
             clipBehavior: Clip.antiAlias,
@@ -313,7 +327,16 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                                                 size: 20,
                                                 color: t.textSecondary)
                                           ]))))),
-                  if (access != PhotoAccess.denied) ...[
+                  if (widget.single)
+                    IconButton(
+                        tooltip: '关闭相册',
+                        style: IconButton.styleFrom(
+                            backgroundColor: t.surfaceMuted,
+                            foregroundColor: t.textSecondary,
+                            minimumSize: const Size.square(36)),
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, size: 20))
+                  else if (access != PhotoAccess.denied) ...[
                     Text(
                         picked.length >= widget.limit
                             ? '已选满'
@@ -344,9 +367,9 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                 ])))
       ]));
 
-  Widget albumMenu(AppThemeTokens t) => AgentGlass(
-      radius: 16,
-      menu: true,
+  Widget albumMenu(AppThemeTokens t) => AppCard(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 300),
           child: ListView(
@@ -391,7 +414,14 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
     if (access == PhotoAccess.denied) {
       return [SliverFillRemaining(hasScrollBody: false, child: denied(t))];
     }
+    final lead = widget.single ? 0 : 1;
     return [
+      if (widget.single)
+        SliverToBoxAdapter(
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text('选一张拍到二维码的照片，点一下就识别',
+                    style: TextStyle(fontSize: 13, color: t.textSecondary)))),
       if (access == PhotoAccess.limited)
         SliverToBoxAdapter(
             child: AiPressable(
@@ -421,12 +451,14 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
           padding: EdgeInsets.only(
               bottom: MediaQuery.viewPaddingOf(context).bottom + 24),
           sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4, mainAxisSpacing: 2, crossAxisSpacing: 2),
-              itemCount: items.length + 1,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: widget.single ? 3 : 4,
+                  mainAxisSpacing: 2,
+                  crossAxisSpacing: 2),
+              itemCount: items.length + lead,
               itemBuilder: (_, i) {
-                if (i == 0) return camera(t);
-                final item = items[i - 1];
+                if (i < lead) return camera(t);
+                final item = items[i - lead];
                 final order = picked.indexWhere((p) => p.id == item.id);
                 return _PhotoTile(
                     key: ValueKey(item.id),
@@ -434,6 +466,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                     order: order,
                     dim: order < 0 && picked.length >= widget.limit,
                     tap: () => toggle(item),
+                    single: widget.single,
                     preview: () => preview(i - 1));
               })),
       if (end && items.isEmpty)
@@ -469,7 +502,7 @@ class _AgentPhotoPickerState extends State<AgentPhotoPicker> {
                 fontWeight: FontWeight.w600,
                 color: t.textPrimary)),
         const SizedBox(height: 6),
-        Text('只有你选中的照片会发给校园助手',
+        Text(widget.accessHint ?? (widget.single ? '照片只在本机识别，不会上传' : '只有你选中的照片会发给校园助手'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: t.textSecondary)),
         const SizedBox(height: 18),
@@ -515,10 +548,11 @@ class _PhotoTile extends StatelessWidget {
       required this.order,
       required this.dim,
       required this.tap,
+      this.single = false,
       required this.preview});
   final Future<Uint8List?> thumb;
   final int order;
-  final bool dim;
+  final bool dim, single;
   final VoidCallback tap, preview;
 
   @override
@@ -532,14 +566,16 @@ class _PhotoTile extends StatelessWidget {
         button: true,
         selected: selected,
         label: selected ? '照片，第 ${order + 1} 张' : '照片',
-        onLongPressHint: '看大图',
+        onLongPressHint: single ? null : '看大图',
         child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: tap,
-            onLongPress: () {
-              HapticFeedback.mediumImpact();
-              preview();
-            },
+            onLongPress: single
+                ? null
+                : () {
+                    HapticFeedback.mediumImpact();
+                    preview();
+                  },
             child: Stack(fit: StackFit.expand, children: [
               ColoredBox(
                   color: selected
@@ -561,8 +597,9 @@ class _PhotoTile extends StatelessWidget {
                                   : Image.memory(snap.data!,
                                       fit: BoxFit.cover,
                                       gaplessPlayback: true))))),
-              Positioned(
-                  top: 6, right: 6, child: _Order(order, duration: duration))
+              if (!single)
+                Positioned(
+                    top: 6, right: 6, child: _Order(order, duration: duration))
             ])));
   }
 }

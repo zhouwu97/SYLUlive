@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import '../features/agent/agent_api.dart';
 import '../features/agent/agent_store.dart';
 import '../features/article_editor/article_editor_controller.dart';
 import '../features/dorm_devices/laundry_controller.dart';
@@ -708,24 +709,35 @@ abstract class _AuthSession extends ChangeNotifier {
   }
 
   Future<AuthResult> deleteAccount(String password) async {
-    if (!isLoggedIn) {
+    final account = _user?.id;
+    if (!isLoggedIn || account == null) {
       return AuthResult.failure('当前未登录');
     }
+    final epoch = _accountSessionEpoch;
     _isLoading = true;
     notifyListeners();
     try {
       await _dio.delete(
         '/user/account',
         data: {'password': password, 'confirmed': true},
+        options: _sessionBoundOptions(epoch, account),
       );
-      if (_user?.id case final account?) {
-        try {
-          await AgentStore(account).clearAll();
-        } catch (error) {
-          debugPrint('清理助手记忆失败: ${error.runtimeType}');
-        }
+      try {
+        await LaundryController.eraseHistory(account);
+      } catch (error) {
+        debugPrint('清理本机洗衣记录失败: ${error.runtimeType}');
       }
-      await _cleanup._clearLocalSession(clearPushAlias: true);
+      try {
+        await AgentStore(account).clearAll();
+      } catch (error) {
+        debugPrint('清理助手记忆失败: ${error.runtimeType}');
+      }
+      await _cleanup._clearLocalSession(
+        clearPushAlias: true,
+        expectedGeneration: _sessionGeneration,
+        expectedToken: _token,
+        expectedAccountEpoch: epoch,
+      );
       _isLoading = false;
       notifyListeners();
       return AuthResult.success();
@@ -794,7 +806,7 @@ abstract class _AuthSession extends ChangeNotifier {
           ));
       _user = nextUser;
       _sessionGeneration++;
-      await _cleanup._clearConsentDependentLocalData(currentUser);
+      await _cleanup._clearConsentDependentLocalData(nextUser);
       notifyListeners();
     } catch (e) {
       debugPrint('同步授权受限状态失败: $e');

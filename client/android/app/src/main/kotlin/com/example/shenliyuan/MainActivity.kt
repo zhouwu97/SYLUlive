@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicLong
 class MainActivity : FlutterActivity() {
     private var catPhotoPicker: CatPhotoPicker? = null
     private var liquidGlassGravity: LiquidGlassGravityBridge? = null
+    private var pangguaiCaptcha: PangguaiCaptcha? = null
 
     private var lastWidgetNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
 
@@ -249,6 +250,8 @@ class MainActivity : FlutterActivity() {
         catPhotoPicker = null
         liquidGlassGravity?.dispose()
         liquidGlassGravity = null
+        pangguaiCaptcha?.close()
+        pangguaiCaptcha = null
         keepAliveHandler.removeCallbacksAndMessages(null)
         val remainingInstances = synchronized(activityInstanceLock) {
             if (activityInstanceRegistered) {
@@ -405,6 +408,9 @@ class MainActivity : FlutterActivity() {
         liquidGlassGravity = LiquidGlassGravityBridge(this, flutterEngine.dartExecutor.binaryMessenger)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        registerLaundryPay(messenger)
+        pangguaiCaptcha?.close()
+        pangguaiCaptcha = PangguaiCaptcha(this, messenger)
         MethodChannel(
             messenger, "shenliyuan/theme_downloads",
             io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue(),
@@ -655,6 +661,34 @@ class MainActivity : FlutterActivity() {
                 "openAndroidExactAlarmSettings" -> {
                     result.success(CourseReminderLiveScheduler.openExactAlarmSettings(this))
                 }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WasherWatchService.CHANNEL
+        ).setMethodCallHandler { call, result ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                if (call.method == "start") result.error("unsupported", null, null)
+                else result.success(null)
+                return@setMethodCallHandler
+            }
+            when (call.method) {
+                "start" -> {
+                    WasherWatchService.start(
+                        this,
+                        token = call.argument<String>("token")!!,
+                        code = call.argument<String>("code")!!,
+                        label = call.argument<String>("label")!!,
+                    )
+                    result.success(null)
+                }
+                "stop" -> {
+                    WasherWatchService.stop(this)
+                    result.success(null)
+                }
+                "current" -> result.success(WasherWatchService.watching)
                 else -> result.notImplemented()
             }
         }

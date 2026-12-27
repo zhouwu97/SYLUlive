@@ -95,6 +95,7 @@ List<String> followUps(Iterable<String> names) {
 class AgentStep {
   AgentStep(this.label, {required this.name, this.query = '', this.round = 0});
   final String label, name, query;
+  final started = DateTime.now();
   final int round;
   final watch = Stopwatch()..start();
   bool? success;
@@ -140,6 +141,57 @@ class AgentTurn {
   final steps = <AgentStep>[];
   final cards = <String, Object>{};
   final proposals = <Proposal>[];
+  Completer<String>? pendingReceipt;
+  final receipts = <Data>[];
+  String? waitMessage;
+  String? recipient;
+  final queries = <Data>[];
+
+  // 只留实际执行成功的查询。重建协议时不允许旧记录插入角色、指令或推理。
+  void captureQueries(List<Data> history, bool Function(String) readable) {
+    if (attached) return;
+    final results = <Data>[];
+    final completed = steps.where((s) => s.success == true).toList();
+    for (var i = 1; i < history.length; i++) {
+      final calls = history[i]['tool_calls'];
+      if (calls is! List) continue;
+      for (final call in calls) {
+        final row = history[++i];
+        final fn = call['function'];
+        final name = fn['name'] as String;
+        if (!readable(name) || row['tool_call_id'] != call['id']) continue;
+        final result = jsonDecode(row['content']);
+        if (result is Map &&
+            (result.containsKey('error') || result['status'] != null)) {
+          continue;
+        }
+        final step = completed.where((s) => s.name == name).firstOrNull;
+        if (step == null) continue;
+        completed.remove(step);
+        results.add({
+          'name': name,
+          'arguments': fn['arguments'],
+          'queried_at': step.started.toIso8601String(),
+          'data': result,
+        });
+      }
+    }
+    var left = 16384;
+    for (final query in results.reversed) {
+      final size = utf8.encode(jsonEncode(query)).length;
+      if (size > left) continue;
+      queries.insert(0, query);
+      left -= size;
+    }
+  }
+
+  bool personal = false;
+  bool sourcesKnown = true;
+  bool needsConsent(String? target) => personal || recipient != target;
+  bool canResend(String? target, AgentAccess access) =>
+      sourcesKnown && !lost && (!needsConsent(target) || access.allowed);
+  final memorySources = <int>{};
+  bool get hasProposal => proposals.isNotEmpty || _hadProposal;
   final thoughts = <int, String>{};
   int round = 0;
   final missing = <String, List<String>>{};
@@ -171,27 +223,48 @@ class AgentTurn {
 
   bool get attached => photos.isNotEmpty || file != null;
 
-  /// 带入后续提问的问答。结果不随历史保留，所以注明查过什么，避免模型误称没查过。
-  List<Data> history({bool attachments = false}) {
+  List<Data> history({List<Data> replay = const [], int index = 0}) {
     if (!done || error != null) return const [];
     final checked = {
       for (final step in steps)
-        if (step.success == true && !step.guide) step.label
+        if (step.success == true &&
+            !step.guide &&
+            !step.name.startsWith('propose_') &&
+            !replay.any((q) => q['name'] == step.name))
+          step.label
     };
     return [
-      if (attachments)
-        userMessage
-      else
+      {
+        'role': 'user',
+        'content': [
+          question,
+          if (photos.isNotEmpty || lostPhotos > 0)
+            '（当时附有 ${photos.length + lostPhotos} 张照片，未随历史保留）',
+          if (file?.name ?? lostFile case final name?) '（当时附有文件《$name》，未随历史保留）',
+        ].join('\n')
+      },
+      for (final (i, query) in replay.indexed) ...[
         {
-          'role': 'user',
-          'content': [
-            question,
-            if (photos.isNotEmpty || lostPhotos > 0)
-              '（当时附有 ${photos.length + lostPhotos} 张照片，未随历史保留）',
-            if (file?.name ?? lostFile case final name?)
-              '（当时附有文件《$name》，未随历史保留）',
-          ].join('\n')
+          'role': 'assistant',
+          'content': '',
+          'tool_calls': [
+            {
+              'id': 'history_${index}_$i',
+              'type': 'function',
+              'function': {
+                'name': query['name'],
+                'arguments': query['arguments']
+              }
+            }
+          ]
         },
+        {
+          'role': 'tool',
+          'tool_call_id': 'history_${index}_$i',
+          'content': jsonEncode(
+              {'queried_at': query['queried_at'], 'data': query['data']})
+        },
+      ],
       {'role': 'assistant', 'content': answer},
       if (checked.isNotEmpty)
         {
@@ -202,19 +275,26 @@ class AgentTurn {
   }
 
   /// 存入本机历史。思考过程、照片和文件正文不保存，提案过期后也不能再执行。
-  Data toJson(Iterable<Data> results) => {
+  Data toJson() => {
         'question': question,
         'answer': answer,
         'ms': elapsed.inMilliseconds,
         'photos': photos.length + lostPhotos,
         'file': file?.name ?? lostFile,
-        'proposal': proposals.isNotEmpty || _hadProposal,
+        'proposal': hasProposal,
+        if (sourcesKnown)
+          'context': {
+            'personal': personal,
+            if (recipient != null) 'recipient': recipient,
+            if (queries.isNotEmpty) 'queries': queries,
+            'memories': memorySources.toList(),
+          },
         'steps': [
           for (final s in steps)
             {
               'label': s.label,
               'name': s.name,
-              'query': s.query,
+              'query': s.name == recallName ? '' : s.query,
               'round': s.round,
               'ok': s.success,
               'skipped': s.skipped,
@@ -226,7 +306,7 @@ class AgentTurn {
         'missing': missing,
         'sources': sourceNotes,
         'busy': [for (final b in busy) b.toJson()],
-        'results': [...results],
+        'results': [...receipts],
       };
 
   factory AgentTurn.fromJson(Map data) {
@@ -251,9 +331,20 @@ class AgentTurn {
               importance: b['importance'],
               editable: false)
       ];
+    final sources = data['context'];
+    turn.sourcesKnown = sources != null;
+    if (sources != null) {
+      turn.personal = sources['personal'];
+      turn.recipient = sources['recipient'];
+      turn.queries.addAll(List<Data>.from(sources['queries'] ?? const []));
+      turn.memorySources.addAll(List<int>.from(sources['memories']));
+    }
+    turn.receipts.addAll(List<Data>.from(data['results']));
     for (final s in data['steps']) {
       turn.steps.add(AgentStep(s['label'],
-          name: s['name'], query: s['query'], round: s['round'])
+          name: s['name'],
+          query: s['name'] == recallName ? '' : s['query'],
+          round: s['round'])
         ..finish(s['ok'])
         ..saved = true
         ..skipped = s['skipped']
@@ -309,6 +400,9 @@ class AgentTurn {
 
   void cancelWait() {
     access.cancel();
+    if (pendingReceipt case final wait? when !wait.isCompleted) {
+      wait.complete('已停止');
+    }
     if (memoryAsk case final ask? when !ask.isCompleted) ask.complete(null);
   }
 

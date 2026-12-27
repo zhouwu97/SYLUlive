@@ -6,7 +6,6 @@ import 'package:agent_core/agent_core.dart';
 import 'package:dio/dio.dart' show CancelToken;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -15,31 +14,33 @@ import '../../providers/edu_provider.dart';
 import '../../screens/publish/market_publish_form.dart';
 import '../../services/post_draft_service.dart';
 import '../../services/account_session_cleanup_coordinator.dart';
-import '../../services/schedule/notice_import.dart';
 import '../../platform/contracts/preferences_store.dart';
 import '../../theme/app_theme_tokens.dart';
+import 'agent_api.dart';
+import 'agent_api_settings.dart';
 import 'agent_attachment.dart';
 import 'agent_composer.dart';
 import 'agent_effort.dart';
+import 'agent_icon.dart';
+import 'agent_sidebar.dart';
 import 'agent_consent.dart';
 import 'agent_surface.dart';
-import 'agent_motion.dart';
 import 'agent_welcome.dart';
-import '../../widgets/app_page_background.dart';
+import '../../widgets/app_action_sheet.dart';
 import '../../widgets/app_bottom_sheet.dart';
-import '../../widgets/global_background_wrapper.dart';
 import '../academic/application/academic_session_controller.dart';
 import '../academic/application/academic_login_coordinator.dart';
 import '../academic/presentation/academic_login_dialog.dart';
 import 'agent_sync_sheet.dart';
 import 'agent_library.dart';
-import 'agent_memory.dart';
 import 'agent_repository.dart';
-import 'agent_skills.dart';
+import 'agent_run.dart';
 import 'agent_store.dart';
 import 'agent_tools.dart';
 import 'agent_turn.dart';
 import 'agent_messages.dart';
+
+enum _Menu { attachments, effort, chat }
 
 class AgentChat extends StatefulWidget {
   const AgentChat(
@@ -58,8 +59,7 @@ class _AgentChatState extends State<AgentChat> {
   final input = TextEditingController();
   final scroll = ScrollController();
   final turns = <AgentTurn>[];
-  // 提案执行结果，随所属轮次带入后续提问。
-  final results = <(AgentTurn, Data)>[];
+  bool temporary = false;
   late AgentConfig config = widget.initial;
   late final academic = context.read<AcademicSessionController>();
   late int generation;
@@ -67,14 +67,23 @@ class _AgentChatState extends State<AgentChat> {
   Route<bool>? syncRoute;
   late final registry = proposalRegistry(() => current ? generation : -1);
   String? error;
-  late final access = AgentAccess(
-      widget.prefs, AgentConfigRepository.consentKey(widget.repo.user));
-  String? get effort => selectedEffort(
-      config.model, widget.prefs.getString(agentEffortKey) ?? 'medium');
+  late final apiStore = AgentApiStore(widget.repo.user);
+  AgentApi? savedApi;
+  AgentApi? get api => savedApi?.enabled == true ? savedApi : null;
+  bool loading = true, failed = false, savingEffort = false;
+  late AgentAccess access = newAccess();
+  AgentAccess newAccess() => AgentAccess(
+      widget.prefs,
+      api?.consentKey(widget.repo.user) ??
+          AgentConfigRepository.consentKey(widget.repo.user),
+      receiver: api?.base);
+  String get model => api?.model ?? config.model;
+  String? get effort => api == null
+      ? config.builtinEffort(widget.prefs.getString(agentEffortKey))
+      : api!.effort;
   final photos = <AgentPhoto>[];
   AgentFile? file;
-  bool menu = false;
-  bool effortMenu = false;
+  _Menu? menu;
   final focus = FocusNode();
   late final draftStore = PostDraftService.marketplace(widget.repo.user);
   PostDraft? savedDraft;
@@ -82,26 +91,75 @@ class _AgentChatState extends State<AgentChat> {
   String? chatId;
   bool library = false;
   Route<bool>? draftRoute;
-  AgentBudget? budget;
-  HttpClient? client;
-  CancelToken? cancel;
+  CampusAgentRun? running;
   bool picking = false, closed = false;
   bool get current =>
       mounted &&
       !closed &&
       widget.repo.current &&
       academic.contextGeneration == generation;
-  bool get busy => budget != null;
-  bool get exhausted =>
-      !config.unlimited &&
-      config.remaining == 0 &&
-      DateTime.now().isBefore(config.resetAt);
+  bool get busy => running != null;
+  bool get exhausted => config.exhausted(api);
+
+  Future<void> loadApi() async {
+    setState(() => loading = true);
+    try {
+      savedApi = await apiStore.load();
+      failed = false;
+    } catch (_) {
+      failed = true;
+    }
+    if (current) setState(() => loading = false);
+  }
+
+  Future<void> settings() async {
+    if (!current || busy || picking || savingEffort) return;
+    focus.unfocus();
+    library = true;
+    final result = await Navigator.push<(AgentApi?,)>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => AgentApiSettings(
+                config: config,
+                saved: savedApi,
+                store: apiStore,
+                prefs: widget.prefs,
+                current: () => current)));
+    library = false;
+    if (!current || result == null) return;
+    setState(() {
+      final before = api;
+      savedApi = result.$1;
+      if (before?.recipient != api?.recipient) {
+        newChat();
+        access = newAccess();
+      }
+    });
+  }
+
+  Future<void> selectEffort(String level) async {
+    if (!current || busy || savingEffort) return;
+    final next = api?.select(effort: level);
+    setState(() => savingEffort = true);
+    try {
+      if (next == null) {
+        await widget.prefs.setString(agentEffortKey, level);
+      } else {
+        await apiStore.save(next);
+        if (current) savedApi = next;
+      }
+    } catch (_) {
+      if (current) error = '思考强度保存失败，请重试';
+    }
+    if (current) setState(() => savingEffort = false);
+  }
 
   @override
   void initState() {
     super.initState();
     generation = academic.contextGeneration;
     academic.addListener(checkSession);
+    loadApi();
     loadLocal();
     AccountSessionCleanupCoordinator.instance.register(this, closeSession);
   }
@@ -122,15 +180,13 @@ class _AgentChatState extends State<AgentChat> {
 
   void newChat() {
     access.conversation = false;
-    results.clear();
     chatId = null;
     turns.clear();
     photos.clear();
     input.clear();
     file = null;
     error = null;
-    menu = false;
-    effortMenu = false;
+    menu = null;
   }
 
   void checkSession() {
@@ -165,10 +221,7 @@ class _AgentChatState extends State<AgentChat> {
   }
 
   void stop() {
-    turns.lastOrNull?.cancelWait();
-    budget?.cancel();
-    client?.close(force: true);
-    cancel?.cancel();
+    running?.stop();
   }
 
   @override
@@ -195,18 +248,15 @@ class _AgentChatState extends State<AgentChat> {
     });
   }
 
-  void toggleMenu() {
+  void toggleMenu(_Menu value) {
     if (!current) return;
     focus.unfocus();
-    setState(() {
-      menu = !menu;
-      effortMenu = false;
-    });
+    setState(() => menu = menu == value ? null : value);
   }
 
   Future<void> attach(AttachmentSource source) async {
     setState(() {
-      menu = false;
+      menu = null;
       picking = true;
       error = null;
     });
@@ -238,29 +288,174 @@ class _AgentChatState extends State<AgentChat> {
     });
   }
 
-  Future<void> openLibrary() async {
-    focus.unfocus();
+  Future<void> openMemory() async {
     await store.ready;
     if (!mounted || !current) return;
+    await covered(() => Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => AgentMemoryPage(store, widget.prefs))));
+    if (current) setState(() {});
+  }
+
+  /// 打开盖在对话上的页面或弹窗，换账号时随对话一起关闭。
+  Future<T> covered<T>(Future<T> Function() open) async {
     library = true;
-    final chat = await showAgentLibrary(context, store, widget.prefs);
-    library = false;
-    if (chat == null || !current || busy) return;
+    try {
+      return await open();
+    } finally {
+      library = false;
+    }
+  }
+
+  Future<void> manage(Data chat) => covered(() async {
+        final action = await showAppActionSheet<String>(
+            context: context,
+            title: AgentStore.nameOf(chat),
+            actions: [
+              AppSheetAction('pin', chat['pinned'] == true ? '取消置顶' : '置顶'),
+              const AppSheetAction('rename', '重命名'),
+              const AppSheetAction('delete', '删除', danger: true),
+            ]);
+        if (!mounted || !current) return;
+        switch (action) {
+          case 'pin':
+            await pinChat(context, store, chat);
+          case 'rename':
+            await renameChat(context, store, chat);
+          case 'delete':
+            if (await deleteChat(context, store, chat)) chatRemoved(chat);
+        }
+      });
+
+  Future<void> clearChats() => covered(() async {
+        if (!await confirmRemoval(context, '清除全部对话？', '清除') ||
+            !mounted ||
+            !current) {
+          return;
+        }
+        await attemptStore(context, store.clearChats);
+        chatRemoved(null);
+      });
+
+  void openChat(Data chat) {
+    if (!current || busy || picking) return;
+    if (chat['id'] == chatId) return;
     setState(() {
       newChat();
+      temporary = false;
       chatId = chat['id'];
       for (final data in chat['turns']) {
-        final turn = AgentTurn.fromJson(data);
-        turns.add(turn);
-        results.addAll(
-            [for (final r in data['results']) (turn, Data.from(r as Map))]);
+        turns.add(AgentTurn.fromJson(data));
       }
     });
     bottom(force: true);
   }
 
+  /// 正在看的对话被删除后回到新对话，避免下次提问又把它存回来。
+  void chatRemoved(Data? chat) {
+    if (current && (chat == null || chat['id'] == chatId) && !temporary) {
+      setState(newChat);
+    }
+  }
+
+  Future<void> chooseAccess() async {
+    final always = widget.prefs.getBool(access.key) == true;
+    final value = await covered(() => showAppActionSheet<bool>(
+            context: context,
+            title: '读取个人资料 · ${api?.base.host ?? '内置 AI'}',
+            actions: [
+              AppSheetAction(false, '每次询问',
+                  subtitle: '用到课表、成绩等资料时先问你', selected: !always),
+              AppSheetAction(true, '始终允许',
+                  subtitle: '不再询问，用到的资料直接发给当前模型服务', selected: always),
+            ]));
+    if (value == null || !current) return;
+    await widget.prefs.setBool(access.key, value);
+    if (!current) return;
+    setState(() {
+      if (!value) access.conversation = false;
+    });
+  }
+
+  AgentSidebar sidebar(void Function([VoidCallback? after]) close) {
+    final memory = widget.prefs.getBool(AgentStore.memoryKey(store.user));
+    return AgentSidebar(
+        store: store,
+        currentId: chatId,
+        entries: [
+          (
+            AgentIcons.server,
+            '模型与接口',
+            api == null ? '内置 AI' : '自己的 API',
+            () => close(settings)
+          ),
+          (
+            AgentIcons.bookmark,
+            '记忆',
+            memory == true ? '${store.memories.length} 条' : '未开启',
+            () => close(openMemory)
+          ),
+          (
+            AgentIcons.lock,
+            '资料授权',
+            widget.prefs.getBool(access.key) == true
+                ? '始终允许'
+                : access.conversation
+                    ? '本次对话'
+                    : '每次询问',
+            chooseAccess
+          ),
+        ],
+        onOpen: (chat) => close(() => openChat(chat)),
+        manage: manage,
+        clear: clearChats,
+        onNew: () => close(() {
+              if (current && !busy) setState(newChat);
+            }));
+  }
+
+  Widget chatMenu() {
+    final chat =
+        store.chats.where((c) => !temporary && c['id'] == chatId).firstOrNull;
+    AgentMenuItem item(AgentIcons icon, String label, VoidCallback run,
+            {bool danger = false}) =>
+        (
+          icon: icon,
+          label: label,
+          danger: danger,
+          onTap: () {
+            setState(() => menu = null);
+            run();
+          }
+        );
+    return AgentMenuList([
+      item(
+          AgentIcons.temporary,
+          temporary ? '退出临时对话' : '临时对话',
+          () => setState(() {
+                newChat();
+                temporary = !temporary;
+              })),
+      if (chat != null) ...[
+        item(AgentIcons.pin, chat['pinned'] == true ? '取消置顶' : '置顶',
+            () => pinChat(context, store, chat)),
+        item(AgentIcons.pencil, '重命名',
+            () => covered(() => renameChat(context, store, chat))),
+        item(
+            AgentIcons.trash,
+            '删除',
+            () => covered(() async {
+                  if (await deleteChat(context, store, chat)) chatRemoved(chat);
+                }),
+            danger: true),
+      ]
+    ], width: 190);
+  }
+
   /// 每轮结束后保存，失败的提问不进历史。
   Future<void> saveChat() async {
+    if (temporary) return;
     final done = turns.where((t) => t.done && t.error == null).toList();
     if (done.isEmpty) return;
     final now = DateTime.now();
@@ -272,13 +467,7 @@ class _AgentChatState extends State<AgentChat> {
           .replaceAll(RegExp(r'[*#`|>]'), '')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim(),
-      'turns': [
-        for (final t in done)
-          t.toJson([
-            for (final (owner, data) in results)
-              if (owner == t) data
-          ])
-      ]
+      'turns': [for (final t in done) t.toJson()]
     };
     try {
       // 立即转成普通数据，之后的界面变化不影响已存内容。
@@ -324,7 +513,7 @@ class _AgentChatState extends State<AgentChat> {
         isDismissible: false,
         enableDrag: false,
         useSafeArea: true,
-        backgroundColor: AppThemeTokens.of(context).card,
+        backgroundColor: AppThemeTokens.of(context).background,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (ctx) {
@@ -366,18 +555,6 @@ class _AgentChatState extends State<AgentChat> {
     return '草稿已保存，尚未发布';
   }
 
-  /// 只在对话授权或始终授权后附上，不含姓名和学号。
-  String _profile(EduProvider edu) {
-    final items = [
-      if (edu.college.isNotEmpty) '学院 ${edu.college}',
-      if (edu.major.isNotEmpty) '专业 ${edu.major}',
-      if (edu.grade.isNotEmpty) '年级 ${edu.grade}'
-    ];
-    return items.isEmpty
-        ? ''
-        : '用户的教务资料：${items.join('，')}。涉及本人学院、专业或年级时直接使用，不要再问。';
-  }
-
   Future<void> refresh() async {
     try {
       final latest = await widget.repo.load();
@@ -397,24 +574,22 @@ class _AgentChatState extends State<AgentChat> {
   }
 
   Future<void> send({AgentTurn? retry, String? prompt}) async {
-    if (!current || busy || picking || exhausted) return;
+    if (!current || busy || picking || exhausted || savingEffort || library) {
+      return;
+    }
+    if (retry != null && !retry.canResend(api?.recipient, access)) return;
     final fromInput = retry == null && prompt == null;
     final question = retry?.question ?? prompt ?? input.text.trim();
     final turn = AgentTurn(question.isEmpty ? '请根据附件内容帮我处理' : question,
         photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
-        file: fromInput ? file : retry?.file);
+        file: fromInput ? file : retry?.file)
+      ..personal = retry?.needsConsent(api?.recipient) ?? false;
     final repo = widget.repo;
     final edu = context.read<EduProvider>();
     final schedule = context.read<CourseScheduleProvider>();
     focus.unfocus();
-    effortMenu = false;
-    final connection = client = HttpClient();
-    final task = budget = AgentBudget(
-        deadline: Duration(seconds: config.seconds), maxRequests: config.calls);
-    final token = cancel = CancelToken();
-    bool active() => current && task.active;
     setState(() {
-      menu = false;
+      menu = null;
       if (fromInput) {
         input.clear();
         photos.clear();
@@ -445,273 +620,211 @@ class _AgentChatState extends State<AgentChat> {
             '',
         revision: generation,
         current: () => current && turns.contains(turn),
-        cancel: token,
+        cancel: CancelToken(),
         openDraft: openDraft,
         openSyncLogin: openSyncLogin,
         openAcademicLogin: openAcademicLogin,
         turn: turn,
         access: access,
         onProgress: () {
-          if (!active()) return;
+          if (running?.active != true) return;
           setState(() => turn.answer = '');
           bottom(force: turn.access.pending != null);
         });
-
-    final skill = AgentSkill.command(turn.question, config.skills);
-    if (skill != null) {
-      turn.steps.add(AgentStep(agentToolLabel(loadSkillName),
-          name: loadSkillName, query: skill.name)
-        ..finish(true)
-        ..detail = '');
-    }
-    final skills = skill == null ? config.skills : const <AgentSkill>[];
-    // 最近五轮问答。最近一次附件随历史重发，追问时仍看得到，更早的只留名称。
-    final previous =
-        turns.where((t) => t != turn && t.done && t.error == null).toList();
-    final recent =
-        previous.skip(previous.length > 5 ? previous.length - 5 : 0).toList();
-    final withFiles = recent.where((t) => t.attached).lastOrNull;
-    final past = [
-      for (final t in recent) ...[
-        ...t.history(attachments: t == withFiles),
-        for (final (owner, data) in results)
-          if (owner == t) data
-      ]
-    ];
-    var firstCall = true;
-    try {
-      await store.ready;
-      final memoryKey = AgentStore.memoryKey(repo.user);
-      if (!store.broken && widget.prefs.getBool(memoryKey) == null) {
-        final ask = turn.memoryAsk = Completer();
-        turn.watch.stop();
-        if (active()) setState(() {});
-        final choice = await task.userWait(ask.future);
-        turn.watch.start();
-        if (choice != null) await widget.prefs.setBool(memoryKey, choice);
-        if (active()) setState(() {});
-      }
-      final useMemory =
-          !store.broken && widget.prefs.getBool(memoryKey) == true;
-      final known = List.of(store.memories);
-      final endpoint =
-          AgentEndpoint(repo.auth.token!, config.model, await repo.version);
-      final result = await AgentRuntime(
-          tools: tools.register(config.tools, task, skills: skills),
-          maxSteps: config.rounds,
-          maxToolsPerRound: config.perRound,
-          budget: task,
-          active: active,
-          offered: tools.offered,
-          onTool: (_) {},
-          onStage: (_) {},
-          validate: (_, __) {},
-          model: (messages, schemas, round) {
-            firstCall = round == 0;
-            turn.round = round;
-            return requestAgentModel(ModelExchange(connection, task), endpoint,
-                messages, schemas, effort, (partial) {
-              if (!active()) return;
-              setState(() {
-                // 推理摘要可能是英文过程标签或带 Markdown 记号，只展示中文说明。
-                final thought = partial.publicReasoning
-                    .replaceAll(RegExp(r'[*#`]'), '')
-                    .trim();
-                if (thought.contains(RegExp(r'[\u4e00-\u9fff]'))) {
-                  turn.thoughts[round] = thought;
-                }
-                turn.answer = beforeToolProtocol(
-                    splitMemory(partial.text, streaming: true).$1);
-              });
-              bottom();
-            });
-          }).execute([
-        {
-          'role': 'system',
-          'content':
-              '${config.prompt}\n当前时间 ${DateTime.now().toIso8601String()}。日期范围左闭右开。不得声称提案已执行。工具未同步时请说明同步入口。提案有效期五分钟。${access.allowed ? _profile(edu) : ''}${skill?.instruction ?? AgentSkill.directory(skills)}${useMemory ? memoryPrompt(known) : ''}'
-        },
-        ...past,
-        turn.userMessage,
-      ]);
-      task.check();
-      if (!current) return;
-      final (answer, note) = splitMemory(result.text);
-      turn.answer = answer.isEmpty ? '好的。' : answer;
-      if (useMemory) {
-        final used = [
-          for (final i in note.used.toSet())
-            if (i > 0 && i <= known.length) known[i - 1].text
-        ];
-        if (used.isNotEmpty) {
-          turn.steps.insert(
-              turn.steps.lastIndexWhere((s) => s.name == loadSkillName) + 1,
-              AgentStep(agentToolLabel(recallName),
-                  name: recallName, query: used.join('；'))
-                ..finish(true)
-                ..detail = '${used.length} 条');
-        }
-        turn.remembered
-            .addAll(await remember(store, note.drafts, turn.question, known));
-        if (!current) return;
-      }
-      turn.finish();
-      unawaited(saveChat());
-    } catch (e) {
-      if (!current) return;
-      turn.finish(
-          failure: task.active
-              ? switch (e) {
-                  AgentProblem p => p.failureMessage(firstCall),
-                  NoticeImportException n => n.message,
-                  AiEndpointException a => a.message,
-                  _ => '请求未完成，请检查网络后重试',
-                }
-              : task.stopReason ??
-                  (task.expired ? task.timeoutMessage : '已停止'));
-    } finally {
-      connection.close(force: true);
-      if (current) {
-        setState(() {});
-        bottom();
-        await refresh();
-        if (current) {
-          setState(() {
-            budget = null;
-            client = null;
-            cancel = null;
-          });
-        }
+    final run = running = CampusAgentRun(
+        config: config,
+        api: api,
+        tools: tools,
+        store: store,
+        previous: turns.take(turns.length - 1),
+        temporary: temporary,
+        effort: effort,
+        changed: () {
+          if (!current) return;
+          setState(() {});
+          bottom(
+              force: turn.pendingReceipt != null ||
+                  turn.memoryAsk?.isCompleted == false);
+        });
+    await run.execute(() async {
+      final version = await repo.version;
+      if (!current) throw const AgentProblem('login_required');
+      return AgentEndpoint(repo.auth.token!, config.model, version);
+    });
+    if (!current || running != run) return;
+    if (turn.error == null) {
+      for (final old
+          in turns.reversed.where((t) => t.done && t.error == null).skip(3)) {
+        old.queries.clear();
       }
     }
+    setState(() {});
+    bottom();
+    await Future.wait([if (turn.error == null) saveChat(), refresh()]);
+    if (current) setState(() => running = null);
   }
 
   @override
   Widget build(BuildContext context) {
     if (closed) return const SizedBox.shrink();
-    final ready = !busy && !picking && !exhausted;
+    if (loading || failed) {
+      return AgentLayout(
+          quota: loading ? '正在准备' : '读取失败',
+          onClear: null,
+          composer: const SizedBox.shrink(),
+          content: Center(
+              child: loading
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Text('无法读取系统安全存储'),
+                      TextButton(onPressed: loadApi, child: const Text('重试')),
+                      TextButton(
+                          onPressed: () => setState(() => failed = false),
+                          child: const Text('本次使用内置 AI'))
+                    ])));
+    }
+    final ready = !busy && !picking && !exhausted && !savingEffort;
     final ask = ready ? (String prompt) => send(prompt: prompt) : null;
-    return AppPageBackground(builder: (ctx) {
-      final wall = AppPageBackground.showsWallpaper(ctx);
-      final theme = Theme.of(ctx);
-      return AgentStyle(
-          wallpaper: wall,
-          child: Theme(
-              data: wall ? theme : AgentStyle.plain(theme),
-              child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: (theme.brightness == Brightness.dark
-                          ? SystemUiOverlayStyle.light
-                          : SystemUiOverlayStyle.dark)
-                      .copyWith(
-                          statusBarColor: Colors.transparent,
-                          systemNavigationBarColor: Colors.transparent),
-                  child: Scaffold(
-                      backgroundColor: wall ? Colors.transparent : null,
-                      body: AgentLayout(
-                          headerBackdrop:
-                              wall ? const CustomBackgroundLayer() : null,
-                          right: effortMenu,
-                          quota: config.quota,
-                          onTitle: busy || picking ? null : openLibrary,
-                          onClear:
-                              busy || picking ? null : () => setState(newChat),
-                          dismiss: () =>
-                              setState(() => menu = effortMenu = false),
-                          menu: menu
-                              ? AttachmentMenu(
-                                  pick: attach,
-                                  canPhoto: photos.length < 3,
-                                  canFile: file == null)
-                              : effortMenu && effort != null
-                                  ? EffortMenu(
-                                      model: config.model,
-                                      value: effort!,
-                                      select: (level) {
-                                        widget.prefs
-                                            .setString(agentEffortKey, level);
-                                        setState(() {});
-                                      })
-                                  : null,
-                          content: turns.isEmpty
-                              ? AgentWelcome(
-                                  data: scheduleOverview(
-                                      ctx.watch<CourseScheduleProvider>()),
-                                  openDraft: savedDraft == null
-                                      ? null
-                                      : () => openDraft(savedDraft!),
-                                  onSelect: ask)
-                              : SingleChildScrollView(
-                                  controller: scroll,
-                                  keyboardDismissBehavior:
-                                      ScrollViewKeyboardDismissBehavior.onDrag,
-                                  padding: EdgeInsets.fromLTRB(
-                                      16, agentHeaderHeight(ctx), 16, 16),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        for (final turn in turns)
-                                          AgentMessages(turn,
-                                              key: ObjectKey(turn),
-                                              registry: registry,
-                                              undo: undoMemory,
-                                              retry: ready && !turn.lost
-                                                  ? () => send(retry: turn)
-                                                  : null,
-                                              edit: ready
-                                                  ? () => edit(turn)
-                                                  : null,
-                                              ask: ask, onResult: (data) {
-                                            if (current) {
-                                              results.add((turn, data));
-                                              saveChat();
-                                            }
-                                          })
-                                      ])),
-                          composer:
-                              Column(mainAxisSize: MainAxisSize.min, children: [
-                            if (exhausted || error != null)
-                              AgentGlass(
-                                  child: ListTile(
-                                      title: Text(exhausted
-                                          ? const AgentProblem(
-                                                  'agent_daily_limit')
-                                              .message
-                                          : error!),
-                                      trailing: AiPressable(
-                                          onTap: () {
-                                            setState(() => error = null);
-                                            refresh();
-                                          },
-                                          child: const Padding(
-                                              padding: EdgeInsets.all(12),
-                                              child: Text('刷新'))))),
-                            AgentComposer(
-                                input: input,
-                                focus: focus,
-                                photos: photos,
-                                file: file,
-                                remove: (i) => setState(() {
-                                      if (i == photos.length) {
-                                        file = null;
-                                      } else {
-                                        photos.removeAt(i);
-                                      }
-                                    }),
-                                menu: menu,
-                                toggleMenu: toggleMenu,
-                                effort: effort,
-                                effortOpen: effortMenu,
-                                toggleEffort: () {
-                                  setState(() {
-                                    effortMenu = !effortMenu;
-                                    menu = false;
-                                  });
-                                },
-                                send: ready ? send : null,
-                                stop: busy ? stop : null,
-                                picking: picking)
-                          ]))))));
-    });
+    final idle = !busy && !picking && !savingEffort;
+    return AgentLayout(
+        quota: api == null ? config.quota : '自己的 API',
+        temporary: temporary,
+        sidebar: idle ? sidebar : null,
+        onClear: idle ? () => setState(newChat) : null,
+        onMore: idle ? () => toggleMenu(_Menu.chat) : null,
+        dismiss: () => setState(() => menu = null),
+        menuAt: switch (menu) {
+          _Menu.chat => Alignment.topRight,
+          _Menu.effort => Alignment.bottomRight,
+          _ => Alignment.bottomLeft
+        },
+        menu: switch (menu) {
+          null => null,
+          _Menu.chat => chatMenu(),
+          _Menu.attachments => AttachmentMenu(
+              pick: attach, canPhoto: photos.length < 3, canFile: file == null),
+          _Menu.effort => effort == null
+              ? null
+              : EffortMenu(
+                  model: model,
+                  levels: api == null ? config.levels : null,
+                  value: effort!,
+                  onConfig: idle
+                      ? () {
+                          setState(() => menu = null);
+                          settings();
+                        }
+                      : null,
+                  select: selectEffort)
+        },
+        content: turns.isEmpty
+            ? AgentWelcome(
+                data: scheduleOverview(context.watch<CourseScheduleProvider>()),
+                temporary: temporary,
+                showPrompts: menu == null,
+                pickNotice: ready &&
+                        !temporary &&
+                        api == null &&
+                        config.tools.containsKey('propose_exam_import')
+                    ? () => attach(AttachmentSource.gallery)
+                    : null,
+                openDraft: temporary || savedDraft == null
+                    ? null
+                    : () => openDraft(savedDraft!),
+                onSelect: ask)
+            : Builder(
+                builder: (context) => SingleChildScrollView(
+                    controller: scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                        20,
+                        MediaQuery.paddingOf(context).top + 8,
+                        20,
+                        MediaQuery.paddingOf(context).bottom + 8),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final turn in turns)
+                            AgentMessages(turn,
+                                key: ObjectKey(turn),
+                                registry: registry,
+                                undo: undoMemory,
+                                retry: ready &&
+                                        turn.canResend(api?.recipient, access)
+                                    ? () => send(retry: turn)
+                                    : null,
+                                edit: ready ? () => edit(turn) : null,
+                                ask: ask, onResult: (result) {
+                              final wait = turn.pendingReceipt;
+                              if (current &&
+                                  wait != null &&
+                                  !wait.isCompleted) {
+                                wait.complete(result);
+                              }
+                            })
+                        ]))),
+        composer: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (exhausted)
+            TextButton(
+                onPressed: settings, child: const Text('内置次数已用完，使用自己的 API')),
+          if (error != null || exhausted)
+            _Notice(
+                exhausted
+                    ? const AgentProblem('agent_daily_limit').message
+                    : error!, () {
+              setState(() => error = null);
+              refresh();
+            }),
+          AgentComposer(
+              input: input,
+              focus: focus,
+              photos: photos,
+              file: file,
+              remove: (i) => setState(() {
+                    if (i == photos.length) {
+                      file = null;
+                    } else {
+                      photos.removeAt(i);
+                    }
+                  }),
+              menu: menu == _Menu.attachments,
+              toggleMenu: () => toggleMenu(_Menu.attachments),
+              model: model,
+              effort: effort,
+              effortOpen: menu == _Menu.effort,
+              toggleEffort: () => toggleMenu(_Menu.effort),
+              send: ready ? send : null,
+              stop: busy ? stop : null,
+              picking: picking)
+        ]));
+  }
+}
+
+/// 输入框上方的一条提示，额度用完或读取附件失败时出现。
+class _Notice extends StatelessWidget {
+  const _Notice(this.text, this.refresh);
+  final String text;
+  final VoidCallback refresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppThemeTokens.of(context);
+    return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: AgentGlass(
+            height: null,
+            radius: 18,
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(text,
+                          style: TextStyle(
+                              fontSize: 14,
+                              height: 1.45,
+                              color: t.textPrimary))),
+                  TextButton(onPressed: refresh, child: const Text('刷新'))
+                ]))));
   }
 }

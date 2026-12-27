@@ -1,84 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../platform/contracts/external_navigator.dart';
+import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
-import '../../widgets/app_bottom_sheet.dart';
-import '../../widgets/state_placeholder.dart';
+import '../../widgets/app_art_icon.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_tile.dart';
 import 'laundry_controller.dart';
-import 'ujing_api.dart';
+import 'dorm_platform.dart';
 import 'laundry_widgets.dart';
+import 'penguin_api.dart';
+import 'ujing_api.dart';
+import 'water_service.dart';
 
-Future<int?> laundrySheetTime(
-    BuildContext context, DateTime? finish, bool current,
-    {bool chooseOnly = false}) async {
-  String input = '';
-  String? error;
-  return showAppModalBottomSheet<int>(
-      context: context,
-      routeSettings: const RouteSettings(name: 'dorm/alarm'),
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => StatefulBuilder(
-          builder: (context, setState) => SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                      20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('取衣提醒',
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 10),
-                        Text(
-                            '${current ? "设置后将替换已有提醒。" : ""}按预计时间发送一次本机通知，暂停或提前结束不会自动调整。'),
-                        const SizedBox(height: 18),
-                        if (finish == null)
-                          TextField(
-                              autofocus: true,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(3)
-                              ],
-                              onChanged: (s) => input = s,
-                              decoration: InputDecoration(
-                                  labelText: '多少分钟后提醒', errorText: error)),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                            onPressed: () {
-                              final minutes = int.tryParse(input) ?? 0;
-                              if (finish == null &&
-                                  (minutes < 1 || minutes > 180)) {
-                                setState(() => error = '请输入 1 至 180 分钟');
-                                return;
-                              }
-                              if (chooseOnly) {
-                                Navigator.pop(context, minutes);
-                                return;
-                              }
-                              final time = finish ??
-                                  DateTime.now()
-                                      .add(Duration(minutes: minutes));
-                              Navigator.pop(
-                                  context, time.millisecondsSinceEpoch);
-                            },
-                            child: Text(chooseOnly
-                                ? '确定'
-                                : finish == null
-                                    ? '设置提醒'
-                                    : '${clockTime(finish)} 提醒我')),
-                        if (current)
-                          TextButton(
-                              onPressed: () => Navigator.pop(context, 0),
-                              child: const Text('取消已有提醒')),
-                      ])))));
-}
+final ujingSupport = Uri.https('www.ujing.com.cn', '/12');
 
 Future<void> openUjing(BuildContext context, {Uri? link}) async {
   bool opened;
@@ -90,45 +28,93 @@ Future<void> openUjing(BuildContext context, {Uri? link}) async {
   }
   if (!opened && context.mounted) {
     AppFeedback.info(
-        link?.host == 'wx.zhinengxiyifang.cn'
-            ? '未能打开隐私政策，请在 U净 中查看。'
-            : '未能打开 U净，请用微信扫一扫机身二维码。',
+        switch (link?.scheme) {
+          'alipays' => '未能打开支付宝。请在支付宝搜索「U净生活」，点「扫一扫」。',
+          _ when link == ujingSupport => '请在浏览器访问 www.ujing.com.cn/12 查看官方客服。',
+          _ when link != null => '未能打开这个页面，请在官方 App 中查看。',
+          _ => '未能打开 U净，请确认已安装官方 App。',
+        },
         context: context);
   }
 }
 
-Future<T?> laundrySheet<T>(BuildContext context, Widget child) =>
-    showAppModalBottomSheet<T>(
-        context: context,
-        showDragHandle: true,
-        routeSettings: const RouteSettings(name: 'dorm/form'),
-        useSafeArea: true,
-        isScrollControlled: true,
-        builder: (context) => SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                    20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-                child: child,
-              ),
-            ));
+String favoriteName(FavoriteWasher item) =>
+    item.name.isNotEmpty ? item.name : '设备尾号 ${deviceTail(item.code)}';
 
-class ConnectUjing extends StatefulWidget {
-  const ConnectUjing(this.controller, {super.key});
-  final LaundryController controller;
+Future<void> connectUjing(BuildContext context, LaundryController model) =>
+    laundryPanel<void>(
+        context,
+        Builder(
+            builder: (context) => ConnectAccount(
+                brand: 'U净',
+                note: model.api.checkoutEnabled
+                    ? '绑一次，以后洗衣不用再跳小程序'
+                    : '绑一次，就能查空闲、价格和进度',
+                send: model.verification.sendCode,
+                bind: model.connect,
+                active: () => model.active,
+                onHelp: () => showSmsHelp(context),
+                privacy: Uri.parse(
+                    'https://wx.zhinengxiyifang.cn/static/user-agreement/app2.0/privacy_policy_20220311.html'))),
+        name: 'connect');
+
+void showSmsHelp(BuildContext context) => laundryPanel<void>(
+    context,
+    LaundryPanelBody('收不到验证码？', '先看手机的短信拦截记录，别反复重发', [
+      SettingsSection(footer: '在官方那边登录只对官方有效，这里查空闲和下单仍要用短信绑定。', children: [
+        SettingsTile(
+            art: AppArt.launch,
+            title: '打开 U净 App',
+            subtitle: '可以试试微信或 QQ 登录',
+            onTap: () => openUjing(context)),
+        SettingsTile(
+            art: AppArt.share,
+            title: '支付宝小程序 U净生活',
+            subtitle: '点「扫一扫」看单台机器',
+            onTap: () => openUjing(context, link: washerMiniProgram())),
+        SettingsTile(
+            art: AppArt.support,
+            title: '联系 U净 客服',
+            subtitle: '说明请求时间、运营商和号码尾号，不要提供验证码',
+            onTap: () => openUjing(context, link: ujingSupport)),
+      ]),
+    ]),
+    name: 'sms-help');
+
+/// 用手机号和短信验证码绑定一个平台账号。
+class ConnectAccount extends StatefulWidget {
+  const ConnectAccount(
+      {super.key,
+      required this.brand,
+      required this.note,
+      required this.send,
+      required this.bind,
+      this.active,
+      this.onHelp,
+      this.privacy});
+  final String brand, note;
+  final Future<void> Function(String phone) send;
+  final Future<void> Function(String phone, String code) bind;
+  final bool Function()? active;
+  final VoidCallback? onHelp;
+  final Uri? privacy;
 
   @override
-  State<ConnectUjing> createState() => _ConnectUjingState();
+  State<ConnectAccount> createState() => _ConnectAccountState();
 }
 
-class _ConnectUjingState extends State<ConnectUjing> {
+class _ConnectAccountState extends State<ConnectAccount> {
   final _phone = TextEditingController(), _code = TextEditingController();
-  bool _busy = false;
+  String? _progress;
+  bool get _busy => _progress != null;
   String? _error;
   String? _sentTo;
+  Timer? _countdown;
+  int _seconds = 0;
 
   @override
   void dispose() {
+    _countdown?.cancel();
     _phone.dispose();
     _code.dispose();
     super.dispose();
@@ -140,323 +126,198 @@ class _ConnectUjingState extends State<ConnectUjing> {
       setState(() => _error = '请输入 11 位手机号');
       return;
     }
-    if (!send && (_sentTo != phone || _code.text.isEmpty)) {
-      setState(() => _error = '请获取并填写此手机号的验证码');
-      return;
-    }
     setState(() {
-      _busy = true;
+      _progress = send ? '正在请求验证码…' : '绑定中…';
       _error = null;
     });
     try {
       if (send) {
-        await widget.controller.verification.sendCode(phone);
+        await widget.send(phone);
+        if (!mounted) return;
         _sentTo = phone;
-        if (mounted) _code.clear();
+        _code.clear();
+        _seconds = 60;
+        _countdown = Timer.periodic(const Duration(seconds: 1), (timer) {
+          setState(() => _seconds = (60 - timer.tick).clamp(0, 60));
+          if (_seconds == 0) timer.cancel();
+        });
       } else {
-        await widget.controller.connect(phone, _code.text);
-        if (mounted && widget.controller.active) Navigator.pop(context);
+        await widget.bind(phone, _code.text);
+        if (mounted && widget.active?.call() != false) Navigator.pop(context);
       }
     } on UjingFailure catch (e) {
       _error = e.message;
+    } on WaterFailure catch (e) {
+      _error = e.message;
+    } on PenguinFailure catch (e) {
+      _error = e.message;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _progress = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
-    InputDecoration field(String label, {Widget? suffix}) => InputDecoration(
-        hintText: label,
-        filled: true,
-        fillColor: t.card,
-        constraints: const BoxConstraints(minHeight: 50),
-        visualDensity: VisualDensity.standard,
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        suffixIcon: suffix);
-    final send = TextButton(
-        onPressed: _busy ? null : () => _submit(send: true),
-        child: Text(_sentTo == null ? '获取验证码' : '重新发送'));
     final compact = compactLaundry(context);
+    final send = LaundryLink(
+        _seconds > 0
+            ? '$_seconds 秒后重发'
+            : _sentTo == null
+                ? '获取验证码'
+                : '重新发送',
+        _busy || _seconds > 0 ? null : () => _submit(send: true));
+    final message = _error ??
+        (_sentTo == null ? null : '已请求发送，请看尾号 ${_sentTo!.substring(7)} 的短信');
     return PopScope(
         canPop: !_busy,
-        child: LaundryPanelBody(
-            '绑定 U净 账号',
-            '手机号和验证码直发 U净，登录令牌只存在这台手机。绑定后可查询附近洗衣房、套餐、收藏设备空闲和本人洗衣进度。',
-            [
-              TextField(
-                  controller: _phone,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11)
-                  ],
-                  onChanged: (_) {
-                    if (_sentTo != null) {
-                      setState(() {
-                        _sentTo = null;
-                        _code.clear();
-                      });
-                    }
-                  },
-                  decoration: field('U净 手机号')),
-              const SizedBox(height: 8),
-              TextField(
-                  controller: _code,
-                  enabled: !_busy,
-                  obscureText: true,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: field('短信验证码', suffix: compact ? null : send)),
-              if (compact) Align(alignment: Alignment.centerRight, child: send),
-              if (_error != null)
-                Text(_error!, style: TextStyle(color: t.error)),
-              if (_busy) const LinearProgressIndicator(),
-              TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => openUjing(context,
-                          link: Uri.parse(
-                              'https://wx.zhinengxiyifang.cn/static/user-agreement/app2.0/privacy_policy_20220311.html')),
-                  child: const Text('查看 U净 隐私政策')),
-            ],
-            footer: LaundryButton(
-                '绑定', _busy ? null : () => _submit(send: false))));
+        child: LaundryPanelBody('绑定 ${widget.brand} 账号', widget.note, [
+          SettingsSection(children: [
+            LaundryField('手机号',
+                controller: _phone,
+                enabled: !_busy,
+                digits: true,
+                limit: 11,
+                hint: '11 位手机号',
+                onChanged: (_) => setState(() {
+                      _error = null;
+                      _sentTo = null;
+                      _code.clear();
+                    })),
+            LaundryField('验证码',
+                controller: _code,
+                enabled: !_busy,
+                digits: true,
+                obscure: true,
+                hint: '短信里的数字',
+                suffix: compact ? null : send,
+                onChanged: (_) => setState(() => _error = null)),
+            if (compact) Center(child: send),
+          ]),
+          if (message != null)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 14),
+                child: Row(children: [
+                  Icon(
+                      _error == null
+                          ? Icons.check_rounded
+                          : Icons.error_outline_rounded,
+                      size: 18,
+                      color: _error == null
+                          ? AppColors.successText(t.isDark)
+                          : t.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Semantics(
+                          liveRegion: true,
+                          child: Text(message,
+                              style: laundryNote(context).copyWith(
+                                  color: _error == null ? null : t.error)))),
+                ])),
+          LaundryButton(
+              _progress ?? '绑定',
+              _busy || _sentTo != _phone.text || _code.text.isEmpty
+                  ? null
+                  : () => _submit(send: false)),
+          if (widget.onHelp case final help?)
+            LaundryLink(
+                '收不到验证码？',
+                _busy
+                    ? null
+                    : () {
+                        FocusScope.of(context).unfocus();
+                        help();
+                      })
+          else
+            const SizedBox(height: 12),
+          if (widget.privacy case final privacy?) ...[
+            Text('手机号和验证码只发给 ${widget.brand}，登录凭据只存在这台手机。',
+                textAlign: TextAlign.center,
+                style: laundryNote(context, size: 13)),
+            LaundryLink('${widget.brand} 隐私政策',
+                _busy ? null : () => openUjing(context, link: privacy)),
+          ],
+        ]));
   }
 }
 
-String? _detect(BarcodeCapture? capture) => capture?.barcodes
-    .where((code) => code.format == BarcodeFormat.qrCode)
-    .map((code) => washerCode(code.rawValue ?? ''))
-    .whereType<String>()
-    .firstOrNull;
+/// 收藏一台机器或改备注。
+Future<void> editFavorite(
+        BuildContext context, LaundryController model, String code,
+        {String room = '', String name = ''}) =>
+    laundryPanel<void>(context, _EditFavorite(model, code, room, name),
+        name: 'favorite');
 
-class _ScanWasher extends StatefulWidget {
+class _EditFavorite extends StatefulWidget {
+  const _EditFavorite(this.model, this.code, this.room, this.name);
+  final LaundryController model;
+  final String code, room, name;
   @override
-  State<_ScanWasher> createState() => _ScanWasherState();
+  State<_EditFavorite> createState() => _EditFavoriteState();
 }
 
-class _ScanWasherState extends State<_ScanWasher> {
-  bool _done = false;
-  bool _invalid = false;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('扫描 U净 洗衣机')),
-        body: SafeArea(
-            child: Column(children: [
-          Expanded(
-              child: MobileScanner(
-            onDetect: (capture) {
-              if (_done || ModalRoute.of(context)?.isCurrent != true) return;
-              final code = _detect(capture);
-              if (code != null) {
-                _done = true;
-                Navigator.pop(context, code);
-              } else if (!_invalid) {
-                setState(() => _invalid = true);
-              }
-            },
-            errorBuilder: (context, error) => Center(
-                child: SingleChildScrollView(
-              child: StatePlaceholder(
-                  icon: Icons.no_photography_outlined,
-                  title:
-                      error.errorCode == MobileScannerErrorCode.permissionDenied
-                          ? '没有相机权限'
-                          : '相机不可用',
-                  subtitle: '返回后可从相册选择或粘贴设备链接',
-                  actionLabel: '返回',
-                  onAction: () => Navigator.pop(context)),
-            )),
-          )),
-          Padding(
-              padding: const EdgeInsets.all(18),
-              child: Text(_invalid ? '未识别为 U净 设备，请对准洗衣机二维码' : '对准机身上的 U净 二维码')),
-        ])),
-      );
-}
-
-class EditWasher extends StatefulWidget {
-  const EditWasher(this.controller,
-      {super.key, this.initial, this.lookup = false});
-  final bool lookup;
-  final LaundryController controller;
-  final FavoriteWasher? initial;
-  @override
-  State<EditWasher> createState() => _EditWasherState();
-}
-
-class _EditWasherState extends State<EditWasher> {
-  late bool _lookup = widget.lookup;
-  late final _code = TextEditingController(text: widget.initial?.code);
-  late final _name = TextEditingController(text: widget.initial?.name);
-  late final _room = TextEditingController(text: widget.initial?.room);
+class _EditFavoriteState extends State<_EditFavorite> {
+  late final _saved =
+      widget.model.favorites.where((w) => w.code == widget.code).firstOrNull;
+  late String _name = _saved?.name ?? widget.name;
+  late String _room = _saved?.room ?? widget.room;
   String? _error;
   bool _busy = false;
 
-  @override
-  void dispose() {
-    _code.dispose();
-    _name.dispose();
-    _room.dispose();
-    super.dispose();
-  }
-
-  Future<void> _scan(bool gallery) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      String? code;
-      if (gallery) {
-        final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-        if (!mounted || file == null) return;
-        final scanner = MobileScannerController(autoStart: false);
-        try {
-          code = _detect(await scanner
-              .analyzeImage(file.path, formats: const [BarcodeFormat.qrCode]));
-        } finally {
-          await scanner.dispose();
-        }
-        if (code == null) _error = '照片中没有识别到 U净 洗衣机二维码';
-      } else {
-        code = await Navigator.push<String>(
-            context,
-            MaterialPageRoute(
-                settings: const RouteSettings(name: 'dorm/scan'),
-                builder: (_) => _ScanWasher()));
-      }
-      if (mounted && code != null) {
-        if (_lookup) {
-          Navigator.pop(context, code);
-        } else {
-          _code.text = code;
-        }
-      }
-    } on Exception {
-      _error = '识别失败，请粘贴 U净 设备链接';
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _save({bool remove = false}) async {
-    final controller = widget.controller;
-    final code = washerCode(_code.text);
-    if (code == null) {
-      setState(() => _error = '请填写机身二维码中的 18 位设备码或完整 U净 链接');
-      return;
-    }
-    if (_lookup) {
-      Navigator.pop(context, code);
-      return;
-    }
-    final index = controller.favorites.indexWhere((item) => item.code == code);
-    if (index >= 0 && widget.initial == null) {
-      setState(() => _error = '该设备已收藏，请在列表中查看');
-      return;
-    }
-    final next = [...controller.favorites];
-    final item = (code: code, room: _room.text.trim(), name: _name.text.trim());
-    if (remove) {
-      next.removeAt(index);
-    } else if (index >= 0) {
-      next[index] = item;
-    } else {
-      next.add(item);
-    }
+    final model = widget.model;
+    final item = (code: widget.code, room: _room.trim(), name: _name.trim());
     setState(() => _busy = true);
     try {
-      await controller.saveFavorites(next);
-      if (mounted && controller.active) Navigator.pop(context);
+      await model.saveFavorites([
+        for (final w in model.favorites)
+          if (w.code != widget.code) w else if (!remove) item,
+        if (_saved == null) item
+      ]);
+      if (mounted && model.active) Navigator.pop(context);
     } catch (_) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '本机收藏更新失败，请重试';
+          _error = '没有保存成功，请重试';
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(
-          _lookup
-              ? '扫码登记洗衣机'
-              : widget.initial == null
-                  ? '收藏洗衣机'
-                  : '编辑收藏',
-          style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 10),
-      Text(_lookup
-          ? '扫描、选照片或输入后，仅将设备码发给沈理校园查询。确认保存后才共享位置。'
-          : widget.controller.api.enabled
-              ? '机身码和备注仅保存到本机。连接 U净 后，会发送机身码查询状态。'
-              : '机身码和备注仅保存到本机。打开机身链接时会将设备码交给 U净。'),
-      if (widget.initial == null)
-        Wrap(spacing: 12, children: [
-          TextButton.icon(
-              onPressed: _busy ? null : () => _scan(false),
-              icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: const Text('相机扫码')),
-          TextButton.icon(
-              onPressed: _busy ? null : () => _scan(true),
-              icon: const Icon(Icons.photo_outlined),
-              label: const Text('从相册识别')),
+  Widget build(BuildContext context) => LaundryPanelBody(
+      _saved == null ? '收藏这台' : '修改备注',
+      '备注只存在本机，只有你自己能看到',
+      [
+        SettingsSection(children: [
+          LaundryField('备注名',
+              initial: _name,
+              hint: '例如 靠窗那台',
+              limit: 32,
+              enabled: !_busy,
+              onChanged: (value) => _name = value),
+          LaundryField('位置',
+              initial: _room,
+              hint: '例如 8 号楼一层',
+              limit: 32,
+              enabled: !_busy,
+              onChanged: (value) => _room = value),
         ]),
-      TextField(
-          controller: _code,
-          enabled: !_busy && widget.initial == null,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: const InputDecoration(labelText: '设备码或 U净 链接')),
-      if (_lookup) ...[
         if (_error != null)
-          Text(_error!, style: TextStyle(color: tokens.error)),
-        const SizedBox(height: 16),
-        LaundryButton('查找洗衣机', _busy ? null : () => _save()),
-        TextButton(
-            onPressed: _busy ? null : () => setState(() => _lookup = false),
-            child: const Text('仅收藏到本机')),
-      ] else ...[
-        const SizedBox(height: 12),
-        TextField(
-            controller: _room,
-            enabled: !_busy,
-            inputFormatters: [LengthLimitingTextInputFormatter(32)],
-            decoration: const InputDecoration(labelText: '楼栋和楼层（选填）')),
-        const SizedBox(height: 12),
-        TextField(
-            controller: _name,
-            enabled: !_busy,
-            inputFormatters: [LengthLimitingTextInputFormatter(32)],
-            decoration: const InputDecoration(labelText: '机号或备注（选填）')),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: tokens.error)),
-        const SizedBox(height: 20),
-        FilledButton(
-            onPressed: _busy ? null : () => _save(),
-            child: const Text('保存到本机')),
-        if (widget.initial != null)
-          TextButton(
-              onPressed: _busy ? null : () => _save(remove: true),
-              child: Text('取消收藏', style: TextStyle(color: tokens.error))),
+          Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: Text(_error!,
+                  style: TextStyle(color: AppThemeTokens.of(context).error))),
       ],
-    ]);
-  }
+      footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LaundryButton(
+                _saved == null ? '收藏' : '保存', _busy ? null : () => _save()),
+            if (_saved != null)
+              LaundryLink('取消收藏', _busy ? null : () => _save(remove: true),
+                  muted: true),
+          ]));
 }

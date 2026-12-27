@@ -26,6 +26,7 @@ type AICapabilitiesHandler struct {
 	competitionExplanationConfigured bool
 	integrationsEnabled              bool
 	scheduleImportReady              bool
+	deviceAgentEnabled               bool
 	enabled                          bool
 	runtime                          *ai.Runtime
 	policyRAGEnabled                 bool
@@ -46,6 +47,7 @@ type AICapabilitiesOptions struct {
 	CompetitionExplanationConfigured bool
 	IntegrationsEnabled              bool
 	ScheduleImportReady              bool
+	DeviceAgentEnabled               bool
 	Runtime                          *ai.Runtime
 	PolicyRAGEnabled                 bool
 	HourlyLimit                      int
@@ -67,6 +69,7 @@ func NewAICapabilitiesHandler(enabled bool, options ...AICapabilitiesOptions) *A
 		handler.competitionExplanationConfigured = options[0].CompetitionExplanationConfigured
 		handler.integrationsEnabled = options[0].IntegrationsEnabled
 		handler.scheduleImportReady = options[0].ScheduleImportReady
+		handler.deviceAgentEnabled = options[0].DeviceAgentEnabled
 		handler.runtime = options[0].Runtime
 		handler.policyRAGEnabled = options[0].PolicyRAGEnabled
 		if options[0].HourlyLimit > 0 {
@@ -164,6 +167,7 @@ func (h *AICapabilitiesHandler) serviceStates() []gin.H {
 		{"id": "schedule_import", "title": "课表通知识别", "enabled": h.scheduleImportReady, "detail": "在 App 课表中主动提交所选图片或文字；确认预览后写入课表。"},
 		{"id": "exam_import", "title": "考试安排识别", "enabled": h.scheduleImportReady, "detail": "在 App 考试日程中主动提交考试图片或文字；核对科目、日期、起止时间和地点后保存到本机。"},
 		{"id": "competition_explanation", "title": "AI 竞赛匹配解释", "enabled": h.competitionExplanationConfigured && h.toolRegistry != nil && h.toolRegistry.HasTool("hy3_decision.explain_competition_candidates"), "detail": "外部模型解释与本人竞赛画像授权分别控制。当前 App 内测版本保留规则匹配。"},
-		{"id": "campus_agent", "title": "校园 Agent", "enabled": h.enabled && h.runtime != nil && h.policyRAGEnabled, "detail": "App 和 Web 已撤下问答入口。下方偏好控制服务器对个人资料的使用。"},
+		{"id": "device_agent", "title": "校园助手（App）", "enabled": h.deviceAgentEnabled, "detail": "校园页入口按账号开放，需绑定教务并使用支持的 App 版本。个人资料在助手内授权，日历等写入需本人确认。"},
+		{"id": "campus_agent", "title": "校园 Agent（旧版）", "enabled": h.enabled && h.runtime != nil && h.policyRAGEnabled, "detail": "App 和 Web 已撤下旧版问答入口。下方偏好控制服务器对个人资料的使用。"},
 	}
 }

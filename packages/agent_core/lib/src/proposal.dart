@@ -14,6 +14,9 @@ class Proposal {
   final Data display;
   final DateTime expiresAt;
   final int revision;
+
+  /// 宿主在拒绝或执行结果不明时标记，避免本轮换参数再次申请同类写入。
+  bool blockFurtherWrites = false;
   bool _consumed = false;
 }
 

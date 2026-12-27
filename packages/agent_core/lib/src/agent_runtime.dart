@@ -32,9 +32,11 @@ final class WriteTool extends AgentTool {
     super.label,
     this.execute, {
     required this.preview,
+    this.ignoredForDedup = const {},
   });
   final FutureOr<Proposal> Function(Data) execute;
   final void Function(Proposal) preview;
+  final Set<String> ignoredForDedup;
 }
 
 /// 仅持有本轮能力检查过的工具。名称冲突直接失败，避免后注册的服务遮蔽本机实现。
@@ -77,6 +79,12 @@ Data toolSchema(
 
 String toolError(String message) => jsonEncode({'error': message});
 
+/// 宿主确认可以回传给模型的修正说明，不包含异常原文或本机记录。
+class ToolInputException implements Exception {
+  const ToolInputException(this.message);
+  final String message;
+}
+
 Data? queryFromText(String text) {
   final body = text
       .trim()
@@ -104,6 +112,7 @@ class AgentRuntime {
     required this.model,
     required this.validate,
     this.offered,
+    this.awaitReceipt,
     this.stepLimit,
     this.budget,
     this.toolResult,
@@ -122,6 +131,9 @@ class AgentRuntime {
   model;
   final void Function(Completion answer, bool hasActions) validate;
   final bool Function(String name)? offered;
+
+  /// 已支持轮内确认的宿主在用户处理提案后返回实际回执。
+  final Future<String> Function(Proposal proposal)? awaitReceipt;
   final int Function()? stepLimit;
   final AgentBudget? budget;
   final void Function(bool success)? toolResult;
@@ -138,6 +150,8 @@ class AgentRuntime {
     final history = [...messages];
     final limits = budget ?? AgentBudget();
     final mutations = <String>{};
+    final blocked = <String>{};
+    final observations = <String, String>{};
     var processed = 0, round = 0, failedRounds = 0;
     var fallback = false, hasObservation = false;
     // 参数对象的键顺序不影响操作身份，数组顺序则必须保留。
@@ -163,21 +177,40 @@ class AgentRuntime {
           _checkActive();
           onStage('正在${tool.label}');
           String? label;
+          var awaitingReceipt = false;
           try {
-            limits.tool(tool.name, 12);
-            if (tool.mayWrite &&
-                !mutations.add(jsonEncode([tool.name, canonical(args)]))) {
-              onStage('已阻止重复操作');
-              return toolError('该操作已提交过，不能自动重复');
+            // 同批中较早的调用会消耗配额，也能改变后续工具的可用性。
+            if (limits.toolExhausted(tool.name, 12)) {
+              return toolError('该工具本轮次数已用完，本次没有执行，请用已有结果回答');
             }
+            if (offered?.call(tool.name) == false) {
+              return toolError('当前未开放该工具，本次没有执行');
+            }
+            limits.tool(tool.name, 12);
             if (tool is WriteTool) {
+              final identity = Map.of(args)
+                ..removeWhere((k, _) => tool.ignoredForDedup.contains(k));
+              final request = jsonEncode([tool.name, canonical(identity)]);
+              if (blocked.contains(tool.name) || mutations.contains(request)) {
+                onStage('已阻止重复操作');
+                return toolError('该操作已提交过，请以原回执为准，不能自动重复');
+              }
               final proposal = await limits.withinTool(
                 () => tool.execute(args),
               );
               _checkActive();
+              // 提案构造期间参数或前置资料不完整时，允许修正后再次尝试。
+              mutations.add(request);
+              awaitingReceipt = true;
               tool.preview(proposal);
               hasObservation = true;
               onStage('${tool.label}等待确认');
+              if (awaitReceipt case final confirm?) {
+                final receipt = await limits.userWait(confirm(proposal));
+                _checkActive();
+                if (proposal.blockFurtherWrites) blocked.add(tool.name);
+                return jsonEncode({'type': proposal.type, 'receipt': receipt});
+              }
               return jsonEncode({
                 'requires_confirmation': true,
                 'type': proposal.type,
@@ -201,14 +234,33 @@ class AgentRuntime {
               label = tool.label;
               hasObservation = true;
               onTool(label);
+              final request = jsonEncode([tool.name, canonical(args)]);
+              final previous = observations[request];
+              observations[request] = value;
+              if (previous == value) {
+                return jsonEncode({
+                  if (data is Data) ...data else 'result': data,
+                  'reminder': '结果与上次相同，请换个办法或用已有资料回答。',
+                });
+              }
             }
             return value;
-          } on TimeoutException {
-            limits.cancel(reason: '工具等待超时，已停止');
-            throw const AiEndpointException('工具等待超时，已停止');
-          } on FormatException {
-            onStage('${tool.label}返回格式无效');
-            return toolError('结果格式无效');
+          } on AiEndpointException {
+            rethrow;
+          } catch (error) {
+            limits.check();
+            _checkActive();
+            onStage('${tool.label}未完成');
+            if (awaitingReceipt) {
+              blocked.add(tool.name);
+              return toolError('操作结果不明，请用户核对，不能自动重复');
+            }
+            return toolError(switch (error) {
+              ToolInputException e => '${e.message}，请修正后再试',
+              FormatException() || TypeError() => '参数或结果格式无效，请核对字段和取值后修正',
+              TimeoutException() => '工具等待超时，请用已有结果回答',
+              _ => '本次工具执行失败，请换用其他方法或说明未完成的部分',
+            });
           } finally {
             if (active()) toolResult?.call(label != null);
           }
@@ -239,6 +291,15 @@ class AgentRuntime {
         if (raw is String && raw.length > 32768) return reject('参数过长');
         final args = raw is String ? jsonDecode(raw) : raw;
         if (args is Data) {
+          for (final key in tool.inputSchema['required'] ?? const []) {
+            if (args[key] == null) return reject('缺少必填参数 $key，请补齐后重试');
+          }
+          if (tool is WriteTool &&
+              args.keys.any(
+                (k) => !tool.inputSchema['properties'].containsKey(k),
+              )) {
+            return reject('请移除未声明的额外参数后重试');
+          }
           return lc.AgentAction(id: id, tool: name, toolInput: args);
         }
       } on FormatException {
@@ -256,8 +317,8 @@ class AgentRuntime {
       if (steps.length > processed) {
         if (hasObservation) {
           failedRounds = 0;
-        } else if (++failedRounds >= 2) {
-          throw const AiEndpointException('工具请求连续失败，请调整问题或检查权限');
+        } else {
+          failedRounds++;
         }
         for (final step in steps.skip(processed)) {
           history.add(
@@ -276,13 +337,28 @@ class AgentRuntime {
         processed = steps.length;
       }
       hasObservation = false;
+      // 收尾时撤下工具，让模型利用已取得的资料，保留最后一次请求给回答。
+      final finalRound =
+          failedRounds >= 2 ||
+          limits.remainingTools <= 0 ||
+          round + 1 >= (stepLimit?.call() ?? maxSteps) ||
+          limits.remainingModels <= 1;
       final answer = await model(history, [
-        for (final tool in _registry.values)
-          if (offered?.call(tool.name) != false) tool.schema,
+        if (!finalRound)
+          for (final tool in _registry.values)
+            if (!limits.toolExhausted(tool.name, 12) &&
+                !blocked.contains(tool.name) &&
+                offered?.call(tool.name) != false)
+              tool.schema,
       ], round++);
       _checkActive();
+      if ((answer.interrupted || answer.refused) && answer.calls.isNotEmpty) {
+        throw const IncompleteCompletion();
+      }
       final calls = answer.calls.values;
-      final query = calls.isEmpty ? queryFromText(answer.text) : null;
+      final query = calls.isEmpty && !answer.interrupted && !answer.refused
+          ? queryFromText(answer.text)
+          : null;
       validate(answer, calls.isNotEmpty || query != null);
       if (calls.isEmpty && query == null) {
         return [
@@ -292,7 +368,12 @@ class AgentRuntime {
       if (calls.length > maxToolsPerRound)
         throw const AiEndpointException('一次查询过多，请缩小范围');
       // 最后一次机会只接受答案。没有后续验证轮次时不再执行副作用。
-      if (round >= (stepLimit?.call() ?? maxSteps)) return const [];
+      if (finalRound || limits.remainingModels <= 0) {
+        if (failedRounds >= 2) {
+          throw const AiEndpointException('工具请求连续失败，请调整问题或检查权限');
+        }
+        return const [];
+      }
       fallback = query != null;
       final actions = <lc.AgentAction>[];
       final ids = <String>{};

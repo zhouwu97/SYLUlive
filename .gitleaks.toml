@@ -13,6 +13,13 @@ regexTarget = "secret"
 regexes = ['^8d6c5b73a50d4707bd71c93882ddbc8b$']
 paths = ['^browser-extension/src/school\.ts$']
 
+[[rules.allowlists]]
+description = "胖乖生活公开客户端协议常量，来源见 penguin_protocol.dart"
+condition = "AND"
+regexTarget = "secret"
+regexes = ['^nFU9pbG8YQoAe1kFh\+E7eyrdlSLglwEJeA0wwHB1j5o=$']
+paths = ['^client/lib/features/dorm_devices/penguin_protocol\.dart$']
+
 # 以下均为已核实的测试数据、公开文档标识或本地存储键；不豁免整个文件。
 [[rules.allowlists]]
 description = "独立文件服务的固定测试回执密钥"

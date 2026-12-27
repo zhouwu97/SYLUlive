@@ -1,5 +1,31 @@
 part of 'agent_tools.dart';
 
+// 同学发布的内容会夹带联系方式。先遮蔽再交给模型，提案和回放沿用同一份内容。
+final _contact = RegExp(
+    r'[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|'
+    r'(?:微信(?:号|群)?|wechat|vx|wx|qq(?:号|群)?|群号|联系方式)(?:是)?[\s:：=]*[a-z0-9_-]{5,}|'
+    r'wxid_[a-z0-9_-]+|(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}|'
+    r'(?:0\d{2,3}[ -]?)?\d{7,}',
+    caseSensitive: false);
+
+/// 学校和主办方公布的咨询电话、报名群是正文的一部分，原样保留。
+const _published = {
+  'search_campus_notices',
+  'search_policies',
+  'search_competitions',
+  'get_campus_calendar'
+};
+
+@visibleForTesting
+Object? hideContacts(String tool, Object? data) => switch (data) {
+      _ when _published.contains(tool) => data,
+      String text => text.replaceAll(_contact, '〔联系方式已隐藏〕'),
+      List rows => rows.map((row) => hideContacts(tool, row)).toList(),
+      Map row =>
+        row.map((key, value) => MapEntry(key, hideContacts(tool, value))),
+      _ => data,
+    };
+
 DateTimeRange _dates(Data args) {
   final start = DateTime.parse(args['from']).toLocal(),
       end = DateTime.parse(args['to']).toLocal();
@@ -14,7 +40,7 @@ List<Data> _rows(dynamic list, List<String> fields) {
     for (final row in (list as List? ?? const []).whereType<Map>().take(8))
       {
         for (final key in fields)
-          if (row[key] != null)
+          if (row[key] is String || row[key] is num || row[key] is bool)
             key: row[key] is String
                 ? (row[key] as String).characters.take(240).join()
                 : row[key]
@@ -25,6 +51,8 @@ List<Data> _rows(dynamic list, List<String> fields) {
 bool hasAgentSchedule(CourseScheduleProvider schedule) =>
     schedule.semesterStart != null &&
     (schedule.courses.isNotEmpty || schedule.lastFetchedAt != null);
+
+const _noPeriodTimes = '研究生课表没有准确的上下课时间，无法自动核对空档';
 
 String _day(DateTime time) => time.toLocal().toIso8601String().substring(0, 10);
 Data _missing(String page) => {'status': '未同步', 'action': '请到$page同步后重试'};
@@ -163,11 +191,12 @@ Data matchCompetitions(List<Map> events, String query, DateTime now) {
 
 extension _Reads on AgentTools {
   Future<List<Map>> _loadCompetitions() async {
-    final repository = CompetitionRepository(dio);
+    final repository = CompetitionRepository(_campusApi);
     Future<Map> load(int page) async => (await repository.events(
             isFit: false, filters: const {}, page: page, pageSize: 50))
         .data;
     final first = await load(1);
+    if (!_active()) throw const AiEndpointException('会话已结束');
     final rest = await Future.wait(
         [for (var i = 2; (i - 1) * 50 < first['total']; i++) load(i)]);
     return [
@@ -178,17 +207,79 @@ extension _Reads on AgentTools {
   Future<Object> _remoteData(String name, Data args) async {
     final q = (args['query'] as String? ?? '').trim();
     switch (name) {
+      case 'search_teams':
+        final page = await TeamRecruitmentService(_campusApi).list(
+            keyword: q, availableOnly: true, limit: 8, cancelToken: cancel);
+        return [
+          for (final team in page.items)
+            {
+              'title': team.title,
+              'remaining': team.remainingCount,
+              if (team.deadline case final deadline?)
+                'deadline': deadline.toLocal().toIso8601String()
+            }
+        ];
+      case 'search_exam_papers':
+        final page =
+            await ExamPaperService(_campusApi).list(keyword: q, pageSize: 8);
+        return {
+          'count': page.total,
+          'items': [
+            for (final paper in page.items)
+              {
+                'title': paper.title,
+                'course': paper.courseName,
+                'year': paper.academicYear,
+                'semester': paper.semesterLabel,
+                'type': paper.examTypeLabel,
+              }
+          ]
+        };
+      case 'search_teachers':
+        if (q.isEmpty) return {'error': '请填写教师姓名或其中的几个字'};
+        final provider = TeacherProvider(_campusApi);
+        try {
+          await provider.loadTeachers(query: q);
+          if (provider.errorMessage != null) {
+            return {'error': '教师列表查询失败，请到校园榜单查看'};
+          }
+          return [
+            for (final t in provider.teachers.take(8))
+              {
+                'name': t.name,
+                'course': t.course,
+                'rating_count': t.ratingCount,
+                if (t.ratingCount > 0)
+                  'average_star': t.averageStar.toStringAsFixed(2),
+              }
+          ];
+        } finally {
+          provider.dispose();
+        }
+      case 'search_campus_cats':
+        final atlas = await CatApi(_campusApi)
+            .home(term: q, recent: true, cancel: cancel);
+        return [
+          for (final cat in atlas.page.items.take(8))
+            {
+              'id': cat.id,
+              'name': cat.name,
+              'tags': cat.metaTags,
+              'last_seen': _day(cat.lastSeen),
+              'sightings': cat.sightings
+            }
+        ];
       case 'search_competitions':
         final events = _competitions ??= await _loadCompetitions();
         return matchCompetitions(events, q, DateTime.now());
       case 'search_policies':
-        final response =
-            await dio.get('/ai/agent/policies', queryParameters: {'query': q});
+        final response = await _campusApi.get('/ai/agent/policies',
+            queryParameters: {'query': q}, cancelToken: cancel);
         return response.data['items'] as List;
       case 'search_posts':
       case 'search_marketplace':
         final market = name == 'search_marketplace';
-        final response = await PostRepository(dio).search(
+        final response = await PostRepository(_campusApi).search(
             boardId: market ? 2 : 1,
             type: null,
             sort: 'time',
@@ -205,15 +296,16 @@ extension _Reads on AgentTools {
         if (!market &&
             args['include_replies'] == true &&
             posts.isNotEmpty &&
-            current()) {
-          final cache = PostReplyCache.forClient(dio)..useScope('$user|$epoch');
+            _active()) {
+          final cache = PostReplyCache.forClient(_campusApi)
+            ..useScope('$user|$epoch');
           final page = await cache.load(posts.first['id'], 'hot');
           posts.first['replies'] =
               _rows(page['replies'], ['content', 'created_at']);
         }
         return posts;
       case 'search_canteens':
-        final provider = CanteenProvider(dio);
+        final provider = CanteenProvider(_campusApi);
         final data = await provider.searchCanteensAndDishes(q);
         provider.dispose();
         if (data == null) return {'error': '食堂查询失败'};
@@ -234,7 +326,7 @@ extension _Reads on AgentTools {
           ])
         };
       case 'search_campus_notices':
-        final service = CampusArticleService(dio);
+        final service = CampusArticleService(_campusApi);
         // 接口按日期倒序，单页最多 50 条，取最近 200 条，约半年。
         final articles = _articles ??= [
           for (final page in await Future.wait([
@@ -251,6 +343,7 @@ extension _Reads on AgentTools {
                 '已查最近 ${articles.length} 条教务通知${articles.isEmpty ? '' : '，最早到 ${articles.last.publishDate}'}，可换关键词再查'
           };
         }
+        if (!_active()) throw const AiEndpointException('会话已结束');
         final detail = await service.getArticleDetail(matches.first.id);
         return [
           for (final a in matches)
@@ -268,7 +361,7 @@ extension _Reads on AgentTools {
         ];
       default:
         final range = _dates(args);
-        final data = await CampusCalendarService(dio).fetchCurrent();
+        final data = await CampusCalendarService(_campusApi).fetchCurrent();
         if (data == null) return {'status': '暂无校历'};
         return [
           for (final e in data.events
@@ -285,8 +378,64 @@ extension _Reads on AgentTools {
     }
   }
 
+  Future<Data> _laundry() async {
+    final repository = LaundryRepository(dio, _session);
+    try {
+      final home = await repository.home();
+      final id = home.homeId;
+      if (id == null) return {'status': '请先到宿舍设备页设置住处'};
+      if (!home.buildings.any((b) => b.id == id && b.active)) {
+        return {'status': '该楼栋暂停服务，请到宿舍设备页核对'};
+      }
+      // dryer 在宿舍设备里指吹风机。只有已上线的 U净 洗衣机有本楼共享状态。
+      final washers = home.machines(DormDevice.washer).where(
+          (w) => w.building == id && !w.pending && w.brand == DormBrand.ujing);
+      if (washers.isEmpty) return {'status': '本楼尚无已上线的 U净 洗衣机'};
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      final live = await repository.live();
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      final observations = [
+        for (final w in washers)
+          if (live.observations[w.code] case final observation?)
+            (washer: w, free: observation.free, at: observation.at)
+      ];
+      final free = observations.where((o) => o.free);
+      final ordered = free.followedBy(observations.where((o) => !o.free));
+      if (observations.isNotEmpty) {
+        final latest = observations
+            .map((o) => o.at)
+            .reduce((a, b) => a.isAfter(b) ? a : b);
+        turn.sourceNotes['get_laundry_status'] =
+            '洗衣机 · 同楼共享，最新反馈 ${_stamp(latest)}';
+      } else {
+        turn.sourceNotes['get_laundry_status'] = '洗衣机 · 本楼近两分钟无共享反馈';
+      }
+      return {
+        'source': '本楼同学近两分钟共享的 U净 洗衣机反馈，未经平台核验，以现场为准',
+        'queried_at': DateTime.now().toIso8601String(),
+        'unknown_count': washers.length - observations.length,
+        'free_count': free.length,
+        'count': observations.length,
+        if (observations.isEmpty) 'status': '本楼暂无近期反馈，无法判断是否空闲',
+        'items': [
+          for (final o in ordered.take(8))
+            {
+              'floor': o.washer.floor,
+              'position': o.washer.position,
+              'free': o.free,
+              'observed_at': o.at.toIso8601String()
+            }
+        ],
+      };
+    } finally {
+      repository.dispose();
+    }
+  }
+
   Future<Object> _localData(String name, Data args) async {
     switch (name) {
+      case 'get_laundry_status':
+        return _laundry();
       case 'get_schedule':
       case 'find_free_slots':
       case 'get_exams':
@@ -299,6 +448,34 @@ extension _Reads on AgentTools {
         if (!current()) throw const AiEndpointException('会话已结束');
         if (!examsOnly && !hasAgentSchedule(schedule)) {
           return _missing('课表页');
+        }
+        if (!examsOnly && schedule.usesProviderPeriodLayout) {
+          _studySlots.clear();
+          if (free) {
+            return {'status': _noPeriodTimes, 'action': '请按教务原节次手动核对，不能据此安排日程'};
+          }
+          // 研究生行号只表示排课顺序。按天查原标签，不按本科作息裁剪或补钟点。
+          final rows = <Data>[];
+          for (var day = DateUtils.dateOnly(range.start);
+              day.isBefore(range.end) && rows.length < 30;
+              day = DateUtils.addDaysToDate(day, 1)) {
+            final week = schedule.getAcademicWeek(day);
+            if (week == null) continue;
+            for (final c in schedule.courses) {
+              if (c.weekday != day.weekday ||
+                  !schedule.isCourseActive(c, week)) {
+                continue;
+              }
+              rows.add({
+                'date': _day(day),
+                'title': c.name,
+                'section': c.periodLabel,
+                'location': c.location
+              });
+              if (rows.length == 30) break;
+            }
+          }
+          return {'status': '按整天列出原节次。$_noPeriodTimes', 'courses': rows};
         }
         final exams =
             examsOnly || free ? await ExamScheduleRepository().load() : null;

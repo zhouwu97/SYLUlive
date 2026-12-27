@@ -221,7 +221,7 @@ func TestAICapabilitiesOverviewUsesCurrentOwnerStores(t *testing.T) {
 	createCapabilityAuthorizationUsers(t, competitions)
 	require.NoError(t, db.AutoMigrate(&models.AIUserPermission{}))
 	policies := NewAIUserPermissionHandler(services.NewAIUserPermissionService(db))
-	overview := policies.Overview(NewAICapabilitiesHandler(false, AICapabilitiesOptions{ScheduleImportReady: true}), competitions)
+	overview := policies.Overview(NewAICapabilitiesHandler(false, AICapabilitiesOptions{ScheduleImportReady: true, DeviceAgentEnabled: true}), competitions)
 	require.Equal(t, 200, capabilityAuthorizationRequest(t, policies.Update, "PUT", `{"scope":"academic_cloud_storage","policy":"never"}`, 81).Code)
 	require.Equal(t, 200, capabilityAuthorizationRequest(t, competitions.PutCompetitionCapabilityAIAccess, "PUT", `{"enabled":true}`, 81).Code)
 	for _, owner := range []uint{81, 82} {
@@ -251,8 +251,13 @@ func TestAICapabilitiesOverviewUsesCurrentOwnerStores(t *testing.T) {
 				require.Equal(t, "ask", row.Policy)
 			}
 		}
+		enabled := make(map[string]bool)
 		for _, service := range view.Services {
-			require.Equal(t, service.ID == "schedule_import" || service.ID == "exam_import", service.Enabled)
+			enabled[service.ID] = service.Enabled
 		}
+		require.Equal(t, map[string]bool{
+			"schedule_import": true, "exam_import": true, "device_agent": true,
+			"campus_agent": false, "competition_explanation": false, "astrbot": false,
+		}, enabled)
 	}
 }

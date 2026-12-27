@@ -4,30 +4,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:agent_core/agent_core.dart';
 import '../../theme/app_theme_tokens.dart';
-import 'agent_surface.dart';
+import '../../theme/app_motion.dart';
+import 'agent_icon.dart';
+import 'agent_motion.dart';
 
-const _effortNotes = {
-  'low': '日常提问，优先响应速度',
-  'medium': '兼顾速度和回答质量',
-  'high': '适合复杂分析和多步推导',
-  'xhigh': '适合难题，耗时和用量较多',
-  'max': '最高推理强度，耗时和用量最多',
-};
-
-Color effortColor(BuildContext context, String effort) => effort == 'max'
-    ? (AppThemeTokens.of(context).isDark
-        ? const Color(0xffbb9aff)
-        : const Color(0xff8148ed))
-    : AppThemeTokens.of(context).primary;
+Color effortColor(BuildContext context, String effort) {
+  final t = AppThemeTokens.of(context);
+  return effort == 'max'
+      ? (t.isDark ? const Color(0xffbb9aff) : const Color(0xff8148ed))
+      : t.primary;
+}
 
 class EffortMenu extends StatefulWidget {
   const EffortMenu(
       {super.key,
       required this.model,
+      this.levels,
       required this.value,
+      this.onConfig,
       required this.select});
   final String model, value;
+  final List<String>? levels;
   final ValueChanged<String> select;
+  final VoidCallback? onConfig;
   @override
   State<EffortMenu> createState() => _EffortCardState();
 }
@@ -54,7 +53,7 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
   }
 
   void _readSelection() {
-    options = effortOptions(widget.model);
+    options = widget.levels ?? effortOptions(widget.model);
     index = math.max(0, options.indexOf(widget.value));
     position.value = index.toDouble();
     dragging = false;
@@ -64,6 +63,7 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
   void didUpdateWidget(EffortMenu oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.model != oldWidget.model ||
+        widget.levels?.lastOrNull != oldWidget.levels?.lastOrNull ||
         widget.value != oldWidget.value && options[index] != widget.value) {
       _readSelection();
       _syncParticles();
@@ -109,8 +109,8 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
     } else {
       position.animateTo(
         target,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
+        duration: AppMotion.fast,
+        curve: AppMotion.standard,
       );
     }
     if (save && options[next] != widget.value) {
@@ -122,66 +122,65 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     if (options.isEmpty) return const SizedBox.shrink();
     final effort = options[index];
-    final t = AppThemeTokens.of(context);
+    final colors = AppThemeTokens.of(context);
     final accent = effortColor(context, effort);
     return SizedBox(
-        width: 312,
-        child: AgentGlass(
-            menu: true,
-            child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(children: [
-                        Text(effortLabels[effort]!,
+      width: 264,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(effortLabels[effort]!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 16,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: accent)),
+            const SizedBox(height: 2),
+            AiPressable(
+                tooltip: '模型与接口',
+                onTap: widget.onConfig,
+                child:
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(
+                      child: Text(widget.model,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 13,
+                              height: 1.3,
+                              color: colors.textSecondary))),
+                  AgentIcon(AgentIcons.right,
+                      size: 14, color: colors.textSecondary)
+                ])),
+            const SizedBox(height: 2),
+            if (options.length > 1)
+              Semantics(
+                label: '思考强度',
+                child: SizedBox(
+                    height: 44, child: LayoutBuilder(builder: _slider)),
+              ),
+            if (widget.levels != null)
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  child: Row(children: [
+                    if (options.length > 1)
+                      Text(effortLabels[options.first]!,
+                          style: TextStyle(
+                              fontSize: 12, color: colors.textSecondary)),
+                    Expanded(
+                        child: Text('${effortLabels[options.last]} · 内置最高',
+                            textAlign: TextAlign.end,
                             style: TextStyle(
-                                color: accent,
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold)),
-                        const SizedBox(width: 9),
-                        Expanded(
-                            child: Text(widget.model,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 13, color: t.textSecondary))),
-                        Icon(Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppThemeTokens.of(context).chevron)
-                      ]),
-                      const SizedBox(height: 4),
-                      Text(_effortNotes[effort]!,
-                          style:
-                              TextStyle(fontSize: 13, color: t.textSecondary)),
-                      const SizedBox(height: 12),
-                      Semantics(
-                          label: '思考强度',
-                          child: SizedBox(
-                              height: 44,
-                              child: LayoutBuilder(builder: _slider))),
-                      Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            for (final (i, opt) in options.indexed)
-                              GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => _settle(i),
-                                  child: SizedBox(
-                                      width: 40,
-                                      child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(effortLabels[opt]!,
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: index == i
-                                                      ? accent
-                                                      : t.textTertiary,
-                                                  fontWeight: index == i
-                                                      ? FontWeight.w600
-                                                      : FontWeight.normal)))))
-                          ]),
-                    ]))));
+                                fontSize: 12, color: colors.textSecondary)))
+                  ])),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _slider(BuildContext context, BoxConstraints box) {
@@ -208,10 +207,10 @@ class _EffortCardState extends State<EffortMenu> with TickerProviderStateMixin {
               position: position,
               particles: particles,
               steps: steps,
-              hasUltra: options[index] == 'max',
+              hasUltra: options.last == 'max',
               stars: !reduceMotion,
               rtl: rtl,
-              active: AppThemeTokens.of(context).primary,
+              active: colors.primary,
               inactive: colors.textSecondary.withValues(alpha: .12),
               dot: colors.textSecondary.withValues(alpha: .42),
             ),
@@ -318,7 +317,8 @@ class EffortTrackPainter extends CustomPainter {
     );
     final spacing = (size.width - 2 * _trackRadius) / steps;
     final x = _trackRadius + position.value * spacing;
-    final mix = hasUltra ? 1.0 : 0.0;
+    // 拖向最高档时紫色逐渐盖上来。
+    final mix = hasUltra ? (position.value - steps + 1).clamp(0.0, 1.0) : 0.0;
     canvas.save();
     if (rtl) {
       canvas.translate(size.width, 0);
@@ -347,14 +347,12 @@ class EffortTrackPainter extends CustomPainter {
   }
 
   void _paintUltra(Canvas canvas, Rect rect, double mix) {
-    const gradient = LinearGradient(
-      colors: [
-        Color(0xff2247dd),
-        Color(0xff7661fc),
-        Color(0xffad80ff),
-        Color(0xff7158f9),
-      ],
-    );
+    const gradient = LinearGradient(colors: [
+      Color(0xff2247dd),
+      Color(0xff7661fc),
+      Color(0xffad80ff),
+      Color(0xff7158f9),
+    ]);
     canvas.drawRect(
       rect,
       Paint()

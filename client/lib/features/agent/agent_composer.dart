@@ -1,90 +1,40 @@
-import 'package:flutter/material.dart';
-import '../../theme/app_theme_tokens.dart';
 import 'package:agent_core/agent_core.dart' show effortLabels;
-import 'agent_motion.dart';
-import 'agent_effort.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_colors.dart';
+import '../../theme/app_motion.dart';
+import '../../theme/app_theme_tokens.dart';
 import 'agent_attachment.dart';
+import 'agent_effort.dart' show effortColor;
+import 'agent_icon.dart';
+import 'agent_motion.dart';
 import 'agent_surface.dart';
 
 class AttachmentMenu extends StatelessWidget {
-  const AttachmentMenu(
-      {super.key,
-      required this.pick,
-      required this.canPhoto,
-      required this.canFile});
+  const AttachmentMenu({
+    super.key,
+    required this.pick,
+    required this.canPhoto,
+    required this.canFile,
+  });
   final ValueChanged<AttachmentSource> pick;
   final bool canPhoto, canFile;
+
   @override
   Widget build(BuildContext context) {
-    final t = AppThemeTokens.of(context);
-    return SizedBox(
-        width: 288,
-        child: AgentGlass(
-            menu: true,
-            child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  for (final (source, icon, title, hint) in const [
-                    (
-                      AttachmentSource.camera,
-                      Icons.photo_camera_outlined,
-                      '拍照',
-                      '拍通知、海报或课表'
-                    ),
-                    (
-                      AttachmentSource.gallery,
-                      Icons.image_outlined,
-                      '照片',
-                      '最多 3 张，自动压缩'
-                    ),
-                    (
-                      AttachmentSource.file,
-                      Icons.description_outlined,
-                      '文件',
-                      'PDF · Word · TXT，10 MB 内'
-                    )
-                  ]) ...[
-                    if (source != AttachmentSource.camera)
-                      Divider(indent: 46, height: 1, color: t.divider),
-                    Builder(builder: (_) {
-                      final enabled =
-                          source == AttachmentSource.file ? canFile : canPhoto;
-                      return AiPressable(
-                          onTap: enabled ? () => pick(source) : null,
-                          child: Opacity(
-                              opacity: enabled ? 1 : .45,
-                              child: Container(
-                                  constraints:
-                                      const BoxConstraints(minHeight: 55.3),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 5),
-                                  child: Row(children: [
-                                    CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor: t.surfaceMuted,
-                                        child: Icon(icon,
-                                            size: 21, color: t.primary)),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                          Text(title,
-                                              style: TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: t.textPrimary)),
-                                          Text(hint,
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: t.textSecondary))
-                                        ]))
-                                  ]))));
-                    })
-                  ]
-                ]))));
+    AgentMenuItem item(
+            AttachmentSource source, AgentIcons icon, String label, bool on) =>
+        (
+          icon: icon,
+          label: label,
+          onTap: on ? () => pick(source) : null,
+          danger: false
+        );
+    return AgentMenuList([
+      item(AttachmentSource.gallery, AgentIcons.image, '照片', canPhoto),
+      item(AttachmentSource.camera, AgentIcons.camera, '拍照', canPhoto),
+      item(AttachmentSource.file, AgentIcons.file, '文件', canFile),
+    ], width: 150);
   }
 }
 
@@ -98,6 +48,7 @@ class AgentComposer extends StatelessWidget {
       required this.remove,
       required this.menu,
       required this.toggleMenu,
+      this.model = '',
       required this.effort,
       required this.effortOpen,
       required this.toggleEffort,
@@ -112,277 +63,281 @@ class AgentComposer extends StatelessWidget {
   final bool menu, picking;
   final VoidCallback toggleMenu;
   final VoidCallback? send, stop;
+  final String model;
   final String? effort;
   final bool effortOpen;
   final VoidCallback toggleEffort;
+
+  /// 附件缩略图，右上角的叉号露出一半，点按区比图标大。
+  Widget _attachments(BuildContext context, bool enabled) {
+    final t = AppThemeTokens.of(context);
+    Widget tile(int index, Widget child) => Stack(children: [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(0, 10, 12, 0),
+              child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14), child: child)),
+          Positioned(
+              top: 0,
+              right: 0,
+              child: AiPressable(
+                  tooltip: '移除附件',
+                  onTap: enabled ? () => remove(index) : null,
+                  child: Container(
+                      width: 40,
+                      height: 40,
+                      alignment: const Alignment(.8, -.7),
+                      child: CircleAvatar(
+                          radius: 11,
+                          backgroundColor: t.textPrimary.withValues(alpha: .8),
+                          child: Icon(Icons.close_rounded,
+                              size: 15, color: t.card)))))
+        ]);
+    return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(left: 12),
+        child: Row(children: [
+          for (final (i, image) in photos.indexed)
+            tile(
+                i,
+                Image.memory(image.bytes,
+                    width: 58,
+                    height: 58,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.square(
+                        dimension: 58,
+                        child: Icon(Icons.broken_image_outlined)))),
+          if (file case final f?) tile(photos.length, AgentFileTile(f))
+        ]));
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
     final enabled = stop == null && !picking;
-    Widget tile(int index, Widget child) => Stack(children: [
-          Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-              child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12), child: child)),
-          Positioned(
-              right: 0,
-              top: 0,
-              child: AiPressable(
-                  tooltip: '移除附件',
-                  onTap: enabled ? () => remove(index) : null,
-                  child: CircleAvatar(
-                      radius: 11,
-                      backgroundColor: t.textPrimary.withValues(alpha: .78),
-                      child: Icon(Icons.close_rounded,
-                          size: 15, color: t.surface))))
-        ]);
-    final wall = AgentStyle.wall(context);
     final attached = photos.isNotEmpty || file != null;
-    final still = MediaQuery.disableAnimationsOf(context);
-    return TextFieldTapRegion(
-        child: ListenableBuilder(
-            listenable: Listenable.merge([focus, input]),
-            builder: (_, __) {
-              final expanded = focus.hasFocus ||
-                  input.text.isNotEmpty ||
-                  attached ||
-                  effortOpen;
-              final ready = stop != null ||
-                  send != null &&
-                      !picking &&
-                      (input.text.trim().isNotEmpty || attached) &&
-                      (file == null || file!.text != null);
-              final ink = wall ? t.primaryFill : t.textPrimary;
-              final fg = wall ? t.onPrimaryFill : t.background;
-              return TweenAnimationBuilder<double>(
-                  duration:
-                      still ? Duration.zero : const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  tween: Tween(end: expanded ? 1 : 0),
-                  builder: (_, v, __) => AgentGlass(
-                      radius: 28 - v * 2,
-                      raised: true,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        if (photos.isNotEmpty || file != null)
-                          SizedBox(
-                              height: 76,
-                              child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    for (final (i, image) in photos.indexed)
-                                      Align(
-                                          alignment: Alignment.topCenter,
-                                          child: tile(
-                                              i,
-                                              Image.memory(image.bytes,
-                                                  width: 58,
-                                                  height: 58,
-                                                  fit: BoxFit.cover))),
-                                    if (file case final f?)
-                                      Align(
-                                          alignment: Alignment.topCenter,
-                                          child: tile(
-                                              photos.length,
-                                              Container(
-                                                  width:
-                                                      MediaQuery.sizeOf(context)
-                                                                      .width <
-                                                                  360 &&
-                                                              photos.isNotEmpty
-                                                          ? 180
-                                                          : 214,
-                                                  height: 58,
-                                                  color: t.surfaceMuted,
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 10),
-                                                  child: Row(children: [
-                                                    Container(
-                                                        width: 30,
-                                                        height: 38,
-                                                        alignment:
-                                                            Alignment.center,
-                                                        decoration: BoxDecoration(
-                                                            color: f.type == 'PDF'
-                                                                ? t.error
-                                                                : t.primaryFill,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                    6)),
-                                                        child: FittedBox(
-                                                            child: Text(f.type,
-                                                                style: TextStyle(
-                                                                    color: f.type ==
-                                                                            'PDF'
-                                                                        ? Theme.of(context)
-                                                                            .colorScheme
-                                                                            .onError
-                                                                        : t
-                                                                            .onPrimaryFill,
-                                                                    fontSize:
-                                                                        10,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold)))),
-                                                    const SizedBox(width: 10),
-                                                    Expanded(
-                                                        child: Column(
-                                                            mainAxisAlignment:
-                                                                MainAxisAlignment
-                                                                    .center,
-                                                            crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
-                                                            children: [
-                                                          Text(f.name,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                  fontSize:
-                                                                      13.5,
-                                                                  height: 1.35,
-                                                                  color: t
-                                                                      .textPrimary,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600)),
-                                                          FittedBox(
-                                                              fit: BoxFit
-                                                                  .scaleDown,
-                                                              child: Text(
-                                                                  f.status,
-                                                                  maxLines: 1,
-                                                                  overflow: TextOverflow
-                                                                      .ellipsis,
-                                                                  style: TextStyle(
-                                                                      fontSize:
-                                                                          11.5,
-                                                                      height:
-                                                                          1.35,
-                                                                      color: f.text ==
-                                                                              null
-                                                                          ? t.error
-                                                                          : t.textSecondary)))
-                                                        ]))
-                                                  ]))))
-                                  ])),
-                        Stack(children: [
+    final style = TextStyle(fontSize: 15.5, height: 1.45, color: t.textPrimary);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return SafeArea(
+      top: false,
+      bottom: !keyboard,
+      minimum: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+        child: TextFieldTapRegion(
+          child: AgentGlass(
+            height: null,
+            radius: 27,
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (attached) _attachments(context, enabled),
+                  ListenableBuilder(
+                    listenable: Listenable.merge([focus, input]),
+                    builder: (context, _) {
+                      final expanded = focus.hasFocus ||
+                          input.text.isNotEmpty ||
+                          attached ||
+                          effortOpen;
+                      final ready = enabled &&
+                          (input.text.trim().isNotEmpty || attached) &&
+                          (file == null || file!.readable);
+                      final active = stop != null || ready && send != null;
+                      return TweenAnimationBuilder<double>(
+                        duration: AppMotion.duration(context, AppMotion.normal,
+                            reduced: Duration.zero),
+                        curve: AppMotion.standard,
+                        tween: Tween(end: expanded ? 1 : 0),
+                        builder: (_, v, __) => Stack(children: [
                           Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                  52 - 36 * v, 0, 54 - 38 * v, 52 * v),
-                              child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(minHeight: 56),
-                                  child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      heightFactor: 1,
-                                      child: TextField(
-                                          controller: input,
-                                          focusNode: focus,
-                                          enabled: enabled,
-                                          minLines: 1,
-                                          maxLines: expanded ? 5 : 1,
-                                          onTap: menu
-                                              ? toggleMenu
-                                              : effortOpen
-                                                  ? toggleEffort
-                                                  : null,
-                                          style: TextStyle(
-                                              fontSize: 15.5,
-                                              height: 1.45,
-                                              color: t.textPrimary),
-                                          decoration: InputDecoration.collapsed(
-                                                  hintText: picking
-                                                      ? '正在读取附件…'
-                                                      : '问问课表，或粘贴一条通知…',
-                                                  hintStyle: TextStyle(
-                                                      color: t.textTertiary,
-                                                      fontSize: 15.5))
-                                              .copyWith(
-                                                  filled: false,
-                                                  hintMaxLines: 1))))),
+                            // 安卓选区手柄向下伸出输入框，右侧留出发送按钮的点击区。
+                            padding: EdgeInsets.fromLTRB(
+                                50 - 34 * v, 4 * v, 52 - 4 * v, 48 * v),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 54),
+                              child: Align(
+                                heightFactor: 1,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextField(
+                                  controller: input,
+                                  focusNode: focus,
+                                  enabled: enabled,
+                                  minLines: 1,
+                                  // 附件占用两行输入空间，长文在输入框内滚动。
+                                  maxLines: expanded ? (attached ? 2 : 4) : 1,
+                                  textInputAction: TextInputAction.newline,
+                                  onTap: menu
+                                      ? toggleMenu
+                                      : effortOpen
+                                          ? toggleEffort
+                                          : null,
+                                  style: style,
+                                  decoration: InputDecoration.collapsed(
+                                    hintText:
+                                        picking ? '正在读取附件…' : '问课表、通知，或发张图',
+                                    hintStyle:
+                                        style.copyWith(color: t.textTertiary),
+                                  ).copyWith(filled: false, hintMaxLines: 1),
+                                ),
+                              ),
+                            ),
+                          ),
                           Positioned(
-                              left: 6,
-                              right: 8,
-                              bottom: 6 + 4 * v,
-                              child: Row(children: [
-                                AiPressable(
-                                    tooltip: menu ? '关闭菜单' : '添加附件',
-                                    onTap: enabled ? toggleMenu : null,
-                                    child: SizedBox.square(
-                                        dimension: 44,
-                                        child: Icon(
-                                            menu ? Icons.close : Icons.add,
-                                            size: 25,
-                                            color: t.textPrimary))),
-                                const Spacer(),
-                                if (v > 0 && effort != null)
-                                  Opacity(
-                                      opacity: v,
-                                      child: AiPressable(
-                                          tooltip: '思考强度',
-                                          onTap: enabled ? toggleEffort : null,
-                                          child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 5),
-                                              decoration: BoxDecoration(
-                                                  color: effortOpen
-                                                      ? effortColor(
-                                                              context, effort!)
-                                                          .withValues(
-                                                              alpha: .12)
-                                                      : null,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          18)),
-                                              child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Icon(Icons.speed_rounded,
-                                                        size: 21,
-                                                        color: effortColor(
-                                                            context, effort!)),
-                                                    const SizedBox(width: 5),
-                                                    Text(effortLabels[effort]!,
-                                                        style: TextStyle(
-                                                            color: effortColor(
-                                                                context,
-                                                                effort!),
-                                                            fontSize: 14,
-                                                            fontWeight:
-                                                                FontWeight
-                                                                    .w600))
-                                                  ])))),
-                                const SizedBox(width: 2),
-                                AiPressable(
-                                    tooltip: stop == null ? '发送' : '停止',
-                                    onTap: ready ? stop ?? send : null,
-                                    child: SizedBox.square(
-                                        dimension: 44,
-                                        child: Center(
-                                            child: CircleAvatar(
-                                                radius: 18,
-                                                backgroundColor: ready
-                                                    ? ink
-                                                    : t.surfaceMuted,
-                                                child: Icon(
-                                                    stop == null
-                                                        ? Icons
-                                                            .arrow_upward_rounded
-                                                        : Icons.stop_rounded,
-                                                    color: ready
-                                                        ? fg
-                                                        : t.textTertiary,
-                                                    size: 21)))))
-                              ]))
-                        ])
-                      ])));
-            }));
+                            left: 5,
+                            right: 5,
+                            bottom: 5,
+                            child: Row(children: [
+                              IconButton(
+                                tooltip: menu ? '关闭菜单' : '添加附件',
+                                onPressed: enabled ? toggleMenu : null,
+                                color: t.textPrimary,
+                                disabledColor: t.textDisabled,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                    width: 44, height: 44),
+                                icon: picking
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                    : Container(
+                                        width: 36,
+                                        height: 36,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: t.textPrimary
+                                                .withValues(alpha: .08 * v)),
+                                        child: menu
+                                            ? const Icon(Icons.close_rounded,
+                                                size: 21)
+                                            : AgentIcon(AgentIcons.plus,
+                                                color: enabled
+                                                    ? t.textPrimary
+                                                    : t.textDisabled)),
+                              ),
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: v > 0 && effort != null
+                                      ? Opacity(
+                                          opacity: v,
+                                          child: _effort(context, enabled))
+                                      : null,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: stop == null ? '发送' : '停止',
+                                onPressed: stop ?? (ready ? send : null),
+                                constraints: const BoxConstraints.tightFor(
+                                    width: 44, height: 44),
+                                padding: EdgeInsets.zero,
+                                icon: CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: active
+                                      ? t.primaryFill
+                                      : t.textPrimary.withValues(alpha: .08),
+                                  child: stop == null
+                                      ? AgentIcon(AgentIcons.up,
+                                          size: 20,
+                                          color: active
+                                              ? t.onPrimaryFill
+                                              : t.textTertiary)
+                                      : Icon(Icons.stop_rounded,
+                                          size: 21, color: t.onPrimaryFill),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ]),
+                      );
+                    },
+                  ),
+                ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _effort(BuildContext context, bool enabled) {
+    final t = AppThemeTokens.of(context);
+    const style = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600);
+    return AiPressable(
+        tooltip: '思考强度',
+        onTap: enabled ? toggleEffort : null,
+        child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: Text(model.replaceFirst('gpt-', ''),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: style.copyWith(color: t.textPrimary))),
+                  const SizedBox(width: 5),
+                  Text(effortLabels[effort]!,
+                      style:
+                          style.copyWith(color: effortColor(context, effort!)))
+                ]))));
+  }
+}
+
+/// 一份文件附件，输入框和已发送的提问共用。
+class AgentFileTile extends StatelessWidget {
+  const AgentFileTile(this.file, {super.key, this.width = 214});
+  final AgentFile file;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppThemeTokens.of(context);
+    return Container(
+      width: width,
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      color: t.textPrimary.withValues(alpha: .05),
+      child: Row(children: [
+        Container(
+          width: 32,
+          height: 38,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+              color: file.type == 'PDF' ? AppColors.dangerFill : t.primary,
+              borderRadius: BorderRadius.circular(7)),
+          child: FittedBox(
+              child: Text(file.type,
+                  style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: file.type == 'PDF' ? Colors.white : t.onPrimary))),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(file.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 14,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
+                        color: t.textPrimary)),
+                Text(file.status,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12,
+                        height: 1.35,
+                        color: file.readable ? t.textSecondary : t.error))
+              ]),
+        ),
+      ]),
+    );
   }
 }

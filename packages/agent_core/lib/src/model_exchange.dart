@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'agent_budget.dart';
+import 'agent_runtime.dart' show queryFromText;
 import 'ai_endpoint.dart';
 import 'completion.dart';
 import 'model_adapter.dart';
@@ -11,7 +12,8 @@ import 'token_usage.dart';
 
 /// 从发出请求等到首个有效输出，包含等待响应头。推理、摘要、正文和工具增量都算进度。
 class ModelExchange {
-  ModelExchange(this.client, this.budget);
+  ModelExchange(this.client, this.budget, {this.onWait});
+  final void Function(String)? onWait;
   static const connectLimit = Duration(seconds: 15);
   static const firstLimit = Duration(seconds: 150);
   static const idleLimit = Duration(seconds: 45);
@@ -19,25 +21,73 @@ class ModelExchange {
   final HttpClient client;
   final AgentBudget budget;
   Timer? _timer;
+  bool _continuing = false;
+  // 给宿主留出复核授权和交付已收到正文的时间，不能延长整轮时限。
+  static const _deliveryReserve = Duration(milliseconds: 200);
   static const _backoff = [Duration(seconds: 1), Duration(seconds: 3)];
   int _retries = 0;
 
-  static Duration? _retryAfter(HttpClientResponse? response) {
+  Duration? _retryAfter(HttpClientResponse? response) {
+    if (response == null) return null;
+    final Duration delay;
     try {
-      final value = response?.headers
+      final value = response.headers
           .value(HttpHeaders.retryAfterHeader)
           ?.trim();
-      if (value == null) return null;
-      final seconds = int.tryParse(value);
-      if (seconds != null) {
-        return seconds >= 0 && seconds <= 5 ? Duration(seconds: seconds) : null;
+      if (value == null || value.isEmpty) return null;
+      if (RegExp(r'^\d+$').hasMatch(value)) {
+        final seconds = int.tryParse(value);
+        if (seconds == null || seconds > 365 * Duration.secondsPerDay) {
+          throw const AiEndpointException(
+            '接口要求等待超过一年，请检查服务状态',
+            kind: AiErrorKind.interrupted,
+          );
+        }
+        delay = Duration(seconds: seconds);
+      } else {
+        delay = HttpDate.parse(value).difference(DateTime.now().toUtc());
       }
-      final delay = HttpDate.parse(value).difference(DateTime.now().toUtc());
-      if (delay.isNegative) return Duration.zero;
-      return delay <= const Duration(seconds: 5) ? delay : null;
     } on HttpException {
       return null;
     }
+    if (delay <= Duration.zero) return Duration.zero;
+    if (delay <= const Duration(seconds: 30) &&
+        _retries < _backoff.length &&
+        budget.remaining >= delay + connectLimit) {
+      return delay;
+    }
+    final seconds = (delay.inMilliseconds / 1000).ceil();
+    throw AiEndpointException(
+      '模型服务要求等待，请在约 $seconds 秒后重试',
+      kind: AiErrorKind.interrupted,
+      statusCode: response.statusCode,
+    );
+  }
+
+  Future<void> _pause(Duration delay) async {
+    final ready = Completer<void>();
+    final timer = Timer(delay, ready.complete);
+    Timer? countdown;
+    try {
+      if (onWait != null && delay > Duration.zero) {
+        final seconds = (delay.inMilliseconds / 1000).ceil();
+        void show(int left) {
+          if (left > 0 && budget.active) onWait!('模型服务暂不可用，约 $left 秒后重试');
+        }
+
+        show(seconds);
+        countdown = Timer.periodic(
+          const Duration(seconds: 1),
+          (t) => show(seconds - t.tick),
+        );
+      }
+      await budget.wait(ready.future);
+    } finally {
+      timer.cancel();
+      countdown?.cancel();
+    }
+    budget.check(model: true);
+    onWait?.call('正在重新连接');
   }
 
   /// 兼容降级可重建信封，但共享这次模型调用的两次传输重试额度。
@@ -52,10 +102,22 @@ class ModelExchange {
   }) async {
     var retry = false;
     while (true) {
-      final request = await connect(endpoint);
+      final HttpClientRequest request;
+      try {
+        request = await connect(endpoint);
+      } on SocketException {
+        if (!budget.active ||
+            budget.remainingModels == budget.maxRequests ||
+            !canRetry() ||
+            _retries >= _backoff.length)
+          rethrow;
+        await _pause(_backoff[_retries++]);
+        continue;
+      }
       try {
         await write(request, retry);
       } catch (_) {
+        request.done.ignore();
         request.abort();
         rethrow;
       }
@@ -74,9 +136,16 @@ class ModelExchange {
         });
       } on Exception catch (error) {
         final status = response?.statusCode;
+        if (!budget.active ||
+            !canRetry() ||
+            budget.remainingModels <= 0 ||
+            (error is AiEndpointException &&
+                error.kind == AiErrorKind.rejected))
+          rethrow;
         final disconnected = error is SocketException || error is HttpException;
         final transient = switch (status) {
-          401 || 402 || 403 || 404 || 429 => false,
+          401 || 402 || 403 || 404 => false,
+          429 => error is AiEndpointException,
           500 || 502 || 503 || 504 || 529 => true,
           200
               when hasPendingToolCall?.call() == true &&
@@ -88,23 +157,13 @@ class ModelExchange {
           null || 200 => !received && disconnected,
           _ => false,
         };
-        if (!transient ||
-            _retries >= _backoff.length ||
-            !budget.active ||
-            !canRetry()) {
+        if (!transient) rethrow;
+        final requested = _retryAfter(response);
+        if (_retries >= _backoff.length || status == 429 && requested == null)
           rethrow;
-        }
-        budget.check(model: true);
-        final delay = _retryAfter(response) ?? _backoff[_retries];
+        final delay = requested ?? _backoff[_retries];
         _retries++;
-        final ready = Completer<void>();
-        final timer = Timer(delay, ready.complete);
-        try {
-          await budget.wait(ready.future);
-        } finally {
-          timer.cancel();
-        }
-        budget.check(model: true);
+        await _pause(delay);
         if (!canRetry()) throw const AiEndpointException('已停止');
         // 剩最后一次请求时，调用方可在同一重试额度内重建只交付答案的信封。
         if (replanRetry?.call() == true) return null;
@@ -117,7 +176,9 @@ class ModelExchange {
     _timer?.cancel();
     _timer = Timer(limit, () {
       if (!budget.active) return;
-      budget.cancel(reason: '$timeout（${limit.inSeconds} 秒），已停止后续请求');
+      if (!_continuing) {
+        budget.cancel(reason: '$timeout（${limit.inSeconds} 秒），已停止后续请求');
+      }
       client.close(force: true);
     });
   }
@@ -128,9 +189,10 @@ class ModelExchange {
     try {
       final req = await budget.wait(client.postUrl(e.url));
       budget.check();
+      req.followRedirects = false;
       return req;
     } on SocketException catch (error) {
-      if (error.message.toLowerCase().contains('timed out')) {
+      if (!_continuing && error.message.toLowerCase().contains('timed out')) {
         budget.cancel(reason: '模型连接超时，已停止后续请求');
         throw AiEndpointException(budget.stopReason!);
       }
@@ -159,6 +221,260 @@ class ModelExchange {
     budget.check();
     _arm(idleLimit, '输出中途停滞，模型流式空闲超时');
   }
+
+  /// 正文开始后按原始字节检测空闲，半行事件和心跳也能续期。为交付保留一半余时。
+  MultiStreamController<List<int>>? _stream;
+  void _resetIdle() {
+    _timer?.cancel();
+    final half = budget.remaining ~/ 2;
+    const idle = Duration(seconds: 60);
+    _timer = Timer(
+      half < _deliveryReserve
+          ? Duration.zero
+          : half < idle
+          ? half
+          : idle,
+      () {
+        if (_stream case final sink? when !sink.isClosed) {
+          sink.addError(const IncompleteCompletion());
+        }
+      },
+    );
+  }
+
+  Stream<List<int>> _watchBody(
+    Stream<List<int>> bytes,
+    bool Function() started,
+  ) => Stream.multi((sink) {
+    _stream = sink;
+    final source = bytes.listen(
+      (chunk) {
+        if (chunk.isNotEmpty && started()) _resetIdle();
+        sink.addSync(chunk);
+      },
+      onError: sink.addErrorSync,
+      onDone: sink.closeSync,
+    );
+    sink
+      ..onPause = source.pause
+      ..onResume = source.resume
+      ..onCancel = () {
+        _stream = null;
+        return source.cancel();
+      };
+  });
+
+  /// 聊天工具轮共用适配器和预算。断点仅允许接续纯正文，续包永远不派发工具。
+  Future<Completion> chat(
+    AiEndpoint endpoint,
+    ModelAdapter adapter,
+    List<Data> messages,
+    List<Data> schemas, {
+    required void Function(Completion) update,
+    void Function()? checkAccess,
+    void Function(int status, String body)? checkError,
+    bool Function(String)? safeDraft,
+    int? maxTokens,
+    int? maxBytes,
+  }) => budget.withinDeadline(() async {
+    _retries = 0;
+    var compatibility = false, continuable = true;
+    Completion? draft;
+
+    bool safe(String text) =>
+        beforeToolProtocol(text) == text &&
+        queryFromText(text) == null &&
+        safeDraft?.call(text) != false;
+
+    String join(String value, {bool streaming = false}) {
+      final prefix = draft?.text ?? '';
+      if (streaming && prefix.startsWith(value)) return prefix;
+      if (value.startsWith(prefix)) return value;
+      return prefix + value;
+    }
+
+    Future<Completion> request() async {
+      final last = draft != null || budget.remainingModels == 1;
+      final fields = <String, dynamic>{
+        'messages': [
+          ...messages,
+          if (draft != null) ...[
+            if (draft.text.isNotEmpty)
+              {'role': 'assistant', 'content': draft.text},
+            {
+              'role': 'system',
+              'content': draft.text.isEmpty
+                  ? '上次未收到正文，请直接回答，不调用工具。'
+                  : '回答被截断。请从断点接着写，只给后续正文，不重复前文，不调用工具。',
+            },
+          ] else if (last && schemas.isNotEmpty)
+            {'role': 'system', 'content': '本次仅整理已有结果。未查到或未执行的部分如实说明，不再调用工具。'},
+        ],
+        if (!last && schemas.isNotEmpty) 'tools': schemas,
+        ...adapter.effort,
+      };
+      final outputField = adapter.offers('max_tokens')
+          ? 'max_tokens'
+          : 'max_completion_tokens';
+      if (maxTokens != null || budget.policy.capped) {
+        fields[outputField] = maxTokens ?? 4096;
+      }
+      Completion? partial;
+      var started = false;
+      final bytes = utf8.encode(serializeStreamingRequest(endpoint, fields));
+      if (maxBytes != null && bytes.length > maxBytes) {
+        throw const AiEndpointException('消息过长，请减少附件或缩短内容');
+      }
+      final result = await send<Completion?>(
+        endpoint,
+        canRetry: () => draft == null && !started,
+        hasPendingToolCall: () =>
+            partial?.calls.isNotEmpty == true && !partial!.finished,
+        replanRetry: () => !last && budget.remainingModels == 1,
+        write: (req, _) {
+          checkAccess?.call();
+          partial = null;
+          budget.model(
+            input: bytes.length,
+            output: maxTokens ?? 4096,
+            compatibility: compatibility,
+          );
+          writeStreamingBytes(req, endpoint, bytes);
+          adapter.sent(fields);
+        },
+        read: (status, response) async {
+          if (status != 200) {
+            final body = await response
+                .transform(const Utf8Decoder(allowMalformed: true))
+                .join();
+            if (budget.observeUsage) {
+              budget.observe(TokenUsage.fromErrorBody(body));
+            }
+            if ((status == 400 || status == 422) &&
+                budget.remainingModels > 0 &&
+                draft == null) {
+              if (adapter.rejectEffort(status, body)) {
+                compatibility = true;
+                return null;
+              }
+              if (fields.containsKey('max_tokens') &&
+                  ModelAdapter.rejectionDetail(body).contains('max_tokens')) {
+                adapter.fallback(
+                  'max_tokens',
+                  '改用 max_completion_tokens 保留输出上限',
+                );
+                compatibility = true;
+                return null;
+              }
+            }
+            checkError?.call(status, body);
+            if (ContextRejection.parse(status, body) != null) {
+              throw const AiEndpointException(ContextRejection.hint);
+            }
+            if ((status == 400 || status == 422) &&
+                fields.containsKey(outputField) &&
+                ModelAdapter.rejectionDetail(body).contains(outputField)) {
+              throw const AiEndpointException('接口拒绝最大输出参数，无法保证输出上限，已停止');
+            }
+            throw completionProblem(status, body);
+          }
+          try {
+            return await readCompletion(
+              _watchBody(response, () => started),
+              (value) {
+                partial = null;
+                if (!started && value.text.isNotEmpty) {
+                  started = true;
+                  _resetIdle();
+                }
+                if (draft == null) {
+                  update(value);
+                } else if (value.calls.isEmpty && safe(join(value.text))) {
+                  update(
+                    Completion()..text = join(value.text, streaming: true),
+                  );
+                }
+                partial = value;
+              },
+              allowEmpty: true,
+              progress: () {
+                if (!started) progress();
+              },
+              active: () => budget.active,
+              observeUsage: budget.observeUsage,
+              onReport: budget.observe,
+            );
+          } on Exception catch (error) {
+            final value = partial;
+            if (value == null ||
+                value.calls.isNotEmpty ||
+                value.refused ||
+                !safe(value.text) ||
+                !budget.active)
+              rethrow;
+            if (error is AiEndpointException &&
+                error.busy &&
+                value.text.trim().isNotEmpty) {
+              continuable = false;
+              return value;
+            }
+            final limited = value.finishReason == 'length';
+            final disconnected =
+                !value.finished &&
+                (error is IncompleteCompletion || error is IOException);
+            if (!limited && !disconnected ||
+                value.text.trim().isEmpty && !limited)
+              rethrow;
+            return value;
+          }
+        },
+      );
+      if (result == null) return request();
+      adapter.accepted(fields);
+      _meter(budget, result);
+      checkAccess?.call();
+      return result;
+    }
+
+    final first = await request();
+    if (first.refused ||
+        first.calls.isNotEmpty ||
+        !first.interrupted && first.text.trim().isNotEmpty)
+      return first;
+    draft = first;
+    if (continuable &&
+        budget.remainingModels > 0 &&
+        budget.remaining > _deliveryReserve * 2 &&
+        safe(first.text)) {
+      try {
+        _continuing = true;
+        final next = await request().timeout(
+          budget.remaining - _deliveryReserve,
+          onTimeout: () {
+            client.close(force: true);
+            throw const IncompleteCompletion();
+          },
+        );
+        if (!next.refused &&
+            next.calls.isEmpty &&
+            next.text.trim().isNotEmpty &&
+            safe(next.text) &&
+            safe(join(next.text))) {
+          next.text = join(next.text);
+          if (!next.interrupted) return next;
+          draft = next;
+        }
+      } on Exception {
+        budget.check();
+        checkAccess?.call();
+        if (first.text.trim().isEmpty) rethrow;
+      } finally {
+        _continuing = false;
+      }
+    }
+    if (draft!.text.trim().isEmpty) throw const IncompleteCompletion();
+    return draft..text += '\n\n〔回答中断，以上为已收到的部分。〕';
+  });
 
   Future<Completion> complete(
     AiEndpoint endpoint,

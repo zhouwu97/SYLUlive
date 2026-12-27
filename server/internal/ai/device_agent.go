@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"text/template"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,8 @@ import (
 //go:embed agentconfig/default.json
 var deviceConfigJSON []byte
 
+const MaxDeviceReasoningEffort = "medium"
+
 // DeviceSkill 是模型按需加载的做法说明，只作指引，不改变工具权限。
 type DeviceSkill struct {
 	ID          string `json:"id"`
@@ -31,16 +34,18 @@ type DeviceSkill struct {
 }
 
 type DeviceConfig struct {
-	MinVersion   string            `json:"min_client_version"`
-	SystemPrompt string            `json:"system_prompt"`
-	Model        string            `json:"model"`
-	Tools        map[string]string `json:"tools"`
-	Skills       []DeviceSkill     `json:"skills"`
-	Budget       struct {
+	MinVersion         string            `json:"min_client_version"`
+	SystemPrompt       string            `json:"system_prompt"`
+	Model              string            `json:"model"`
+	MaxReasoningEffort string            `json:"max_reasoning_effort"`
+	Tools              map[string]string `json:"tools"`
+	Skills             []DeviceSkill     `json:"skills"`
+	Budget             struct {
 		TimeoutSeconds   int `json:"timeout_seconds"`
 		MaxRounds        int `json:"max_rounds"`
 		MaxToolsPerRound int `json:"max_tools_per_round"`
 		MaxCalls         int `json:"max_calls"`
+		ContextTokens    int `json:"context_tokens,omitempty"`
 	} `json:"budget"`
 	Remaining int       `json:"remaining"`
 	Unlimited bool      `json:"unlimited"`
@@ -51,10 +56,11 @@ type DeviceAgent struct {
 	db       *gorm.DB
 	cfg      *config.Config
 	defaults DeviceConfig
+	skills   *template.Template
 	client   *http.Client
 }
 
-func NewDeviceAgent(db *gorm.DB, cfg *config.Config) *DeviceAgent {
+func NewDeviceAgent(db *gorm.DB, cfg *config.Config, examImportReady bool) *DeviceAgent {
 	var embedded struct {
 		DeviceConfig
 		Enabled []string `json:"enabled_tools"`
@@ -67,10 +73,21 @@ func NewDeviceAgent(db *gorm.DB, cfg *config.Config) *DeviceAgent {
 	for _, name := range embedded.Enabled {
 		d.Tools[name] = embedded.Tools[name]
 	}
+	if !examImportReady {
+		delete(d.Tools, "propose_exam_import")
+	}
+	if !cfg.CampusCatsEnabled {
+		delete(d.Tools, "search_campus_cats")
+	}
+	skills := template.New("skills")
+	for _, skill := range d.Skills {
+		template.Must(skills.New(skill.ID).Parse(skill.Body))
+	}
 	d.Model = cfg.AIChatModel
+	d.MaxReasoningEffort = MaxDeviceReasoningEffort
 	d.Budget.MaxCalls = cfg.AIAgentTaskMaxCalls
 	d.Budget.MaxRounds = min(d.Budget.MaxRounds, d.Budget.MaxCalls)
-	return &DeviceAgent{db: db, cfg: cfg, defaults: d, client: &http.Client{
+	return &DeviceAgent{db: db, cfg: cfg, defaults: d, skills: skills, client: &http.Client{
 		Transport:     &http.Transport{DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, TLSHandshakeTimeout: 15 * time.Second},
 		Timeout:       180 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -138,6 +155,18 @@ func (a *DeviceAgent) Config(ctx context.Context, userID uint, version string, t
 	for _, name := range tools {
 		if description, ok := a.defaults.Tools[name]; ok {
 			d.Tools[name] = description
+		}
+	}
+	// 不同客户端共用配置，技能正文只引用本次协商成功的工具。
+	d.Skills = make([]DeviceSkill, 0, len(a.defaults.Skills))
+	for _, skill := range a.defaults.Skills {
+		var body strings.Builder
+		if err := a.skills.ExecuteTemplate(&body, skill.ID, d.Tools); err != nil {
+			return DeviceConfig{}, err
+		}
+		if body.Len() > 0 {
+			skill.Body = body.String()
+			d.Skills = append(d.Skills, skill)
 		}
 	}
 	q, err := a.quota(a.db.WithContext(ctx), userID, "", time.Now())

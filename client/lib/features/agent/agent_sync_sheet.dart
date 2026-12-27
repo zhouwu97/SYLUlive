@@ -2,6 +2,9 @@ import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/settings/settings_section.dart';
+import '../../widgets/settings/settings_switch.dart';
+import 'agent_surface.dart';
 
 enum SyncLoginError {
   cas('统一认证拒绝登录，请检查统一认证密码', 0),
@@ -90,151 +93,139 @@ class _AgentSyncSheetState extends State<AgentSyncSheet> {
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
     final ready = !busy && controllers.every((c) => c.text.isNotEmpty);
-    InputBorder line(Color color, [double width = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: color, width: width));
-    Widget label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text,
-            style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: t.textSecondary)));
+    final main = TextStyle(fontSize: 16, height: 1.4, color: t.textPrimary);
+    final failed = TextStyle(fontSize: 13.5, height: 1.45, color: t.error);
+    Widget row(String label, Widget field) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(children: [
+          const SizedBox(width: 16),
+          Expanded(flex: 9, child: Text(label, style: main)),
+          Expanded(flex: 18, child: field)
+        ]));
     return PopScope(
       canPop: !busy,
       child: SafeArea(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
-              24, 8, 24, MediaQuery.viewInsetsOf(context).bottom + 8),
+              16, 10, 16, MediaQuery.viewInsetsOf(context).bottom + 8),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Center(
-                child: AppSheetHandle()),
-            const SizedBox(height: 22),
-            Text('登录${widget.system}',
-                style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: t.textPrimary)),
-            const SizedBox(height: 6),
-            Text('密码只在本机登录学校系统，不会发给助手或模型。',
-                style: TextStyle(
-                    fontSize: 13, height: 1.5, color: t.textSecondary)),
-            if (widget.expired) ...[
-              const SizedBox(height: 4),
-              Text('保存的密码已失效，请重新输入',
-                  style: TextStyle(fontSize: 13, color: t.error)),
-            ],
-            const SizedBox(height: 18),
-            label('学号'),
-            Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                  color: t.surfaceMuted,
-                  borderRadius: BorderRadius.circular(12)),
-              child: Row(children: [
-                Expanded(
-                    child: Text(widget.student,
-                        style:
-                            TextStyle(fontSize: 16, color: t.textSecondary))),
-                Text('当前绑定',
-                    style: TextStyle(fontSize: 12, color: t.textTertiary)),
-              ]),
+            const Center(child: AppSheetHandle()),
+            const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('登录${widget.system}',
+                        style: main.copyWith(
+                            fontSize: 22, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text('密码只用来在本机登录学校系统，不会发给助手或模型。',
+                        style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.5,
+                            color: t.textSecondary)),
+                    if (widget.expired) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Icon(Icons.warning_amber_rounded,
+                            size: 17, color: t.error),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text('保存的密码已失效，请重新输入', style: failed))
+                      ]),
+                    ],
+                  ]),
             ),
-            for (final (i, name) in widget.fields.indexed) ...[
-              const SizedBox(height: 18),
-              label(name),
-              TextField(
-                controller: controllers[i],
-                enabled: !busy,
-                obscureText: !visible[i],
-                enableSuggestions: false,
-                autocorrect: false,
-                enableIMEPersonalizedLearning: false,
-                keyboardType: TextInputType.visiblePassword,
-                style: TextStyle(fontSize: 16, color: t.textPrimary),
-                onChanged: (_) => setState(() => error = null),
-                decoration: InputDecoration(
-                  hintText: '输入$name',
-                  hintStyle: TextStyle(fontSize: 15, color: t.textTertiary),
-                  isDense: true,
-                  filled: true,
-                  fillColor: t.card,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                  border: line(t.divider),
-                  enabledBorder: line(t.divider),
-                  disabledBorder: line(t.divider),
-                  focusedBorder: line(t.primary, 1.4),
-                  errorBorder: line(t.error, 1.2),
-                  focusedErrorBorder: line(t.error, 1.4),
-                  errorText: error?.field == i ? error!.message : null,
-                  errorMaxLines: 3,
-                  suffixIcon: IconButton(
-                    tooltip: visible[i] ? '隐藏密码' : '显示密码',
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => visible[i] = !visible[i]),
-                    icon: Icon(
-                        visible[i]
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 20,
-                        color: t.textTertiary),
-                  ),
-                ),
-              ),
-            ],
             const SizedBox(height: 14),
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: busy ? null : () => setState(() => save = !save),
-              child: Row(children: [
-                SizedBox.square(
-                    dimension: 32,
-                    child: Checkbox(
-                        value: save,
-                        activeColor: t.primaryFill,
-                        checkColor: t.onPrimaryFill,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6)),
-                        onChanged: busy
-                            ? null
-                            : (value) => setState(() => save = value!))),
-                const SizedBox(width: 6),
-                Text('在本机安全保存，下次自动同步',
-                    style: TextStyle(fontSize: 14, color: t.textPrimary)),
-              ]),
-            ),
-            const SizedBox(height: 16),
+            SettingsSection(children: [
+              row(
+                  '学号',
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          Text(widget.student,
+                              style: main.copyWith(color: t.textSecondary)),
+                          Text('当前绑定',
+                              style: TextStyle(
+                                  fontSize: 12.5, color: t.textTertiary)),
+                        ]),
+                  )),
+              for (final (i, name) in widget.fields.indexed)
+                row(
+                    name,
+                    TextField(
+                      controller: controllers[i],
+                      enabled: !busy,
+                      obscureText: !visible[i],
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      enableIMEPersonalizedLearning: false,
+                      keyboardType: TextInputType.visiblePassword,
+                      style: main,
+                      onChanged: (_) => setState(() => error = null),
+                      decoration: InputDecoration(
+                        hintText: '输入密码',
+                        hintStyle: main.copyWith(color: t.textTertiary),
+                        isDense: true,
+                        filled: false,
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 16),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        errorText: error?.field == i ? error!.message : null,
+                        errorStyle: failed.copyWith(fontSize: 12.5),
+                        errorMaxLines: 3,
+                        suffixIcon: IconButton(
+                          tooltip: visible[i] ? '隐藏密码' : '显示密码',
+                          onPressed: busy
+                              ? null
+                              : () => setState(() => visible[i] = !visible[i]),
+                          icon: Icon(
+                              visible[i]
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              size: 20,
+                              color: t.textTertiary),
+                        ),
+                      ),
+                    )),
+            ]),
+            SettingsSwitchRow(
+                value: save,
+                contentPadding: const EdgeInsets.only(left: 16),
+                onChanged:
+                    busy ? null : (value) => setState(() => save = value),
+                title:
+                    Text('在本机安全保存，下次自动同步', style: main.copyWith(fontSize: 15))),
+            const SizedBox(height: 10),
             if (error case SyncLoginError(field: null, :final message))
               Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(message,
-                      style: TextStyle(fontSize: 13, color: t.error))),
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                  child: Text(message, style: failed)),
             FilledButton(
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  shape: const StadiumBorder(),
-                  backgroundColor: t.primaryFill,
-                  foregroundColor: t.onPrimaryFill,
-                  disabledBackgroundColor: t.primaryFill.withValues(alpha: .4),
-                  disabledForegroundColor:
-                      t.onPrimaryFill.withValues(alpha: .9)),
+              style: agentButton(context).copyWith(
+                  minimumSize:
+                      const WidgetStatePropertyAll(Size.fromHeight(50))),
               onPressed: ready ? submit : null,
-              child: Text(busy ? '正在登录…' : '登录并同步',
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
+              child: Text(busy ? '正在登录…' : '登录并同步'),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             TextButton(
               style: TextButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
+                  minimumSize: const Size.fromHeight(46),
                   foregroundColor: t.textSecondary),
               onPressed: busy ? null : () => Navigator.pop(context, false),
               child: Text('跳过${widget.system}',
-                  style: const TextStyle(fontSize: 14)),
+                  style: const TextStyle(fontSize: 15)),
             ),
           ]),
         ),

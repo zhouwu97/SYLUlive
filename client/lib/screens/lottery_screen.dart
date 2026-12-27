@@ -16,9 +16,10 @@ import '../utils/app_feedback.dart';
 import '../widgets/app_page_background.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/security_session_guard.dart';
-import '../theme/app_theme_style.dart';
+import '../theme/app_haptics.dart';
 import '../theme/app_theme_tokens.dart';
 import '../widgets/lottery/lottery_widgets.dart';
+import '../widgets/state_placeholder.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../widgets/fading_app_bar.dart';
 
@@ -400,8 +401,9 @@ class _LotteryScreenState extends State<LotteryScreen> {
         session: session,
         child: AppAlertDialog(
           title: const Text('提升本期中奖权重？'),
-          content: Text('将消耗 $cost 张补签卡，本期加成从 +$_cardBoost 提升至 +$target。'
-              '开奖时会加上最新等级权重。'),
+          content: Text('将消耗 $cost 张补签卡，本期权重从 $_myWeight 份'
+              '增加到 ${_myWeight + target - _cardBoost} 份'
+              '（等级 ${_myWeight - _cardBoost} 份 + 补签卡 $target 份）。'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
@@ -540,7 +542,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
           top: false,
           bottom: !showBottom,
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const StatePlaceholder(loading: true, title: '正在加载抽奖')
               : _errorMessage != null
                   ? _buildErrorState()
                   : _isEmpty || event == null
@@ -554,64 +556,28 @@ class _LotteryScreenState extends State<LotteryScreen> {
     );
   }
 
-  Widget _buildErrorState() {
-    final tokens = AppThemeTokens.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildErrorState() => StatePlaceholder(
+        icon: Icons.cloud_off_rounded,
+        title: _errorMessage ?? '加载失败',
+        actionLabel: '重新加载',
+        onAction: _loadPage,
+      );
+
+  Widget _buildEmptyState() => AppRefreshIndicator(
+        onRefresh: () => _loadPage(silent: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
           children: [
-            ThemeStateArt(
-              error: true,
-              fallback: Icon(Icons.cloud_off_rounded,
-                  size: 64, color: tokens.textTertiary),
+            const StatePlaceholder(
+              icon: Icons.card_giftcard_rounded,
+              title: '暂无抽奖活动',
             ),
-            const SizedBox(height: 16),
-            Text(
-              _errorMessage ?? '加载失败',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: tokens.textSecondary),
-            ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: () => _loadPage(),
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('重新加载'),
-            ),
+            const SizedBox(height: 32),
+            _buildHistorySection(),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    final tokens = AppThemeTokens.of(context);
-    return AppRefreshIndicator(
-      onRefresh: () => _loadPage(silent: true),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
-        children: [
-          Center(
-            child: ThemeStateArt(
-              fallback: Icon(Icons.inbox_rounded,
-                  size: 72, color: tokens.textTertiary),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Center(
-            child: Text(
-              '暂无抽奖活动',
-              style: TextStyle(fontSize: 16, color: tokens.textSecondary),
-            ),
-          ),
-          const SizedBox(height: 28),
-          _buildHistorySection(),
-        ],
-      ),
-    );
-  }
+      );
 
   Widget _buildEventContent(LotteryEvent ev, bool isSuperAdmin) {
     final drawTimeReached = _isDrawTimeReached(ev);
@@ -662,27 +628,31 @@ class _LotteryScreenState extends State<LotteryScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
           if (_historyError != null || _historyLoading || _history.isEmpty)
             _buildHistorySection()
           else
-            _disclosure('往期抽奖', _buildHistorySection()),
+            _disclosure('往期记录', _buildHistoryRows()),
         ],
       ),
     );
   }
 
-  Widget _disclosure(String label, Widget content) {
-    final t = AppThemeTokens.of(context);
-    return ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-      title: Text(label,
-          style: TextStyle(
-              fontSize: 15, color: t.textPrimary, fontWeight: FontWeight.w600)),
-      shape: const Border(),
-      collapsedShape: Border(top: BorderSide(color: t.divider)),
-      children: [content],
-    );
-  }
+  /// 默认收起的卡片，展开后内容仍在同一张卡里。
+  Widget _disclosure(String label, Widget content) => LotteryCard(
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            title: LotterySectionTitle(label),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            children: [content],
+          ),
+        ),
+      );
 
   Widget _buildBottomAction(LotteryEvent ev) {
     final tokens = AppThemeTokens.of(context);
@@ -691,36 +661,39 @@ class _LotteryScreenState extends State<LotteryScreen> {
     if (_joined) {
       final target = _targetBoost;
       final ready = _makeupCards != null && !drawTimeReached && _cardBoost < 5;
-      final prompt = drawTimeReached
-          ? '已截止，等待系统开奖'
-          : _cardBoost == 5
-              ? '本期加成已达上限'
-              : !ready
-                  ? '已成功参与'
-                  : _makeupCards! < (1 << _cardBoost)
-                      ? '已参与 · 补签卡不足'
-                      : target == null
-                          ? '选择加成档位'
-                          : '消耗 ${_boostCost(target)} 张补签卡，增加 ${target - _cardBoost} 份权重';
-      child = SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 49),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                foregroundColor: tokens.onPrimaryFill,
-                backgroundColor: tokens.primaryFill,
-                disabledForegroundColor: tokens.onPrimaryContainer,
-                disabledBackgroundColor: tokens.primaryContainer),
-            onPressed: !ready || _isSubmitting || target == null
-                ? null
-                : () => _boost(ev, target),
-            child: Text(_isSubmitting ? '正在加权…' : prompt,
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          ));
+      if (ready && (target != null || _isSubmitting)) {
+        child = FilledButton(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              foregroundColor: tokens.onPrimaryFill,
+              backgroundColor: tokens.primaryFill),
+          onPressed:
+              _isSubmitting || target == null ? null : () => _boost(ev, target),
+          child: Text(
+              _isSubmitting || target == null
+                  ? '正在加权…'
+                  : '消耗 ${_boostCost(target)} 张补签卡，增加 ${target - _cardBoost} 份权重',
+              textAlign: TextAlign.center,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        );
+      } else {
+        // 没有能点的操作时只写一行状态，不画成按钮。
+        child = Text(
+            drawTimeReached
+                ? '已截止，等待系统开奖'
+                : _cardBoost == 5
+                    ? '已参与，本期加成已达上限'
+                    : !ready
+                        ? '已成功参与，等待开奖'
+                        : _makeupCards! < (1 << _cardBoost)
+                            ? '已参与，补签卡不足以继续加成'
+                            : '已参与，可在上方选择加成',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 14, height: 1.5, color: tokens.textSecondary));
+      }
     } else {
       final canJoin = !drawTimeReached && _academicConfigured && !_isSubmitting;
       final buttonText = drawTimeReached
@@ -756,7 +729,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                   : Text(buttonText,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold)),
+                          fontSize: 16, fontWeight: FontWeight.w600)),
             ),
           ),
         ],
@@ -798,7 +771,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
                     style: TextStyle(fontSize: 14, color: t.textSecondary))),
             Text(value,
                 style: TextStyle(
-                    color: color, fontSize: 15, fontWeight: FontWeight.w700)),
+                    color: color, fontSize: 15, fontWeight: FontWeight.w600)),
           ]),
         );
     Widget choice(int level, double width) {
@@ -807,10 +780,10 @@ class _LotteryScreenState extends State<LotteryScreen> {
       final enabled = !past && amount <= balance && !_isSubmitting;
       final selected = target == level;
       final fg = selected
-          ? t.onPrimary
+          ? t.onPrimaryFill
           : enabled
               ? t.textPrimary
-              : t.textSecondary;
+              : t.textDisabled;
       return SizedBox(
           width: width,
           child: Semantics(
@@ -820,18 +793,22 @@ class _LotteryScreenState extends State<LotteryScreen> {
             label: past ? '加成 $level 份，已获得' : '加成 $level 份，消耗 $amount 张补签卡',
             child: Material(
               color: selected
-                  ? t.primary
+                  ? t.primaryFill
                   : enabled
-                      ? t.card
-                      : t.surfaceMuted,
+                      ? t.surfaceMuted
+                      : Colors.transparent,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: selected ? t.primary : t.divider)),
+                  borderRadius: BorderRadius.circular(12),
+                  side: enabled
+                      ? BorderSide.none
+                      : BorderSide(color: t.divider)),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: enabled
-                    ? () =>
-                        setState(() => _targetBoost = selected ? null : level)
+                    ? () {
+                        AppHaptics.tick();
+                        setState(() => _targetBoost = selected ? null : level);
+                      }
                     : null,
                 child: ExcludeSemantics(
                     child: Stack(alignment: Alignment.center, children: [
@@ -840,14 +817,14 @@ class _LotteryScreenState extends State<LotteryScreen> {
                       child: Column(children: [
                         Text('+$level',
                             style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w600,
                                 color: fg)),
                         const SizedBox(height: 5),
                         Text(past ? '已获得' : '$amount 张',
                             style: TextStyle(
                                 fontSize: 13,
-                                color: selected ? fg : t.textSecondary)),
+                                color: selected || !enabled ? fg : t.textSecondary)),
                       ])),
                   if (selected)
                     Positioned(
@@ -860,14 +837,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
           ));
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return LotteryCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 5,
           children: [
-            const LotterySectionTitle('补签卡加权', size: 18),
+            const LotterySectionTitle('补签卡加权'),
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.confirmation_number_outlined,
                   color: t.primary, size: 18),
@@ -885,7 +863,7 @@ class _LotteryScreenState extends State<LotteryScreen> {
               ? '本期加成已达上限'
               : balance < (1 << _cardBoost)
                   ? '下一档需要 ${1 << _cardBoost} 张，补签卡不足'
-                  : '选择本期加成，继续提升只需补差额',
+                  : '在等级权重之外再加几份，继续提升只补差额',
           style: TextStyle(fontSize: 13, color: t.textSecondary)),
       const SizedBox(height: 14),
       LayoutBuilder(builder: (context, box) {
@@ -896,13 +874,15 @@ class _LotteryScreenState extends State<LotteryScreen> {
           for (var i = 1; i <= 5; i++) choice(i, width),
         ]);
       }),
-      const SizedBox(height: 6),
-      summary('权重变化', '$_myWeight 份  →  ${_myWeight + gain} 份', t.primary),
-      summary('使用后剩余', '${balance - cost} 张补签卡', t.textPrimary),
+      if (target != null) ...[
+        const SizedBox(height: 6),
+        summary('权重变化', '$_myWeight 份  →  ${_myWeight + gain} 份', t.primary),
+        summary('使用后剩余', '${balance - cost} 张补签卡', t.textPrimary),
+      ],
       const SizedBox(height: 12),
       Text('仅本期有效，开奖时按最新等级加本期加成计算。',
           style: TextStyle(fontSize: 12.5, color: t.textSecondary)),
-    ]);
+    ]));
   }
 
   Widget _buildLotteryRules() {
@@ -927,17 +907,14 @@ class _LotteryScreenState extends State<LotteryScreen> {
             ],
           ),
         );
-    return LotteryCard(
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           row(Icons.school_outlined, '已完成教务连接并同步课表配置的账号即可参与，每个账号仅可参与一次'),
           row(Icons.trending_up_rounded,
               '基础权重等于开奖时的等级。报名后可用补签卡额外加 1 至 5 份，每档依次消耗 1、2、4、8、16 张，仅限本期。'),
           row(Icons.verified_user_outlined, '系统到点自动按权重公平摇号，并公示置顶公告与站内中奖通知'),
-        ],
-      ),
-    );
+        ]);
   }
 
   Widget _buildHistorySection() {
@@ -976,14 +953,19 @@ class _LotteryScreenState extends State<LotteryScreen> {
           else if (_history.isEmpty)
             Text('暂无往期记录', style: subStyle)
           else
-            for (var i = 0; i < _history.length; i++) ...[
-              if (i > 0) Divider(height: 1, color: tokens.divider),
-              _buildHistoryRow(_history[i]),
-            ],
+            _buildHistoryRows(),
         ],
       ),
     );
   }
+
+  Widget _buildHistoryRows() => Column(children: [
+        for (var i = 0; i < _history.length; i++) ...[
+          if (i > 0)
+            Divider(height: 1, color: AppThemeTokens.of(context).divider),
+          _buildHistoryRow(_history[i]),
+        ],
+      ]);
 
   Widget _buildHistoryRow(LotteryEvent item) {
     final tokens = AppThemeTokens.of(context);

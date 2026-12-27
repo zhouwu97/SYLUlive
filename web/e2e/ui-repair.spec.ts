@@ -248,7 +248,7 @@ test('抽奖加权确认前不扣卡，升到三档耗七张', async ({page}) =>
   await page.getByRole('button',{name:/抽奖活动/}).click();
   await page.getByRole('button',{name:'+3 份 · 7 张'}).click();
   expect(paid).toBe(false);
-  await page.getByRole('button',{name:'确认消耗 7 张，提升至 +3'}).click();
+  await page.getByRole('button',{name:'消耗 7 张，权重 2 → 5 份'}).click();
   await expect(page.getByRole('dialog')).toContainText('本期权重 5 份');
   await expect(page.getByRole('button',{name:'+4 份 · 8 张'})).toBeDisabled();
 });

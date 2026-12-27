@@ -239,3 +239,18 @@ html, body { overflow-x: clip; color: var(--text); background: var(--bg); font-f
   .social-shell .top-actions { gap: var(--space-xs); }
   .social-shell .top-actions .login-button { padding-inline: var(--space-md); }
 }
+
+/* 抽奖加权：一排档位，选中后才出现确认按钮。 */
+.lottery-boost { margin: var(--space-md) 0; padding: 14px 16px 16px; border-radius: 14px; background: var(--surface-2); }
+.lottery-boost h4 { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 15px; font-weight: 600; }
+.lottery-boost h4 span { color: var(--brand-strong); font-size: 13px; }
+.lottery-boost > p { margin: 6px 0 0; }
+.lottery-boost-levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.lottery-boost-levels button { display: grid; gap: 2px; min-height: 56px; padding: 8px 4px; border: 1px solid transparent; border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.lottery-boost-levels b { font-size: 17px; font-weight: 600; }
+.lottery-boost-levels small { color: var(--text-3); font-size: 12px; }
+.lottery-boost-levels button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
+.lottery-boost-levels button[aria-pressed="true"] :is(b, small) { color: var(--brand-strong); }
+.lottery-boost-levels button:disabled { border-color: var(--line); background: transparent; cursor: not-allowed; opacity: .6; }
+.lottery-boost-levels button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.lottery-boost .lottery-boost-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

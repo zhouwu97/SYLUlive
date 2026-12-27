@@ -120,6 +120,7 @@ function Lottery(){
   const academicConfigured=q.data?.academic_configured!==false;
   const boost = Number(q.data?.card_boost ?? 0);
   const balance = Number(q.data?.makeup_cards ?? 0);
+  const weight = Number(q.data?.my_weight || 1);
   const [pending, setPending] = useState<{userId: number; eventId: number; target: number; from: number} | null>(null);
   const [boosting, setBoosting] = useState(false);
   const target = pending && pending.userId === auth.user?.id && pending.eventId === event.id && pending.from === boost ? pending.target : undefined;
@@ -163,23 +164,23 @@ function Lottery(){
       </p>
       {Number(event.status)===1&&<p><b>获奖者：</b>{lotteryWinnerSummary(event)}</p>}
       {Number(event.status)===2&&<p className="muted">本期无有效参与者，已流拍。</p>}
-      {q.data?.joined && <p>本期权重 {q.data?.my_weight || 1} 份，含补签卡加成 {boost} 份</p>}
+      {q.data?.joined && <p>本期权重 {weight} 份（等级 {weight - boost} 份 + 补签卡 {boost} 份）</p>}
       {auth.user && q.data?.joined && isOngoing && !isDue && q.data?.makeup_cards != null && (
-        <section aria-label="补签卡加权">
-          <h4>补签卡加权 · 可用 {balance} 张</h4>
+        <section className="lottery-boost" aria-label="补签卡加权">
+          <h4>补签卡加权<span>可用 {balance} 张</span></h4>
           {boost === 5 ? <p>本期加成已达上限</p> : <>
-            <p className="muted">{balance < cost(boost+1) ? `下一档需要 ${cost(boost+1)} 张，补签卡不足` : '选择本期目标加成，仅扣除差额'}</p>
-            <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            <p className="muted">{balance < cost(boost+1) ? `下一档需要 ${cost(boost+1)} 张，补签卡不足` : '在等级权重之外再加几份，继续提升只补差额'}</p>
+            <div className="lottery-boost-levels">
               {[1,2,3,4,5].filter(level=>level>boost).map(level=>
-                <button key={level} className="btn" type="button" aria-pressed={target===level}
+                <button key={level} type="button" aria-pressed={target===level} aria-label={`+${level} 份 · ${cost(level)} 张`}
                   disabled={boosting || cost(level)>balance}
                   onClick={()=>auth.user && setPending({userId:auth.user.id, eventId:event.id, target:level, from:boost})}>
-                  +{level} 份 · {cost(level)} 张
+                  <b>+{level}</b><small>{cost(level)} 张</small>
                 </button>)}
             </div>
-            {target && <p>
+            {target && <p className="lottery-boost-actions">
               <button type="button" className="btn primary" disabled={boosting || cost(target)>balance}
-                onClick={()=>void confirmBoost(target)}>确认消耗 {cost(target)} 张，提升至 +{target}</button>
+                onClick={()=>void confirmBoost(target)}>消耗 {cost(target)} 张，权重 {weight} → {weight + target - boost} 份</button>
               <button type="button" className="btn" disabled={boosting} onClick={()=>setPending(null)}>取消</button>
             </p>}
           </>}

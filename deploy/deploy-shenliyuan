@@ -125,17 +125,20 @@ fi
 
 printf '[INFO] 执行部署后冒烟自检...\n'
 # 1. 验证版本接口与能力协商标记 (硬门禁：必须 status==ok, git_sha==DEPLOYED_SHA, teacher_governance_v1==true)
+# systemd 进入 active 后仍需完成数据库初始化，只有 /version 能核对本次发布的 SHA。
 version_resp=""
-for i in $(seq 1 15); do
-	version_resp="$(curl -sS --max-time 3 http://127.0.0.1:8080/version 2>/dev/null || true)"
-	if [[ -z "$version_resp" ]]; then
-		version_resp="$(curl -sS --max-time 3 http://127.0.0.1:8080/health 2>/dev/null || true)"
-	fi
-	if [[ -n "$version_resp" ]]; then
+deadline=$((SECONDS + 90))
+while (( SECONDS < deadline )); do
+	if version_resp="$(curl -fsS --max-time 3 http://127.0.0.1:8080/version 2>/dev/null)" && [[ -n "$version_resp" ]]; then
 		break
 	fi
+	version_resp=""
 	sleep 1
 done
+if [[ -z "$version_resp" ]]; then
+	printf '[ERR] 服务启动后 90 秒内版本接口未就绪，触发自动回滚。\n' >&2
+	exit 1
+fi
 printf '[INFO] 版本接口响应: %s\n' "$version_resp"
 
 python_check_cmd="

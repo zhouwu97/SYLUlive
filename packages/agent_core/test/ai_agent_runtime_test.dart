@@ -66,11 +66,124 @@ void main() {
         expect(history[2]['content'], contains('floor'));
         expect(history[4]['content'], contains('count'));
         expect(history[5]['content'], contains('已查过'));
+        expect(jsonDecode(history[5]['content']), containsPair('count', 3));
+        expect(jsonDecode(history[5]['content']), containsPair('reused', true));
+        expect(jsonDecode(history[5]['content']), isNot(contains('error')));
         return Completion()..text = '完成';
       },
     ).execute([]);
     expect(attempts, 1);
   });
+
+  test('失败、未授权和旧数据不占用缓存，再查可恢复且新一轮不复用', () async {
+    var reads = 0;
+    final results = [
+      '{"error":"失败"}',
+      '{"status":"未授权"}',
+      '{"refresh_error":"刷新失败","count":99}',
+      '{"count":4}',
+      '{"count":5}',
+    ];
+    final tool = ReadTool(
+      toolSchema('query', '查询', {}),
+      '查询',
+      (_) => results[reads++],
+      reuseWithinRun: true,
+    );
+    for (final n in [5, 1]) {
+      await AgentRuntime(
+        tools: [tool],
+        maxSteps: 3,
+        active: () => true,
+        onTool: (_) {},
+        onStage: (_) {},
+        validate: (_, _) {},
+        model: (history, schemas, round) async {
+          if (round == 0) {
+            return Completion()
+              ..calls.addEntries([
+                for (var i = 0; i < n; i++)
+                  MapEntry(i, _call('query', {}, id: 'q$i')),
+              ]);
+          }
+          final last = jsonDecode(history.last['content']);
+          expect(last['count'], n == 5 ? 4 : 5);
+          expect(last['reused'], n == 5 ? true : null);
+          return Completion()..text = '完成';
+        },
+      ).execute([]);
+    }
+    expect(reads, 5);
+  });
+
+  for (final mode in ['写入成功', '回执丢失', '授权变化', '过期', '大结果']) {
+    test('本轮复用边界 · $mode', () async {
+      var reads = 0;
+      var canReuse = true;
+      final stages = <String>[];
+      final write = mode == '写入成功' || mode == '回执丢失';
+      await AgentRuntime(
+        tools: [
+          ReadTool(
+            toolSchema('query', '查询', {}),
+            '查询',
+            (_) => jsonEncode({
+              'value': ++reads,
+              if (mode == '大结果') 'data': '字' * 1024,
+            }),
+            reuseWithinRun: true,
+            canReuse: () => canReuse,
+            reuseFor: mode == '过期' ? Duration.zero : const Duration(minutes: 1),
+          ),
+          if (write)
+            WriteTool(
+              toolSchema('edit', '调整', {}),
+              '调整',
+              (_) => Proposal(
+                type: 'edit',
+                display: {},
+                revision: 1,
+                expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+              ),
+              preview: (_) {},
+            ),
+        ],
+        maxSteps: 6,
+        active: () => true,
+        onTool: (_) {},
+        onStage: stages.add,
+        validate: (_, _) {},
+        awaitReceipt: (_) async {
+          if (mode == '回执丢失') throw TimeoutException('回执丢失');
+          return '已完成';
+        },
+        model: (history, schemas, round) async {
+          if (round == 0) {
+            return Completion()..calls[0] = _call('query', {}, id: 'a');
+          }
+          if (round == 1 && write) {
+            return Completion()..calls[0] = _call('edit', {}, id: 'b');
+          }
+          if (round == (write ? 2 : 1)) {
+            if (mode == '授权变化') canReuse = false;
+            return Completion()..calls[0] = _call('query', {}, id: 'c');
+          }
+          final last = jsonDecode(history.last['content']);
+          if (mode == '大结果') {
+            expect(last['already_queried'], true);
+            expect(last, isNot(contains('data')));
+            expect(last, isNot(contains('error')));
+            expect(stages, contains('已查询相同条件'));
+          } else {
+            expect(last['value'], 2);
+            expect(last, isNot(contains('reused')));
+          }
+          return Completion()..text = '完成';
+        },
+      ).execute([]);
+      expect(reads, mode == '大结果' ? 1 : 2);
+    });
+  }
 
   test('参数错误可以修正，已提交或被拒绝的提案不能换来源重复申请', () async {
     var attempts = 0, previews = 0;

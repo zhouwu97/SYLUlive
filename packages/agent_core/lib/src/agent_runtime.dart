@@ -28,9 +28,14 @@ final class ReadTool extends AgentTool {
     this.execute, {
     super.textFallback,
     this.reuseWithinRun = false,
+    this.canReuse,
+    this.reuseFor = const Duration(seconds: 20),
   });
   final FutureOr<String> Function(Data) execute;
   final bool reuseWithinRun;
+  final bool Function()? canReuse;
+  // 实际时长包含等用户确认的时间，不能使用暂停过的请求预算计时。
+  final Duration reuseFor;
 }
 
 final class WriteTool extends AgentTool {
@@ -208,7 +213,8 @@ class AgentRuntime {
     final limits = budget ?? AgentBudget();
     final mutations = <String>{};
     final blocked = <String>{};
-    final observations = <String, String>{};
+    final observations = <String, ({String value, Duration at})>{};
+    final age = Stopwatch()..start();
     var processed = 0, round = 0, failedRounds = 0;
     var fallback = false, hasObservation = false;
     // 参数对象的键顺序不影响操作身份，数组顺序则必须保留。
@@ -258,6 +264,8 @@ class AgentRuntime {
               _checkActive();
               // 提案构造期间参数或前置资料不完整时，允许修正后再次尝试。
               mutations.add(request);
+              // 确认超时也可能已经写入，不能继续使用操作前的结果。
+              observations.clear();
               awaitingReceipt = true;
               tool.preview(proposal);
               hasObservation = true;
@@ -265,7 +273,6 @@ class AgentRuntime {
               if (awaitReceipt case final confirm?) {
                 final receipt = await limits.userWait(confirm(proposal));
                 _checkActive();
-                observations.clear();
                 if (proposal.blockFurtherWrites) blocked.add(tool.name);
                 return jsonEncode({'type': proposal.type, 'receipt': receipt});
               }
@@ -276,9 +283,29 @@ class AgentRuntime {
             }
             final read = tool as ReadTool;
             final request = jsonEncode([tool.name, canonical(args)]);
-            if (read.reuseWithinRun && observations.containsKey(request)) {
-              onStage('已查询相同条件');
-              return toolError('本次提问已查过相同条件，请直接使用上面的结果，不再重复查询');
+            // 每次命中仍经过授权和限额检查。重复查询不能延长有效期，
+            // 不能产生一条新的来源记录，也不能重置无进展轮次。
+            final previous = observations.remove(request);
+            if (read.reuseWithinRun &&
+                previous != null &&
+                (read.canReuse?.call() ?? true) &&
+                age.elapsed - previous.at < read.reuseFor) {
+              observations[request] = previous;
+              // 大结果仍在本次请求历史中，避免重复占用整个窗口。
+              if (utf8.encode(previous.value).length > 1024) {
+                onStage('已查询相同条件');
+                return jsonEncode({
+                  'already_queried': true,
+                  'reminder': '本次提问已查过相同条件，请使用上方对应结果。',
+                });
+              }
+              final cached = jsonDecode(previous.value);
+              onStage('已复用本轮查询结果');
+              return jsonEncode({
+                if (cached is Data) ...cached else 'result': cached,
+                'reused': true,
+                'reminder': '本次提问已查过相同条件，沿用原查询时间和来源。',
+              });
             }
             final value = await limits.withinTool(() => read.execute(args));
             _checkActive();
@@ -296,9 +323,13 @@ class AgentRuntime {
               label = tool.label;
               hasObservation = true;
               onTool(label);
-              final previous = observations[request];
-              observations[request] = value;
-              if (previous == value) {
+              if (data is! Map ||
+                  (data['status'] == null &&
+                      data['refresh_error'] == null &&
+                      data['partial'] == null)) {
+                observations[request] = (value: value, at: age.elapsed);
+              }
+              if (previous?.value == value) {
                 return jsonEncode({
                   if (data is Data) ...data else 'result': data,
                   'reminder': '结果与上次相同，请换个办法或用已有资料回答。',

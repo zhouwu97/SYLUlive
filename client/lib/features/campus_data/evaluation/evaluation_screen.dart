@@ -35,6 +35,9 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
 
   double _loadingProgress = 0;
   bool _isRunning = false;
+  bool _isExternalBusy = false;
+  bool _hasUncertain = false;
+  bool _allowPop = false;
 
   @override
   void initState() {
@@ -47,8 +50,18 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   }
 
   void _syncRunning() {
-    if (_isRunning == _automationCtrl.isRunning) return;
-    setState(() => _isRunning = _automationCtrl.isRunning);
+    final running = _automationCtrl.isRunning;
+    final busy = _automationCtrl.isExternalBusy;
+    final uncertain = _automationCtrl.hasUncertainOrInFlight;
+    if (_isRunning == running && _isExternalBusy == busy && _hasUncertain == uncertain) {
+      return;
+    }
+    setState(() {
+      _isRunning = running;
+      _isExternalBusy = busy;
+      _hasUncertain = uncertain;
+      if (!uncertain) _allowPop = false;
+    });
   }
 
   @override
@@ -79,7 +92,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   }
 
   Future<void> _handleFill() async {
-    if (_isRunning || _evalCtrl.isProbing || _evalCtrl.isFilling) return;
+    if (_isRunning || _isExternalBusy || _evalCtrl.isProbing || _evalCtrl.isFilling) return;
 
     final type = await _evalCtrl.probePage();
     if (!mounted) return;
@@ -110,7 +123,13 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ],
       ),
     );
-    if (!mounted || confirmed != true || _evalCtrl.lastProbe != form) return;
+    if (!mounted ||
+        confirmed != true ||
+        _isRunning ||
+        _isExternalBusy ||
+        _evalCtrl.lastProbe != form) {
+      return;
+    }
     await _evalCtrl.fill();
   }
 
@@ -125,11 +144,23 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
   }
 
   Future<void> _handleClearCookies() async {
+    if (_automationCtrl.isRunning ||
+        _automationCtrl.isExternalBusy ||
+        _evalCtrl.isFilling ||
+        _evalCtrl.isProbing) {
+      _onError('当前正在处理中，请稍后再清除登录状态');
+      return;
+    }
+    final hasUncertain = _automationCtrl.hasUncertainOrInFlight;
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (ctx) => AppAlertDialog(
         title: const Text('清除登录状态'),
-        content: const Text('将清除教务网站 (jxw.sylu.edu.cn) 的登录 Cookie。清除后需要重新登录。'),
+        content: Text(
+          hasUncertain
+              ? '当前仍有结果待人工核对的课程。清除 Cookie 后需要重新登录，且本地核对记录将被清空，请确认已在网页中核对完毕。'
+              : '将清除教务网站 (jxw.sylu.edu.cn) 的登录 Cookie。清除后需要重新登录。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -143,12 +174,20 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ],
       ),
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted ||
+        confirmed != true ||
+        _automationCtrl.isRunning ||
+        _automationCtrl.isExternalBusy ||
+        _evalCtrl.isFilling ||
+        _evalCtrl.isProbing) {
+      return;
+    }
 
+    _automationCtrl.setExternalBusy(true);
     try {
       await _evalCtrl.clearCookies();
-      _automationCtrl.resetSavedState();
       if (mounted) {
+        _automationCtrl.resetSavedState(force: true);
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('已清除教务登录状态')));
@@ -159,6 +198,10 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('清除失败: $e')));
+      }
+    } finally {
+      if (mounted) {
+        _automationCtrl.setExternalBusy(false);
       }
     }
   }
@@ -176,9 +219,41 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
     final pageType = _evalCtrl.currentPageType;
     final status = EvaluationPageDetector.hint(pageType);
     final error = _evalCtrl.loadError;
-    final canFill = _evalCtrl.canEvaluate && !_isRunning;
+    final controlsLocked = _isRunning || _isExternalBusy;
+    final canFill = _evalCtrl.canEvaluate && !controlsLocked;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _allowPop || !_hasUncertain,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final leave = await showAppDialog<bool>(
+          context: context,
+          builder: (ctx) => AppAlertDialog(
+            title: const Text('仍有待核对结果'),
+            content: const Text(
+              '当前有已发出的保存或提交请求结果尚未确认，离开页面后本地提示将丢失。确定要离开吗？',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('留下核对'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                child: const Text('仍然离开'),
+              ),
+            ],
+          ),
+        );
+        if (leave == true && context.mounted) {
+          setState(() => _allowPop = true);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) Navigator.of(context).pop();
+          });
+        }
+      },
+      child: Scaffold(
       backgroundColor: colors.surface,
       appBar: AppBar(
         title: const Text('教学评价'),
@@ -186,12 +261,12 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            onPressed: _isRunning ? null : _evalCtrl.reload,
+            onPressed: controlsLocked ? null : _evalCtrl.reload,
             icon: const Icon(Icons.refresh),
             tooltip: '刷新页面',
           ),
           IconButton(
-            onPressed: _isRunning ? null : _evalCtrl.goToIndex,
+            onPressed: controlsLocked ? null : _evalCtrl.goToIndex,
             icon: const Icon(Icons.home_outlined),
             tooltip: '评价首页',
           ),
@@ -223,7 +298,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
             itemBuilder: (ctx) => [
               PopupMenuItem(
                 value: 'back',
-                enabled: !_isRunning,
+                enabled: !controlsLocked,
                 child: const Row(
                   children: [
                     Icon(Icons.arrow_back, size: 20),
@@ -242,9 +317,10 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'clear_cookies',
-                child: Row(
+                enabled: !controlsLocked,
+                child: const Row(
                   children: [
                     Icon(Icons.cleaning_services_outlined, size: 20),
                     SizedBox(width: 8),
@@ -307,6 +383,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
           EvaluationAutomationBar(controller: _automationCtrl),
         ],
       ),
+    ),
     );
   }
 
@@ -518,7 +595,7 @@ class EvaluationResultSheet {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -540,12 +617,12 @@ class EvaluationResultSheet {
                   Icon(
                     hasError
                         ? Icons.error_outline
-                        : result.hasUnresolved
+                        : result.hasBlockingIssues
                             ? Icons.warning_amber_rounded
                             : Icons.check_circle_outline,
                     color: hasError
                         ? Colors.red
-                        : result.hasUnresolved
+                        : result.hasBlockingIssues
                             ? Colors.orange
                             : Colors.green,
                     size: 28,
@@ -580,12 +657,25 @@ class EvaluationResultSheet {
                       label: '评分已填写',
                       value: '${result.scoreInputCompletedCount} 项'),
                 ],
-                if (result.hasUnresolved)
+                if (result.hasUnresolved) ...[
                   _ResultRow(
                     label: '无法识别',
                     value:
                         '${result.unresolvedRadioGroups.length + result.unresolvedScoreInputs.length + result.unknownControls.length} 项',
                   ),
+                  for (final item in [
+                    ...result.unknownControls,
+                    ...result.unresolvedRadioGroups,
+                    ...result.unresolvedScoreInputs,
+                  ].take(8))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        '• $item',
+                        style: TextStyle(fontSize: 12, color: Colors.orange[800]),
+                      ),
+                    ),
+                ],
                 if (result.requiredCommentCount > 0)
                   _ResultRow(
                     label: '必填评语未填',

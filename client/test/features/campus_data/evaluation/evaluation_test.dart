@@ -22,7 +22,7 @@ class _WebView implements InAppWebViewController {
   }) {
     sources.add(source);
     // Cancel scripts are fire-and-forget cleanup calls and do not block test steps.
-    if (source.contains('return JSON.stringify({ cancelled: true })')) {
+    if (source.contains('return JSON.stringify({ cancelled: shouldClearTimer })')) {
       return Future<dynamic>.value('{"cancelled":true}');
     }
     final result = Completer<dynamic>();
@@ -729,7 +729,7 @@ void main() {
         form,
         '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
       ]) {
         web.probes.last.complete(response);
         await Future<void>.delayed(Duration.zero);
@@ -805,7 +805,7 @@ void main() {
 
       expect(automation.progress.state, EvaluationAutomationState.failed);
       expect(automation.progress.error, contains('已阻止自动保存'));
-      expect(web.sources.any((s) => s.contains('findSaveButton')), isFalse);
+      expect(web.sources.any((s) => s.contains('未找到明确的保存按钮')), isFalse);
     });
 
     test('连续单条填写不同课程且无冲突时均正常保存并记录摘要', () async {
@@ -827,7 +827,7 @@ void main() {
           form,
           '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","matchCount":1,"rowStatus":"未评"}',
           {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-          '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d_$fp"}',
+          '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d_$fp"}',
           '{"success":true}',
           '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","matchCount":1,"rowStatus":"已保存"}',
         ]) {
@@ -874,7 +874,7 @@ void main() {
         '{"success":true}',
         '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
         form,
-        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_CHANGED"}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_CHANGED"}',
       ]) {
         web.probes.last.complete(response);
         await Future<void>.delayed(Duration.zero);
@@ -883,8 +883,8 @@ void main() {
 
       expect(automation.progress.state, EvaluationAutomationState.failed);
       expect(automation.progress.error, contains('不一致'));
-      expect(web.sources.any((s) => s.contains('buildFillScript') || s.contains('Fill script error')), isFalse);
-      expect(web.sources.any((s) => s.contains('findSubmitButtons')), isFalse);
+      expect(web.sources.any((s) => s.contains('Fill script error')), isFalse);
+      expect(web.sources.any((s) => s.contains('未找到明确的提交按钮')), isFalse);
     });
 
     test('翻页未完成或存在未知状态课程时不误报全部完成', () async {
@@ -959,7 +959,7 @@ void main() {
         '{"success":true}',
         '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
         form,
-        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_ok"}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_ok"}',
       ]) {
         web.probes.last.complete(response);
         await Future<void>.delayed(Duration.zero);
@@ -977,7 +977,7 @@ void main() {
       );
       expect(automation.uncertainFingerprints, contains('r0|高数'));
       expect(
-        web.sources.any((s) => s.contains('__syluEvalActiveOpId = null')),
+        web.sources.any((s) => s.contains('return JSON.stringify({ cancelled: shouldClearTimer })')),
         isTrue,
       );
     });
@@ -1011,7 +1011,7 @@ void main() {
         form,
         '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
         '{"success":true}',
         '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
       ]) {
@@ -1054,7 +1054,7 @@ void main() {
         '{"success":true}',
         '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
         form,
-        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
         '{"success":true}',
         '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已提交"}',
         '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":true,"status":"已提交","page":1}]}',
@@ -1101,7 +1101,7 @@ void main() {
         '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"未评"}',
         form,
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
         '{"success":true}',
         '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
         '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
@@ -1150,7 +1150,7 @@ void main() {
       automation.pauseBatch();
       for (final response in [
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
         '{"success":true}',
         '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
       ]) {
@@ -1170,6 +1170,522 @@ void main() {
       }
       await resumed;
       expect(automation.progress.state, EvaluationAutomationState.completed);
+    });
+
+    test('状态解析拒绝未提交/未保存误判，且快照缺失matchCount默认0', () {
+      expect(parseEvaluationItemStatus('not submitted'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('unsubmitted'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('unsaved'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('un-submitted'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('non-submitted'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('un-saved'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('non-saved'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('not pending'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('not\tpending'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('not\nsubmitted'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('non-pending'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('未评 / 已评'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('未评 / 已提交'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('已评未保存'),
+          EvaluationItemStatus.unknown);
+      expect(parseEvaluationItemStatus('已评(未提交)'),
+          EvaluationItemStatus.saved);
+      expect(parseEvaluationItemStatus('已保存 未提交'),
+          EvaluationItemStatus.saved);
+      expect(parseEvaluationItemStatus('已提交'),
+          EvaluationItemStatus.submitted);
+
+      final snap = EvaluationSaveSnapshot.fromJson({'fingerprint': 'r1|高数'});
+      expect(snap.matchCount, 0);
+    });
+
+    test('已保存或已提交课程调用填写保存时拒绝覆盖，不污染待核对列表', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      await page;
+
+      for (final status in ['已保存', '已提交']) {
+        web.sources.clear();
+        final op = automation.fillAndSaveCurrent();
+        web.probes.last.complete(form);
+        await Future<void>.delayed(Duration.zero);
+        web.probes.last.complete(
+          '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"$status"}',
+        );
+        await op;
+        expect(automation.progress.state, EvaluationAutomationState.failed);
+        expect(automation.uncertainFingerprints, isEmpty);
+        expect(web.sources.any((s) => s.contains('Fill script error')), isFalse);
+      }
+    });
+
+    test('保存或提交发出后异常/空返回/坏JSON进入待核对而非failed', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final page = controller.probePage();
+      web.probes.single.complete(form);
+      await page;
+
+      final cases = <({String fp, Object? response})>[
+        (fp: 'r1|空返回', response: null),
+        (fp: 'r2|坏JSON', response: '{bad json'),
+        (fp: 'r3|无success', response: '{"ok":true}'),
+      ];
+      for (final c in cases) {
+        final op = automation.fillAndSaveCurrent();
+        for (final r in [
+          form,
+          '{"rowId":"${c.fp.split('|').first}","fingerprint":"${c.fp}","matchCount":1,"rowStatus":"未评"}',
+          {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+          '{"rowId":"${c.fp.split('|').first}","fingerprint":"${c.fp}","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项","formDigest":"d1"}',
+        ]) {
+          web.probes.last.complete(r);
+          await Future<void>.delayed(Duration.zero);
+        }
+        web.probes.last.complete(c.response);
+        await op;
+        expect(
+          automation.progress.state,
+          EvaluationAutomationState.needsVerification,
+          reason: 'case ${c.fp}',
+        );
+        expect(automation.uncertainFingerprints, contains(c.fp));
+        expect(automation.progress.error, contains('勿重复保存'));
+      }
+
+      // 抛异常分支
+      final opErr = automation.fillAndSaveCurrent();
+      for (final r in [
+        form,
+        '{"rowId":"r4","fingerprint":"r4|抛异常","matchCount":1,"rowStatus":"未评"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r4","fingerprint":"r4|抛异常","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3 项","formDigest":"d1"}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      web.probes.last.completeError(Exception('bridge lost'));
+      await opErr;
+      expect(
+        automation.progress.state,
+        EvaluationAutomationState.needsVerification,
+      );
+      expect(automation.uncertainFingerprints, contains('r4|抛异常'));
+    });
+
+    test('批量提交若有已确认课程丢失或未核对，不误报completed', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final init = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await init;
+
+      final confirmed = {
+        'r1|高数': const EvaluationSavedCourse(
+          rowId: 'r1',
+          fingerprint: 'r1|高数',
+          label: 'r1|高数',
+          summary: '单选 3/3',
+          formDigest: 'd1',
+        ),
+        'r2|英语': const EvaluationSavedCourse(
+          rowId: 'r2',
+          fingerprint: 'r2|英语',
+          label: 'r2|英语',
+          summary: '单选 3/3',
+          formDigest: 'd2',
+        ),
+      };
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final op = automation.submitConfirmedCourses(confirmed);
+      for (final r in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"d1"}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已提交"}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":true,"status":"已提交","page":1}]}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op;
+      expect(automation.progress.state, EvaluationAutomationState.incomplete);
+      expect(automation.progress.detailLines.join(), contains('r2|英语'));
+    });
+
+    test('缺失翻页控件且总页数未知时报incomplete，且保存第2页后会回扫第1页', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final init = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await init;
+
+      final op1 = automation.startSaveBatch();
+      for (final r in [
+        '{"page":1,"totalPages":null,"hasNextButton":false,"nextEnabled":false,"items":[]}',
+        '{"page":1,"totalPages":null,"hasNextButton":false,"nextEnabled":false,"items":[]}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op1;
+      expect(automation.progress.state, EvaluationAutomationState.incomplete);
+
+      // 场景2: 第1页暂无未评 -> 翻第2页保存 -> 复扫第1页发现重排回来的未评课
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final op2 = automation.startSaveBatch();
+      for (final r in [
+        '{"page":1,"totalPages":2,"hasNextButton":true,"nextEnabled":true,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|已存","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":2,"hasNextButton":true,"nextEnabled":true,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|已存","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        // 瞬态空表格不误判翻页完成
+        '{"page":2,"totalPages":2,"hasNextButton":true,"nextEnabled":false,"items":[]}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      // 必须仍在等待翻页，未误结束
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      for (final r in [
+        '{"page":2,"totalPages":2,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r2","fingerprint":"r2|物理","selected":false,"status":"未评","page":2}]}',
+        '{"page":2,"totalPages":2,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r2","fingerprint":"r2|物理","selected":false,"status":"未评","page":2}]}',
+        '{"success":true}',
+        '{"rowId":"r2","fingerprint":"r2|物理","matchCount":1,"rowStatus":"未评"}',
+        form,
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r2","fingerprint":"r2|物理","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"d2"}',
+        '{"success":true}',
+        '{"rowId":"r2","fingerprint":"r2|物理","matchCount":1,"rowStatus":"已保存"}',
+        // 第2页扫完 -> 回扫第1页
+        '{"page":2,"totalPages":2,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r2","fingerprint":"r2|物理","selected":true,"status":"已保存","page":2}]}',
+        '{"page":2,"totalPages":2,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r2","fingerprint":"r2|物理","selected":true,"status":"已保存","page":2}]}',
+        '{"success":true}',
+        '{"page":1,"totalPages":2,"hasNextButton":true,"nextEnabled":true,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"未评","page":1}]}',
+        '{"page":1,"totalPages":2,"hasNextButton":true,"nextEnabled":true,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"未评","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
+        form,
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"d1"}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":true,"status":"已保存","page":1}]}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op2;
+      expect(automation.progress.state, EvaluationAutomationState.completed);
+      expect(automation.progress.completedCount, 2);
+    });
+
+    testWidgets('离开可评价页后待人工核对横幅仍保留显示', (tester) async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      controller.onPageTypeChanged = automation.onPageTypeChanged;
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: EvaluationAutomationBar(controller: automation),
+        ),
+      ));
+
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final init = controller.probePage();
+      web.probes.single.complete(form);
+      await init;
+      await tester.pump();
+
+      final saveOp = automation.fillAndSaveCurrent();
+      for (final r in [
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"d1"}',
+      ]) {
+        web.probes.last.complete(r);
+        await tester.pump();
+      }
+      // 保存发出后跳转至登录页（canEvaluate == false）
+      final inFlightSave = web.probes.last;
+      controller.onLoadStart();
+      final login = controller.probePage();
+      web.probes.last.complete(_makeProbe(hasLoginForm: true));
+      await login;
+      inFlightSave.complete('{"success":true}');
+      await saveOp;
+      await tester.pump();
+
+      expect(controller.canEvaluate, isFalse);
+      expect(
+        automation.progress.state,
+        EvaluationAutomationState.needsVerification,
+      );
+      expect(find.text('结果待人工核对，不会自动重试'), findsOneWidget);
+      expect(find.textContaining('勿重复保存'), findsOneWidget);
+      expect(find.text('填写并保存当前'), findsNothing);
+    });
+
+    test('提交后脚本返回dispatched:true且带error进入needsVerification', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final init = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await init;
+
+      final confirmed = {
+        'r1|高数': const EvaluationSavedCourse(
+          rowId: 'r1',
+          fingerprint: 'r1|高数',
+          label: 'r1|高数',
+          summary: '单选 3/3',
+          formDigest: 'd1',
+        ),
+      };
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final op = automation.submitConfirmedCourses(confirmed);
+      for (final r in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"d1"}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      web.probes.last.complete('{"dispatched":true,"error":"timer failed"}');
+      await op;
+      expect(
+        automation.progress.state,
+        EvaluationAutomationState.needsVerification,
+      );
+      expect(automation.uncertainFingerprints, contains('r1|高数'));
+    });
+
+    test('保存前摘要缺项或课程不匹配时阻止保存，且提交要求状态仍为已保存', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final init = controller.probePage();
+      web.probes.single.complete(form);
+      await init;
+
+      final op = automation.fillAndSaveCurrent();
+      for (final r in [
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":2,"summaryText":"单选 2/3","formDigest":"d1"}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op;
+      expect(automation.progress.state, EvaluationAutomationState.failed);
+      expect(automation.progress.error, contains('未填全'));
+      expect(automation.uncertainFingerprints, isEmpty);
+    });
+
+    testWidgets('先有待核对课程后完成另一课程再离页，底栏仍明确提示待核对课程', (tester) async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      controller.onPageTypeChanged = automation.onPageTypeChanged;
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: EvaluationAutomationBar(controller: automation),
+        ),
+      ));
+
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final init = controller.probePage();
+      web.probes.single.complete(form);
+      await init;
+      await tester.pump();
+
+      // 课程 A 进入 needsVerification
+      final opA = automation.fillAndSaveCurrent();
+      for (final r in [
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数A","matchCount":1,"rowStatus":"未评"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数A","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"dA"}',
+      ]) {
+        web.probes.last.complete(r);
+        await tester.pump();
+      }
+      web.probes.last.complete('{"ok":true}');
+      await opA;
+      await tester.pump();
+
+      // 课程 B 保存完成
+      final opB = automation.fillAndSaveCurrent();
+      for (final r in [
+        form,
+        '{"rowId":"r2","fingerprint":"r2|英语B","matchCount":1,"rowStatus":"未评"}',
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r2","fingerprint":"r2|英语B","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"dB"}',
+        '{"success":true}',
+        '{"rowId":"r2","fingerprint":"r2|英语B","matchCount":1,"rowStatus":"已保存"}',
+      ]) {
+        web.probes.last.complete(r);
+        await tester.pump();
+      }
+      await opB;
+      await tester.pump();
+
+      // 离开可评价页
+      controller.onLoadStart();
+      final login = controller.probePage();
+      web.probes.last.complete(_makeProbe(hasLoginForm: true));
+      await login;
+      await tester.pump();
+
+      expect(find.textContaining('仍有 1 门课程结果待人工核对'), findsOneWidget);
+      expect(find.textContaining('r1|高数A'), findsOneWidget);
+      expect(find.text('已填写并保存当前项'), findsNothing);
+    });
+
+    test('总页数未知且下一页暂禁用时返回incomplete，连续needsVerification保留全部课程，强制重置清掉旧状态', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final init = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await init;
+
+      final op1 = automation.startSaveBatch();
+      for (final r in [
+        '{"page":1,"totalPages":null,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|已存","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":null,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|已存","selected":false,"status":"已保存","page":1}]}',
+      ]) {
+        web.probes.last.complete(r);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op1;
+      expect(automation.progress.state, EvaluationAutomationState.incomplete);
+
+      // 连续两门提交进入 needsVerification，必须保留两门
+      final confirmed = {
+        'r1|高数': const EvaluationSavedCourse(
+          rowId: 'r1',
+          fingerprint: 'r1|高数',
+          label: 'r1|高数',
+          summary: '单选 3/3',
+          formDigest: 'd1',
+        ),
+        'r2|英语': const EvaluationSavedCourse(
+          rowId: 'r2',
+          fingerprint: 'r2|英语',
+          label: 'r2|英语',
+          summary: '单选 3/3',
+          formDigest: 'd2',
+        ),
+      };
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      for (final entry in confirmed.entries) {
+        final op = automation.submitConfirmedCourses({entry.key: entry.value});
+        for (final r in [
+          '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"${entry.value.rowId}","fingerprint":"${entry.key}","selected":false,"status":"已保存","page":1}]}',
+          '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"${entry.value.rowId}","fingerprint":"${entry.key}","selected":false,"status":"已保存","page":1}]}',
+          '{"success":true}',
+          '{"rowId":"${entry.value.rowId}","fingerprint":"${entry.key}","matchCount":1,"rowStatus":"已保存"}',
+          form,
+          '{"rowId":"${entry.value.rowId}","fingerprint":"${entry.key}","matchCount":1,"radioTotalGroups":3,"radioCheckedGroups":3,"summaryText":"单选 3/3","formDigest":"${entry.value.formDigest}"}',
+        ]) {
+          web.probes.last.complete(r);
+          await Future<void>.delayed(Duration.zero);
+        }
+        web.probes.last.complete(null);
+        await op;
+      }
+      expect(automation.uncertainFingerprints, containsAll(['r1|高数', 'r2|英语']));
+      expect(automation.progress.detailLines.join('\n'), contains('r1|高数'));
+      expect(automation.progress.detailLines.join('\n'), contains('r2|英语'));
+
+      automation.resetSavedState(force: true);
+      expect(automation.uncertainFingerprints, isEmpty);
+      expect(automation.progress.state, EvaluationAutomationState.idle);
+      expect(automation.progress.error, isNull);
     });
   });
 

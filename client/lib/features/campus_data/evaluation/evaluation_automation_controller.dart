@@ -17,12 +17,13 @@ import 'evaluation_scripts/evaluation_save_script.dart';
 /// 1. Fill, Save, and Submit are strictly separated. Submit never calls fill().
 /// 2. Save/Submit success is verified only against the exact target row's status,
 ///    never against global toast counts or unrelated rows.
-/// 3. Timeout, ambiguous target rows, or interruption after dispatching an
+/// 3. Timeout, exception, malformed response, or interruption after dispatching an
 ///    irreversible click enters [EvaluationAutomationState.needsVerification]
 ///    and marks the course uncertain so it is never automatically retried.
 /// 4. Batch flows report [EvaluationAutomationState.completed] only when all
-///    pages from page 1 to the last page were scanned with zero uncertain,
-///    unknown-status, or unconfirmed items remaining.
+///    pages from page 1 to the last page were scanned (including a page-1 re-scan
+///    after modifications on later pages) with zero uncertain, unknown-status,
+///    or unaccounted confirmed items remaining.
 class EvaluationAutomationController extends ChangeNotifier {
   final EvaluationWebViewController webViewController;
 
@@ -37,12 +38,25 @@ class EvaluationAutomationController extends ChangeNotifier {
       _progress.state != EvaluationAutomationState.failed &&
       _progress.state != EvaluationAutomationState.stopped;
 
+  bool get hasUncertainOrInFlight =>
+      _inFlightOp != null || _uncertainFingerprints.isNotEmpty;
+
+  bool _externalBusy = false;
+  void setExternalBusy(bool busy) {
+    if (_disposed || _externalBusy == busy) return;
+    _externalBusy = busy;
+    notifyListeners();
+  }
+  bool get isExternalBusy => _externalBusy;
+
   int _currentToken = 0;
   int _opSeq = 0;
+  int _cancelBeforeSeq = 0;
   bool _disposed = false;
 
   final Set<String> _processedFingerprints = {};
   final Set<String> _uncertainFingerprints = {};
+  final List<String> _uncertainMessages = [];
   final Map<String, EvaluationSavedCourse> _savedCourses = {};
 
   /// Courses saved in this session whose exact content can be reviewed and submitted.
@@ -53,25 +67,30 @@ class EvaluationAutomationController extends ChangeNotifier {
   Set<String> get uncertainFingerprints =>
       Set.unmodifiable(_uncertainFingerprints);
 
-  bool get canSubmit =>
-      _savedCourses.values.any((c) => !_uncertainFingerprints.contains(c.fingerprint));
+  bool get canSubmit => _savedCourses.values
+      .any((c) => !_uncertainFingerprints.contains(c.fingerprint));
 
   static const int _maxTotalItems = 100;
   static const int _maxPagesToSearch = 20;
+  static const int _maxRescans = 2;
   static const Duration _pollInterval = Duration(milliseconds: 100);
+  static const Duration _jsCallTimeout = Duration(seconds: 6);
 
   int _consecutiveIdenticalFingerprint = 0;
   String _lastSeenFingerprint = '';
 
-  // Tracks whether a Save or Submit click was already dispatched for the current item.
-  ({String fingerprint, String label, String opLabel})? _inFlightOp;
+  // Tracks whether a Save or Submit click was already dispatched for the current token/item.
+  ({int token, String fingerprint, String label, String opLabel})? _inFlightOp;
   Map<String, EvaluationSavedCourse>? _activeConfirmedForSubmit;
+  final Set<String> _verifiedSubmittedFingerprints = {};
 
   EvaluationAutomationController({required this.webViewController});
 
-  /// Fill and save the currently open evaluation form (never submits).
+  /// Fill and save the currently open pending evaluation form (never submits).
   Future<void> fillAndSaveCurrent() async {
-    if (_disposed || isRunning || !webViewController.canEvaluate) return;
+    if (_disposed || isRunning || _externalBusy || !webViewController.canEvaluate) {
+      return;
+    }
 
     _lastSeenFingerprint = '';
     _consecutiveIdenticalFingerprint = 0;
@@ -98,9 +117,12 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   /// Start a save-only batch across all pending items starting from page 1.
   Future<void> startSaveBatch() async {
-    if (_disposed || isRunning || !webViewController.canEvaluate) return;
+    if (_disposed || isRunning || _externalBusy || !webViewController.canEvaluate) {
+      return;
+    }
 
     _processedFingerprints.clear();
+    _verifiedSubmittedFingerprints.clear();
     _consecutiveIdenticalFingerprint = 0;
     _lastSeenFingerprint = '';
 
@@ -124,10 +146,13 @@ class EvaluationAutomationController extends ChangeNotifier {
   Future<void> submitConfirmedCourses(
     Map<String, EvaluationSavedCourse> confirmedCourses,
   ) async {
-    if (_disposed || isRunning || !webViewController.canEvaluate) return;
+    if (_disposed || isRunning || _externalBusy || !webViewController.canEvaluate) {
+      return;
+    }
     if (confirmedCourses.isEmpty) return;
 
     _processedFingerprints.clear();
+    _verifiedSubmittedFingerprints.clear();
     _consecutiveIdenticalFingerprint = 0;
     _lastSeenFingerprint = '';
 
@@ -162,6 +187,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   Future<void> resumeBatch() async {
     if (_disposed ||
+        _externalBusy ||
         _progress.state != EvaluationAutomationState.paused ||
         !webViewController.canEvaluate) {
       return;
@@ -186,24 +212,36 @@ class EvaluationAutomationController extends ChangeNotifier {
     }
   }
 
-  void resetSavedState() {
-    _inFlightOp = null;
-    _activeConfirmedForSubmit = null;
+  void resetSavedState({bool force = false}) {
+    if (_disposed) return;
+    if (!force && (isRunning || _inFlightOp != null)) {
+      return;
+    }
     _savedCourses.clear();
-    _uncertainFingerprints.clear();
-    webViewController.cancelActiveJsOp();
+    if (force && _inFlightOp == null && !isRunning) {
+      _activeConfirmedForSubmit = null;
+      _uncertainFingerprints.clear();
+      _uncertainMessages.clear();
+      _cancelPendingJs();
+      _progress = const EvaluationAutomationProgress();
+    }
     notifyListeners();
   }
 
   void onPageTypeChanged(EvaluationPageType type) {
+    if (_disposed) return;
     final leaveSession = type == EvaluationPageType.login ||
         type == EvaluationPageType.sessionExpired ||
         type == EvaluationPageType.accessDenied ||
         type == EvaluationPageType.loadFailed;
 
+    if (type == EvaluationPageType.loading) {
+      _cancelPendingJs();
+    }
+
     if (leaveSession) {
-      webViewController.cancelActiveJsOp();
-      if (_savedCourses.isNotEmpty || _uncertainFingerprints.isNotEmpty) {
+      _cancelPendingJs();
+      if (_savedCourses.isNotEmpty) {
         _savedCourses.clear();
         if (!isRunning) notifyListeners();
       }
@@ -215,7 +253,7 @@ class EvaluationAutomationController extends ChangeNotifier {
       return;
     }
 
-    webViewController.cancelActiveJsOp();
+    _cancelPendingJs();
     final inflight = _inFlightOp;
     if (inflight != null) {
       _inFlightOp = null;
@@ -223,8 +261,8 @@ class EvaluationAutomationController extends ChangeNotifier {
       _enterNeedsVerification(
         inflight.fingerprint,
         type == EvaluationPageType.submitted
-            ? '「${inflight.label}」的${inflight.opLabel}请求已发出并跳转至结果页，但未确认对应课程回执，请人工核对（勿重复提交）。'
-            : '「${inflight.label}」的${inflight.opLabel}请求已发出后离开了评价页，结果待人工核对（勿重复提交）。',
+            ? '「${inflight.label}」的${inflight.opLabel}请求已发出并跳转至结果页，但未确认对应课程回执，请人工核对（勿重复${inflight.opLabel}）。'
+            : '「${inflight.label}」的${inflight.opLabel}请求已发出后离开了评价页，结果待人工核对（勿重复${inflight.opLabel}）。',
       );
       return;
     }
@@ -239,14 +277,14 @@ class EvaluationAutomationController extends ChangeNotifier {
   void stopBatch({String message = '已手动停止'}) {
     _currentToken++;
     _activeConfirmedForSubmit = null;
-    webViewController.cancelActiveJsOp();
+    _cancelPendingJs();
 
     final inflight = _inFlightOp;
     if (inflight != null) {
       _inFlightOp = null;
       _enterNeedsVerification(
         inflight.fingerprint,
-        '「${inflight.label}」的${inflight.opLabel}请求已发出，停止时未确认结果，请人工核对后再操作（勿重复提交）。',
+        '「${inflight.label}」的${inflight.opLabel}请求已发出，停止时未确认结果，请人工核对后再操作（勿重复${inflight.opLabel}）。',
       );
       return;
     }
@@ -260,7 +298,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   @override
   void dispose() {
-    webViewController.cancelActiveJsOp();
+    _cancelPendingJs();
     final inflight = _inFlightOp;
     if (inflight != null && inflight.fingerprint.isNotEmpty) {
       _uncertainFingerprints.add(inflight.fingerprint);
@@ -272,6 +310,43 @@ class EvaluationAutomationController extends ChangeNotifier {
   }
 
   // ── Private helpers ──
+
+  int _nextOpSeq() => ++_opSeq;
+
+  void _cancelPendingJs() {
+    if (_opSeq > _cancelBeforeSeq) {
+      _cancelBeforeSeq = _opSeq;
+    }
+    webViewController.cancelActiveJsOp(cancelBeforeSeq: _cancelBeforeSeq);
+  }
+
+  void _clearInFlightIfToken(int token) {
+    if (_inFlightOp?.token == token) {
+      _inFlightOp = null;
+    }
+  }
+
+  Future<dynamic> _evalJs(InAppWebViewController ctrl, String source) {
+    return ctrl.evaluateJavascript(source: source).timeout(_jsCallTimeout);
+  }
+
+  Map<String, dynamic>? _decodeJsonMap(dynamic raw) {
+    if (raw == null) return null;
+    try {
+      if (raw is String) {
+        final decoded = jsonDecode(raw);
+        return decoded is Map<String, dynamic>
+            ? decoded
+            : (decoded is Map ? Map<String, dynamic>.from(decoded) : null);
+      }
+      if (raw is Map) {
+        return Map<String, dynamic>.from(raw);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   void _startOp(
     EvaluationAutomationState state, {
@@ -338,13 +413,18 @@ class EvaluationAutomationController extends ChangeNotifier {
     if (fingerprint.isNotEmpty) {
       _uncertainFingerprints.add(fingerprint);
     }
+    if (!_uncertainMessages.contains(message)) {
+      _uncertainMessages.add(message);
+    }
     _updateProgress(
       state: EvaluationAutomationState.needsVerification,
       uncertainCount: _uncertainFingerprints.length,
       pauseRequested: false,
       error: message,
-      message: '结果待人工核对，不会自动重试',
-      detailLines: [message],
+      message: _uncertainFingerprints.length > 1
+          ? '共有 ${_uncertainFingerprints.length} 门课程结果待人工核对，不会自动重试'
+          : '结果待人工核对，不会自动重试',
+      detailLines: List<String>.unmodifiable(_uncertainMessages),
     );
   }
 
@@ -368,6 +448,9 @@ class EvaluationAutomationController extends ChangeNotifier {
     final issues = <String>[];
     final skippedUnknown = <String>[];
     final skippedUncertain = <String>[];
+    var modifiedSincePage1 = false;
+    var lastPageVisited = 1;
+    var rescansDone = 0;
 
     // Ensure scanning starts from page 1 so earlier pages are never silently missed.
     final startReset = await _ensureOnFirstPage(token);
@@ -412,6 +495,13 @@ class EvaluationAutomationController extends ChangeNotifier {
         confirmedForSubmit: confirmedForSubmit,
         skippedUnknown: skippedUnknown,
         skippedUncertain: skippedUncertain,
+        onPageVisited: (p) {
+          if (p > lastPageVisited) lastPageVisited = p;
+        },
+        onAlreadySubmitted: (fp) {
+          _verifiedSubmittedFingerprints.add(fp);
+          _savedCourses.remove(fp);
+        },
       );
       if (_disposed || token != _currentToken) return;
 
@@ -434,6 +524,34 @@ class EvaluationAutomationController extends ChangeNotifier {
           );
           return;
         case EvaluationNextItemStatus.exhausted:
+          if (modifiedSincePage1 && lastPageVisited > 1) {
+            if (rescansDone >= _maxRescans) {
+              issues.add('已达到复扫上限（$_maxRescans 次），未能再次确认第 1 页是否还有遗漏课程');
+              _updateProgress(
+                state: EvaluationAutomationState.incomplete,
+                message: '已达复扫上限，请人工确认是否还有遗漏课程',
+                detailLines: [...issues, ...skippedUncertain, ...skippedUnknown],
+              );
+              return;
+            }
+            rescansDone++;
+            modifiedSincePage1 = false;
+            lastPageVisited = 1;
+            final rescanErr = await _ensureOnFirstPage(token);
+            if (_disposed || token != _currentToken) return;
+            if (rescanErr != null) {
+              issues.add('复扫第 1 页失败：$rescanErr');
+              _updateProgress(
+                state: EvaluationAutomationState.incomplete,
+                message: '未能回到第 1 页复核，可能存在遗漏课程',
+                error: rescanErr,
+                detailLines: [...issues, ...skippedUncertain, ...skippedUnknown],
+              );
+              return;
+            }
+            continue;
+          }
+
           if (skippedUncertain.isNotEmpty || skippedUnknown.isNotEmpty) {
             _updateProgress(
               state: EvaluationAutomationState.incomplete,
@@ -446,11 +564,27 @@ class EvaluationAutomationController extends ChangeNotifier {
             );
             return;
           }
+
           if (isSubmit) {
-            for (final fp in _processedFingerprints) {
+            final unaccounted = <String>[];
+            for (final entry in confirmedForSubmit.entries) {
+              if (!_verifiedSubmittedFingerprints.contains(entry.key)) {
+                unaccounted.add('未确认提交：${entry.value.label}');
+              }
+            }
+            if (unaccounted.isNotEmpty) {
+              _updateProgress(
+                state: EvaluationAutomationState.incomplete,
+                message: '部分已确认课程未完成提交核对，请人工检查',
+                detailLines: unaccounted,
+              );
+              return;
+            }
+            for (final fp in _verifiedSubmittedFingerprints) {
               _savedCourses.remove(fp);
             }
           }
+
           _activeConfirmedForSubmit = null;
           _updateProgress(
             state: EvaluationAutomationState.completed,
@@ -462,11 +596,16 @@ class EvaluationAutomationController extends ChangeNotifier {
       }
 
       final nextItem = next.item!;
+      if (nextItem.page != null && nextItem.page! > lastPageVisited) {
+        lastPageVisited = nextItem.page!;
+      }
+
       _updateProgress(
         state: EvaluationAutomationState.waitingForForm,
         message: '等待课程表单加载...',
       );
-      final preSave = await _waitForForm(token, nextItem.rowId, nextItem.fingerprint);
+      final preSave =
+          await _waitForForm(token, nextItem.rowId, nextItem.fingerprint);
       if (_disposed || token != _currentToken) return;
       if (preSave == null) {
         throw Exception('课程「${nextItem.fingerprint}」表单加载超时或目标行不唯一');
@@ -483,6 +622,9 @@ class EvaluationAutomationController extends ChangeNotifier {
           targetRowId: nextItem.rowId,
           preSave: preSave,
         );
+        if (_disposed || token != _currentToken) return;
+        _verifiedSubmittedFingerprints.add(nextItem.fingerprint);
+        _savedCourses.remove(nextItem.fingerprint);
       } else {
         await _runFillAndSaveFlow(
           token,
@@ -493,6 +635,7 @@ class EvaluationAutomationController extends ChangeNotifier {
       }
 
       if (_disposed || token != _currentToken) return;
+      modifiedSincePage1 = true;
       _processedFingerprints.add(nextItem.fingerprint);
       _updateProgress(completedCount: _processedFingerprints.length);
     }
@@ -519,15 +662,19 @@ class EvaluationAutomationController extends ChangeNotifier {
       if (pageType != EvaluationPageType.evaluationForm) {
         throw Exception('当前页面不是评价表单，无法执行填写');
       }
-      final preSaveRaw = await ctrl.evaluateJavascript(
-        source: buildSaveSnapshotScript(
+      final preSaveRaw = await _evalJs(
+        ctrl,
+        buildSaveSnapshotScript(
           targetRowId: targetRowId,
           targetFingerprint: expectedFingerprint,
         ),
       );
       if (_disposed || token != _currentToken) return;
-      preSave = EvaluationSaveSnapshot.fromJson(
-          jsonDecode(preSaveRaw as String) as Map<String, dynamic>);
+      final preSaveMap = _decodeJsonMap(preSaveRaw);
+      if (preSaveMap == null) {
+        throw Exception('无法读取目标课程状态（返回格式异常）');
+      }
+      preSave = EvaluationSaveSnapshot.fromJson(preSaveMap);
     }
 
     if (preSave.error != null) {
@@ -539,23 +686,38 @@ class EvaluationAutomationController extends ChangeNotifier {
 
     final resolvedRowId =
         (targetRowId?.isNotEmpty == true ? targetRowId! : preSave.rowId);
-    final fingerprint = expectedFingerprint ?? preSave.currentFingerprint;
-    final label = fingerprint.isEmpty ? '当前课程' : fingerprint;
+    final fingerprint = (expectedFingerprint?.isNotEmpty == true
+        ? expectedFingerprint!
+        : preSave.currentFingerprint);
+    if (resolvedRowId.isEmpty || fingerprint.isEmpty) {
+      throw Exception('无法确定当前课程唯一标识，已拒绝填写保存');
+    }
+    final label = fingerprint;
 
-    if (fingerprint.isNotEmpty && _uncertainFingerprints.contains(fingerprint)) {
+    if (_uncertainFingerprints.contains(fingerprint)) {
       throw Exception('课程「$label」上次操作结果待核对，已拒绝自动重做');
     }
 
-    if (fingerprint.isNotEmpty) {
-      if (fingerprint == _lastSeenFingerprint) {
-        _consecutiveIdenticalFingerprint++;
-        if (_consecutiveIdenticalFingerprint >= 2) {
-          throw Exception('防死循环保护触发：相同课程连续出现 2 次 [$fingerprint]');
-        }
-      } else {
-        _lastSeenFingerprint = fingerprint;
-        _consecutiveIdenticalFingerprint = 0;
+    // Pre-write state guard: only fill and save courses explicitly in pending state.
+    switch (preSave.parsedStatus) {
+      case EvaluationItemStatus.submitted:
+        throw Exception('课程「$label」已提交，不能重新填写或保存');
+      case EvaluationItemStatus.saved:
+        throw Exception('课程「$label」已保存，不会自动覆盖；如需修改请在网页中操作');
+      case EvaluationItemStatus.unknown:
+        throw Exception('课程「$label」当前状态无法识别，已拒绝自动填写保存');
+      case EvaluationItemStatus.pending:
+        break;
+    }
+
+    if (fingerprint == _lastSeenFingerprint) {
+      _consecutiveIdenticalFingerprint++;
+      if (_consecutiveIdenticalFingerprint >= 2) {
+        throw Exception('防死循环保护触发：相同课程连续出现 2 次 [$fingerprint]');
       }
+    } else {
+      _lastSeenFingerprint = fingerprint;
+      _consecutiveIdenticalFingerprint = 0;
     }
 
     _updateProgress(currentItemLabel: label);
@@ -563,7 +725,7 @@ class EvaluationAutomationController extends ChangeNotifier {
     // 1. Fill
     _updateProgress(
         state: EvaluationAutomationState.filling, message: '正在填写分值...');
-    final fillRes = await webViewController.fill();
+    final fillRes = await webViewController.fill(opSeq: _nextOpSeq());
     if (_disposed || token != _currentToken) return;
 
     if (fillRes == null || fillRes.error != null) {
@@ -590,24 +752,69 @@ class EvaluationAutomationController extends ChangeNotifier {
     // Read summary before clicking Save so the user can review exact saved content prior to Submit.
     final summary = await webViewController.readFormSummary();
     if (_disposed || token != _currentToken) return;
+    if (summary == null || summary.error != null) {
+      throw Exception('无法读取保存前评价摘要，已取消保存');
+    }
+    if (summary.matchCount != 1 ||
+        summary.rowId != resolvedRowId ||
+        summary.fingerprint != fingerprint) {
+      throw Exception('当前表单与待保存课程「$label」不匹配，已取消保存');
+    }
+    if (!summary.allCompleted || summary.formDigest.isEmpty) {
+      throw Exception('保存前复核发现评分未填全或存在异常控件，已取消保存');
+    }
 
-    // 2. Save
+    // 2. Save (fail-closed: set in-flight BEFORE notifying UI so leaving page warns immediately).
+    final saveOpSeq = _nextOpSeq();
+    _inFlightOp =
+        (token: token, fingerprint: fingerprint, label: label, opLabel: '保存');
     _updateProgress(
         state: EvaluationAutomationState.saving, message: '正在保存...');
-    _inFlightOp = (fingerprint: fingerprint, label: label, opLabel: '保存');
 
-    final rawSave =
-        await ctrl.evaluateJavascript(source: buildSaveCurrentScript());
-    if (_disposed || token != _currentToken) {
-      if (_inFlightOp != null) {
-        _uncertainFingerprints.add(fingerprint);
-        _inFlightOp = null;
+    Map<String, dynamic>? saveRes;
+    try {
+      final rawSave = await _evalJs(
+        ctrl,
+        buildSaveCurrentScript(
+          expectedFingerprint: fingerprint,
+          expectedFormDigest: summary.formDigest,
+          requirePending: true,
+          opSeq: saveOpSeq,
+        ),
+      );
+      if (_disposed || token != _currentToken) {
+        if (_inFlightOp?.token == token) {
+          _uncertainFingerprints.add(fingerprint);
+          _inFlightOp = null;
+        }
+        return;
       }
-      return;
+      saveRes = _decodeJsonMap(rawSave);
+    } catch (_) {
+      _clearInFlightIfToken(token);
+      if (_disposed || token != _currentToken) return;
+      throw _NeedsVerificationException(
+        fingerprint,
+        '「$label」的保存指令执行异常或超时，无法确认是否已保存，请人工核对（勿重复保存）。',
+      );
     }
-    final saveRes = jsonDecode(rawSave as String) as Map<String, dynamic>;
+
+    if (saveRes == null ||
+        (saveRes['error'] == null && saveRes['success'] != true)) {
+      _clearInFlightIfToken(token);
+      throw _NeedsVerificationException(
+        fingerprint,
+        '「$label」的保存指令返回结果不明确，无法确认是否已保存，请人工核对（勿重复保存）。',
+      );
+    }
     if (saveRes['error'] != null) {
-      _inFlightOp = null;
+      _clearInFlightIfToken(token);
+      if (saveRes['dispatched'] == true) {
+        throw _NeedsVerificationException(
+          fingerprint,
+          '「$label」的保存按钮已点击，但后续脚本异常，请人工核对（勿重复保存）。',
+        );
+      }
       throw Exception('保存请求失败: ${saveRes['error']}');
     }
 
@@ -615,15 +822,25 @@ class EvaluationAutomationController extends ChangeNotifier {
     _updateProgress(
         state: EvaluationAutomationState.waitingForSave,
         message: '正在核对课程保存状态...');
-    final outcome = await _pollForTargetRowStatus(
-      token,
-      ctrl,
-      targetRowId: resolvedRowId,
-      targetFingerprint: fingerprint,
-      preStatus: preSave.parsedStatus,
-      expectSubmit: false,
-    );
-    _inFlightOp = null;
+    bool outcome;
+    try {
+      outcome = await _pollForTargetRowStatus(
+        token,
+        ctrl,
+        targetRowId: resolvedRowId,
+        targetFingerprint: fingerprint,
+        preStatus: preSave.parsedStatus,
+        expectSubmit: false,
+      );
+    } catch (_) {
+      _clearInFlightIfToken(token);
+      if (_disposed || token != _currentToken) return;
+      throw _NeedsVerificationException(
+        fingerprint,
+        '「$label」的保存请求已发出，但核对课程状态时异常中断，请人工核对（勿重复保存）。',
+      );
+    }
+    _clearInFlightIfToken(token);
     if (_disposed || token != _currentToken) return;
 
     if (!outcome) {
@@ -633,19 +850,17 @@ class EvaluationAutomationController extends ChangeNotifier {
       );
     }
 
-    if (fingerprint.isNotEmpty && summary != null && summary.error == null) {
-      _savedCourses[fingerprint] = EvaluationSavedCourse(
-        rowId: resolvedRowId,
-        fingerprint: fingerprint,
-        label: label,
-        summary: summary.summaryText,
-        formDigest: summary.formDigest,
-      );
-    }
+    _savedCourses[fingerprint] = EvaluationSavedCourse(
+      rowId: resolvedRowId,
+      fingerprint: fingerprint,
+      label: label,
+      summary: summary.summaryText,
+      formDigest: summary.formDigest,
+    );
   }
 
   /// Submit ONLY (NEVER calls fill()). Verifies live form digest matches user's
-  /// confirmed record before clicking Submit, then verifies exact target row.
+  /// confirmed record before and during the JS click, then verifies exact target row.
   Future<void> _runSubmitOnlyFlow(
     int token, {
     required EvaluationSavedCourse confirmed,
@@ -655,12 +870,18 @@ class EvaluationAutomationController extends ChangeNotifier {
     final ctrl = webViewController.webView;
     if (ctrl == null) throw Exception('WebView 未就绪');
 
+    if (confirmed.fingerprint.isEmpty || confirmed.formDigest.isEmpty) {
+      throw Exception('课程「${confirmed.label}」缺少核对摘要或标识，已拒绝提交');
+    }
     if (preSave.matchCount != 1 ||
         preSave.currentFingerprint != confirmed.fingerprint) {
       throw Exception('课程「${confirmed.label}」未唯一匹配，已取消提交');
     }
     if (preSave.parsedStatus == EvaluationItemStatus.submitted) {
       return; // Already submitted.
+    }
+    if (preSave.parsedStatus != EvaluationItemStatus.saved) {
+      throw Exception('课程「${confirmed.label}」当前状态不是“已保存”，已拒绝提交');
     }
     if (_uncertainFingerprints.contains(confirmed.fingerprint)) {
       throw Exception('课程「${confirmed.label}」结果待核对，已拒绝重复提交');
@@ -680,39 +901,93 @@ class EvaluationAutomationController extends ChangeNotifier {
     if (liveSummary.hasBlockingIssues) {
       throw Exception('课程「${confirmed.label}」存在未完成或无法识别控件，已取消提交');
     }
-    if (liveSummary.formDigest != confirmed.formDigest) {
+    if (liveSummary.matchCount != 1 ||
+        liveSummary.fingerprint != confirmed.fingerprint) {
+      throw Exception('当前打开的课程与「${confirmed.label}」不匹配，已取消提交');
+    }
+    if (liveSummary.formDigest.isEmpty ||
+        liveSummary.formDigest != confirmed.formDigest) {
       throw Exception('课程「${confirmed.label}」当前内容与你确认时不一致，已取消提交（不会覆盖你的评分）');
     }
 
-    final opId = 'eval_submit_${token}_${++_opSeq}';
-    _updateProgress(
-      state: EvaluationAutomationState.saving,
-      message: '正在提交已确认的评价...',
-    );
+    final opSeq = _nextOpSeq();
+    final opId = 'eval_submit_${token}_$opSeq';
     _inFlightOp = (
+      token: token,
       fingerprint: confirmed.fingerprint,
       label: confirmed.label,
       opLabel: '提交',
     );
-
-    final rawSubmit = await ctrl.evaluateJavascript(
-      source: buildSubmitCurrentScript(
-        opId: opId,
-        expectedFingerprint: confirmed.fingerprint,
-      ),
+    _updateProgress(
+      state: EvaluationAutomationState.saving,
+      message: '正在提交已确认的评价...',
     );
-    if (_disposed || token != _currentToken) {
-      webViewController.cancelActiveJsOp();
-      if (_inFlightOp != null) {
-        _uncertainFingerprints.add(confirmed.fingerprint);
-        _inFlightOp = null;
+
+    Map<String, dynamic>? submitRes;
+    try {
+      final rawSubmit = await _evalJs(
+        ctrl,
+        buildSubmitCurrentScript(
+          opId: opId,
+          expectedFingerprint: confirmed.fingerprint,
+          expectedFormDigest: confirmed.formDigest,
+          requireSaved: true,
+          opSeq: opSeq,
+        ),
+      );
+      if (_disposed || token != _currentToken) {
+        webViewController.cancelActiveJsOp(
+          cancelBeforeSeq: opSeq,
+          targetOpId: opId,
+        );
+        if (_inFlightOp?.token == token) {
+          _uncertainFingerprints.add(confirmed.fingerprint);
+          _inFlightOp = null;
+        }
+        return;
       }
-      return;
+      submitRes = _decodeJsonMap(rawSubmit);
+    } catch (_) {
+      if (token == _currentToken) {
+        _cancelPendingJs();
+      } else {
+        webViewController.cancelActiveJsOp(
+          cancelBeforeSeq: opSeq,
+          targetOpId: opId,
+        );
+      }
+      _clearInFlightIfToken(token);
+      if (_disposed || token != _currentToken) return;
+      throw _NeedsVerificationException(
+        confirmed.fingerprint,
+        '「${confirmed.label}」的提交指令执行异常或超时，无法确认是否已提交，请人工核对（勿重复提交）。',
+      );
     }
 
-    final submitRes = jsonDecode(rawSubmit as String) as Map<String, dynamic>;
+    if (submitRes == null ||
+        (submitRes['error'] == null && submitRes['success'] != true)) {
+      webViewController.cancelActiveJsOp(
+        cancelBeforeSeq: opSeq,
+        targetOpId: opId,
+      );
+      _clearInFlightIfToken(token);
+      throw _NeedsVerificationException(
+        confirmed.fingerprint,
+        '「${confirmed.label}」的提交指令返回结果不明确，无法确认是否已提交，请人工核对（勿重复提交）。',
+      );
+    }
     if (submitRes['error'] != null) {
-      _inFlightOp = null;
+      _clearInFlightIfToken(token);
+      if (submitRes['dispatched'] == true) {
+        webViewController.cancelActiveJsOp(
+          cancelBeforeSeq: opSeq,
+          targetOpId: opId,
+        );
+        throw _NeedsVerificationException(
+          confirmed.fingerprint,
+          '「${confirmed.label}」的提交按钮已点击，但后续脚本异常，请人工核对（勿重复提交）。',
+        );
+      }
       throw Exception('提交请求未发出: ${submitRes['error']}');
     }
 
@@ -720,15 +995,25 @@ class EvaluationAutomationController extends ChangeNotifier {
       state: EvaluationAutomationState.waitingForSave,
       message: '正在核对课程提交状态...',
     );
-    final verified = await _pollForTargetRowStatus(
-      token,
-      ctrl,
-      targetRowId: targetRowId,
-      targetFingerprint: confirmed.fingerprint,
-      preStatus: preSave.parsedStatus,
-      expectSubmit: true,
-    );
-    _inFlightOp = null;
+    bool verified;
+    try {
+      verified = await _pollForTargetRowStatus(
+        token,
+        ctrl,
+        targetRowId: targetRowId,
+        targetFingerprint: confirmed.fingerprint,
+        preStatus: preSave.parsedStatus,
+        expectSubmit: true,
+      );
+    } catch (_) {
+      _clearInFlightIfToken(token);
+      if (_disposed || token != _currentToken) return;
+      throw _NeedsVerificationException(
+        confirmed.fingerprint,
+        '「${confirmed.label}」的提交请求已发出，但核对课程状态时异常中断，请人工核对（勿重复提交）。',
+      );
+    }
+    _clearInFlightIfToken(token);
     if (_disposed || token != _currentToken) return;
 
     if (!verified) {
@@ -753,17 +1038,18 @@ class EvaluationAutomationController extends ChangeNotifier {
     while (DateTime.now().difference(startTime) < maxDuration) {
       if (_disposed || token != _currentToken) return false;
 
-      final raw = await ctrl.evaluateJavascript(
-        source: buildSaveSnapshotScript(
+      final raw = await _evalJs(
+        ctrl,
+        buildSaveSnapshotScript(
           targetRowId: targetRowId,
           targetFingerprint: targetFingerprint,
         ),
       );
       if (_disposed || token != _currentToken) return false;
 
-      if (raw != null) {
-        final current = EvaluationSaveSnapshot.fromJson(
-            jsonDecode(raw as String) as Map<String, dynamic>);
+      final currentMap = _decodeJsonMap(raw);
+      if (currentMap != null) {
+        final current = EvaluationSaveSnapshot.fromJson(currentMap);
         if (current.matchCount == 1 &&
             current.currentFingerprint == targetFingerprint) {
           final status = current.parsedStatus;
@@ -791,23 +1077,31 @@ class EvaluationAutomationController extends ChangeNotifier {
     final ctrl = webViewController.webView;
     if (ctrl == null) return 'WebView 未就绪';
 
-    final rawList =
-        await ctrl.evaluateJavascript(source: buildGetEvaluationListScript());
+    final rawList = await _evalJs(ctrl, buildGetEvaluationListScript());
     if (_disposed || token != _currentToken) return '已取消';
-    if (rawList == null) return '无法读取评价列表';
-
-    final listData = jsonDecode(rawList as String) as Map<String, dynamic>;
+    final listData = _decodeJsonMap(rawList);
+    if (listData == null) return '无法读取评价列表';
     if (listData['error'] != null) {
       return '无法读取评价课程列表: ${listData['error']}';
     }
-    final currentPage = (listData['page'] as num?)?.toInt() ?? 1;
+    final currentPage = (listData['page'] as num?)?.toInt();
+    if (currentPage == null) {
+      final hasNext = listData['hasNextButton'] == true;
+      final totalPages = (listData['totalPages'] as num?)?.toInt();
+      if (!hasNext && totalPages == null) {
+        return '无法读取当前页码且未找到翻页控件，无法确认完整课程范围';
+      }
+      return '无法读取当前页码，无法确认是否位于第 1 页';
+    }
     if (currentPage <= 1) return null;
 
-    final firstRaw =
-        await ctrl.evaluateJavascript(source: buildGoToFirstPageScript());
+    final firstRaw = await _evalJs(
+      ctrl,
+      buildGoToFirstPageScript(opSeq: _nextOpSeq()),
+    );
     if (_disposed || token != _currentToken) return '已取消';
-    if (firstRaw == null) return '当前不在第 1 页且无法返回第 1 页';
-    final firstRes = jsonDecode(firstRaw as String) as Map<String, dynamic>;
+    final firstRes = _decodeJsonMap(firstRaw);
+    if (firstRes == null) return '当前不在第 1 页且无法返回第 1 页';
     if (firstRes['error'] != null) {
       return '当前位于第 $currentPage 页，无法返回第 1 页确认完整范围';
     }
@@ -816,6 +1110,7 @@ class EvaluationAutomationController extends ChangeNotifier {
       token,
       ctrl,
       prevPage: currentPage,
+      expectedPage: 1,
       prevFirstFingerprint: _firstFingerprint(listData),
     );
     return changed ? null : '返回第 1 页超时，无法确认完整课程范围';
@@ -833,6 +1128,8 @@ class EvaluationAutomationController extends ChangeNotifier {
     required Map<String, EvaluationSavedCourse>? confirmedForSubmit,
     required List<String> skippedUnknown,
     required List<String> skippedUncertain,
+    void Function(int page)? onPageVisited,
+    void Function(String fingerprint)? onAlreadySubmitted,
   }) async {
     final ctrl = webViewController.webView;
     if (ctrl == null) {
@@ -847,22 +1144,25 @@ class EvaluationAutomationController extends ChangeNotifier {
         return const EvaluationNextItemResult.cancelled();
       }
 
-      final rawList =
-          await ctrl.evaluateJavascript(source: buildGetEvaluationListScript());
+      final rawList = await _evalJs(ctrl, buildGetEvaluationListScript());
       if (_disposed || token != _currentToken) {
         return const EvaluationNextItemResult.cancelled();
       }
-      if (rawList == null) {
+      final listData = _decodeJsonMap(rawList);
+      if (listData == null) {
         return EvaluationNextItemResult.failed('无法读取评价课程列表');
       }
-
-      final listData = jsonDecode(rawList as String) as Map<String, dynamic>;
       if (listData['error'] != null) {
         return EvaluationNextItemResult.failed(
             '无法读取评价课程列表: ${listData['error']}');
       }
 
-      final currentPage = (listData['page'] as num?)?.toInt() ?? 1;
+      final currentPage = (listData['page'] as num?)?.toInt();
+      if (currentPage == null) {
+        return EvaluationNextItemResult.incomplete('无法读取当前页码，请人工核对');
+      }
+      onPageVisited?.call(currentPage);
+
       final totalPages = (listData['totalPages'] as num?)?.toInt();
       final nextEnabled = listData['nextEnabled'] == true;
       final hasNextButton = listData['hasNextButton'] == true;
@@ -872,9 +1172,20 @@ class EvaluationAutomationController extends ChangeNotifier {
           .toList();
 
       for (final item in items) {
+        if (item.rowId.isEmpty || item.fingerprint.isEmpty) {
+          final msg = '课程标识缺失，已跳过：${item.safeId}';
+          if (!skippedUnknown.contains(msg)) skippedUnknown.add(msg);
+          continue;
+        }
         if (item.status == EvaluationItemStatus.unknown) {
           final msg = '课程状态无法识别：${item.fingerprint}';
           if (!skippedUnknown.contains(msg)) skippedUnknown.add(msg);
+          continue;
+        }
+        if (isSubmit &&
+            item.status == EvaluationItemStatus.submitted &&
+            confirmedForSubmit.containsKey(item.fingerprint)) {
+          onAlreadySubmitted?.call(item.fingerprint);
           continue;
         }
         if (_processedFingerprints.contains(item.fingerprint)) continue;
@@ -891,17 +1202,22 @@ class EvaluationAutomationController extends ChangeNotifier {
             : item.status == EvaluationItemStatus.pending;
 
         if (isTarget) {
-          final rawSel = await ctrl.evaluateJavascript(
-            source: buildSelectNextPendingScript(item.rowId),
+          final rawSel = await _evalJs(
+            ctrl,
+            buildSelectNextPendingScript(
+              item.rowId,
+              expectedFingerprint: item.fingerprint,
+              opSeq: _nextOpSeq(),
+            ),
           );
           if (_disposed || token != _currentToken) {
             return const EvaluationNextItemResult.cancelled();
           }
-          if (rawSel == null) {
+          final selData = _decodeJsonMap(rawSel);
+          if (selData == null) {
             return EvaluationNextItemResult.failed(
                 '无法选中课程「${item.fingerprint}」');
           }
-          final selData = jsonDecode(rawSel as String) as Map<String, dynamic>;
           if (selData['error'] != null) {
             return EvaluationNextItemResult.failed(
                 '无法选中课程「${item.fingerprint}」: ${selData['error']}');
@@ -912,26 +1228,38 @@ class EvaluationAutomationController extends ChangeNotifier {
 
       // Confirm whether we genuinely reached the last page.
       if (!nextEnabled) {
-        if (totalPages != null && currentPage < totalPages) {
+        if (totalPages == null) {
+          return EvaluationNextItemResult.incomplete(
+            hasNextButton
+                ? '下一页按钮不可用且无法确认总页数，请人工核对'
+                : '未找到翻页控件且无法确认总页数，请人工核对',
+          );
+        }
+        if (currentPage < totalPages) {
           return EvaluationNextItemResult.incomplete(
             '当前仅扫描到第 $currentPage/$totalPages 页，但下一页按钮不可用，请人工核对',
           );
         }
-        if (hasNextButton || totalPages == null || currentPage >= totalPages) {
-          return const EvaluationNextItemResult.exhausted();
+        if (items.isEmpty) {
+          return EvaluationNextItemResult.incomplete(
+            '第 $currentPage 页列表为空，无法确认是否已加载完成',
+          );
         }
+        return const EvaluationNextItemResult.exhausted();
       }
 
       final prevFirstFp = items.isNotEmpty ? items.first.fingerprint : null;
-      final nextResRaw =
-          await ctrl.evaluateJavascript(source: buildGoToNextPageScript());
+      final nextResRaw = await _evalJs(
+        ctrl,
+        buildGoToNextPageScript(opSeq: _nextOpSeq()),
+      );
       if (_disposed || token != _currentToken) {
         return const EvaluationNextItemResult.cancelled();
       }
-      if (nextResRaw == null) {
-        return EvaluationNextItemResult.failed('翻页脚本返回空结果');
+      final nextRes = _decodeJsonMap(nextResRaw);
+      if (nextRes == null) {
+        return EvaluationNextItemResult.failed('翻页脚本返回空结果或格式异常');
       }
-      final nextRes = jsonDecode(nextResRaw as String) as Map<String, dynamic>;
       if (nextRes['error'] != null) {
         return EvaluationNextItemResult.incomplete(
           '未能翻到下一页（第 $currentPage 页）：${nextRes['error']}',
@@ -946,6 +1274,7 @@ class EvaluationAutomationController extends ChangeNotifier {
         token,
         ctrl,
         prevPage: currentPage,
+        expectedPage: currentPage + 1,
         prevFirstFingerprint: prevFirstFp,
       );
       if (_disposed || token != _currentToken) {
@@ -968,6 +1297,7 @@ class EvaluationAutomationController extends ChangeNotifier {
     int token,
     InAppWebViewController ctrl, {
     required int? prevPage,
+    int? expectedPage,
     required String? prevFirstFingerprint,
   }) async {
     const maxDuration = Duration(seconds: 5);
@@ -976,17 +1306,24 @@ class EvaluationAutomationController extends ChangeNotifier {
     while (DateTime.now().difference(startTime) < maxDuration) {
       if (_disposed || token != _currentToken) return false;
 
-      final rawList =
-          await ctrl.evaluateJavascript(source: buildGetEvaluationListScript());
-      if (_disposed || token != _currentToken || rawList == null) return false;
+      final rawList = await _evalJs(ctrl, buildGetEvaluationListScript());
+      if (_disposed || token != _currentToken) return false;
 
-      final listData = jsonDecode(rawList as String) as Map<String, dynamic>;
-      if (listData['error'] == null) {
+      final listData = _decodeJsonMap(rawList);
+      if (listData != null && listData['error'] == null) {
+        final itemsRaw = listData['items'] as List<dynamic>? ?? const [];
         final currentPage = (listData['page'] as num?)?.toInt();
         final firstFingerprint = _firstFingerprint(listData);
-        if (currentPage != prevPage ||
-            firstFingerprint != prevFirstFingerprint) {
-          return true;
+        // Never treat a transient empty grid OR stale old rows with updated page input as completed.
+        if (itemsRaw.isNotEmpty) {
+          final pageMatchesExpected =
+              expectedPage != null && currentPage == expectedPage;
+          final contentChanged =
+              firstFingerprint != null && firstFingerprint != prevFirstFingerprint;
+          if ((pageMatchesExpected && contentChanged) ||
+              (expectedPage == null && currentPage != prevPage && contentChanged)) {
+            return true;
+          }
         }
       }
 
@@ -1009,16 +1346,18 @@ class EvaluationAutomationController extends ChangeNotifier {
     while (DateTime.now().difference(startTime) < maxDuration) {
       if (_disposed || token != _currentToken) return null;
 
-      final raw = await ctrl.evaluateJavascript(
-        source: buildSaveSnapshotScript(
+      final raw = await _evalJs(
+        ctrl,
+        buildSaveSnapshotScript(
           targetRowId: targetRowId,
           targetFingerprint: expectedFingerprint,
+          requireSelected: true,
         ),
       );
       if (_disposed || token != _currentToken) return null;
-      if (raw != null) {
-        final current = EvaluationSaveSnapshot.fromJson(
-            jsonDecode(raw as String) as Map<String, dynamic>);
+      final currentMap = _decodeJsonMap(raw);
+      if (currentMap != null) {
+        final current = EvaluationSaveSnapshot.fromJson(currentMap);
         if (current.matchCount == 1 &&
             current.currentFingerprint == expectedFingerprint) {
           await webViewController.probePage();

@@ -22,10 +22,17 @@ class EvaluationAutomationBar extends StatelessWidget {
         final progress = controller.progress;
 
         if (!controller.isRunning) {
-          if (!controller.webViewController.canEvaluate) {
+          final showUncertainOnly = !controller.webViewController.canEvaluate &&
+              (progress.state == EvaluationAutomationState.needsVerification ||
+                  controller.uncertainFingerprints.isNotEmpty);
+          if (!controller.webViewController.canEvaluate && !showUncertainOnly) {
             return const SizedBox.shrink();
           }
-          return _buildIdleBar(context, progress);
+          return _buildIdleBar(
+            context,
+            progress,
+            actionsEnabled: controller.webViewController.canEvaluate,
+          );
         }
 
         return _buildRunningBar(context, progress);
@@ -34,7 +41,10 @@ class EvaluationAutomationBar extends StatelessWidget {
   }
 
   Widget _buildIdleBar(
-      BuildContext context, EvaluationAutomationProgress progress) {
+    BuildContext context,
+    EvaluationAutomationProgress progress, {
+    bool actionsEnabled = true,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final state = progress.state;
     String statusText = '空闲';
@@ -60,9 +70,20 @@ class EvaluationAutomationBar extends StatelessWidget {
         break;
     }
 
+    final visibleDetails = progress.detailLines
+        .where((line) => line != progress.error)
+        .toList();
+
+    final hasUncertain = controller.uncertainFingerprints.isNotEmpty;
+    if (!actionsEnabled && hasUncertain && state != EvaluationAutomationState.needsVerification) {
+      statusText = '仍有 ${controller.uncertainFingerprints.length} 门课程结果待人工核对，请勿重复操作';
+      statusColor = colors.error;
+    }
+
     final eligibleToSubmit = controller.savedCourses
         .where((c) => !controller.uncertainFingerprints.contains(c.fingerprint))
         .toList();
+    final buttonsEnabled = actionsEnabled && !controller.isExternalBusy;
 
     return SafeArea(
       top: false,
@@ -106,60 +127,98 @@ class EvaluationAutomationBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ],
-            if (progress.detailLines.isNotEmpty &&
-                progress.error == null) ...[
+            if (visibleDetails.isNotEmpty) ...[
               const SizedBox(height: 4),
-              for (final line in progress.detailLines.take(3))
+              for (final line in visibleDetails.take(3))
                 Text(
                   '• $line',
                   style: TextStyle(color: statusColor, fontSize: 12),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
+              if (visibleDetails.length > 3)
+                Text(
+                  '另有 ${visibleDetails.length - 3} 条…',
+                  style: TextStyle(color: statusColor, fontSize: 12),
+                ),
             ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => controller.fillAndSaveCurrent(),
-                    child: const Text(
-                      '填写并保存当前',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            if (hasUncertain) ...[
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 96),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '待人工核对课程（${controller.uncertainFingerprints.length} 门，不会自动重试）：',
+                        style: TextStyle(
+                          color: colors.error,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final fp in controller.uncertainFingerprints)
+                        Text(
+                          '• $fp',
+                          style: TextStyle(color: colors.error, fontSize: 12),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () => _confirmSaveBatch(context),
-                    child: const Text(
-                      '批量仅保存',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            if (actionsEnabled) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: buttonsEnabled
+                          ? () => controller.fillAndSaveCurrent()
+                          : null,
+                      child: const Text(
+                        '填写并保存当前',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: buttonsEnabled
+                          ? () => _confirmSaveBatch(context)
+                          : null,
+                      child: const Text(
+                        '批量仅保存',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (eligibleToSubmit.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ElevatedButton(
+                  onPressed: buttonsEnabled
+                      ? () => _openSubmitAuthorizationDialog(
+                            context,
+                            eligibleToSubmit,
+                          )
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.error,
+                    foregroundColor: colors.onError,
+                  ),
+                  child: Text(
+                    '提交已保存评价 (${eligibleToSubmit.length} 门)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
-            ),
-            if (eligibleToSubmit.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ElevatedButton(
-                onPressed: () => _openSubmitAuthorizationDialog(
-                  context,
-                  eligibleToSubmit,
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colors.error,
-                  foregroundColor: colors.onError,
-                ),
-                child: Text(
-                  '提交已保存评价 (${eligibleToSubmit.length} 门)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
             ],
           ],
         ),
@@ -314,8 +373,24 @@ class EvaluationAutomationBar extends StatelessWidget {
 
     if (!context.mounted ||
         confirmed != true ||
+        controller.isRunning ||
+        !controller.webViewController.canEvaluate ||
         controller.webViewController.lastProbe != page) {
       return;
+    }
+    final latestSaved = {
+      for (final c in controller.savedCourses) c.fingerprint: c,
+    };
+    for (final entry in confirmedMap.entries) {
+      final latest = latestSaved[entry.key];
+      if (latest == null ||
+          latest.formDigest != entry.value.formDigest ||
+          controller.uncertainFingerprints.contains(entry.key)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('课程「${entry.value.label}」状态已变化，已取消提交')),
+        );
+        return;
+      }
     }
     await controller.submitConfirmedCourses(confirmedMap);
   }
@@ -416,9 +491,16 @@ class _SubmitAuthorizationDialogState
             if (widget.skippedUncertain.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                '另有 ${widget.skippedUncertain.length} 门课程上次结果待人工核对，本次不会提交。',
+                '以下 ${widget.skippedUncertain.length} 门课程上次结果待人工核对，本次不会提交：',
                 style: TextStyle(fontSize: 12, color: colors.error),
               ),
+              for (final fp in widget.skippedUncertain)
+                Text(
+                  '• $fp',
+                  style: TextStyle(fontSize: 12, color: colors.error),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
             ],
           ],
         ),

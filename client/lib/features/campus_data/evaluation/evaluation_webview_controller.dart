@@ -75,10 +75,17 @@ class EvaluationWebViewController {
   }
 
   /// Best-effort cancellation of any pending JS confirm timer inside WebView.
-  void cancelActiveJsOp() {
+  void cancelActiveJsOp({int cancelBeforeSeq = 0, String targetOpId = ''}) {
     final ctrl = _webViewController;
     if (ctrl == null || _disposed) return;
-    ctrl.evaluateJavascript(source: buildCancelActiveOpScript()).ignore();
+    ctrl
+        .evaluateJavascript(
+          source: buildCancelActiveOpScript(
+            cancelBeforeSeq: cancelBeforeSeq,
+            targetOpId: targetOpId,
+          ),
+        )
+        .ignore();
   }
 
   Future<EvaluationFormSummary?> readFormSummary() async {
@@ -86,7 +93,9 @@ class EvaluationWebViewController {
     if (ctrl == null || _disposed) return null;
     final navigation = _navigation;
     try {
-      final raw = await ctrl.evaluateJavascript(source: buildFormSummaryScript());
+      final raw = await ctrl
+          .evaluateJavascript(source: buildFormSummaryScript())
+          .timeout(const Duration(seconds: 6));
       if (_disposed || navigation != _navigation || raw == null) return null;
       final map = raw is String
           ? jsonDecode(raw) as Map<String, dynamic>
@@ -131,7 +140,9 @@ class EvaluationWebViewController {
     final navigation = _navigation;
     _isProbing = true;
     try {
-      final raw = await ctrl.evaluateJavascript(source: buildProbeScript());
+      final raw = await ctrl
+          .evaluateJavascript(source: buildProbeScript())
+          .timeout(const Duration(seconds: 6));
       if (_disposed || navigation != _navigation) return EvaluationPageType.loading;
       _lastProbe = _parseProbeResult(raw);
       _currentPageType = raw == null
@@ -162,7 +173,7 @@ class EvaluationWebViewController {
   }
 
   /// Execute the fill script.
-  Future<EvaluationFillResult?> fill() async {
+  Future<EvaluationFillResult?> fill({int opSeq = 0}) async {
     final ctrl = _webViewController;
     if (ctrl == null) return null;
     if (_isFilling || _disposed) return null;
@@ -175,7 +186,9 @@ class EvaluationWebViewController {
     final navigation = _navigation;
     _isFilling = true;
     try {
-      final raw = await ctrl.evaluateJavascript(source: buildFillScript());
+      final raw = await ctrl
+          .evaluateJavascript(source: buildFillScript(opSeq: opSeq))
+          .timeout(const Duration(seconds: 6));
       if (_disposed || navigation != _navigation) return null;
       _lastFillResult = _parseFillResult(raw);
 

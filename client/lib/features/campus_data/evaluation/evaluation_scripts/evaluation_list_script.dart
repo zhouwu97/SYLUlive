@@ -2,106 +2,89 @@ library;
 
 import '../evaluation_script_builder.dart';
 
-/// JavaScript to read the current state of the jqGrid list of evaluations.
+/// JavaScript to read the current state of the unambiguous active jqGrid list of evaluations.
 String buildGetEvaluationListScript() {
   return '''
 (function () {
   'use strict';
   try {
     $evaluationOriginGuardJs
-    function traverseDocs(win, cb) {
-      var doc = null;
-      try { doc = win.document; } catch (e) { return; }
-      if (doc) { try { cb(doc); } catch (e) {} }
-      try {
-        var frames = win.frames || [];
-        for (var fi = 0; fi < frames.length; fi++) {
-          traverseDocs(frames[fi], cb);
-        }
-      } catch (e) {}
-    }
-    var listDoc = null;
-    var table = null;
-    traverseDocs(window, function(doc) {
-      if (table) return;
-      var t = doc.querySelector && doc.querySelector('table.ui-jqgrid-btable');
-      if (t) { listDoc = doc; table = t; }
-    });
-    if (!table || !listDoc) {
-      return JSON.stringify({ error: '未找到评价列表表格', items: [] });
-    }
+    $sharedEvaluationDomHelpers
 
-    var headerCells = listDoc.querySelectorAll('.ui-jqgrid-htable th');
-    var statusColIndex = -1;
-    var courseColIndex = -1;
-    var teacherColIndex = -1;
-
-    for (var i = 0; i < headerCells.length; i++) {
-      var ht = (headerCells[i].textContent || '').replace(/\\s+/g, '');
-      if (statusColIndex === -1 && ht.indexOf('状态') >= 0) statusColIndex = i;
-      if (courseColIndex === -1 && ht.indexOf('课程') >= 0) courseColIndex = i;
-      if (teacherColIndex === -1 && ht.indexOf('教师') >= 0) teacherColIndex = i;
+    var scope = findActiveListScope(window);
+    if (scope.error) {
+      return JSON.stringify({ error: scope.error, items: [] });
     }
+    var listDoc = scope.doc;
+    var table = scope.table;
+    var container = scope.container;
 
-    if (statusColIndex === -1) {
+    var cols = readHeaderIndices(container);
+    if (cols.statusAmbiguous) {
+      return JSON.stringify({ error: '检测到多个状态列，无法确定课程状态', items: [] });
+    }
+    if (cols.status === -1) {
       return JSON.stringify({ error: '未找到评价状态列，无法识别课程状态', items: [] });
     }
 
-    var items = [];
-    var rows = table.querySelectorAll('tr.jqgrow');
-    var currentPage = 1;
-    var pageInput = listDoc.querySelector('.ui-pg-input');
+    var pageInput = container.querySelector ? container.querySelector('.ui-pg-input') : null;
+    if (!pageInput && container === listDoc && listDoc.querySelector) {
+      pageInput = listDoc.querySelector('.ui-pg-input');
+    }
+    var currentPage = null;
     if (pageInput) {
-      currentPage = parseInt(pageInput.value, 10) || 1;
+      var parsedPage = parseStrictNumber(pageInput.value);
+      if (parsedPage !== null && parsedPage >= 1 && Math.floor(parsedPage) === parsedPage) {
+        currentPage = parsedPage;
+      }
     }
 
     var totalPages = null;
-    var totalEl = listDoc.querySelector('[id^="sp_1_"]');
+    var totalEl = container.querySelector ? container.querySelector('[id^="sp_1_"]') : null;
+    if (!totalEl && container === listDoc && listDoc.querySelector) {
+      totalEl = listDoc.querySelector('[id^="sp_1_"]');
+    }
     if (totalEl) {
-      var tp = parseInt((totalEl.textContent || '').replace(/[^0-9]/g, ''), 10);
-      if (!isNaN(tp) && tp > 0) totalPages = tp;
+      var rawTotal = String(totalEl.textContent || '').trim();
+      var pageMatch = /共\\s*(\\d+)\\s*页/.exec(rawTotal);
+      if (pageMatch) {
+        var tp1 = parseInt(pageMatch[1], 10);
+        if (!isNaN(tp1) && tp1 > 0) totalPages = tp1;
+      } else if (/^\\d+\$/.test(rawTotal)) {
+        var tp2 = parseInt(rawTotal, 10);
+        if (!isNaN(tp2) && tp2 > 0) totalPages = tp2;
+      }
     }
 
     var nextEnabled = false;
     var nextBtn = null;
-    var nextCandidates = listDoc.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next');
+    var nextCandidates = container.querySelectorAll
+      ? container.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next')
+      : [];
     for (var n = 0; n < nextCandidates.length; n++) {
       var btn = nextCandidates[n].closest ? (nextCandidates[n].closest('.ui-pg-button') || nextCandidates[n]) : nextCandidates[n];
-      if (btn) {
+      if (btn && isElementVisible(btn)) {
         nextBtn = btn;
-        if (!btn.classList.contains('ui-state-disabled')) {
+        if (!isEffectivelyDisabled(btn) && (!btn.classList || !btn.classList.contains('ui-state-disabled'))) {
           nextEnabled = true;
           break;
         }
       }
     }
 
+    var items = [];
+    var rows = table.querySelectorAll ? table.querySelectorAll('tr.jqgrow') : [];
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
-      var rowId = row.getAttribute('id') || '';
-      var cells = row.querySelectorAll('td');
-
-      var statusText = '';
-      if (statusColIndex < cells.length) {
-        statusText = cells[statusColIndex].textContent || '';
-      }
-
-      var fingerprint = rowId;
-      if (courseColIndex >= 0 && courseColIndex < cells.length) {
-        fingerprint += '|' + (cells[courseColIndex].textContent || '').trim();
-      }
-      if (teacherColIndex >= 0 && teacherColIndex < cells.length) {
-        fingerprint += '|' + (cells[teacherColIndex].textContent || '').trim();
-      }
-
-      var isSelected = row.classList.contains('ui-state-highlight');
+      var rec = buildRowRecord(row, cols);
+      var isSelected = !!(row.classList && row.classList.contains('ui-state-highlight'));
 
       items.push({
         safeId: 'row_' + i,
-        rowId: rowId,
-        fingerprint: fingerprint.substring(0, 100),
+        rowId: rec.rowId,
+        fingerprint: rec.fingerprint,
         selected: isSelected,
-        status: statusText.trim(),
+        status: rec.rowStatus || '',
         page: currentPage
       });
     }

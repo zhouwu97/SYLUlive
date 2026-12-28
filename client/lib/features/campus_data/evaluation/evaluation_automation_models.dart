@@ -28,19 +28,57 @@ enum EvaluationItemStatus {
 
 EvaluationItemStatus parseEvaluationItemStatus(String? s) {
   if (s == null) return EvaluationItemStatus.unknown;
-  final lower = s.toLowerCase().trim();
+  final lower = s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
   if (lower.isEmpty) return EvaluationItemStatus.unknown;
-  if (lower.contains('已提交') || lower.contains('submitted')) {
+
+  final negatedSaved = lower.contains('未保存') ||
+      lower.contains('unsaved') ||
+      lower.contains('un-saved') ||
+      lower.contains('non-saved') ||
+      lower.contains('not saved');
+  if (negatedSaved) return EvaluationItemStatus.unknown;
+
+  final hasNegatedEval = lower.contains('未评') ||
+      lower.contains('待评') ||
+      lower.contains('unevaluated') ||
+      lower.contains('un-evaluated') ||
+      lower.contains('not evaluated');
+
+  final hasSavedWord = lower.contains('已保存') ||
+      RegExp(r'(?<![a-z-])saved\b').hasMatch(lower);
+  final hasEvaluatedWord = lower.contains('已评') || hasSavedWord;
+
+  final negatedSubmit = lower.contains('未提交') ||
+      lower.contains('待提交') ||
+      lower.contains('unsubmitted') ||
+      lower.contains('un-submitted') ||
+      lower.contains('non-submitted') ||
+      lower.contains('not submitted');
+  final hasSubmittedWord = lower.contains('已提交') ||
+      (!negatedSubmit && RegExp(r'(?<![a-z-])submitted\b').hasMatch(lower));
+
+  final hasPendingWord = RegExp(r'(?<![a-z-])pending\b').hasMatch(lower);
+  final negatedPending = lower.contains('not pending') ||
+      lower.contains('non-pending') ||
+      lower.contains('unpending');
+  final isPendingCue = hasNegatedEval || (hasPendingWord && !negatedPending);
+
+  // Any conflicting combination (e.g. "未评 / 已评" or "未评 / 已提交") fails closed as unknown.
+  if (isPendingCue && (hasEvaluatedWord || hasSubmittedWord)) {
+    return EvaluationItemStatus.unknown;
+  }
+  if (negatedSubmit) {
+    return hasEvaluatedWord
+        ? EvaluationItemStatus.saved
+        : EvaluationItemStatus.unknown;
+  }
+  if (hasSubmittedWord) {
     return EvaluationItemStatus.submitted;
   }
-  if (lower.contains('已保存') ||
-      lower.contains('已评') ||
-      lower.contains('saved')) {
+  if (hasEvaluatedWord) {
     return EvaluationItemStatus.saved;
   }
-  if (lower.contains('未评') ||
-      lower.contains('待评') ||
-      lower.contains('pending')) {
+  if (isPendingCue) {
     return EvaluationItemStatus.pending;
   }
   return EvaluationItemStatus.unknown;
@@ -53,7 +91,7 @@ class EvaluationListItem {
   final String fingerprint;
   final bool selected;
   final EvaluationItemStatus status;
-  final int page;
+  final int? page;
 
   const EvaluationListItem({
     required this.safeId,
@@ -71,7 +109,7 @@ class EvaluationListItem {
       fingerprint: json['fingerprint']?.toString() ?? '',
       selected: json['selected'] == true,
       status: parseEvaluationItemStatus(json['status']?.toString()),
-      page: (json['page'] as num?)?.toInt() ?? 1,
+      page: (json['page'] as num?)?.toInt(),
     );
   }
 }
@@ -97,6 +135,7 @@ class EvaluationSavedCourse {
 class EvaluationFormSummary {
   final String rowId;
   final String fingerprint;
+  final int matchCount;
   final int radioTotalGroups;
   final int radioCheckedGroups;
   final int scoreInputCount;
@@ -112,6 +151,7 @@ class EvaluationFormSummary {
   const EvaluationFormSummary({
     this.rowId = '',
     this.fingerprint = '',
+    this.matchCount = 0,
     this.radioTotalGroups = 0,
     this.radioCheckedGroups = 0,
     this.scoreInputCount = 0,
@@ -132,6 +172,7 @@ class EvaluationFormSummary {
     return EvaluationFormSummary(
       rowId: json['rowId']?.toString() ?? '',
       fingerprint: json['fingerprint']?.toString() ?? '',
+      matchCount: (json['matchCount'] as num?)?.toInt() ?? 0,
       radioTotalGroups: (json['radioTotalGroups'] as num?)?.toInt() ?? 0,
       radioCheckedGroups: (json['radioCheckedGroups'] as num?)?.toInt() ?? 0,
       scoreInputCount: (json['scoreInputCount'] as num?)?.toInt() ?? 0,
@@ -149,6 +190,13 @@ class EvaluationFormSummary {
 
   bool get hasBlockingIssues =>
       unknownControls.isNotEmpty || requiredEmptyComments.isNotEmpty;
+
+  bool get allCompleted {
+    final hasAny = radioTotalGroups > 0 || scoreInputCount > 0;
+    if (!hasAny || hasBlockingIssues) return false;
+    return radioCheckedGroups >= radioTotalGroups &&
+        scoreInputFilledCount >= scoreInputCount;
+  }
 }
 
 /// Snapshot of the automation process at any given moment.
@@ -226,8 +274,7 @@ class EvaluationSaveSnapshot {
     return EvaluationSaveSnapshot(
       rowId: json['rowId']?.toString() ?? '',
       currentFingerprint: fp,
-      matchCount: (json['matchCount'] as num?)?.toInt() ??
-          (fp.isNotEmpty ? 1 : 0),
+      matchCount: (json['matchCount'] as num?)?.toInt() ?? 0,
       rowStatus: json['rowStatus']?.toString(),
       formDigest: json['formDigest']?.toString() ?? '',
       error: json['error']?.toString(),

@@ -4,10 +4,12 @@ library;
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'evaluation_automation_models.dart';
 import 'evaluation_constants.dart';
 import 'evaluation_models.dart';
 import 'evaluation_page_detector.dart';
 import 'evaluation_script_builder.dart';
+import 'evaluation_scripts/evaluation_save_script.dart';
 
 typedef EvaluationStateCallback = void Function(EvaluationPageType pageType);
 typedef EvaluationFillCallback = void Function(EvaluationFillResult result);
@@ -60,6 +62,7 @@ class EvaluationWebViewController {
   }
 
   void onLoadStart() {
+    cancelActiveJsOp();
     _navigation++;
     _loadError = null;
     _lastHttpError = null;
@@ -69,6 +72,38 @@ class EvaluationWebViewController {
     _isFilling = false;
     _currentPageType = EvaluationPageType.loading;
     onPageTypeChanged?.call(_currentPageType);
+  }
+
+  /// Best-effort cancellation of any pending JS confirm timer inside WebView.
+  void cancelActiveJsOp({int cancelBeforeSeq = 0, String targetOpId = ''}) {
+    final ctrl = _webViewController;
+    if (ctrl == null || _disposed) return;
+    ctrl
+        .evaluateJavascript(
+          source: buildCancelActiveOpScript(
+            cancelBeforeSeq: cancelBeforeSeq,
+            targetOpId: targetOpId,
+          ),
+        )
+        .ignore();
+  }
+
+  Future<EvaluationFormSummary?> readFormSummary() async {
+    final ctrl = _webViewController;
+    if (ctrl == null || _disposed) return null;
+    final navigation = _navigation;
+    try {
+      final raw = await ctrl
+          .evaluateJavascript(source: buildFormSummaryScript())
+          .timeout(const Duration(seconds: 6));
+      if (_disposed || navigation != _navigation || raw == null) return null;
+      final map = raw is String
+          ? jsonDecode(raw) as Map<String, dynamic>
+          : Map<String, dynamic>.from(raw as Map);
+      return EvaluationFormSummary.fromJson(map);
+    } catch (_) {
+      return null;
+    }
   }
 
   void onLoadError(String message,
@@ -105,7 +140,9 @@ class EvaluationWebViewController {
     final navigation = _navigation;
     _isProbing = true;
     try {
-      final raw = await ctrl.evaluateJavascript(source: buildProbeScript());
+      final raw = await ctrl
+          .evaluateJavascript(source: buildProbeScript())
+          .timeout(const Duration(seconds: 6));
       if (_disposed || navigation != _navigation) return EvaluationPageType.loading;
       _lastProbe = _parseProbeResult(raw);
       _currentPageType = raw == null
@@ -136,7 +173,7 @@ class EvaluationWebViewController {
   }
 
   /// Execute the fill script.
-  Future<EvaluationFillResult?> fill() async {
+  Future<EvaluationFillResult?> fill({int opSeq = 0}) async {
     final ctrl = _webViewController;
     if (ctrl == null) return null;
     if (_isFilling || _disposed) return null;
@@ -149,7 +186,9 @@ class EvaluationWebViewController {
     final navigation = _navigation;
     _isFilling = true;
     try {
-      final raw = await ctrl.evaluateJavascript(source: buildFillScript());
+      final raw = await ctrl
+          .evaluateJavascript(source: buildFillScript(opSeq: opSeq))
+          .timeout(const Duration(seconds: 6));
       if (_disposed || navigation != _navigation) return null;
       _lastFillResult = _parseFillResult(raw);
 
@@ -194,18 +233,26 @@ class EvaluationWebViewController {
     }
   }
 
-  /// Clear cookies for教务-related domains using per-cookie domain/path.
+  /// Clear cookies strictly for教务-related domains so other WebViews keep their sessions.
   Future<void> clearCookies() async {
+    cancelActiveJsOp();
     final manager = CookieManager.instance();
-    await manager.deleteAllCookies();
-
-    try {
-      final webStorageManager = WebStorageManager.instance();
-      await webStorageManager.deleteAllData();
-    } catch (_) {}
+    for (final rawUrl in EvaluationUrls.cookieDomains) {
+      final url = WebUri(rawUrl);
+      final cookies = await manager.getCookies(url: url);
+      for (final cookie in cookies) {
+        await manager.deleteCookie(
+          url: url,
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path ?? '/',
+        );
+      }
+      await manager.deleteCookies(url: url);
+    }
 
     if (kDebugMode) {
-      debugPrint('[Evaluation] Cleared all cookies and web storage');
+      debugPrint('[Evaluation] Cleared cookies for evaluation domains');
     }
   }
 
@@ -281,6 +328,7 @@ class EvaluationWebViewController {
   }
 
   void dispose() {
+    cancelActiveJsOp();
     _disposed = true;
     _webViewController = null;
     onPageTypeChanged = null;

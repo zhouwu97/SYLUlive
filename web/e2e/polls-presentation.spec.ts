@@ -101,21 +101,52 @@ test("游客登录、键盘标签切换、组队详情与搜索空态", async ({
   await expect(page.getByRole("dialog", { name: "登录沈理校园", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(card.getByRole("button", { name: "登录参与" })).toBeFocused();
-  await page.getByRole("tab", { name: "校园投票" }).focus();
+  const polls = page.getByRole("tab", { name: "校园投票" });
+  const teams = page.getByRole("tab", { name: "组队广场" });
+  const detail = page.getByRole("button", { name: "查看组队" });
+  await polls.click();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "组队广场" })).toBeFocused();
-  await expect(page.getByRole("tab", { name: "组队广场" })).toHaveAttribute("aria-selected", "true");
+  // 等路由提交后再验焦点，避免误判切换前短暂获得焦点的旧标签。
+  await expect(teams).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".team-card")).toContainText("招募中");
-  await page.getByRole("button", { name: "查看组队" }).click();
+  await expect(teams).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(detail).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toContainText("一起准备比赛");
   await page.keyboard.press("Escape");
-  await page.getByRole("tab", { name: "组队广场" }).press("Home");
-  await expect(page.getByRole("tab", { name: "校园投票" })).toBeFocused();
+  await expect(detail).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(teams).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(polls).toHaveAttribute("aria-selected", "true");
+  await expect(card).toBeVisible();
+  await expect(polls).toBeFocused();
   await page.getByRole("button", { name: "搜索功能", exact: true }).click();
   await page.getByRole("textbox", { name: "搜索功能", exact: true }).fill("没有这个入口");
   await expect(page.getByRole("dialog")).toContainText("没有找到相关功能");
   await page.getByRole("button", { name: "清空搜索" }).click();
   await expect(page.getByRole("button", { name: "课表", exact: true })).toBeVisible();
+});
+
+test("前进后退切换已缓存的排序时不沿用未提交的选择", async ({ page }) => {
+  await fixture(page);
+  await page.goto("polls/");
+  const choice = page.getByRole("article", { name: "网页端 UI 投票", exact: true }).getByRole("checkbox").first();
+  const latest = page.getByRole("tab", { name: "最新", exact: true });
+  await expect(choice).toBeVisible();
+  await latest.click();
+  await expect(latest).toHaveAttribute("aria-selected", "true");
+  await expect(latest).toBeFocused();
+  await choice.check();
+  await page.goBack();
+  await expect(page.getByRole("tab", { name: "推荐", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
+  await page.goForward();
+  await expect(latest).toHaveAttribute("aria-selected", "true");
+  await expect(choice).toBeVisible();
+  await expect(choice).not.toBeChecked();
 });
 
 test("投票列表加载、失败重试与空态", async ({ page }) => {

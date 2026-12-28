@@ -118,6 +118,8 @@ class RadioOption {
   final String? dataFz;
   final bool checked;
   final bool disabled;
+  final String framePath;
+  final String formScope;
 
   const RadioOption({
     this.name,
@@ -129,7 +131,11 @@ class RadioOption {
     this.dataFz,
     this.checked = false,
     this.disabled = false,
+    this.framePath = 'top',
+    this.formScope = 'doc',
   });
+
+  String get scopeKey => '$framePath|$formScope';
 
   factory RadioOption.fromJson(Map<String, dynamic> json) {
     return RadioOption(
@@ -142,16 +148,23 @@ class RadioOption {
       dataFz: json['data_fz'] as String?,
       checked: json['checked'] == true,
       disabled: json['disabled'] == true,
+      framePath: (json['framePath'] as String?) ?? 'top',
+      formScope: (json['formScope'] as String?) ?? 'doc',
     );
   }
 }
 
-/// A group of radio inputs sharing the same name.
+/// A group of radio inputs sharing the same name within one frame and form scope.
 class RadioGroup {
   final String name;
+  final String scopeKey;
   final List<RadioOption> options;
 
-  const RadioGroup({required this.name, required this.options});
+  const RadioGroup({
+    required this.name,
+    this.scopeKey = 'top|doc',
+    required this.options,
+  });
 
   /// Highest numeric score found among enabled options, or null.
   double? get bestScore {
@@ -198,14 +211,23 @@ class RadioGroup {
   }
 
   static List<RadioGroup> fromOptionsList(List<RadioOption> allOptions) {
-    final map = <String, List<RadioOption>>{};
+    final map = <String, ({String name, String scopeKey, List<RadioOption> options})>{};
     for (final o in allOptions) {
-      final key = o.name ?? o.id ?? '';
-      if (key.isEmpty) continue;
-      map.putIfAbsent(key, () => []).add(o);
+      final name = o.name ?? o.id ?? '';
+      if (name.isEmpty) continue;
+      final scopeKey = o.scopeKey;
+      final key = '$scopeKey|$name';
+      map.putIfAbsent(
+        key,
+        () => (name: name, scopeKey: scopeKey, options: <RadioOption>[]),
+      ).options.add(o);
     }
-    return map.entries
-        .map((e) => RadioGroup(name: e.key, options: e.value))
+    return map.values
+        .map((e) => RadioGroup(
+              name: e.name,
+              scopeKey: e.scopeKey,
+              options: e.options,
+            ))
         .toList();
   }
 }
@@ -314,7 +336,10 @@ class EvaluationFillResult {
   final int scoreInputCompletedCount;
   final List<String> unresolvedRadioGroups;
   final List<String> unresolvedScoreInputs;
+  final List<String> unknownControls;
+  final int requiredCommentCount;
   final int optionalCommentCount;
+  final String formDigest;
   final List<String> warnings;
   final String? error;
 
@@ -325,7 +350,10 @@ class EvaluationFillResult {
     this.scoreInputCompletedCount = 0,
     this.unresolvedRadioGroups = const [],
     this.unresolvedScoreInputs = const [],
+    this.unknownControls = const [],
+    this.requiredCommentCount = 0,
     this.optionalCommentCount = 0,
+    this.formDigest = '',
     required this.warnings,
     this.error,
   });
@@ -338,7 +366,10 @@ class EvaluationFillResult {
       scoreInputCompletedCount: (json['scoreInputCompletedCount'] as int?) ?? 0,
       unresolvedRadioGroups: _stringList(json['unresolvedRadioGroups']),
       unresolvedScoreInputs: _stringList(json['unresolvedScoreInputs']),
+      unknownControls: _stringList(json['unknownControls']),
+      requiredCommentCount: (json['requiredCommentCount'] as int?) ?? 0,
       optionalCommentCount: (json['optionalCommentCount'] as int?) ?? 0,
+      formDigest: (json['formDigest'] as String?) ?? '',
       warnings: _stringList(json['warnings']),
       error: json['error'] as String?,
     );
@@ -352,13 +383,15 @@ class EvaluationFillResult {
   }
 
   bool get hasUnresolved =>
-      unresolvedRadioGroups.isNotEmpty || unresolvedScoreInputs.isNotEmpty;
-  bool get hasRequiredTextareas =>
-      false; // Kept for backwards compat signature, but logic handled via warnings if needed
+      unresolvedRadioGroups.isNotEmpty ||
+      unresolvedScoreInputs.isNotEmpty ||
+      unknownControls.isNotEmpty;
+  bool get hasRequiredTextareas => requiredCommentCount > 0;
+  bool get hasBlockingIssues => hasUnresolved || hasRequiredTextareas;
   bool get hasWarnings => warnings.isNotEmpty;
   bool get allCompleted {
     final hasAny = radioTotalGroups > 0 || scoreInputCount > 0;
-    if (!hasAny) return false;
+    if (!hasAny || hasBlockingIssues) return false;
     return radioCompletedGroups >= radioTotalGroups &&
         scoreInputCompletedCount >= scoreInputCount;
   }

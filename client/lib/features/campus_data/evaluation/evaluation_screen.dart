@@ -584,7 +584,12 @@ class EvaluationResultSheet {
                   _ResultRow(
                     label: '无法识别',
                     value:
-                        '${result.unresolvedRadioGroups.length + result.unresolvedScoreInputs.length} 项',
+                        '${result.unresolvedRadioGroups.length + result.unresolvedScoreInputs.length + result.unknownControls.length} 项',
+                  ),
+                if (result.requiredCommentCount > 0)
+                  _ResultRow(
+                    label: '必填评语未填',
+                    value: '${result.requiredCommentCount} 项',
                   ),
                 if (result.optionalCommentCount > 0) ...[
                   const SizedBox(height: 8),
@@ -643,9 +648,9 @@ class EvaluationResultSheet {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          result.hasUnresolved
+                          result.hasBlockingIssues
                               ? '已填写，另有 '
-                                  '${result.unresolvedRadioGroups.length + result.unresolvedScoreInputs.length} 项无法可靠判断，请手动完成。'
+                                  '${result.unresolvedRadioGroups.length + result.unresolvedScoreInputs.length + result.unknownControls.length + result.requiredCommentCount} 项需人工处理或补充。'
                               : '已自动填写，请检查后在官方页面中提交。',
                           style: const TextStyle(
                             color: Colors.blue,

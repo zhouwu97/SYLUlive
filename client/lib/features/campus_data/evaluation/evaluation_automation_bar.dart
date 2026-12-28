@@ -5,116 +5,14 @@ import 'package:shenliyuan/widgets/app_card.dart';
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'evaluation_automation_controller.dart';
 import 'evaluation_automation_models.dart';
-import 'evaluation_models.dart';
 
-class EvaluationAutomationBar extends StatefulWidget {
+class EvaluationAutomationBar extends StatelessWidget {
   final EvaluationAutomationController controller;
 
   const EvaluationAutomationBar({
     super.key,
     required this.controller,
   });
-
-  @override
-  State<EvaluationAutomationBar> createState() =>
-      _EvaluationAutomationBarState();
-}
-
-class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
-  static const int _submitWaitSeconds = 3;
-
-  Timer? _countdownTimer;
-  int _submitSecondsLeft = 0;
-  bool _submitArmed = false;
-  EvaluationProbeResult? _armedProbe;
-
-  EvaluationAutomationController get controller => widget.controller;
-
-  @override
-  void initState() {
-    super.initState();
-    controller.addListener(_onControllerChanged);
-  }
-
-  @override
-  void didUpdateWidget(covariant EvaluationAutomationBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onControllerChanged);
-      _resetSubmitCountdown(notify: false);
-      widget.controller.addListener(_onControllerChanged);
-    }
-  }
-
-  @override
-  void dispose() {
-    controller.removeListener(_onControllerChanged);
-    _countdownTimer?.cancel();
-    super.dispose();
-  }
-
-  void _onControllerChanged() {
-    if (!_submitArmed) return;
-    final stillValid = !controller.isRunning &&
-        controller.canSubmit &&
-        controller.webViewController.canEvaluate &&
-        controller.webViewController.lastProbe == _armedProbe;
-    if (!stillValid) {
-      _resetSubmitCountdown(notify: true);
-    }
-  }
-
-  void _resetSubmitCountdown({required bool notify}) {
-    _countdownTimer?.cancel();
-    _countdownTimer = null;
-    if (!_submitArmed && _submitSecondsLeft == 0) return;
-    _submitArmed = false;
-    _submitSecondsLeft = 0;
-    _armedProbe = null;
-    if (notify && mounted) {
-      setState(() {});
-    }
-  }
-
-  void _handleSubmitTap() {
-    if (!controller.canSubmit || controller.isRunning) return;
-
-    // First tap: start a 3-second waiting countdown before allowing real submit.
-    if (!_submitArmed) {
-      setState(() {
-        _submitArmed = true;
-        _submitSecondsLeft = _submitWaitSeconds;
-        _armedProbe = controller.webViewController.lastProbe;
-      });
-      _countdownTimer?.cancel();
-      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
-        if (_submitSecondsLeft <= 1) {
-          timer.cancel();
-          _countdownTimer = null;
-          setState(() => _submitSecondsLeft = 0);
-        } else {
-          setState(() => _submitSecondsLeft--);
-        }
-      });
-      return;
-    }
-
-    // Ignore taps while the 3-second countdown is still running.
-    if (_submitSecondsLeft > 0) return;
-
-    // Guard against page changes between the first and second tap.
-    if (controller.webViewController.lastProbe != _armedProbe) {
-      _resetSubmitCountdown(notify: true);
-      return;
-    }
-
-    _resetSubmitCountdown(notify: true);
-    controller.startBatch(submitMode: true);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,20 +40,29 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
     String statusText = '空闲';
     Color statusColor = colors.onSurfaceVariant;
 
-    if (state == EvaluationAutomationState.completed) {
-      statusText = progress.message ?? '已完成';
-      statusColor = Colors.green;
-    } else if (state == EvaluationAutomationState.failed) {
-      statusText = progress.message ?? '发生错误: ${progress.error}';
-      statusColor = colors.error;
-    } else if (state == EvaluationAutomationState.stopped) {
-      statusText = progress.message ?? '已手动停止';
-      statusColor = Colors.orange;
+    switch (state) {
+      case EvaluationAutomationState.completed:
+        statusText = progress.message ?? '已完成';
+        statusColor = Colors.green;
+      case EvaluationAutomationState.incomplete:
+        statusText = progress.message ?? '扫描未完成，请人工核对';
+        statusColor = Colors.orange;
+      case EvaluationAutomationState.needsVerification:
+        statusText = progress.message ?? '结果待人工核对，不会自动重试';
+        statusColor = colors.error;
+      case EvaluationAutomationState.failed:
+        statusText = progress.message ?? '发生错误: ${progress.error}';
+        statusColor = colors.error;
+      case EvaluationAutomationState.stopped:
+        statusText = progress.message ?? '已手动停止';
+        statusColor = Colors.orange;
+      default:
+        break;
     }
 
-    final showSubmit = controller.canSubmit;
-    final isWaiting = _submitArmed && _submitSecondsLeft > 0;
-    final isReadyToSubmit = _submitArmed && _submitSecondsLeft == 0;
+    final eligibleToSubmit = controller.savedCourses
+        .where((c) => !controller.uncertainFingerprints.contains(c.fingerprint))
+        .toList();
 
     return SafeArea(
       top: false,
@@ -195,19 +102,27 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
               Text(
                 progress.error!,
                 style: TextStyle(color: colors.error, fontSize: 12),
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
+            ],
+            if (progress.detailLines.isNotEmpty &&
+                progress.error == null) ...[
+              const SizedBox(height: 4),
+              for (final line in progress.detailLines.take(3))
+                Text(
+                  '• $line',
+                  style: TextStyle(color: statusColor, fontSize: 12),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
             ],
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () {
-                      _resetSubmitCountdown(notify: true);
-                      controller.fillAndSaveCurrent();
-                    },
+                    onPressed: () => controller.fillAndSaveCurrent(),
                     child: const Text(
                       '填写并保存当前',
                       maxLines: 1,
@@ -218,10 +133,7 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: () {
-                      _resetSubmitCountdown(notify: true);
-                      _confirmSaveBatch(context);
-                    },
+                    onPressed: () => _confirmSaveBatch(context),
                     child: const Text(
                       '批量仅保存',
                       maxLines: 1,
@@ -231,49 +143,19 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
                 ),
               ],
             ),
-            if (showSubmit) ...[
+            if (eligibleToSubmit.isNotEmpty) ...[
               const SizedBox(height: 10),
-              if (_submitArmed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isWaiting
-                              ? '提交后无法修改，请等待 $_submitSecondsLeft 秒后再点一次提交'
-                              : '已满 $_submitWaitSeconds 秒，再次点击提交按钮就会真正提交',
-                          style: TextStyle(
-                            color: colors.error,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _resetSubmitCountdown(notify: true),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text('取消'),
-                      ),
-                    ],
-                  ),
-                ),
               ElevatedButton(
-                onPressed: isWaiting ? null : _handleSubmitTap,
+                onPressed: () => _openSubmitAuthorizationDialog(
+                  context,
+                  eligibleToSubmit,
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: colors.error,
                   foregroundColor: colors.onError,
                 ),
                 child: Text(
-                  isWaiting
-                      ? '请等待 $_submitSecondsLeft 秒…'
-                      : isReadyToSubmit
-                          ? '再次点击提交'
-                          : '提交已保存评价',
+                  '提交已保存评价 (${eligibleToSubmit.length} 门)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -346,15 +228,7 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
             const SizedBox(height: 12),
             Row(
               children: [
-                if (isPaused)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => controller.resumeBatch(),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('继续'),
-                    ),
-                  )
-                else
+                if (!isPaused)
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: isPauseRequested
@@ -364,7 +238,7 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
                       label: Text(isPauseRequested ? '暂停中...' : '暂停'),
                     ),
                   ),
-                const SizedBox(width: 12),
+                if (!isPaused) const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () => controller.stopBatch(),
@@ -391,8 +265,8 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
       builder: (ctx) => AppAlertDialog(
         title: const Text('批量仅保存'),
         content: const Text(
-          '会自动给所有待评价课程默认填满分并点“保存”。\n\n'
-          '不会填评语，也不会直接提交。碰到没认出来的题会自动停下来。',
+          '将从第 1 页开始扫描所有“未评”课程，默认填满分并点“保存”。\n\n'
+          '不会填评语，也不会提交。遇到未知/不支持控件或必填评语未填时会自动停下来。',
         ),
         actions: [
           TextButton(
@@ -411,6 +285,152 @@ class _EvaluationAutomationBarState extends State<EvaluationAutomationBar> {
         controller.webViewController.lastProbe != page) {
       return;
     }
-    await controller.startBatch(submitMode: false);
+    await controller.startSaveBatch();
+  }
+
+  Future<void> _openSubmitAuthorizationDialog(
+    BuildContext context,
+    List<EvaluationSavedCourse> courses,
+  ) async {
+    final page = controller.webViewController.lastProbe;
+    final confirmedMap = {for (final c in courses) c.fingerprint: c};
+    final skippedUncertain = controller.uncertainFingerprints.toList();
+
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) => _SubmitAuthorizationDialog(
+        courses: courses,
+        skippedUncertain: skippedUncertain,
+      ),
+    );
+
+    if (!context.mounted ||
+        confirmed != true ||
+        controller.webViewController.lastProbe != page) {
+      return;
+    }
+    await controller.submitConfirmedCourses(confirmedMap);
+  }
+}
+
+class _SubmitAuthorizationDialog extends StatefulWidget {
+  final List<EvaluationSavedCourse> courses;
+  final List<String> skippedUncertain;
+
+  const _SubmitAuthorizationDialog({
+    required this.courses,
+    required this.skippedUncertain,
+  });
+
+  @override
+  State<_SubmitAuthorizationDialog> createState() =>
+      _SubmitAuthorizationDialogState();
+}
+
+class _SubmitAuthorizationDialogState
+    extends State<_SubmitAuthorizationDialog> {
+  static const int _waitSeconds = 3;
+
+  Timer? _timer;
+  int _secondsLeft = _waitSeconds;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_secondsLeft <= 1) {
+        timer.cancel();
+        _timer = null;
+        setState(() => _secondsLeft = 0);
+      } else {
+        setState(() => _secondsLeft--);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final count = widget.courses.length;
+    final waiting = _secondsLeft > 0;
+
+    return AppAlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.warning_amber_rounded, color: colors.error),
+          const SizedBox(width: 8),
+          Expanded(child: Text('确认提交 $count 门课程')),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '以下已保存课程将被提交。提交后无法修改；提交过程中不会重新填写或覆盖你已保存的评价内容，若课程内容变化会自动取消。',
+              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            for (final course in widget.courses)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      course.label,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    Text(
+                      course.summary,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (widget.skippedUncertain.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '另有 ${widget.skippedUncertain.length} 门课程上次结果待人工核对，本次不会提交。',
+                style: TextStyle(fontSize: 12, color: colors.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        ElevatedButton(
+          onPressed: waiting ? null : () => Navigator.pop(context, true),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+          ),
+          child: Text(
+            waiting ? '请等待 $_secondsLeft 秒…' : '确认提交这 $count 门课程',
+          ),
+        ),
+      ],
+    );
   }
 }

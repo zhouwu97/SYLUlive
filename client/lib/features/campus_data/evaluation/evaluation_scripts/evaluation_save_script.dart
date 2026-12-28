@@ -1,5 +1,7 @@
 library;
 
+import 'dart:convert';
+import '../evaluation_constants.dart';
 import '../evaluation_script_builder.dart';
 
 const String _isElementVisibleJs = r'''
@@ -21,6 +23,55 @@ const String _isSubmitActionJs = r'''
       return false;
     }
 ''';
+
+const String _rowFingerprintHelperJs = r'''
+    function readHeaderIndices() {
+      var headerCells = document.querySelectorAll('.ui-jqgrid-htable th');
+      var statusColIndex = -1, courseColIndex = -1, teacherColIndex = -1;
+      for (var i = 0; i < headerCells.length; i++) {
+        var ht = (headerCells[i].textContent || '').replace(/\s+/g, '');
+        if (statusColIndex === -1 && ht.indexOf('状态') >= 0) statusColIndex = i;
+        if (courseColIndex === -1 && ht.indexOf('课程') >= 0) courseColIndex = i;
+        if (teacherColIndex === -1 && ht.indexOf('教师') >= 0) teacherColIndex = i;
+      }
+      return { status: statusColIndex, course: courseColIndex, teacher: teacherColIndex };
+    }
+    function buildRowRecord(row, cols) {
+      var rowId = row.getAttribute('id') || '';
+      var cells = row.querySelectorAll('td');
+      var fp = rowId;
+      if (cols.course >= 0 && cols.course < cells.length) {
+        fp += '|' + (cells[cols.course].textContent || '').trim();
+      }
+      if (cols.teacher >= 0 && cols.teacher < cells.length) {
+        fp += '|' + (cells[cols.teacher].textContent || '').trim();
+      }
+      var status = null;
+      if (cols.status >= 0 && cols.status < cells.length) {
+        status = (cells[cols.status].textContent || '').trim();
+      }
+      return { rowId: rowId, fingerprint: fp.trim().substring(0, 100), rowStatus: status };
+    }
+''';
+
+/// Cancels any pending JS confirmation timer injected by submit scripts.
+String buildCancelActiveOpScript() {
+  return '''
+(function () {
+  'use strict';
+  try {
+    window.__syluEvalActiveOpId = null;
+    if (window.__syluEvalConfirmTimer) {
+      clearTimeout(window.__syluEvalConfirmTimer);
+      window.__syluEvalConfirmTimer = null;
+    }
+    return JSON.stringify({ cancelled: true });
+  } catch (e) {
+    return JSON.stringify({ cancelled: false });
+  }
+})();
+''';
+}
 
 /// JavaScript to find and click the exact "保存" button.
 String buildSaveCurrentScript() {
@@ -71,8 +122,15 @@ String buildSaveCurrentScript() {
 ''';
 }
 
-/// JavaScript to find and click an unambiguous "提交" button.
-String buildSubmitCurrentScript() {
+/// JavaScript to find and click an unambiguous "提交" button bound to [opId]
+/// and [expectedFingerprint]. Any pending confirm timer aborts immediately if
+/// cancelled via [buildCancelActiveOpScript] or if the active course changes.
+String buildSubmitCurrentScript({
+  String opId = '',
+  String expectedFingerprint = '',
+}) {
+  final encodedOpId = jsonEncode(opId);
+  final encodedExpectedFp = jsonEncode(expectedFingerprint);
   return '''
 (function () {
   'use strict';
@@ -80,6 +138,22 @@ String buildSubmitCurrentScript() {
     $evaluationOriginGuardJs
     $_isElementVisibleJs
     $_isSubmitActionJs
+    $_rowFingerprintHelperJs
+
+    var opId = $encodedOpId;
+    var expectedFingerprint = $encodedExpectedFp;
+
+    function matchesExpectedCourse() {
+      if (!expectedFingerprint) return true;
+      var activeRow = document.querySelector('tr.ui-state-highlight');
+      if (!activeRow) return false;
+      var rec = buildRowRecord(activeRow, readHeaderIndices());
+      return rec.fingerprint === expectedFingerprint;
+    }
+
+    if (!matchesExpectedCourse()) {
+      return JSON.stringify({ error: '当前选中课程与已确认课程不一致，已取消提交' });
+    }
 
     function findSubmitButtons() {
       var btns = document.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
@@ -108,6 +182,12 @@ String buildSubmitCurrentScript() {
       return JSON.stringify({ error: '找到多个提交按钮，为安全起见放弃点击' });
     }
 
+    if (window.__syluEvalConfirmTimer) {
+      clearTimeout(window.__syluEvalConfirmTimer);
+      window.__syluEvalConfirmTimer = null;
+    }
+    window.__syluEvalActiveOpId = opId;
+
     var submitBtn = candidates[0];
     try {
       submitBtn.scrollIntoView({ block: 'center' });
@@ -115,9 +195,17 @@ String buildSubmitCurrentScript() {
 
     submitBtn.click();
 
-    // Only confirm a visible modal belonging to bootbox or layui-layer.
-    // Poll briefly at 80ms so fast popups finish right away while slower ones still work.
-    (function tryConfirm(attemptsLeft) {
+    function tryConfirm(attemptsLeft) {
+      if (window.__syluEvalActiveOpId !== opId) return;
+      if (window.location.origin !== '${EvaluationUrls.jxwBase}' ||
+          !window.location.pathname.startsWith('${EvaluationUrls.evaluationPathPrefix}')) {
+        window.__syluEvalActiveOpId = null;
+        return;
+      }
+      if (!matchesExpectedCourse()) {
+        window.__syluEvalActiveOpId = null;
+        return;
+      }
       var confirmBtns = document.querySelectorAll('.bootbox .bootbox-accept, .layui-layer .layui-layer-btn0');
       var visibleConfirms = [];
       for (var j = 0; j < confirmBtns.length; j++) {
@@ -129,15 +217,23 @@ String buildSubmitCurrentScript() {
         }
       }
       if (visibleConfirms.length === 1) {
+        window.__syluEvalConfirmTimer = null;
         try { visibleConfirms[0].click(); } catch (e) {}
         return;
       }
       if (attemptsLeft > 0) {
-        setTimeout(function () { tryConfirm(attemptsLeft - 1); }, 80);
+        window.__syluEvalConfirmTimer = setTimeout(function () {
+          tryConfirm(attemptsLeft - 1);
+        }, 80);
+      } else {
+        window.__syluEvalConfirmTimer = null;
       }
-    })(15);
+    }
+    window.__syluEvalConfirmTimer = setTimeout(function () {
+      tryConfirm(15);
+    }, 80);
 
-    return JSON.stringify({ success: true, message: '已点击提交按钮' });
+    return JSON.stringify({ success: true, opId: opId, message: '已点击提交按钮' });
   } catch (e) {
     return JSON.stringify({ error: 'Submit script exception: ' + (e.message || String(e)) });
   }
@@ -145,72 +241,60 @@ String buildSubmitCurrentScript() {
 ''';
 }
 
-/// Read-only snapshot of the current evaluation state before/after save.
-String buildSaveSnapshotScript() {
+/// Strictly read-only snapshot bound to a specific target row (never uses
+/// global toast text or total saved counts as proof of success).
+String buildSaveSnapshotScript({
+  String? targetRowId,
+  String? targetFingerprint,
+}) {
+  final encodedRowId = jsonEncode(targetRowId ?? '');
+  final encodedFp = jsonEncode(targetFingerprint ?? '');
   return '''
 (function () {
   'use strict';
   try {
     $evaluationOriginGuardJs
-    $_isElementVisibleJs
+    $_rowFingerprintHelperJs
 
-    var fingerprint = '';
-    var rowStatus = null;
-    var savedCount = 0;
-    var successMarkerCount = 0;
+    var targetRowId = $encodedRowId;
+    var targetFingerprint = $encodedFp;
+    var cols = readHeaderIndices();
+    var matches = [];
 
-    var activeRow = document.querySelector('tr.ui-state-highlight');
-    if (activeRow) {
-      var rowId = activeRow.getAttribute('id') || '';
-      var cells = activeRow.querySelectorAll('td');
-      var headerCells = document.querySelectorAll('.ui-jqgrid-htable th');
-      var statusColIndex = -1, courseColIndex = -1, teacherColIndex = -1;
-
-      for (var i = 0; i < headerCells.length; i++) {
-        var ht = (headerCells[i].textContent || '').replace(/\\s+/g, '');
-        if (statusColIndex === -1 && ht.indexOf('状态') >= 0) statusColIndex = i;
-        if (courseColIndex === -1 && ht.indexOf('课程') >= 0) courseColIndex = i;
-        if (teacherColIndex === -1 && ht.indexOf('教师') >= 0) teacherColIndex = i;
+    if (targetRowId || targetFingerprint) {
+      var rows = document.querySelectorAll('table.ui-jqgrid-btable tr.jqgrow');
+      for (var i = 0; i < rows.length; i++) {
+        var rec = buildRowRecord(rows[i], cols);
+        var idOk = !targetRowId || rec.rowId === targetRowId;
+        var fpOk = !targetFingerprint || rec.fingerprint === targetFingerprint;
+        if (idOk && fpOk) {
+          matches.push(rec);
+        }
       }
-
-      fingerprint = rowId;
-      if (courseColIndex >= 0 && courseColIndex < cells.length) {
-        fingerprint += '|' + (cells[courseColIndex].textContent || '').trim();
-      }
-      if (teacherColIndex >= 0 && teacherColIndex < cells.length) {
-        fingerprint += '|' + (cells[teacherColIndex].textContent || '').trim();
-      }
-
-      if (statusColIndex >= 0 && statusColIndex < cells.length) {
-        rowStatus = (cells[statusColIndex].textContent || '').trim();
+    } else {
+      var activeRow = document.querySelector('tr.ui-state-highlight');
+      if (activeRow) {
+        matches.push(buildRowRecord(activeRow, cols));
       }
     }
 
-    var savedTextEl = document.querySelector('.saved-count, #savedCount');
-    if (savedTextEl) {
-      var match = (savedTextEl.textContent || '').match(/(\\d+)/);
-      if (match) savedCount = parseInt(match[1], 10);
-    }
-
-    // Read only dedicated feedback containers to avoid matching static instructions.
-    var successEls = document.querySelectorAll('.alert-success, .bootbox-body, .layui-layer-content, .toast-success, .success, #successMsg');
-    for (var i = 0; i < successEls.length; i++) {
-      var el = successEls[i];
-      if (!isElementVisible(el)) continue;
-      var t = (el.textContent || '').replace(/\\s+/g, '');
-      if (t.indexOf('保存成功') >= 0 || t.indexOf('提交成功') >= 0 || t.indexOf('评价成功') >= 0 || t.indexOf('操作成功') >= 0) {
-        successMarkerCount++;
-      }
+    if (matches.length !== 1) {
+      return JSON.stringify({
+        rowId: '',
+        fingerprint: '',
+        matchCount: matches.length,
+        rowStatus: null
+      });
     }
 
     return JSON.stringify({
-      fingerprint: fingerprint.trim().substring(0, 100),
-      savedCount: savedCount,
-      rowStatus: rowStatus,
-      successMarkerCount: successMarkerCount
+      rowId: matches[0].rowId,
+      fingerprint: matches[0].fingerprint,
+      matchCount: 1,
+      rowStatus: matches[0].rowStatus
     });
   } catch (e) {
-    return JSON.stringify({ error: String(e) });
+    return JSON.stringify({ error: String(e), matchCount: 0 });
   }
 })();
 ''';

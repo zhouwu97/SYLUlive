@@ -38,6 +38,27 @@ String buildGetEvaluationListScript() {
       currentPage = parseInt(pageInput.value, 10) || 1;
     }
 
+    var totalPages = null;
+    var totalEl = document.querySelector('[id^="sp_1_"]');
+    if (totalEl) {
+      var tp = parseInt((totalEl.textContent || '').replace(/[^0-9]/g, ''), 10);
+      if (!isNaN(tp) && tp > 0) totalPages = tp;
+    }
+
+    var nextEnabled = false;
+    var nextBtn = null;
+    var nextCandidates = document.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next');
+    for (var n = 0; n < nextCandidates.length; n++) {
+      var btn = nextCandidates[n].closest ? (nextCandidates[n].closest('.ui-pg-button') || nextCandidates[n]) : nextCandidates[n];
+      if (btn) {
+        nextBtn = btn;
+        if (!btn.classList.contains('ui-state-disabled')) {
+          nextEnabled = true;
+          break;
+        }
+      }
+    }
+
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       var rowId = row.getAttribute('id') || '';
@@ -68,7 +89,13 @@ String buildGetEvaluationListScript() {
       });
     }
 
-    return JSON.stringify({ page: currentPage, items: items });
+    return JSON.stringify({
+      page: currentPage,
+      totalPages: totalPages,
+      hasNextButton: nextBtn !== null,
+      nextEnabled: nextEnabled,
+      items: items
+    });
   } catch (e) {
     return JSON.stringify({ error: String(e), items: [] });
   }

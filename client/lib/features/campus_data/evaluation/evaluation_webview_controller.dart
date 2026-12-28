@@ -4,10 +4,12 @@ library;
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'evaluation_automation_models.dart';
 import 'evaluation_constants.dart';
 import 'evaluation_models.dart';
 import 'evaluation_page_detector.dart';
 import 'evaluation_script_builder.dart';
+import 'evaluation_scripts/evaluation_save_script.dart';
 
 typedef EvaluationStateCallback = void Function(EvaluationPageType pageType);
 typedef EvaluationFillCallback = void Function(EvaluationFillResult result);
@@ -60,6 +62,7 @@ class EvaluationWebViewController {
   }
 
   void onLoadStart() {
+    cancelActiveJsOp();
     _navigation++;
     _loadError = null;
     _lastHttpError = null;
@@ -69,6 +72,29 @@ class EvaluationWebViewController {
     _isFilling = false;
     _currentPageType = EvaluationPageType.loading;
     onPageTypeChanged?.call(_currentPageType);
+  }
+
+  /// Best-effort cancellation of any pending JS confirm timer inside WebView.
+  void cancelActiveJsOp() {
+    final ctrl = _webViewController;
+    if (ctrl == null || _disposed) return;
+    ctrl.evaluateJavascript(source: buildCancelActiveOpScript()).ignore();
+  }
+
+  Future<EvaluationFormSummary?> readFormSummary() async {
+    final ctrl = _webViewController;
+    if (ctrl == null || _disposed) return null;
+    final navigation = _navigation;
+    try {
+      final raw = await ctrl.evaluateJavascript(source: buildFormSummaryScript());
+      if (_disposed || navigation != _navigation || raw == null) return null;
+      final map = raw is String
+          ? jsonDecode(raw) as Map<String, dynamic>
+          : Map<String, dynamic>.from(raw as Map);
+      return EvaluationFormSummary.fromJson(map);
+    } catch (_) {
+      return null;
+    }
   }
 
   void onLoadError(String message,
@@ -196,6 +222,7 @@ class EvaluationWebViewController {
 
   /// Clear cookies strictly for教务-related domains so other WebViews keep their sessions.
   Future<void> clearCookies() async {
+    cancelActiveJsOp();
     final manager = CookieManager.instance();
     for (final rawUrl in EvaluationUrls.cookieDomains) {
       final url = WebUri(rawUrl);
@@ -288,6 +315,7 @@ class EvaluationWebViewController {
   }
 
   void dispose() {
+    cancelActiveJsOp();
     _disposed = true;
     _webViewController = null;
     onPageTypeChanged = null;

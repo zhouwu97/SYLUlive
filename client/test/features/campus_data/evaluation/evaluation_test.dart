@@ -20,8 +20,12 @@ class _WebView implements InAppWebViewController {
     required String source,
     ContentWorld? contentWorld,
   }) {
-    final result = Completer<dynamic>();
     sources.add(source);
+    // Cancel scripts are fire-and-forget cleanup calls and do not block test steps.
+    if (source.contains('return JSON.stringify({ cancelled: true })')) {
+      return Future<dynamic>.value('{"cancelled":true}');
+    }
+    final result = Completer<dynamic>();
     probes.add(result);
     return result.future;
   }
@@ -142,16 +146,16 @@ void main() {
       expect(result.hasAlreadyEvaluatedText, false);
     });
 
-    test('parses radio groups from options', () {
+    test('parses radio groups from options isolated by frame and form scope', () {
       final json = _makeProbe(
         radioCount: 6,
         radioOptions: [
           _radioOption(name: 'g1', value: '1', dataDyf: '10'),
           _radioOption(name: 'g1', value: '2', dataDyf: '8'),
-          _radioOption(name: 'g2', value: '1', dataScore: '95'),
-          _radioOption(name: 'g2', value: '2', dataScore: '85'),
-          _radioOption(name: 'g3', value: '1', dataFz: '100'),
-          _radioOption(name: 'g3', value: '2', dataFz: '90'),
+          {..._radioOption(name: 'g1', value: '1', dataScore: '95'), 'framePath': 'top/0'},
+          {..._radioOption(name: 'g1', value: '2', dataScore: '85'), 'framePath': 'top/0'},
+          {..._radioOption(name: 'g1', value: '1', dataFz: '100'), 'formScope': 'form:other'},
+          {..._radioOption(name: 'g1', value: '2', dataFz: '90'), 'formScope': 'form:other'},
         ],
       );
       final result = EvaluationProbeResult.fromJson(json);
@@ -342,6 +346,23 @@ void main() {
         warnings: [],
       );
       expect(mixedComplete.allCompleted, true);
+
+      const blockedByUnknown = EvaluationFillResult(
+        radioTotalGroups: 5,
+        radioCompletedGroups: 5,
+        unknownControls: ['下拉框「等级」需人工确认'],
+        warnings: [],
+      );
+      expect(blockedByUnknown.allCompleted, false);
+
+      const blockedByRequiredComment = EvaluationFillResult(
+        radioTotalGroups: 5,
+        radioCompletedGroups: 5,
+        requiredCommentCount: 1,
+        warnings: [],
+      );
+      expect(blockedByRequiredComment.hasRequiredTextareas, true);
+      expect(blockedByRequiredComment.allCompleted, false);
     });
 
     test('parses course evaluation statuses without misclassifying 未提交', () {
@@ -648,7 +669,7 @@ void main() {
       controller.onHttpError(401);
       await render();
       expect(action, findsNothing);
-      await automation.startBatch();
+      await automation.startSaveBatch();
       expect(web.probes, hasLength(2));
     });
 
@@ -690,7 +711,7 @@ void main() {
       expect(automation.isRunning, isFalse);
     });
 
-    test('保存跳转到结果页时停止自动处理，不误报手动停止或重复提交', () async {
+    test('保存跳转到结果页时进入待核对状态，不误报成功或重复提交', () async {
       final automation = EvaluationAutomationController(
         webViewController: controller,
       );
@@ -706,8 +727,9 @@ void main() {
       final operation = automation.fillAndSaveCurrent();
       for (final response in [
         form,
-        '{"fingerprint":"course"}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
       ]) {
         web.probes.last.complete(response);
         await Future<void>.delayed(Duration.zero);
@@ -723,10 +745,14 @@ void main() {
       save.complete('{"success":true}');
       await operation;
       expect(automation.isRunning, isFalse);
-      expect(automation.progress.message, contains('请核对'));
+      expect(
+        automation.progress.state,
+        EvaluationAutomationState.needsVerification,
+      );
+      expect(automation.progress.message, contains('待人工核对'));
+      expect(automation.progress.error, contains('请人工核对'));
+      expect(automation.uncertainFingerprints, contains('r1|高数'));
       expect(automation.progress.completedCount, 0);
-      await automation.startBatch(submitMode: true);
-      expect(web.probes, hasLength(6));
     });
 
     test('连续导航时旧表单的识别结果不阻塞、不覆盖新登录页', () async {
@@ -748,7 +774,7 @@ void main() {
       expect(controller.buildDiagnosticMessage(), isNot(contains('private')));
     });
 
-    test('填写存在未识别项时停止保存', () async {
+    test('填写存在未知或必填未填项时阻止保存', () async {
       final automation = EvaluationAutomationController(
         webViewController: controller,
       );
@@ -764,11 +790,12 @@ void main() {
       final operation = automation.fillAndSaveCurrent();
       for (final response in [
         form,
-        '{"fingerprint":"course_a"}',
+        '{"rowId":"r1","fingerprint":"course_a","matchCount":1,"rowStatus":"未评"}',
         {
           'radioTotalGroups': 3,
-          'radioCompletedGroups': 2,
-          'unresolvedRadioGroups': ['g2'],
+          'radioCompletedGroups': 3,
+          'unknownControls': ['下拉框「等级」需人工确认'],
+          'requiredCommentCount': 1,
         },
       ]) {
         web.probes.last.complete(response);
@@ -777,11 +804,11 @@ void main() {
       await operation;
 
       expect(automation.progress.state, EvaluationAutomationState.failed);
-      expect(automation.progress.error, contains('已停止保存'));
+      expect(automation.progress.error, contains('已阻止自动保存'));
       expect(web.sources.any((s) => s.contains('findSaveButton')), isFalse);
     });
 
-    test('连续单条填写空指纹不触发防死循环保护', () async {
+    test('连续单条填写不同课程且无冲突时均正常保存并记录摘要', () async {
       final automation = EvaluationAutomationController(
         webViewController: controller,
       );
@@ -794,14 +821,15 @@ void main() {
       web.probes.single.complete(form);
       await page;
 
-      for (var run = 0; run < 2; run++) {
+      for (final fp in ['r1|高数', 'r2|英语']) {
         final operation = automation.fillAndSaveCurrent();
         for (final response in [
           form,
-          '{"fingerprint":"","successMarkerCount":0}',
+          '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","matchCount":1,"rowStatus":"未评"}',
           {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+          '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d_$fp"}',
           '{"success":true}',
-          '{"fingerprint":"","successMarkerCount":1}',
+          '{"rowId":"${fp.split('|').first}","fingerprint":"$fp","matchCount":1,"rowStatus":"已保存"}',
         ]) {
           web.probes.last.complete(response);
           await Future<void>.delayed(Duration.zero);
@@ -809,9 +837,57 @@ void main() {
         await operation;
         expect(automation.progress.state, EvaluationAutomationState.completed);
       }
+      expect(automation.savedCourses, hasLength(2));
     });
 
-    test('批量提交模式仅选择已保存项并跳过未评项', () async {
+    test('提交阶段不调用fill，且内容与确认记录不一致时拒绝提交', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final initList = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await initList;
+      web.sources.clear();
+
+      final confirmed = {
+        'r0|高数': const EvaluationSavedCourse(
+          rowId: 'r0',
+          fingerprint: 'r0|高数',
+          label: 'r0|高数',
+          summary: '单选 3/3 项（满分 2 项）',
+          formDigest: 'digest_confirmed',
+        ),
+      };
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+
+      final submit = automation.submitConfirmedCourses(confirmed);
+      for (final response in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
+        form,
+        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_CHANGED"}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await submit;
+
+      expect(automation.progress.state, EvaluationAutomationState.failed);
+      expect(automation.progress.error, contains('不一致'));
+      expect(web.sources.any((s) => s.contains('buildFillScript') || s.contains('Fill script error')), isFalse);
+      expect(web.sources.any((s) => s.contains('findSubmitButtons')), isFalse);
+    });
+
+    test('翻页未完成或存在未知状态课程时不误报全部完成', () async {
       final automation = EvaluationAutomationController(
         webViewController: controller,
       );
@@ -823,20 +899,90 @@ void main() {
       ));
       await initList;
 
-      final operation = automation.startBatch(submitMode: true);
-      web.probes.last.complete(
-        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
-      );
-      await Future<void>.delayed(Duration.zero);
-      web.probes.last.complete('{"error":"no next"}');
-      await operation;
+      // 场景 1: 当前第 1/3 页，但下一页按钮不可用 -> incomplete
+      final op1 = automation.startSaveBatch();
+      for (final response in [
+        '{"page":1,"totalPages":3,"hasNextButton":true,"nextEnabled":false,"items":[]}',
+        '{"page":1,"totalPages":3,"hasNextButton":true,"nextEnabled":false,"items":[]}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op1;
+      expect(automation.progress.state, EvaluationAutomationState.incomplete);
 
-      expect(automation.progress.state, EvaluationAutomationState.completed);
-      expect(automation.progress.message, '所有可提交项已处理完成');
-      expect(web.sources.any((s) => s.contains('findSubmitButtons')), isFalse);
+      // 场景 2: 已到最后一页，但存在状态不明课程 -> incomplete
+      final op2 = automation.startSaveBatch();
+      for (final response in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|神秘课","selected":false,"status":"未知状态","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|神秘课","selected":false,"status":"未知状态","page":1}]}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await op2;
+      expect(automation.progress.state, EvaluationAutomationState.incomplete);
+      expect(automation.progress.detailLines.join(), contains('神秘课'));
     });
 
-    testWidgets('保存后才显示提交按钮，且首次点击后需等待3秒再点才真正提交', (tester) async {
+    test('停止正在发出的提交请求会取消JS定时器并进入待人工核对状态', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final initList = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await initList;
+      web.sources.clear();
+
+      final confirmed = {
+        'r0|高数': const EvaluationSavedCourse(
+          rowId: 'r0',
+          fingerprint: 'r0|高数',
+          label: 'r0|高数',
+          summary: '单选 3/3 项（满分 3 项）',
+          formDigest: 'digest_ok',
+        ),
+      };
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+
+      final submit = automation.submitConfirmedCourses(confirmed);
+      for (final response in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
+        form,
+        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"digest_ok"}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // 此时已发出 submit JS 请求，尚未收到结果
+      final inFlightSubmit = web.probes.last;
+      automation.stopBatch();
+      inFlightSubmit.complete('{"success":true}');
+      await submit;
+
+      expect(
+        automation.progress.state,
+        EvaluationAutomationState.needsVerification,
+      );
+      expect(automation.uncertainFingerprints, contains('r0|高数'));
+      expect(
+        web.sources.any((s) => s.contains('__syluEvalActiveOpId = null')),
+        isTrue,
+      );
+    });
+
+    testWidgets('保存后显示提交按钮，弹窗展示具体课程与摘要，等满3秒确认后才提交', (tester) async {
       final automation = EvaluationAutomationController(
         webViewController: controller,
       );
@@ -858,17 +1004,16 @@ void main() {
       await initPage;
       await tester.pump();
 
-      // 保存前不显示提交按钮
-      expect(find.text('提交已保存评价'), findsNothing);
+      expect(find.textContaining('提交已保存评价'), findsNothing);
 
-      // 完成一次保存
       final saveOp = automation.fillAndSaveCurrent();
       for (final response in [
         form,
-        '{"fingerprint":"course_1","successMarkerCount":0}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"未评"}',
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
         '{"success":true}',
-        '{"fingerprint":"course_1","successMarkerCount":1}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
       ]) {
         web.probes.last.complete(response);
         await tester.pump();
@@ -877,69 +1022,57 @@ void main() {
       await tester.pump();
 
       expect(automation.canSubmit, isTrue);
-      expect(find.text('提交已保存评价'), findsOneWidget);
+      expect(find.text('提交已保存评价 (1 门)'), findsOneWidget);
 
-      final callsBeforeSubmit = web.probes.length;
-
-      // 首次点击：开始 3 秒倒计时，不提交
-      await tester.tap(find.text('提交已保存评价'));
+      final callsBefore = web.probes.length;
+      await tester.tap(find.text('提交已保存评价 (1 门)'));
       await tester.pump();
-      expect(find.text('请等待 3 秒…'), findsOneWidget);
-      expect(find.textContaining('请等待 3 秒后再点一次提交'), findsOneWidget);
-      expect(web.probes, hasLength(callsBeforeSubmit));
 
-      // 2 秒后仍在倒计时，按钮不可点
+      // 弹窗列出具体课程与保存内容摘要，且按钮在 3 秒倒计时内不可点击
+      expect(find.text('确认提交 1 门课程'), findsOneWidget);
+      expect(find.text('r1|高数'), findsOneWidget);
+      expect(find.text('单选 3/3 项（满分 3 项）'), findsOneWidget);
+      expect(find.text('请等待 3 秒…'), findsOneWidget);
+      expect(web.probes, hasLength(callsBefore));
+
       await tester.pump(const Duration(seconds: 2));
       expect(find.text('请等待 1 秒…'), findsOneWidget);
-      expect(web.probes, hasLength(callsBeforeSubmit));
+      expect(web.probes, hasLength(callsBefore));
 
-      // 满 3 秒后仍需再次点击，不会自动提交
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('再次点击提交'), findsOneWidget);
-      expect(web.probes, hasLength(callsBeforeSubmit));
+      expect(find.text('确认提交这 1 门课程'), findsOneWidget);
+      expect(web.probes, hasLength(callsBefore));
 
-      // 点取消后恢复初始状态，不提交
-      await tester.tap(find.text('取消'));
+      await tester.tap(find.text('确认提交这 1 门课程'));
       await tester.pump();
-      expect(find.text('提交已保存评价'), findsOneWidget);
-      expect(web.probes, hasLength(callsBeforeSubmit));
-
-      // 重新点击 -> 等满 3 秒 -> 第二次点击，才真正开始提交
-      await tester.tap(find.text('提交已保存评价'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 3));
-      await tester.tap(find.text('再次点击提交'));
-      await tester.pump();
-
-      expect(web.probes.length, greaterThan(callsBeforeSubmit));
+      expect(web.probes.length, greaterThan(callsBefore));
       expect(automation.isRunning, isTrue);
-      web.probes.last.complete('{"page":1,"items":[]}');
-      await tester.pump();
-      web.probes.last.complete('{"error":"no next"}');
-      await tester.pump();
+
+      final submitResponses = [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":false,"status":"已保存","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已保存"}',
+        form,
+        '{"rowId":"r1","fingerprint":"r1|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d1"}',
+        '{"success":true}',
+        '{"rowId":"r1","fingerprint":"r1|高数","matchCount":1,"rowStatus":"已提交"}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r1","fingerprint":"r1|高数","selected":true,"status":"已提交","page":1}]}',
+      ];
+      for (final response in submitResponses) {
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(web.probes.last.isCompleted, isFalse,
+            reason: 'Expected pending JS call before completing $response; last=${web.sources.last}');
+        web.probes.last.complete(response);
+        await tester.pump(const Duration(milliseconds: 10));
+      }
       expect(automation.progress.state, EvaluationAutomationState.completed);
       expect(automation.canSubmit, isFalse);
 
-      // 再次保存后切到登录页，保存状态会被清空、提交按钮隐藏
-      final saveOp2 = automation.fillAndSaveCurrent();
-      for (final response in [
-        form,
-        '{"fingerprint":"course_2","successMarkerCount":0}',
-        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
-        '{"success":true}',
-        '{"fingerprint":"course_2","successMarkerCount":1}',
-      ]) {
-        web.probes.last.complete(response);
-        await tester.pump();
-      }
-      await saveOp2;
-      await tester.pump();
-      expect(automation.canSubmit, isTrue);
-
+      // 登录态失效会清空已保存记录
       automation.onPageTypeChanged(EvaluationPageType.login);
       await tester.pump();
-      expect(automation.canSubmit, isFalse);
-      expect(find.text('提交已保存评价'), findsNothing);
+      expect(automation.savedCourses, isEmpty);
     });
 
     test('批量模式复用已校验的表单快照，不重复探测页面', () async {
@@ -960,17 +1093,18 @@ void main() {
         radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
       );
 
-      final batch = automation.startBatch(submitMode: false);
+      final batch = automation.startSaveBatch();
       for (final response in [
-        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
         '{"success":true}',
-        '{"fingerprint":"r0|高数","successMarkerCount":0}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"未评"}',
         form,
         {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
         '{"success":true}',
-        '{"fingerprint":"r0|高数","successMarkerCount":1}',
-        '{"page":1,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
-        '{"error":"no next"}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
       ]) {
         web.probes.last.complete(response);
         await Future<void>.delayed(Duration.zero);
@@ -980,7 +1114,6 @@ void main() {
       expect(automation.progress.state, EvaluationAutomationState.completed);
       expect(automation.progress.completedCount, 1);
       expect(automation.canSubmit, isTrue);
-      // 整门课只做一次 probe（而不是等待表单一次 + 执行填写前再一次）
       expect(
         web.sources.where((s) => s.contains('hasEvaluationForm')).length,
         1,

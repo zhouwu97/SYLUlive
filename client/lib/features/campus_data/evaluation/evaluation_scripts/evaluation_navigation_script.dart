@@ -38,6 +38,30 @@ String buildSelectNextPendingScript(String rowId) {
 ''';
 }
 
+/// Script to jump back to page 1 in the jqGrid pager.
+String buildGoToFirstPageScript() {
+  return '''
+(function () {
+  'use strict';
+  try {
+    $evaluationOriginGuardJs
+    var candidates = document.querySelectorAll('.ui-pg-button[id^="first_"], [title="第一页"], .ui-icon-seek-first');
+    for (var i = 0; i < candidates.length; i++) {
+      var c = candidates[i];
+      var btn = c.closest ? (c.closest('.ui-pg-button') || c) : c;
+      if (btn && !btn.classList.contains('ui-state-disabled')) {
+        btn.click();
+        return JSON.stringify({ success: true });
+      }
+    }
+    return JSON.stringify({ error: '找不到第一页按钮或已在第一页' });
+  } catch (e) {
+    return JSON.stringify({ error: String(e) });
+  }
+})();
+''';
+}
+
 /// Script to trigger "Next Page" in the jqGrid pager.
 String buildGoToNextPageScript() {
   return '''
@@ -49,7 +73,7 @@ String buildGoToNextPageScript() {
       var candidates = document.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next');
       for (var i = 0; i < candidates.length; i++) {
         var c = candidates[i];
-        var btn = c.closest('.ui-pg-button') || c;
+        var btn = c.closest ? (c.closest('.ui-pg-button') || c) : c;
         if (btn && !btn.classList.contains('ui-state-disabled')) {
           return btn;
         }

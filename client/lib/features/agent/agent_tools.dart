@@ -367,6 +367,15 @@ class AgentTools {
       _active() &&
       !turn.access.denied &&
       (!turn.access.needsStandingAccess || access.allowed);
+  // 实时状态、扫码、在洗订单、价格均须重新核实。目录由本轮设备读取器单独管理。
+  bool canReuseRead(String name) =>
+      _active() &&
+      !_deviceTools.containsKey(name) &&
+      name != 'get_lottery_status' &&
+      (_remote.containsKey(name) ||
+          name == loadSkillName ||
+          (_canReadPersonal && access.allowed));
+
   bool offered(String name) =>
       _active() &&
       (name != 'propose_exam_import' ||

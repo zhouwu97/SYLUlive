@@ -5,7 +5,8 @@ const _erkeParameters = {
     'type': 'string',
     'minLength': 1,
     'maxLength': 16,
-    'description': '学年如 2024-2025、起始年份 2024 或“本学年”“上学年”。不填查毕业累计和全部活动'
+    'description':
+        '学年如 2024-2025、起始年份 2024 或“本学年”“上学年”。不填查毕业累计。默认返回学分和活动数量，不附明细'
   },
   'category': {
     'type': 'string',
@@ -23,7 +24,7 @@ const _erkeParameters = {
     'type': 'integer',
     'minimum': 0,
     'maximum': 10000,
-    'description': '翻页时用上次返回的 next_offset'
+    'description': '仅在需要活动明细时填，第一页传 0，翻页用 next_offset。只查学分或缺口时省略'
   },
 };
 
@@ -115,7 +116,14 @@ extension _ErkeReads on _SchoolReads {
         data.yearly?.availableYears.contains(year) == true &&
         (!data.yearlyByYear.containsKey(year) ||
             !data.activitiesByYear.containsKey(year))) {
-      live = await _extraErkeYears.putIfAbsent(year, () => _fetchYear(year));
+      final request = _extraErkeYears.putIfAbsent(year, () => _fetchYear(year));
+      try {
+        live = await request;
+      } finally {
+        if (live == null && identical(_extraErkeYears[year], request)) {
+          _extraErkeYears.remove(year);
+        }
+      }
     }
     return erkeToolResult(data, args, error: error, live: live);
   }
@@ -125,6 +133,12 @@ extension _ErkeReads on _SchoolReads {
 @visibleForTesting
 Data erkeToolResult(ErkeSnapshot data, Data args,
     {String? error, ErkeToolYear? live}) {
+  final result = _erkeFields(data, args, error, live);
+  return Data.from(hideContacts('get_erke', result) as Map);
+}
+
+Data _erkeFields(
+    ErkeSnapshot data, Data args, String? error, ErkeToolYear? live) {
   final year = _erkeYear(data, args, error);
   final years = _erkeYears(data);
   if (args['year'] != null && year == null) {
@@ -248,6 +262,13 @@ Data erkeToolResult(ErkeSnapshot data, Data args,
               matchingNames.contains(a.category)) &&
           a.item.toLowerCase().contains(query))
       .toList();
+  if (query.isEmpty && !args.containsKey('offset')) {
+    return {
+      ...result,
+      'count': matches.length,
+      if (matches.isEmpty) 'activity_note': '已同步的记录中没有符合条件的活动',
+    };
+  }
   final offset = args['offset'] as int? ?? 0;
   const limit = 16;
   return {
@@ -261,7 +282,10 @@ Data erkeToolResult(ErkeSnapshot data, Data args,
     'activities': [
       for (final a in matches.skip(offset).take(limit))
         {
-          'item': hideContacts('get_erke', a.item.characters.take(120).join()),
+          'item': (hideContacts('get_erke', a.item) as String)
+              .characters
+              .take(120)
+              .join(),
           'category': a.category,
           'date': a.date,
           'score': switch (num.tryParse(a.score)) {

@@ -6,6 +6,7 @@ class _SchoolReads {
   final AgentTools tools;
   final AgentBudget budget;
   final _refreshes = <String, Future<String?>>{};
+  final _prompted = <String>{};
   final _terms = <String, GradeCacheEntry>{};
   CreditRequirementCacheEntry? _credits;
   ErkeSnapshot? _erke;
@@ -35,14 +36,38 @@ class _SchoolReads {
 
     final began = budget.elapsed;
     final sources = schoolSources[name]!;
-    final errors = await Future.wait([
-      for (final source in sources)
-        _refreshes.putIfAbsent(source, () => _refresh(source, progress))
-    ]);
+    final errors = await Future.wait(
+        [for (final source in sources) _snapshot(source, progress)]);
     _check();
     final result = await _result(name, args, errors, began);
     _check();
     return result;
+  }
+
+  // 成功后本轮使用同一份快照。失败只有在调用方再次明确查询时重试，
+  // 已询问登录的来源不能反复弹窗。
+  Future<String?> _snapshot(
+      String source, ValueChanged<String> progress) async {
+    final request =
+        _refreshes.putIfAbsent(source, () => _refresh(source, progress));
+    var keep = false;
+    try {
+      final error = await request;
+      // 衍生计算沿用已经交付的本机快照及其刷新错误，避免两种口径混算。
+      keep = error == null ||
+          _prompted.contains(source) ||
+          switch (source) {
+            'grades' => _terms.isNotEmpty,
+            'credit_requirements' => _credits != null,
+            'erke' => _erke != null,
+            _ => false,
+          };
+      return error;
+    } finally {
+      if (!keep && identical(_refreshes[source], request)) {
+        _refreshes.remove(source);
+      }
+    }
   }
 
   // 毕业要求同时读取两个系统。弹窗依次显示，等待用户不占用工具时限。
@@ -131,6 +156,7 @@ class _SchoolReads {
         return result;
       }
       prompted = true;
+      _prompted.add(source);
       progress('等待教务登录');
       if (!await _prompt(
           () => _academicLogin ??= tools.openAcademicLogin(student))) {
@@ -264,6 +290,7 @@ class _SchoolReads {
       if (failure.field == null) return '$label拉取失败';
     }
     _check();
+    _prompted.add(source);
     progress('等待$label登录');
     String? reason;
     final completed = await _prompt(() => tools.openSyncLogin(

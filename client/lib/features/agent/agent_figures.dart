@@ -109,6 +109,38 @@ String _page(String input) {
   return out.isEmpty ? '' : '<card title="静态网页">$out</card>';
 }
 
+// 设备数据随时间变化。图表和查询历史使用相同的设备来源集合。
+const agentDeviceHistorySources = {
+  'get_laundry_status',
+  'get_water_status',
+  'get_dryer_status',
+};
+const _expiredFigure = '〔本轮数据图未保留，需要时请重新查询〕';
+
+// 宿主的绑定声明包含整次工具返回值，远多于图上可见的字段。
+// 二课和设备与查询历史遵循相同边界。混合、截断或错位的受限声明整图省略。
+({String source, List<RegExpMatch> bindings})? _historyTemplate(String body) {
+  final bindings = _binding.allMatches(body).toList();
+  var offset = 0;
+  for (final m in bindings) {
+    if (m.start != offset ||
+        m[2] == 'get_erke' ||
+        agentDeviceHistorySources.contains(m[2])) {
+      return null;
+    }
+    offset = m.end;
+  }
+  final source = body.substring(offset);
+  if (_declaration.hasMatch(source)) return null;
+  return (source: source, bindings: bindings);
+}
+
+String archivedAgentAnswer(String text) => replaceFigures(
+    text,
+    (block) => _historyTemplate(block.body) == null
+        ? _expiredFigure
+        : text.substring(block.start, block.end));
+
 class AgentFigures {
   AgentFigures(this.enabled);
   final bool enabled;
@@ -120,15 +152,11 @@ class AgentFigures {
 
   /// 先在本地剥离声明，再交给窗口选择。没有进入本次请求的旧图不能成为改图来源。
   String history(String text, AnswerFence block, Set<String> readable) {
-    final body = block.body;
-    final matches = _binding.allMatches(body).toList();
-    var offset = 0;
-    for (final m in matches) {
-      if (m.start != offset || !readable.contains(m[2])) return '〔历史数据已省略〕';
-      offset = m.end;
-    }
-    final source = body.substring(offset);
-    if (_declaration.hasMatch(source)) return '〔历史数据已省略〕';
+    final template = _historyTemplate(block.body);
+    if (template == null) return _expiredFigure;
+    final matches = template.bindings;
+    if (matches.any((m) => !readable.contains(m[2]))) return '〔历史数据已省略〕';
+    final source = template.source;
     if (RegExp(r'<\s*image\b', caseSensitive: false).hasMatch(source)) {
       return '〔原图引用了当轮照片，需重新选择照片并生成新图〕';
     }

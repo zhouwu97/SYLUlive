@@ -49,6 +49,17 @@ import '../../helpers/personal_snapshot_test_fakes.dart';
 
 class _LocalHttp extends HttpOverrides {}
 
+class _ListedEdu extends EduProvider {
+  _ListedEdu(super.legacyAuthDio);
+
+  @override
+  String get college => 'synthetic_college';
+  @override
+  String get major => 'synthetic_major';
+  @override
+  String get grade => 'synthetic_grade';
+}
+
 class _PhotoCodes extends MobileScannerPlatform {
   @override
   Future<BarcodeCapture?> analyzeImage(String path,
@@ -122,12 +133,16 @@ void main() {
   final zero = AgentConfig({
     'model': 'gpt-5.6',
     'system_prompt': '测试提示',
+    'new_policy_field': 'synthetic_extra',
     'remaining': 0,
     'unlimited': false,
     'tools': {
       'get_grades': '成绩',
       'search_campus_notices': '通知',
-      'propose_exam_import': '考试识别'
+      'search_exam_papers': '试卷库',
+      'get_campus_calendar': '校历',
+      'propose_exam_import': '考试识别',
+      'unknown_tool': 'synthetic_private_tool'
     },
     'reset_at': '2099-01-01',
     'budget': {
@@ -681,6 +696,7 @@ void main() {
     addTearDown(() => server.close(force: true));
     final packets = <Map>[];
     final paths = <String>[];
+    var reject = false;
     var redirect = false;
     var reflect = false;
     final pending = Completer<void>();
@@ -709,7 +725,10 @@ void main() {
           expect(body, isNot(contains('propose_exam_import')));
         }
       }
-      if (redirect) {
+      if (reject) {
+        response.statusCode = 403;
+        response.write('{"code":"agent_disabled"}');
+      } else if (redirect) {
         response.statusCode = 303;
         response.headers
             .set('Location', 'http://localhost:${server.port}/leak');
@@ -764,15 +783,17 @@ void main() {
     addTearDown(() => dio.close(force: true));
     var epoch = 1;
     var prompts = 0;
+    AgentProblem? admissionFailure;
     Future<AgentTurn> send(
-        AgentApi? own, List<AgentTurn> past, PermissionChoice decision) async {
+        AgentApi? own, List<AgentTurn> past, PermissionChoice decision,
+        {String question = '追问'}) async {
       final start = epoch;
-      final turn = AgentTurn('追问');
+      final turn = AgentTurn(question);
       final access = AgentAccess(prefs, own?.consentKey(9) ?? builtinKey,
           receiver: own?.base);
       final tools = AgentTools(
           dio: dio,
-          edu: EduProvider(dio),
+          edu: _ListedEdu(dio),
           schedule: CourseScheduleProvider(),
           user: 9,
           epoch: start,
@@ -805,6 +826,7 @@ void main() {
         expect(own, isNull);
         return _Endpoint(Uri.parse('https://fixture.invalid/builtin'));
       });
+      admissionFailure = run.admissionFailure;
       return turn;
     }
 
@@ -864,6 +886,30 @@ void main() {
       expect(jsonEncode(rows), isNot(contains('私有推理')));
       await send(api, history, PermissionChoice.deny);
       expect(prompts, 2);
+      for (final own in [null, api]) {
+        for (final question in ['云层如何形成', '看看通知', '放假前有真题吗', '来份往年卷，再翻翻校历']) {
+          final count = packets.length;
+          final reply =
+              await send(own, [], PermissionChoice.deny, question: question);
+          expect(reply.error, isNull);
+          expect(packets, hasLength(count + 1));
+          expect(paths.last, own == null ? '/builtin' : '/v1/chat/completions');
+          expect(packets.last['messages'].last['content'], question);
+          expect(
+              (packets.last['tools'] as List).map((t) => t['function']['name']),
+              [
+                'get_grades',
+                'search_campus_notices',
+                'search_exam_papers',
+                'get_campus_calendar',
+                if (own == null) 'propose_exam_import',
+              ],
+              reason: question);
+          expect(jsonEncode(packets.last).contains('synthetic_'), isFalse);
+          expect(reply.personal, isFalse);
+        }
+      }
+      expect(prompts, 2);
       final other = AgentApi.configure(
           previous: api,
           addressText: 'https://fixture.invalid/v2',
@@ -904,6 +950,16 @@ void main() {
       expect((await send(api, [], PermissionChoice.deny)).error, isNotNull);
       expect(paths, isNot(contains('/leak')));
       redirect = false;
+      reject = true;
+      final beforeDenials = packets.length;
+      expect((await send(null, [], PermissionChoice.deny)).error, '校园助手暂未开放');
+      expect(admissionFailure?.code, 'agent_disabled');
+      expect((await send(api, [], PermissionChoice.deny)).error, isNotNull);
+      expect(admissionFailure, isNull);
+      expect(
+          paths.skip(paths.length - 2), ['/builtin', '/v1/chat/completions']);
+      expect(packets, hasLength(beforeDenials + 2));
+      reject = false;
       reflect = true;
       final refused = await send(api, [], PermissionChoice.deny);
       expect(refused.error, isNotNull);
@@ -1123,7 +1179,7 @@ void main() {
         ..answer = '解释'
         ..finish(),
       for (var n = 0; n < 10; n++) past('第$n题', '答案$n'),
-      past('超长问答', '长' * 4000),
+      past('超长问答' * 1000, '长' * 4000),
       past('最近一轮', '继续做题'),
     ];
     final turn = AgentTurn('结合之前的目标');
@@ -1197,15 +1253,19 @@ void main() {
         throwsA(isA<AiEndpointException>()));
   });
 
-  test('按提问选择相关记忆，编号顺序随筛选结果', () {
+  test('仅凭原话交集选取记忆，等分保留快照顺序，不按类别扩词或一次披露全部', () {
     final all = [
       AgentMemory('准备保研'),
       AgentMemory('花生过敏'),
-      AgentMemory('晚上不排课')
+      AgentMemory('晚上不排课'),
+      for (var i = 0; i < 8; i++) AgentMemory('RUST 笔记第$i册'),
     ];
-    expect(selectAgentMemories('二食堂吃什么', all), [all[1]]);
-    expect(selectAgentMemories('绩点目标', all), [all[0]]);
-    expect(selectAgentMemories('怎么安排复习', all), [all[2]]);
+    expect(selectAgentMemories('晚上吃花生会过敏吗', all), [all[1], all[2]]);
+    expect(selectAgentMemories('保研要求', all), [all[0]]);
+    expect(selectAgentMemories('rust', all), all.skip(3).take(6));
+    for (final q in ['二食堂吃什么', '绩点目标', '怎么安排复习', '你记住了什么', '我的记忆']) {
+      expect(selectAgentMemories(q, all), isEmpty, reason: q);
+    }
   });
 
   for (final scenario in [

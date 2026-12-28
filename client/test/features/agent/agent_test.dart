@@ -263,8 +263,8 @@ void main() {
       '2 段',
       '后天呢？'
     ),
-    ('get_exams', [1], '1 场', '哪门最近？'),
-    ('search_competitions', {'count': 2}, '2 项', '哪些适合大一？'),
+    ('get_exams', [1], '1 场', '按考试时间帮我排个复习顺序'),
+    ('search_competitions', {'count': 2}, '2 项', '这些竞赛有哪些报名限制？'),
     ('get_personal_calendar', [], '0 个日程', null),
     ('get_grades', {'status': '未同步'}, '未同步', null),
     ('get_erke', {'error': '失败'}, '失败', null),
@@ -295,23 +295,119 @@ void main() {
       final turn = AgentTurn('查询')
         ..steps.add(AgentStep(tool, name: tool)..finish(ok))
         ..finish();
+      turn.queries.add({'name': tool, 'arguments': '{}'});
       expect(followUps([turn]).firstOrNull, prompt);
     });
   }
+  test('重复命中不挤占后一次查询，二课明细和设备读数不随历史重发', () {
+    final turn = AgentTurn('查进度和热水');
+    final rows = <Map<String, dynamic>>[
+      {'role': 'user', 'content': turn.question}
+    ];
+    for (final (i, row) in [
+      (
+        'get_erke',
+        {
+          'gap': 3,
+          'activities': ['hidden-first']
+        }
+      ),
+      ('get_erke', {'gap': 3, 'reused': true}),
+      ('get_erke', {'already_queried': true}),
+      (
+        'get_erke',
+        {
+          'gap': 1,
+          'activities': ['hidden-second']
+        }
+      ),
+      (
+        'get_water_status',
+        {
+          'source': '本楼',
+          'items': ['hidden-water']
+        }
+      )
+    ].indexed) {
+      if (i != 1 && i != 2) {
+        turn.steps.add(AgentStep(row.$1, name: row.$1)..finish(true));
+      }
+      rows.add({
+        'tool_calls': [
+          {
+            'id': 'q$i',
+            'function': {'name': row.$1, 'arguments': '{}'}
+          }
+        ]
+      });
+      rows.add({'tool_call_id': 'q$i', 'content': jsonEncode(row.$2)});
+    }
+    turn
+      ..captureQueries(rows, (_) => true)
+      ..finish();
+    expect(turn.queries.map((q) => q['data']['gap']), [3, 1, null]);
+    expect(jsonEncode(turn.toJson()), isNot(contains('hidden-')));
+    final saved = jsonDecode(jsonEncode(turn.toJson()));
+    saved['context']['queries'][0]['data']['activities'] = ['legacy-private'];
+    saved['context']['queries'][2]['data']['price'] = 'legacy-private';
+    final old = AgentTurn.fromJson(saved);
+    expect(old.deviceData, isTrue);
+    expect(jsonEncode(old.history(replay: old.queries)),
+        isNot(contains('legacy-private')));
+  });
+
+  final today = DateTime.now();
+  Map<String, String> span(int first, int days) => {
+        'from': DateTime(today.year, today.month, today.day + first)
+            .toIso8601String(),
+        'to': DateTime(today.year, today.month, today.day + first + days)
+            .toIso8601String(),
+      };
+  final week = span(1 - today.weekday, 7);
+  final later = span(2, 1);
   for (final (tool, questions, expected) in [
-    ('find_free_slots', ['这周哪天最空？'], ['后天呢？']),
-    ('find_free_slots', ['本周哪一天空闲时间最多', '后天有空吗？'], <String>[]),
-    ('find_free_slots', ['后天呢？', '这星期我哪天最闲'], <String>[]),
-    ('find_free_slots', ['下周哪天最空？'], ['后天呢？', '这周哪天最空？']),
-    ('get_schedule', ['明天有什么课'], <String>[]),
-    ('get_exams', ['下一场考试是哪门'], <String>[]),
-    ('search_competitions', ['适合新生的竞赛'], <String>[]),
+    ('find_free_slots', [('这周哪天最空？', week)], ['后天呢？']),
+    ('find_free_slots', [('本周哪一天空闲时间最多', week), ('后天有空吗？', later)], <String>[]),
+    ('find_free_slots', [('后天呢？', later), ('这星期我哪天最闲', week)], <String>[]),
+    (
+      'find_free_slots',
+      [('下周哪天最空？', span(8 - today.weekday, 7))],
+      ['后天呢？', '这周哪天最空？']
+    ),
+    ('find_free_slots', [('请比较七天的余量', week)], ['后天呢？']),
+    ('get_schedule', [('明天有什么课', span(1, 1))], <String>[]),
+    ('get_schedule', [('When do I start?', span(1, 1))], <String>[]),
+    ('get_exams', [('下一场考试是哪门', week)], ['按考试时间帮我排个复习顺序']),
+    (
+      'search_competitions',
+      [
+        ('适合新生的竞赛', {'query': '新生'})
+      ],
+      <String>[]
+    ),
+    (
+      'get_laundry_status',
+      [
+        ('我的洗衣机要多久才好', {'view': 'orders'})
+      ],
+      <String>[]
+    ),
+    (
+      'get_erke',
+      [
+        ('查一下', {'query': '运动会', 'category': 'D'})
+      ],
+      <String>[]
+    ),
   ]) {
-    test('追问排除近期同义问题 $questions', () {
-      final turns = questions.map(AgentTurn.new).toList();
-      turns.last
-        ..steps.add(AgentStep(tool, name: tool)..finish(true))
-        ..finish();
+    test('追问按查询范围去重 $tool ${questions.map((e) => e.$1)}', () {
+      final turns = [
+        for (final (text, args) in questions)
+          AgentTurn(text)
+            ..queries.add({'name': tool, 'arguments': jsonEncode(args)})
+            ..steps.add(AgentStep(tool, name: tool)..finish(true))
+            ..finish()
+      ];
       expect(followUps(turns), expected);
     });
   }
@@ -1473,6 +1569,11 @@ $$
       expect(result.toString(), isNot(contains('fixture')));
       if (source == null) {
         expect(result['status'], '未同步');
+        if (scenario == '无缓存') {
+          expect(edu.terms, 1);
+          expect((await read('get_grades'))['status'], '未同步');
+          expect(edu.terms, 2);
+        }
         if (scenario == '体测跳过') {
           expect((await read('get_physical_tests'))['status'], '未同步');
           expect(prompts, ['体测密码']);
@@ -1956,7 +2057,13 @@ $$
       },
       fetchedAt: DateTime(2026, 10, 1),
     );
-    final all = erkeToolResult(snapshot, {});
+    final summary = erkeToolResult(snapshot, {});
+    expect(summary['gap'], 2);
+    expect(summary['count'], 20);
+    expect(summary, isNot(contains('activities')));
+    expect(summary, isNot(contains('next_offset')));
+    expect(jsonEncode(summary), isNot(contains('图书馆')));
+    final all = erkeToolResult(snapshot, {'offset': 0});
     expect(all['gap'], 2);
     expect(all['percentage'], closeTo(83.33, .01));
     expect(all['conclusion'], '尚未达标');
@@ -2127,7 +2234,7 @@ $$
               'goodsId': 'private-goods',
               'categoryCode': '03',
               'payment': 'before',
-              'name': '吹风机 $nqt 139****0000',
+              'name': '吹风机 $nqt 139****0000 个人昵称 fixture-token',
               'orgName': '甲楼二层',
               'orgId': 'private-shop',
               'imei': 'private-imei'
@@ -2508,13 +2615,15 @@ void registerCampusToolTests(
     }
   });
 
-  for (final scenario in ['拒绝', '未绑定', '无反馈', '过期反馈', '本楼反馈', '混合品牌']) {
+  for (final scenario in ['拒绝', '未绑定', '无反馈', '过期反馈', '未来反馈', '本楼反馈', '混合品牌']) {
     test('洗衣仅查询授权楼栋最近共享的已上线机位 · $scenario', () async {
       final dio = Dio();
       final turn = AgentTurn('本楼洗衣机空闲吗');
-      final observed = DateTime.now().subtract(scenario == '过期反馈'
-          ? const Duration(minutes: 2)
-          : const Duration(seconds: 20));
+      final observed = scenario == '未来反馈'
+          ? DateTime.now().add(const Duration(minutes: 10))
+          : DateTime.now().subtract(scenario == '过期反馈'
+              ? const Duration(minutes: 2)
+              : const Duration(seconds: 20));
       final tools = await build(dio, turn, current: () => true);
       await tools.access.prefs.remove(tools.access.key);
       final requested = <String>[];
@@ -2554,7 +2663,7 @@ void registerCampusToolTests(
                 'estimates': <String, dynamic>{},
                 'own': [],
                 'observations': [
-                  if (const ['本楼反馈', '混合品牌', '过期反馈'].contains(scenario))
+                  if (const ['本楼反馈', '混合品牌', '过期反馈', '未来反馈'].contains(scenario))
                     for (var i = 1; i <= 4; i++)
                       {
                         'code': '隐私编号$i',
@@ -2585,7 +2694,7 @@ void registerCampusToolTests(
         expect(requested, ['/dorm', '/laundry/live']);
         expect(data['source'], contains('共享'));
         expect(data['unknown_count'], scenario == '本楼反馈' ? 0 : 1);
-        if (scenario == '无反馈' || scenario == '过期反馈') {
+        if (const ['无反馈', '过期反馈', '未来反馈'].contains(scenario)) {
           expect(data['items'], isEmpty);
           expect(data['status'], contains('无法判断'));
           expect(data['action'], contains('绑定 U净'));
@@ -2597,6 +2706,12 @@ void registerCampusToolTests(
           expect(turn.sourceNotes.values.single,
               contains(observed.toString().substring(0, 16)));
           expect(data['free_count'], 1);
+          final repeated = tool.execute({});
+          expect(turn.access.pending, isNotNull);
+          turn.access.pending!.choose(PermissionChoice.conversation);
+          final fresh = jsonDecode(await repeated);
+          expect(fresh['free_count'], 1);
+          expect(requested, ['/dorm', '/laundry/live', '/laundry/live']);
         }
       }
     });

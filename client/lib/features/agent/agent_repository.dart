@@ -60,6 +60,10 @@ class AgentProblem implements Exception {
         'agent_not_allowed',
         'login_required'
       }.contains(code);
+  bool get admissionDenied =>
+      hidden ||
+      code == 'agent_edu_required' ||
+      code == 'agent_version_required';
   String get message => switch (code) {
         'agent_edu_required' => '绑定教务后即可使用校园助手',
         'agent_version_required' => '请更新 App 后使用校园助手',
@@ -119,10 +123,24 @@ class AgentConfig {
 class AgentConfigRepository {
   AgentConfigRepository(this.auth)
       : user = auth.user!.id,
-        epoch = auth.accountSessionEpoch;
+        epoch = auth.accountSessionEpoch,
+        _admittedAt = _revocations[auth];
   late final version = AppVersionHeaders.load();
   final AuthProvider auth;
   final int user, epoch;
+
+  // 校园页和互动复习可以并发取配置。明确拒绝后，较早发出的请求不能恢复准入。
+  static final _revocations = Expando<int>();
+  int? _admittedAt;
+  bool get revoked => _admittedAt != _revocations[auth];
+
+  Future<void> revoke() async {
+    if (!current) return;
+    _revocations[auth] = (_revocations[auth] ?? 0) + 1;
+    final prefs = await AppPreferencesStore.getInstance();
+    if (current) await prefs.remove(key);
+  }
+
   bool get current =>
       auth.isLoggedIn &&
       auth.user?.id == user &&
@@ -137,9 +155,17 @@ class AgentConfigRepository {
   }
 
   Future<AgentConfig> load() async {
+    final startedAt = _revocations[auth];
+    void check() {
+      if (!current) throw const AgentProblem('login_required');
+      if (startedAt != _revocations[auth]) {
+        throw const AgentProblem('agent_not_allowed');
+      }
+    }
+
     final prefs = await AppPreferencesStore.getInstance();
     final client = await version;
-    if (!current) throw const AgentProblem('login_required');
+    check();
     try {
       final response = await auth.dio.get<Data>('/ai/agent/config',
           queryParameters: {
@@ -150,16 +176,18 @@ class AgentConfigRepository {
             'expectedAuthSessionEpoch': epoch,
             'expectedAuthUserId': user
           }));
-      if (!current) throw const AgentProblem('login_required');
+      check();
       final data = response.data!;
       final config = AgentConfig(data);
       await prefs.setString(key, jsonEncode(data));
+      check();
+      _admittedAt = startedAt;
       return config;
     } on DioException catch (e) {
       final res = e.response;
-      if (!current) throw const AgentProblem('login_required');
+      check();
       if (res != null && res.statusCode! < 500) {
-        await prefs.remove(key);
+        await revoke();
         final data = res.data;
         throw AgentProblem(res.statusCode == 401
             ? 'login_required'
@@ -168,7 +196,7 @@ class AgentConfigRepository {
                 : 'unknown');
       }
       final cached = prefs.getString(key);
-      if (cached != null) return AgentConfig(jsonDecode(cached));
+      if (!revoked && cached != null) return AgentConfig(jsonDecode(cached));
       throw const AgentProblem('offline');
     }
   }

@@ -767,7 +767,7 @@ void main() {
         find.textContaining('Second level reply', findRichText: true);
     await Scrollable.ensureVisible(tester.element(preview), alignment: 0.65);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 299));
     expect(FakeDio.readTargets, isEmpty);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     unawaited(showModalBottomSheet<void>(
@@ -775,10 +775,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     expect(FakeDio.readTargets, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     navigator.pop();
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(seconds: 1));
+    expect(FakeDio.readTargets, isEmpty);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    // 回到前台后重新计时，连续可见 300 毫秒，再合并 50 毫秒内的回执。
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(FakeDio.readTargets, isEmpty);
+    await tester.pump(const Duration(milliseconds: 50));
     final batch = FakeDio.readTargets.cast<Map>().single;
     expect(batch['ids'], unorderedEquals([5001, 5002, 5003]));
     await tester.pump(const Duration(seconds: 1));
@@ -842,9 +849,7 @@ void main() {
       findRichText: true,
     );
     expect(textFinder.hitTestable(), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 550));
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 350));
     final readIds = FakeDio.readTargets
         .cast<Map>()
         .expand((body) => body['ids'] as List)

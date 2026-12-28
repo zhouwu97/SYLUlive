@@ -40,6 +40,7 @@ import 'campus_article_detail_screen.dart';
 import 'campus_article_list_screen.dart';
 import 'campus_calendar_screen.dart';
 import 'campus_map_tab_page.dart';
+import 'scan_screen.dart';
 import 'competition_center_screen.dart';
 import 'edu_screen.dart';
 import 'exam_schedule_screen.dart';
@@ -377,6 +378,15 @@ class _CampusScreenState extends State<CampusScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (AppPlatforms.current.isAndroid ||
+                                  AppPlatforms.current.isIOS)
+                                GlassCapsuleButton(
+                                  tooltip: '扫一扫',
+                                  icon: const Icon(Icons.qr_code_scanner_rounded,
+                                      size: 22),
+                                  onPressed: () =>
+                                      ScanScreen.open(Navigator.of(context)),
+                                ),
                               GlassCapsuleButton(
                                 tooltip: '打开校历',
                                 icon: const Icon(Icons.calendar_month_rounded,

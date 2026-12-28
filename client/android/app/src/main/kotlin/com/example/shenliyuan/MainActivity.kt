@@ -1248,6 +1248,12 @@ class MainActivity : FlutterActivity() {
 
     private fun handleDeepLink(intent: Intent?): Boolean {
         val data = intent?.data
+        if (intent?.action == ScanShortcutActivity.ACTION_SCAN) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+            intent.action = Intent.ACTION_MAIN
+            pendingDeepLink = "shortcut_scan"
+            return true
+        }
         if (intent?.action == "com.example.shenliyuan.ACTION_WIDGET_TIMETABLE") {
             pendingDeepLink = "widget_timetable"
             return true

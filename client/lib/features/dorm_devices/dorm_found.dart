@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../platform/app_platform.dart';
 import '../../platform/contracts/external_navigator.dart';
+import '../../providers/auth_provider.dart';
+import '../../screens/login_screen.dart';
 import '../../utils/app_feedback.dart';
+import '../../widgets/required_legal_consent_dialog.dart';
 import 'device_art.dart';
 import 'dorm_platform.dart';
 import 'laundry_controller.dart';
@@ -17,17 +21,26 @@ import 'penguin_session.dart';
 import 'life798.dart';
 import 'water_section.dart';
 
-/// 一个扫码入口认所有机器，认出后直接进入对应平台的下一步。
-Future<void> scanDorm(BuildContext context, LaundryController model,
+Future<void> scanDorm(BuildContext context, LaundryController? model,
     {String title = '扫一扫', bool waterOnly = false}) async {
   final found = await scanDevice(context,
       model: model,
       title: title,
-      waterOnly: waterOnly,
-      liveOnly: waterOnly && model.water?.service is Life798);
-  if (found == null || !context.mounted || !model.active) return;
+      deviceOnly: waterOnly ? DormDevice.water : null,
+      liveOnly: waterOnly && model?.water?.service is Life798);
+  if (found == null || !context.mounted || model?.active == false) return;
+  await openScannedDevice(context, model, found, waterOnly: waterOnly);
+}
+
+Future<void> openScannedDevice(
+    BuildContext context, LaundryController? model, DormCode found,
+    {bool waterOnly = false}) async {
   if (found.brand == DormBrand.penguin) {
     return showPenguinDevice(context, found.code);
+  }
+  if (model == null) {
+    AppFeedback.info('请先登录沈理校园，再扫码洗衣', context: context);
+    return;
   }
   if (found.brand == DormBrand.ujing) {
     return model.connected
@@ -70,19 +83,14 @@ Future<void> showPenguinDevice(BuildContext context, String nqt) async {
     return showDryerCheckout(context, injected, nqt);
   }
   final session = context.read<PenguinSession?>();
+  if (session?.signedIn != true) {
+    await laundryPanel<void>(context, _PenguinDevice(nqt, session),
+        name: 'penguin');
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+  }
   final api = session?.api;
   if (api != null && api.isCurrent()) {
-    return showDryerCheckout(context, api, nqt);
-  }
-  final proceed = await laundryPanel<bool>(
-      context, _PenguinDevice(nqt, session),
-      name: 'penguin');
-  if (proceed != true || !context.mounted) return;
-  final current = session?.api;
-  if (current != null && current.isCurrent()) {
-    await showDryerCheckout(context, current, nqt);
-  } else if (context.mounted) {
-    AppFeedback.info('请重新登录胖乖生活', context: context);
+    await showDryerCheckout(context, api, nqt);
   }
 }
 
@@ -96,22 +104,21 @@ class _PenguinDevice extends StatefulWidget {
 }
 
 class _PenguinDeviceState extends State<_PenguinDevice> {
-  bool _opening = false, _failed = false, _loggingIn = false;
+  bool _opening = false, _failed = false, _miniProgram = false;
 
-  PenguinSession? get session => widget.session;
-
-  Future<void> _login() async {
+  @override
+  void initState() {
+    super.initState();
     final session = widget.session;
-    if (session == null || _loggingIn) return;
-    setState(() => _loggingIn = true);
-    try {
-      await showPenguinLogin(context, session);
-      if (mounted && session.signedIn) {
-        Navigator.pop(context, true);
-        return;
-      }
-    } finally {
-      if (mounted) setState(() => _loggingIn = false);
+    if (session != null) _restore(session.init());
+  }
+
+  Future<void> _restore(Future<void> read) async {
+    await read;
+    if (mounted &&
+        widget.session!.signedIn &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context);
     }
   }
 
@@ -136,20 +143,31 @@ class _PenguinDeviceState extends State<_PenguinDevice> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    if (session == null) return _body(context);
+    if (session == null || _miniProgram) return _external(context);
     return ListenableBuilder(
-        listenable: session, builder: (context, _) => _body(context));
+        listenable: session,
+        builder: (context, _) {
+          if (session.ready && session.loadError == null && !session.signedIn) {
+            return PenguinLogin(session,
+                onMiniProgram: () => setState(() => _miniProgram = true));
+          }
+          return LaundryPanelBody('选择吹风机', session.loadError ?? '正在读取胖乖登录状态…', [
+            if (session.loadError == null)
+              const LinearProgressIndicator()
+            else
+              LaundryButton('重试读取登录状态', () => _restore(session.retryLoad())),
+            LaundryLink('取消', () => Navigator.pop(context)),
+          ]);
+        });
   }
 
-  Widget _body(BuildContext context) {
-    final session = widget.session;
-    final connected = session?.signedIn == true;
-    final loading = session != null && !session.ready;
-    final note = connected
-        ? '已连接胖乖账号，将在这里核对机位、时长和费用并用支付宝付款。'
-        : session == null
-            ? '继续后将设备码交给支付宝里的「胖乖生活」。请核对设备位置，选对左右机位，确认时长和费用后再付款。'
-            : '登录胖乖生活后，可在这里核对机位、时长和费用，再用支付宝付款。也可以继续使用支付宝小程序。';
+  Widget _external(BuildContext context) {
+    final auth = AppPlatforms.current.isAndroid && widget.session == null
+        ? context.read<AuthProvider?>()
+        : null;
+    final note = auth == null
+        ? '继续后将设备码交给支付宝里的「胖乖生活」。请核对设备位置，选对左右机位，确认时长和费用后再付款。'
+        : '请先${auth.isLoggedIn ? '确认最新协议' : '登录沈理校园'}，再用已绑定微信或支付宝的胖乖生活账号登录。也可将设备码交给支付宝小程序。';
     return LaundryPanelBody('已识别企鹅共享设备', note, [
       if (_failed)
         Semantics(
@@ -158,28 +176,25 @@ class _PenguinDeviceState extends State<_PenguinDevice> {
               style: laundryNote(context)
                   .copyWith(color: Theme.of(context).colorScheme.error)),
         ),
-      if (session != null && session.loadError != null) ...[
-        Text(session.loadError!,
-            style: laundryNote(context)
-                .copyWith(color: Theme.of(context).colorScheme.error)),
-        LaundryLink('重试读取登录状态', () => session.retryLoad()),
-      ],
       const SizedBox(height: 12),
-      if (session != null) ...[
-        if (loading)
-          Text('正在读取胖乖登录状态…', style: laundryNote(context))
-        else
-          LaundryButton(
-              _loggingIn
-                  ? '正在登录…'
-                  : connected
-                      ? '继续选择机位'
-                      : '登录胖乖账号并继续',
-              _loggingIn || _opening || session.loadError != null
-                  ? null
-                  : connected
-                      ? () => Navigator.pop(context, true)
-                      : _login),
+      if (auth != null) ...[
+        LaundryButton(
+            auth.isLoggedIn ? '查看协议' : '登录沈理校园',
+            _opening
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    if (auth.isLoggedIn) {
+                      showRequiredLegalConsentDialog(context,
+                          requiresEduDataConsent:
+                              auth.user?.eduAuthorized ?? false);
+                    } else {
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                              builder: (_) => const LoginScreen()));
+                    }
+                  }),
         const SizedBox(height: 10),
       ],
       LaundryButton(
@@ -187,10 +202,10 @@ class _PenguinDeviceState extends State<_PenguinDevice> {
               ? '正在打开支付宝…'
               : _failed
                   ? '重试'
-                  : '去支付宝核对并付款',
-          _opening || _loggingIn ? null : _pay),
-      LaundryLink(
-          '取消', _opening || _loggingIn ? null : () => Navigator.pop(context)),
+                  : '打开支付宝小程序',
+          _opening ? null : _pay,
+          soft: auth != null),
+      LaundryLink('取消', _opening ? null : () => Navigator.pop(context)),
     ]);
   }
 }
@@ -222,7 +237,10 @@ Future<void> showDevice(
     }
     if (!scanned && model.water?.service is Life798) {
       final actual = await scanDevice(context,
-          model: model, title: '核对饮水机', waterOnly: true, liveOnly: true);
+          model: model,
+          title: '核对饮水机',
+          deviceOnly: DormDevice.water,
+          liveOnly: true);
       if (actual == null || !context.mounted || !model.active) return;
       if (actual != found) {
         AppFeedback.error('扫码结果与所选饮水机不一致', context: context);

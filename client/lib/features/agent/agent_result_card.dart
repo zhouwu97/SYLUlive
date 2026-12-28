@@ -31,6 +31,42 @@ class AgentResultCard extends StatefulWidget {
 
 String _date(DateTime d) => '${d.month} 月 ${d.day} 日';
 
+String _dates(DateTime first, DateTime last) {
+  if (first == last) return '${weekday(first)} ${_date(first)}';
+  return first.month == last.month
+      ? '${first.month} 月 ${first.day}–${last.day} 日'
+      : '${_date(first)}–${_date(last)}';
+}
+
+typedef _DayRow = ({DateTime first, DateTime last, List<_Item> items});
+
+List<_DayRow> _dayRows(
+    Map<DateTime, List<_Item>> days, bool free, List<CampusTimelineItem> busy) {
+  final rows = <_DayRow>[];
+  var canMerge = false;
+  for (final MapEntry(key: day, value: items) in days.entries) {
+    // 时间条只画 8–22 点，合并时要检查整个自然日，包括跨夜安排。
+    final clear = free && !busy.any((b) => b.occursOn(day));
+    if (clear && canMerge) {
+      final prev = rows.last;
+      final offset = day.difference(prev.first);
+      if (DateUtils.addDaysToDate(prev.last, 1) == day &&
+          items.length == prev.items.length &&
+          items.indexed.every((entry) {
+            final (i, item) = entry;
+            return item.start.difference(prev.items[i].start) == offset &&
+                item.end.difference(prev.items[i].end) == offset;
+          })) {
+        rows.last = (first: prev.first, last: day, items: prev.items);
+        continue;
+      }
+    }
+    rows.add((first: day, last: day, items: items));
+    canMerge = clear;
+  }
+  return rows;
+}
+
 class _ResultState extends State<AgentResultCard> {
   bool expanded = false;
   @override
@@ -56,18 +92,17 @@ class _ResultState extends State<AgentResultCard> {
         location: row['location']
       ));
     }
+    final groups = _dayRows(days, free, widget.busy);
     final secondary = TextStyle(
         fontSize: 12.5,
         height: 1.45,
         color: appContentSecondaryColor(context, t.textSecondary));
     String range() {
       if (days.isEmpty) return '';
-      final first = days.keys.first, last = days.keys.last;
-      final date = first == last
-          ? '${weekday(first)} ${_date(first)}'
-          : first.month == last.month
-              ? '${first.month} 月 ${first.day}–${last.day} 日'
-              : '${_date(first)}–${_date(last)}';
+      final date = _dates(days.keys.first, days.keys.last);
+      if (groups.length == 1 && days.length > 1) {
+        return '$date · 每天 ${groups.single.items.length} 段';
+      }
       return '$date · ${rows.length} ${free ? '段' : exam ? '场' : '节'}';
     }
 
@@ -92,7 +127,7 @@ class _ResultState extends State<AgentResultCard> {
         padding: const EdgeInsets.only(top: 14),
         child: AgentPanel(
             padding: EdgeInsets.fromLTRB(
-                16, 13, 16, free && days.length <= 2 ? 8 : 4),
+                16, 13, 16, free && groups.length <= 2 ? 8 : 4),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -121,21 +156,20 @@ class _ResultState extends State<AgentResultCard> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final day in days.entries
-                                .take(expanded ? days.length : 2)) ...[
-                              if (days.length > 1)
+                            for (final day in groups
+                                .take(expanded ? groups.length : 2)) ...[
+                              if (groups.length > 1)
                                 Padding(
                                     padding: const EdgeInsets.only(top: 10),
-                                    child: Text(
-                                        '${weekday(day.key)} ${_date(day.key)}',
+                                    child: Text(_dates(day.first, day.last),
                                         style: secondary.copyWith(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w500))),
                               if (free)
                                 _Availability(
-                                    day.key, day.value, widget.busy, longest)
+                                    day.first, day.items, widget.busy, longest)
                               else
-                                for (final item in day.value)
+                                for (final item in day.items)
                                   _Lesson(
                                       item,
                                       exam
@@ -144,17 +178,17 @@ class _ResultState extends State<AgentResultCard> {
                                       secondary)
                             ]
                           ])),
-                  if (!free || days.length > 2) ...[
+                  if (!free || groups.length > 2) ...[
                     AppCardDivider(
                         height: 9,
                         thickness: .6,
                         color: t.textPrimary.withValues(alpha: .08)),
                     Wrap(
-                        alignment: days.length > 2
+                        alignment: groups.length > 2
                             ? WrapAlignment.spaceBetween
                             : WrapAlignment.end,
                         children: [
-                          if (days.length > 2)
+                          if (groups.length > 2)
                             TextButton.icon(
                                 onPressed: () =>
                                     setState(() => expanded = !expanded),
@@ -169,7 +203,7 @@ class _ResultState extends State<AgentResultCard> {
                                         size: 18)),
                                 label: Text(expanded
                                     ? '收起'
-                                    : '展开其余 ${days.length - 2} 天')),
+                                    : '展开其余 ${groups.length - 2} ${free ? '行' : '天'}')),
                           if (!free)
                             TextButton.icon(
                                 onPressed: () =>

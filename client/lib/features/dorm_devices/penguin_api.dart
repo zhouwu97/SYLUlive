@@ -6,6 +6,7 @@ import 'penguin_protocol.dart';
 
 enum PenguinFailureKind {
   rejected,
+  binding,
   sessionExpired,
   busyOrder,
   cancelled,

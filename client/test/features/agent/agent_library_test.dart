@@ -7,13 +7,23 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart'
+    show MobileScannerPlatform, BarcodeCapture, BarcodeFormat, Barcode;
 import 'package:shenliyuan/features/agent/agent_api.dart';
 import 'package:shenliyuan/features/agent/agent_api_settings.dart';
 import 'package:shenliyuan/platform/contracts/secure_store.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
+import 'package:shenliyuan/features/agent/agent_document.dart';
+import 'package:shenliyuan/features/agent/dijkstra_view.dart';
+import 'package:shenliyuan/features/agent/lesson_course.dart';
+import 'package:shenliyuan/features/agent/lesson.dart';
+import 'package:shenliyuan/features/agent/lesson_examples.dart';
+import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_consent.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
+import 'package:shenliyuan/features/agent/agent_figures.dart';
+import 'package:shenliyuan/features/agent/figure/blocks.dart';
 import 'package:shenliyuan/features/agent/agent_icon.dart';
 import 'package:shenliyuan/features/agent/agent_library.dart';
 import 'package:shenliyuan/features/agent/agent_sidebar.dart';
@@ -23,6 +33,7 @@ import 'package:shenliyuan/features/agent/agent_repository.dart';
 import 'package:shenliyuan/features/agent/agent_run.dart';
 import 'package:shenliyuan/features/agent/agent_skills.dart';
 import 'package:shenliyuan/features/agent/agent_store.dart';
+import 'package:shenliyuan/features/agent/agent_study.dart';
 import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/agent_surface.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
@@ -37,6 +48,18 @@ import 'package:shenliyuan/services/app_update_coordinator.dart';
 import '../../helpers/personal_snapshot_test_fakes.dart';
 
 class _LocalHttp extends HttpOverrides {}
+
+class _PhotoCodes extends MobileScannerPlatform {
+  @override
+  Future<BarcodeCapture?> analyzeImage(String path,
+      {List<BarcodeFormat> formats = const []}) async {
+    return path == '课本.jpg'
+        ? null
+        : const BarcodeCapture(barcodes: [
+            Barcode(rawValue: 'https://h5.qiekj.com/skip?NQT=fixture')
+          ]);
+  }
+}
 
 class _PendingModels extends Fake implements HttpClient {
   final response = Completer<HttpClientRequest>();
@@ -121,6 +144,508 @@ void main() {
       model: 'gpt-5.6',
       effort: 'max',
       output: 2048);
+
+  test('互动复习的实验和随堂题只接受指定组件及有效选项，引用只匹配本轮正文', () {
+    for (final (index, lesson) in campusLessons.indexed) {
+      final answer = lessonText(index);
+      expect(copyAgentAnswer(answer), isNot(contains(figureError)));
+      expect(lesson.questions, hasLength(8));
+      for (final q in lesson.questions) {
+        expect(q.answers[q.correct], isNotEmpty);
+      }
+    }
+    for (final invalid in [
+      '<lab kind="url"/>',
+      '{#each [1,2,3,4,5,6] as i}<lab kind="lc"/>{/each}',
+      '<quiz items={[["题",["同","同"],0,"重复"]]}/>',
+      '<quiz items={[["题",["甲","乙"],2,"越界"]]}/>',
+      '<quiz items={[["题",["甲","乙"],1,""]]}/>',
+      '<plan tasks={[{url:"private"}]}/>',
+    ]) {
+      expect(() => FigureParser().parse(invalid).evaluate(),
+          throwsA(isA<FigureLangException>()));
+    }
+    final file = AgentFile('第九题.txt', '3. 计算 2 的平方。');
+    expect(checkLessonExcerpts('题库摘录：3. 计算 2 的平方。', file), contains('正文一致'));
+    for (final marker in [
+      '题库摘录：',
+      '   **题库摘录：** ',
+      '> - **题库摘录**: ',
+      '1. 【题库摘录】：'
+    ]) {
+      final line = '${marker}3. 计算 2 的平方。';
+      for (final source in [
+        '13. 计算 2 的平方。',
+        '1.3. 计算 2 的平方。',
+        '甲3. 计算 2 的平方。'
+      ]) {
+        final hidden = checkLessonExcerpts(line, AgentFile('练习.txt', source));
+        expect(hidden, isNot(contains('计算')), reason: line);
+        expect(hidden, contains('未核对通过'));
+      }
+      final mixed = checkLessonExcerpts('$line\n${marker}13. 无此题', file);
+      expect(mixed, contains('原文　3. 计算 2 的平方。'));
+      expect(mixed, contains('另有一条摘录未核对通过'));
+      expect(mixed, isNot(contains('无此题')));
+      expect(checkLessonExcerpts(line, file, streaming: true),
+          isNot(contains('3.')));
+    }
+    for (final f in [null, file]) {
+      expect(checkLessonExcerpts('题库摘录：第九题.txt', f), contains('未核对'));
+    }
+  });
+
+  testWidgets('最短路演示可改猜，揭晓显示旧距离与新路线，改权后重算并接受并列答案', (t) async {
+    t.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: DijkstraView()));
+    Finder control(String id) => find.byKey(ValueKey('dj-$id'));
+    Future<void> tap(String id) async {
+      final target = control(id);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('node-A');
+    expect(find.text('揭晓'), findsNothing);
+    await tap('node-C');
+    await tap('node-B');
+    expect(find.text('揭晓'), findsOneWidget);
+    expect(find.text('确定 C'), findsNothing);
+    expect(find.text('猜错了'), findsNothing);
+    await tap('next');
+    expect(find.text('猜错了'), findsOneWidget);
+    expect(find.textContaining('B 原本距离为 6'), findsOneWidget);
+    expect(find.text('B   6 → 3'), findsOneWidget);
+    expect(find.text('A → C → B'), findsOneWidget);
+    await tap('back');
+    expect(find.text('猜错了'), findsNothing);
+    await tap('node-B');
+    await tap('node-B');
+    expect(find.text('下一步'), findsOneWidget);
+    await tap('next');
+    await tap('edge-AC');
+    expect(t.widget<Slider>(control('slider')).value, 2);
+    t.widget<Slider>(control('slider')).onChanged!(6);
+    await t.pumpAndSettle();
+    expect(find.text('确定 A'), findsOneWidget);
+    await tap('node-C');
+    await tap('next');
+    expect(find.text('确定 C'), findsOneWidget);
+    expect(find.text('猜对了'), findsOneWidget);
+    expect(find.textContaining('B、C 的距离同为最小值 6'), findsOneWidget);
+    await tap('restart');
+    expect(t.widget<Slider>(control('slider')).value, 6);
+    await tap('reset');
+    expect(t.widget<Slider>(control('slider')).value, 2);
+    for (int i = 0; i < 5; i++) {
+      await tap('next');
+    }
+    expect(find.text('最短距离 9'), findsOneWidget);
+    expect(find.text('A → C → B → D → F'), findsOneWidget);
+    await tap('back');
+    expect(find.text('最短距离 9'), findsNothing);
+  });
+
+  testWidgets('独立复习沿用助手工具栏，系统返回依次关闭全屏、课程和清单', (t) async {
+    AppPreferencesStore.setMockInitialValues({});
+    await t.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const LessonCourse())),
+                    child: const Text('工具箱'))))));
+    await t.tap(find.text('工具箱'));
+    await t.pumpAndSettle();
+    expect(find.byType(AgentToolbar), findsOneWidget);
+    await t.tap(find.textContaining('1. 高频功放'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byTooltip('全屏查看图解'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('全屏查看图解'));
+    await t.pumpAndSettle();
+    expect(find.byTooltip('退出全屏'), findsOneWidget);
+    for (final target in [
+      find.byType(LessonBody),
+      find.text('互动复习'),
+      find.text('工具箱')
+    ]) {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(target, findsOneWidget);
+      expect(find.byTooltip('退出全屏'), findsNothing);
+    }
+  });
+
+  testWidgets('手动勾选进度可以在重开清单后修改，临时对话不读取或写入', (t) async {
+    AppPreferencesStore.setMockInitialValues({});
+    Future<void> show(bool temporary) async {
+      await t.pumpWidget(MaterialApp(
+          home: LessonCourse(
+              key: UniqueKey(), results: const {0: []}, temporary: temporary)));
+      await t.pumpAndSettle();
+    }
+
+    bool marked() => t.widget<Checkbox>(find.byType(Checkbox).first).value!;
+    await show(false);
+    expect(marked(), isTrue);
+    await t.tap(find.byType(Checkbox).first);
+    await t.pumpAndSettle();
+    await show(false);
+    expect(marked(), isFalse);
+    await show(true);
+    expect(marked(), isTrue);
+    await t.tap(find.byType(Checkbox).at(1));
+    await t.pumpAndSettle();
+    await show(false);
+    expect(t.widget<Checkbox>(find.byType(Checkbox).at(1)).value, isFalse);
+  });
+
+  testWidgets('大字号横屏选列可取消重选，默认不勾选，不发送未选列', (t) async {
+    t.view.physicalSize = const Size(640, 390);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final original = AgentFile('活动.csv', '活动,时长,备注\n志愿,4,隐私');
+    AgentFile? selected;
+    await t.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!),
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () async {
+                      selected = await selectAgentColumns(context, original,
+                              selection: selected, temporary: true) ??
+                          selected;
+                    },
+                    child: const Text('选列'))))));
+    Future<void> tap(Finder f) async {
+      if (f.evaluate().isEmpty) {
+        await t.scrollUntilVisible(f, 80,
+            scrollable: find.byType(Scrollable).last);
+      }
+      await t.ensureVisible(f);
+      await t.pumpAndSettle();
+      await t.tap(f);
+      await t.pumpAndSettle();
+    }
+
+    await tap(find.text('选列'));
+    expect(t.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    expect(find.textContaining('临时对话不保存历史'), findsOneWidget);
+    await tap(find.text('活动'));
+    await tap(find.text('使用所选 1 列'));
+    await tap(find.text('选列'));
+    await tap(find.text('全选'));
+    await tap(find.byTooltip('取消选列'));
+    expect(selected!.csv!.headers, ['活动']);
+    await tap(find.text('选列'));
+    await tap(find.text('时长'));
+    await tap(find.text('使用所选 2 列'));
+    expect(selected!.csv!.headers, ['活动', '时长']);
+    expect(selected!.contains('隐私'), isFalse);
+  });
+
+  test('旧题组恢复后可显式继续，重选同名主题或材料单独计分', () {
+    const quiz =
+        '```figure\n<quiz items={[["甲",["是","否"],0,"原因甲"],["乙",["是","否"],1,"原因乙"]]}/>\n```';
+    final unclassified = AgentTurn('试试看')..answer = quiz;
+    unclassified.finish();
+    final old = unclassified.toJson()..remove('studyPath');
+    final restored = AgentTurn.fromJson(old);
+    expect(restored.study!.id, isNot(unclassified.study!.id));
+    expect(restored.study!.follow(StudyIntent.hint).id, restored.study!.id);
+    final another = AgentTurn('按本次材料继续')
+      ..study = restored.study!.follow(StudyIntent.follow)
+      ..answer = quiz;
+    another.finish();
+    expect(another.study!.id, isNot(restored.study!.id));
+    final selected =
+        StudyPath.start(topic: '装帧', material: true, intent: StudyIntent.learn);
+    final changed =
+        StudyPath.start(topic: '装帧', material: true, intent: StudyIntent.learn);
+    expect(changed.id, isNot(selected.id));
+  });
+
+  test('两个接口的列选区、流式改图、纯文字和历史课程隔离', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    AppPreferencesStore.setMockInitialValues({AgentStore.memoryKey(9): false});
+    final prefs = await AppPreferencesStore.getInstance();
+    final original = AgentFile('自习.csv',
+        '班级,小时,备注\r\n1.10,0,私密备注\r\n1.10,,私密备注\r\n1.1,4,私密备注\r\n1.10,6,私密备注');
+    final selected =
+        AgentFile.table(original.name, original.csv!.select({0, 1}));
+    final config = AgentConfig({
+      'model': 'test',
+      'system_prompt': '校园助手',
+      'remaining': 5,
+      'unlimited': false,
+      'reset_at': '2099-01-01',
+      'tools': {'file_stats': '统计', 'file_table': '选列'},
+      'budget': {
+        'timeout_seconds': 15,
+        'max_rounds': 4,
+        'max_calls': 4,
+        'max_tools_per_round': 3
+      },
+    });
+    final packets = <Map>[];
+    const chart =
+        '各班记录\n```figure\n<table columns={["班级","小时"]} rows={data_1_file_table.rows.map(r=>[r["班级"],r["小时"]==null?"缺失":r["小时"]])}/>\n```';
+    final patch = '```figure-patch\n${jsonEncode({
+          'find': '["班级",',
+          'replace': '["班别",'
+        })}\n```';
+    const abnormal =
+        '保留正文\n```figure\n<text>不应出现</text>\n```\n```html\n<script>不应出现</script>\n```'
+        '\n```trace\n{"why":"不应出现"}\n```';
+    server.listen((r) async {
+      final packet = jsonDecode(await utf8.decodeStream(r));
+      packets.add(packet);
+      final id = packets.length;
+      Map call(String name, Map args) => {
+            'id': name,
+            'type': 'function',
+            'function': {'name': name, 'arguments': jsonEncode(args)}
+          };
+      if (id == 1 || id == 4) {
+        r.response.write(jsonEncode({
+          'choices': [
+            {
+              'message': {
+                'tool_calls': [
+                  if (id == 1)
+                    call('file_table', {
+                      'columns': [1, 2]
+                    }),
+                  call('file_stats', {'group': 1, 'value': 2}),
+                ]
+              },
+              'finish_reason': 'tool_calls'
+            }
+          ]
+        }));
+      } else {
+        r.response.headers.contentType =
+            ContentType('text', 'event-stream', charset: 'utf-8');
+        final body = id == 2
+            ? chart
+            : id == 3
+                ? patch
+                : abnormal;
+        for (final piece in [body.substring(0, 10), body.substring(10)]) {
+          r.response.write('data: ${jsonEncode({
+                'choices': [
+                  {
+                    'delta': {
+                      'content': piece,
+                      'reasoning_content': id >= 5 ? abnormal : ''
+                    }
+                  }
+                ]
+              })}\n\n');
+        }
+        r.response.write(
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+      }
+      await r.response.close();
+    });
+    final dio = Dio();
+    addTearDown(() => dio.close(force: true));
+    final past = <AgentTurn>[];
+    final updates = <String>[];
+    Future<AgentTurn> ask(String question,
+        {AgentFile? file, bool direct = false, StudyPath? study}) async {
+      final turn = AgentTurn(question, file: file)..study = study;
+      final access = AgentAccess(prefs, 'allow')..conversation = true;
+      final tools = AgentTools(
+          dio: dio,
+          edu: EduProvider(dio),
+          schedule: CourseScheduleProvider(),
+          user: 9,
+          epoch: 1,
+          student: 'fixture',
+          revision: 1,
+          current: () => true,
+          turn: turn,
+          cancel: CancelToken(),
+          onProgress: () {},
+          access: access,
+          openDraft: (_) => throw UnimplementedError(),
+          openAcademicLogin: (_) async => false,
+          openSyncLogin: (_, __, ___, ____, _____) async => false);
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final run = CampusAgentRun(
+            config: config,
+            api: direct ? api : null,
+            tools: tools,
+            store: open(),
+            previous: past,
+            temporary: false,
+            effort: null,
+            changed: () =>
+                updates.add('${turn.answer} ${turn.thoughts.values.join()}'));
+        await run.execute(
+            () async => _Endpoint(Uri.parse('https://fixture.invalid/chat')));
+      }, _RouteHttp(server.port));
+      expect(turn.error, isNull);
+      past.add(AgentTurn.fromJson(jsonDecode(jsonEncode(turn.toJson()))));
+      return turn;
+    }
+
+    final first = await ask('把自习记录做成表格，按班级统计平均时长', file: selected);
+    expect(packets, hasLength(2));
+    expect(jsonEncode(packets.first), contains('```trace'));
+    expect(jsonEncode(packets.first), isNot(contains('1.10')));
+    final answers = (packets.last['messages'] as List)
+        .where((m) => m['role'] == 'tool')
+        .map((m) => jsonDecode(m['content']))
+        .toList();
+    expect(answers.first['rows'], hasLength(3));
+    expect(answers.last['rows'].first,
+        {'group': '1.10', 'skipped': 1, 'count': 2, 'mean': 3, 'sum': 6});
+    expect(copyAgentAnswer(first.answer), contains('1.10 · 6'));
+    expect(copyAgentAnswer(first.answer), contains('缺失'));
+    expect(jsonEncode(first.toJson()), isNot(contains('私密备注')));
+    final second = await ask('第一列改叫班别，保留数据');
+    expect(copyAgentAnswer(second.answer), contains('班别'));
+    expect(copyAgentAnswer(second.answer), contains('1.10 · 6'));
+    expect(jsonEncode(packets.last), isNot(contains('{@const data_')));
+    await prefs.setBool(agentVisualizationKey, false);
+    for (final direct in [true, false]) {
+      final plain =
+          await ask('用文字说明', file: direct ? selected : null, direct: direct);
+      expect(plain.answer, '保留正文');
+      expect(jsonEncode(plain.toJson()), isNot(contains('不应出现')));
+    }
+    final wire = jsonEncode(packets.skip(3).toList());
+    for (final marker in [
+      '客户端图解手册',
+      '```trace',
+      'figure_ref',
+      'file_table',
+      'data_1_',
+      '不应出现',
+      '私密备注'
+    ]) {
+      expect(wire, isNot(contains(marker)));
+    }
+    expect(wire, contains('file_stats'));
+    expect(updates.join(), isNot(contains('不应出现')));
+
+    const a = '从零学《口述史的互证》，先讲解，再练习。';
+    final firstPath = StudyPath.start(
+        topic: '口述史的互证', material: false, intent: StudyIntent.learn);
+    await ask(a, study: firstPath);
+    expect(jsonEncode(packets.last), isNot(contains('自习.csv')));
+    past.last.answer =
+        '前课私有例子\n```figure\n<quiz items={[["例题甲",["是","否"],1,"秘密解析"]]}/>\n```';
+    const b = '改学版画留白，先只给提示';
+    await ask(b,
+        direct: true,
+        study: StudyPath.start(
+            topic: '版画留白', material: false, intent: StudyIntent.hint));
+    final switched = jsonEncode(packets.last);
+    expect(switched, contains('只给原题'));
+    expect(switched, isNot(contains('口述史')));
+    expect(switched, isNot(contains('秘密解析')));
+    expect(switched, isNot(contains('客户端图解手册')));
+    const follow = '再举个例子';
+    await ask(follow, study: firstPath.follow(StudyIntent.follow));
+    final continued = jsonEncode(packets.last);
+    expect(continued, contains('前课私有例子'));
+    expect(continued, isNot(contains('秘密解析')));
+    expect(continued, isNot(contains('版画留白')));
+    await prefs.setBool(agentVisualizationKey, true);
+    await ask('展示我的自编规则',
+        direct: true,
+        study: StudyPath.start(
+            topic: '自编规则', material: false, intent: StudyIntent.trace));
+    expect(jsonEncode(packets.last), contains('```trace'));
+    expect(jsonEncode(packets.last), isNot(contains('口述史')));
+  });
+
+  test('本机检出设备码后不附图，跨轮改图也不套用上一张照片的编号', () async {
+    final scanner = MobileScannerPlatform.instance;
+    addTearDown(() => MobileScannerPlatform.instance = scanner);
+    MobileScannerPlatform.instance = _PhotoCodes();
+    await checkAgentPhoto('课本.jpg');
+    await expectLater(checkAgentPhoto('面板.jpg'), throwsFormatException);
+    const old = '```figure\n<image index={1} alt="封面"/>\n```';
+    final figures = AgentFigures(true)..originalInWindow = true;
+    expect(figures.history(old, answerFences(old).single, {}),
+        isNot(contains('<image')));
+    expect(
+        figures.present('```figure-patch\n{"find":"封面","replace":"背面"}\n```'),
+        figureError);
+  });
+
+  test('宿舍协议失效后，历史查询和引用过设备信息的追问不再发给模型', () {
+    final old = AgentTurn('查本楼洗衣机')
+      ..answer = '二层五号位有空闲反馈'
+      ..deviceData = true
+      ..personal = true
+      ..finish();
+    String request(AgentTurn old, AgentTurn next, bool allowed) {
+      final context = AgentContext(
+          turn: next,
+          previous: [AgentTurn.fromJson(old.toJson())],
+          window: 8192,
+          personalAllowed: true,
+          deviceAllowed: allowed,
+          availableMemories: {},
+          prompt: '助手');
+      return jsonEncode(context.messages([next.userMessage], []));
+    }
+
+    final follow = AgentTurn('接着说');
+    expect(request(old, follow, true), contains('二层五号位'));
+    follow
+      ..answer = '二层五号位待核实'
+      ..finish();
+    for (final previous in [old, follow]) {
+      expect(
+          request(previous, AgentTurn('继续'), false), isNot(contains('二层五号位')));
+    }
+  });
+
+  test('静态网页不请求资源，关闭时丢弃异常协议，保留普通代码', () {
+    const page =
+        '```web\n<html><body><h1>计划</h1><script>恶意</script><img src="https://fixture.invalid"><p>阅读 20 分钟</p></body></html>\n```';
+    final rendered = AgentFigures(true).present(page);
+    expect(copyAgentAnswer(rendered), contains('阅读 20 分钟'));
+    expect(rendered, isNot(contains('恶意')));
+    expect(rendered, isNot(contains('https://')));
+    expect(
+        AgentFigures(true)
+            .present('```web\n<body hidden><p>隐藏</p></body>\n```'),
+        figureError);
+    expect(
+        plainAgentReply('文字<html><script>脚本</script><p>隐藏</p></html>'), '文字');
+    expect(AgentFigures(false).present(page), noVisualAnswer);
+    expect(plainAgentReply('说明\n```dart\nprint(1);\n```\n$page'),
+        '说明\n```dart\nprint(1);\n```');
+    expect(plainAgentReply('说明\n~~~figure\n未闭合', streaming: true), '说明');
+    for (final question in [
+      '设备码:ABC12345',
+      '密码是123456',
+      '查 123456789123456789',
+      'https://h5.qiekj.com/skip?NQT=abc'
+    ]) {
+      expect(() => checkAgentInput(AgentTurn(question)),
+          throwsA(isA<AiEndpointException>()));
+    }
+  });
 
   test('只接受 HTTPS，无凭据、参数和片段，换地址不复用密钥', () {
     for (final value in [
@@ -446,6 +971,10 @@ void main() {
 
       await tap('打开');
       expect(find.text(testKey), findsNothing);
+      await tap('可视化');
+      expect(prefs.getBool(agentVisualizationKey), isFalse);
+      await tap('可视化');
+      expect(prefs.getBool(agentVisualizationKey), isTrue);
       final model = find.byKey(const ValueKey('api-model'));
       await tester.ensureVisible(model);
       await tester.tap(model);
@@ -1068,6 +1597,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('移除附件'));
     expect(removed, 2);
+  });
+
+  testWidgets('学习追问不在正文前重复主题和来源，和普通回答间距相同', (tester) async {
+    Future<double> show(StudyPath? study) async {
+      final turn = AgentTurn('我还没懂，给我一点提示')
+        ..study = study
+        ..answer = '想想观众路过时能看到什么。'
+        ..finish();
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: AgentMessages(turn,
+                      key: ObjectKey(turn),
+                      retry: null,
+                      edit: null,
+                      ask: null,
+                      registry: proposalRegistry(() => 1),
+                      undo: (_) {},
+                      onResult: (_) {})))));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('想想观众', findRichText: true), findsWidgets);
+      expect(find.textContaining('纸艺展签', findRichText: true), findsNothing);
+      expect(find.textContaining('AI 学习', findRichText: true), findsNothing);
+      expect(find.textContaining('所选材料', findRichText: true), findsNothing);
+      return tester.getSize(find.byType(AgentMessages)).height;
+    }
+
+    final ordinary = await show(null);
+    for (final material in [false, true]) {
+      final study = StudyPath('id', '纸艺展签', material, StudyIntent.hint);
+      expect(await show(study), ordinary);
+    }
   });
 
   testWidgets('请求失败时能重试或编辑，忙碌时禁用操作', (tester) async {

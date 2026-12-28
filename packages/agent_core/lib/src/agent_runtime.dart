@@ -22,8 +22,15 @@ sealed class AgentTool {
 }
 
 final class ReadTool extends AgentTool {
-  const ReadTool(super.schema, super.label, this.execute, {super.textFallback});
+  const ReadTool(
+    super.schema,
+    super.label,
+    this.execute, {
+    super.textFallback,
+    this.reuseWithinRun = false,
+  });
   final FutureOr<String> Function(Data) execute;
+  final bool reuseWithinRun;
 }
 
 final class WriteTool extends AgentTool {
@@ -78,6 +85,56 @@ Data toolSchema(
 };
 
 String toolError(String message) => jsonEncode({'error': message});
+
+// 只检查宿主工具实际使用的 JSON Schema 子集，错误仅引用声明中的字段名。
+String? _inputError(Object? value, Map spec, [String key = '参数']) {
+  final invalid = '$key 的类型或取值不正确，请按工具说明修正';
+  if (spec['enum'] case List choices when !choices.contains(value))
+    return invalid;
+  switch (spec['type']) {
+    case 'object':
+      if (value is! Data) return invalid;
+      final properties = spec['properties'] as Map? ?? const {};
+      for (final field in spec['required'] ?? const []) {
+        if (value[field] == null) return '缺少必填参数 $field，请补齐后重试';
+      }
+      for (final field in value.keys) {
+        if (!properties.containsKey(field)) {
+          if (spec['additionalProperties'] == false) return '请移除未声明的额外参数后重试';
+          continue;
+        }
+        final error = _inputError(value[field], properties[field], field);
+        if (error != null) return error;
+      }
+    case 'array':
+      if (value is! List ||
+          value.length < (spec['minItems'] ?? 0) ||
+          value.length > (spec['maxItems'] ?? double.infinity))
+        return invalid;
+      if (spec['items'] case Map items) {
+        for (final v in value) {
+          final error = _inputError(v, items, key);
+          if (error != null) return error;
+        }
+      }
+    case 'string':
+      if (value is! String ||
+          value.trim().length < (spec['minLength'] ?? 0) ||
+          value.length > (spec['maxLength'] ?? double.infinity))
+        return invalid;
+    case 'integer':
+    case 'number':
+      if (value is! num ||
+          !value.isFinite ||
+          spec['type'] == 'integer' && value is! int ||
+          value < (spec['minimum'] ?? double.negativeInfinity) ||
+          value > (spec['maximum'] ?? double.infinity))
+        return invalid;
+    case 'boolean':
+      if (value is! bool) return invalid;
+  }
+  return null;
+}
 
 /// 宿主确认可以回传给模型的修正说明，不包含异常原文或本机记录。
 class ToolInputException implements Exception {
@@ -208,6 +265,7 @@ class AgentRuntime {
               if (awaitReceipt case final confirm?) {
                 final receipt = await limits.userWait(confirm(proposal));
                 _checkActive();
+                observations.clear();
                 if (proposal.blockFurtherWrites) blocked.add(tool.name);
                 return jsonEncode({'type': proposal.type, 'receipt': receipt});
               }
@@ -216,9 +274,13 @@ class AgentRuntime {
                 'type': proposal.type,
               });
             }
-            final value = await limits.withinTool(
-              () => (tool as ReadTool).execute(args),
-            );
+            final read = tool as ReadTool;
+            final request = jsonEncode([tool.name, canonical(args)]);
+            if (read.reuseWithinRun && observations.containsKey(request)) {
+              onStage('已查询相同条件');
+              return toolError('本次提问已查过相同条件，请直接使用上面的结果，不再重复查询');
+            }
+            final value = await limits.withinTool(() => read.execute(args));
             _checkActive();
             final data = jsonDecode(value);
             if (data is Map && data['requires_confirmation'] == true) {
@@ -234,7 +296,6 @@ class AgentRuntime {
               label = tool.label;
               hasObservation = true;
               onTool(label);
-              final request = jsonEncode([tool.name, canonical(args)]);
               final previous = observations[request];
               observations[request] = value;
               if (previous == value) {
@@ -291,15 +352,8 @@ class AgentRuntime {
         if (raw is String && raw.length > 32768) return reject('参数过长');
         final args = raw is String ? jsonDecode(raw) : raw;
         if (args is Data) {
-          for (final key in tool.inputSchema['required'] ?? const []) {
-            if (args[key] == null) return reject('缺少必填参数 $key，请补齐后重试');
-          }
-          if (tool is WriteTool &&
-              args.keys.any(
-                (k) => !tool.inputSchema['properties'].containsKey(k),
-              )) {
-            return reject('请移除未声明的额外参数后重试');
-          }
+          final error = _inputError(args, tool.inputSchema);
+          if (error != null) return reject(error);
           return lc.AgentAction(id: id, tool: name, toolInput: args);
         }
       } on FormatException {
@@ -384,7 +438,12 @@ class AgentRuntime {
         if (id is! String || id.isEmpty || !ids.add(id)) {
           throw const AiEndpointException('工具调用编号不合法');
         }
-        actions.add(action(id, f['name'], f['arguments']));
+        final next = action(id, f['name'], f['arguments']);
+        if (next.tool == refused) {
+          // 拒绝的参数中可能带有凭据，保留配对 ID 和纠错原因即可。
+          call['function'] = {'name': refused, 'arguments': '{}'};
+        }
+        actions.add(next);
       }
       if (query != null) {
         actions.add(
@@ -393,9 +452,14 @@ class AgentRuntime {
       }
       history.add({
         'role': 'assistant',
-        'content': answer.text,
+        'content': fallback || actions.any((a) => a.tool == refused)
+            ? ''
+            : answer.text,
         if (calls.isNotEmpty) 'tool_calls': calls.toList(),
-        if (answer.reasoning.isNotEmpty) 'reasoning_content': answer.reasoning,
+        if (answer.reasoning.isNotEmpty &&
+            !fallback &&
+            actions.every((a) => a.tool != refused))
+          'reasoning_content': answer.reasoning,
       });
       return actions;
     }

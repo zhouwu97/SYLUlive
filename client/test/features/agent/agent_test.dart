@@ -11,7 +11,13 @@ import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
 import 'package:shenliyuan/features/agent/agent_result_card.dart';
 import 'package:agent_core/agent_core.dart'
-    show AgentBudget, ModelExchange, ReadTool, WriteTool, selectedEffort;
+    show
+        AgentBudget,
+        AiEndpointException,
+        ModelExchange,
+        ReadTool,
+        WriteTool,
+        selectedEffort;
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_consent.dart';
 import 'package:shenliyuan/features/agent/agent_effort.dart';
@@ -24,7 +30,10 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
 import 'package:shenliyuan/features/agent/agent_welcome.dart';
+import 'package:shenliyuan/features/agent/agent_suggestions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter_math_fork/flutter_math.dart' show Math, MathStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/features/agent/academic_calculation_engine.dart';
 import 'package:shenliyuan/features/agent/agent_answer.dart';
@@ -33,10 +42,14 @@ import 'package:shenliyuan/features/agent/agent_skills.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
 import 'package:shenliyuan/features/agent/agent_proposal_card.dart';
 import 'package:shenliyuan/features/agent/agent_repository.dart';
+import 'package:shenliyuan/features/agent/agent_run.dart';
+import 'package:shenliyuan/features/agent/agent_store.dart';
 import 'package:shenliyuan/features/agent/agent_tools.dart';
 import 'package:shenliyuan/features/agent/campus_availability_engine.dart';
 import 'package:shenliyuan/features/agent/graduation_requirement_engine.dart';
 import 'package:shenliyuan/features/campus_data/erke/erke_models.dart';
+import 'package:shenliyuan/features/dorm_devices/penguin_session.dart';
+import 'package:shenliyuan/platform/app_platform.dart';
 import 'package:shenliyuan/models/campus_timeline.dart';
 import 'package:shenliyuan/models/campus_article.dart';
 import 'package:shenliyuan/models/edu_academic_situation.dart';
@@ -51,6 +64,26 @@ class _LocalEndpoint extends AgentEndpoint {
 }
 
 class _Loopback extends HttpOverrides {}
+
+class _DeviceWire implements HttpClientAdapter {
+  _DeviceWire(this.reply);
+  final FutureOr<Object> Function(RequestOptions) reply;
+  final paths = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? stream,
+      Future<void>? cancelFuture) async {
+    paths.add(options.path);
+    await stream?.drain<void>();
+    return ResponseBody.fromString(jsonEncode(await reply(options)), 200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json']
+        });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 class _NoVault extends PathProviderPlatform {
   @override
@@ -209,8 +242,8 @@ void main() {
     (null, '课表还没同步', null)
   ]) {
     test('本机概况 $summary', () {
-      expect(overview(now, courses),
-          (greeting: '下午好', summary: summary, next: next));
+      final data = overview(now, courses);
+      expect((data.greeting, data.summary, data.next), ('下午好', summary, next));
     });
   }
   for (final (tool, data, summary, prompt) in [
@@ -236,6 +269,12 @@ void main() {
     ('get_grades', {'status': '未同步'}, '未同步', null),
     ('get_erke', {'error': '失败'}, '失败', null),
     (
+      'get_erke',
+      {'earned': 9, 'required': 12, 'count': 5},
+      '9 / 12 学分 · 5 项活动',
+      '我还差哪几项学分？'
+    ),
+    (
       'check_graduation_requirements',
       {
         'modules': [
@@ -251,7 +290,29 @@ void main() {
   ]) {
     test('步骤和追问 $tool', () {
       expect(stepSummary(tool, data), summary);
-      expect(followUps([tool]).firstOrNull, prompt);
+      final ok = data is! Map ||
+          !data.containsKey('error') && !data.containsKey('status');
+      final turn = AgentTurn('查询')
+        ..steps.add(AgentStep(tool, name: tool)..finish(ok))
+        ..finish();
+      expect(followUps([turn]).firstOrNull, prompt);
+    });
+  }
+  for (final (tool, questions, expected) in [
+    ('find_free_slots', ['这周哪天最空？'], ['后天呢？']),
+    ('find_free_slots', ['本周哪一天空闲时间最多', '后天有空吗？'], <String>[]),
+    ('find_free_slots', ['后天呢？', '这星期我哪天最闲'], <String>[]),
+    ('find_free_slots', ['下周哪天最空？'], ['后天呢？', '这周哪天最空？']),
+    ('get_schedule', ['明天有什么课'], <String>[]),
+    ('get_exams', ['下一场考试是哪门'], <String>[]),
+    ('search_competitions', ['适合新生的竞赛'], <String>[]),
+  ]) {
+    test('追问排除近期同义问题 $questions', () {
+      final turns = questions.map(AgentTurn.new).toList();
+      turns.last
+        ..steps.add(AgentStep(tool, name: tool)..finish(true))
+        ..finish();
+      expect(followUps(turns), expected);
     });
   }
   for (final (model, saved, levels, chosen) in [
@@ -283,7 +344,7 @@ void main() {
       expect(track().hasUltra, levels == 5);
       if (chosen == 'max') {
         expect(find.text('Ultra'), findsOneWidget);
-        await tester.tap(find.byType(Slider));
+        await tester.tapAt(tester.getCenter(find.byType(Slider)));
         await tester.pumpAndSettle();
         expect(find.text('高'), findsOneWidget);
         expect(track().position.value, 2);
@@ -331,6 +392,68 @@ void main() {
       expect(find.text('科目23'), findsNothing);
     });
   }
+  testWidgets('空档按连续日期合并，有跨日安排、缺日或时段不同就分行', (tester) async {
+    Future<void> show(List<int> days,
+        {int? shorter, List<CampusTimelineItem> busy = const []}) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: AgentResultCard(
+                      'find_free_slots',
+                      {
+                        'slots': [
+                          for (final d in days)
+                            for (final (start, end) in [
+                              (8, 11),
+                              (14, d == shorter ? 17 : 18)
+                            ])
+                              {
+                                'start': DateTime(2026, 12, d, start)
+                                    .toIso8601String(),
+                                'end':
+                                    DateTime(2026, 12, d, end).toIso8601String()
+                              }
+                        ]
+                      },
+                      busy: busy)))));
+      await tester.pumpAndSettle();
+    }
+
+    await show([]);
+    expect(find.text('查询范围内没有符合时长的空档'), findsOneWidget);
+    await show([28, 29, 30, 31, 32, 33, 34]);
+    expect(find.text('12 月 28 日–1 月 3 日 · 每天 2 段'), findsOneWidget);
+    expect(find.text('08:00–11:00'), findsOneWidget);
+    expect(find.text('14:00–18:00'), findsOneWidget);
+    expect(find.textContaining('展开其余'), findsNothing);
+    await show([21, 22, 23, 24, 25, 26, 28, 29],
+        shorter: 25,
+        busy: [
+          CampusTimelineItem(
+              type: CampusTimelineType.personal,
+              title: '夜间安排',
+              startAt: DateTime(2026, 12, 23, 23),
+              endAt: DateTime(2026, 12, 24, 1),
+              allDay: false,
+              location: '',
+              sourceType: 'calendar',
+              sourceId: '1',
+              importance: 'normal',
+              editable: true)
+        ]);
+    expect(find.text('12 月 21–22 日'), findsOneWidget);
+    expect(find.text('周三 12 月 23 日'), findsOneWidget);
+    await tester.tap(find.text('展开其余 4 行'));
+    await tester.pumpAndSettle();
+    expect(find.text('周四 12 月 24 日'), findsOneWidget);
+    expect(find.text('14:00–17:00'), findsOneWidget);
+    expect(find.text('周六 12 月 26 日'), findsOneWidget);
+    expect(find.text('12 月 28–29 日'), findsOneWidget);
+    await tester.ensureVisible(find.text('收起'));
+    await tester.tap(find.text('收起'));
+    await tester.pumpAndSettle();
+    expect(find.text('14:00–17:00'), findsNothing);
+  });
   testWidgets('输入栏随焦点和正文收展', (tester) async {
     final input = TextEditingController();
     final focus = FocusNode();
@@ -511,6 +634,8 @@ void main() {
     ('**有空。**明天', '**有空。**\u200a明天'),
     ('剩余 *两节', '剩余 *两节*'),
     ('使用 `查询', '使用 `查询`'),
+    (r'使用 `$name', r'使用 `$name`'),
+    (r'    echo $name', r'    echo $name'),
     ('`**代码`', '`**代码`'),
     ('```dart\n**代码', '```dart\n**代码'),
     ('* 早课\n* 午休', '* 早课\n* 午休'),
@@ -520,6 +645,78 @@ void main() {
       expect(prepareAgentAnswer(input, streaming: true), output);
     });
   }
+
+  testWidgets('流式代码保持原文，长行可横滚，复制不带行号和围栏', (tester) async {
+    const source = 'def price(amount):\n'
+        r'    return f"total: $900 or $1000, variable: $x$"';
+    const block = '```python\n$source';
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    for (final tail in ['', '\n`', '\n``', '\n```\n\n下文']) {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SizedBox(
+                  width: 300,
+                  child: AgentAnswer('$block$tail',
+                      streaming: !tail.endsWith('下文'))))));
+      expect(find.byType(Math), findsNothing);
+      expect(find.text('Python'), findsOneWidget);
+      expect(find.text('1\n2'), findsOneWidget);
+      expect(find.text(source), findsOneWidget);
+    }
+    final code = find.text(source);
+    final spans = tester.widget<Text>(code).textSpan! as TextSpan;
+    expect(spans.children!.any((span) => span.style?.color != null), isTrue);
+    final x = tester.getTopLeft(code).dx;
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(-90, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(code).dx, lessThan(x));
+    await tester.tap(find.byTooltip('复制代码'));
+    await tester.pump();
+    expect(copied, source);
+  });
+
+  testWidgets('行内和独立公式等闭合再排版，代码、转义和金额保留原意', (tester) async {
+    const prefix = r'从 $5 到 $12.50，`$a$` 和 \$x，公式 $x_i^2$。';
+    Future<void> show(String tail, {bool streaming = true}) =>
+        tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: AgentAnswer('$prefix\n\n$tail',
+                        streaming: streaming)))));
+    for (final partial in [
+      r'$$\frac{1}',
+      r'$$\frac{1}{2}$',
+      r'\[x_',
+      r'$y_',
+      r'\(y'
+    ]) {
+      await show(partial);
+      expect(find.byType(Math), findsOneWidget);
+      expect(find.textContaining(partial), findsNothing);
+      expect(find.textContaining(r'从 $5 到 $12.50，$a$ 和 $x'), findsOneWidget);
+    }
+    await show(r'''$$
+\frac{1}{2}
+$$
+
+行内 \(a+b\)
+
+\[a=b\]''', streaming: false);
+    final formulas = tester.widgetList<Math>(find.byType(Math));
+    expect(formulas.map((m) => m.mathStyle),
+        [MathStyle.text, MathStyle.display, MathStyle.text, MathStyle.display]);
+    expect(formulas.every((m) => m.parseError == null), isTrue);
+    await show(r'$\badcommand{}$ 后续正文', streaming: false);
+    expect(find.textContaining('后续正文'), findsOneWidget);
+    expect(find.textContaining('ParseException'), findsNothing);
+  });
 
   for (final (args, text) in [
     (
@@ -834,19 +1031,167 @@ void main() {
       expect(AgentProblem(code).failureMessage(first).contains('本次不计次数'), free);
     });
   }
-  for (final synced in [true, false]) {
-    testWidgets('推荐直接提问，本机课表 $synced', (tester) async {
-      String? asked;
-      await tester.pumpWidget(MaterialApp(
-          home: Scaffold(
-              body: AgentWelcome(
-                  data: overview(now, synced ? [course(19, 9)] : null),
-                  onSelect: (q) => asked = q))));
-      expect(find.text('明天什么时候有空'), findsOneWidget);
-      await tester.tap(find.text('能报名的竞赛'));
-      expect(asked, '最近有哪些竞赛可以报名？');
+  group('欢迎页推荐', () {
+    final monday = DateTime(2026, 12, 21);
+    String waterLabel() => AppPlatforms.current.isIOS ? '热水机怎么用？' : '热水机在哪儿？';
+    List<String> suggestions(int hour,
+            {List<Map> history = const [],
+            bool synced = true,
+            bool compact = false,
+            Map<String, String>? tools}) =>
+        welcomePrompts(
+          now: monday.add(Duration(hours: hour)),
+          today: synced ? 2 : null,
+          tomorrow: synced ? 1 : null,
+          chats: history,
+          compact: compact,
+          erkeQuestion: erkeChartQuestion,
+          tools: tools,
+          fill: (_) {},
+        ).visible.map((p) => p.label).toList();
+    Map used(String name,
+            {int days = 1,
+            int hour = 8,
+            bool ok = true,
+            bool skipped = false,
+            int repeat = 1}) =>
+        {
+          'at':
+              monday.add(Duration(days: -days, hours: hour)).toIso8601String(),
+          'turns': [
+            {
+              'steps': [
+                for (var i = 0; i < repeat; i++)
+                  {'name': name, 'ok': ok, 'skipped': skipped}
+              ]
+            }
+          ]
+        };
+    test('上课、午饭、晚间按场景变化，同组仅一个入口，小屏收紧', () {
+      expect(suggestions(8).first, '今天的课都在哪儿上？');
+      expect(suggestions(12).first, '午饭去哪个食堂吃？');
+      expect(suggestions(21).first, '明天什么时候有空？');
+      for (var hour = 0; hour < 24; hour++) {
+        final labels = suggestions(hour);
+        expect(labels.length, inInclusiveRange(2, 3));
+        expect(suggestions(hour, compact: true).length, lessThanOrEqualTo(2));
+        expect(labels.where((s) => RegExp('洗衣|吹风|热水').hasMatch(s)).length,
+            lessThanOrEqualTo(1));
+      }
     });
-  }
+    test('最近常用的工具会提前，过期、失败、拒绝、同轮重复与其他账号不加权', () {
+      final usual = [
+        used('get_water_status'),
+        used('get_water_status', days: 2)
+      ];
+      final first = suggestions(8, synced: false);
+      expect(first.first, '最近有哪些校园通知？');
+      expect(suggestions(8, synced: false, history: usual).first, waterLabel());
+      expect(
+          suggestions(8, synced: false, history: [
+            used('get_water_status', days: 29),
+            used('get_water_status', days: -1),
+            used('get_water_status', ok: false),
+            used('get_water_status', skipped: true),
+            used('get_water_status', repeat: 20),
+          ]).first,
+          first.first);
+      expect(suggestions(8, synced: false), first);
+      expect(suggestions(8, history: usual, tools: {'get_erke': '二课'}),
+          ['二课还差多少学分？']);
+      expect(suggestions(8, tools: {}), isEmpty);
+    });
+    test('同一时段的历史更相关，删掉历史回到默认顺序', () {
+      final history = [
+        used('get_water_status'),
+        used('get_laundry_status', hour: 15)
+      ];
+      const tools = {'get_water_status': '水', 'get_laundry_status': '洗衣'};
+      expect(suggestions(8, history: history, tools: tools), [waterLabel()]);
+      expect(suggestions(15, history: history, tools: tools).single,
+          contains('洗衣'));
+      history.clear();
+      expect(suggestions(8, history: history, tools: tools).single,
+          contains('洗衣'));
+    });
+    test('设备问题按平台填入，iPhone 只引导查看和使用', () {
+      final previous = AppPlatforms.currentOverrides;
+      addTearDown(() => AppPlatforms.currentOverrides = previous);
+      for (final platform in [AppPlatform.android, AppPlatform.ios]) {
+        AppPlatforms.currentOverrides = platform;
+        final ios = platform == AppPlatform.ios;
+        final filled = <String>[];
+        final choices = welcomePrompts(
+          now: monday.add(const Duration(hours: 22)),
+          today: null,
+          tomorrow: null,
+          chats: const [],
+          compact: false,
+          erkeQuestion: erkeChartQuestion,
+          tools: const {'get_dryer_status': '吹风机', 'get_water_status': '热水机'},
+          fill: filled.add,
+        );
+        expect(choices.visible.single.label, ios ? '在哪儿扫码吹头发？' : '吹风机怎么收费？');
+        expect(choices.more.single.label, ios ? '热水机怎么用？' : '热水机在哪儿？');
+        expect(filled, isEmpty);
+        choices.visible.single.choose();
+        choices.more.single.choose();
+        expect(filled.first, contains(ios ? 'iPhone' : '可用机位'));
+        expect(filled.last, ios ? '宿舍热水机怎么使用？' : '本楼的热水机在哪里？怎么使用？');
+      }
+    });
+    testWidgets('课表未同步不推空档，更多问题可填入并保留截图、草稿入口', (tester) async {
+      String? asked;
+      Future<void> show(bool synced, {bool temporary = false}) =>
+          tester.pumpWidget(MaterialApp(
+              home: Scaffold(
+                  body: AgentWelcome(
+                      data: overview(
+                          DateTime(2026, 12, 21, 21), synced ? [] : null),
+                      tools: const {
+                        'find_free_slots': '空档',
+                        'search_campus_notices': '通知',
+                        'get_erke': '二课',
+                        'search_competitions': '竞赛'
+                      },
+                      visual: false,
+                      temporary: temporary,
+                      onSelect: (q) => asked = q,
+                      pickNotice: () => asked = '截图',
+                      openDraft: () => asked = '草稿'))));
+      Future<void> choose(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await show(false);
+      addTearDown(tester.view.resetViewInsets);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(find.text('更多问题'), findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('明天什么时候有空？'), findsNothing);
+      await choose('二课还差多少学分？');
+      expect(asked, '二课各项学分还差多少？');
+      await choose('更多问题');
+      expect(find.text('明天什么时候有空？'), findsNothing);
+      await choose('哪些竞赛还能报名？');
+      expect(asked, '最近有哪些竞赛可以报名？');
+      await choose('更多问题');
+      await choose('识别考试通知截图');
+      expect(asked, '截图');
+      await choose('继续编辑二手帖草稿');
+      expect(asked, '草稿');
+      await show(true);
+      await choose('明天什么时候有空？');
+      expect(asked, '明天什么时候有空？');
+      await show(true, temporary: true);
+      expect(find.text('这次聊天不留记录'), findsOneWidget);
+      expect(find.text('更多问题'), findsNothing);
+      expect(find.text('继续编辑二手帖草稿'), findsNothing);
+    });
+  });
   for (final (code, hidden, text) in [
     ('agent_disabled', true, '暂未开放'),
     ('agent_not_allowed', true, '暂未开放'),
@@ -1273,7 +1618,10 @@ void main() {
   });
 
   Future<AgentTools> planTools(Dio dio, AgentTurn turn,
-      {required bool Function() current}) async {
+      {required bool Function() current,
+      bool Function()? agreed,
+      Future<String?> Function()? scan,
+      HttpClientAdapter? adapter}) async {
     AppPreferencesStore.setMockInitialValues({'allowed': true});
     return AgentTools(
         dio: dio,
@@ -1284,6 +1632,9 @@ void main() {
         student: 'fixture',
         revision: 1,
         current: current,
+        deviceAccess: agreed ?? () => true,
+        scanDryer: scan,
+        deviceAdapter: adapter,
         turn: turn,
         cancel: CancelToken(),
         onProgress: () {},
@@ -1294,6 +1645,610 @@ void main() {
   }
 
   registerCampusToolTests(planTools);
+
+  Future<Map<String, dynamic>> readTool(
+      AgentTools tools, String name, Map<String, dynamic> args) async {
+    final tool =
+        tools.register({name: '测试查询'}, AgentBudget()).single as ReadTool;
+    expect(tool.inputSchema['required'], isEmpty);
+    return jsonDecode(await tool.execute(args));
+  }
+
+  test('热水仅列本人楼栋已上线的位置和说明，投票与抽奖不读取身份和投票选择', () async {
+    final dio = Dio();
+    final requests = <String>[];
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      requests.add(r.path);
+      expect(r.extra['expectedAuthUserId'], 9);
+      expect(r.extra['expectedAuthSessionEpoch'], 1);
+      expect(r.method, 'GET');
+      final data = switch (r.path) {
+        '/dorm' => {
+            'home_id': 9,
+            'buildings': [
+              {'id': 9, 'name': 'private-address', 'active': true}
+            ],
+            'devices': [
+              for (var i = 1; i <= 4; i++)
+                {
+                  'device': 'water',
+                  'brand': 'life798',
+                  'code': 'private-code$i',
+                  'building_id': i == 4 ? 10 : 9,
+                  'floor': i == 3 ? 3 : 2,
+                  'position': i,
+                  'pending': i == 2,
+                }
+            ],
+          },
+        '/lottery/current' => {
+            'event': {
+              'title': '周年抽奖',
+              'draw_time': '2030-04-03T12:00:00',
+              'status': 0,
+              'prize_name': '校园明信片',
+              'winner_id': 71191
+            },
+            'joined': true,
+            'participant_count': 12,
+            'my_weight': 3
+          },
+        '/polls' => {
+            'items': [
+              {
+                'title': '晚饭选哪家',
+                'poll_meta': {
+                  'participant_count': 18,
+                  'ends_at': '2030-05-01T12:00:00',
+                  'has_voted': true,
+                  'results_visible': false,
+                  'options': [
+                    {'text': 'private-option', 'is_chosen': true}
+                  ]
+                }
+              }
+            ],
+          },
+        _ => throw StateError('禁止访问 ${r.path}')
+      };
+      if (r.path == '/polls') {
+        expect(r.queryParameters,
+            {'sort': 'ending', 'category': 'study', 'limit': 8, 'page': 1});
+      }
+      h.resolve(Response(requestOptions: r, data: data, statusCode: 200));
+    }));
+    final turn = AgentTurn('我这层有饮水机吗？');
+    final tools = await planTools(dio, turn, current: () => true);
+    final water = await readTool(tools, 'get_water_status', {'floor': 2});
+    expect(water['items'].single,
+        {'floor': 2, 'position': 1, 'platform': '慧生活798'});
+    expect(water['action'], contains('WaterWidget'));
+    expect(water, isNot(contains('free')));
+    expect(tools.sawExternalData, isTrue);
+    final polls = await readTool(
+        tools, 'get_campus_polls', {'sort': 'ending', 'category': 'study'});
+    expect(polls['untrusted_data']['items'].single['participants'], 18);
+    final lottery = await readTool(tools, 'get_lottery_status', {});
+    expect(lottery['joined'], true);
+    expect(lottery['prize'], '校园明信片');
+    for (final secret in [
+      'private-',
+      'has_voted',
+      'is_chosen',
+      'my_weight',
+      'winner'
+    ]) {
+      expect(jsonEncode([water, polls, lottery]), isNot(contains(secret)));
+    }
+    expect(requests, ['/dorm', '/polls', '/lottery/current']);
+  });
+
+  for (final scenario in [
+    '未绑定',
+    '未指定',
+    '空闲',
+    '忙碌',
+    '订单',
+    '无订单',
+    '指定机位订单',
+    '过期',
+    '取消'
+  ]) {
+    test('U净 查询 · $scenario 只读当前账号指定的机位、套餐或在洗进度', () async {
+      const code = '123456789012345678';
+      FlutterSecureStorage.setMockInitialValues({
+        'ujing_session_10': 'wrong-token',
+        if (scenario != '未绑定') 'ujing_session_9': 'fixture-token',
+      });
+      final turn = AgentTurn('二层一号机洗一次多少钱？');
+      final dio = Dio();
+      final campus = <String>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        campus.add(r.path);
+        expect(r.method, 'GET');
+        expect(r.path, '/dorm');
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'home_id': 9,
+          'buildings': [
+            {'id': 9, 'name': 'private-home', 'active': true}
+          ],
+          'devices': [
+            for (final i in [1, 2])
+              {
+                'code': i == 1 ? code : 'private-other',
+                'building_id': 9,
+                'floor': 2,
+                'position': i,
+                'brand': 'ujing',
+                'device': 'washer'
+              }
+          ]
+        }));
+      }));
+      late final AgentTools tools;
+      final wire = _DeviceWire((r) {
+        expect(r.headers['Authorization'], 'Bearer fixture-token');
+        if (scenario == '过期') return {'code': 401};
+        if (r.path == 'orders/running') {
+          expect(r.method, 'GET');
+          return {
+            'code': 0,
+            'data': [
+              if (scenario == '订单') ...[
+                {
+                  'deviceId': 'private-id',
+                  'storeName': 'private-store',
+                  'orderId': 'private-order',
+                  'status': 40,
+                  'workModelName': '快洗',
+                  'remainTime': 300
+                },
+                {'status': 50, 'workModelName': '已完成'}
+              ]
+            ]
+          };
+        }
+        if (r.path == 'devices/scanWasherCode') {
+          expect(r.method, 'POST');
+          expect(r.data['qrCode'], endsWith(code));
+          if (scenario == '取消') tools.cancel.cancel();
+          return {
+            'code': 0,
+            'data': {
+              'result': {
+                'deviceId': 'private-id',
+                'createOrderEnabled': scenario != '忙碌',
+                'reason': '使用中',
+                'remainingTime': 360
+              }
+            }
+          };
+        }
+        expect(r.path, 'app/washer/devices/program/info');
+        expect(r.queryParameters, {'deviceId': 'private-id'});
+        return {
+          'code': 0,
+          'data': {
+            'deviceWashModel': [
+              {'workModelName': '快洗', 'time': 15, 'basePrice': 250},
+              {'workModelName': 'private-hidden', 'hide': true}
+            ]
+          }
+        };
+      });
+      tools = await planTools(dio, turn, current: () => true, adapter: wire);
+      final orders = scenario.endsWith('订单');
+      final result = readTool(
+          tools,
+          'get_laundry_status',
+          orders
+              ? {'view': 'orders', if (scenario == '指定机位订单') 'floor': 2}
+              : {
+                  'view': 'programs',
+                  'floor': 2,
+                  if (scenario != '未指定') 'position': 1
+                });
+      if (scenario == '取消') {
+        await expectLater(result, throwsA(isA<AiEndpointException>()));
+        expect(wire.paths, ['devices/scanWasherCode']);
+        expect(turn.sourceNotes, isEmpty);
+        return;
+      }
+      final data = await result;
+      for (final secret in [code, 'private-', 'token']) {
+        expect(jsonEncode(data), isNot(contains(secret)));
+      }
+      expect(campus, orders ? isEmpty : ['/dorm']);
+      if (scenario == '指定机位订单') {
+        expect(wire.paths, isEmpty);
+        expect(data['error'], contains('无法按楼层或机位筛选'));
+        expect(tools.sawExternalData, isFalse);
+      } else if (orders) {
+        expect(wire.paths, ['orders/running']);
+        if (scenario == '无订单') {
+          expect(data['count'], 0);
+          expect(turn.steps.single.success, false);
+        } else {
+          expect(data['items'].single['phase'], '洗衣中');
+          expect(data['items'].single['estimated_finish'], isNotNull);
+        }
+      } else if (scenario == '未指定' || scenario == '未绑定') {
+        expect(wire.paths, isEmpty);
+        expect(data['status'], contains(scenario == '未绑定' ? '绑定 U净' : '指定楼层'));
+        expect(turn.steps.single.skipped, true);
+      } else if (scenario == '空闲') {
+        expect(wire.paths,
+            ['devices/scanWasherCode', 'app/washer/devices/program/info']);
+        expect(data['items'].single, {'name': '快洗', 'minutes': 15, 'fen': 250});
+      } else {
+        expect(wire.paths, ['devices/scanWasherCode']);
+        if (scenario == '忙碌') {
+          expect(data['free'], false);
+          expect(data['estimated_free'], isNotNull);
+        } else {
+          expect(data['error'], contains('过期'));
+        }
+      }
+    });
+  }
+
+  test('二课区分未核实的空列表和已同步的零条活动', () {
+    final snapshot = ErkeSnapshot(
+        graduation: ErkeGraduationSummary.fromJson({'earnedTotal': 3}),
+        activitiesByYear: const {'2025-2026': []},
+        isPartial: true);
+    final incomplete = erkeToolResult(snapshot, {}, error: '第二课堂部分更新失败');
+    expect(incomplete['earned'], 3);
+    expect(incomplete['status'], contains('无法核实活动记录'));
+    expect(incomplete, isNot(contains('count')));
+    expect(incomplete, isNot(contains('activities')));
+    expect(erkeToolResult(snapshot, {'year': '2025'})['count'], 0);
+    expect(erkeToolResult(const ErkeSnapshot(), {})['count'], 0);
+  });
+
+  test('二课区分毕业总分、学年和分项缺口，活动筛选与分页不改变学校汇总', () {
+    final activities = [
+      for (var i = 0; i < 19; i++)
+        ErkeActivity(
+            item: '图书馆志愿服务 $i',
+            score: '0.5',
+            date: '2025-09-01',
+            category: '志愿公益'),
+      const ErkeActivity(
+          item: '讲座', score: '1', date: '2025-09-01', category: '思想成长'),
+    ];
+    final currentYear = ErkeYearlySummary.fromJson({
+      'year': '2025-2026',
+      'availableYears': ['2025-2026', '2024-2025', '2023-2024'],
+      'requiredTotal': 4,
+      'yearEarnedTotal': 3,
+      'minimumGap': 2,
+      'categories': [
+        {
+          'code': 'D',
+          'name': '志愿公益',
+          'yearEarned': 1,
+          'required': 3,
+          'cumulative': 4
+        }
+      ]
+    });
+    final snapshot = ErkeSnapshot(
+      graduation: ErkeGraduationSummary.fromJson({
+        'earnedTotal': 12,
+        'requiredTotal': 12,
+        'graduationGap': 2,
+        'officialConclusion': '尚未达标',
+        'categories': [
+          {'code': 'A', 'name': '思想成长', 'earned': 8, 'required': 6},
+          {'code': 'D', 'name': '志愿公益', 'earned': 4, 'required': 6}
+        ]
+      }),
+      yearly: currentYear,
+      yearlyByYear: {
+        '2024-2025': ErkeYearlySummary.fromJson(
+            {'year': '2024-2025', 'yearEarnedTotal': 6})
+      },
+      activities: activities,
+      activitiesByYear: {
+        '2025-2026': [activities.first],
+        '2024-2025': []
+      },
+      fetchedAt: DateTime(2026, 10, 1),
+    );
+    final all = erkeToolResult(snapshot, {});
+    expect(all['gap'], 2);
+    expect(all['percentage'], closeTo(83.33, .01));
+    expect(all['conclusion'], '尚未达标');
+    expect(all['yearly']['percentage'], 50);
+    expect(all['activities'], hasLength(16));
+    expect(all['count'], 20);
+    expect(all['next_offset'], 16);
+    final next = erkeToolResult(snapshot,
+        {'category': 'd类', 'query': '图书馆', 'offset': all['next_offset']});
+    expect(next['activities'], hasLength(3));
+    expect(next['activities'].first['score'], 0.5);
+    expect(next['categories'].single['gap'], 2);
+    expect(next['earned'], all['earned']);
+    expect(next, isNot(contains('next_offset')));
+    final wrongFilter = erkeToolResult(snapshot, {'category': '图书馆'});
+    expect(wrongFilter['status'], contains('活动名称用 query'));
+    expect(wrongFilter, isNot(contains('count')));
+    expect(erkeToolResult(snapshot, {'query': '游泳'})['count'], 0);
+    final year = erkeToolResult(snapshot, {'year': '2025', 'category': '志愿'});
+    expect(year['year'], currentYear.year);
+    expect(year['earned'], 3);
+    expect(year['categories'].single['cumulative'], 4);
+    expect(year['count'], 1);
+    for (final label in ['本学年', '2025—2026学年', '2025年至2026年']) {
+      expect(erkeToolResult(snapshot, {'year': label})['year'], '2025-2026');
+    }
+    expect(erkeToolResult(snapshot, {'year': '上学年'})['year'], '2024-2025');
+    final offline = erkeToolResult(snapshot, {'year': '本学年'}, error: '学校超时');
+    expect(offline, isNot(contains('earned')));
+    expect(offline['available_years'], currentYear.availableYears);
+    final historical = erkeToolResult(snapshot, {'year': '2024-2025'});
+    expect(historical['source'], 'cache');
+    expect(historical['synced_at'], isNull);
+    expect(historical['count'], 0);
+    expect(historical['activity_note'], contains('没有符合条件'));
+    final empty = erkeToolResult(snapshot, {'year': '2024', 'category': '志愿'});
+    expect(empty['count'], 0);
+    expect(empty, isNot(contains('status')));
+    final notSynced = erkeToolResult(snapshot, {'year': '2023'});
+    expect(notSynced['status'], contains('未同步'));
+    expect(notSynced, isNot(contains('count')));
+    expect(notSynced, isNot(contains('source')));
+    expect(erkeToolResult(snapshot, {'year': '2029'})['available_years'],
+        currentYear.availableYears);
+  });
+
+  const nqt = 'aaaa1111-bbbb-cccc-dddd-eeeeffffffff';
+  Future<Map<String, dynamic>> queryDryer(AgentTools tools) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final packets = <Map>[];
+    server.listen((r) async {
+      packets.add(jsonDecode(await utf8.decodeStream(r)));
+      final ask = packets.length == 1;
+      r.response.write(jsonEncode({
+        'choices': [
+          {
+            'message': ask
+                ? {
+                    'tool_calls': [
+                      {
+                        'id': 'scan1',
+                        'type': 'function',
+                        'function': {
+                          'name': 'get_dryer_status',
+                          'arguments': '{"scan":true}'
+                        }
+                      }
+                    ]
+                  }
+                : {'content': '右侧暂不可用。左侧可选 3 分钟，标价 0.60 元。'},
+            'finish_reason': ask ? 'tool_calls' : 'stop'
+          }
+        ]
+      }));
+      await r.response.close();
+    });
+    await HttpOverrides.runWithHttpOverrides(() async {
+      final run = CampusAgentRun(
+          tools: tools,
+          store: AgentStore(9),
+          previous: [],
+          temporary: true,
+          effort: null,
+          changed: () {},
+          config: AgentConfig({
+            'model': 'test',
+            'system_prompt': '仅回答本人请求',
+            'tools': {'get_dryer_status': '本人确认扫码后查询吹风机'},
+            'remaining': 5,
+            'unlimited': false,
+            'reset_at': '2098-03-01T00:00',
+            'budget': {
+              'timeout_seconds': 10,
+              'max_rounds': 4,
+              'max_tools_per_round': 3,
+              'max_calls': 4
+            }
+          }));
+      await run.execute(() async =>
+          _LocalEndpoint(Uri.parse('http://127.0.0.1:${server.port}/chat')));
+    }, _Loopback());
+    expect(tools.turn.error, isNull);
+    expect(packets, hasLength(2));
+    expect(packets.first['messages'].last['content'], tools.turn.question);
+    expect(
+        packets
+            .first['tools'].single['function']['parameters']['properties'].keys,
+        ['scan']);
+    expect(tools.turn.personal, true);
+    expect(tools.turn.answer, contains('0.60 元'));
+    for (final secret in [nqt, 'private-', 'fixture-token']) {
+      expect(
+          jsonEncode([packets, tools.turn.toJson()]), isNot(contains(secret)));
+    }
+    return jsonDecode(packets.last['messages'].last['content']);
+  }
+
+  final penguin = jsonEncode(
+      {'token': 'fixture-token', 'masked': '139****0000', 'name': '个人昵称'});
+  for (final scenario in [
+    '未签协议',
+    '未登录',
+    '未确认',
+    '损坏的登录记录',
+    '主动扫码',
+    '取消',
+    '切号',
+    '扫码时撤权',
+    '过期',
+    '待付订单',
+    '无机位',
+    '出错',
+    '苹果'
+  ]) {
+    test('吹风机 · $scenario 时按账号和设备平台查询，设备码不进对话', () async {
+      AppPlatforms.currentOverrides =
+          scenario == '苹果' ? AppPlatform.ios : AppPlatform.android;
+      addTearDown(() => AppPlatforms.currentOverrides = null);
+      FlutterSecureStorage.setMockInitialValues({
+        PenguinSession.key(10): penguin,
+        if (scenario != '未登录')
+          PenguinSession.key(9): scenario == '损坏的登录记录' ? '损坏' : penguin,
+      });
+      var current = true;
+      var confirmations = 0;
+      final wire = _DeviceWire((r) {
+        expect(r.method, 'POST');
+        expect(r.headers['Authorization'], 'fixture-token');
+        expect(r.headers.keys, isNot(contains('lat')));
+        if (scenario == '出错') {
+          return {'code': 888, 'msg': '错误 $nqt fixture-token'};
+        }
+        if (scenario == '过期') return {'code': 2};
+        if (scenario == '待付订单') return {'code': 2128};
+        if (r.path == '/goods/scan/v2') {
+          expect(Uri.splitQueryString(r.data)['NQT'], nqt);
+          if (scenario == '切号') current = false;
+          return {
+            'code': 0,
+            'data': {'id': 'private-goods'}
+          };
+        }
+        if (r.path == '/goods/normal/details') {
+          return {
+            'code': 0,
+            'data': {
+              'goodsId': 'private-goods',
+              'categoryCode': '03',
+              'payment': 'before',
+              'name': '吹风机 $nqt 139****0000',
+              'orgName': '甲楼二层',
+              'orgId': 'private-shop',
+              'imei': 'private-imei'
+            }
+          };
+        }
+        expect(r.path, '/goods/normal/skus');
+        if (scenario == '无机位') return {'code': 0, 'data': []};
+        return {
+          'code': 0,
+          'data': [
+            {
+              'skuId': 'private-left',
+              'name': '左侧',
+              'extAttr': {
+                'perPrice': [
+                  {'time': 3, 'price': '0.60'}
+                ]
+              }
+            },
+            {'skuId': 'private-right', 'name': '右侧', 'stockState': 0}
+          ]
+        };
+      });
+      final turn = AgentTurn('帮我扫一下这台吹风机，右边能用吗？三分钟多少钱？');
+      late final AgentTools tools;
+      tools = await planTools(Dio(), turn,
+          current: () => current,
+          agreed: () => scenario != '未签协议',
+          scan: () async {
+            confirmations++;
+            if (scenario == '扫码时撤权') {
+              await tools.access.prefs.setBool('allowed', false);
+            }
+            return scenario == '取消' ? null : nqt;
+          },
+          adapter: wire);
+      final response = scenario == '主动扫码'
+          ? queryDryer(tools)
+          : readTool(tools, 'get_dryer_status', {'scan': scenario != '未确认'});
+      if (scenario == '切号' || scenario == '扫码时撤权') {
+        await expectLater(response, throwsA(isA<AiEndpointException>()));
+        expect(wire.paths, scenario == '切号' ? ['/goods/scan/v2'] : isEmpty);
+        expect(turn.sourceNotes, isEmpty);
+        return;
+      }
+      final data = await response;
+      if (scenario == '损坏的登录记录') {
+        expect(
+            await const FlutterSecureStorage().read(key: PenguinSession.key(9)),
+            '损坏');
+      }
+      for (final raw in [
+        nqt,
+        'private-',
+        'fixture-token',
+        '个人昵称',
+        '139****0000'
+      ]) {
+        expect(jsonEncode(data), isNot(contains(raw)));
+        expect(turn.steps.single.detail, isNot(contains(raw)));
+      }
+      if (scenario == '主动扫码') {
+        expect(wire.paths,
+            ['/goods/scan/v2', '/goods/normal/details', '/goods/normal/skus']);
+        expect(data['shop'], '甲楼二层');
+        expect(data['available_count'], 1);
+        expect(data['sides'][0]['tiers'].single, {'minutes': 3, 'fen': 60});
+        expect(data['sides'][1]['available'], false);
+        expect(turn.sourceNotes.values.single, contains('胖乖生活'));
+      } else if (scenario == '无机位') {
+        expect(data['status'], contains('未返回机位'));
+        expect(data, isNot(contains('available_count')));
+        expect(turn.steps.single.skipped, true);
+      } else if (const ['出错', '待付订单', '过期'].contains(scenario)) {
+        expect(
+            data['error'],
+            contains(switch (scenario) {
+              '过期' => '重新登录',
+              '待付订单' => '待付订单',
+              _ => '吹风'
+            }));
+        expect(
+            await const FlutterSecureStorage().read(key: PenguinSession.key(9)),
+            penguin);
+        expect(wire.paths, ['/goods/scan/v2']);
+      } else {
+        expect(wire.paths, isEmpty);
+        expect(confirmations, scenario == '取消' ? 1 : 0);
+        expect(
+            data['status'],
+            contains(switch (scenario) {
+              '未签协议' => '基础协议',
+              '未登录' || '损坏的登录记录' => '胖乖生活账号',
+              '取消' => '取消',
+              '苹果' => '支付宝小程序',
+              _ => '扫码'
+            }));
+      }
+    });
+  }
+
+  testWidgets('扫码前要本人确认，取消查询或返回不打开相机', (tester) async {
+    await tester
+        .pumpWidget(const MaterialApp(home: Scaffold(body: Text('测试对话'))));
+    for (final stop in [false, true]) {
+      final token = CancelToken();
+      final result = scanAgentDryer(tester.element(find.text('测试对话')), token);
+      await tester.pumpAndSettle();
+      expect(find.text('扫码查询吹风机？'), findsOneWidget);
+      expect(find.textContaining('设备码和登录凭据不会发给模型'), findsOneWidget);
+      if (stop) {
+        token.cancel();
+      } else {
+        await tester.tap(find.text('取消'));
+      }
+      await tester.pumpAndSettle();
+      expect(await result, isNull);
+      expect(find.text('去扫码'), findsNothing);
+    }
+  });
 
   test('考试提案不会丢掉第二张图片或把长文发给识别器', () async {
     final photo = (bytes: Uint8List(1), path: 'test');
@@ -1553,10 +2508,13 @@ void registerCampusToolTests(
     }
   });
 
-  for (final scenario in ['拒绝', '未绑定', '无反馈', '本楼反馈']) {
+  for (final scenario in ['拒绝', '未绑定', '无反馈', '过期反馈', '本楼反馈', '混合品牌']) {
     test('洗衣仅查询授权楼栋最近共享的已上线机位 · $scenario', () async {
       final dio = Dio();
       final turn = AgentTurn('本楼洗衣机空闲吗');
+      final observed = DateTime.now().subtract(scenario == '过期反馈'
+          ? const Duration(minutes: 2)
+          : const Duration(seconds: 20));
       final tools = await build(dio, turn, current: () => true);
       await tools.access.prefs.remove(tools.access.key);
       final requested = <String>[];
@@ -1572,6 +2530,15 @@ void registerCampusToolTests(
                 ],
                 if (scenario != '未绑定') 'home_id': 9,
                 'devices': [
+                  if (scenario == '混合品牌')
+                    {
+                      'code': '隐私编号5',
+                      'building_id': 9,
+                      'floor': 2,
+                      'position': 5,
+                      'brand': 'weimaqi',
+                      'device': 'washer',
+                    },
                   for (var i = 1; i <= 4; i++)
                     {
                       'code': '隐私编号$i',
@@ -1587,12 +2554,12 @@ void registerCampusToolTests(
                 'estimates': <String, dynamic>{},
                 'own': [],
                 'observations': [
-                  if (scenario == '本楼反馈')
+                  if (const ['本楼反馈', '混合品牌', '过期反馈'].contains(scenario))
                     for (var i = 1; i <= 4; i++)
                       {
                         'code': '隐私编号$i',
                         'free': true,
-                        'observed_at': '2026-12-21T10:01:02',
+                        'observed_at': observed.toUtc().toIso8601String(),
                       }
                 ]
               };
@@ -1617,14 +2584,18 @@ void registerCampusToolTests(
       } else {
         expect(requested, ['/dorm', '/laundry/live']);
         expect(data['source'], contains('共享'));
-        expect(data['unknown_count'], scenario == '无反馈' ? 1 : 0);
-        if (scenario == '无反馈') {
+        expect(data['unknown_count'], scenario == '本楼反馈' ? 0 : 1);
+        if (scenario == '无反馈' || scenario == '过期反馈') {
           expect(data['items'], isEmpty);
           expect(data['status'], contains('无法判断'));
+          expect(data['action'], contains('绑定 U净'));
         } else {
+          if (scenario == '混合品牌') expect(data['note'], contains('维码器'));
           expect(data['items'].single['position'], 1);
-          expect(data['items'].single['observed_at'], contains('10:01:02'));
-          expect(turn.sourceNotes.values.single, contains('2026-12-21 10:01'));
+          expect(
+              data['items'].single['observed_at'], observed.toIso8601String());
+          expect(turn.sourceNotes.values.single,
+              contains(observed.toString().substring(0, 16)));
           expect(data['free_count'], 1);
         }
       }

@@ -89,7 +89,16 @@ Future<Completion> runAgent(
   return AgentRuntime(
     tools: [
       ReadTool(
-        toolSchema('calculate', '计算', {}),
+        toolSchema('calculate', '计算', {
+          'expr': {
+            'type': 'object',
+            'properties': {
+              'op': {'type': 'string'},
+              'args': {'type': 'array', 'items': {'type': 'number'}},
+            },
+            'required': ['op', 'args'],
+          },
+        }),
         '计算',
         (args) => jsonEncode({
           'value': (args['expr']['args'] as List).reduce((a, b) => a + b),

@@ -207,6 +207,29 @@ extension _Reads on AgentTools {
   Future<Object> _remoteData(String name, Data args) async {
     final q = (args['query'] as String? ?? '').trim();
     switch (name) {
+      case 'get_campus_polls':
+        final page = await PollService(_campusApi).listPolls(
+            sort: args['sort'] ?? 'latest',
+            category: args['category'] ?? 'all',
+            limit: 8);
+        final items = [
+          for (final post in page.items)
+            if (post.pollMeta case final poll?)
+              {
+                'title': post.title.characters.take(100).join(),
+                'participants': poll.participantCount,
+                if (poll.endsAt.millisecondsSinceEpoch > 0)
+                  'ends_at': poll.endsAt.toLocal().toIso8601String(),
+                if (poll.isClosed) 'closed': true,
+              }
+        ];
+        return {
+          'source': '校园 → 工具箱 → 投票',
+          'queried_at': DateTime.now().toIso8601String(),
+          'count': items.length,
+          'total': page.matchedTotal ?? page.total,
+          'items': items,
+        };
       case 'search_teams':
         final page = await TeamRecruitmentService(_campusApi).list(
             keyword: q, availableOnly: true, limit: 8, cancelToken: cancel);
@@ -378,64 +401,36 @@ extension _Reads on AgentTools {
     }
   }
 
-  Future<Data> _laundry() async {
-    final repository = LaundryRepository(dio, _session);
-    try {
-      final home = await repository.home();
-      final id = home.homeId;
-      if (id == null) return {'status': '请先到宿舍设备页设置住处'};
-      if (!home.buildings.any((b) => b.id == id && b.active)) {
-        return {'status': '该楼栋暂停服务，请到宿舍设备页核对'};
-      }
-      // dryer 在宿舍设备里指吹风机。只有已上线的 U净 洗衣机有本楼共享状态。
-      final washers = home.machines(DormDevice.washer).where(
-          (w) => w.building == id && !w.pending && w.brand == DormBrand.ujing);
-      if (washers.isEmpty) return {'status': '本楼尚无已上线的 U净 洗衣机'};
-      if (!_active()) throw const AiEndpointException('会话已结束');
-      final live = await repository.live();
-      if (!_active()) throw const AiEndpointException('会话已结束');
-      final observations = [
-        for (final w in washers)
-          if (live.observations[w.code] case final observation?)
-            (washer: w, free: observation.free, at: observation.at)
-      ];
-      final free = observations.where((o) => o.free);
-      final ordered = free.followedBy(observations.where((o) => !o.free));
-      if (observations.isNotEmpty) {
-        final latest = observations
-            .map((o) => o.at)
-            .reduce((a, b) => a.isAfter(b) ? a : b);
-        turn.sourceNotes['get_laundry_status'] =
-            '洗衣机 · 同楼共享，最新反馈 ${_stamp(latest)}';
-      } else {
-        turn.sourceNotes['get_laundry_status'] = '洗衣机 · 本楼近两分钟无共享反馈';
-      }
-      return {
-        'source': '本楼同学近两分钟共享的 U净 洗衣机反馈，未经平台核验，以现场为准',
-        'queried_at': DateTime.now().toIso8601String(),
-        'unknown_count': washers.length - observations.length,
-        'free_count': free.length,
-        'count': observations.length,
-        if (observations.isEmpty) 'status': '本楼暂无近期反馈，无法判断是否空闲',
-        'items': [
-          for (final o in ordered.take(8))
-            {
-              'floor': o.washer.floor,
-              'position': o.washer.position,
-              'free': o.free,
-              'observed_at': o.at.toIso8601String()
-            }
-        ],
-      };
-    } finally {
-      repository.dispose();
-    }
-  }
-
   Future<Object> _localData(String name, Data args) async {
     switch (name) {
-      case 'get_laundry_status':
-        return _laundry();
+      case 'get_lottery_status':
+        try {
+          final response = await LotteryRepository(_campusApi).current();
+          final data = response.data as Data;
+          final raw = data['event'];
+          if (raw is! Data ||
+              raw['status'] is! int ||
+              DateTime.tryParse('${raw['draw_time']}') == null) {
+            return {'error': '抽奖信息不完整，请到校园 → 工具箱 → 抽奖查看'};
+          }
+          final event = LotteryEvent.fromJson(raw);
+          return {
+            'source': '校园 → 工具箱 → 抽奖',
+            'queried_at': DateTime.now().toIso8601String(),
+            'title': hideContacts(name, event.title),
+            'prize': hideContacts(name, event.prizeName),
+            'draw_at': event.drawTime.toLocal().toIso8601String(),
+            'state': event.statusLabel,
+            if (data['joined'] is bool) 'joined': data['joined'],
+            if (data['participant_count'] is int)
+              'participants': data['participant_count'],
+          };
+        } on DioException catch (error) {
+          if (error.response?.data case {'code': 'lottery_not_found'}) {
+            return {'status': '校园 → 工具箱 → 抽奖暂无活动'};
+          }
+          rethrow;
+        }
       case 'get_schedule':
       case 'find_free_slots':
       case 'get_exams':
@@ -612,27 +607,7 @@ extension _SchoolResults on _SchoolReads {
           }
         };
       case 'get_erke':
-        final data = _erke;
-        if (data == null) return _missing('第二课堂');
-        return {
-          ..._source(_erkeDate, errors.single),
-          'scope': '已同步活动记录，不含开放报名列表',
-          if (data.isPartial) 'partial': '上次同步有部分页面失败',
-          'earned': data.graduation?.earnedTotal,
-          'gap': data.graduation?.graduationGap,
-          if (data.graduation case final summary?)
-            'categories': erkeCategories(summary),
-          'count': data.activities.length,
-          'activities': [
-            for (final a in data.activities.take(16))
-              {
-                'item': a.item,
-                'date': a.date,
-                'category': a.category,
-                'score': a.score
-              }
-          ]
-        };
+        return _erkeResult(args, errors.single);
       case 'check_graduation_requirements':
         final rules = _credits?.data;
         final erke = _erke?.graduation;

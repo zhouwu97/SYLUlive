@@ -1,4 +1,5 @@
 import 'package:agent_core/agent_core.dart' show Data;
+import '../../platform/contracts/preferences_store.dart';
 
 import '../campus_data/storage/account_scoped_snapshot_store.dart';
 import '../campus_data/storage/personal_snapshot_models.dart';
@@ -31,6 +32,8 @@ class AgentStore {
 
   /// 是否使用记忆，从未选择时没有值。
   static String memoryKey(int user) => 'agent_memory_$user';
+  static String lessonChecksKey(int? user) =>
+      'device_agent_lesson_checks_v1_${user ?? "offline"}';
 
   final memories = <AgentMemory>[];
   final chats = <Data>[];
@@ -108,7 +111,7 @@ class AgentStore {
 
   Future<void> saveChat(Data chat) async {
     await ready;
-    if (broken) return;
+    if (broken) throw StateError('历史读取失败');
     final old = chats.where((c) => c['id'] == chat['id']).firstOrNull;
     chats
       ..remove(old)
@@ -155,5 +158,9 @@ class AgentStore {
   }
 
   /// 注销账号时连同密钥一起删除。
-  Future<void> clearAll() => _vault.clearUser();
+  Future<void> clearAll() async {
+    await _vault.clearUser();
+    final prefs = await AppPreferencesStore.getInstance();
+    await prefs.remove(lessonChecksKey(user));
+  }
 }

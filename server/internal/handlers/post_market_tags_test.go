@@ -17,6 +17,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"shenliyuan/internal/models"
@@ -191,6 +192,11 @@ func newMarketTagsTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("get database connection pool: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&models.AcademicAccountConfig{}, &models.WaterTeamRecruitment{}, &models.WaterTeamApplication{},
 		&models.User{},
 		&models.AcademicIdentityBinding{},
@@ -238,7 +244,7 @@ func createMarketTagsTestUser(t *testing.T, db *gorm.DB, studentID string) model
 
 func createMarketTagsTestImage(t *testing.T, db *gorm.DB, uploaderID uint) models.File {
 	t.Helper()
-	filename := fmt.Sprintf("market-image-%d-%d.png", uploaderID, time.Now().UnixNano())
+	filename := fmt.Sprintf("market-image-%d-%s.png", uploaderID, uuid.NewString())
 	if err := os.WriteFile(filepath.Join(os.Getenv("UPLOAD_DIR"), filename), []byte("test image"), 0o600); err != nil {
 		t.Fatalf("write market image: %v", err)
 	}

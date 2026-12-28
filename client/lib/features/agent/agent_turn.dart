@@ -7,6 +7,9 @@ import 'agent_consent.dart';
 import 'agent_memory.dart' show recallName;
 import 'agent_skills.dart';
 import 'agent_store.dart';
+import 'agent_study.dart';
+import 'figure/blocks.dart';
+import 'lesson.dart';
 
 String weekday(DateTime day) => '周${'一二三四五六日'[day.weekday - 1]}';
 String clock(DateTime date) => date.toIso8601String().substring(11, 16);
@@ -17,6 +20,24 @@ String stepSummary(String name, Object? result) {
   }
   if (name == loadSkillName) return '';
   if (result case {'status': String status}) return status;
+  if (result case {'free_count': int free, 'unknown_count': int unknown}) {
+    return '$free 台空闲反馈，$unknown 台无反馈';
+  }
+  if ((name, result)
+      case (
+        'get_erke',
+        {'earned': num earned, 'required': num required, 'count': int count}
+      )) {
+    return '$earned / $required 学分 · $count 项活动';
+  }
+  if (result case {'sides': List sides}) {
+    final idle = sides.where((s) => s['available'] == true).length;
+    return '${sides.length} 个机位 · $idle 个可用';
+  }
+  if (result case {'items': List items}) return '${items.length} 条';
+  if (result case {'rows': List rows}) {
+    return '${result['count'] ?? rows.length} 行';
+  }
   if (name == 'calculate_academics' && result is Map) {
     final gpa = result['gpa'];
     return gpa is num ? gpa.toStringAsFixed(2) : '无可计算课程';
@@ -79,16 +100,70 @@ String stepQuery(Data args) {
     if (args['minutes'] case final int minutes when minutes > 1)
       '至少 $minutes 分钟',
     args['query'] ?? args['course'] ?? args['title'],
+    args['category'],
+    if (args['floor'] != null) '${args['floor']} 楼',
+    if (args['position'] != null) '${args['position']} 号位',
+    if (args['scan'] == true) '确认后扫码',
+    switch (args['view']) {
+      'programs' => '程序和价格',
+      'orders' => '本人进度',
+      'devices' => '已登记机位',
+      _ => null,
+    },
     if (args['year'] != null) '${args['year']} 学年',
     if (args['target_gpa'] != null) '目标 ${args['target_gpa']}',
   ].nonNulls.where((v) => '$v'.trim().isNotEmpty).join('，');
 }
 
-List<String> followUps(Iterable<String> names) {
-  if (names.contains('find_free_slots')) return ['后天呢？', '这周哪天最空？'];
-  if (names.contains('get_exams')) return ['哪门最近？'];
-  if (names.contains('search_competitions')) return ['哪些适合大一？'];
-  if (names.contains('get_schedule')) return ['明天的课呢？'];
+List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
+  final turn = turns.last;
+  if (!turn.done || turn.error != null) return const [];
+  if (turn.study case final path?) {
+    final quiz = turn.answer.contains('<quiz ');
+    return [
+      if (!quiz && path.intent != StudyIntent.hint) '出几道同类练习题',
+      if (path.intent != StudyIntent.hint &&
+          path.intent != StudyIntent.practice)
+        '换个例子讲讲',
+    ];
+  }
+  final names = turn.steps.where((s) => s.success == true).map((s) => s.name);
+  final questions = turns.reversed
+      .take(3)
+      .map((t) => t.question.replaceAll(RegExp(r'[\s，。、！？,.!?]'), ''));
+  bool asked(String pattern) => questions.any(RegExp(pattern).hasMatch);
+  if (names.contains('get_erke')) {
+    return [
+      if (visual &&
+          turn.answer.contains('```figure') &&
+          turn.answer.contains(RegExp(r'<chart\s+type="bar"')) &&
+          turn.answer.contains(RegExp(r'data_\d+_get_erke\b')))
+        '改成折线图',
+      if (!asked('缺|还差|没修')) '我还差哪几项学分？',
+      if (!asked('活动')) '有哪些近期活动？',
+    ];
+  }
+  if (names.contains('get_laundry_status') && !asked('进度|剩余|还要多久')) {
+    return ['我的洗衣进度怎么样了？'];
+  }
+  if (names.contains('find_free_slots')) {
+    return [
+      if (!asked('后天|后日')) '后天呢？',
+      if (!asked(r'^(?!.*[上下]个?(周|星期|礼拜)).*'
+          r'(最(有空|空|闲|清闲|轻松)|课最少|最少课|'
+          r'(空|闲|自由时间).*最[多长]|最[多长].*[空闲])'))
+        '这周哪天最空？'
+    ];
+  }
+  if (names.contains('get_exams')) {
+    return [if (!asked('最近|最早|先考|下一[场门次]|第[一1][场门]')) '哪门最近？'];
+  }
+  if (names.contains('search_competitions')) {
+    return [if (!asked('大[一1]|新生|一年级')) '哪些适合大一？'];
+  }
+  if (names.contains('get_schedule')) {
+    return [if (!asked('明天|明日|明早|明晚')) '明天的课呢？'];
+  }
   return const [];
 }
 
@@ -121,6 +196,10 @@ class AgentTurn {
   AgentTurn(this.question,
       {this.photos = const [], this.file, this.lostPhotos = 0, this.lostFile});
   final String question;
+  StudyPath? study;
+  int? lesson;
+  List<int>? mistakes;
+  final studyProgress = <String, List<int>>{};
   final List<AgentPhoto> photos;
   final AgentFile? file;
 
@@ -161,6 +240,7 @@ class AgentTurn {
         final name = fn['name'] as String;
         if (!readable(name) || row['tool_call_id'] != call['id']) continue;
         final result = jsonDecode(row['content']);
+        if (result is Map) result.remove('figure_ref');
         if (result is Map &&
             (result.containsKey('error') || result['status'] != null)) {
           continue;
@@ -186,6 +266,7 @@ class AgentTurn {
   }
 
   bool personal = false;
+  bool deviceData = false;
   bool sourcesKnown = true;
   bool needsConsent(String? target) => personal || recipient != target;
   bool canResend(String? target, AgentAccess access) =>
@@ -223,7 +304,8 @@ class AgentTurn {
 
   bool get attached => photos.isNotEmpty || file != null;
 
-  List<Data> history({List<Data> replay = const [], int index = 0}) {
+  List<Data> history(
+      {String? historyAnswer, List<Data> replay = const [], int index = 0}) {
     if (!done || error != null) return const [];
     final checked = {
       for (final step in steps)
@@ -237,7 +319,10 @@ class AgentTurn {
       {
         'role': 'user',
         'content': [
-          question,
+          if (study?.intent == StudyIntent.next)
+            '〔上次已继续学习，成绩和错题未重发〕'
+          else
+            question,
           if (photos.isNotEmpty || lostPhotos > 0)
             '（当时附有 ${photos.length + lostPhotos} 张照片，未随历史保留）',
           if (file?.name ?? lostFile case final name?) '（当时附有文件《$name》，未随历史保留）',
@@ -265,7 +350,10 @@ class AgentTurn {
               {'queried_at': query['queried_at'], 'data': query['data']})
         },
       ],
-      {'role': 'assistant', 'content': answer},
+      {
+        'role': 'assistant',
+        'content': historyAnswer ?? summarizeTraces(answer)
+      },
       if (checked.isNotEmpty)
         {
           'role': 'system',
@@ -277,7 +365,11 @@ class AgentTurn {
   /// 存入本机历史。思考过程、照片和文件正文不保存，提案过期后也不能再执行。
   Data toJson() => {
         'question': question,
-        'answer': answer,
+        'answer': summarizeTraces(answer),
+        if (study != null) 'studyPath': study!.toJson(),
+        if (lesson != null) 'lesson': lesson,
+        if (mistakes != null) 'mistakes': mistakes,
+        if (studyProgress.isNotEmpty) 'study': studyProgress,
         'ms': elapsed.inMilliseconds,
         'photos': photos.length + lostPhotos,
         'file': file?.name ?? lostFile,
@@ -285,6 +377,7 @@ class AgentTurn {
         if (sourcesKnown)
           'context': {
             'personal': personal,
+            if (deviceData) 'devices': true,
             if (recipient != null) 'recipient': recipient,
             if (queries.isNotEmpty) 'queries': queries,
             'memories': memorySources.toList(),
@@ -314,7 +407,9 @@ class AgentTurn {
         lostPhotos: data['photos'], lostFile: data['file'])
       ..watch.stop()
       ..done = true
-      ..answer = data['answer']
+      ..answer = summarizeTraces(data['answer'])
+      ..lesson = data['lesson']
+      ..mistakes = (data['mistakes'] as List?)?.cast<int>()
       .._elapsed = Duration(milliseconds: data['ms'])
       .._hadProposal = data['proposal']
       ..busy = [
@@ -332,9 +427,25 @@ class AgentTurn {
               editable: false)
       ];
     final sources = data['context'];
+    if (data['studyPath'] case final Map path) {
+      turn.study = StudyPath.fromJson(path);
+    } else if (turn.lesson == null) {
+      turn.study = StudyPath.forExercise(turn.answer, material: turn.lost);
+    }
+    if (data['study'] case final Map progress) {
+      for (final entry in progress.entries) {
+        final value = entry.value;
+        if (value is List && value.every((i) => i is int)) {
+          turn.studyProgress[entry.key] = value.cast<int>();
+        }
+      }
+    }
     turn.sourcesKnown = sources != null;
     if (sources != null) {
       turn.personal = sources['personal'];
+      turn.deviceData = sources['devices'] == true ||
+          (data['steps'] as List)
+              .any((s) => s['ok'] == true && s['name'] == 'get_laundry_status');
       turn.recipient = sources['recipient'];
       turn.queries.addAll(List<Data>.from(sources['queries'] ?? const []));
       turn.memorySources.addAll(List<int>.from(sources['memories']));
@@ -366,6 +477,11 @@ class AgentTurn {
       cards[name] = result!;
     }
     if (result is Map) {
+      if (const {'get_water_status', 'get_dryer_status', 'get_laundry_status'}
+          .contains(name)) {
+        missing[name] = ['宿舍设备'];
+        return;
+      }
       // 步骤收起后仍显示实际来源，毕业要求按系统分别标注。
       final sources = result['sources'];
       for (final source in schoolSources[name] ?? const <String>[]) {
@@ -383,6 +499,10 @@ class AgentTurn {
         }
       }
       missing[name] = [
+        if (name == 'get_erke' &&
+            result['status'] != '未同步' &&
+            (result['action'] != null || result['partial'] != null))
+          '二课分',
         if (result['status'] == '未同步')
           switch (name) {
             'get_exams' => '考试安排',
@@ -411,6 +531,12 @@ class AgentTurn {
     cancelWait();
     done = true;
     error = failure;
+    if (failure == null && lesson == null) {
+      // 每份新题单或推演按实际回复划分。普通追问保留上一份上下文。
+      if (study == null || study?.intent == StudyIntent.follow) {
+        study = StudyPath.forExercise(answer, material: attached) ?? study;
+      }
+    }
     for (final step in steps.where((s) => s.success == null)) {
       step
         ..finish(false)

@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/dorm_devices/dorm_devices_screen.dart';
-import 'package:shenliyuan/features/dorm_devices/dorm_found.dart';
 import 'package:shenliyuan/features/dorm_devices/dorm_platform.dart';
 import 'package:shenliyuan/features/dorm_devices/dryer_section.dart';
 import 'package:shenliyuan/features/dorm_devices/laundry_controller.dart';
@@ -32,6 +31,7 @@ import 'package:shenliyuan/platform/contracts/reminder_notification_client.dart'
 import 'package:shenliyuan/platform/contracts/secure_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/screens/scan_screen.dart';
 
 import '../../../tool/dryer_demo.dart' as demo;
 import '../../helpers/golden_test_app.dart';
@@ -1028,16 +1028,67 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // 扫码页里改用手输编号，不依赖相机。
-  Future<void> enterCode(WidgetTester tester, String code,
+  void frame(String code) {
+    _Camera.seen.add(BarcodeCapture(
+        barcodes: [Barcode(rawValue: code, format: BarcodeFormat.qrCode)]));
+  }
+
+  Future<void> scanCode(WidgetTester tester, String code,
       {String via = '扫码洗衣'}) async {
     await tap(tester, via);
-    await tester.tap(find.byTooltip('输入编号'));
+    expect(find.byTooltip('输入编号'), findsNothing);
+    frame(code);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), code);
-    await tester.pump();
-    await tap(tester, '查这台');
   }
+
+  testWidgets('校园和桌面扫码打开对应设备，重复帧不重复弹窗', (tester) async {
+    final auth = _Auth(campus);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+        value: auth,
+        child: GoldenTestApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => ScanScreen.open(Navigator.of(context)),
+                        child: const Text('打开扫一扫')))))));
+    await tap(tester, '打开扫一扫');
+    expect(find.text('扫一扫'), findsOneWidget);
+    expect(find.byTooltip('粘贴同步链接'), findsNothing);
+    frame(washerLink(_code).toString());
+    frame(washerLink(_code).toString());
+    await tester.pumpAndSettle();
+    expect(find.text('设备尾号 0001'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DormDevicesPage), findsOneWidget);
+    expect(find.text('设备尾号 0001'), findsNothing);
+    expect(find.byType(MobileScanner), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, '打开扫一扫');
+    auth.changeAccount(auth.user);
+    frame(_penguin);
+    await tester.pumpAndSettle();
+    expect(find.text('账号已切换，请重新扫码'), findsOneWidget);
+    expect(find.byType(DormDevicesPage), findsNothing);
+    await tap(tester, '打开扫一扫');
+    frame(_penguin);
+    await tester.pumpAndSettle();
+    expect(find.text('胖乖生活手机号登录'), findsOneWidget);
+    expect(find.text('打开支付宝小程序'), findsNothing);
+    auth.changeAccount(null);
+    await tester.pumpAndSettle();
+    expect(find.text('胖乖生活手机号登录'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, '打开扫一扫');
+    frame(_penguin);
+    await tester.pumpAndSettle();
+    expect(find.text('登录沈理校园'), findsOneWidget);
+    expect(find.text('胖乖生活手机号登录'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('关闭 U净 查询时，收藏、菜单和前台恢复均不显示查询或发请求', (tester) async {
     FlutterSecureStorage.setMockInitialValues(
@@ -1067,7 +1118,7 @@ void main() {
 
     expectLocalOnly();
     expect(find.text('打开 U净'), findsOneWidget);
-    await enterCode(tester, washerLink(_code).toString());
+    await scanCode(tester, washerLink(_code).toString());
     expectLocalOnly();
     expect(find.text('设备尾号 0001'), findsOneWidget);
     await tap(tester, '设为常用');
@@ -1108,17 +1159,16 @@ void main() {
     addTearDown(() => ExternalNavigator.register(previous));
     await open(tester, compact: true);
     await tap(tester, '扫码看看');
-    await tester.tap(find.byTooltip('输入编号'));
+    expect(find.text('支持洗衣机、吹风机和课表同步码'), findsOneWidget);
+    expect(find.byTooltip('输入编号'), findsNothing);
+    expect(find.byTooltip('相册'), findsOneWidget);
+    expect(find.byTooltip('手电筒'), findsOneWidget);
+    frame('https://example.org/?cd=$_code');
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.byType(TextField), 'https://example.org/?cd=$_code');
-    await tester.pump();
-    await tap(tester, '查这台');
-    expect(find.textContaining('18 位数字'), findsOneWidget);
-    await tester.enterText(
-        find.byType(TextField), washerLink(_code).toString());
-    await tester.pump();
-    await tap(tester, '查这台');
+    expect(find.text('还不认识这个码'), findsOneWidget);
+    await tap(tester, '继续扫码');
+    frame(washerLink(_code).toString());
+    await tester.pumpAndSettle();
     expect(find.text('设备尾号 0001'), findsOneWidget);
     expect(external.links, isEmpty);
     await tap(tester, '支付宝打开 U净');
@@ -1137,12 +1187,8 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({'ujing_session_42': 'fixture'});
     await open(tester);
     await tap(tester, '扫码洗衣');
-    await tester.tap(find.byTooltip('输入编号'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), _code);
-    await tester.pump();
     http.pending = Completer<void>();
-    await tester.tap(find.text('查这台'));
+    frame(_code);
     await tester.pump();
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 300));
@@ -1160,13 +1206,13 @@ void main() {
     FlutterSecureStorage.setMockInitialValues(
         {'ujing_session_42': 'old-fixture'});
     await open(tester);
-    await enterCode(tester, _busy.code);
+    await scanCode(tester, _busy.code);
     expect(find.text('使用中'), findsOneWidget);
     expect(find.text('空出来提醒我'), findsNothing);
     expect(http.calls.last.path, 'devices/scanWasherCode');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await enterCode(tester, _code);
+    await scanCode(tester, _code);
     await tap(tester, '超强洗');
     expect(find.textContaining('价格缺失'), findsNothing);
     expect(find.textContaining('已停用'), findsNothing);
@@ -1198,7 +1244,7 @@ void main() {
     api.checkoutEnabled = true;
     FlutterSecureStorage.setMockInitialValues({'ujing_session_42': 'fixture'});
     await open(tester, compact: compact);
-    await enterCode(tester, _code);
+    await scanCode(tester, _code);
     await tap(tester, '超强洗');
   }
 
@@ -2015,7 +2061,7 @@ void main() {
           });
           return {
             'code': 0,
-            'data': {'token': 'fixture-token'}
+            'data': {'forcedBind': false, 'token': 'fixture-token'}
           };
         case '/user/info':
           expect(options.headers['Authorization'], 'fixture-token');
@@ -2090,6 +2136,72 @@ void main() {
     expect(restored.profile!.maskedPhone, '138****8000');
     expect(restored.profile!.name, '小沈');
     expect(restoredWire.calls, isEmpty);
+  });
+
+  test('胖乖仅接受无需绑定且号码一致的会话，绑定状态不明时不保存', () async {
+    for (final (forced, token, info, error) in [
+      (true, null, <String, Object>{}, 'bindRequired'),
+      (
+        true,
+        'pending',
+        {'forcedBind': false, 'phone': '13800005678'},
+        'bindRequired'
+      ),
+      (
+        false,
+        'pending',
+        {'forcedBind': true, 'phone': '13800005678'},
+        'bindRequired'
+      ),
+      (null, 'unknown', {'phone': '13800005678'}, 'bindUnknown'),
+      (false, 'pending', {'phone': '13800000000'}, 'phoneMismatch'),
+      (false, 'pending', {'phone': '138****0000'}, 'phoneMismatch'),
+      (null, 'active', {'forcedBind': false, 'phone': '13800005678'}, null),
+      (false, 'active', {'phone': '138****5678'}, null),
+      (false, 'active', {'phone': '+86 138-0000-5678'}, null),
+      (false, 'active', {'phone': 13800005678}, null),
+    ]) {
+      final secrets = MemorySecretStore();
+      final wire = _PenguinWire((options) => {
+            'code': 0,
+            'data': switch (options.path) {
+              '/common/isNeedCaptcha' => false,
+              '/user/reg' => {
+                  if (forced != null) 'forcedBind': forced,
+                  'token': token
+                },
+              '/user/info' => info,
+              _ => throw StateError(options.path),
+            },
+          });
+      final session = PenguinSession(
+          account: 42,
+          isCurrent: () => current,
+          secrets: secrets,
+          gateway: PenguinGateway(
+              dio: Dio(BaseOptions(baseUrl: penguinApiBase))
+                ..httpClientAdapter = wire));
+      addTearDown(session.dispose);
+      await session.init();
+      final result = session.signIn('13800005678', '0000', dark: false);
+      final success = error == null;
+      if (success) {
+        await result;
+      } else {
+        await expectLater(
+            result,
+            throwsA(
+                isA<PenguinFailure>().having((e) => e.code, 'code', error)));
+      }
+      expect(session.signedIn, success);
+      expect(await secrets.read(PenguinSession.key(42)),
+          success ? isNotNull : isNull);
+      expect(wire.calls.map((r) => r.path), [
+        '/common/isNeedCaptcha',
+        '/user/reg',
+        if (forced != true) '/user/info',
+      ]);
+    }
   });
 
   test('胖乖会话完成选机、报价、定位下单和支付宝付款', () async {
@@ -2256,7 +2368,7 @@ void main() {
               case '/user/reg':
                 return {
                   'code': 0,
-                  'data': {'token': 'new-token'}
+                  'data': {'forcedBind': false, 'token': 'new-token'}
                 };
               case '/user/info':
                 return {
@@ -2360,7 +2472,7 @@ void main() {
           'data': switch (options.path) {
             '/common/isNeedCaptcha' => false,
             '/common/sms/sendCode' => null,
-            '/user/reg' => {'token': 'fixture-token'},
+            '/user/reg' => {'forcedBind': false, 'token': 'fixture-token'},
             '/user/info' => {'userName': '小沈'},
             _ => throw StateError(options.path),
           }
@@ -2377,11 +2489,16 @@ void main() {
     await tap(tester, '账号与帮助');
     expect(find.text('洗衣共享'), findsNothing);
     await tap(tester, '胖乖生活');
-    expect(find.text('绑定 胖乖生活 账号'), findsOneWidget);
+    expect(find.text('胖乖生活手机号登录'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '13800005678');
+    expect(find.textContaining('仅支持已绑定微信或支付宝'), findsOneWidget);
+    expect(find.textContaining('注册'), findsNothing);
+    await tap(tester, '获取验证码');
+    expect(wire.calls, isEmpty);
+    await tap(tester, '我确认该号码已绑定，并同意以下协议');
     await tap(tester, '获取验证码');
     await tester.enterText(find.byType(TextField).last, '0000');
-    await tap(tester, '绑定');
+    await tap(tester, '登录');
     expect(find.text('吹风 · 138****5678'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -2397,7 +2514,7 @@ void main() {
     expect(await AppSecretStore.current().read(PenguinSession.key(42)), isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('登录胖乖账号'), findsOneWidget);
+    expect(find.text('登录胖乖生活'), findsOneWidget);
   });
 
   testWidgets('胖乖安全存储暂时不可读时只允许重试，解锁后恢复原登录', (tester) async {
@@ -2453,6 +2570,12 @@ void main() {
     await tap(tester, '账号与帮助');
     expect(find.text('企鹅共享、维码器'), findsOneWidget);
     expect(find.text('胖乖生活'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, '吹风');
+    await scanCode(tester, _penguin, via: '扫码吹头发');
+    expect(find.text('打开支付宝小程序'), findsOneWidget);
+    expect(find.text('胖乖生活手机号登录'), findsNothing);
   });
 
   testWidgets('吹风分段显示已连接的胖乖账号，退出后回到登录入口', (tester) async {
@@ -2483,7 +2606,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('已连接胖乖账号\n在这里选机位，用支付宝付款'), findsOneWidget);
+    expect(find.text('在这里选机位和时长\n核对金额后用支付宝付款'), findsOneWidget);
     expect(find.text('小沈 · 138****5678'), findsOneWidget);
     await tester.tap(find.text('退出账号'));
     await tester.pumpAndSettle();
@@ -2491,122 +2614,229 @@ void main() {
     await tester.tap(find.text('退出账号').last);
     await tester.pumpAndSettle();
     expect(session.signedIn, isFalse);
-    expect(find.text('登录胖乖账号'), findsOneWidget);
+    expect(find.text('登录胖乖生活'), findsOneWidget);
   });
 
-  testWidgets('已登录胖乖会话的扫码结果直接进入应用内选机位', (tester) async {
-    final secrets = MemorySecretStore();
-    await secrets.write(
-      PenguinSession.key(42),
-      jsonEncode(
-          {'token': 'fixture-token', 'masked': '138****5678', 'name': '小沈'}),
-    );
-    Map<String, dynamic> ok(Object? data) => {'code': 0, 'data': data};
-    final wire = _PenguinWire((options) {
-      switch (options.path) {
-        case '/goods/scan/v2':
-          return ok({'id': 'g1'});
-        case '/goods/normal/details':
-          return ok({
-            'goodsId': 'g1',
-            'categoryCode': '03',
-            'payment': 'before',
-            'name': '风筒',
-            'orgName': '甲楼',
-            'orgId': '123',
-            'imei': 'IMEI-001',
-          });
-        case '/goods/normal/skus':
-          return ok([
-            for (final side in [('left', '左边1号'), ('right', '右边2号')])
-              {
-                'skuId': side.$1,
-                'name': side.$2,
-                'stockState': 1,
-                'extAttr': jsonEncode({
-                  'perPrice': [
-                    {'time': 3, 'price': '1.00', 'status': true}
-                  ]
-                })
-              }
-          ]);
-        default:
-          throw StateError(options.path);
+  for (final mode in ['已绑定', '首次登录', '读取失败后重试']) {
+    testWidgets('吹风扫码（$mode）直接在应用内核对原设备、机位、时长和报价', (tester) async {
+      final previous = ExternalNavigator.current();
+      final external = _External();
+      ExternalNavigator.register(external);
+      addTearDown(() => ExternalNavigator.register(previous));
+      final secrets = _Secrets()..locked = mode == '读取失败后重试';
+      if (mode != '首次登录') {
+        await secrets.write(PenguinSession.key(42),
+            '{"token":"fixture-token","masked":"138****5678","name":"小沈"}');
       }
+      Map<String, dynamic> ok(Object? data) => {'code': 0, 'data': data};
+      final wire = _PenguinWire((options) {
+        switch (options.path) {
+          case '/common/isNeedCaptcha':
+            return ok(false);
+          case '/common/sms/sendCode':
+            return ok(null);
+          case '/user/reg':
+            return ok({'forcedBind': false, 'token': 'fixture-token'});
+          case '/user/info':
+            return ok({'id': 1, 'phone': '13800005678', 'userName': '小沈'});
+          case '/goods/scan/v2':
+            expect(Uri.splitQueryString(options.data as String)['NQT'], _nqt);
+            return ok({'id': 'g1'});
+          case '/goods/normal/details':
+            return ok({
+              'goodsId': 'g1',
+              'categoryCode': '03',
+              'payment': 'before',
+              'name': '风筒',
+              'orgName': '甲楼',
+              'orgId': '123',
+              'imei': 'IMEI-001',
+            });
+          case '/goods/normal/skus':
+            return ok([
+              for (final side in [('left', '左边1号'), ('right', '右边2号')])
+                {
+                  'skuId': side.$1,
+                  'name': side.$2,
+                  'stockState': 1,
+                  'extAttr': jsonEncode({
+                    'perPrice': [
+                      {'time': 3, 'price': '1.00', 'status': true},
+                      {'time': 6, 'price': '2.00', 'status': true}
+                    ]
+                  })
+                }
+            ]);
+          case '/trade/preview/v4':
+            return ok({'realPrice': '0.90'});
+          default:
+            throw StateError(options.path);
+        }
+      });
+      final session = PenguinSession(
+        account: 42,
+        isCurrent: () => current,
+        gateway: PenguinGateway(
+            dio: Dio(BaseOptions(baseUrl: penguinApiBase))
+              ..httpClientAdapter = wire),
+        secrets: secrets,
+        captcha: ({required bool dark}) async => null,
+        locate: () async => null,
+      );
+      addTearDown(session.dispose);
+      await session.init();
+      await open(tester, penguin: session, compact: secrets.locked);
+      await tap(tester, '吹风');
+      await scanCode(tester, _penguin, via: '扫码吹头发');
+      if (secrets.locked) {
+        expect(find.text('无法读取本机胖乖登录信息，请重试'), findsNWidgets(2));
+        expect(wire.calls, isEmpty);
+        secrets.locked = false;
+        await tap(tester, '重试读取登录状态');
+      } else if (mode == '首次登录') {
+        expect(find.text('胖乖生活手机号登录'), findsOneWidget);
+        expect(find.text('打开支付宝小程序'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(wire.calls, isEmpty);
+        await scanCode(tester, _penguin, via: '扫码吹头发');
+        await tester.enterText(find.byType(TextField).first, '13800005678');
+        await tap(tester, '我确认该号码已绑定，并同意以下协议');
+        await tap(tester, '获取验证码');
+        await tester.enterText(find.byType(TextField).last, '0000');
+        await tap(tester, '登录');
+      }
+      expect(find.text('选择吹风机'), findsOneWidget);
+      expect(find.text('甲楼 · 风筒'), findsOneWidget);
+      expect(find.text('左边1号'), findsOneWidget);
+      expect(find.text('右边2号'), findsOneWidget);
+      await tap(tester, '右边2号');
+      expect(find.text('6 分钟 · ¥2.00'), findsOneWidget);
+      await tap(tester, '3 分钟 · ¥1.00');
+      expect(find.text('右边2号 · 3 分钟'), findsOneWidget);
+      expect(find.text('确认下单并用支付宝付 ¥0.90'), findsOneWidget);
+      expect(external.links, isEmpty);
+      expect(
+          wire.calls
+              .map((request) => request.path)
+              .skipWhile((path) => !path.startsWith('/goods/')),
+          [
+            '/goods/scan/v2',
+            '/goods/normal/details',
+            '/goods/normal/skus',
+            '/trade/preview/v4',
+          ]);
     });
-    final session = PenguinSession(
-      account: 42,
-      isCurrent: () => current,
-      gateway: PenguinGateway(
-          dio: Dio(BaseOptions(baseUrl: penguinApiBase))
-            ..httpClientAdapter = wire),
-      secrets: secrets,
-      captcha: ({required bool dark}) async => null,
-      locate: () async => null,
-    );
-    addTearDown(session.dispose);
-    await session.init();
-    await tester.pumpWidget(ChangeNotifierProvider<PenguinSession?>.value(
-      value: session,
-      child: GoldenTestApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => showPenguinDevice(context, _nqt),
-                child: const Text('打开设备'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ));
-    await tester.tap(find.text('打开设备'));
-    await tester.pumpAndSettle();
-    expect(find.text('选择吹风机'), findsOneWidget);
-    expect(find.text('左边1号'), findsOneWidget);
-    expect(find.text('右边2号'), findsOneWidget);
-    expect(wire.calls.map((request) => request.path), [
-      '/goods/scan/v2',
-      '/goods/normal/details',
-      '/goods/normal/skus',
-    ]);
-  });
+  }
 
-  testWidgets('吹风本机扫码，拒绝错码，确认后打开官方设备页，失败可原地重试', (tester) async {
+  testWidgets('胖乖要求绑定时留在登录页，不跳转，改用已绑定号码后继续原设备', (tester) async {
     final previous = ExternalNavigator.current();
     final external = _External();
     ExternalNavigator.register(external);
     addTearDown(() => ExternalNavigator.register(previous));
-    await open(tester, localOnly: true, compact: true);
+    final wire = _PenguinWire((options) {
+      final form = Uri.splitQueryString(options.data as String);
+      return {
+        'code': 0,
+        'data': switch (options.path) {
+          '/common/isNeedCaptcha' => false,
+          '/common/sms/sendCode' => null,
+          '/user/reg' => form['phone'] == '13800005678'
+              ? {'forcedBind': true}
+              : {'forcedBind': false, 'token': 'verified'},
+          '/user/info' => {'phone': '13800001234'},
+          '/goods/scan/v2' => {'id': 'g1'},
+          '/goods/normal/details' => {
+              'deviceErrorCode': 'offline',
+              'deviceErrorMsg': '设备维护中'
+            },
+          _ => throw StateError(options.path),
+        }
+      };
+    });
+    final session = PenguinSession(
+        account: 42,
+        isCurrent: () => current,
+        gateway: PenguinGateway(
+            dio: Dio(BaseOptions(baseUrl: penguinApiBase))
+              ..httpClientAdapter = wire));
+    addTearDown(session.dispose);
+    await session.init();
+    await open(tester, penguin: session);
+    await tap(tester, '吹风');
+    await scanCode(tester, _penguin, via: '扫码吹头发');
+    await tester.enterText(find.byType(TextField).first, '13800005678');
+    await tap(tester, '我确认该号码已绑定，并同意以下协议');
+    await tap(tester, '获取验证码');
+    await tester.enterText(find.byType(TextField).last, '0000');
+    await tap(tester, '登录');
+    expect(find.textContaining('请换用已绑定账号的手机号'), findsOneWidget);
+    expect(find.text('胖乖生活手机号登录'), findsOneWidget);
+    expect(find.textContaining('去绑定'), findsNothing);
+    expect(
+        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+        isEmpty);
+    expect(session.signedIn, isFalse);
+    expect(external.links, isEmpty);
+    await tap(tester, '登录');
+    expect(wire.calls.where((r) => r.path == '/user/reg'), hasLength(1));
+    await tester.pump(const Duration(seconds: 61));
+    await tap(tester, '我确认该号码已绑定，并同意以下协议');
+    await tester.enterText(find.byType(TextField).first, '13800001234');
+    await tap(tester, '获取验证码');
+    expect(wire.calls.where((r) => r.path == '/common/sms/sendCode'),
+        hasLength(1));
+    await tap(tester, '我确认该号码已绑定，并同意以下协议');
+    await tap(tester, '获取验证码');
+    await tester.enterText(find.byType(TextField).last, '1111');
+    await tap(tester, '登录');
+    expect(session.signedIn, isTrue);
+    final scan = wire.calls.singleWhere((r) => r.path == '/goods/scan/v2');
+    expect(Uri.splitQueryString(scan.data as String)['NQT'], _nqt);
+    expect(find.text('设备维护中'), findsOneWidget);
+  });
+
+  testWidgets('吹风入口可识别洗衣机，多码须重扫，主动改用小程序并确认后才打开，失败可重试', (tester) async {
+    final previous = ExternalNavigator.current();
+    final external = _External();
+    ExternalNavigator.register(external);
+    addTearDown(() => ExternalNavigator.register(previous));
+    final session = PenguinSession(account: 42, isCurrent: () => current);
+    addTearDown(session.dispose);
+    await session.init();
+    await open(tester, localOnly: true, compact: true, penguin: session);
     await tap(tester, '吹风');
     final before = campus.calls.length;
     await tap(tester, '扫码吹头发');
     expect(find.byType(MobileScanner), findsOneWidget);
     expect(find.byTooltip('输入编号'), findsNothing);
     expect(find.byTooltip('相册'), findsOneWidget);
-    final wrong = Barcode(
-        rawValue: washerLink(_code).toString(), format: BarcodeFormat.qrCode);
-    _Camera.seen.add(BarcodeCapture(barcodes: [wrong]));
+    frame(washerLink(_code).toString());
     await tester.pumpAndSettle();
-    expect(find.text('用支付宝打开'), findsNothing);
-    await tap(tester, '继续扫码');
+    expect(find.text('设备尾号 0001'), findsOneWidget);
+    expect(external.links, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tap(tester, '扫码吹头发');
     final other = Barcode(
         rawValue: _penguin.replaceFirst('12345678', '87654321'),
         format: BarcodeFormat.qrCode);
     _Camera.seen.add(BarcodeCapture(barcodes: [penguin, other]));
     await tester.pumpAndSettle();
-    expect(find.text('扫到了多台设备'), findsOneWidget);
+    expect(find.text('扫到了多个二维码'), findsOneWidget);
     await tap(tester, '继续扫码');
-    final frame = BarcodeCapture(barcodes: [wrong, penguin]);
+    const capture = BarcodeCapture(barcodes: [penguin]);
     _Camera.seen
-      ..add(frame)
-      ..add(frame);
+      ..add(capture)
+      ..add(capture);
     await tester.pumpAndSettle();
+    expect(find.text('胖乖生活手机号登录'), findsOneWidget);
+    expect(find.text('打开支付宝小程序'), findsNothing);
+    await tap(tester, '改用支付宝小程序');
     expect(find.text('已识别企鹅共享设备'), findsOneWidget);
     expect(find.textContaining(_nqt), findsNothing);
     expect(external.links, isEmpty);
-    await tap(tester, '去支付宝核对并付款');
+    await tap(tester, '打开支付宝小程序');
     expect(find.textContaining('未能打开支付宝'), findsOneWidget);
     await tap(tester, '重试');
     expect(find.textContaining('未能打开支付宝'), findsNothing);
@@ -2654,7 +2884,7 @@ void main() {
   testWidgets('通用扫码入口识别企鹅码也不查询或登记楼栋', (tester) async {
     await open(tester, localOnly: true);
     final before = campus.calls.length;
-    await enterCode(tester, _penguin);
+    await scanCode(tester, _penguin);
     expect(find.text('已识别企鹅共享设备'), findsOneWidget);
     expect(campus.calls, hasLength(before));
     await tap(tester, '取消');
@@ -2771,13 +3001,21 @@ void main() {
       'code': '21'.padLeft(18, '0')
     });
     await open(tester, localOnly: true, compact: true);
-    await enterCode(tester, campus.places.first['code'], via: '登记机器');
+    await tap(tester, '登记机器');
+    final before = campus.calls.length;
+    frame(_penguin);
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileScanner), findsOneWidget);
+    expect(find.text('已识别企鹅共享设备'), findsNothing);
+    expect(campus.calls.length, before);
+    frame(campus.places.first['code']);
+    await tester.pumpAndSettle();
     expect(find.text('你面前的是第 1 台'), findsOneWidget);
     expect(find.text('8 号楼一层'), findsOneWidget);
     expect(campus.selected, 1);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await enterCode(tester, _code, via: '登记机器');
+    await scanCode(tester, _code, via: '登记机器');
     await tap(tester, '2');
     campus.conflict = true;
     await tap(tester, '保存');
@@ -2916,7 +3154,7 @@ void main() {
     expect(external.links.last.queryParameters['qrcode'],
         'https://www.weimaqi.net/index_.aspx?device_name=4GF03693');
     // 没登记过的先登记，登记完直接去付款。
-    await enterCode(
+    await scanCode(
         tester, 'https://www.weimaqi.net/index_.aspx?device_name=4GF09999');
     expect(find.text('这台还没登记'), findsOneWidget);
     await tap(tester, '3');
@@ -3066,13 +3304,15 @@ void main() {
           format: BarcodeFormat.qrCode)
     ]));
     await tester.pumpAndSettle();
-    expect(find.text('扫到了多台设备'), findsOneWidget);
+    expect(find.text('扫到了多个二维码'), findsOneWidget);
     await tap(tester, '继续扫码');
     _Camera.seen.add(const BarcodeCapture(barcodes: [
       Barcode(rawValue: waterLink, format: BarcodeFormat.qrCode)
     ]));
     await tester.pumpAndSettle();
-    expect(find.text('下载 WaterWidget'), findsOneWidget);
+    expect(find.text('暂不支持这个二维码，请重新扫码'), findsOneWidget);
+    expect(find.byType(MobileScanner), findsOneWidget);
+    expect(find.text('下载 WaterWidget'), findsNothing);
     expect(find.text('开始接水'), findsNothing);
     expect(external.links, hasLength(2));
     await tester.pumpWidget(const SizedBox());

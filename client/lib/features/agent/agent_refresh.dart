@@ -9,6 +9,8 @@ class _SchoolReads {
   final _terms = <String, GradeCacheEntry>{};
   CreditRequirementCacheEntry? _credits;
   ErkeSnapshot? _erke;
+  ErkeRepository? _erkeRepo;
+  final _extraErkeYears = <String, Future<ErkeToolYear?>>{};
   Future<EduAcademicSituation?>? _situation;
   String? _physicalYear;
   final _years = <String, Future<Data?>>{};
@@ -19,8 +21,7 @@ class _SchoolReads {
 
   String get student => tools.student;
   String get uid => tools.user.toString();
-  bool get active =>
-      tools.current() && !tools.cancel.isCancelled && budget.active;
+  bool get active => tools._canReadPersonal && budget.active;
 
   void _check() {
     if (!active) throw const AiEndpointException('会话已结束');
@@ -81,7 +82,7 @@ class _SchoolReads {
       await _cachedGrades();
     } else if (source == 'credit_requirements' && error != null) {
       _credits = await tools.edu.restoreCachedCreditRequirements();
-    } else if (source == 'erke') {
+    } else if (source == 'erke' && student.isNotEmpty) {
       final store = ErkeCacheStore(appUserId: uid, sourceAccountId: student);
       try {
         _erke = await store.loadSnapshot();
@@ -346,10 +347,21 @@ class _SchoolReads {
           ErkeFetchFailureCategory.unknown => SyncLoginError.failed,
         };
       }
+      if (current()) {
+        // 保留本轮已有登录，只有指定未缓存学年时才追加学校查询。
+        _erkeRepo = repo;
+        unawaited(tools.cancel.whenCancel.then((_) async {
+          repo.resetLiveSession();
+          vpn.dispose();
+          await cache.close();
+        }));
+      }
       return null;
     } finally {
-      vpn.dispose();
-      await cache.close();
+      if (_erkeRepo == null) {
+        vpn.dispose();
+        await cache.close();
+      }
     }
   }
 }

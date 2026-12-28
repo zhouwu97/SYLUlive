@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -71,9 +72,15 @@ func (h *DeviceAgentHandler) Config(c *gin.Context) {
 }
 
 func (h *DeviceAgentHandler) Policies(c *gin.Context) {
-	if h.admit(c) {
-		c.JSON(http.StatusOK, gin.H{"items": ai.SearchPolicies(c.Query("query"))})
+	if !h.admit(c) {
+		return
 	}
+	query := strings.TrimSpace(c.Query("query"))
+	if query == "" || utf8.RuneCountInString(query) > 500 {
+		c.JSON(http.StatusBadRequest, gin.H{"code": "agent_invalid_request"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": ai.SearchPolicies(query)})
 }
 
 func (h *DeviceAgentHandler) Completions(c *gin.Context) {
@@ -97,7 +104,7 @@ func (h *DeviceAgentHandler) Completions(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "agent_model_not_allowed"})
 		return
 	}
-	if value, ok := fields["stream"]; ok && json.Unmarshal(value, &stream) != nil {
+	if value, ok := fields["stream"]; (ok && json.Unmarshal(value, &stream) != nil) || !h.agent.ValidRequest(fields) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "agent_invalid_request"})
 		return
 	}

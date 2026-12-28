@@ -17,6 +17,7 @@ import 'lottery_screen.dart';
 import 'exam_schedule_screen.dart';
 import 'exam_papers/exam_paper_library_screen.dart';
 import '../features/emoji/presentation/emoji_management_screen.dart';
+import '../features/agent/study_entry.dart';
 import '../widgets/app_card.dart';
 import '../widgets/campus/campus_service_grid.dart';
 import '../widgets/campus/campus_service_item.dart';
@@ -174,6 +175,14 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
                   context, 'https://github.com/zhouwu97/yunkao/releases'),
             ),
           ]),
+          const SizedBox(height: 10),
+          SettingsSection(children: [
+            SettingsTile(
+              title: '互动复习',
+              subtitle: kIsWeb ? '高频电路 · 离线示例' : '自选主题、用材料出题或体验离线示例',
+              onTap: () => _push(const StudyEntry()),
+            ),
+          ]),
           const SizedBox(height: 14),
           _groupTitle('校园与娱乐'),
           CampusServiceGroup([
@@ -208,7 +217,7 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
                 _websiteTile(
                     context,
                     _websiteDirectoryItems
-                    .firstWhere((item) => item.title == title)),
+                        .firstWhere((item) => item.title == title)),
               SettingsTile(
                 title: '全部网站',
                 value: '${_websiteDirectoryItems.length} 个',
@@ -421,7 +430,8 @@ class _PhysicalTestGateState extends State<_PhysicalTestGate> {
         builder: (context) => Scaffold(
               backgroundColor: AppPageBackground.color(
                   context, AppThemeTokens.of(context).background),
-              appBar: FadingAppBar(child: AppBar(
+              appBar: FadingAppBar(
+                  child: AppBar(
                 title: const Text('体测成绩查询'),
                 backgroundColor: Colors.transparent,
                 elevation: 0,
@@ -529,7 +539,8 @@ class _PhysicalTestGateState extends State<_PhysicalTestGate> {
                               ? null
                               : _queryManual,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppThemeTokens.of(context).primaryFill,
+                            backgroundColor:
+                                AppThemeTokens.of(context).primaryFill,
                             foregroundColor:
                                 AppThemeTokens.of(context).onPrimaryFill,
                             elevation: 0,

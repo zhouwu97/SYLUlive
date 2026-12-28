@@ -8,7 +8,6 @@ import 'features/emoji/application/emoji_recent_manager.dart';
 import 'dart:async';
 import 'services/school_sync.dart';
 import 'screens/school_sync_screen.dart';
-import 'dart:math' show max;
 import 'dart:ui';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart'
@@ -68,6 +67,7 @@ import 'screens/post_detail_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/privacy_center_screen.dart';
+import 'screens/scan_screen.dart';
 import 'screens/exam_schedule_screen.dart';
 import 'screens/edu_grade_screen.dart';
 import 'screens/notifications_screen.dart';
@@ -110,6 +110,7 @@ import 'widgets/app_update_gate.dart';
 import 'widgets/app_crash_fallback.dart';
 import 'widgets/glass_capsule.dart';
 import 'widgets/global_background_wrapper.dart';
+import 'widgets/system_navigation_region.dart';
 import 'widgets/app_scroll_behavior.dart';
 import 'widgets/startup_recovery_screen.dart';
 import 'widgets/required_legal_consent_dialog.dart';
@@ -1875,7 +1876,8 @@ class _WidgetDeepLinkHandlerState extends State<_WidgetDeepLinkHandler>
       if (result == _DeepLinkHandlingResult.deferred) {
         // Navigator 尚未就绪或会话门禁尚未通过时，组队链接必须留在 Dart
         // 层等待下一次状态变化；此时不能 ACK 原生 pending link。
-        if (TeamShareLink.parseRecruitmentId(uri) != null ||
+        if (uri == 'shortcut_scan' ||
+            TeamShareLink.parseRecruitmentId(uri) != null ||
             ThemeShareLink.parseFamilyId(uri) != null ||
             AcademicTransferLink.tryParse(uri) != null) {
           _pendingTeamDeepLink = uri;
@@ -1928,6 +1930,15 @@ class _WidgetDeepLinkHandlerState extends State<_WidgetDeepLinkHandler>
         route: _safeDeepLinkRoute(Uri.tryParse(uri)),
       );
       return _DeepLinkHandlingResult.deferred;
+    }
+    if (uri == 'shortcut_scan') {
+      final auth = context.read<AuthProvider>();
+      if (!auth.isInitialized || auth.hasPendingStorageRecovery ||
+          (auth.isLoggedIn && auth.user?.legalConsentsActive != true)) {
+        return _DeepLinkHandlingResult.deferred;
+      }
+      ScanScreen.open(appNavigatorKey.currentState!);
+      return _DeepLinkHandlingResult.handled;
     }
     if (uri == 'widget_timetable' ||
         uri == 'campus://timetable' ||
@@ -2146,7 +2157,7 @@ class _AppContent extends StatelessWidget {
           mediaQuery.textScaler,
           themeProvider.fontSizePreset.scaleFactor,
         ).clamp(maxScaleFactor: AppTextScaler.maxScaleFactor);
-        Widget content = AppUpdateGate(
+        final content = AppUpdateGate(
           navigatorKey: appNavigatorKey,
           child: ThemeTrialBannerHost(
             // 放在导航器之上，课表、考试和校园页取到同一套课程颜色。
@@ -2164,39 +2175,9 @@ class _AppContent extends StatelessWidget {
             ),
           ),
         );
-        if (AppPlatforms.current.isAndroid) {
-          // Flutter 会从屏幕底边单独取系统栏样式。放在 Navigator 外层，
-          // 避免新路由和弹层沿用 AppBar 的黑底，页面仍按原安全区布局。
-          content = Stack(fit: StackFit.expand, children: [
-            content,
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: max(
-                mediaQuery.viewPadding.bottom,
-                mediaQuery.systemGestureInsets.bottom,
-              ) + 1,
-              child: IgnorePointer(
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: SystemUiOverlayStyle(
-                    systemNavigationBarColor: Colors.transparent,
-                    systemNavigationBarDividerColor: Colors.transparent,
-                    systemNavigationBarContrastEnforced: false,
-                    systemNavigationBarIconBrightness:
-                        Theme.of(context).brightness == Brightness.dark
-                            ? Brightness.light
-                            : Brightness.dark,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ]);
-        }
         return MediaQuery(
           data: mediaQuery.copyWith(textScaler: appTextScaler),
-          child: content,
+          child: SystemNavigationRegion(child: content),
         );
       },
       routes: {

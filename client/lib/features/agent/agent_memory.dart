@@ -8,6 +8,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/motion/loading_motion.dart';
 import 'agent_store.dart';
 import 'agent_surface.dart';
+import 'figure/blocks.dart';
 
 const recallName = 'recall_memory';
 
@@ -39,6 +40,13 @@ final _opening = RegExp(r'\n?[ \t]*`{1,3}(?:m(?:e(?:m(?:o(?:ry?)?)?)?)?)?$');
   const none = (used: <int>[], drafts: <Data>[]);
   final start = _block.firstMatch(text);
   if (start == null) {
+    // 末尾三个反引号也可以是图解或代码的闭合符，不能等到下个增量才显示。
+    if (streaming && text.endsWith('```')) {
+      final last = answerFences(text).lastOrNull;
+      if (last != null && last.closed && last.end == text.length) {
+        return (text, none);
+      }
+    }
     return (streaming ? text.replaceFirst(_opening, '') : text, none);
   }
   final body = text.substring(0, start.start).trimRight();
@@ -114,24 +122,23 @@ class MemoryConsentCard extends StatelessWidget {
           const SizedBox(height: 10),
           const AgentFact(Icons.lock_outline_rounded, '只记你亲口说过的，加密存在本机'),
           const AgentFact(Icons.bookmark_border_rounded, '提问时只发相关记忆，可随时查看和删除'),
-          const SizedBox(height: 10),
-          Row(spacing: 8, children: [
-            Expanded(
-                child: FilledButton(
-                    onPressed: () => choose(false),
-                    style: agentButton(context, muted: true),
-                    child: const Text('暂不开启'))),
-            Expanded(
-                child: FilledButton(
-                    onPressed: () => choose(true),
-                    style: agentButton(context),
-                    child: const Text('开启记忆')))
-          ]),
+          const SizedBox(height: 16),
+          AgentActionPair(
+            FilledButton(
+                onPressed: () => choose(false),
+                style: agentButton(context, muted: true),
+                child: const Text('暂不开启')),
+            FilledButton(
+                onPressed: () => choose(true),
+                style: agentButton(context),
+                child: const Text('开启记忆')),
+          ),
           const SizedBox(height: 10),
           Text('不开启也不影响使用',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
+                  height: 1.45,
                   color: appContentSecondaryColor(context, t.textSecondary)))
         ])));
   }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="shortcut_scan">扫一扫</string>
     <!-- 新版小部件名称 -->
     <string name="widget_course_2x2_label">今日课表 (2x2)</string>
     <string name="widget_course_4x2_label">今日课表 (4x2)</string>

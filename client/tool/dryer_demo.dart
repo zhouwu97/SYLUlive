@@ -45,7 +45,8 @@ class DryerDemoHome extends StatelessWidget {
                   '直接体验选机位', () => showPenguinDevice(context, 'demo')),
               const SizedBox(height: 10),
               LaundryButton('扫码或从相册选图', () async {
-                final found = await scanDevice(context, title: '扫码吹头发');
+                final found = await scanDevice(context,
+                    title: '扫码吹头发', deviceOnly: DormDevice.dryer);
                 if (found != null && context.mounted) {
                   await showPenguinDevice(context, found.code);
                 }

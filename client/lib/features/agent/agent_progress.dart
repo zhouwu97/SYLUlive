@@ -24,6 +24,9 @@ AgentIcons _icon(String name) => switch (name) {
         AgentIcons.calendar,
       'find_free_slots' => AgentIcons.clock,
       'get_grades' ||
+      'get_erke' ||
+      'file_table' ||
+      'file_stats' ||
       'calculate_academics' ||
       'check_graduation_requirements' =>
         AgentIcons.chart,
@@ -40,8 +43,11 @@ String _summary(AgentTurn turn) {
     for (final s in turn.steps)
       if (s.success == true && !s.guide) s.label
   };
-  final names = labels.isEmpty ? '思考' : labels.take(2).join('、');
-  return '$names${labels.length > 2 ? '等 ${labels.length} 项' : ''} · ${_seconds(turn)} 秒';
+  final skipped = turn.steps.where((s) => s.skipped && !s.guide).length;
+  final names = labels.isEmpty
+      ? (skipped > 0 ? '未取得资料' : '思考')
+      : labels.take(2).join('、');
+  return '$names${labels.length > 2 ? '等 ${labels.length} 项' : ''}${skipped > 0 && labels.isNotEmpty ? ' · $skipped 项未查到' : ''} · ${_seconds(turn)} 秒';
 }
 
 int _seconds(AgentTurn turn) =>
@@ -100,6 +106,7 @@ class _AgentProgressState extends State<AgentProgress> {
     final request = turn.access.pending;
     final step = turn.steps.lastOrNull;
     final failed = turn.steps.where((s) => s.failed).length;
+    final incomplete = turn.steps.any((s) => s.skipped && !s.guide);
     final details = step != null || turn.thoughts.isNotEmpty;
     final waiting = turn.pendingReceipt != null;
     final expanded = manual ?? (pending && !waiting);
@@ -134,13 +141,13 @@ class _AgentProgressState extends State<AgentProgress> {
                                   ? AgentIcons.star
                                   : waiting
                                       ? AgentIcons.clock
-                                      : failed > 0
+                                      : failed > 0 || incomplete
                                           ? AgentIcons.alert
                                           : AgentIcons.done,
                               size: 17,
                               color: spinning
                                   ? t.primary
-                                  : waiting
+                                  : waiting || incomplete
                                       ? t.warning
                                       : failed > 0
                                           ? t.error

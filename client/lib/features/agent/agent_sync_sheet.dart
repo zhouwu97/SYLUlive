@@ -1,10 +1,53 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:timetable/campus_theme.dart' show AppSheetHandle;
 import 'package:flutter/material.dart';
 
+import '../../screens/scan_screen.dart';
 import '../../theme/app_theme_tokens.dart';
+import '../../widgets/app_dialog.dart';
 import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_switch.dart';
+import '../dorm_devices/dorm_platform.dart';
 import 'agent_surface.dart';
+
+/// 即使对话已有资料授权，每次启动相机也须本人确认。这里只接收企鹅设备码，
+/// 不走通用扫码页的业务跳转和交易流程。
+Future<String?> scanAgentDryer(BuildContext context, CancelToken cancel) async {
+  final navigator = Navigator.of(context);
+  Future<T?> present<T>(Route<T> route) {
+    unawaited(cancel.whenCancel.then((_) {
+      if (route.isActive) navigator.removeRoute(route);
+    }));
+    return navigator.push(route);
+  }
+
+  if (cancel.isCancelled) return null;
+  final accepted = await present(DialogRoute<bool>(
+      context: context,
+      settings: const RouteSettings(name: 'agent/confirm-dryer'),
+      builder: (ctx) => AppAlertDialog(
+            title: const Text('扫码查询吹风机？'),
+            content: const Text('请扫面板上的企鹅共享码。手机直接向胖乖生活查询，助手只会收到设备名称、位置、机位和价目。'
+                '设备码和登录凭据不会发给模型。不会下单或付款。'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('取消')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('去扫码')),
+            ],
+          )));
+  if (accepted != true || !context.mounted || cancel.isCancelled) return null;
+  return present(MaterialPageRoute<String>(
+      settings: const RouteSettings(name: 'agent/scan-dryer'),
+      builder: (ctx) => ScanScreen(
+          title: '查询吹风机',
+          deviceOnly: DormDevice.dryer,
+          onDevice: (device) => Navigator.pop(ctx, device.code))));
+}
 
 enum SyncLoginError {
   cas('统一认证拒绝登录，请检查统一认证密码', 0),

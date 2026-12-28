@@ -10,6 +10,68 @@ Data _call(String name, Data args, {String? id}) => {
 };
 
 void main() {
+  test('读取前按声明拦截越界和多余字段，纠错包脱敏，同任务成功结果只查一次', () async {
+    var attempts = 0;
+    final calls = [
+      _call('query', {'floor': 2, 'secret': 'private'}),
+      _call('query', {'floor': 0}),
+      _call('private', {}),
+      _call('query', {'floor': 2, 'view': 'status'}),
+      _call('query', {'view': 'status', 'floor': 2}),
+    ];
+    await AgentRuntime(
+      tools: [
+        ReadTool(
+          toolSchema(
+            'query',
+            '查询',
+            {
+              'floor': {'type': 'integer', 'minimum': 1},
+              'view': {
+                'type': 'string',
+                'enum': ['status'],
+              },
+            },
+            optional: {'view'},
+          ),
+          '查询',
+          (_) {
+            attempts++;
+            return '{"count":3}';
+          },
+          reuseWithinRun: true,
+        ),
+      ],
+      maxSteps: 3,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      validate: (_, _) {},
+      model: (history, schemas, round) async {
+        if (round == 0) {
+          return Completion()
+            ..reasoning = 'private'
+            ..text = 'private'
+            ..calls.addEntries(
+              calls.indexed.map(
+                (e) => MapEntry(e.$1, {...e.$2, 'id': 'q${e.$1}'}),
+              ),
+            );
+        }
+        expect(jsonEncode(history), isNot(contains('private')));
+        expect(history.first['tool_calls'][0]['function'], {
+          'name': '_guga_invalid',
+          'arguments': '{}',
+        });
+        expect(history[2]['content'], contains('floor'));
+        expect(history[4]['content'], contains('count'));
+        expect(history[5]['content'], contains('已查过'));
+        return Completion()..text = '完成';
+      },
+    ).execute([]);
+    expect(attempts, 1);
+  });
+
   test('参数错误可以修正，已提交或被拒绝的提案不能换来源重复申请', () async {
     var attempts = 0, previews = 0;
     final results = <String>[];

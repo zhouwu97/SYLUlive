@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme_tokens.dart';
@@ -13,16 +15,34 @@ Future<void> showDryerCheckout(
         lock: true, name: 'dryer-checkout');
 
 Future<void> showPenguinLogin(BuildContext context, PenguinSession session) =>
-    laundryPanel<void>(context, Builder(builder: (context) {
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      return ConnectAccount(
-        brand: '胖乖生活',
-        note: '手机号和验证码直接发给胖乖生活。登录后可在这里选机位、下单并用支付宝付款，会话令牌只保存在这台手机的系统安全存储。',
-        send: (phone) => session.sendCode(phone, dark: dark),
-        bind: (phone, code) => session.signIn(phone, code, dark: dark),
-        active: () => session.active,
-      );
-    }), name: 'penguin-login');
+    laundryPanel<void>(context, PenguinLogin(session), name: 'penguin-login');
+
+class PenguinLogin extends StatelessWidget {
+  const PenguinLogin(this.session, {super.key, this.onMiniProgram});
+  final PenguinSession session;
+  final VoidCallback? onMiniProgram;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ConnectAccount(
+      brand: '胖乖生活',
+      note: '仅支持已绑定微信或支付宝的胖乖生活账号。请填写该账号的手机号。'
+          '${onMiniProgram == null ? '' : '登录后继续选机位，无需重新扫码。'}'
+          '手机号和验证码只发给胖乖生活，登录凭据仅保存在本机安全存储。',
+      loginAgreements: (
+        terms:
+            Uri.https('h5.qiekj.com', '/user/UserAgreement/newUserAgreement'),
+        privacy: Uri.https(
+            'h5.qiekj.com', '/user/UserAgreement/userPrivacy/legalPrivacy'),
+      ),
+      send: (phone) => session.sendCode(phone, dark: dark),
+      bind: (phone, code) => session.signIn(phone, code, dark: dark),
+      active: () => session.active,
+      help: onMiniProgram == null ? null : ('改用支付宝小程序', onMiniProgram!),
+    );
+  }
+}
 
 class _DryerCheckout extends StatefulWidget {
   const _DryerCheckout(this.api, this.nqt);
@@ -156,13 +176,15 @@ class _DryerCheckoutState extends State<_DryerCheckout> {
 
   List<Widget> _choices(BuildContext context, DryerDevice device) {
     final compact = compactLaundry(context);
+    // 两行选项随字号增高，窄屏单列时给底部金额留出空间。
+    final twoLines = MediaQuery.textScalerOf(context).scale(15) * 2.4 + 4;
     final side = _side;
     final none = device.sides.every((s) => s.tiers.isEmpty);
     return [
       if (device.sides.isNotEmpty)
         LaundryChoices(
             columns: compact ? 1 : 2,
-            height: compact ? 72 : 58,
+            height: max(58, twoLines),
             items: [
               for (final s in device.sides)
                 LaundryChoice(
@@ -179,7 +201,7 @@ class _DryerCheckoutState extends State<_DryerCheckout> {
         const SizedBox(height: 10),
         LaundryChoices(
             columns: compact || side.tiers.length == 1 ? 1 : 2,
-            height: compact ? 78 : 60,
+            height: max(60, twoLines),
             items: [
               for (final tier in side.tiers)
                 LaundryChoice('${tier.minutes} 分钟 · ${washPrice(tier.fen)}',

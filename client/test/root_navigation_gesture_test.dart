@@ -23,6 +23,7 @@ import 'package:shenliyuan/services/root_page_state_service.dart';
 import 'package:shenliyuan/utils/app_navigator.dart';
 import 'package:shenliyuan/widgets/bottom_nav.dart';
 import 'package:shenliyuan/widgets/liquid_bottom_nav.dart';
+import 'package:shenliyuan/widgets/system_navigation_region.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'helpers/golden_viewport.dart';
 
@@ -222,18 +223,19 @@ void main() {
 
   testWidgets('底部导航切换首页、集市、课表、校园和我时保持手势区透明', (tester) async {
     tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
+    tester.view.viewPadding = tester.view.padding;
     final page = await _pumpHome(tester);
     await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
     await tester.pumpAndSettle();
 
-    void expectTransparentNavigation(String label) {
+    void expectTransparentNavigation(String label,
+        {Brightness icons = Brightness.dark}) {
       final style = SystemChrome.latestStyle!;
       expect(style.systemNavigationBarColor, Colors.transparent, reason: label);
       expect(style.systemNavigationBarDividerColor, Colors.transparent,
           reason: label);
       expect(style.systemNavigationBarContrastEnforced, isFalse, reason: label);
-      expect(style.systemNavigationBarIconBrightness, Brightness.dark,
-          reason: label);
+      expect(style.systemNavigationBarIconBrightness, icons, reason: label);
     }
 
     expectTransparentNavigation('首页');
@@ -250,6 +252,13 @@ void main() {
           reason: '点击「$label」后应切到 Tab $expectedIndex');
       expectTransparentNavigation(label);
     }
+
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expectTransparentNavigation('首页切换深色', icons: Brightness.light);
 
     await _disposeHome(tester, page);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
@@ -485,6 +494,8 @@ Future<_HomeTestPage> _pumpHome(
           value: updateCoordinator),
     ],
     child: MaterialApp(
+      darkTheme: ThemeData.dark(),
+      builder: (context, child) => SystemNavigationRegion(child: child!),
       navigatorObservers: [appRouteObserver],
       home: HomeScreen(
         initialTab: initialTab,

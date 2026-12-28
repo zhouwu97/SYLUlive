@@ -6,11 +6,78 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_feedback.dart';
 import '../../widgets/app_dialog.dart';
-import '../../widgets/settings/settings_page_scaffold.dart';
-import '../../widgets/settings/settings_section.dart';
 import '../../widgets/settings/settings_switch.dart';
 import '../../widgets/settings/settings_tile.dart';
+import 'agent_icon.dart';
 import 'agent_store.dart';
+import 'agent_surface.dart';
+
+/// 助手的二级页面延续对话页的底色和留白，分组之间不叠加卡片。
+class AgentSettingsPage extends StatelessWidget {
+  const AgentSettingsPage(
+      {super.key, required this.title, this.trailing, required this.children});
+  final String title;
+  final Widget? trailing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AgentToolbar(title: title, trailing: trailing),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+                children: children,
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class AgentSettingsGroup extends StatelessWidget {
+  const AgentSettingsGroup(
+      {super.key, this.title, this.footer, required this.children});
+  final String? title, footer;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppThemeTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+            child: Semantics(
+              header: true,
+              child: Text(title!,
+                  style: TextStyle(
+                    fontSize: 17,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: t.textPrimary,
+                  )),
+            ),
+          ),
+        ...SettingsTile.divided(children),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(footer!,
+                style: TextStyle(
+                    fontSize: 13.5, height: 1.5, color: t.textSecondary)),
+          ),
+      ]),
+    );
+  }
+}
 
 class _ClearButton extends StatelessWidget {
   const _ClearButton({required this.question, required this.clear});
@@ -143,7 +210,9 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AgentPageTheme(builder: _page);
+
+  Widget _page(BuildContext context) {
     final on = widget.prefs.getBool(key) == true;
     final count = store.memories.length;
     final primary = AppThemeTokens.of(context).primary;
@@ -152,18 +221,18 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
       if (mounted) setState(() {});
     }
 
-    return SettingsPageScaffold(title: '助手的记忆', children: [
-      SettingsSection(footer: '临时对话和带附件的提问不使用记忆。', children: [
+    return AgentSettingsPage(title: '助手的记忆', children: [
+      AgentSettingsGroup(footer: '临时对话和带附件的提问不使用记忆。', children: [
         MergeSemantics(
             child: SettingsTile(
           title: '使用记忆',
           subtitle: on ? '提问时选取相关内容发给模型' : '已关闭，提问时不参考，也不会记住新内容',
-          maxSubtitleLines: 4,
+          maxSubtitleLines: 8,
           onTap: () => toggle(!on),
           trailing: SettingsSwitch(value: on, onChanged: toggle),
         ))
       ]),
-      SettingsSection(
+      AgentSettingsGroup(
         title: store.broken
             ? null
             : count == 0
@@ -193,7 +262,7 @@ class _AgentMemoryPageState extends State<AgentMemoryPage> {
                   constraints: const BoxConstraints(minHeight: 54),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(children: [
-                    Icon(Icons.add_rounded, size: 22, color: primary),
+                    AgentIcon(AgentIcons.plus, color: primary),
                     const SizedBox(width: 8),
                     Expanded(
                         child: Text('自己写一条',

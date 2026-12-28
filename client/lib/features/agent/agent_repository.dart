@@ -9,11 +9,13 @@ import '../../providers/auth_provider.dart';
 import '../../services/app_update_coordinator.dart';
 import '../../services/request_id.dart';
 import 'agent_api.dart';
+import 'agent_figures.dart';
 import 'agent_memory.dart';
 import 'agent_skills.dart';
 import 'agent_tools.dart';
 
 const agentEffortKey = 'device_agent_effort';
+const agentVisualizationKey = 'device_agent_visualization';
 
 class AgentEndpoint implements AiEndpoint {
   AgentEndpoint(this.token, this.model, this.version);
@@ -142,7 +144,7 @@ class AgentConfigRepository {
       final response = await auth.dio.get<Data>('/ai/agent/config',
           queryParameters: {
             'client_version': client.versionName,
-            'tools': agentToolNames.join(',')
+            'tools': [...agentToolNames, 'file_stats', 'file_table'].join(',')
           },
           options: Options(extra: {
             'expectedAuthSessionEpoch': epoch,
@@ -181,6 +183,7 @@ Future<Completion> requestAgentModel(
     String? effort,
     void Function(Completion) update,
     {void Function()? checkAccess,
+    bool visualization = true,
     ModelAdapter? adapter}) async {
   final api = endpoint is AgentApi ? endpoint : null;
   final answer = await exchange.chat(
@@ -194,7 +197,10 @@ Future<Completion> requestAgentModel(
       checkAccess: checkAccess,
       maxBytes: api == null ? 8 << 20 : null,
       maxTokens: api?.output,
-      safeDraft: (text) => splitMemory(text, streaming: true).$1 == text,
+      safeDraft: (text) =>
+          splitMemory(text, streaming: true).$1 == text &&
+          (visualization ||
+              plainAgentReply(text, streaming: true) == text.trim()),
       update: (partial) {
         api?.checkReply(partial);
         update(partial);
@@ -207,5 +213,9 @@ Future<Completion> requestAgentModel(
         }
       });
   api?.checkReply(answer, complete: true);
+  if (!visualization && answer.calls.isNotEmpty) {
+    answer.text = plainAgentReply(answer.text);
+    answer.reasoning = plainAgentReply(answer.reasoning);
+  }
   return answer;
 }

@@ -4,9 +4,13 @@ import 'dart:math' as math;
 import 'package:agent_core/agent_core.dart';
 
 import 'agent_store.dart';
+import 'agent_attachment.dart';
+import 'agent_figures.dart';
 import 'agent_turn.dart';
+import 'figure/blocks.dart';
+import 'lesson.dart';
 
-// 沿用咕嘎的窗口估算。只用于选取历史，不替代服务端计量。
+// 窗口估算只用于选取历史，不替代服务端计量。
 int _tokens(String text) {
   var units = 0;
   for (final rune in text.runes) {
@@ -63,10 +67,10 @@ List<AgentMemory> selectAgentMemories(String question, List<AgentMemory> all) {
 
 class _Exchange {
   _Exchange(this.turn, Set<String> terms)
-      : rows = [...turn.history(), ...turn.receipts],
-        relevance = _score(terms, turn.question);
+      : relevance = _score(terms, turn.question);
   final AgentTurn turn;
-  final List<Data> rows;
+  late final String answer;
+  late final rows = [...turn.history(historyAnswer: answer), ...turn.receipts];
   final int relevance;
   late final int cost = _tokens(jsonEncode(rows));
 }
@@ -78,17 +82,23 @@ class AgentContext {
     required Iterable<AgentTurn> previous,
     required this.window,
     required bool personalAllowed,
+    bool deviceAllowed = false,
     required Set<int> availableMemories,
     required this.prompt,
     this.output,
     this.readable = const {},
     this.recordSource,
-  }) {
+    AgentFigures? figures,
+  }) : figures = figures ?? AgentFigures(true) {
     final terms = _terms(turn.question);
     for (final old in previous) {
+      // 本机教学及成绩不进入模型上下文。
+      if (old.lesson != null) continue;
       if (!old.done || old.error != null) continue;
       // 旧版本没有记录模型看过的记忆和资料，仍可在历史页阅读。
       if (!old.sourcesKnown ||
+          old.deviceData && !deviceAllowed ||
+          privateAgentInput.hasMatch(old.question) ||
           (!personalAllowed && old.needsConsent(turn.recipient)) ||
           !availableMemories.containsAll(old.memorySources)) {
         _filtered = true;
@@ -96,15 +106,84 @@ class AgentContext {
       }
       _past.add(_Exchange(old, terms));
     }
+    // 先过滤授权，再确定最近一张完整图。预算和工具回放使用同一份精简文本。
+    var kept = false;
+    var keptQuiz = false;
+    for (final pair in _past.reversed) {
+      final text = pair.turn.answer;
+      // 点题时已有明确题干。自然追问只保留最近一组题面，不回放答案下标或解析。
+      if (turn.study != null && text.contains('<quiz')) {
+        final focused = turn.study?.intent == StudyIntent.hint ||
+            turn.study?.intent == StudyIntent.explain;
+        pair.answer = replaceFigures(text, (block) {
+          if (block.body.contains('<quiz') && (focused || keptQuiz)) {
+            return '〔随堂题已省略〕';
+          }
+          if (block.body.contains('<quiz') || block.body.contains('<plan')) {
+            if (block.body.contains('data_')) return '〔历史数据已省略〕';
+            final content =
+                copyAgentAnswer(text.substring(block.start, block.end));
+            return String.fromCharCodes(content.runes.take(2400));
+          }
+          return '〔图解已省略〕';
+        });
+        keptQuiz = true;
+        continue;
+      }
+      final last = kept
+          ? null
+          : answerFences(text).where((f) => f.figure && f.closed).lastOrNull;
+      final answer = replaceFigures(text, (block) {
+        if (block.start != last?.start) return '〔图解已省略〕';
+        _original = pair;
+        return this.figures.history(text, block, readable);
+      });
+      pair.answer = this.figures.enabled ? answer : plainAgentReply(answer);
+      kept |= last != null;
+    }
   }
   final AgentTurn turn;
   final int window;
+  final AgentFigures figures;
+  _Exchange? _original;
   final int? output;
   final Set<String> readable;
   final void Function(String, Object?)? recordSource;
   final String prompt;
   final _past = <_Exchange>[];
   bool _filtered = false;
+
+  /// 只改变展示顺序。先列问题点名的数据源，保留模型组合其他已开放工具的能力。
+  List<AgentTool> orderTools(List<AgentTool> tools) {
+    // 口语补充检索词，保留原话。例如“放假前的真题”仍能同时召回校历和试卷。
+    final query = turn.question;
+    final words = _terms(query);
+    if (RegExp('吹头发|吹干头发|电吹风').hasMatch(query)) {
+      words.addAll(_terms('吹风机'));
+    }
+    if (query.contains('二课')) words.addAll(_terms('第二课堂'));
+    if (RegExp('饮水机|接水|打水').hasMatch(query)) words.add('热水');
+    if (RegExp('真题|期末卷|期中卷|往年卷').hasMatch(query)) {
+      words.addAll(_terms('试卷库'));
+    }
+    if (RegExp('放假|假期|寒假|暑假|调休|开学时间').hasMatch(query)) {
+      words.addAll({'校历', '节假日'});
+    }
+    if (RegExp('什么课|哪节课|几点上课|在哪上课|上课地点').hasMatch(query)) {
+      words.add('课表');
+    }
+    if (RegExp('有空|空档|空当|空闲').hasMatch(query)) words.add('空闲');
+    final ranked = [
+      for (final (i, tool) in tools.indexed)
+        (
+          index: i,
+          score: _score(words, tool.label) + _score(words, tool.description)
+        ),
+    ]..sort((a, b) => a.score == b.score
+        ? a.index.compareTo(b.index)
+        : b.score.compareTo(a.score));
+    return [for (final item in ranked) tools[item.index]];
+  }
 
   /// 工具来回调用会挤占历史空间，每次发包前重算，不拆分当前轮或配对的工具消息。
   List<Data> messages(List<Data> current, List<Data> schemas) {
@@ -145,7 +224,10 @@ class AgentContext {
       for (final query in pair.turn.queries.reversed) {
         if (!readable.contains(query['name'])) continue;
         final rows = [
-          ...pair.turn.history(replay: [query, ...replay], index: index),
+          ...pair.turn.history(
+              historyAnswer: pair.answer,
+              replay: [query, ...replay],
+              index: index),
           ...pair.turn.receipts
         ];
         final next = _tokens(jsonEncode(rows));
@@ -154,9 +236,9 @@ class AgentContext {
         cost = next;
         replay.insert(0, query);
         expanded[pair] = rows;
-        if (query['data'] case {'untrusted_data': final result}) {
-          recordSource?.call(query['name'], result);
-        }
+        final data = query['data'];
+        recordSource?.call(
+            query['name'], data is Map ? data['untrusted_data'] ?? data : data);
       }
     }
     if (_past.isNotEmpty) take(_past.first);
@@ -174,7 +256,10 @@ class AgentContext {
       var allowance = math.min(left ~/ 4, 1024);
       for (final pair in _past.reversed) {
         if (allowance < 32) break;
-        if (keep.contains(pair) || pair.turn.attached || pair.turn.lost) {
+        if (keep.contains(pair) ||
+            pair.turn.attached ||
+            pair.turn.lost ||
+            pair.turn.study?.intent == StudyIntent.next) {
           continue;
         }
         final sentences = pair.turn.question.split(RegExp(r'[。！？\n]'));
@@ -198,8 +283,10 @@ class AgentContext {
     }
     for (final pair in keep.followedBy(excerpts.keys)) {
       turn.personal |= pair.turn.needsConsent(turn.recipient);
+      turn.deviceData |= pair.turn.deviceData;
       turn.memorySources.addAll(pair.turn.memorySources);
     }
+    figures.originalInWindow = keep.contains(_original);
     final partial = _filtered || keep.length < _past.length;
     return [
       {

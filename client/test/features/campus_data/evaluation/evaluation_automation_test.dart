@@ -50,7 +50,7 @@ function makeEl(tag, opts = {}) {
       contains: (cls) => (el.className || '').split(/\s+/).includes(cls),
     },
     hasAttribute: (k) => k in attrs,
-    getAttribute: (k) => (k in attrs ? String(attrs[k]) : null),
+    getAttribute: (k) => (k in attrs ? String(attrs[k]) : (k === 'id' && el.id ? el.id : null)),
     closest: (sel) => el._container || null,
     scrollIntoView: () => {},
     dispatchEvent: () => {},
@@ -157,8 +157,8 @@ function makeDoc(radios, forms) {
   for (const r of radios) r.ownerDocument = doc;
   return doc;
 }
-function makeGroup(name, form, siblings) {
-  const low = makeEl('input', { name, type: 'radio', value: '6', attrs: { 'data-score': '6' }, form, siblings, checked: true });
+function makeGroup(name, form, siblings, preselectLow = false) {
+  const low = makeEl('input', { name, type: 'radio', value: '6', attrs: { 'data-score': '6' }, form, siblings, checked: preselectLow });
   const high = makeEl('input', { name, type: 'radio', value: '10', attrs: { 'data-score': '10' }, form, siblings });
   siblings.push(low, high);
   return { low, high };
@@ -167,14 +167,14 @@ function makeGroup(name, form, siblings) {
 const formA = { id: 'formA', name: 'formA', action: '', method: 'post', getAttribute: (k) => k === 'name' ? 'formA' : null };
 const formB = { id: 'formB', name: 'formB', action: '', method: 'post', getAttribute: (k) => k === 'name' ? 'formB' : null };
 const topRadios = [];
-const topFormAGroup = makeGroup('q_same', formA, []);
-const topFormBGroup = makeGroup('q_same', formB, []);
+const topFormAGroup = makeGroup('q_same', formA, [], true);
+const topFormBGroup = makeGroup('q_same', formB, [], false);
 topRadios.push(topFormAGroup.low, topFormAGroup.high, topFormBGroup.low, topFormBGroup.high);
 
 const iframe0Radios = [];
-const iframe0Group = makeGroup('q_iframe', null, iframe0Radios);
+const iframe0Group = makeGroup('q_iframe', null, iframe0Radios, false);
 const iframe1Radios = [];
-const iframe1Group = makeGroup('q_iframe', null, iframe1Radios);
+const iframe1Group = makeGroup('q_iframe', null, iframe1Radios, true);
 
 const topDoc = makeDoc(topRadios, [formA, formB]);
 const iframe0Win = { document: makeDoc(iframe0Radios, []), frames: [] };
@@ -195,7 +195,8 @@ const fill = JSON.parse(eval($fillJs));
 console.log(JSON.stringify({
   probe,
   fill,
-  allMaxChecked: topFormAGroup.high.checked && topFormBGroup.high.checked && iframe0Group.high.checked && iframe1Group.high.checked,
+  preservedLow: topFormAGroup.low.checked && !topFormAGroup.high.checked && iframe1Group.low.checked && !iframe1Group.high.checked,
+  filledBlankMax: topFormBGroup.high.checked && iframe0Group.high.checked,
 }));
 ''');
 
@@ -207,7 +208,71 @@ console.log(JSON.stringify({
       expect(fill.radioTotalGroups, 4);
       expect(fill.radioCompletedGroups, 4);
       expect(fill.allCompleted, isTrue);
-      expect(output['allMaxChecked'], isTrue);
+      expect(output['preservedLow'], isTrue);
+      expect(output['filledBlankMax'], isTrue);
+    }, skip: !hasNode);
+
+    test('Real JS: list, select, snapshot, and save scripts operate inside same-origin iframe',
+        () async {
+      final listJs = jsonEncode(buildGetEvaluationListScript());
+      final selectJs = jsonEncode(buildSelectNextPendingScript('r1'));
+      final snapJs = jsonEncode(buildSaveSnapshotScript(
+        targetRowId: 'r1',
+        targetFingerprint: 'r1|高数|张老师',
+      ));
+      final saveJs = jsonEncode(buildSaveCurrentScript());
+      final output = await _runJsInNode('''
+$_domShim
+const headers = [{ textContent: '课程' }, { textContent: '教师' }, { textContent: '状态' }];
+const row = makeEl('tr', { id: 'r1', className: 'jqgrow' });
+row.querySelectorAll = () => [{ textContent: '高数' }, { textContent: '张老师' }, { textContent: '未评' }];
+const table = { querySelectorAll: (sel) => sel === 'tr.jqgrow' ? [row] : [] };
+const saveBtn = makeEl('button', { textContent: '保存' });
+const iframeDoc = {
+  querySelector(sel) {
+    if (sel === 'table.ui-jqgrid-btable') return table;
+    if (sel === 'tr.ui-state-highlight') return row;
+    return null;
+  },
+  querySelectorAll(sel) {
+    if (sel === '.ui-jqgrid-htable th') return headers;
+    if (sel === 'table.ui-jqgrid-btable tr.jqgrow') return [row];
+    if (sel.includes('button')) return [saveBtn];
+    return [];
+  },
+  getElementById: (id) => id === 'r1' ? row : null,
+};
+const topDoc = {
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  getElementById: () => null,
+};
+globalThis.window = {
+  location: { origin: 'https://jxw.sylu.edu.cn', pathname: '/xspjgl/xspj_cxXspjIndex.html' },
+  getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+  frames: [{ document: iframeDoc, frames: [] }],
+  document: topDoc,
+};
+globalThis.document = topDoc;
+
+const list = JSON.parse(eval($listJs));
+const sel = JSON.parse(eval($selectJs));
+const snap = JSON.parse(eval($snapJs));
+const save = JSON.parse(eval($saveJs));
+console.log(JSON.stringify({
+  itemCount: (list.items || []).length,
+  selectedOk: sel.success === true && row._clicked === 1,
+  snapStatus: snap.rowStatus,
+  snapMatches: snap.matchCount,
+  saveOk: save.success === true && saveBtn._clicked === 1,
+}));
+''');
+
+      expect(output['itemCount'], 1);
+      expect(output['selectedOk'], isTrue);
+      expect(output['snapMatches'], 1);
+      expect(output['snapStatus'], '未评');
+      expect(output['saveOk'], isTrue);
     }, skip: !hasNode);
 
     test('Real JS: unknown, unsupported, and required empty controls block completion',
@@ -304,6 +369,8 @@ const doc = {
 globalThis.window = {
   location: { origin: 'https://jxw.sylu.edu.cn', pathname: '/xspjgl/xspj_cxXspjIndex.html' },
   getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
+  frames: [],
+  document: doc,
 };
 globalThis.document = doc;
 
@@ -362,6 +429,8 @@ const doc = {
 globalThis.window = {
   location: { origin: 'https://jxw.sylu.edu.cn', pathname: '/xspjgl/xspj_cxXspjIndex.html' },
   getComputedStyle: () => ({ display: 'inline-block', visibility: 'visible' }),
+  frames: [],
+  document: doc,
 };
 globalThis.document = doc;
 

@@ -4,6 +4,20 @@ import 'dart:convert';
 import '../evaluation_constants.dart';
 import '../evaluation_script_builder.dart';
 
+const String _traverseDocsJs = r'''
+    function traverseDocs(win, cb) {
+      var doc = null;
+      try { doc = win.document; } catch (e) { return; }
+      if (doc) { try { cb(doc); } catch (e) {} }
+      try {
+        var frames = win.frames || [];
+        for (var fi = 0; fi < frames.length; fi++) {
+          traverseDocs(frames[fi], cb);
+        }
+      } catch (e) {}
+    }
+''';
+
 const String _isElementVisibleJs = r'''
     function isElementVisible(el) {
       if (!el) return false;
@@ -25,8 +39,8 @@ const String _isSubmitActionJs = r'''
 ''';
 
 const String _rowFingerprintHelperJs = r'''
-    function readHeaderIndices() {
-      var headerCells = document.querySelectorAll('.ui-jqgrid-htable th');
+    function readHeaderIndices(doc) {
+      var headerCells = doc.querySelectorAll('.ui-jqgrid-htable th');
       var statusColIndex = -1, courseColIndex = -1, teacherColIndex = -1;
       for (var i = 0; i < headerCells.length; i++) {
         var ht = (headerCells[i].textContent || '').replace(/\s+/g, '');
@@ -73,19 +87,20 @@ String buildCancelActiveOpScript() {
 ''';
 }
 
-/// JavaScript to find and click the exact "保存" button.
+/// JavaScript to find and click the exact "保存" button across top and same-origin iframes.
 String buildSaveCurrentScript() {
   return '''
 (function () {
   'use strict';
   try {
     $evaluationOriginGuardJs
+    $_traverseDocsJs
     $_isElementVisibleJs
     $_isSubmitActionJs
 
-    function findSaveButton() {
-      var btns = document.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
-      var candidates = [];
+    var candidates = [];
+    traverseDocs(window, function(doc) {
+      var btns = doc.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
         if (b.disabled || !isElementVisible(b)) continue;
@@ -96,10 +111,8 @@ String buildSaveCurrentScript() {
           candidates.push(b);
         }
       }
-      return candidates;
-    }
+    });
 
-    var candidates = findSaveButton();
     if (candidates.length === 0) {
       return JSON.stringify({ error: '未找到明确的保存按钮' });
     }
@@ -122,9 +135,8 @@ String buildSaveCurrentScript() {
 ''';
 }
 
-/// JavaScript to find and click an unambiguous "提交" button bound to [opId]
-/// and [expectedFingerprint]. Any pending confirm timer aborts immediately if
-/// cancelled via [buildCancelActiveOpScript] or if the active course changes.
+/// JavaScript to find and click an unambiguous "提交" button across top and
+/// same-origin iframes, bound to [opId] and [expectedFingerprint].
 String buildSubmitCurrentScript({
   String opId = '',
   String expectedFingerprint = '',
@@ -136,6 +148,7 @@ String buildSubmitCurrentScript({
   'use strict';
   try {
     $evaluationOriginGuardJs
+    $_traverseDocsJs
     $_isElementVisibleJs
     $_isSubmitActionJs
     $_rowFingerprintHelperJs
@@ -145,20 +158,26 @@ String buildSubmitCurrentScript({
 
     function matchesExpectedCourse() {
       if (!expectedFingerprint) return true;
-      var activeRow = document.querySelector('tr.ui-state-highlight');
-      if (!activeRow) return false;
-      var rec = buildRowRecord(activeRow, readHeaderIndices());
-      return rec.fingerprint === expectedFingerprint;
+      var matched = [];
+      traverseDocs(window, function(doc) {
+        var activeRow = doc.querySelector && doc.querySelector('tr.ui-state-highlight');
+        if (!activeRow) return;
+        var rec = buildRowRecord(activeRow, readHeaderIndices(doc));
+        if (rec.fingerprint === expectedFingerprint) {
+          matched.push(rec);
+        }
+      });
+      return matched.length === 1;
     }
 
     if (!matchesExpectedCourse()) {
       return JSON.stringify({ error: '当前选中课程与已确认课程不一致，已取消提交' });
     }
 
-    function findSubmitButtons() {
-      var btns = document.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
-      var exact = [];
-      var partial = [];
+    var exact = [];
+    var partial = [];
+    traverseDocs(window, function(doc) {
+      var btns = doc.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]');
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
         if (b.disabled || !isElementVisible(b)) continue;
@@ -171,10 +190,9 @@ String buildSubmitCurrentScript({
           partial.push(b);
         }
       }
-      return exact.length > 0 ? exact : partial;
-    }
+    });
 
-    var candidates = findSubmitButtons();
+    var candidates = exact.length > 0 ? exact : partial;
     if (candidates.length === 0) {
       return JSON.stringify({ error: '未找到明确的提交按钮' });
     }
@@ -206,16 +224,18 @@ String buildSubmitCurrentScript({
         window.__syluEvalActiveOpId = null;
         return;
       }
-      var confirmBtns = document.querySelectorAll('.bootbox .bootbox-accept, .layui-layer .layui-layer-btn0');
       var visibleConfirms = [];
-      for (var j = 0; j < confirmBtns.length; j++) {
-        var cb = confirmBtns[j];
-        if (cb.disabled || !isElementVisible(cb)) continue;
-        var text = (cb.textContent || '').replace(/\\s+/g, '');
-        if (text.indexOf('确定') >= 0 || text.indexOf('确认') >= 0 || text.indexOf('提交') >= 0) {
-          visibleConfirms.push(cb);
+      traverseDocs(window, function(doc) {
+        var confirmBtns = doc.querySelectorAll('.bootbox .bootbox-accept, .layui-layer .layui-layer-btn0');
+        for (var j = 0; j < confirmBtns.length; j++) {
+          var cb = confirmBtns[j];
+          if (cb.disabled || !isElementVisible(cb)) continue;
+          var text = (cb.textContent || '').replace(/\\s+/g, '');
+          if (text.indexOf('确定') >= 0 || text.indexOf('确认') >= 0 || text.indexOf('提交') >= 0) {
+            visibleConfirms.push(cb);
+          }
         }
-      }
+      });
       if (visibleConfirms.length === 1) {
         window.__syluEvalConfirmTimer = null;
         try { visibleConfirms[0].click(); } catch (e) {}
@@ -241,8 +261,8 @@ String buildSubmitCurrentScript({
 ''';
 }
 
-/// Strictly read-only snapshot bound to a specific target row (never uses
-/// global toast text or total saved counts as proof of success).
+/// Strictly read-only snapshot bound to a specific target row across top and
+/// same-origin iframes (never uses global toast text or total saved counts).
 String buildSaveSnapshotScript({
   String? targetRowId,
   String? targetFingerprint,
@@ -254,29 +274,32 @@ String buildSaveSnapshotScript({
   'use strict';
   try {
     $evaluationOriginGuardJs
+    $_traverseDocsJs
     $_rowFingerprintHelperJs
 
     var targetRowId = $encodedRowId;
     var targetFingerprint = $encodedFp;
-    var cols = readHeaderIndices();
     var matches = [];
 
-    if (targetRowId || targetFingerprint) {
-      var rows = document.querySelectorAll('table.ui-jqgrid-btable tr.jqgrow');
-      for (var i = 0; i < rows.length; i++) {
-        var rec = buildRowRecord(rows[i], cols);
-        var idOk = !targetRowId || rec.rowId === targetRowId;
-        var fpOk = !targetFingerprint || rec.fingerprint === targetFingerprint;
-        if (idOk && fpOk) {
-          matches.push(rec);
+    traverseDocs(window, function(doc) {
+      var cols = readHeaderIndices(doc);
+      if (targetRowId || targetFingerprint) {
+        var rows = doc.querySelectorAll('table.ui-jqgrid-btable tr.jqgrow');
+        for (var i = 0; i < rows.length; i++) {
+          var rec = buildRowRecord(rows[i], cols);
+          var idOk = !targetRowId || rec.rowId === targetRowId;
+          var fpOk = !targetFingerprint || rec.fingerprint === targetFingerprint;
+          if (idOk && fpOk) {
+            matches.push(rec);
+          }
+        }
+      } else {
+        var activeRow = doc.querySelector && doc.querySelector('tr.ui-state-highlight');
+        if (activeRow) {
+          matches.push(buildRowRecord(activeRow, cols));
         }
       }
-    } else {
-      var activeRow = document.querySelector('tr.ui-state-highlight');
-      if (activeRow) {
-        matches.push(buildRowRecord(activeRow, cols));
-      }
-    }
+    });
 
     if (matches.length !== 1) {
       return JSON.stringify({

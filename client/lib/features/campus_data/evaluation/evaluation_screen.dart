@@ -95,7 +95,7 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
       builder: (ctx) => AppAlertDialog(
         title: const Text('仅填写当前课程'),
         content: const Text(
-          '将自动把每项评分默认填成满分，不自动填写评语文本框。\n\n'
+          '未填写的评分项默认填成满分，已手动填写的低分/评分保留不动，不自动填写评语文本框。\n\n'
           '不会自动保存或提交，填写完成后会显示明细供你核对。',
         ),
         actions: [

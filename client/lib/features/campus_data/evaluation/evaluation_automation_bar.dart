@@ -228,7 +228,15 @@ class EvaluationAutomationBar extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                if (!isPaused)
+                if (isPaused)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => controller.resumeBatch(),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('继续'),
+                    ),
+                  )
+                else
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: isPauseRequested
@@ -238,7 +246,7 @@ class EvaluationAutomationBar extends StatelessWidget {
                       label: Text(isPauseRequested ? '暂停中...' : '暂停'),
                     ),
                   ),
-                if (!isPaused) const SizedBox(width: 12),
+                const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: () => controller.stopBatch(),
@@ -265,7 +273,7 @@ class EvaluationAutomationBar extends StatelessWidget {
       builder: (ctx) => AppAlertDialog(
         title: const Text('批量仅保存'),
         content: const Text(
-          '将从第 1 页开始扫描所有“未评”课程，默认填满分并点“保存”。\n\n'
+          '将从第 1 页开始扫描所有“未评”课程，未填写的项默认填满分并点“保存”，已手动填写的低分/评分保留不动。\n\n'
           '不会填评语，也不会提交。遇到未知/不支持控件或必填评语未填时会自动停下来。',
         ),
         actions: [

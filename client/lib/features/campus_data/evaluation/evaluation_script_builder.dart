@@ -284,7 +284,23 @@ const String _sharedJsHelpers = r'''
         requiredEmptyComments: requiredEmptyComments
       };
     }
-    function readActiveRowIdentity(doc) {
+    function findMatchingDocs(rootWin, predicate) {
+      var found = [];
+      traverseFramesWithScope(rootWin, 'top', function(doc, framePath) {
+        try {
+          if (predicate(doc, framePath)) {
+            found.push({ doc: doc, framePath: framePath });
+          }
+        } catch (e) {}
+      });
+      return found;
+    }
+    function readActiveRowIdentity(rootWin) {
+      var docs = findMatchingDocs(rootWin, function(doc) {
+        return !!(doc.querySelector && doc.querySelector('tr.ui-state-highlight'));
+      });
+      if (docs.length !== 1) return { rowId: '', fingerprint: '' };
+      var doc = docs[0].doc;
       var activeRow = doc.querySelector('tr.ui-state-highlight');
       if (!activeRow) return { rowId: '', fingerprint: '' };
       var rowId = activeRow.getAttribute('id') || '';
@@ -638,6 +654,18 @@ String buildFillScript() {
       var opts = groups[key];
       radioTotalGroups++;
 
+      // Preserve any score option the user already selected (including lower scores).
+      var alreadyDone = false;
+      for (var ai = 0; ai < opts.length; ai++) {
+        if (opts[ai].checked && !opts[ai].disabled) {
+          alreadyDone = true; break;
+        }
+      }
+      if (alreadyDone) {
+        radioCompletedGroups++;
+        continue;
+      }
+
       var enabledOpts = [];
       for (var ej = 0; ej < opts.length; ej++) {
         if (!opts[ej].disabled && isVisible(opts[ej])) {
@@ -691,17 +719,7 @@ String buildFillScript() {
         }
         radioCompletedGroups++;
       } else {
-        // Never silently drop an unscoreable radio group from completion checks.
-        var alreadyDone = false;
-        for (var ai = 0; ai < opts.length; ai++) {
-          if (opts[ai].checked && !opts[ai].disabled) {
-            alreadyDone = true; break;
-          }
-        }
-        if (alreadyDone) {
-          radioCompletedGroups++;
-          continue;
-        }
+        // Never silently drop an unscoreable, unselected radio group.
         unresolvedRadioGroups.push(safeStr(key));
         unknownControls.push('单选组「' + safeStr(key) + '」缺少分值属性，需人工选择');
         warnings.push('Group "' + safeStr(key) + '" has no scoreable options');
@@ -712,6 +730,11 @@ String buildFillScript() {
     for (var i = 0; i < validScoreInputs.length; i++) {
       var item = validScoreInputs[i];
       var inp = item.el;
+      // Preserve any score the user already typed.
+      if (String(inp.value || '').trim() !== '') {
+        scoreInputCompletedCount++;
+        continue;
+      }
       var valStr = String(item.max);
 
       var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
@@ -774,7 +797,7 @@ String buildFormSummaryScript() {
     $evaluationOriginGuardJs
     $_sharedJsHelpers
 
-    var identity = readActiveRowIdentity(document);
+    var identity = readActiveRowIdentity(window);
     var state = collectScopedFormState(window);
     var keys = Object.keys(state.radioGroups);
     var radioChecked = 0;

@@ -1119,6 +1119,58 @@ void main() {
         1,
       );
     });
+
+    test('批量暂停后可通过resumeBatch继续执行直到完成', () async {
+      final automation = EvaluationAutomationController(
+        webViewController: controller,
+      );
+      addTearDown(automation.dispose);
+      final initList = controller.probePage();
+      web.probes.single.complete(_makeProbe(
+        url: EvaluationUrls.evaluationIndex,
+        pageTextSample: '课程列表',
+      ));
+      await initList;
+
+      final form = _makeProbe(
+        radioCount: 6,
+        radioOptions: List.generate(6, (i) => _radioOption(name: 'g${i ~/ 2}')),
+      );
+      final batch = automation.startSaveBatch();
+      for (final response in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":false,"status":"未评","page":1}]}',
+        '{"success":true}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"未评"}',
+        form,
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      automation.pauseBatch();
+      for (final response in [
+        {'radioTotalGroups': 3, 'radioCompletedGroups': 3},
+        '{"rowId":"r0","fingerprint":"r0|高数","summaryText":"单选 3/3 项（满分 3 项）","formDigest":"d0"}',
+        '{"success":true}',
+        '{"rowId":"r0","fingerprint":"r0|高数","matchCount":1,"rowStatus":"已保存"}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await batch;
+      expect(automation.progress.state, EvaluationAutomationState.paused);
+
+      final resumed = automation.resumeBatch();
+      for (final response in [
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
+        '{"page":1,"totalPages":1,"hasNextButton":true,"nextEnabled":false,"items":[{"safeId":"row_0","rowId":"r0","fingerprint":"r0|高数","selected":true,"status":"已保存","page":1}]}',
+      ]) {
+        web.probes.last.complete(response);
+        await Future<void>.delayed(Duration.zero);
+      }
+      await resumed;
+      expect(automation.progress.state, EvaluationAutomationState.completed);
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════════

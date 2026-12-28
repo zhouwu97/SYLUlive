@@ -65,6 +65,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   // Tracks whether a Save or Submit click was already dispatched for the current item.
   ({String fingerprint, String label, String opLabel})? _inFlightOp;
+  Map<String, EvaluationSavedCourse>? _activeConfirmedForSubmit;
 
   EvaluationAutomationController({required this.webViewController});
 
@@ -104,6 +105,7 @@ class EvaluationAutomationController extends ChangeNotifier {
     _lastSeenFingerprint = '';
 
     _startOp(EvaluationAutomationState.probing, completedCount: 0);
+    _activeConfirmedForSubmit = null;
     final token = _currentToken;
 
     try {
@@ -134,6 +136,7 @@ class EvaluationAutomationController extends ChangeNotifier {
       completedCount: 0,
       totalCount: confirmedCourses.length,
     );
+    _activeConfirmedForSubmit = Map.of(confirmedCourses);
     final token = _currentToken;
 
     try {
@@ -157,8 +160,35 @@ class EvaluationAutomationController extends ChangeNotifier {
     _updateProgress(pauseRequested: true, message: '请求暂停，将在当前项完成后生效...');
   }
 
+  Future<void> resumeBatch() async {
+    if (_disposed ||
+        _progress.state != EvaluationAutomationState.paused ||
+        !webViewController.canEvaluate) {
+      return;
+    }
+
+    _updateProgress(
+      pauseRequested: false,
+      state: EvaluationAutomationState.switchingNext,
+      message: '继续处理...',
+    );
+    final token = ++_currentToken;
+
+    try {
+      await _runBatchLoop(token,
+          confirmedForSubmit: _activeConfirmedForSubmit);
+    } on _NeedsVerificationException catch (e) {
+      if (_disposed || token != _currentToken) return;
+      _enterNeedsVerification(e.fingerprint, e.message);
+    } catch (e) {
+      if (_disposed || token != _currentToken) return;
+      _handleFailure(e.toString());
+    }
+  }
+
   void resetSavedState() {
     _inFlightOp = null;
+    _activeConfirmedForSubmit = null;
     _savedCourses.clear();
     _uncertainFingerprints.clear();
     webViewController.cancelActiveJsOp();
@@ -208,6 +238,7 @@ class EvaluationAutomationController extends ChangeNotifier {
 
   void stopBatch({String message = '已手动停止'}) {
     _currentToken++;
+    _activeConfirmedForSubmit = null;
     webViewController.cancelActiveJsOp();
 
     final inflight = _inFlightOp;
@@ -303,6 +334,7 @@ class EvaluationAutomationController extends ChangeNotifier {
   }
 
   void _enterNeedsVerification(String fingerprint, String message) {
+    _activeConfirmedForSubmit = null;
     if (fingerprint.isNotEmpty) {
       _uncertainFingerprints.add(fingerprint);
     }
@@ -317,6 +349,7 @@ class EvaluationAutomationController extends ChangeNotifier {
   }
 
   void _handleFailure(String errorStr) {
+    _activeConfirmedForSubmit = null;
     _updateProgress(
       state: EvaluationAutomationState.failed,
       pauseRequested: false,
@@ -418,6 +451,7 @@ class EvaluationAutomationController extends ChangeNotifier {
               _savedCourses.remove(fp);
             }
           }
+          _activeConfirmedForSubmit = null;
           _updateProgress(
             state: EvaluationAutomationState.completed,
             message: isSubmit ? '已确认的课程已全部提交完成' : '已扫描全部页码，待评课程均已保存',
@@ -739,9 +773,8 @@ class EvaluationAutomationController extends ChangeNotifier {
               return true;
             }
           } else {
-            if ((status == EvaluationItemStatus.saved ||
-                    status == EvaluationItemStatus.submitted) &&
-                preStatus != status) {
+            if (status == EvaluationItemStatus.saved &&
+                preStatus != EvaluationItemStatus.saved) {
               return true;
             }
           }

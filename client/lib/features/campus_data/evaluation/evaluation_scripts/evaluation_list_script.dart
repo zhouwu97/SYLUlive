@@ -9,12 +9,29 @@ String buildGetEvaluationListScript() {
   'use strict';
   try {
     $evaluationOriginGuardJs
-    var table = document.querySelector('table.ui-jqgrid-btable');
-    if (!table) {
+    function traverseDocs(win, cb) {
+      var doc = null;
+      try { doc = win.document; } catch (e) { return; }
+      if (doc) { try { cb(doc); } catch (e) {} }
+      try {
+        var frames = win.frames || [];
+        for (var fi = 0; fi < frames.length; fi++) {
+          traverseDocs(frames[fi], cb);
+        }
+      } catch (e) {}
+    }
+    var listDoc = null;
+    var table = null;
+    traverseDocs(window, function(doc) {
+      if (table) return;
+      var t = doc.querySelector && doc.querySelector('table.ui-jqgrid-btable');
+      if (t) { listDoc = doc; table = t; }
+    });
+    if (!table || !listDoc) {
       return JSON.stringify({ error: '未找到评价列表表格', items: [] });
     }
 
-    var headerCells = document.querySelectorAll('.ui-jqgrid-htable th');
+    var headerCells = listDoc.querySelectorAll('.ui-jqgrid-htable th');
     var statusColIndex = -1;
     var courseColIndex = -1;
     var teacherColIndex = -1;
@@ -33,13 +50,13 @@ String buildGetEvaluationListScript() {
     var items = [];
     var rows = table.querySelectorAll('tr.jqgrow');
     var currentPage = 1;
-    var pageInput = document.querySelector('.ui-pg-input');
+    var pageInput = listDoc.querySelector('.ui-pg-input');
     if (pageInput) {
       currentPage = parseInt(pageInput.value, 10) || 1;
     }
 
     var totalPages = null;
-    var totalEl = document.querySelector('[id^="sp_1_"]');
+    var totalEl = listDoc.querySelector('[id^="sp_1_"]');
     if (totalEl) {
       var tp = parseInt((totalEl.textContent || '').replace(/[^0-9]/g, ''), 10);
       if (!isNaN(tp) && tp > 0) totalPages = tp;
@@ -47,7 +64,7 @@ String buildGetEvaluationListScript() {
 
     var nextEnabled = false;
     var nextBtn = null;
-    var nextCandidates = document.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next');
+    var nextCandidates = listDoc.querySelectorAll('.ui-pg-button[id^="next_"], [title="下一页"], .ui-icon-seek-next');
     for (var n = 0; n < nextCandidates.length; n++) {
       var btn = nextCandidates[n].closest ? (nextCandidates[n].closest('.ui-pg-button') || nextCandidates[n]) : nextCandidates[n];
       if (btn) {

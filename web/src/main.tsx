@@ -181,7 +181,8 @@ function Shell() {
   useEffect(() => () => clearPostDrafts(), [auth.user?.id]);
   const active = location.pathname.split("/")[1] || "dashboard";
   // 查询参数变化时保留授权管理草稿和投票标签焦点，账号与列表状态由页面内的 key 隔离。
-  const pageKey = location.pathname === "/connected-apps" || matchPath("/polls", location.pathname)
+  const pollsList = matchPath("/polls", location.pathname);
+  const pageKey = location.pathname === "/connected-apps" || pollsList
     ? location.pathname
     : `${location.pathname}${location.search}`;
   const composing = active === 'compose' || /^\/post\/[^/]+\/edit$/.test(location.pathname);
@@ -424,7 +425,7 @@ function Shell() {
           <div className={`workspace-grid ${["dashboard","community","polls"].includes(active) && !detail ? "" : "no-rail"}`}>
             <div className="main-pane">
               <section key={pageKey} className="page active">
-                <RouteBoundary><Suspense fallback={<PageLoading />}><Routes>
+                <RouteBoundary resetKey={pollsList ? location.search : undefined}><Suspense fallback={<PageLoading />}><Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/community" element={<Community />} />
                   <Route path="/market" element={<Community market />} />

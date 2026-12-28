@@ -149,6 +149,25 @@ test("前进后退切换已缓存的排序时不沿用未提交的选择", async
   await expect(choice).not.toBeChecked();
 });
 
+test("最新投票渲染异常后，浏览器后退能恢复推荐列表", async ({ page }) => {
+  const { errors } = await fixture(page);
+  await page.route(url => url.pathname === "/api/polls" && url.searchParams.get("sort") === "latest",
+    route => route.fulfill({ json: { posts: [null] } }));
+  await page.goto("polls");
+  const card = page.getByRole("article", { name: "网页端 UI 投票", exact: true });
+  const failure = page.getByText("页面加载未完成", { exact: true });
+  await expect(card).toBeVisible();
+  await page.getByRole("tab", { name: "最新", exact: true }).click();
+  await expect(page).toHaveURL(/sort=latest/);
+  await expect(failure).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/web\/polls$/);
+  await expect(page.getByRole("tab", { name: "推荐", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(card).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("投票列表加载、失败重试与空态", async ({ page }) => {
   await fixture(page);
   let release = () => {}, failed = true;

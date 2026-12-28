@@ -9,6 +9,7 @@ class TraceLesson {
 
   static const guide = r'''
 根据用户意图和材料决定如何讲。需要逐步演示、预测下一步或对比参数时，可用独立的 trace 围栏讲任意主题。不按名称套用示例。只问概念正常回答。尊重用户提供的数据，信息不足先问，测验揭晓前不要在正文、问题或选项标记里透露结果。
+需要通解时，先用最小规模和边界情况独立检验关键结论，发现反例就修正。说明结论为何普遍成立，区分可行方案与最优解。
 ```trace
 {"title":"相邻两项求和","kind":"array","cases":[{"name":"示例","initial":["2","3","1"],"steps":[{"ask":"前两项之和？","choices":["4","5"],"answer":1,"values":["2","3","1"],"active":[0,1],"why":"2 + 3 = 5。"},{"values":["2","3","1"],"active":[1,2],"why":"向右移一格，3 + 1 = 4。"}]}]}
 ```
@@ -19,13 +20,19 @@ class TraceLesson {
   static TraceLesson? parse(String source) {
     if (source.length > 32768) return null;
     try {
-      final root = _fields(jsonDecode(source), const {
-        'title',
-        'kind',
-        'parameter',
-        'cols',
-        'cases',
-      });
+      final root = jsonDecode(source);
+      if (root is! Map<String, dynamic>) return null;
+      // 单组推演有时直接给出 initial 和 steps。其余字段仍交给同一个严格解析器。
+      const meta = {'title', 'kind', 'parameter', 'cols'};
+      final List<dynamic> rows;
+      if (root.containsKey('cases')) {
+        _fields(root, const {...meta, 'cases'});
+        rows = _list(root['cases'], 1, 8);
+      } else {
+        final single = Map<String, dynamic>.of(root)
+          ..removeWhere((key, _) => meta.contains(key));
+        rows = [single];
+      }
       final kind = _text(root['kind'], 8);
       if (!const {'array', 'table', 'graph'}.contains(kind)) return null;
       // 多组表格可以共享列数，不能让冲突的列数悄悄改变单元格的位置。
@@ -34,8 +41,7 @@ class TraceLesson {
         return null;
       }
       final cases = [
-        for (final item in _list(root['cases'], 1, 8))
-          TraceCase._parse(item, kind, columns),
+        for (final item in rows) TraceCase._parse(item, kind, columns),
       ];
       if (cases.map((c) => c.name).toSet().length != cases.length ||
           cases.expand((c) => c.steps).length > 80) {

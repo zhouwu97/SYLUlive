@@ -98,6 +98,22 @@ void main() {
     }
   });
 
+  testWidgets('双向边在图例和读屏里只报一次端点，保留额外的权值', (tester) async {
+    const graph = '```trace\n'
+        '{"title":"双向连接","kind":"graph","cases":[{"directed":true,'
+        '"labels":["甲","乙"],"initial":["a","b"],'
+        '"edges":[[0,1,"甲→乙"],[1,0,"3"]],'
+        '"steps":[{"values":["a","b"],"why":"比较往返。"}]}]}\n```';
+    await tester.pumpWidget(_page(
+        AgentAnswer(AgentFigures(true).present(graph), streaming: false)));
+    await tester.pumpAndSettle();
+    expect(find.text('甲 → 乙'), findsOneWidget);
+    expect(find.text('乙 → 甲  3'), findsOneWidget);
+    final edge =
+        tester.widget<Semantics>(find.byKey(const ValueKey('trace-edge-0')));
+    expect(edge.properties.label, '边 甲 → 乙');
+  });
+
   test('推演不回传步骤和答案，保留前后正文与普通代码，关闭后只留文字', () {
     const response = '先说明\n$trace\n再讨论\n```dart\nprint(3);\n```';
     final turn = AgentTurn('演示我的规则')

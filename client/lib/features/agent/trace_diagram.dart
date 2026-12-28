@@ -304,10 +304,13 @@ class TraceDiagram extends StatelessWidget {
       final start = a + shift + gap, end = b + shift - gap;
       segments.add((start, end));
       final selected = links.contains(i);
-      final edgeName =
-          '${data.labels[edge.from]} ${data.directed ? "→" : "—"} ${data.labels[edge.to]}';
-      final description =
-          [edgeName, if (edge.label.isNotEmpty) edge.label].join('  ');
+      final from = data.labels[edge.from], to = data.labels[edge.to];
+      final direction = data.directed ? '→' : '—';
+      final edgeName = '$from $direction $to';
+      final hasLabel = edge.label.isNotEmpty &&
+          edge.label != edgeName &&
+          edge.label != '$from$direction$to';
+      final description = hasLabel ? '$edgeName  ${edge.label}' : edgeName;
       final ink = selected ? t.onPrimaryFill : t.textPrimary;
       Widget badge(String content) => Semantics(
             key: ValueKey('trace-edge-$i'),

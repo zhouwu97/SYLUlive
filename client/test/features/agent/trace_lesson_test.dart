@@ -25,6 +25,30 @@ void main() {
   TraceLesson? parse(List cases, {String kind = 'array'}) => TraceLesson.parse(
       jsonEncode({'title': '三格搬运', 'kind': kind, 'cases': cases}));
 
+  test('单组推演可省略外层 cases，混用格式、越界和未知字段仍拒绝', () {
+    final single = {'title': '比较', 'kind': 'array', ...scenario()};
+    TraceLesson? read(Map spec) => TraceLesson.parse(jsonEncode(spec));
+    final only = read(single)!.cases.single;
+    expect(only.name, '石子');
+    expect(only.steps.first.answers, [1]);
+    expect(
+        read({
+          ...single,
+          'cases': [scenario()]
+        }),
+        isNull);
+    expect(read({...single, 'cases': null}), isNull);
+    expect(read({...single, 'run': 'x'}), isNull);
+    expect(read({...single, 'directed': true}), isNull);
+    expect(
+        read({
+          ...single,
+          'initial': [1]
+        }),
+        isNull);
+    expect(read({...single, 'steps': List.filled(41, task)}), isNull);
+  });
+
   test('揭晓前只显示本轮输入。回退保留上一轮判定，切换输入清空预测', () {
     final p = TracePlayer(parse([
       scenario(),

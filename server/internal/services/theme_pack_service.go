@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -70,22 +71,47 @@ const (
 
 // Submit 分锁外校验重编码与锁内确定版本号打包两段执行，保证 DB 版本与规范包内 manifest 完全一致。
 func (s *ThemePackService) Submit(ctx context.Context, userID uint, opts ThemeSubmitOptions, rawZip []byte) (*models.ThemePack, error) {
-	return s.submit(ctx, userID, opts, rawZip, "")
+	return s.submit(ctx, userID, opts, rawZip, "", 0)
 }
 
 // PublishOfficialRelease 供发布 CLI 登记已经批准分发的内置主题。HTTP 投稿不调用此入口。
 func (s *ThemePackService) PublishOfficialRelease(ctx context.Context, authorID uint, releaseCommit string, overrides ThemeMetadataOverrides, rawZip []byte) (*models.ThemePack, error) {
-	if _, err := hex.DecodeString(releaseCommit); err != nil || len(releaseCommit) != 40 || releaseCommit != strings.ToLower(releaseCommit) {
+	if !validReleaseCommit(releaseCommit) {
 		return nil, themeFieldError("releaseCommit")
 	}
 	return s.submit(ctx, authorID, ThemeSubmitOptions{
 		IdempotencyKey:  officialThemeReleasePrefix + releaseCommit,
 		RequestedSource: models.ThemeSourceOfficial,
 		Overrides:       overrides,
-	}, rawZip, releaseCommit)
+	}, rawZip, releaseCommit, authorID)
 }
 
-func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSubmitOptions, rawZip []byte, releaseCommit string) (*models.ThemePack, error) {
+func validReleaseCommit(commit string) bool {
+	_, err := hex.DecodeString(commit)
+	return err == nil && len(commit) == 40 && commit == strings.ToLower(commit)
+}
+
+// UpdateOfficialRelease 仅供运维命令更新已批准的官方作品。发布人负责审计，原作者保留署名和作品归属。
+func (s *ThemePackService) UpdateOfficialRelease(ctx context.Context, operatorID uint, familyID, releaseCommit string, rawZip []byte) (*models.ThemePack, error) {
+	if !themeUUIDPattern.MatchString(familyID) {
+		return nil, themeFieldError("familyId")
+	}
+	if operatorID == 0 {
+		return nil, newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "官方发布需要应用超级管理员")
+	}
+	if !validReleaseCommit(releaseCommit) {
+		return nil, themeFieldError("releaseCommit")
+	}
+	var root models.ThemePack
+	if err := s.DB.WithContext(ctx).Select("author_user_id").First(&root, "id = ? AND family_id = ? AND source = ?", familyID, familyID, models.ThemeSourceOfficial).Error; err != nil {
+		return nil, err
+	}
+	return s.submit(ctx, root.AuthorUserID, ThemeSubmitOptions{
+		FamilyID: familyID, RequestedSource: models.ThemeSourceOfficial,
+	}, rawZip, releaseCommit, operatorID)
+}
+
+func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSubmitOptions, rawZip []byte, releaseCommit string, operatorID uint) (*models.ThemePack, error) {
 	opts.IdempotencyKey = strings.TrimSpace(opts.IdempotencyKey)
 	opts.FamilyID = strings.ToLower(strings.TrimSpace(opts.FamilyID))
 	opts.RequestedSource = strings.TrimSpace(opts.RequestedSource)
@@ -93,8 +119,9 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 	if userID == 0 {
 		return nil, newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "无权操作")
 	}
-	if !themeIdemKeyPattern.MatchString(opts.IdempotencyKey) ||
-		(releaseCommit == "" && strings.HasPrefix(opts.IdempotencyKey, officialThemeReleasePrefix)) {
+	update := releaseCommit != "" && opts.FamilyID != ""
+	if !update && (!themeIdemKeyPattern.MatchString(opts.IdempotencyKey) ||
+		(releaseCommit == "" && strings.HasPrefix(opts.IdempotencyKey, officialThemeReleasePrefix))) {
 		return nil, themeFieldError("idempotencyKey")
 	}
 	if opts.FamilyID != "" && !themeUUIDPattern.MatchString(opts.FamilyID) {
@@ -115,21 +142,30 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 		return nil, newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "账号处于受限或注销状态，无法投稿")
 	}
 
-	if releaseCommit != "" && preUser.Role != models.RoleSuperAdmin {
+	if releaseCommit != "" && !update && preUser.Role != models.RoleSuperAdmin {
 		return nil, newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "官方发布需要应用超级管理员署名")
 	}
 
 	// 锁外幂等快速路径：同一用户同一幂等键直接返回原记录，不比对请求摘要。
 	var existing models.ThemePack
-	if err := s.DB.WithContext(ctx).Where("author_user_id = ? AND idempotency_key = ?", userID, opts.IdempotencyKey).First(&existing).Error; err == nil {
-		return &existing, nil
-	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
+	if !update {
+		if err := s.DB.WithContext(ctx).Where("author_user_id = ? AND idempotency_key = ?", userID, opts.IdempotencyKey).First(&existing).Error; err == nil {
+			return &existing, nil
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
 	}
 
 	validated, err := ValidateAndNormalizeThemePack(rawZip, opts.Overrides)
 	if err != nil {
 		return nil, err
+	}
+	if update {
+		if validated.Manifest["id"] != opts.FamilyID {
+			return nil, themeFieldError("familyId")
+		}
+		// 同一发布可包含同一作者的多款作品，重试只认当前作品的同一版本。
+		opts.IdempotencyKey = officialThemeReleasePrefix + strings.ReplaceAll(opts.FamilyID, "-", "") + "-" + strconv.FormatInt(int64(validated.Manifest["version"].(int)), 36)
 	}
 
 	if err := os.MkdirAll(s.root, 0700); err != nil {
@@ -166,23 +202,39 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 	}()
 
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var user models.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "账号不可用")
-			}
+		userIDs := []uint{userID}
+		if update && operatorID != userID {
+			userIDs = append(userIDs, operatorID)
+		}
+		var users []models.User
+		if err := tx.Select("id", "role", "account_status", "nickname").Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id IN ?", userIDs).Order("id").Find(&users).Error; err != nil {
 			return err
 		}
-		if user.AccountStatus != "" && user.AccountStatus != "active" {
-			return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "账号处于受限或注销状态，无法投稿")
+		var user, operator models.User
+		for _, u := range users {
+			if u.AccountStatus != "" && u.AccountStatus != "active" {
+				return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "账号处于受限或注销状态，无法投稿")
+			}
+			if u.ID == userID {
+				user = u
+			}
+			if u.ID == operatorID {
+				operator = u
+			}
 		}
-
-		if releaseCommit != "" && user.Role != models.RoleSuperAdmin {
+		if user.ID == 0 {
+			return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "账号不可用")
+		}
+		if releaseCommit != "" && operator.Role != models.RoleSuperAdmin {
 			return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "", "官方发布需要应用超级管理员署名")
 		}
 
 		// 锁内再次核对幂等键，防止并发重复请求生成两条记录。
 		if err := tx.Where("author_user_id = ? AND idempotency_key = ?", userID, opts.IdempotencyKey).First(&existing).Error; err == nil {
+			if update && (existing.Status != models.ThemeStatusApproved || existing.FamilyID != opts.FamilyID || existing.Source != models.ThemeSourceOfficial) {
+				return newThemeError(http.StatusConflict, ThemeCodeConflict, "version", "该版本已不在架，不能重复发布")
+			}
 			return nil
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
@@ -224,7 +276,7 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 		version := 1
 		status := models.ThemeStatusPending
 
-		if releaseCommit != "" {
+		if releaseCommit != "" && !update {
 			// 保留内置包的版本族身份，使已内置的主题能与商城详情对应。
 			packID = validated.Manifest["id"].(string)
 			familyID = packID
@@ -256,6 +308,27 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 				return err
 			}
 			version = maxVer + 1
+			if update {
+				if root.Source != models.ThemeSourceOfficial || finalSource != models.ThemeSourceOfficial {
+					return newThemeError(http.StatusForbidden, ThemeCodeForbidden, "source", "仅允许更新已有官方作品")
+				}
+				if validated.Manifest["version"] != version {
+					return newThemeError(http.StatusConflict, ThemeCodeConflict, "version", "仅可发布当前在架版本的下一版")
+				}
+				// 仅替换紧邻的在架版本，不覆盖历史包，也不跳过尚未完成的投稿审核。
+				prev := tx.Model(&models.ThemePack{}).
+					Where("family_id = ? AND version = ? AND author_user_id = ? AND status = ? AND source = ?",
+						familyID, maxVer, userID, models.ThemeStatusApproved, models.ThemeSourceOfficial).
+					Where("name = ? AND license = ?", validated.Name, validated.License).
+					Update("status", models.ThemeStatusSuperseded)
+				if prev.Error != nil {
+					return prev.Error
+				}
+				if prev.RowsAffected != 1 {
+					return newThemeError(http.StatusConflict, ThemeCodeConflict, "version", "最新版本尚未上架或作品名称、许可不一致")
+				}
+				status = models.ThemeStatusApproved
+			}
 		}
 
 		authorName := strings.TrimSpace(user.Nickname)
@@ -317,7 +390,12 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 			PackageSize:     int64(len(pkgBytes)),
 			IdempotencyKey:  opts.IdempotencyKey,
 		}
-		if err := tx.Create(&created).Error; err != nil {
+		insert := tx
+		if update && created.Motion == nil {
+			// 静态资源发布也适用于尚未增加动效列的商城。
+			insert = tx.Omit("Motion")
+		}
+		if err := insert.Create(&created).Error; err != nil {
 			return err
 		}
 		if releaseCommit == "" {
@@ -342,10 +420,14 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 			}
 			return nil
 		}
+		action := "发布内置官方主题"
+		if update {
+			action = "更新官方主题"
+		}
 		return tx.Create(&models.AdminLog{
-			AdminID:   userID,
-			AdminName: user.Nickname,
-			Action:    "发布内置官方主题",
+			AdminID:   operatorID,
+			AdminName: operator.Nickname,
+			Action:    action,
 			Target:    familyID,
 			Detail:    fmt.Sprintf("%s v%d，App 发布提交 %s", created.Name, created.Version, releaseCommit),
 		}).Error

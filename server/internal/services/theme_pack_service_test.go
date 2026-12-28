@@ -25,6 +25,8 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/image/font/sfnt"
 	"gorm.io/driver/postgres"
@@ -1220,11 +1222,7 @@ func TestThemePackPostgresAutoMigrateAndConcurrency(t *testing.T) {
 	if dsn == "" {
 		t.Skip("未设置 THEME_TEST_PG_DSN，跳过隔离 PostgreSQL 锁语义测试")
 	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db := openIsolatedPostgres(t, dsn)
 
 	// 验证首次与重复启动 AutoMigrate 均幂等无错
 	for i := 0; i < 2; i++ {
@@ -1389,4 +1387,87 @@ func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T)
 	require.Equal(t, uint(11), audit[0].AdminID)
 	require.Equal(t, item.FamilyID, audit[0].Target)
 	require.Contains(t, audit[0].Detail, commit)
+}
+
+func TestOfficialThemeResourceUpdate(t *testing.T) {
+	db := openSQLiteThemeDB(t)
+	ctx := context.Background()
+	svc := NewThemePackService(db, t.TempDir())
+	require.NoError(t, db.Create(&[]models.User{
+		{ID: 11, Nickname: "发布负责人", Role: models.RoleSuperAdmin, AccountStatus: "active", PasswordHash: "x"},
+		{ID: 12, Nickname: "原作者", Role: models.RoleAdmin, AccountStatus: "active", PasswordHash: "x"},
+	}).Error)
+	m := defaultValidManifest()
+	commit := strings.Repeat("b", 40)
+	family := m["id"].(string)
+	root := models.ThemePack{ID: family, FamilyID: family, Version: 3, Source: models.ThemeSourceOfficial,
+		Name: m["name"].(string), License: m["license"].(string),
+		Status: models.ThemeStatusApproved, AuthorUserID: 12, Downloads: 37, PackageSHA256: "old", IdempotencyKey: "original"}
+	require.NoError(t, db.Create(&root).Error)
+	m["version"] = 4
+	raw := buildTestThemeZip(t, m, defaultValidAssets())
+	_, err := svc.UpdateOfficialRelease(ctx, 12, family, commit, raw)
+	require.ErrorContains(t, err, "超级管理员")
+	_, err = svc.UpdateOfficialRelease(ctx, 11, uuid.NewString(), commit, raw)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	m["license"] = "personal-use"
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, buildTestThemeZip(t, m, defaultValidAssets()))
+	require.ErrorContains(t, err, "许可不一致")
+	m["license"] = root.License
+	m["version"] = 5
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, buildTestThemeZip(t, m, defaultValidAssets()))
+	require.ErrorContains(t, err, "下一版")
+	require.NoError(t, db.Exec("ALTER TABLE theme_packs DROP COLUMN motion").Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER reject_audit BEFORE INSERT ON admin_logs BEGIN SELECT RAISE(ABORT,'audit failed'); END").Error)
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.ErrorContains(t, err, "audit failed")
+	var before models.ThemePack
+	require.NoError(t, db.First(&before, "id = ?", family).Error)
+	require.Equal(t, models.ThemeStatusApproved, before.Status)
+	require.NoError(t, db.Exec("DROP TRIGGER reject_audit").Error)
+	next, err := svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.NoError(t, err)
+	require.Equal(t, family, next.FamilyID)
+	require.NotEqual(t, family, next.ID)
+	require.Equal(t, 4, next.Version)
+	require.Equal(t, uint(12), next.AuthorUserID)
+	require.Equal(t, models.ThemeSourceOfficial, next.Source)
+	require.Equal(t, models.ThemeStatusApproved, next.Status)
+	require.Equal(t, "原作者", svc.ReadStoredManifest(next.ID)["author"])
+	again, err := svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.NoError(t, err)
+	require.Equal(t, next.ID, again.ID)
+	var previous models.ThemePack
+	require.NoError(t, db.First(&previous, "id = ?", family).Error)
+	require.Equal(t, models.ThemeStatusSuperseded, previous.Status)
+	require.Equal(t, int64(37), previous.Downloads)
+	require.Equal(t, "old", previous.PackageSHA256)
+	var audit []models.AdminLog
+	require.NoError(t, db.Find(&audit).Error)
+	require.Len(t, audit, 1)
+	require.Equal(t, uint(11), audit[0].AdminID)
+	require.Equal(t, family, audit[0].Target)
+	require.Contains(t, audit[0].Detail, commit)
+	require.NoError(t, svc.Remove(ctx, family, 11, "quality", "撤回测试"))
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.ErrorContains(t, err, "不在架")
+}
+
+func openIsolatedPostgres(t *testing.T, dsn string) *gorm.DB {
+	t.Helper()
+	// 并发连接共享本轮独立 schema，固定账号与幂等键不会污染其他轮次。
+	cfg, err := pgx.ParseConfig(dsn)
+	require.NoError(t, err)
+	schema := "isolated_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	cfg.RuntimeParams["search_path"] = schema
+	sqlDB := stdlib.OpenDB(*cfg)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	db, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
+	require.NoError(t, err)
+	var dbName string
+	require.NoError(t, db.Raw("SELECT current_database()").Scan(&dbName).Error)
+	require.True(t, strings.HasSuffix(strings.ToLower(dbName), "_test"), "独立集成测试需要 *_test 数据库")
+	require.NoError(t, db.Exec("CREATE SCHEMA "+schema).Error)
+	t.Cleanup(func() { require.NoError(t, db.Exec("DROP SCHEMA "+schema+" CASCADE").Error) })
+	return db
 }

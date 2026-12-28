@@ -102,13 +102,14 @@ void main() {
     const graph = '```trace\n'
         '{"title":"双向连接","kind":"graph","cases":[{"directed":true,'
         '"labels":["甲","乙"],"initial":["a","b"],'
-        '"edges":[[0,1,"甲→乙"],[1,0,"3"]],'
+        '"edges":[[0,1,"甲→乙"],[1,0,"3"],[1,1,"停留"]],'
         '"steps":[{"values":["a","b"],"why":"比较往返。"}]}]}\n```';
     await tester.pumpWidget(_page(
         AgentAnswer(AgentFigures(true).present(graph), streaming: false)));
     await tester.pumpAndSettle();
     expect(find.text('甲 → 乙'), findsOneWidget);
     expect(find.text('乙 → 甲  3'), findsOneWidget);
+    expect(find.text('乙 → 乙  停留'), findsOneWidget);
     final edge =
         tester.widget<Semantics>(find.byKey(const ValueKey('trace-edge-0')));
     expect(edge.properties.label, '边 甲 → 乙');

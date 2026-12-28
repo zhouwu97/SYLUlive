@@ -610,6 +610,35 @@ void main() {
     expect(hitCount, 4);
   });
 
+  test('旧服务将仓库识别成作品时仍允许重试，详情仅凭业务错误码判定下架', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://fixture.test/api'));
+    dio.httpClientAdapter = _StreamStubAdapter((options) async {
+      if (options.path.endsWith('/missing-route')) {
+        return ResponseBody.fromString('404 page not found', 404);
+      }
+      return ResponseBody.fromString(
+          '{"code":"theme_not_found","message":"主题不存在或不可访问"}', 404,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          });
+    });
+    final repo = ThemeStoreRepository(dio);
+    const session = PublishSessionScope(accountId: 1, accountSessionEpoch: 1);
+    for (final (request, code) in [
+      (
+        () => repo.listCatalog(librarySession: session),
+        'theme_service_unavailable'
+      ),
+      (() => repo.getDetail('missing-route'), 'theme_service_unavailable'),
+      (() => repo.getDetail(sharedPackManifest.id), 'theme_not_found'),
+    ]) {
+      await expectLater(
+          request(),
+          throwsA(isA<ThemeStoreApiException>()
+              .having((error) => error.code, 'code', code)));
+    }
+  });
+
   test('下载器：严格请求目录 packageUrl，SHA-256 不一致与中途取消均立即清理 .part', () async {
     final requestedUrls = <String>[];
     final streamCtrl = StreamController<Uint8List>();
@@ -1084,7 +1113,7 @@ void main() {
     var minAppVer = '1.0.0';
     var bought = false;
     var libraryLoads = 0;
-    var denyAccess = true;
+    var accessStatus = 502;
     var purchases = 0;
     Completer<void>? holdDownload;
 
@@ -1124,7 +1153,11 @@ void main() {
         libraryLoads++;
       }
       if (path.endsWith('/purchase') || path.endsWith('/claim-installed')) {
-        if (denyAccess) return ResponseBody.fromString('offline', 502);
+        if (accessStatus != 200) {
+          return ResponseBody.fromString(
+              accessStatus == 404 ? '404 page not found' : 'offline',
+              accessStatus);
+        }
         if (path.endsWith('/purchase') && options.method == 'POST') {
           expect(options.extra, containsPair('expectedAuthUserId', 1));
           expect(options.extra, containsPair('expectedAuthSessionEpoch', 1));
@@ -1293,7 +1326,20 @@ void main() {
     await tester.tap(find.text('海盐蓝').first);
     await _settleIo(tester);
     expect(find.text('无法获取购买状态'), findsOneWidget);
-    denyAccess = false;
+    accessStatus = 404;
+    await tester.tap(find.text('重试'));
+    await _settleIo(tester);
+    expect(find.text('主题服务暂不可用，请稍后重试'), findsOneWidget);
+    expect(find.text('主题不存在或已下架'), findsNothing);
+    await tester.scrollUntilVisible(find.text('海盐蓝'), 180,
+        scrollable: find
+            .descendant(
+                of: find.byType(ThemeDetailScreen),
+                matching: find.byType(Scrollable))
+            .first);
+    expect(find.text('海盐蓝'), findsWidgets);
+    expect(purchases, 0);
+    accessStatus = 200;
     await tester.tap(find.text('重试'));
     await _settleIo(tester);
     final buy = find.text('用 3 张补签卡购买');

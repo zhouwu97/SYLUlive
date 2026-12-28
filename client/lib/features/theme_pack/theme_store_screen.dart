@@ -277,7 +277,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             await repo.themeAccess(installed.familyId!,
                 session: session, installed: installed);
           } on ThemeStoreApiException catch (e) {
-            if (e.statusCode != 404) rethrow;
+            if (e.code != 'theme_not_found') rethrow;
           }
           if (!mounted || token.isCancelled) return;
         }
@@ -314,7 +314,11 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         return;
       }
       setState(() {
-        _error = widget.library ? '加载主题仓库失败，请检查网络后重试' : '加载主题商城失败，请检查网络后重试';
+        _error = e is ThemeStoreApiException
+            ? e.message
+            : widget.library
+                ? '加载主题仓库失败，请检查网络后重试'
+                : '加载主题商城失败，请检查网络后重试';
         _loading = false;
       });
     }
@@ -1336,7 +1340,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
       if (!mounted || token.isCancelled) return;
       setState(() {
         _loading = false;
-        if (e.code == 'theme_not_found' || e.statusCode == 404) {
+        if (e.code == 'theme_not_found') {
           _notFound = true;
           _item = null;
         } else {
@@ -1536,7 +1540,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
       if (!mounted || !_owns(session)) return;
       AppFeedback.error(e is ThemeStoreApiException ? e.message : '未能确认购买结果，请刷新重试', context: context);
       if (e is ThemeStoreApiException &&
-          (e.code == 'theme_conflict' || e.statusCode == 404)) {
+          (e.code == 'theme_conflict' || e.code == 'theme_not_found')) {
         await _loadDetail();
       } else {
         await _loadAccess(session);

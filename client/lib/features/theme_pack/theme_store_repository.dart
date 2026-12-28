@@ -359,10 +359,19 @@ class ThemeStoreRepository {
     return ApiConstants.fullUrlForBase(trimmed, base);
   }
 
-  Never _rethrowMapped(Object error) {
+  Never _rethrowMapped(Object error, {bool library = false}) {
     if (error is DioException) {
       final status = error.response?.statusCode;
       final data = error.response?.data;
+      // 旧服务会把 library 当成作品 ID，未注册的购买路由则返回纯文本 404。
+      if (status == 404 &&
+          (library || data is! Map || data['code'] != 'theme_not_found')) {
+        throw ThemeStoreApiException(
+          code: 'theme_service_unavailable',
+          message: library ? '主题仓库暂不可用，请稍后重试' : '主题服务暂不可用，请稍后重试',
+          statusCode: status,
+        );
+      }
       if (data is Map) {
         final code = (data['code'] as String?) ?? '';
         final msg = (data['error'] ?? data['message'] ?? '请求失败').toString();
@@ -373,19 +382,10 @@ class ThemeStoreRepository {
           }
         }
         throw ThemeStoreApiException(
-          code: code.isNotEmpty
-              ? code
-              : (status == 404 ? 'theme_not_found' : 'theme_failed'),
+          code: code.isNotEmpty ? code : 'theme_failed',
           message: msg,
           statusCode: status,
           field: field,
-        );
-      }
-      if (status == 404) {
-        throw const ThemeStoreApiException(
-          code: 'theme_not_found',
-          message: '主题不存在或已下架',
-          statusCode: 404,
         );
       }
     }
@@ -442,7 +442,7 @@ class ThemeStoreRepository {
       }
       return page;
     } catch (e) {
-      _rethrowMapped(e);
+      _rethrowMapped(e, library: librarySession != null);
     }
   }
 

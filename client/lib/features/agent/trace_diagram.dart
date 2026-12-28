@@ -203,8 +203,10 @@ class TraceDiagram extends StatelessWidget {
         count == 1 ? 0.0 : spacing / (2 * math.sin(math.pi / count));
     final rx = math.max(minRadius, (math.min(width, 440) - diameter - 12) / 2);
     final ry = count <= 2 ? 0.0 : math.max(minRadius, rx * .6);
-    final size = Size(2 * rx + diameter + 12, 2 * ry + diameter + 12);
-    final center = size.center(Offset.zero);
+    final pad = data.edges.any((e) => e.from == e.to) ? 36.0 : 0.0;
+    final size = Size(2 * rx + diameter + 12,
+        2 * ry + diameter + 12 + (count < 3 ? pad : 2 * pad));
+    final center = Offset(size.width / 2, ry + radius + 6 + pad);
     final slots = _ring(count, data.edges);
     final points = List.generate(count, (i) {
       if (count == 1) return center;
@@ -288,21 +290,6 @@ class TraceDiagram extends StatelessWidget {
     ];
     for (final (i, edge) in data.edges.indexed) {
       final a = points[edge.from], b = points[edge.to];
-      final unit = (b - a) / (b - a).distance;
-      final peers = data.edges
-          .where((other) =>
-              (other.from == edge.from && other.to == edge.to) ||
-              (other.from == edge.to && other.to == edge.from))
-          .toList();
-      // 同一对节点的正反向边和重复边错开，箭头始终停在节点外侧。
-      final lane = peers.length == 1
-          ? 0.0
-          : (peers.indexOf(edge) / (peers.length - 1) - .5) * radius;
-      final shift =
-          Offset(-unit.dy, unit.dx) * (edge.from < edge.to ? lane : -lane);
-      final gap = unit * (math.sqrt(radius * radius - lane * lane) + 2);
-      final start = a + shift + gap, end = b + shift - gap;
-      segments.add((start, end));
       final selected = links.contains(i);
       final from = data.labels[edge.from], to = data.labels[edge.to];
       final direction = data.directed ? '→' : '—';
@@ -326,6 +313,29 @@ class TraceDiagram extends StatelessWidget {
               child: Text(content, style: small.copyWith(color: ink)),
             ),
           );
+
+      if (edge.from == edge.to) {
+        final above = count < 3 || a.dy <= center.dy;
+        final anchor = a + Offset(0, (above ? -1 : 1) * (radius - 1));
+        segments.add((anchor, anchor));
+        outside.add(badge(description));
+        continue;
+      }
+      final unit = (b - a) / (b - a).distance;
+      final peers = data.edges
+          .where((other) =>
+              (other.from == edge.from && other.to == edge.to) ||
+              (other.from == edge.to && other.to == edge.from))
+          .toList();
+      // 同一对节点的正反向边和重复边错开，箭头始终停在节点外侧。
+      final lane = peers.length == 1
+          ? 0.0
+          : (peers.indexOf(edge) / (peers.length - 1) - .5) * radius;
+      final shift =
+          Offset(-unit.dy, unit.dx) * (edge.from < edge.to ? lane : -lane);
+      final gap = unit * (math.sqrt(radius * radius - lane * lane) + 2);
+      final start = a + shift + gap, end = b + shift - gap;
+      segments.add((start, end));
 
       // 不让权值遮住节点或互相覆盖。密集边和长文本改在画布下逐条对应。
       final extent = measure(edge.label, small);
@@ -429,6 +439,28 @@ List<int> _ring(int count, List<TraceEdge> edges) {
   return slots;
 }
 
+// 环的两端落在同一顶点外缘，箭头沿曲线末端的切线进入顶点。
+void _drawLoop(
+    Canvas canvas, Paint paint, Offset anchor, bool above, bool directed) {
+  canvas.save();
+  canvas.translate(anchor.dx, anchor.dy);
+  if (!above) canvas.scale(1, -1);
+  final arc = Path()
+    ..moveTo(-11, 0)
+    ..cubicTo(-29, -44, 29, -44, 11, 0);
+  canvas.drawPath(arc, paint..style = PaintingStyle.stroke);
+  paint.style = PaintingStyle.fill;
+  if (directed) {
+    final arrow = Path()
+      ..moveTo(11, 0)
+      ..lineTo(10.5, -10)
+      ..lineTo(19, -7)
+      ..close();
+    canvas.drawPath(arrow, paint);
+  }
+  canvas.restore();
+}
+
 class _Edges extends CustomPainter {
   const _Edges(this.segments, this.links, this.directed, this.ink, this.muted);
   final List<(Offset, Offset)> segments;
@@ -448,6 +480,10 @@ class _Edges extends CustomPainter {
       paint
         ..strokeWidth = selected ? 3.2 : 1.6
         ..color = selected ? ink : muted;
+      if (start == end) {
+        _drawLoop(canvas, paint, start, start.dy < size.height / 2, directed);
+        continue;
+      }
       if (!directed) {
         canvas.drawLine(start, end, paint);
         continue;

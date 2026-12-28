@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme_tokens.dart';
+import '../theme/app_theme_style.dart';
+import '../features/theme_pack/theme_motion.dart';
 import 'liquid_bottom_nav.dart';
 import 'navigation_dock_layout.dart';
 import '../features/theme_pack/theme_navigation_images.dart';
@@ -26,6 +28,7 @@ class FloatingBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
+    final feedback = AppThemeStyle.of(context).navFeedback;
     return NavigationDockLayout(
         axis: axis,
         docked: docked,
@@ -81,21 +84,27 @@ class FloatingBottomNav extends StatelessWidget {
                                   children: [
                                 Badge(
                                     isLabelVisible: badges[i] == true,
-                                    child: images == null
-                                        ? Icon(LiquidBottomNav.icons[i],
-                                            color: color, size: iconSize)
-                                        : Image(
-                                            image:
-                                                selected ? images.$2 : images.$1,
-                                            width: iconSize,
-                                            height: iconSize,
-                                            fit: BoxFit.contain,
-                                            color: originalIcons ? null : color,
-                                            colorBlendMode: BlendMode.srcIn,
-                                            errorBuilder: (_, __, ___) => Icon(
-                                                Icons.broken_image_outlined,
-                                                color: color,
-                                                size: iconSize))),
+                                    child: ThemeArtFeedback(
+                                        selected: selected,
+                                        effect: feedback,
+                                        child: images == null
+                                            ? Icon(LiquidBottomNav.icons[i],
+                                                color: color, size: iconSize)
+                                            : Image(
+                                                image: selected
+                                                    ? images.$2
+                                                    : images.$1,
+                                                width: iconSize,
+                                                height: iconSize,
+                                                fit: BoxFit.contain,
+                                                color: originalIcons
+                                                    ? null
+                                                    : color,
+                                                colorBlendMode: BlendMode.srcIn,
+                                                errorBuilder: (_, __, ___) => Icon(
+                                                    Icons.broken_image_outlined,
+                                                    color: color,
+                                                    size: iconSize)))),
                                 if (!artworkOnly) ...[
                                   const SizedBox(height: 3),
                                   Text(LiquidBottomNav.labels[i],

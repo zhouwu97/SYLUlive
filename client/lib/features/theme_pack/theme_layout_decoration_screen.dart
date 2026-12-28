@@ -11,6 +11,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_dialog.dart';
 import '../../widgets/campus/campus_header.dart';
 import 'theme_manifest.dart';
+import 'theme_motion.dart';
 import 'theme_presentation.dart';
 import '../../widgets/fading_app_bar.dart';
 
@@ -478,11 +479,85 @@ class _ThemeHeaderDecorationEditorState
 
   void _resetSingleSticker(int index) {
     _updateSticker(index, {
+      'motion': null,
       'x': 0.5,
       'y': 0.5,
       'width': 0.2,
       'rotation': 0.0,
     });
+  }
+
+  Widget _motionEditor(int index, List<Map<String, dynamic>> stickers) {
+    final current = stickers[index]['motion'] as Map?;
+    final type = current?['type'] as String? ?? 'none';
+    final field = ThemeManifest.motionAmounts[type];
+    final enabled = current != null ||
+        stickers.where((sticker) => sticker['motion'] != null).length < 2;
+    const names = {'none': '静止', 'float': '漂浮', 'breathe': '呼吸', 'swing': '摇摆'};
+    final period = current?['periodMs'] as int? ?? 6000;
+    final delay = current?['delayMs'] as int? ?? 0;
+    final amount = (current?[field] as num? ?? 5).toDouble();
+    void edit(Map<String, dynamic> values) => _updateSticker(index, {
+          'motion': {...?current?.cast<String, dynamic>(), ...values},
+        });
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 10),
+      Text('贴纸动效', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        for (final action in names.entries)
+          ChoiceChip(
+            key: ValueKey('sticker-motion-${action.key}'),
+            label: Text(action.value),
+            selected: type == action.key,
+            onSelected: !enabled || type == action.key
+                ? null
+                : (_) {
+                    final next = ThemeManifest.motionAmounts[action.key];
+                    _updateSticker(index, {
+                      'motion': next == null
+                          ? null
+                          : {
+                              'type': action.key,
+                              next: amount,
+                              'periodMs': period,
+                              if (delay != 0) 'delayMs': delay,
+                            },
+                    });
+                  },
+          ),
+      ]),
+      if (!enabled) const Text('每个页头最多同时播放两张贴纸，请先把另一张设为静止。'),
+      if (field != null) ...[
+        _LabeledSlider(
+          label:
+              '幅度  ${amount.toStringAsFixed(1)} ${type == 'float' ? 'dp' : type == 'swing' ? '°' : '%'}',
+          value: amount,
+          min: 1,
+          max: 8,
+          onChanged: (v) => edit({field: (v * 10).round() / 10}),
+        ),
+        _LabeledSlider(
+          label: '周期  ${(period / 1000).toStringAsFixed(1)} 秒',
+          value: period.toDouble(),
+          min: 2000,
+          max: 8000,
+          onChanged: (v) {
+            final ms = (v / 100).round() * 100;
+            edit({'periodMs': ms, 'delayMs': delay.clamp(0, ms - 1)});
+          },
+        ),
+        _LabeledSlider(
+          label: '开始延迟  $delay 毫秒',
+          value: delay.toDouble(),
+          min: 0,
+          max: period - 1.0,
+          onChanged: (v) => edit({'delayMs': v.round()}),
+        ),
+        if (ThemeMotionScene.levelOf(context) != ThemePlayback.full)
+          const Text('当前设备限制了常驻动效，完整预览可在主题工坊查看。'),
+      ],
+    ]);
   }
 
   Future<void> _promptNumericStickerEdit(int index) async {
@@ -619,7 +694,7 @@ class _ThemeHeaderDecorationEditorState
         if (bg != null || stickers.isNotEmpty) ...[
           const SizedBox(height: 12),
           const Text(
-            '拖拽画布（仅编辑模式可交互，正式页面不拦截点击）',
+            '拖动贴纸调整静止位置，避开顶部状态栏和底部控件',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 6),
@@ -701,6 +776,7 @@ class _ThemeHeaderDecorationEditorState
               ),
             ],
           ),
+          _motionEditor(activeIndex, stickers),
           _LabeledSlider(
             label:
                 '水平位置 X ${(((stickers[activeIndex]['x'] as num?)?.toDouble() ?? 0.5) * 100).round()}%',
@@ -1066,6 +1142,7 @@ class _ThemeLayoutDecorationScreenState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ThemeHeaderDecorationEditor(
+                      key: ValueKey((_selectedSlot, _editingBrightness)),
                       slot: _selectedSlot,
                       slotLabel: slotLabel,
                       layoutSpec: layoutSpec,

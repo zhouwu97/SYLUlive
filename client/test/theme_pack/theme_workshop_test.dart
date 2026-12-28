@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -15,6 +17,9 @@ import 'package:shenliyuan/features/theme_pack/theme_appearance.dart';
 import 'package:shenliyuan/features/theme_pack/theme_workshop_samples.dart';
 import 'package:shenliyuan/features/theme_pack/theme_pack_codec.dart';
 import 'package:shenliyuan/features/theme_pack/theme_manifest.dart';
+import 'package:shenliyuan/features/theme_pack/theme_motion.dart';
+import 'package:shenliyuan/features/theme_pack/theme_motion_capture.dart';
+import 'package:shenliyuan/features/theme_pack/theme_atlas_importer.dart';
 import 'package:shenliyuan/features/theme_pack/theme_pack_store.dart';
 import 'package:shenliyuan/features/theme_pack/theme_resolver.dart';
 import 'package:shenliyuan/features/theme_pack/theme_workshop_screen.dart';
@@ -26,7 +31,7 @@ import 'package:shenliyuan/widgets/post_card.dart';
 import '../helpers/emoji_flow_qa.dart'
     show settleEmojiQAImages, waitForEmojiWork;
 import '../helpers/load_test_fonts.dart';
-import 'theme_pack_test.dart' show themeImage;
+import 'theme_pack_test.dart' show themeFixture, themeImage;
 
 class _WorkshopPreferences extends MemoryPreferencesStore {
   bool failAppearanceWrite = false;
@@ -35,6 +40,17 @@ class _WorkshopPreferences extends MemoryPreferencesStore {
   Future<bool> setString(String key, String value) async {
     if (failAppearanceWrite && key == ThemeProvider.appearanceKey) return false;
     return super.setString(key, value);
+  }
+}
+
+class _DelayedDraftStore extends ThemeWorkshopDraftStore {
+  final pending = Completer<void>();
+  final writes = <String>[];
+
+  @override
+  Future<void> save(String draftId, Map<String, dynamic> data) async {
+    writes.add((data['light'] as Map)['seedColor'] as String);
+    await pending.future;
   }
 }
 
@@ -71,7 +87,8 @@ void main() {
 
   testWidgets('工坊预览显示主题的空态和失败插画，加载和权限仍保留状态图标', (tester) async {
     final imagePath = path.join(temp.path, 'state.png');
-    await tester.runAsync(() => File(imagePath).writeAsBytes(themeImage(64, 64)));
+    await tester
+        .runAsync(() => File(imagePath).writeAsBytes(themeImage(64, 64)));
     final appearance = ThemeAppearance({
       'decoration': {
         'light': {
@@ -112,17 +129,23 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('沉浸预览从顶边铺图，搜索框和信息卡叠在 hero 上', (tester) async {
+  testWidgets('沉浸预览从顶边铺图，首页三组控件和信息卡叠在 hero 上', (tester) async {
     final image = MemoryImage(themeImage(64, 64));
     final appearance = ThemeAppearance({
       'decoration': {
         'light': {
           for (final slot in ['home', 'campus', 'me'])
-            slot: {'background': {'image': 'hero.png'}},
+            slot: {
+              'background': {'image': 'hero.png'}
+            },
           'ornaments': {
             'fab': {'image': 'hero.png', 'corner': 'topRight', 'width': 16},
           },
-          'serviceIcons': {'menu': 'hero.png', 'messages': 'hero.png', 'search': 'hero.png'},
+          'serviceIcons': {
+            'menu': 'hero.png',
+            'messages': 'hero.png',
+            'search': 'hero.png'
+          },
         },
       },
     });
@@ -154,16 +177,24 @@ void main() {
       expect(art.top, tester.getTopLeft(topBar).dy);
       expect(art.width, 360);
       if (page == WorkshopSamplePage.home) {
-        final search = find.byKey(const ValueKey('workshop-preview-search'));
-        expect(tester.getBottomLeft(search).dy, lessThan(art.bottom));
-        expect(find.byKey(const ValueKey('home-themed-header-info')), findsNothing);
-        for (final icon in ['menu', 'messages', 'search']) {
-          expect(find.byKey(ValueKey('theme-service-icon-$icon')), findsOneWidget);
+        final search = find.byKey(const ValueKey('home-feed-search'));
+        expect(find.byKey(const ValueKey('home-feed-top-bar')), findsOneWidget);
+        for (final tab in ['最新', '综合', '精华', '关注']) {
+          expect(find.text(tab), findsWidgets);
         }
-        expect(find.byKey(const ValueKey('theme-ornament-fab')), findsOneWidget);
+        expect(tester.getBottomLeft(search).dy, lessThan(art.bottom));
+        expect(find.byKey(const ValueKey('home-themed-header-info')),
+            findsNothing);
+        for (final icon in ['menu', 'messages', 'search']) {
+          expect(
+              find.byKey(ValueKey('theme-service-icon-$icon')), findsOneWidget);
+        }
+        expect(
+            find.byKey(const ValueKey('theme-ornament-fab')), findsOneWidget);
       } else {
         final header = find.byKey(ValueKey('workshop-preview-header-$slot'));
-        expect(tester.getTopLeft(header).dy + 150, closeTo(art.bottom - 28, 0.01));
+        expect(
+            tester.getTopLeft(header).dy + 150, closeTo(art.bottom - 28, 0.01));
         expect(tester.getBottomLeft(header).dy, greaterThan(art.bottom));
       }
       expect(tester.takeException(), isNull);
@@ -267,9 +298,12 @@ void main() {
       'imageWidth': 0.9,
     };
     final header = File(path.join(temp.path, 'header.png'));
-    await header.writeAsBytes(img.encodePng(img.Image(width: 320, height: 120)));
+    await header
+        .writeAsBytes(img.encodePng(img.Image(width: 320, height: 120)));
     for (final slot in ['campus', 'me']) {
-      state.light.decorations[slot] = {'background': {'image': header.path}};
+      state.light.decorations[slot] = {
+        'background': {'image': header.path}
+      };
     }
     state.layout['me'] = {'preset': 'compact'};
     state.light.cardStyle = {'borderWidth': 1.5, 'shadow': 'soft'};
@@ -298,8 +332,8 @@ void main() {
     expect(decoded.manifest.data['layout']['campus']['imageHeight'], 150);
     expect(decoded.manifest.data['layout']['me']['preset'], 'compact');
     expect(decoded.manifest.data['bottomNav'], isNot(contains('style')));
-    final lightPreview =
-        img.decodeImage(decoded.contents[decoded.manifest.data['preview']['light']]!)!;
+    final lightPreview = img.decodeImage(
+        decoded.contents[decoded.manifest.data['preview']['light']]!)!;
     expect(lightPreview.width, 1080);
     expect(lightPreview.height, 2340);
 
@@ -321,6 +355,250 @@ void main() {
     restored.light.overrides['textPrimary'] = '#EAEAEA';
     final lowContrastBytes = await restored.exportPack(appVersion: '1.7.12');
     expect(lowContrastBytes, isNotEmpty);
+  });
+
+  test('只改贴纸后，两种明暗的氛围、状态图、服务图标与底图仍可重新导入', () async {
+    final fixture = themeFixture();
+    final art = File(path.join(temp.path, 'decorations', 'cat.png'));
+    await art.parent.create();
+    await art.writeAsBytes(themeImage(96, 96));
+    final icon = File(path.join(temp.path, 'icons', 'cat.png'));
+    await icon.parent.create();
+    await icon.writeAsBytes(themeImage(64, 64));
+    for (final mode in ['light', 'dark']) {
+      fixture[mode] = <String, dynamic>{
+        ...fixture[mode],
+        'identityHarmony': .6,
+        'sectionMark': {'style': 'icon', 'image': 'decorations/cat.png'},
+        'illustrations': {'empty': 'decorations/cat.png'},
+        'cardArt': {'image': 'decorations/cat.png'},
+        'backdrop': {
+          'pattern': {'tile': 'decorations/cat.png'}
+        },
+        'serviceIcons': {'cats': 'icons/cat.png'},
+        'decorations': {
+          'home': {
+            'stickers': [
+              {'image': 'decorations/cat.png', 'x': .7, 'y': .4, 'width': .23},
+            ],
+          },
+        },
+      };
+    }
+    final source = ThemeManifest.parse(fixture, appVersion: '1.7.23');
+    final appearance = const ThemeAppearance.empty()
+        .apply(source, ThemeGroup.defaultApply, temp.path);
+    final draft = ThemeWorkshopStateData.fromAppearance(appearance);
+    draft.light.decorations['home']!['stickers'][0]['x'] = .3;
+    final bytes = await draft.exportPack(appVersion: '1.7.23');
+    final pack = await ThemePackCodec.decode(bytes, appVersion: '1.7.21');
+    for (final mode in ['light', 'dark']) {
+      final v = pack.manifest.data[mode];
+      expect(v['identityHarmony'], .6);
+      expect(v['decorations']['home']['stickers'][0]['x'],
+          mode == 'light' ? .3 : .7);
+      for (final ref in [
+        v['backdrop']['pattern']['tile'],
+        v['sectionMark']['image'],
+        v['illustrations']['empty'],
+        v['cardArt']['image'],
+        v['serviceIcons']['cats'],
+      ]) {
+        expect(pack.contents, contains(ref));
+      }
+    }
+  });
+
+  test('本机动图转分镜，动态包能还原效果，静态副本不修改草稿', () async {
+    final gif = img.GifEncoder();
+    for (final r in [255, 0]) {
+      final frame = img.Image(width: 64, height: 30);
+      img.fill(frame, color: img.ColorRgb8(r, 128, 80));
+      gif.addFrame(frame, duration: 10);
+    }
+    final source =
+        await File(path.join(temp.path, 'art.gif')).writeAsBytes(gif.finish()!);
+    final converted = await ThemeAtlasImporter.convert(source);
+    final image = img.decodePng(converted)!;
+    expect((image.width, image.height), (1024, 744));
+    expect(image.getPixel(128, 62).r, isNot(image.getPixel(128, 434).r));
+    final file =
+        await File(path.join(temp.path, 'atlas.png')).writeAsBytes(converted);
+    final draft = ThemeWorkshopStateData.fromDefault()..navFeedback = 'bounce';
+    draft.light.decorations['illustrations'] = {'loading': file.path};
+    draft.light.wallpapers['ambient'] = {
+      'type': 'leaves',
+      'count': 12,
+      'periodMs': 6000,
+      'pages': ['home'],
+    };
+    final art = await File(path.join(temp.path, 'sticker.png'))
+        .writeAsBytes(themeImage(64, 64));
+    draft.light.decorations['home'] = {
+      'stickers': [
+        {
+          'image': art.path,
+          'x': .72,
+          'y': .38,
+          'width': .25,
+          'motion': {'type': 'float', 'amplitudeDp': 5, 'periodMs': 6000}
+        },
+      ],
+    };
+    final bytes = await draft.exportPack(appVersion: '1.7.23');
+    final pack = await ThemePackCodec.decode(bytes, appVersion: '1.7.23');
+    expect(pack.manifest.effects, {'nav', 'sticker', 'ambient', 'loading'});
+    expect(pack.manifest.data['minAppVersion'], '1.7.23');
+    final copy = ThemeWorkshopStateData.fromDraftJson(
+        jsonDecode(jsonEncode(draft.toDraftJson())) as Map<String, dynamic>)
+      ..makeStaticCopy();
+    final still = await ThemePackCodec.decode(
+        await copy.exportPack(appVersion: '1.7.23'),
+        appVersion: '1.7.21');
+    expect(still.manifest.effects, isEmpty);
+    expect(still.manifest.data['light']['decorations']['home']['stickers'],
+        hasLength(1));
+    expect(draft.effects, pack.manifest.effects);
+    final understated = {...pack.manifest.data, 'minAppVersion': '1.7.21'};
+    expect(
+        ThemeManifest.parse(understated, appVersion: '1.7.23')
+            .data['minAppVersion'],
+        '1.7.23');
+    expect(
+        () => ThemeManifest.parse(understated, appVersion: '1.7.21'),
+        throwsA(isA<ThemePackError>()
+            .having((e) => e.code, 'code', 'theme_app_too_old')));
+    await expectLater(
+        ThemePackCodec.validateLocalImageFile(
+            art.path, ThemeAssetKind.stateAtlas),
+        throwsA(isA<ThemePackError>()));
+  });
+
+  testWidgets('只有点击反馈时可导出静态副本，有循环效果时才可录制演示', (tester) async {
+    for (final loop in [false, true]) {
+      final draft = ThemeWorkshopStateData.fromDefault()
+        ..navFeedback = 'bounce';
+      if (loop) {
+        draft.light.wallpapers['ambient'] = {
+          'type': 'snow',
+          'count': 8,
+          'periodMs': 4000,
+          'pages': ['home'],
+        };
+      }
+      await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: provider,
+        child: MaterialApp(
+            home:
+                ThemeWorkshopScreen(key: ValueKey(loop), initialState: draft)),
+      ));
+      for (final key in [
+        'workshop-category-packages',
+        'workshop-export-button'
+      ]) {
+        final target = find.byKey(ValueKey(key));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('另存静态兼容副本'), findsOneWidget);
+      expect(find.text('生成动效演示'), loop ? findsOneWidget : findsNothing);
+      if (loop) {
+        await tester.tap(find.text('另存静态兼容副本'));
+        await tester.pumpAndSettle();
+        expect(find.text('生成动效演示'), findsNothing);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('共享进度下贴纸同步，暂停、轻量和系统减动停止动画', (tester) async {
+    Widget sample(ThemePlayback level,
+            {bool pause = false, bool reduce = false}) =>
+        MaterialApp(
+            home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: ThemeMotionScene(
+              playback: level,
+              paused: pause,
+              child: Row(children: [
+                for (final key in ['header', 'slice'])
+                  ThemeStickerMotion(
+                      key: ValueKey(key),
+                      motion: const {
+                        'type': 'float',
+                        'periodMs': 6000,
+                        'amplitudeDp': 5
+                      },
+                      child: const SizedBox.square(dimension: 18)),
+              ])),
+        ));
+    double dy(String key) => tester
+        .widget<Transform>(find.descendant(
+            of: find.byKey(ValueKey(key)), matching: find.byType(Transform)))
+        .transform
+        .getTranslation()
+        .y;
+    await tester.pumpWidget(sample(ThemePlayback.full));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(dy('header'), closeTo(-5, .01));
+    expect(dy('slice'), dy('header'));
+    await tester.pumpWidget(sample(ThemePlayback.full, pause: true));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(dy('header'), closeTo(-5, .01));
+    for (final config in [
+      sample(ThemePlayback.full, reduce: true),
+      sample(ThemePlayback.light)
+    ]) {
+      await tester.pumpWidget(config);
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('slice')),
+              matching: find.byType(Transform)),
+          findsNothing);
+    }
+  });
+
+  testWidgets('商城动效演示仅使用样例，产出 12 个有变化的画面', (tester) async {
+    const appearance = ThemeAppearance({
+      'wallpapers': {
+        'light': {
+          'ambient': {
+            'type': 'leaves',
+            'count': 24,
+            'periodMs': 5000,
+            'pages': ['home']
+          },
+        },
+        'dark': <String, dynamic>{},
+      },
+    });
+    await tester
+        .pumpWidget(const MaterialApp(home: Scaffold(body: Text('不应出现在演示里'))));
+    final context = tester.element(find.byType(Scaffold));
+    Map<String, Uint8List>? result;
+    await tester.runAsync(() async {
+      ThemeMotionCapture.capture(
+              context, appearance, (_) => null, WorkshopSamplePage.home)
+          .then((value) => result = value);
+    });
+    for (var i = 0; i < 180 && result == null; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 12)));
+    }
+    expect(result?.keys, ['light']);
+    final bytes = result!['light']!;
+    expect(bytes.lengthInBytes, lessThanOrEqualTo(1024 * 1024));
+    final atlas = img.decodeJpg(bytes)!;
+    expect((atlas.width, atlas.height), (960, 720));
+    final a = img.copyCrop(atlas, x: 0, y: 0, width: 320, height: 100);
+    final b = img.copyCrop(atlas, x: 0, y: 360, width: 320, height: 100);
+    expect(a.getBytes(), isNot(orderedEquals(b.getBytes())));
   });
 
   test('复杂预览图自动压缩到 2MB，导出包可重新导入', () async {
@@ -444,7 +722,9 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    final stageCtx = tester.element(find.byType(PostCard));
+    final stageCtx = tester.element(find.descendant(
+        of: find.byKey(const ValueKey('workshop-preview-post-card')),
+        matching: find.byType(PostCard)));
     expect(
       AppThemeTokens.of(stageCtx).primary,
       isNot(const Color(0xFF147C72)),
@@ -487,7 +767,10 @@ void main() {
     await tester.ensureVisible(campusPreview);
     await tester.tap(campusPreview);
     await tester.pumpAndSettle();
-    expect(find.text('校园 · 正常'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workshop-preview-header-campus')),
+        findsOneWidget);
+    expect(find.text('校园猫'), findsOneWidget);
+    expect(find.text('竞赛'), findsOneWidget);
     expect(find.text('校园 Agent'), findsNothing);
     expect(find.text('个人助手'), findsNothing);
     final homePreview = find.widgetWithText(ChoiceChip, '首页');
@@ -505,7 +788,8 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '正常'));
     await tester.pumpAndSettle();
     await _captureWorkshop(tester, previewBoundary, 'fullscreen-preview');
-    await tester.tap(find.byKey(const ValueKey('workshop-preview-header-home')));
+    await tester
+        .tap(find.byKey(const ValueKey('workshop-preview-header-home')));
     await tester.pumpAndSettle();
     expect(
         find.byKey(const ValueKey('workshop-editor-layout')), findsOneWidget);
@@ -572,24 +856,22 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    await tester.runAsync(() async {
-      await tester.pump(const Duration(milliseconds: 900));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-    });
-    await tester.pump();
-    expect(initial.light.seedColor, '#3E6B4F');
-    expect(
-      find.byKey(const ValueKey('workshop-draft-retry')),
-      findsOneWidget,
-    );
+    final retry = find.byKey(const ValueKey('workshop-draft-retry'));
+    Future<void> waitForRetry({required bool visible}) async {
+      for (var i = 0; i < 200 && retry.evaluate().isNotEmpty != visible; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(retry, visible ? findsOneWidget : findsNothing);
+    }
 
+    await tester.pump(const Duration(milliseconds: 900));
+    await waitForRetry(visible: true);
+    expect(initial.light.seedColor, '#3E6B4F');
     shouldFailSave = false;
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const ValueKey('workshop-draft-retry')));
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-    });
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('workshop-draft-retry')), findsNothing);
+    await tester.tap(retry);
+    await waitForRetry(visible: false);
     final savedOnDisk = await tester.runAsync(
       () => draftStore.load(initial.draftId),
     );
@@ -598,6 +880,40 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+  });
+
+  testWidgets('编辑后立即返回等待草稿落盘，连续修改只补写最后一次', (tester) async {
+    final drafts = _DelayedDraftStore();
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: provider,
+      child: MaterialApp(navigatorKey: nav, home: const Scaffold()),
+    ));
+    nav.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => ThemeWorkshopScreen(
+            initialState: ThemeWorkshopStateData.fromDefault(),
+            draftStore: drafts)));
+    await tester.pumpAndSettle();
+    Future<void> change(String name) async {
+      final color = find.byKey(ValueKey('workshop-seed-$name'));
+      await tester.ensureVisible(color);
+      await tester.pump();
+      await tester.tap(color);
+      await tester.pump();
+    }
+
+    await change('海盐蓝');
+    await tester.pump(const Duration(milliseconds: 900));
+    await change('暮紫');
+    await change('松叶绿');
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(ThemeWorkshopScreen), findsOneWidget);
+    expect(drafts.writes, ['#2F7FD8']);
+    drafts.pending.complete();
+    await tester.pumpAndSettle();
+    expect(drafts.writes, ['#2F7FD8', '#3E6B4F']);
+    expect(find.byType(ThemeWorkshopScreen), findsNothing);
   });
 
   testWidgets('换壁纸和页头背景直接应用，经典默认主题同步编辑器且支持撤回', (tester) async {
@@ -633,6 +949,8 @@ void main() {
     );
     Future<void> tapAndWait(Finder target, {bool Function()? until}) async {
       await tester.ensureVisible(target);
+      // 预览固定在滚动区之外，等新位置完成绘制后再命中控件。
+      await tester.pump();
       await tester.runAsync(() async {
         await tester.tap(target);
         await tester.pump();
@@ -649,7 +967,8 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    await tapAndWait(find.byKey(const ValueKey('workshop-category-wallpapers')));
+    await tapAndWait(
+        find.byKey(const ValueKey('workshop-category-wallpapers')));
     await tapAndWait(find.byKey(const ValueKey('workshop-wallpaper-portrait')),
         until: () => initial.light.wallpapers['global'] != null);
     final apply = find.byKey(const ValueKey('workshop-apply'));
@@ -669,8 +988,10 @@ void main() {
     expect(provider.backgroundImage, wallpaper);
     await tapAndWait(find.text('移除背景图'));
     await tapAndWait(apply);
-    expect(provider.appearance.group(ThemeGroup.decoration)!['light']['home']?
-        ['background'], isNull);
+    expect(
+        provider.appearance.group(ThemeGroup.decoration)!['light']['home']
+            ?['background'],
+        isNull);
     expect(await tester.runAsync(provider.installedThemes), isEmpty);
 
     await tapAndWait(find.byKey(const ValueKey('workshop-category-packages')));
@@ -688,13 +1009,13 @@ void main() {
     await tapAndWait(find.byKey(const ValueKey('workshop-export-button')));
     await tapAndWait(find.text('保存文件'), until: () => exported != null);
     expect(exported, isNotNull);
-    final pack = await tester.runAsync(
-        () => ThemePackCodec.decode(exported!, appVersion: '9.0.0'));
+    final pack = await tester
+        .runAsync(() => ThemePackCodec.decode(exported!, appVersion: '9.0.0'));
     expect(pack!.manifest.data['preview']['light'], endsWith('.jpg'));
     expect(pack.manifest.groups, contains(ThemeGroup.wallpapers));
     await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 60)));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
   });
 
   testWidgets('主题直接应用与保存失败重试，保留设备壁纸和其他主题组', (tester) async {
@@ -717,7 +1038,8 @@ void main() {
     expect(tester.widget<FilledButton>(apply).onPressed, isNull);
     final preview = tester.widget<ThemeWorkshopSampleStage>(
         find.byType(ThemeWorkshopSampleStage));
-    expect(preview.appearance.group(ThemeGroup.navigation)!['style'], 'floating');
+    expect(
+        preview.appearance.group(ThemeGroup.navigation)!['style'], 'floating');
     final preset = find.byKey(const ValueKey('workshop-seed-海盐蓝'));
     await tester.ensureVisible(preset);
     await tester.tap(preset);

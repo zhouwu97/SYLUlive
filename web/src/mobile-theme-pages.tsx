@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Empty, Icon } from "./ui";
-import { captureAuthSession, request, write } from "./api";
+import { ApiError, captureAuthSession, request, write } from "./api";
+import { ThemeMotionPreview } from "./theme-motion-preview";
 import { useAuth } from "./auth";
 import { useMobile } from "./mobile";
 import {
@@ -13,7 +15,6 @@ import {
   useMobileThemeRuntime,
   type CatalogThemeItem,
 } from "./mobile-theme";
-import "./theme-gallery.css";
 
 const ALLOWED_TAGS = [
   "浅色",
@@ -56,26 +57,6 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await resp.json()) as T;
 }
 
-export function MobileThemeBackdrop() {
-  const runtime = useMobileThemeRuntime();
-  if (!runtime.wallpaper) return null;
-  const { objectUrl, fit, focalX, focalY, scrim, cssFilter } = runtime.wallpaper;
-  return (
-    <div className="mobile-theme-wallpaper" aria-hidden="true" data-testid="mobile-theme-wallpaper">
-      <img
-        src={objectUrl}
-        alt=""
-        style={{
-          objectFit: fit,
-          objectPosition: `${(focalX * 100).toFixed(1)}% ${(focalY * 100).toFixed(1)}%`,
-          filter: cssFilter,
-        }}
-      />
-      {scrim > 0 && <div className="mobile-theme-wallpaper-scrim" style={{ opacity: scrim }} />}
-    </div>
-  );
-}
-
 /** 商城卡片传 thumb，取服务端约 360 宽的预览缩略图；详情页仍用原图。 */
 function ThemeArtwork({ src, alt, thumb = false }: { src?: string; alt: string; thumb?: boolean }) {
   const [failed, setFailed] = useState<string>();
@@ -111,13 +92,40 @@ function ThemeResourceNotice({
   );
 }
 
+// 公开列表不依赖登录状态。按页单独取权益，查询失败时保留“查看详情”。
+function useCatalogAccess(items: CatalogThemeItem[], userId?: number) {
+  const pages: string[][] = [];
+  if (userId) {
+    for (let i = 0; i < items.length; i += 20) {
+      pages.push(items.slice(i, i + 20).map((item) => item.familyId));
+    }
+  }
+  const results = useQueries({
+    queries: pages.map((ids) => ({
+      queryKey: ["api", "/api/themes/library", userId, ids],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        request<{ items: CatalogThemeItem[] }>(`/api/themes/library?ids=${ids.join(",")}`, { signal }),
+      retry: false,
+      staleTime: 0,
+    })),
+  });
+  const access = new Map<string, boolean>();
+  results.forEach(({ data, isError }, index) => {
+    if (isError || !Array.isArray(data?.items)) return;
+    const owned = new Set(data.items.map((row) => row.familyId));
+    for (const id of pages[index]) access.set(id, owned.has(id));
+  });
+  return access;
+}
+
 export function MobileThemesPage({ dark, library = false }: { dark: boolean; library?: boolean }) {
   const auth = useAuth();
   const endpoint = library ? "/api/themes/library" : "/api/themes";
   const title = library ? "主题仓库" : "主题商城";
   const runtime = useMobileThemeRuntime();
   const mobile = useMobile();
-  const [sort, setSort] = useState<"latest" | "popular">("latest");
+  const [sort, setSort] = useState<"latest" | "popular" | "official">("latest");
+  const [motionOnly, setMotionOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>("");
   const [searchInput, setSearchInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -129,7 +137,24 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
-  const syncedLegacy = useRef(false);
+  const syncedLegacy = useRef<number | null>(null);
+  // 旧版接口会忽略 motion 参数，筛选时只展示确实声明了动效的作品。
+  const visibleItems = motionOnly ? items.filter((item) => item.motion?.effects?.length) : items;
+  const access = useCatalogAccess(visibleItems, library ? undefined : auth.user?.id);
+  const switchCatalog = <Link className="btn" to={library ? "/themes" : "/themes/library"}>
+    {library ? "主题商城" : "主题仓库"}
+  </Link>;
+
+  function cardStatus(item: CatalogThemeItem) {
+    if (library) return `v${item.version}`;
+    if (auth.loading) return "查看详情";
+    if (auth.user) {
+      if (item.author?.id === auth.user.id) return "本人";
+      if (!access.has(item.familyId)) return "查看详情";
+      if (access.get(item.familyId)) return "已购";
+    }
+    return "3 张补签卡";
+  }
 
   useEffect(() => {
     loadMoreControllerRef.current?.abort();
@@ -142,12 +167,13 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
     setLoadMoreError(null);
     setNextCursor(null);
     const params = new URLSearchParams({ sort });
+    if (motionOnly) params.set("motion", "1");
     if (selectedTag) params.set("tag", selectedTag);
     if (appliedQuery) params.set("q", appliedQuery);
     const load = async () => {
-      if (library && !syncedLegacy.current) {
+      if (library && auth.user && syncedLegacy.current !== auth.user.id) {
         await syncLegacyThemes(controller.signal);
-        if (!controller.signal.aborted) syncedLegacy.current = true;
+        if (!controller.signal.aborted) syncedLegacy.current = auth.user.id;
       }
       return request<{ items: CatalogThemeItem[]; nextCursor?: string }>(
         `${endpoint}?${params.toString()}`, {signal:controller.signal},
@@ -172,7 +198,7 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
       loadMoreControllerRef.current?.abort();
       loadMoreControllerRef.current = null;
     };
-  }, [sort, selectedTag, appliedQuery, reloadTick, library, endpoint, auth.user?.id]);
+  }, [sort, selectedTag, motionOnly, appliedQuery, reloadTick, library, endpoint, auth.user?.id]);
 
   const handleLoadMore = () => {
     if (!nextCursor || loading || loadingMore) return;
@@ -182,6 +208,7 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
     setLoadingMore(true);
     setLoadMoreError(null);
     const params = new URLSearchParams({ sort, cursor: nextCursor });
+    if (motionOnly) params.set("motion", "1");
     if (selectedTag) params.set("tag", selectedTag);
     if (appliedQuery) params.set("q", appliedQuery);
     request<{ items: CatalogThemeItem[]; nextCursor?: string }>(
@@ -220,7 +247,7 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
     <div className="mobile-themes-page">
       <header className="theme-gallery-heading">
         <h1>{title}</h1>
-        <Link className="btn" to={library ? "/themes" : "/themes/library"}>{library ? "主题商城" : "主题仓库"}</Link>
+        {!mobile && switchCatalog}
         {mobile && library && (
           <div className="theme-current">
             <span className="theme-current-icon"><Icon name="palette" size={20} /></span>
@@ -251,7 +278,7 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
-          {appliedQuery && (
+          {(searchInput || appliedQuery) && (
             <button type="button" className="theme-search-action" aria-label="清除搜索" onClick={clearSearch}>
               <Icon name="close" size={15} />
             </button>
@@ -262,6 +289,7 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
           {([
             ["latest", "最新"],
             ["popular", "热门"],
+            ["official", "官方"],
           ] as const).map(([key, label]) => (
             <button
               key={key}
@@ -274,16 +302,19 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
             </button>
           ))}
         </div>
+        {mobile && switchCatalog}
       </div>
 
       <div className="theme-filters" role="group" aria-label="主题标签">
         <button
           type="button"
-          aria-pressed={selectedTag === ""}
-          onClick={() => setSelectedTag("")}
+          aria-pressed={selectedTag === "" && !motionOnly}
+          onClick={() => {setSelectedTag(""); setMotionOnly(false);}}
         >
           全部
         </button>
+        <button type="button" aria-pressed={motionOnly}
+          onClick={() => setMotionOnly(!motionOnly)}>动态主题</button>
         {ALLOWED_TAGS.map((tag) => (
           <button
             key={tag}
@@ -311,19 +342,21 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
             重试
           </button>
         </Empty>
-      ) : items.length === 0 ? (
-        <Empty icon="palette" title={library && !appliedQuery && !selectedTag ? "还没有已购主题" : "暂无符合条件的主题"}>
-          {(appliedQuery || selectedTag) && (
+      ) : visibleItems.length === 0 && !nextCursor ? (
+        <Empty icon="palette" title={library && !appliedQuery && !selectedTag && !motionOnly ? "还没有已购主题" : "暂无符合条件的主题"}>
+          {(appliedQuery || selectedTag || motionOnly || sort === "official") && (
             <button type="button" className="btn" onClick={() => {
               clearSearch();
               setSelectedTag("");
+              setMotionOnly(false);
+              setSort("latest");
             }}>清除筛选</button>
           )}
         </Empty>
       ) : (
         <>
           <div className="mobile-theme-grid">
-            {items.map((item) => {
+            {visibleItems.map((item) => {
               const isCurrent =
                 mobile && runtime.saved?.familyId === item.familyId &&
                 runtime.saved?.version === item.version;
@@ -344,10 +377,11 @@ export function MobileThemesPage({ dark, library = false }: { dark: boolean; lib
                     ) : item.source === "official" ? (
                       <span className="mobile-theme-badge">官方</span>
                     ) : null}
+                    {Boolean(item.motion?.effects?.length) && <span className="mobile-theme-badge theme-motion-badge">动效</span>}
                   </div>
                   <div className="mobile-theme-card-body">
                     <b>{item.name}</b>
-                    <small>{item.author?.nickname || "创作者"} · {library ? `v${item.version}` : "3 张补签卡"}</small>
+                    <small><span>{item.author?.nickname || "创作者"}</span><span>{cardStatus(item)}</span></small>
                     <span className="theme-card-arrow"><Icon name="chevron" size={16} /></span>
                   </div>
                 </Link>
@@ -387,10 +421,11 @@ interface BoundThemeDetailState {
 
 type ThemeAccess = {owned: boolean; price: number; makeup_cards: number};
 
-function ThemePurchaseAction({item, library, children}: {
+function ThemePurchaseAction({item, library, children, onVersionChange}: {
   item: CatalogThemeItem;
   library: boolean;
   children: React.ReactNode;
+  onVersionChange: () => void;
 }) {
   const auth = useAuth();
   const [access,setAccess] = useState<ThemeAccess>();
@@ -417,10 +452,14 @@ function ThemePurchaseAction({item, library, children}: {
     const current = captureAuthSession();
     setBusy(true);
     try {
-      const result = await write<ThemeAccess>(`${base}/purchase`);
+      const result = await write<ThemeAccess>(`${base}/purchase?version=${item.version}`);
       if (current()) setAccess(result);
     } catch (err) {
-      if (current()) setError(err instanceof Error ? err.message : "未能确认购买结果，请重试");
+      if (current() && err instanceof ApiError && err.code === "theme_conflict") {
+        onVersionChange();
+      } else if (current()) {
+        setError(err instanceof Error ? err.message : "未能确认购买结果，请重试");
+      }
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -439,7 +478,7 @@ function ThemePurchaseAction({item, library, children}: {
   if (library) return children;
   if (access.owned) return <Link className="btn primary" to="/themes/library">已拥有，前往主题仓库</Link>;
   return confirming ? <>
-    <span>可用 {access.makeup_cards} 张，本次消耗 {access.price} 张。购买后在仓库使用，更新免费。通过教务认证的发布者可得 1 张。</span>
+    <span>消耗 {access.price} 张补签卡，余额从 {access.makeup_cards} 张变为 {access.makeup_cards - access.price} 张。购买后进入仓库，外观保持不变，更新免费。通过教务认证的发布者可得 1 张。</span>
     <button className="btn primary" disabled={busy} onClick={()=>void buy()}>{busy ? "正在购买…" : "确认购买"}</button>
     <button className="btn" disabled={busy} onClick={()=>setConfirming(false)}>取消</button>
   </> : <button className="btn primary" onClick={()=>setConfirming(true)}>用 {access.price} 张补签卡购买</button>;
@@ -562,6 +601,8 @@ export function ThemeLandingPage({ library = false }: {library?: boolean}) {
         </div>
 
         <div className="theme-detail-info">
+          {item.motion && <ThemeMotionPreview key={`${id}:${item.version}`} motion={item.motion}
+            base={`/api/themes/${encodeURIComponent(id)}/versions/${item.version}`} />}
           {item.tags?.length > 0 && (
             <div className="theme-landing-tags">
               {item.tags.map((tag) => <span key={tag}>{tag}</span>)}
@@ -571,6 +612,7 @@ export function ThemeLandingPage({ library = false }: {library?: boolean}) {
           <dl className="theme-detail-facts">
             <div><dt>下载次数</dt><dd>{item.downloads}</dd></div>
             <div><dt>许可</dt><dd>{item.license}</dd></div>
+            <div><dt>最低 App 版本</dt><dd>{item.minAppVersion}</dd></div>
           </dl>
         </div>
 
@@ -585,7 +627,11 @@ export function ThemeLandingPage({ library = false }: {library?: boolean}) {
             />
           )}
           <div className="theme-detail-buttons">
-            <ThemePurchaseAction key={`${auth.user?.id}:${id}`} item={item} library={library}>
+            <ThemePurchaseAction key={`${auth.user?.id}:${id}:${item.version}`} item={item} library={library}
+              onVersionChange={() => {
+                setApplyError({boundId: id, message: "作品已更新，未扣卡。请查看新版后再确认。"});
+                setReloadTick((n) => n + 1);
+              }}>
               {mobile && (
                 <button
                   type="button"

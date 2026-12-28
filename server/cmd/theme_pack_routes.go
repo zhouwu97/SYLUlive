@@ -25,6 +25,7 @@ func registerThemePackRoutes(r *gin.Engine, db *gorm.DB, uploadDir, jwtSecret st
 	// 需避免同一前缀下静态名与通配符名不一致。下面统一按明确分组注册。
 	themes := r.Group("/api/themes")
 	themes.GET("", h.ListCatalog)
+	themes.GET("/capabilities", h.Capabilities)
 
 	submissions := r.Group("/api/themes/submissions", middleware.AuthMiddleware(db, jwtSecret))
 	submissions.GET("", h.ListMine)

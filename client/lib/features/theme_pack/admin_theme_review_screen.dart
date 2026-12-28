@@ -20,6 +20,7 @@ import 'theme_appearance.dart';
 import 'theme_manifest.dart';
 import 'theme_pack_codec.dart';
 import 'theme_store_repository.dart';
+import 'theme_motion_preview.dart';
 import 'theme_workshop_samples.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 import '../../widgets/fading_app_bar.dart';
@@ -589,6 +590,7 @@ class _AdminThemeReviewDetailScreenState
   PreparedThemePack? _loadedPack;
   Uint8List? _lightPreviewBytes;
   Uint8List? _darkPreviewBytes;
+  final _motionPreviews = <String, Uint8List?>{};
   bool _loadingTrial = false;
   bool _submittingDecision = false;
   String? _error;
@@ -623,7 +625,14 @@ class _AdminThemeReviewDetailScreenState
       if (_startedPrivateTrialHere) {
         _startedPrivateTrialHere = false;
         final tp = context.read<ThemeProvider?>();
-        if (tp != null) unawaited(tp.endTrial());
+        if (tp?.trial?.reviewer == _session) {
+          final active = tp?.trial;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (tp != null && identical(active, tp.trial)) {
+              unawaited(tp.endTrial());
+            }
+          });
+        }
       }
       _session = null;
       return;
@@ -648,6 +657,7 @@ class _AdminThemeReviewDetailScreenState
     final session = _session;
     if (session == null) return;
     final repo = _repo(auth);
+    _cancelToken?.cancel('重新载入审核预览');
     final tok = CancelToken();
     _cancelToken = tok;
 
@@ -671,11 +681,17 @@ class _AdminThemeReviewDetailScreenState
     final imgs = await Future.wait([
       fetchImg(widget.submission.previewLight),
       fetchImg(widget.submission.previewDark),
+      for (final mode in widget.submission.motion.modes)
+        fetchImg(
+            '${mode == 'light' ? widget.submission.previewLight : widget.submission.previewDark}?variant=motion'),
     ]);
-    if (!mounted || tok.isCancelled) return;
+    if (!mounted || tok.isCancelled || _session != session) return;
     setState(() {
       _lightPreviewBytes = imgs[0];
       _darkPreviewBytes = imgs[1];
+      for (final (index, mode) in widget.submission.motion.modes.indexed) {
+        _motionPreviews[mode] = imgs[2 + index];
+      }
     });
   }
 
@@ -726,8 +742,13 @@ class _AdminThemeReviewDetailScreenState
       _loadedPack = prepared;
       await provider.startTrial(
         pack: prepared,
+        reviewer: session,
         groups: ThemeGroup.applicable,
       );
+      if (!SecuritySessionGuard.owns(auth, session, requireAdmin: true)) {
+        if (provider.trial?.reviewer == session) await provider.endTrial();
+        return;
+      }
       _startedPrivateTrialHere = true;
       if (mounted) {
         setState(() {});
@@ -983,6 +1004,18 @@ class _AdminThemeReviewDetailScreenState
               ),
               const SizedBox(height: 12),
 
+              if (sub.motion.effects.isNotEmpty && _session != null) ...[
+                ThemeMotionPreview(
+                  info: sub.motion,
+                  review: true,
+                  onReload: _loadPrivatePreviews,
+                  imageFor: (mode) {
+                    final bytes = _motionPreviews[mode];
+                    return bytes == null ? null : MemoryImage(bytes);
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               // 与上一版的对比
               if (sub.currentApproved != null) ...[
                 AppCard(

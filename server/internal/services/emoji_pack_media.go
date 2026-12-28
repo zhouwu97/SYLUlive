@@ -8,7 +8,6 @@ import (
 	"image/color/palette"
 	"image/draw"
 	"image/gif"
-	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -63,16 +62,13 @@ func normalizeEmojiPackGIF(src []byte) (NormalizedEmoji, error) {
 	return NormalizedEmoji{Bytes: encoded.Bytes(), MimeType: "image/gif", Width: output.Image[0].Bounds().Dx(), Height: output.Image[0].Bounds().Dy(), IsAnimated: len(output.Image) > 1, Thumbnail: thumb}, nil
 }
 
-// 派生图不进入既有 Manifest，避免改变旧客户端的规范化 Hash。
-func emojiPackPreview(src []byte, size int) ([]byte, error) {
+// EmojiPackPreview 仅生成静态派生图，不参与旧客户端的 Manifest 校验。
+func EmojiPackPreview(src []byte, size int) ([]byte, error) {
 	decoded, _, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
 		return nil, err
 	}
-	resized, _, _ := resizeToMax(decoded, size)
-	var output bytes.Buffer
-	err = png.Encode(&output, resized)
-	return output.Bytes(), err
+	return encodeThumbnail(decoded, size)
 }
 
 func (s *EmojiPackService) OpenPreview(ctx context.Context, pack models.CommunityEmojiPack, assetID, variant string) ([]byte, error) {
@@ -112,5 +108,5 @@ func (s *EmojiPackService) OpenPreview(ctx context.Context, pack models.Communit
 	if err != nil || int64(len(src)) > EmojiMaxCompressedBytes {
 		return nil, ErrEmojiPackInvalid
 	}
-	return emojiPackPreview(src, size)
+	return EmojiPackPreview(src, size)
 }

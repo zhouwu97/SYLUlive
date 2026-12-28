@@ -31,6 +31,7 @@ uniform vec4 uInverse;
 uniform float uEnergy;
 uniform float uVertical;
 uniform vec3 uNavBackground;
+uniform vec3 uIconFeedback;
 uniform sampler2D uScene;
 uniform sampler2D uTabs;
 uniform sampler2D uLensScene;
@@ -113,13 +114,19 @@ vec4 tabs(vec2 p, float accent) {
   float index = clamp(floor((mix(p.x, p.y, uVertical) - 4.0) / itemWidth), 0.0, 4.0);
   float position = 4.0 + (index + .5) * itemWidth;
   vec2 center = mix(vec2(position, uSize.y * .5), vec2(uSize.x * .5, position), uVertical);
+  // 只移动选中图标的采样坐标，不重建整张图集或改变透镜的落点。
+  float selected = accent * (1.0 - step(.5, abs(index - uIconFeedback.x)));
+  float mask = selected * (1.0 - smoothstep(13.0, 23.0, length(p - center + vec2(0, 8))));
+  p.y += 3.0 * mask * uIconFeedback.y;
   p = center + (p - center) / (1.0 + .20 * uPress * accent);
   if (p.x < 0.0 || p.x > uSize.x || p.y < 0.0 || p.y > uSize.y) return vec4(0);
   vec2 uv = vec2(p.x / uSize.x, (p.y + uSize.y * accent) / (uSize.y * 2.0));
 #ifdef IMPELLER_TARGET_OPENGLES
   uv.y = 1.0 - uv.y;
 #endif
-  return texture(uTabs, uv);
+  vec4 ink = texture(uTabs, uv);
+  ink.rgb = mix(ink.rgb, vec3(ink.a), .38 * mask * uIconFeedback.z);
+  return ink;
 }
 vec3 lensSample(vec2 p) {
   vec4 ink = tabs(p, 1.0);

@@ -19,6 +19,8 @@ import 'theme_contrast.dart';
 import 'theme_downloads.dart';
 import 'theme_font_registry.dart';
 import 'theme_manifest.dart';
+import 'theme_motion_preview.dart';
+import 'theme_store_repository.dart' show ThemeMotionInfo;
 
 import 'theme_pack_codec.dart';
 import 'theme_pack_store.dart';
@@ -722,9 +724,19 @@ class _ThemePreviewState extends State<ThemePreview> {
     final image = pack != null
         ? MemoryImage(pack.contents[cover]!) as ImageProvider
         : FileImage(File('${installed!.directory}/$cover'));
+    final previews = manifest.data['motionPreview'] as Map? ?? const {};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (manifest.effects.isNotEmpty)
+          ThemeMotionPreview(
+            key: ValueKey((manifest.id, manifest.version)),
+            info: ThemeMotionInfo(
+                effects: manifest.effects.toList(),
+                modes: previews.keys.cast<String>().toList()),
+            imageFor: (mode) =>
+                assetImage('${installed?.directory ?? ''}/${previews[mode]}'),
+          ),
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           title: const Text('作者效果图'),

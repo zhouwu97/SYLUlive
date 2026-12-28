@@ -67,7 +67,7 @@ description: 根据角色素材（图集网址、仓库、参考图或文字）�
 
 | 组件 | 清单字段 | 画面要求 |
 | --- | --- | --- |
-| 首页页头（明、暗） | `decorations.home.background` | 角色主场景：腰部以上，人物在右侧 50–60%，做一件最能代表她的事。左侧 40% 低细节，留给 Tab 和搜索框 |
+| 首页页头（明、暗） | `decorations.home.background` | 角色主场景：腰部以上，人物在右侧 50–60%，做一件最能代表她的事。避开菜单、四分类、搜索与通知三组控件 |
 | 校园页头 | `decorations.campus.background` | 校园生活中的角色：上课、抱书、打哈欠等。胸部以上，头顶留空 |
 | 我的页头 | `decorations.me.background` | 和用户互动的角色：招手、递东西、叉腰等，也可以换另一种形态 |
 | 壁纸 global / secondary / schedule（明、暗） | `wallpapers` | 浅色或深色渐变加母题纹样，一角放一个小 Q 版，中间 70% 保持干净。课表壁纸最素 |
@@ -98,7 +98,7 @@ description: 根据角色素材（图集网址、仓库、参考图或文字）�
 
 1. **尺寸**：页头长边 ≥1800、宽高比 2.3–2.9；壁纸 ≥1080×2340；贴纸、插画长边 ≥512；图标画布 192–256。不能把低清图放大凑尺寸。
 2. **头部完整**：按页头实际比例（cover 裁切后约 2.6:1）看，头顶、发饰、耳朵都在画面内，并留有余量。
-3. **主体位置**：人物的脸不落在左侧标题区，不被状态栏或搜索框盖住。
+3. **主体位置**：人物的脸不落在左侧标题区，避开状态栏和吸顶控件。
 4. **同一套**：画风、光线、饱和度一致；不出现截图和插画混用，也不出现与主色冲突的大块高饱和色。
 5. **角色**：标志物清单逐项打勾，人数和互动都要对。缺一项就重做，不靠「整体像」放行。
 6. **贴纸与图标**：透明边缘干净，没有白边或黑边；缩到 48px 仍能认出是谁；图标缩到 24dp 仍能认出原语义。
@@ -109,9 +109,10 @@ description: 根据角色素材（图集网址、仓库、参考图或文字）�
 在 `pack/` 里写 `manifest.json`，新作品使用新的 UUID。参考 `artifacts/themes/mingfeng-complete/src/`（明风 · 晴蓝 V2）的结构：
 
 - `layout.home/campus/me`：有装饰就**显式**写 `immersive`，`imageHeight` 140–160。`focalX` 取人物脸所在的横向比例（约 0.6–0.75），`focalY` 约 0.4。
-- 明暗两套都要给：`seedColor`（角色主色）、`wallpapers`、`backdrop`（渐变、光斑、母题纹理）、`decorations`（三个页头加贴纸）、`componentOpacity` 0.85–0.9、`frostedGlass` `{enabled: true, strength: 0.2}`、`cardStyle` `{fill: tint, borderWidth: 0.75, shadow: soft}`、`identityHarmony` 0.6–0.7、`sectionMark`、`cardArt`（Q 版贴纸，opacity 约 0.12–0.16）、`ornaments`、`illustrations`。
-- `bottomNav` 只写 `iconTint` 和 `icons`，**不写 `style`**：底栏样式是用户的设备偏好。彩色图标用 `original`，剪影图标用 `template`。
+- 明暗两套都要给：`seedColor`（角色主色）、`wallpapers`、`backdrop`（渐变、光斑、母题纹理）、`decorations`（三个页头加贴纸）、`componentOpacity` 0.88–0.9、`frostedGlass` `{enabled: true, strength: 0.2}`、`cardStyle` `{fill: tint, borderWidth: 0.75, shadow: soft}`、`identityHarmony` 0.6–0.7、`sectionMark`、`cardArt`（Q 版贴纸，opacity 约 0.12–0.16）、`ornaments`、`illustrations`。
+- `bottomNav` 提供 `iconTint` 和 `icons`，可选 `feedback`，**不写 `style`**：底栏样式是用户的设备偏好。彩色图标用 `original`，剪影图标用 `template`。
 - `description` 写主题风格，并按素材许可注明角色原作者和素材来源。`license` 要和素材许可相容，素材要求非商用时选 `CC-BY-NC-4.0` 或 `personal-use`。
+- 动效完全可选，普通包不填。按[格式契约](../../docs/design/theme-pack-contract.md#211-可选动态效果)配置时，分别检查关闭、轻量、完整与系统减动。动态作品最低版本为 1.7.23。商城演示另用无个人资料的 960×720 JPEG 分镜。
 - 两张 1080×2340 预览图在阶段 6 用实拍截图通过 `fit` 模式生成，然后重新打包。
 
 在 `client/` 下打包。脚本会补全配色 token，检查对比度、底栏双态图标，并检查本 skill 的硬性规则（页头必须 immersive、页头和壁纸尺寸、不写 `bottomNav.style`、不写 `font`），一次列出全部问题：

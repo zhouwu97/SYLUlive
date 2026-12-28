@@ -24,7 +24,7 @@ export interface WallpaperSlotConfig {
 
 export interface SavedVariantMeta {
   tokens: Record<string, string>;
-  wallpapers?: Partial<Record<"global" | "home" | "schedule" | "me", WallpaperSlotConfig>>;
+  wallpapers?: Partial<Record<"global" | "home" | "schedule" | "me" | "secondary", WallpaperSlotConfig>>;
 }
 
 export interface SavedFontMeta {
@@ -85,6 +85,7 @@ export interface CatalogThemeItem {
   packageSize: number;
   packageSha256: string;
   minAppVersion: string;
+  motion?: { effects: string[]; modes?: ("light" | "dark")[] } | null;
   downloads: number;
   updatedAt: string;
 }
@@ -303,11 +304,12 @@ function mimeForPath(entryPath: string): string {
   return "image/jpeg";
 }
 
-function routeSlotForPathname(pathname: string): "home" | "schedule" | "me" | "global" {
+function routeSlotForPathname(pathname: string): "home" | "schedule" | "me" | "global" | "secondary" {
   if (pathname === "/" || pathname === "") return "home";
   if (pathname.startsWith("/schedule")) return "schedule";
-  if (pathname.startsWith("/profile")) return "me";
-  return "global";
+  if (pathname === "/profile") return "me";
+  if (pathname === "/market" || pathname === "/campus") return "global";
+  return "secondary";
 }
 
 // ===== 模块级单例状态与资源代数管理 =====
@@ -364,14 +366,16 @@ async function prepareWallpapers(
   try {
     for (const variant of [saved.light, saved.dark]) {
       for (const slot of Object.values(variant.wallpapers ?? {})) {
-        if (!slot?.portrait) continue;
-        const key = slot.portrait.replace(/^\/+/, "");
-        if (images.has(key)) continue;
-        const bytes = entries.get(key) || entries.get(slot.portrait);
-        if (!bytes) throw new Error("主题包壁纸资源缺失");
-        const image = new Image();
-        image.src = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: mimeForPath(key) }));
-        images.set(key, image);
+        for (const source of [slot?.portrait, slot?.landscape]) {
+          if (!source) continue;
+          const key = source.replace(/^\/+/, "");
+          if (images.has(key)) continue;
+          const bytes = entries.get(key) || entries.get(source);
+          if (!bytes) throw new Error("主题包壁纸资源缺失");
+          const image = new Image();
+          image.src = URL.createObjectURL(new Blob([bytes as unknown as BlobPart], { type: mimeForPath(key) }));
+          images.set(key, image);
+        }
       }
     }
     await Promise.all(Array.from(images.values(), (image) => image.decode()));
@@ -384,7 +388,9 @@ async function prepareWallpapers(
 
 function resolveWallpaper(saved: SavedMobileThemeMeta): ActiveWallpaperRenderState | null {
   const slot = resolveSlotConfig(saved, currentDark, currentPathname);
-  const image = slot && wallpaperImages.get(slot.portrait.replace(/^\/+/, ""));
+  const source = slot?.landscape && window.matchMedia("(orientation: landscape)").matches
+    ? slot.landscape : slot?.portrait;
+  const image = source && wallpaperImages.get(source.replace(/^\/+/, ""));
   if (!slot || !image) return null;
   return {
     objectUrl: image.src,
@@ -586,6 +592,9 @@ export function initMobileThemeRuntime() {
   snapshot = { ...snapshot, saved };
   applySavedTokensToDom(saved, currentDark);
   if (saved) void loadThemeResources(saved, "hydrate");
+  window.matchMedia("(orientation: landscape)").addEventListener("change", () => {
+    if (snapshot.saved) setSnapshot({ wallpaper: resolveWallpaper(snapshot.saved) });
+  });
   window.addEventListener("online", () => {
     if (snapshot.saved && snapshot.resourceError && !restoreFailed) {
       retryMobileThemeResources();

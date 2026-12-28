@@ -147,6 +147,14 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 	if err := os.WriteFile(filepath.Join(stage, "preview_dark.jpg"), validated.PreviewDarkJPG, 0600); err != nil {
 		return nil, err
 	}
+	if previews, ok := validated.Manifest["motionPreview"].(map[string]any); ok {
+		for mode, ref := range previews {
+			if err := os.WriteFile(filepath.Join(stage, "preview_"+mode+"_motion.jpg"),
+				validated.NormalizedFiles[ref.(string)], 0600); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	var created models.ThemePack
 	var destination string
@@ -298,6 +306,7 @@ func (s *ThemePackService) submit(ctx context.Context, userID uint, opts ThemeSu
 			Name:            validated.Name,
 			Description:     validated.Description,
 			Tags:            validated.Tags,
+			Motion:          validated.Motion,
 			License:         validated.License,
 			Source:          finalSource,
 			Status:          status,
@@ -767,7 +776,7 @@ func (claim InstalledThemeClaim) valid(tx *gorm.DB, familyID string) (bool, erro
 }
 
 // ThemeAccess 以版本族为购买单位。查询和购买都只接受仍在架的作品。
-func (s *ThemePackService) ThemeAccess(ctx context.Context, userID uint, familyID string, buy bool, claim *InstalledThemeClaim, now time.Time) (owned bool, balance int, err error) {
+func (s *ThemePackService) ThemeAccess(ctx context.Context, userID uint, familyID string, buy bool, expectedVersion int, claim *InstalledThemeClaim, now time.Time) (owned bool, balance int, err error) {
 	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var pack models.ThemePack
 		if err := tx.Select("family_id", "author_user_id").Where("family_id = ? AND status = ?", familyID, models.ThemeStatusApproved).First(&pack).Error; err != nil {
@@ -811,6 +820,16 @@ func (s *ThemePackService) ThemeAccess(ctx context.Context, userID uint, familyI
 				owned = true
 			}
 		} else if buy && !owned {
+			// 审核与购买共用作品根锁，避免扣卡时已切换为用户没看过的版本。
+			if expectedVersion > 0 {
+				var current models.ThemePack
+				if err := tx.Select("version").Where("family_id = ? AND status = ?", familyID, models.ThemeStatusApproved).First(&current).Error; err != nil {
+					return err
+				}
+				if current.Version != expectedVersion {
+					return newThemeError(http.StatusConflict, ThemeCodeConflict, "version", "作品版本已更新，请查看新版后重新确认")
+				}
+			}
 			if err := SpendMakeupCards(tx, userID, now, ThemeCardPrice); err != nil {
 				return err
 			}

@@ -1,8 +1,8 @@
 import 'package:shenliyuan/widgets/app_dialog.dart';
 import 'package:flutter/material.dart';
 
-import '../../../theme/app_colors.dart';
-import '../../../theme/app_radius.dart';
+import '../../../theme/app_theme_tokens.dart';
+import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../widgets/app_page_app_bar.dart';
 import '../../../widgets/app_page_background.dart';
@@ -11,20 +11,13 @@ import '../../../widgets/campus/campus_theme.dart';
 import '../../../widgets/responsive_content.dart';
 import '../../../utils/responsive_util.dart';
 
-Color emojiSurface(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? AppColors.surfaceSecondaryDark
-        : AppColors.surfaceSecondaryLight;
+Color emojiSurface(BuildContext context) => AppThemeTokens.of(context).card;
 
 Color emojiBorder(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? AppColors.borderNormalDark
-        : AppColors.borderNormalLight;
+    AppThemeTokens.of(context).cardBorder;
 
 Color emojiMuted(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? AppColors.textSecondaryDark
-        : AppColors.iconNeutralLight;
+    AppThemeTokens.of(context).textSecondary;
 
 String emojiBytesLabel(int bytes) {
   if (bytes >= 1024 * 1024) {
@@ -110,7 +103,7 @@ class EmojiContentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppCardMaterial(
         color: emojiSurface(context),
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppShape.of(context).lg),
         clipBehavior: Clip.antiAlias,
         child:
             Padding(padding: const EdgeInsets.all(AppSpacing.md), child: child),
@@ -168,7 +161,7 @@ class EmojiCover extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.xs),
           decoration: BoxDecoration(
             color: emojiSurface(context),
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppShape.of(context).md),
             border: Border.all(color: emojiBorder(context)),
           ),
           child: image == null
@@ -209,7 +202,7 @@ class EmojiPackRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppShape.of(context).md),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             child: Row(children: [
@@ -339,6 +332,9 @@ class EmojiPreviewItem {
   final ImageProvider image;
   final ImageProvider? previewImage;
   final bool animated;
+
+  // 老目录无派生小图时，直到用户主动预览才加载发送用的动图。
+  bool get needsPlayAction => animated && image == previewImage;
 }
 
 class EmojiPreviewGrid extends StatelessWidget {
@@ -373,7 +369,7 @@ class EmojiPreviewGrid extends StatelessWidget {
           child: Material(
             color: emojiSurface(context),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderRadius: BorderRadius.circular(AppShape.of(context).md),
                 side: BorderSide(color: emojiBorder(context))),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -384,7 +380,10 @@ class EmojiPreviewGrid extends StatelessWidget {
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Column(children: [
                   Expanded(
-                      child: Image(
+                      child: item.needsPlayAction
+                          ? Icon(Icons.gif_box_outlined,
+                              color: emojiMuted(context), size: 38)
+                          : Image(
                           image: item.image,
                           fit: BoxFit.contain,
                           loadingBuilder: (_, child, progress) =>
@@ -423,35 +422,47 @@ Future<void> showEmojiPreview(BuildContext context, EmojiPreviewItem item,
     bool Function()? isCurrent,
     List<Widget> actions = const []}) async {
   var attempt = 0;
+  var playing = !item.animated || !MediaQuery.disableAnimationsOf(context);
   StateSetter? invalidatePreview;
   Widget preview(BuildContext context) => isCurrent?.call() == false
       ? const EmojiStateView(title: '账号已切换，请关闭预览')
       : SizedBox(
           width: 320,
           height: MediaQuery.sizeOf(context).height * .36,
-          child: Image(
-              key: ValueKey(attempt),
-              image: item.previewImage ?? item.image,
-              fit: BoxFit.contain,
-              loadingBuilder: (_, child, progress) => progress == null
-                  ? child
-                  : const Center(child: CircularProgressIndicator()),
-              errorBuilder: (_, __, ___) => EmojiStateView(
-                  title: '图片读取失败',
-                  icon: Icons.broken_image_outlined,
-                  action: TextButton(
-                      onPressed: () async {
-                        await (item.previewImage ?? item.image).evict();
-                        if (context.mounted && isCurrent?.call() != false) {
-                          invalidatePreview?.call(() => attempt++);
-                        }
-                      },
-                      child: const Text('重试图片')))),
+          child: !playing && item.needsPlayAction
+              ? const Center(child: Icon(Icons.gif_box_outlined, size: 52))
+              : Image(
+                  key: ValueKey((attempt, playing)),
+                  image: playing ? item.previewImage ?? item.image : item.image,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (_, child, progress) => progress == null
+                      ? child
+                      : const Center(child: CircularProgressIndicator()),
+                  errorBuilder: (_, __, ___) => EmojiStateView(
+                      title: '图片读取失败',
+                      icon: Icons.broken_image_outlined,
+                      action: TextButton(
+                          onPressed: () async {
+                            await (playing
+                                    ? item.previewImage ?? item.image
+                                    : item.image)
+                                .evict();
+                            if (context.mounted && isCurrent?.call() != false) {
+                              invalidatePreview?.call(() => attempt++);
+                            }
+                          },
+                          child: const Text('重试图片')))),
         );
   Widget dialog(BuildContext dialogContext) => AppAlertDialog(
         title: Text(isCurrent?.call() == false ? '预览已结束' : item.name),
         content: preview(dialogContext),
         actions: [
+          if (item.animated && isCurrent?.call() != false)
+            TextButton(
+              onPressed: () =>
+                  invalidatePreview?.call(() => playing = !playing),
+              child: Text(playing ? '显示静态图' : '播放动图'),
+            ),
           if (isCurrent?.call() != false) ...actions,
           TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),

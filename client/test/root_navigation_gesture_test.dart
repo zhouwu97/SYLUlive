@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shenliyuan/app_bootstrap.dart' show androidNavigationBarBuilder;
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
@@ -221,7 +222,9 @@ void main() {
   });
 
   testWidgets('底部导航切换首页、集市、课表、校园和我时保持手势区透明', (tester) async {
-    tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 24);
+    tester.view.padding = tester.view.viewPadding;
+    addTearDown(tester.view.resetViewPadding);
     final page = await _pumpHome(tester);
     await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
     await tester.pumpAndSettle();
@@ -485,6 +488,8 @@ Future<_HomeTestPage> _pumpHome(
           value: updateCoordinator),
     ],
     child: MaterialApp(
+      // 透明手势区由正式入口覆盖在导航器上方，测试需保留同一绘制层。
+      builder: androidNavigationBarBuilder,
       navigatorObservers: [appRouteObserver],
       home: HomeScreen(
         initialTab: initialTab,

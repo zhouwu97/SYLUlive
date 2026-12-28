@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme_tokens.dart';
+import '../theme/app_motion.dart';
+import '../theme/app_theme_style.dart';
+import '../features/theme_pack/theme_motion.dart';
 import 'liquid_glass/bottom_nav_controller.dart';
 import 'liquid_glass/liquid_glass_renderer.dart';
 import 'liquid_glass/liquid_glass_dynamics.dart';
@@ -68,6 +71,8 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
 
   /// 整条胶囊的按压回弹：按下轻胀并轻震，松手带过冲弹回，与咕嘎课程表底栏一致。
   late final _bounce = AnimationController.unbounded(vsync: this, value: 1);
+  late final _iconPulse =
+      AnimationController(vsync: this, duration: AppMotion.normal);
   late final BottomNavController _drag;
   late final Listenable _motion;
   final GlobalKey _dockKey = GlobalKey();
@@ -105,7 +110,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
       index: widget.currentIndex.toDouble(),
       shapeElasticity: 1.35,
     )..addListener(_publish);
-    _motion = Listenable.merge([_fluid, _tilt]);
+    _motion = Listenable.merge([_fluid, _tilt, _iconPulse]);
     widget.visualIndexListenable.addListener(_externalPosition);
   }
 
@@ -148,6 +153,10 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
       _fluid.snapTo(widget.currentIndex.toDouble());
     }
     if (oldWidget.currentIndex != widget.currentIndex) {
+      if (AppThemeStyle.of(context).navFeedback != null &&
+          ThemeMotionScene.feedbackEnabled(context)) {
+        _iconPulse.forward(from: 0);
+      }
       if (_committedTarget != widget.currentIndex) {
         _ownedTarget = null;
         _pointerId = null;
@@ -166,6 +175,7 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
     _dragging = false;
     widget.visualIndexListenable.removeListener(_externalPosition);
     _bounce.dispose();
+    _iconPulse.dispose();
     _fluid.dispose();
     _tilt.dispose();
     super.dispose();
@@ -336,6 +346,9 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
 
   @override
   Widget build(BuildContext context) {
+    final feedback = ThemeMotionScene.feedbackEnabled(context)
+        ? AppThemeStyle.of(context).navFeedback
+        : null;
     return NavigationDockLayout(
       axis: widget.axis,
       child: Focus(
@@ -385,6 +398,9 @@ class _LiquidBottomNavState extends State<LiquidBottomNav>
                               scale: _bounce,
                               child: RepaintBoundary(
                               child: LiquidGlassRenderer(
+                                feedbackIndex: widget.currentIndex,
+                                iconBounce: feedback == 'bounce' ? math.sin(_iconPulse.value * math.pi) : 0,
+                                iconGlow: feedback == 'glow' ? math.sin(_iconPulse.value * math.pi) : 0,
                                 lens: lens,
                                 press: press,
                                 axis: widget.axis,

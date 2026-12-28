@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent,type RefObject} from 'react';
 import './admin.css';
+import {ThemeMotionPreview} from './theme-motion-preview';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useAuth} from './auth';
 import {rows,useApi,write,time,entity,errorText,type Entity} from './api';
@@ -274,6 +275,8 @@ function ThemeReview({item}:{item:Entity}){
     <p className="details-text">{item.description}</p>
     <p>素材许可：{item.license} · 最低应用版本：{item.minAppVersion}</p>
     <div className="theme-review-previews">{(['Light','Dark'] as const).map(mode=><figure key={mode}><img src={`/api/themes/submissions/${encodeURIComponent(item.id)}/preview/${mode.toLowerCase()}`} alt={mode==='Light'?'主题浅色预览':'主题深色预览'} onError={event=>{event.currentTarget.hidden=true;event.currentTarget.nextElementSibling?.removeAttribute('hidden');}}/><p hidden role="alert">预览加载失败，请关闭后重新打开。</p></figure>)}</div>
+    {item.motion && <ThemeMotionPreview review key={item.id} motion={item.motion}
+      base={`/api/themes/submissions/${encodeURIComponent(item.id)}`} />}
     <a className="btn" href={`/api/themes/submissions/${encodeURIComponent(item.id)}/package`} download>下载待审主题包</a>
     {own?<p role="alert">管理员不能审核自己的投稿，请交由其他管理员处理。</p>:<Form submit="提交主题审核" fields={[
       {name:'decision',label:'审核决定',options:[['reject','驳回'],['approve','通过并上架']]},

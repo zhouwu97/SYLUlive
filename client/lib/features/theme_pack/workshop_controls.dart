@@ -233,7 +233,16 @@ extension _EditorControls on _ThemeWorkshopScreenState {
           LayoutBuilder(
             builder: (context, constraints) {
               const gap = 3.0;
-              final perRow = columns ?? values.length;
+              final preferred = columns ?? values.length;
+              final minWidth = MediaQuery.textScalerOf(context).scale(13) *
+                      values
+                          .map((v) => label(v).runes.length)
+                          .reduce(math.max) +
+                  18;
+              final perRow = math.max(
+                  1,
+                  math.min(preferred,
+                      (constraints.maxWidth / (minWidth + gap)).floor()));
               final width =
                   (constraints.maxWidth - (perRow - 1) * gap) / perRow;
               return Wrap(

@@ -17,6 +17,7 @@ import 'package:shenliyuan/features/theme_pack/admin_theme_review_screen.dart';
 import 'package:shenliyuan/features/theme_pack/installed_themes_screen.dart';
 import 'package:shenliyuan/features/theme_pack/theme_beta_notice.dart';
 import 'package:shenliyuan/features/theme_pack/theme_manifest.dart';
+import 'package:shenliyuan/features/theme_pack/theme_motion_preview.dart';
 import 'package:shenliyuan/features/theme_pack/theme_pack_codec.dart';
 import 'package:shenliyuan/features/theme_pack/theme_pack_store.dart';
 import 'package:shenliyuan/features/theme_pack/theme_store_repository.dart';
@@ -122,6 +123,7 @@ Future<Uint8List> _buildValidPackBytes({
   String name = '海盐蓝',
   String seedHex = '#2F7FD8',
   bool immersiveAndDecorated = false,
+  bool motion = false,
 }) async {
   Directory? assetDir;
   try {
@@ -204,6 +206,8 @@ Future<Uint8List> _buildValidPackBytes({
             'y': 0.18,
             'width': 0.16,
             'rotation': 12.0,
+            if (motion)
+              'motion': {'type': 'float', 'amplitudeDp': 5, 'periodMs': 6000},
           },
           {
             'image': sticker2Path,
@@ -216,8 +220,16 @@ Future<Uint8List> _buildValidPackBytes({
       };
     }
 
+    if (motion) {
+      state.light.wallpapers['ambient'] = {
+        'type': 'leaves',
+        'count': 12,
+        'periodMs': 5000,
+        'pages': ['home'],
+      };
+    }
     expect(state.checkAllContrast(), isEmpty);
-    return await state.exportPack(appVersion: '1.7.12');
+    return await state.exportPack(appVersion: motion ? '1.7.23' : '1.7.12');
   } finally {
     if (assetDir != null && await assetDir.exists()) {
       await assetDir.delete(recursive: true);
@@ -731,7 +743,12 @@ void main() {
     await tester.tap(classic);
     await tester.pumpAndSettle();
     await tester.tap(find.text('应用'));
-    await _settleIo(tester);
+    // 文件清理完成后才显示反馈，按可观察结果等待，不依赖固定 I/O 轮数。
+    for (var i = 0;
+        i < 40 && find.text('已应用默认主题（经典）').evaluate().isEmpty;
+        i++) {
+      await _settleIo(tester, cycles: 2);
+    }
     expect(find.text('已应用默认主题（经典）'), findsOneWidget);
     expect(themeProvider.effectiveComponentOpacity, 1);
 
@@ -849,6 +866,59 @@ void main() {
           (widget) => widget is Image && widget.image is NetworkImage,
         ),
         findsOneWidget);
+  });
+
+  testWidgets('演示只在主动点击且分镜就绪后播放，失败能重试，系统减动仍能逐帧查看', (tester) async {
+    final image = MemoryImage(Uint8List(1));
+    final pending = Completer<ImageInfo>();
+    final cache = PaintingBinding.instance.imageCache;
+    cache.putIfAbsent(image, () => OneFrameImageStreamCompleter(pending.future));
+    addTearDown(() => cache.evict(image));
+    var requests = 0;
+    Widget page(bool reduced) => MaterialApp(home: MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: Scaffold(body: SizedBox(width: 320, child: ThemeMotionPreview(
+        info: const ThemeMotionInfo(effects: ['ambient'], modes: ['light']),
+        imageFor: (_) {
+          requests++;
+          return image;
+        },
+      ))),
+    ));
+    await tester.pumpWidget(page(false));
+    expect(requests, 0);
+    await tester.tap(find.text('浅色演示'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在加载演示…'), findsOneWidget);
+    expect(find.byType(Slider), findsNothing);
+    pending.completeError(const FormatException('演示已失效'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加载失败，重新选择演示'));
+    await tester.pumpAndSettle();
+    final picture = ui.PictureRecorder();
+    ui.Canvas(picture).drawColor(Colors.blue, ui.BlendMode.src);
+    final frame = picture.endRecording();
+    final decoded = frame.toImageSync(960, 720);
+    frame.dispose();
+    cache.evict(image);
+    cache.putIfAbsent(image, () => OneFrameImageStreamCompleter(
+        Future.value(ImageInfo(image: decoded))));
+    await tester.tap(find.text('浅色演示'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 510));
+    expect(tester.widget<Slider>(find.byType(Slider)).value, greaterThan(0));
+    await tester.tap(find.byTooltip('暂停播放'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(page(true));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('继续播放'), findsNothing);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(9);
+    await tester.pumpAndSettle();
+    expect(find.text('10/12'), findsOneWidget);
+    await tester.tap(find.byTooltip('收起演示'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
   });
 
   testWidgets('分页期间切换排序后可继续翻页', (tester) async {
@@ -1670,8 +1740,15 @@ void main() {
         await providerAdmin.startTrial(
           groups: ThemeGroup.applicable,
           pack: privatePack,
+          reviewer: scopeAdmin,
         );
         expect(providerAdmin.isInTrial, isTrue);
+        await providerAdmin.applyTrial();
+        expect(providerAdmin.isInTrial, isTrue);
+        expect(providerAdmin.persistedAppearance.data, isEmpty);
+        await expectLater(
+            providerAdmin.exportCurrentAppearance(appVersion: '1.7.23'),
+            throwsA(isA<ThemePackError>()));
         expect(
           providerAdmin.appearance.group(ThemeGroup.layout)?['value']?['home']
               ?['preset'],
@@ -1776,8 +1853,10 @@ void main() {
           name: '海盐蓝环回',
           seedHex: '#1D6FD1',
           immersiveAndDecorated: true,
+          motion: true,
         );
         final subV2 = await repoA.submit(
+          requiresMotion: true,
           packageBytes: v2Pack,
           idempotencyKey: 'e2e-userA-v2-0003',
           familyId: familyId,
@@ -1796,6 +1875,8 @@ void main() {
 
         final updateMap = await repoC.checkUpdates([familyId]);
         expect(updateMap[familyId]?.version, 2);
+        expect(updateMap[familyId]?.motion.effects,
+            containsAll(['ambient', 'sticker']));
 
         final updateAccess = await repoC.themeAccess(familyId,
             session: scopeC, installed: installedV1);
@@ -1804,13 +1885,20 @@ void main() {
         final installedV2 = await dlC.downloadAndInstall(
           item: updateMap[familyId]!,
           provider: themeProvider,
-          appVersion: '1.7.12',
+          appVersion: '1.7.23',
         );
         await themeProvider.applyInstalledTheme(
           installedV2,
           ThemeGroup.applicable,
         );
         expect(themeProvider.isThemeVersionActive(familyId, 2), isTrue);
+        expect(themeProvider.playback, ThemePlayback.off);
+        expect(themeProvider.themeAmbient, isNull);
+        await themeProvider.setPlayback(ThemePlayback.full);
+        expect(themeProvider.themeAmbient?['type'], 'leaves');
+        final appliedHome = themeProvider.appearance
+            .group(ThemeGroup.decoration)!['light']['home'];
+        expect(appliedHome['stickers'][0]['motion']['periodMs'], 6000);
 
         // 步骤 7：管理员下架该主题 -> 客户端 C 已安装副本继续可用，商城列表不再返回
         await repoAdmin.adminRemove(

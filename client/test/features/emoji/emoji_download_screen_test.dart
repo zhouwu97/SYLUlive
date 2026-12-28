@@ -162,6 +162,28 @@ void main() {
       expect(find.text('表情商城'), findsOneWidget);
       expect(find.textContaining('测试创作者'), findsOneWidget);
       await captureEmojiQA(tester, key, 'store-$profile');
+      if (profile == 'light') {
+        await tester.tap(find.text('官方'));
+        await tester.pumpAndSettle();
+        expect(find.text('没有符合条件的表情包'), findsOneWidget);
+        await tester.tap(find.text('清除筛选'));
+        await tester.pumpAndSettle();
+        for (final query in ['测试创作', '日常', '校园反应']) {
+          await tester.enterText(
+              find.byKey(const ValueKey('emoji-store-search')), query);
+          await tester.pumpAndSettle();
+          expect(find.textContaining('测试创作者'), findsOneWidget);
+        }
+        await tester.tap(find.bySemanticsLabel('校园反应，预览第 2 张'));
+        await tester.pumpAndSettle();
+        expect(find.text(catalog.data.assets[1].name), findsOneWidget);
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('测试创作者'), findsOneWidget);
+        await tester.enterText(
+            find.byKey(const ValueKey('emoji-store-search')), '');
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('校园反应'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(FilledButton, '免费下载并添加'), findsOneWidget);

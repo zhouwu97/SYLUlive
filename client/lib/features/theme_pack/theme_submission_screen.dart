@@ -126,6 +126,14 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
     }
     _observedUserId = auth.user?.id;
     _observedEpoch = auth.accountSessionEpoch;
+    if (_session != null) {
+      _submitToken?.cancel('账号已切换');
+      _submitToken = null;
+      _submitting = false;
+      _rightsConfirmed = false;
+      _errorMessage = '账号已切换，请重新核对署名与素材授权。';
+      _regenerateIdempotencyKey();
+    }
     _familiesToken?.cancel('会话已变更');
     _updatableFamilies = const [];
     _selectedFamilyId = null;
@@ -335,6 +343,7 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
   bool get _canSubmit =>
       !_submitting &&
       _session != null &&
+      _manifest != null &&
       _packageBytes != null &&
       _rightsConfirmed &&
       _nameController.text.trim().isNotEmpty;
@@ -363,9 +372,15 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
 
     try {
       final created = await _repo(auth).submit(
+        requiresMotion: _manifest!.effects.isNotEmpty,
         cancelToken: token,
         onSendProgress: (sent, total) {
-          if (!mounted || total <= 0) return;
+          if (!mounted ||
+              total <= 0 ||
+              token.isCancelled ||
+              session != _session) {
+            return;
+          }
           setState(() {
             _uploadSent = sent;
             _uploadTotal = total;
@@ -382,12 +397,12 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
         license: _license,
         rightsConfirmed: _rightsConfirmed,
       );
-      if (!mounted) return;
+      if (!mounted || session != _session || token.isCancelled) return;
       AppHaptics.success();
       AppFeedback.success('《${created.name}》v${created.version} 已提交审核', context: context);
       unawaited(Navigator.of(context).maybePop(created));
     } on ThemeStoreApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || session != _session) return;
       setState(() {
         if (e.code == 'theme_quota') {
           _errorMessage =
@@ -397,11 +412,15 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
         }
       });
     } on ThemeStoreDisabledException catch (e) {
-      if (mounted) setState(() => _errorMessage = e.message);
+      if (mounted && session == _session) {
+        setState(() => _errorMessage = e.message);
+      }
     } on PublishSessionChanged {
-      if (mounted) setState(() => _errorMessage = '账号会话已变化，本次投稿已取消。');
+      if (mounted && session == _session) {
+        setState(() => _errorMessage = '账号会话已变化，本次投稿已取消。');
+      }
     } catch (_) {
-      if (mounted) {
+      if (mounted && session == _session) {
         setState(
           () => _errorMessage = token.isCancelled
               ? '已取消上传，表单内容已保留。'
@@ -409,8 +428,10 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
         );
       }
     } finally {
-      _submitToken = null;
-      if (mounted) setState(() => _submitting = false);
+      if (identical(_submitToken, token)) {
+        _submitToken = null;
+        if (mounted) setState(() => _submitting = false);
+      }
     }
   }
 
@@ -496,6 +517,16 @@ class _ThemeSubmissionScreenState extends State<ThemeSubmissionScreen> {
                                             color: tokens.textSecondary,
                                           ),
                                         ),
+                                        if (manifest != null &&
+                                            manifest.effects.isNotEmpty)
+                                          Text(
+                                              ThemeMotionInfo(
+                                                      effects: manifest.effects
+                                                          .toList())
+                                                  .summary,
+                                              style: TextStyle(
+                                                  color: tokens.primary,
+                                                  fontSize: 13)),
                                       ],
                                     ),
                                   ),

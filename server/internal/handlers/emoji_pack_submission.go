@@ -359,6 +359,10 @@ func (h *EmojiPackSubmissionHandler) servePreview(c *gin.Context, pack models.Co
 }
 
 func (h *EmojiPackSubmissionHandler) ServePublicCover(c *gin.Context) {
+	if !strings.HasPrefix(c.Param("id"), "community-") {
+		serveOfficialEmojiCover(c)
+		return
+	}
 	pack, err := h.publicPack(c)
 	if err != nil {
 		emojiPackError(c, err)

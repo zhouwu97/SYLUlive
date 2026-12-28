@@ -91,6 +91,9 @@ void main() {
         .93,
         .94,
         .96,
+        -1,
+        0,
+        0,
       ];
       for (var i = 0; i < values.length; i++) {
         shader.setFloat(i, values[i]);

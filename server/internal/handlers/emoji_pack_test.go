@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"image/png"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -71,6 +72,46 @@ func TestEmojiPackCatalogManifestAndRange(t *testing.T) {
 		httptest.NewRequest("GET", "/packs/"+pack.ID+"/manifest?version="+strconv.Itoa(pack.Version), nil))
 	if recorder.Code != 200 {
 		t.Fatalf("按当前版本取 Manifest 失败: %d", recorder.Code)
+	}
+}
+
+func TestOfficialEmojiPackStaticPreviews(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	handler := &EmojiPackSubmissionHandler{}
+	router.GET("/packs", handler.ListCatalog)
+	router.GET("/packs/:id/cover", handler.ServePublicCover)
+	router.GET("/packs/:id/assets/:assetId", handler.ServePublicAsset)
+	get := func(path string) *httptest.ResponseRecorder {
+		result := httptest.NewRecorder()
+		router.ServeHTTP(result, httptest.NewRequest("GET", path, nil))
+		return result
+	}
+	var catalog []officialEmojiPack
+	if err := json.Unmarshal(get("/packs").Body.Bytes(), &catalog); err != nil || len(catalog) == 0 {
+		t.Fatal("无法读取官方表情包目录", err)
+	}
+	for _, pack := range catalog {
+		if pack.MediaVersion != 1 || len(pack.PreviewAssetIDs) != min(4, pack.AssetCount) || pack.CoverAssetID == "" || pack.IconAssetID == "" {
+			t.Fatalf("%s 缺少静态展示资源", pack.ID)
+		}
+		base, version := "/packs/"+pack.ID, "?version="+strconv.Itoa(pack.Version)
+		paths := map[string]int{"/cover" + version: 320, "/cover" + version + "&variant=icon": 96}
+		for _, id := range pack.PreviewAssetIDs {
+			paths["/assets/"+id+version+"&variant=thumbnail"] = 256
+		}
+		for path, limit := range paths {
+			resp := get(base + path)
+			config, err := png.DecodeConfig(resp.Body)
+			if resp.Code != 200 || resp.Header().Get("Content-Type") != "image/png" || err != nil || max(config.Width, config.Height) > limit {
+				t.Fatalf("展示图无效 %s%s: %d %v", base, path, resp.Code, err)
+			}
+		}
+		for _, path := range []string{"/cover?version=0", "/cover?variant=raw", "/assets/unknown?variant=thumbnail", "/assets/" + pack.CoverAssetID + "?version=0&variant=thumbnail"} {
+			if get(base+path).Code != 404 {
+				t.Fatalf("预览绕过版本或资源身份限制 %s%s", base, path)
+			}
+		}
 	}
 }
 

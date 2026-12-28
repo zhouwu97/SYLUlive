@@ -30,6 +30,27 @@ void main() {
   setUp(() => AppPreferencesStore.setMockInitialValues({}));
   tearDown(() => AppPreferencesStore.setCustomInstance(null));
 
+  test('按时段切换跨午夜，关闭后保留原明暗模式和设备播放档位', () async {
+    const schedule = ThemeDaySchedule(enabled: true, light: 1200, dark: 360);
+    expect(schedule.modeAt(DateTime(2026, 12, 1, 20)), ThemeMode.light);
+    expect(schedule.modeAt(DateTime(2026, 12, 2, 5, 59)), ThemeMode.light);
+    expect(schedule.modeAt(DateTime(2026, 12, 2, 6)), ThemeMode.dark);
+    expect(schedule.nextChange(DateTime(2026, 12, 1, 21)),
+        DateTime(2026, 12, 2, 6));
+    final theme = ThemeProvider();
+    addTearDown(theme.dispose);
+    await theme.setThemeMode(ThemeMode.dark);
+    await theme.setDaySchedule(schedule);
+    await theme.setPlayback(ThemePlayback.full);
+    final restored = ThemeProvider();
+    addTearDown(restored.dispose);
+    expect(restored.daySchedule.enabled, isTrue);
+    expect(restored.themeMode, schedule.modeAt(DateTime.now()));
+    expect(restored.playback, ThemePlayback.full);
+    await restored.setDaySchedule(const ThemeDaySchedule());
+    expect(restored.themeMode, ThemeMode.dark);
+  });
+
   for (final (values, expected) in [
     (<String, Object>{}, ThemeMode.system),
     ({'night_mode': true}, ThemeMode.system),

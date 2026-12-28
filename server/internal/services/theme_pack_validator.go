@@ -22,6 +22,8 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"shenliyuan/internal/models"
+
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font/sfnt"
 	_ "golang.org/x/image/webp"
@@ -173,14 +175,15 @@ const (
 	themeAssetSticker   themeAssetKind = "sticker"
 	themeAssetFont      themeAssetKind = "font"
 	// 空状态、错误状态插画：透明 PNG/WebP，长边 ≤ 1024，≤ 1MB。
-	themeAssetIllustration themeAssetKind = "illustration"
-	themeAssetLoadingAtlas themeAssetKind = "loadingAtlas"
+	themeAssetIllustration  themeAssetKind = "illustration"
+	themeAssetLoadingAtlas  themeAssetKind = "loadingAtlas"
+	themeAssetMotionPreview themeAssetKind = "motionPreview"
 )
 
 // 主题素材槽位与客户端 ThemeManifest 保持一致。
 var (
 	themeOrnamentSlots     = []string{"postCard", "campusHeader", "campusNotice", "campusServices", "fab"}
-	themeServiceIconKeys   = []string{"edu", "canteen", "ranking", "team", "map", "calendar", "erke", "fitness", "exam", "papers", "sites", "cloudGame", "lottery", "menu", "messages", "search"}
+	themeServiceIconKeys   = []string{"edu", "canteen", "ranking", "team", "map", "calendar", "cats", "laundry", "contest", "toolbox", "emoji", "erke", "fitness", "exam", "papers", "sites", "cloudGame", "lottery", "menu", "messages", "search"}
 	themeIllustrationSlots = []struct {
 		key  string
 		kind themeAssetKind
@@ -188,6 +191,8 @@ var (
 		{"empty", themeAssetIllustration},
 		{"error", themeAssetIllustration},
 		{"loading", themeAssetLoadingAtlas},
+		{"emptyFrames", themeAssetLoadingAtlas},
+		{"errorFrames", themeAssetLoadingAtlas},
 	}
 )
 
@@ -208,6 +213,7 @@ type ThemeMetadataOverrides struct {
 
 // ValidatedThemePack 保存锁外完整校验与图片重编码后的规范化产物。
 type ValidatedThemePack struct {
+	Motion          *models.ThemeMotionInfo
 	Manifest        map[string]any
 	Name            string
 	Description     string
@@ -322,6 +328,13 @@ func ValidateAndNormalizeThemePack(rawZip []byte, overrides ThemeMetadataOverrid
 	if err != nil {
 		return nil, err
 	}
+	motion := themeMotionSummary(parsedManifest)
+	if motion == nil && parsedManifest["motionPreview"] != nil {
+		return nil, themeFieldError("motionPreview")
+	}
+	if motion != nil && compareSemver(parsedManifest["minAppVersion"].(string), themeMotionMinimum) < 0 {
+		parsedManifest["minAppVersion"] = themeMotionMinimum
+	}
 	if err := checkManifestContrast(parsedManifest); err != nil {
 		return nil, err
 	}
@@ -422,6 +435,7 @@ func ValidateAndNormalizeThemePack(rawZip []byte, overrides ThemeMetadataOverrid
 
 	return &ValidatedThemePack{
 		Manifest:        parsedManifest,
+		Motion:          motion,
 		Name:            parsedManifest["name"].(string),
 		Description:     parsedManifest["description"].(string),
 		Tags:            tagsOut,
@@ -627,6 +641,9 @@ func parseAndValidateManifest(source map[string]any, currentAppVersion string) (
 		"dark":  darkMap,
 	}
 
+	if err := parseMotionPreviews(source["motionPreview"], out, addRef); err != nil {
+		return nil, nil, err
+	}
 	if source["tags"] != nil {
 		rawList, err := parseJSONList(source["tags"], "tags", 0, 5)
 		if err != nil {
@@ -672,6 +689,13 @@ func parseAndValidateManifest(source map[string]any, currentAppVersion string) (
 			return nil, nil, err
 		}
 		navOut["iconTint"] = tintStr
+		if navObj["feedback"] != nil {
+			feedback, err := parseJSONChoice(navObj["feedback"], "bottomNav.feedback", []string{"bounce", "glow"})
+			if err != nil {
+				return nil, nil, err
+			}
+			navOut["feedback"] = feedback
+		}
 
 		iconsObj := map[string]any{}
 		if navObj["icons"] != nil {
@@ -1044,10 +1068,18 @@ func parseVariant(raw any, field string, addRef func(string, themeAssetKind) str
 			if err != nil {
 				return nil, err
 			}
-			ornOut[key] = map[string]any{
+			ornament := map[string]any{
 				"image": addRef(img, themeAssetSticker), "corner": cornerVal,
 				"width": width, "dx": dx, "dy": dy, "opacity": opacity,
 			}
+			if key == "fab" && o["feedback"] != nil {
+				feedback, err := parseJSONChoice(o["feedback"], f+".feedback", []string{"bounce", "glow"})
+				if err != nil {
+					return nil, err
+				}
+				ornament["feedback"] = feedback
+			}
+			ornOut[key] = ornament
 		}
 		out["ornaments"] = ornOut
 	}
@@ -1101,6 +1133,13 @@ func parseVariant(raw any, field string, addRef func(string, themeAssetKind) str
 		out["serviceIcons"] = iconOut
 	}
 
+	if v["ambient"] != nil {
+		ambient, err := parseThemeAmbient(v["ambient"], field+".ambient")
+		if err != nil {
+			return nil, err
+		}
+		out["ambient"] = ambient
+	}
 	if v["decorations"] != nil {
 		decosObj, err := parseJSONObject(v["decorations"], field+".decorations")
 		if err != nil {
@@ -1367,6 +1406,7 @@ func parseHeaderDecoration(raw any, field string, addRef func(string, themeAsset
 		return nil, err
 	}
 	stickersOut := make([]map[string]any, 0, len(stickerList))
+	moving := 0
 	for i, item := range stickerList {
 		sf := fmt.Sprintf("%s.stickers[%d]", field, i)
 		sObj, err := parseJSONObject(item, sf)
@@ -1393,13 +1433,25 @@ func parseHeaderDecoration(raw any, field string, addRef func(string, themeAsset
 		if err != nil {
 			return nil, err
 		}
-		stickersOut = append(stickersOut, map[string]any{
+		sticker := map[string]any{
 			"image":    addRef(imgPath, themeAssetSticker),
 			"x":        xVal,
 			"y":        yVal,
 			"width":    wVal,
 			"rotation": rotVal,
-		})
+		}
+		if sObj["motion"] != nil {
+			moving++
+			if moving > 2 {
+				return nil, themeFieldError(field + ".stickers")
+			}
+			effect, err := parseStickerMotion(sObj["motion"], sf+".motion")
+			if err != nil {
+				return nil, err
+			}
+			sticker["motion"] = effect
+		}
+		stickersOut = append(stickersOut, sticker)
 	}
 	out["stickers"] = stickersOut
 	return out, nil
@@ -1409,6 +1461,11 @@ func rewriteManifestAssetPaths(manifest map[string]any, mapping map[string]strin
 	preview := manifest["preview"].(map[string]any)
 	preview["light"] = mapping[string(themeAssetPreview)+":"+preview["light"].(string)]
 	preview["dark"] = mapping[string(themeAssetPreview)+":"+preview["dark"].(string)]
+	if frames, ok := manifest["motionPreview"].(map[string]any); ok {
+		for mode, file := range frames {
+			frames[mode] = mapping[string(themeAssetMotionPreview)+":"+file.(string)]
+		}
+	}
 
 	for _, mode := range []string{"light", "dark"} {
 		variant := manifest[mode].(map[string]any)
@@ -1589,7 +1646,7 @@ func checkManifestContrast(manifest map[string]any) error {
 
 func detectThemeImageFormat(data []byte) (string, bool) {
 	if len(data) >= 8 && bytes.Equal(data[:8], []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}) {
-		return "png", false
+		return "png", hasPNGAnimationControl(data)
 	}
 	if len(data) >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff {
 		return "jpeg", false
@@ -1642,6 +1699,9 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 	case themeAssetPreview:
 		maxBytes = 2 * 1024 * 1024
 		allowJPEG = true
+	case themeAssetMotionPreview:
+		maxBytes = 1024 * 1024
+		allowJPEG = true
 	case themeAssetHeader:
 		maxBytes = 2 * 1024 * 1024
 		allowJPEG = true
@@ -1679,6 +1739,10 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 		if cfg.Width != 1080 || cfg.Height != 2340 {
 			return nil, "", imgErr()
 		}
+	case themeAssetMotionPreview:
+		if format != "jpeg" || cfg.Width != 960 || cfg.Height != 720 {
+			return nil, "", imgErr()
+		}
 	case themeAssetWallpaper:
 		if maxSide > 4096 {
 			return nil, "", imgErr()
@@ -1692,9 +1756,6 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 			return nil, "", imgErr()
 		}
 	case themeAssetLoadingAtlas:
-		if format == "png" && hasPNGAnimationControl(data) {
-			return nil, "", imgErr()
-		}
 		if cfg.Width != 1024 || cfg.Height != 744 {
 			return nil, "", newThemeError(http.StatusBadRequest, ThemeCodeImageInvalid, assetPath, "加载分镜图须为 1024×744")
 		}
@@ -1729,7 +1790,7 @@ func validateAndNormalizeThemeImage(data []byte, kind themeAssetKind, assetPath 
 
 	var out bytes.Buffer
 	switch kind {
-	case themeAssetWallpaper, themeAssetPreview, themeAssetHeader:
+	case themeAssetWallpaper, themeAssetPreview, themeAssetHeader, themeAssetMotionPreview:
 		dst := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
 		draw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.Black}, image.Point{}, draw.Src)
 		draw.Draw(dst, dst.Bounds(), decoded, bounds.Min, draw.Over)

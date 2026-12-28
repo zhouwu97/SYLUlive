@@ -18,6 +18,7 @@ import '../providers/auth_provider.dart';
 import '../providers/message_provider.dart';
 import '../providers/post_provider.dart';
 import '../providers/theme_provider.dart';
+import '../features/theme_pack/theme_motion.dart';
 import '../services/app_update_coordinator.dart';
 import '../services/app_resume_coordinator.dart';
 import '../services/root_page_state_service.dart';
@@ -1597,7 +1598,7 @@ class _HomeScreenState extends State<HomeScreen>
     return Stack(
       children: [
         _HomeRouteLink(onRoute: _subscribeRoute),
-        normalHome,
+        ThemeMotionScene(paused: _restoringInitialDeepPage, child: normalHome),
         if (_restoringInitialDeepPage)
           const Positioned.fill(
             child: StartupNavigationGate(

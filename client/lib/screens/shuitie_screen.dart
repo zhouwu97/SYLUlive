@@ -52,7 +52,8 @@ import '../services/app_resume_coordinator.dart';
 import '../widgets/home_service_drawer.dart';
 import '../widgets/pinned_post_summary_bar.dart';
 import '../widgets/community_post_card.dart';
-import '../widgets/glass_capsule.dart';
+import '../widgets/feed/home_feed_toolbar.dart';
+import '../features/theme_pack/theme_motion.dart';
 import '../widgets/post_media/post_media_view.dart';
 import '../widgets/feed/feed_exposure_tracker.dart';
 import '../widgets/feed/feed_post_action_menu.dart';
@@ -81,6 +82,9 @@ import '../theme/app_haptics.dart';
 import 'package:shenliyuan/widgets/motion/loading_motion.dart';
 import 'package:shenliyuan/widgets/motion/app_refresh_indicator.dart';
 
+export '../widgets/feed/home_feed_toolbar.dart'
+    show FeedModeConfig, kFeedModes, kDefaultFeedModeIndex;
+
 part 'shuitie/controller.dart';
 part 'shuitie/service_drawer.dart';
 part 'shuitie/split_detail.dart';
@@ -90,57 +94,6 @@ part 'shuitie/following.dart';
 part 'shuitie/feed_header.dart';
 part 'shuitie/feed_list.dart';
 part 'shuitie/check_in_success_dialog.dart';
-
-// ---- Feed Mode 统一配置 ----
-
-class FeedModeConfig {
-  final String key;
-  final String label;
-
-  /// 远程排序参数。为 null 表示该模式不支持远程加载。
-  final String? remoteSort;
-
-  /// 是否支持远程加载帖子。
-  final bool supportsRemoteLoading;
-
-  const FeedModeConfig({
-    required this.key,
-    required this.label,
-    required this.remoteSort,
-    required this.supportsRemoteLoading,
-  });
-}
-
-/// 标签显示顺序：最新、综合、精华、关注
-/// 默认选中：综合 (index 1)
-const List<FeedModeConfig> kFeedModes = [
-  FeedModeConfig(
-    key: 'new',
-    label: '最新',
-    remoteSort: 'time',
-    supportsRemoteLoading: true,
-  ),
-  FeedModeConfig(
-    key: 'all',
-    label: '综合',
-    remoteSort: 'all',
-    supportsRemoteLoading: true,
-  ),
-  FeedModeConfig(
-    key: 'featured',
-    label: '精华',
-    remoteSort: 'featured',
-    supportsRemoteLoading: true,
-  ),
-  FeedModeConfig(
-    key: 'following',
-    label: '关注',
-    remoteSort: 'following',
-    supportsRemoteLoading: true,
-  ),
-];
-
-const int kDefaultFeedModeIndex = 1; // 综合
 
 class ShuitieScreen extends StatefulWidget {
   /// 可选注入仅用于测试；生产环境创建内部实例。
@@ -162,8 +115,7 @@ class ShuitieScreen extends StatefulWidget {
 }
 
 const double _homeFeedMaxWidth = 680;
-const double _homeTopBarHeight = 52;
-const double _homeControlsHeight = _homeTopBarHeight;
+const double _homeControlsHeight = HomeFeedToolbar.height;
 
 class _ShuitieScreenState extends State<ShuitieScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {

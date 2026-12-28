@@ -708,7 +708,7 @@ FEED-H1 加固：
 
 | 方法 | 路径 | 权限与行为 |
 | --- | --- | --- |
-| GET | `/api/emoji/packs` | 公开目录；默认仅原官方包，`include_community=true` 增加已审核的社区包 |
+| GET | `/api/emoji/packs` | 公开目录默认仅含官方包，`include_community=true` 增加已审核的社区包。两类包均可返回 `media_version: 1`、`cover_asset_id`、`icon_asset_id` 与最多四个 `preview_asset_ids` |
 | GET | `/api/emoji/packs/:id`、`/:id/manifest`、`/:id/assets/:assetId` | id 为稳定作品 ID；默认当前上架版，version 可显式选择已审核历史版，前提是整包仍上架；发送图片支持 Range/If-Range |
 | GET | `/api/emoji/packs/:id/cover`、`/:id/assets/:assetId?variant=thumbnail` | 已上架作品的封面/静态缩略图；cover 支持 `variant=icon`；同样校验 version 和整包状态 |
 | GET/POST | `/api/emoji/creator` | 本人读取申请/创作者状态，或提交 `{description, rights_confirmed:true, version}`；未申请返回 `{status:none,version:0}` |
@@ -860,19 +860,20 @@ AstrBot 食堂工具直接匿名复用现有 `/api/canteens/rankings`、`/search
 
 | 方法与路径 | 权限 | 说明 |
 | --- | --- | --- |
-| `GET /api/themes` | 公开 | 查询参数：`sort`（`latest`/`popular`/`official`）、`tag`、`q`、`ids`（最多 50 个，批量检查更新）、`cursor`；每页 20 条，支持 `ETag` / `304` |
-| `GET /api/themes/:familyId` | 公开 | 已上架主题详情与预览地址，完整外观配置随授权包下载，支持 `ETag` / `304` |
+| `GET /api/themes/capabilities` | 公开 | 开放时返回 `motionVersion: 1`。动效投稿先检查此能力，静态投稿无需探测 |
+| `GET /api/themes` | 公开 | 支持 `motion=1` 筛出动效作品。其余参数包括 `sort`（`latest`/`popular`/`official`）、`tag`、`q`、`ids`（最多 50 个，批量检查更新）、`cursor`；每页 20 条，支持 `ETag` / `304` |
+| `GET /api/themes/:familyId` | 公开 | 已上架主题详情与预览地址。目录和详情的可选 `motion` 由服务端根据规范清单生成，`effects` 为动效类别，`modes` 为可演示的明暗模式。完整外观配置随授权包下载，支持 `ETag` / `304` |
 | `GET /api/themes/library` | 登录 | 本人已购、旧版领取和本人发布的在架作品，每款只展示最新上架版本，分页筛选同目录，私有响应不缓存 |
 | `GET /api/themes/:familyId/purchase` | 登录 | 查询 `owned`、`price` 和 `makeup_cards` |
-| `POST /api/themes/:familyId/purchase` | 登录 | 购买入库，首次扣 3 张，已认证作者获 1 张，余额不足返回 `409 insufficient_makeup_cards`。作者本人、已购、重复请求均不扣不奖。返回字段同查询 |
+| `POST /api/themes/:familyId/purchase` | 登录 | 新客户端以 `?version=N` 提交确认时的作品版本。首次购买在锁内核对最新版，过期返回 `409 theme_conflict` 且不扣款。旧客户端可省略。购买入库首次扣 3 张，已认证作者获 1 张，余额不足返回 `409 insufficient_makeup_cards`。作者本人、已购、重复请求均不扣不奖。返回字段同查询 |
 | `POST /api/themes/:familyId/claim-installed` | 登录 | 旧版安装凭据包含 `version` 和 App 的 `installedAt`。只认升级前已上架的同款版本，旧网页无安装时间。合格则免费入库，未通过返回 `owned=false`，不自动扣款，不奖励作者 |
 | `GET/HEAD /api/themes/:familyId/versions/:version/package` | 作者或已拥有者 | 指定版本规范包，未登录返回 401，未购买返回 `403 theme_purchase_required`。重装、更新、续传不扣卡，支持 `Range`、`ETag`（规范包 SHA-256）、`Cache-Control: private, no-store`；仅版本为 `approved`/`superseded` 且根记录非 `removed`/`withdrawn` 时可下载，无 `Range` 或 `Range: bytes=0-*` 时根记录 `downloads` 加 1 |
-| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，公开预览遵守同样的下架和撤回规则；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），其他取值返回原图 |
+| `GET /api/themes/:familyId/versions/:version/preview/:mode` | 公开 | 指定版本 `light`/`dark` 预览图，支持 `Range`、`ETag` 与 `Cache-Control: public, no-cache`，公开预览遵守同样的下架和撤回规则；`?size=thumb` 返回 360px 宽 JPEG 缩略图（首次请求生成并缓存在包目录），`?variant=motion` 返回独立的 JPEG 演示分镜，沿用原版本和可见性检查，无演示返回 404 |
 | `GET /api/users/:id/themes` | 公开 | 指定作者已上架的主题列表 |
 | `POST /api/themes/submissions` | 登录 | `multipart/form-data`（上限 49MB）：`package`（`.sltheme`）、`idempotencyKey`，可选 `familyId`、`source`（仅管理员可指定 `official`）及元数据覆盖；配额为待审不超过 3 个、24 小时不超过 5 个（超限返回 `429 theme_quota`） |
 | `GET /api/themes/submissions` | 登录 | 本人投稿列表（`Cache-Control: private, no-store`） |
 | `GET /api/themes/submissions/:id/package` | 作者或管理员 | 私有待审/历史包（他人或已撤回返回 `404`） |
-| `GET /api/themes/submissions/:id/preview/:mode` | 作者或管理员 | 私有 `light`/`dark` 预览图 |
+| `GET /api/themes/submissions/:id/preview/:mode` | 作者或管理员 | 私有 `light`/`dark` 预览图，`?variant=motion` 取对应的演示分镜。撤回后不可访问 |
 | `POST /api/themes/submissions/:id/withdraw` | 作者 | 撤回待审单版本，或撤回已上架整个版本族 |
 | `GET /api/admin/themes?status=` | 管理员 | 审核队列（默认 `pending`），每项附带规范 `manifest` 与同版本族当前 `currentApproved` 摘要 |
 | `POST /api/admin/themes/:id/review` | 管理员 | JSON `{approve, reasonCode, note}`；禁止自审，根记录加锁保证单 `approved` 且版本号只进不退 |

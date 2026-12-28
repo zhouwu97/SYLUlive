@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"shenliyuan/internal/models"
@@ -987,8 +988,14 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 
 func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	t.Helper()
+	require.NoError(t, db.AutoMigrate(&models.ThemePurchase{}, &models.AcademicIdentityBinding{},
+		&models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{}))
 	svc := NewThemePackService(db, t.TempDir())
-	rawZip := buildTestThemeZip(t, defaultValidManifest(), defaultValidAssets())
+	manifest := defaultValidManifest()
+	manifest["dark"].(map[string]any)["ambient"] = map[string]any{
+		"type": "fireflies", "count": 8, "periodMs": 5000, "pages": []string{"campus"},
+	}
+	rawZip := buildTestThemeZip(t, manifest, defaultValidAssets())
 
 	require.NoError(t, db.Create(&models.User{ID: 101, Nickname: "作者甲", Role: models.RoleUser, AccountStatus: "active", PasswordHash: "x"}).Error)
 	require.NoError(t, db.Create(&models.User{ID: 102, Nickname: "作者乙", Role: models.RoleUser, AccountStatus: "active", PasswordHash: "x"}).Error)
@@ -1105,6 +1112,33 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Where("family_id = ? AND status = ?", v1.FamilyID, models.ThemeStatusApproved).Find(&approvedRows).Error)
 	require.Len(t, approvedRows, 1)
 	require.Equal(t, 3, approvedRows[0].Version)
+	require.NotNil(t, approvedRows[0].Motion)
+	require.Equal(t, []string{"ambient"}, approvedRows[0].Motion.Effects)
+	// 新版审核期间停留在旧版详情的用户不能被扣卡。两次并发确认只结算一笔。
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: 102, StudentID: "fixture",
+		ProviderID: models.AcademicProviderUndergraduate, VerificationMethod: models.AcademicVerificationMethodSchoolProfile, VerifiedAt: now}).Error)
+	require.NoError(t, models.GrantCheckInMakeupCards(db, 101, now, 6))
+	_, _, err = svc.ThemeAccess(ctx, 101, v1.FamilyID, true, 2, nil, now)
+	require.ErrorAs(t, err, &te)
+	require.Equal(t, ThemeCodeConflict, te.Code)
+	purchaseErrors := make([]error, 2)
+	for i := range purchaseErrors {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, purchaseErrors[i] = svc.ThemeAccess(ctx, 101, v1.FamilyID, true, 3, nil, now)
+		}()
+	}
+	wg.Wait()
+	for _, purchaseErr := range purchaseErrors {
+		require.NoError(t, purchaseErr)
+	}
+	for uid, want := range map[uint]int{101: 3, 102: 1} {
+		got, err := MakeupCardBalance(db, uid, now)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
 	var author models.User
 	require.NoError(t, db.First(&author, 102).Error)
 	require.Equal(t, 50, author.Exp)
@@ -1269,6 +1303,49 @@ func TestThemePackV2FieldsAndTitleFont(t *testing.T) {
 		var themeErr *ThemePackError
 		require.ErrorAs(t, err, &themeErr, "%v", bad)
 		require.Equal(t, "theme_field_invalid", themeErr.Code, "%v", bad)
+	}
+}
+
+func TestThemeMotionValidation(t *testing.T) {
+	m := defaultValidManifest()
+	v := m["light"].(map[string]any)
+	fx := map[string]any{"type": "float", "amplitudeDp": 5, "periodMs": 6000, "delayMs": 500}
+	sticker := map[string]any{"image": "decorations/cat.png", "x": 0.72, "y": 0.42, "width": 0.28, "motion": fx}
+	header := map[string]any{"stickers": []any{sticker}}
+	v["decorations"] = map[string]any{"home": header}
+	v["illustrations"] = map[string]any{"loading": "decorations/book.png", "emptyFrames": "decorations/book.png"}
+	v["serviceIcons"] = map[string]any{"cats": "icons/cat.png", "laundry": "icons/cat.png"}
+	v["ornaments"] = map[string]any{"fab": map[string]any{"image": "decorations/cat.png", "width": 48, "feedback": "glow"}}
+	m["bottomNav"] = map[string]any{"feedback": "bounce"}
+	assets := defaultValidAssets()
+	assets["decorations/cat.png"] = testAssetSpec{Width: 96, Height: 96}
+	assets["icons/cat.png"] = testAssetSpec{Width: 96, Height: 96}
+	assets["decorations/book.png"] = testAssetSpec{Width: 1024, Height: 744}
+	result, err := ValidateAndNormalizeThemePack(buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"loading", "states", "sticker", "nav", "fab"}, result.Motion.Effects)
+	actual := result.Manifest["light"].(map[string]any)
+	require.Len(t, actual["serviceIcons"], 2)
+	require.Len(t, actual["illustrations"], 2)
+	for _, bad := range []map[string]any{
+		{"ambient": map[string]any{"type": "snow", "count": 25, "periodMs": 3000, "pages": []any{"home"}}},
+		{"ambient": map[string]any{"type": "snow", "count": 5, "periodMs": 3000, "pages": []any{"home", "home"}}},
+		{"ambient": map[string]any{"type": "leaves", "count": 5, "periodMs": 3000, "pages": []any{"unknown"}}},
+		{"decorations": map[string]any{"home": map[string]any{"stickers": []any{sticker, sticker, sticker}}}},
+	} {
+		broken := defaultValidManifest()
+		for k, val := range bad {
+			broken["light"].(map[string]any)[k] = val
+		}
+		_, _, err := parseAndValidateManifest(broken, "")
+		require.Error(t, err)
+	}
+	for key, bad := range map[string]any{"type": "custom", "periodMs": 100, "amplitudeDp": 8.5, "delayMs": 6000} {
+		old := fx[key]
+		fx[key] = bad
+		_, _, err := parseAndValidateManifest(m, "")
+		require.ErrorContains(t, err, "motion."+key)
+		fx[key] = old
 	}
 }
 

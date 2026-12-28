@@ -7,7 +7,14 @@ import 'package:flutter/rendering.dart';
 
 import '../../models/post.dart';
 import '../../models/user.dart';
-import '../../providers/theme_provider.dart' show glassCardOpacity, kMinCardOpacity;
+import '../../platform/app_platform.dart';
+import '../../widgets/app_art_icon.dart';
+import '../../widgets/campus/campus_service_grid.dart';
+import '../../widgets/campus/campus_service_item.dart';
+import '../../widgets/feed/home_feed_toolbar.dart';
+import 'theme_motion.dart';
+import '../../providers/theme_provider.dart'
+    show glassCardOpacity, kMinCardOpacity, ThemePlayback;
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../theme/app_theme_style.dart';
@@ -96,6 +103,32 @@ final Post _sampleFeedPost = Post(
   lastActivityAt: DateTime(2026, 10, 18, 15, 10),
 );
 
+final _sampleNotices = [
+  for (final (id, author, title, content) in const [
+    (9003, '校园摄影社', '今天傍晚，一起去拍晚霞', '下午五点半在钟楼下集合，带手机就可以。想学构图的同学也欢迎来玩。'),
+    (9004, '运动搭子', '周末有人一起打羽毛球吗？', '体育馆订了两块场地，还差两位同学，初学者也欢迎。'),
+  ])
+    Post(
+      id: id,
+      title: title,
+      content: content,
+      boardId: 1,
+      authorId: id,
+      postType: 'study',
+      likeCount: 16,
+      replyCount: 5,
+      viewCount: 83,
+      author: User(
+          id: id,
+          studentId: '',
+          nickname: author,
+          createdAt: DateTime(2026, 9, 1)),
+      createdAt: DateTime(2026, 10, 18, 10),
+      updatedAt: DateTime(2026, 10, 18, 10),
+      lastActivityAt: DateTime(2026, 10, 18, 10),
+    ),
+];
+
 final Post _sampleMarketPost = Post(
   id: 9002,
   title: '出九成新教材《高等数学》上下册含习题解析',
@@ -123,6 +156,9 @@ class ThemeWorkshopSampleStage extends StatefulWidget {
     this.showDialogOverlay = false,
     this.onFocusTarget,
     this.onTabSelected,
+    this.playback,
+    this.paused = false,
+    this.frameMs,
   });
 
   final ThemeAppearance appearance;
@@ -133,6 +169,9 @@ class ThemeWorkshopSampleStage extends StatefulWidget {
   final bool showDialogOverlay;
   final ValueChanged<WorkshopFocusTarget>? onFocusTarget;
   final ValueChanged<WorkshopSamplePage>? onTabSelected;
+  final ThemePlayback? playback;
+  final bool paused;
+  final int? frameMs;
 
   @override
   State<ThemeWorkshopSampleStage> createState() =>
@@ -141,9 +180,18 @@ class ThemeWorkshopSampleStage extends StatefulWidget {
 
 class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
   static const _topBarHeight = 42.0;
-  static const _searchHeight = 34.0;
   final ValueNotifier<double> _navVisual = ValueNotifier<double>(0);
-  final ScrollController _scroll = ScrollController(keepScrollOffset: false);
+  ScrollController _scroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  void didUpdateWidget(ThemeWorkshopSampleStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.page != widget.page) {
+      // 切页的同一帧旧视图尚未卸载，不能让两个预览共用一个滚动位置。
+      _scroll.dispose();
+      _scroll = ScrollController(keepScrollOffset: false);
+    }
+  }
 
   @override
   void dispose() {
@@ -156,6 +204,10 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
         WorkshopSamplePage.home => 'home',
         WorkshopSamplePage.schedule => 'schedule',
         WorkshopSamplePage.me => 'me',
+        WorkshopSamplePage.settings ||
+        WorkshopSamplePage.userHome ||
+        WorkshopSamplePage.toolbox =>
+          'secondary',
         _ => 'global',
       };
 
@@ -208,36 +260,44 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
     };
     _navVisual.value = navTab.toDouble();
 
-    return ThemePresentationOverride(
-      appearance: widget.appearance,
-      brightnessOverride: widget.brightness,
-      assetResolver: widget.assetResolver,
-      heroSlot: heroSlot,
-      child: Theme(
-        data: theme,
-        child: Builder(
-          builder: (stageCtx) {
-            final tokens = AppThemeTokens.of(stageCtx);
-            final shape = AppShape.of(stageCtx);
-            final hero = heroSlot == null
-                ? null
-                : ThemeHeaderResolved.of(stageCtx, heroSlot);
-            final immersive = hero?.hasDecoration == true;
-            final home = widget.page == WorkshopSamplePage.home;
-            final heroSpace = !immersive
-                ? 0.0
-                : home
-                    ? HomeThemedHeaderBanner.immersiveHeight(stageCtx)
-                    : hero!.layout.imageHeight;
-            final heroHeight = _topBarHeight + 8 + heroSpace +
-                (home ? _searchHeight : 0) + ThemeHeroLayer.overlap;
-            final showBottomNav = const {
-              WorkshopSamplePage.home,
-              WorkshopSamplePage.market,
-              WorkshopSamplePage.schedule,
-              WorkshopSamplePage.campus,
-              WorkshopSamplePage.me,
-            }.contains(widget.page);
+    return ThemeMotionScene(
+        playback: widget.playback,
+        paused: widget.paused || widget.showDialogOverlay,
+        frameMs: widget.frameMs,
+        child: ThemePresentationOverride(
+          appearance: widget.appearance,
+          brightnessOverride: widget.brightness,
+          assetResolver: widget.assetResolver,
+          heroSlot: heroSlot,
+          child: Theme(
+            data: theme,
+            child: Builder(
+              builder: (stageCtx) {
+                final tokens = AppThemeTokens.of(stageCtx);
+                final shape = AppShape.of(stageCtx);
+                final hero = heroSlot == null
+                    ? null
+                    : ThemeHeaderResolved.of(stageCtx, heroSlot);
+                final immersive = hero?.hasDecoration == true;
+                final home = widget.page == WorkshopSamplePage.home;
+                final heroSpace = !immersive
+                    ? 0.0
+                    : home
+                        ? HomeThemedHeaderBanner.immersiveHeight(stageCtx)
+                        : hero!.layout.imageHeight;
+                final heroHeight = heroSpace +
+                    ThemeHeroLayer.overlap +
+                    (home ? HomeFeedToolbar.height : _topBarHeight + 8);
+                final ambientPage = preferredSlot == 'secondary'
+                    ? preferredSlot
+                    : widget.page.name;
+                final showBottomNav = const {
+                  WorkshopSamplePage.home,
+                  WorkshopSamplePage.market,
+                  WorkshopSamplePage.schedule,
+                  WorkshopSamplePage.campus,
+                  WorkshopSamplePage.me,
+                }.contains(widget.page);
 
             return ClipRRect(
               borderRadius: BorderRadius.circular(16),
@@ -256,7 +316,9 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                         imageProvider: wallpaper == null
                             ? null
                             : widget.assetResolver(
-                                wallpaper['portrait'] as String,
+                                (MediaQuery.orientationOf(stageCtx) == Orientation.landscape
+                                    ? wallpaper['landscape'] ?? wallpaper['portrait']
+                                    : wallpaper['portrait']) as String,
                               ),
                       ),
                     ),
@@ -269,14 +331,14 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                             resolved: hero!,
                             height: heroHeight,
                             controlsHeight: ThemeHeroLayer.overlap +
-                                (home ? _searchHeight : 0),
+                                (home ? HomeFeedToolbar.height : 0),
                           ),
                           builder: (context, art) {
                             final offset = _scroll.hasClients
                                 ? math.max(0.0, _scroll.offset)
                                 : 0.0;
                             final remaining = home
-                                ? math.max(_topBarHeight, heroHeight - offset)
+                                ? math.max(HomeFeedToolbar.height, heroHeight - offset)
                                 : heroHeight;
                             return Stack(children: [
                               Positioned(
@@ -287,7 +349,8 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                                 child: ClipRect(
                                   child: Stack(children: [
                                     Positioned(
-                                      top: -math.min(offset, heroHeight - _topBarHeight) / 2,
+                                      top: MediaQuery.disableAnimationsOf(context) ? 0 :
+                                          -math.min(offset, home ? heroSpace : heroHeight) / 2,
                                       left: 0,
                                       right: 0,
                                       height: heroHeight,
@@ -303,22 +366,25 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                           },
                         ),
                       ),
+                    Positioned.fill(child: ThemeAmbientLayer(
+                      effect: walls?['ambient'] as Map?, page: ambientPage,
+                    )),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildTopAppBar(stageCtx, tokens, immersive: immersive),
+                        if (!home) _buildTopAppBar(stageCtx, tokens, immersive: immersive),
                         Expanded(
                           child: SingleChildScrollView(
                             key: ValueKey(widget.page),
                             controller: _scroll,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                            padding: home ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 8, 12, 12),
                             child: widget.sampleState !=
                                     WorkshopSampleState.normal
                                 ? Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
                                       if (immersive) SizedBox(height: heroSpace),
-                                      if (immersive && home) _buildSearch(stageCtx, tokens, shape),
+                                      if (home) const SizedBox(height: HomeFeedToolbar.height),
                                       _buildNonNormalState(
                                     stageCtx,
                                     tokens,
@@ -366,19 +432,23 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                       ],
                     ),
                     if (home)
+                      Positioned(left: 0, top: 0, right: 0,
+                        child: _homeToolbar(tokens, heroSpace)),
+                    if (home)
                       Positioned(
                         right: 20,
                         bottom: 94,
                         child: ThemeOrnamented(
                           slot: 'fab',
-                          child: FloatingActionButton.small(
+                          child: SizedBox.square(dimension: 52, child: FloatingActionButton(
                             heroTag: null,
                             onPressed: () => widget.onFocusTarget
                                 ?.call(WorkshopFocusTarget.icons),
                             shape: const CircleBorder(),
                             backgroundColor: tokens.primaryFill,
                             foregroundColor: tokens.onPrimaryFill,
-                            child: const Icon(Icons.edit_rounded),
+                            child: const Icon(Icons.add_rounded),
+                          ),
                           ),
                         ),
                       ),
@@ -416,87 +486,57 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           },
         ),
       ),
+    ));
+  }
+
+  Widget _homeToolbar(AppThemeTokens tokens, double space) {
+    void edit() => widget.onFocusTarget?.call(WorkshopFocusTarget.icons);
+    return ListenableBuilder(
+      listenable: _scroll,
+      child: HomeFeedToolbar(
+        overArt: space > 0,
+        visualIndex: const AlwaysStoppedAnimation(1),
+        selectedMode: kFeedModes[kDefaultFeedModeIndex].key,
+        onSelected: (_) => edit(),
+        onMenu: edit,
+        onSearch: edit,
+        onNotifications: edit,
+      ),
+      builder: (context, child) {
+        final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+        return Column(
+          key: const ValueKey('workshop-preview-top-bar'),
+          children: [
+            SizedBox(height: (space - offset).clamp(0, space)),
+            ColoredBox(
+                color: space == 0
+                    ? tokens.card
+                    : tokens.background.withValues(
+                        alpha: ((offset - space + 48) / 48).clamp(0, 1) * .55),
+                child: child),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildTopAppBar(BuildContext context, AppThemeTokens tokens,
       {required bool immersive}) {
-    final style = AppThemeStyle.of(context);
     return Container(
       key: const ValueKey('workshop-preview-top-bar'),
       height: _topBarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
+      alignment: Alignment.center,
       decoration: immersive ? null : BoxDecoration(
         color: tokens.appBarBackground,
         border: Border(bottom: BorderSide(color: tokens.divider)),
       ),
-      child: Row(
-        children: [
-          if (widget.page == WorkshopSamplePage.home) ...[
-            style.serviceIcon(context, 'menu', size: 22) ??
-                Icon(Icons.menu_rounded, size: 22, color: tokens.appBarForeground),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: Text(
-              '${widget.page.label} · ${widget.sampleState.label}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: tokens.appBarForeground,
-              ),
-            ),
-          ),
-          if (widget.page == WorkshopSamplePage.home)
-            style.serviceIcon(context, 'messages', size: 22) ??
-                Icon(Icons.notifications_none_rounded, size: 22, color: tokens.appBarForeground)
-          else if (widget.onFocusTarget != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: tokens.tagBackground,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '点选组件直达编辑',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.tagText,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearch(BuildContext context, AppThemeTokens tokens, AppShape shape) {
-    return Container(
-      key: const ValueKey('workshop-preview-search'),
-      height: _searchHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: tokens.searchFill,
-        borderRadius: BorderRadius.circular(shape.pill),
-      ),
-      child: Row(
-        children: [
-          AppThemeStyle.of(context).serviceIcon(context, 'search', size: 18) ??
-              Icon(Icons.search, size: 18, color: tokens.textTertiary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              '搜索帖子标题或版块话题…',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: tokens.textTertiary),
-            ),
-          ),
-        ],
-      ),
+      child: Text(widget.page.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: tokens.appBarForeground)),
     );
   }
 
@@ -511,13 +551,13 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
       WorkshopSampleState.loading => (
           Icons.hourglass_top_rounded,
           '正在加载${widget.page.label}内容…',
-          '骨架与进度指示器跟随 primary 与 surfaceMuted 语义色',
+          '正在获取最新内容',
           null,
         ),
       WorkshopSampleState.empty => (
           Icons.inbox_outlined,
           '暂无${widget.page.label}数据',
-          '空状态文字使用 textPrimary / textSecondary，保证清晰可读',
+          '这里还没有内容，稍后再来看看',
           '刷新看看',
         ),
       WorkshopSampleState.error => (
@@ -529,7 +569,7 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
       WorkshopSampleState.permission => (
           Icons.lock_outline_rounded,
           '请先完成教务认证',
-          '权限提示不被任何主题装饰遮挡，按钮保持明确可点击',
+          '完成认证后即可查看该页面',
           '前往授权',
         ),
       WorkshopSampleState.normal => (Icons.check, '', '', null),
@@ -546,9 +586,13 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.sampleState == WorkshopSampleState.loading)
-            const SizedBox.square(
-              dimension: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+            const ThemeStateArt(
+              loading: true,
+              size: 96,
+              fallback: SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
             )
           else
             ThemeStateArt(
@@ -606,22 +650,18 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
                   widget.onFocusTarget?.call(WorkshopFocusTarget.layoutHome),
               child: heroSpace > 0
                   ? SizedBox(height: heroSpace)
-                  : const HomeThemedHeaderBanner(feedModeLabel: '推荐'),
+                  : const HomeThemedHeaderBanner(feedModeLabel: '综合'),
             ),
-            _buildSearch(context, tokens, shape),
-            const SizedBox(height: 8),
+            const SizedBox(height: HomeFeedToolbar.height),
             GestureDetector(
               key: const ValueKey('workshop-preview-post-card'),
               behavior: HitTestBehavior.opaque,
               onTap: () =>
                   widget.onFocusTarget?.call(WorkshopFocusTarget.material),
-              child: IgnorePointer(
-                child: PostCard(
-                  post: _sampleFeedPost,
-                  disableAuthorNavigation: true,
-                ),
-              ),
+              child: _samplePostCard(_sampleFeedPost),
             ),
+            for (final post in _sampleNotices) _samplePostCard(post),
+            const SizedBox(height: 88),
           ],
         );
       case WorkshopSamplePage.market:
@@ -745,6 +785,8 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           ),
         );
       case WorkshopSamplePage.campus:
+        void campusAction() =>
+            widget.onFocusTarget?.call(WorkshopFocusTarget.icons);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -759,52 +801,60 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
               ),
             ),
             const SizedBox(height: 10),
-            _wrapPreviewCard(
-              context: context,
-              tokens: tokens,
-              shape: shape,
-              opacity: cardOpacity,
-              frostStrength: frostStrength,
-              onTap: () =>
-                  widget.onFocusTarget?.call(WorkshopFocusTarget.material),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (final item in const [
-                    (Icons.grade_outlined, '成绩查询'),
-                    (Icons.event_note_outlined, '考试安排'),
-                    (Icons.restaurant_outlined, '食堂指南'),
-                    (Icons.map_outlined, '校园地图'),
-                  ])
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: tokens.primaryContainer,
-                          child: Icon(
-                            item.$1,
-                            size: 18,
-                            color: tokens.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.$2,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: tokens.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
+            CampusServiceGrid(
+              onEduTap: campusAction,
+              onCanteenTap: campusAction,
+              onRateTap: campusAction,
+              onTeamTap: campusAction,
+              onCatsTap: campusAction,
+              onMapTap: campusAction,
+              onCalendarTap: campusAction,
+              onCompetitionTap: campusAction,
+              onToolboxTap: campusAction,
+              onDormDevicesTap:
+                  AppPlatforms.current.isAndroid || AppPlatforms.current.isIOS
+                      ? campusAction
+                      : null,
+            ),
+            const SizedBox(height: 16),
+            ThemeOrnamented(
+              slot: 'campusNotice',
+              child: _wrapPreviewCard(
+                context: context,
+                tokens: tokens,
+                shape: shape,
+                opacity: cardOpacity,
+                frostStrength: frostStrength,
+                onTap: campusAction,
+                child: const Text('校园资讯 · 图书馆开放时间调整'),
               ),
             ),
           ],
         );
-      case WorkshopSamplePage.me:
       case WorkshopSamplePage.userHome:
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 106,
+                alignment: Alignment.bottomLeft,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(shape.lg),
+                  gradient: const LinearGradient(
+                      colors: [Color(0xff496c83), Color(0xff7899ae)]),
+                ),
+                child: const CircleAvatar(
+                    child: Icon(Icons.person_outline_rounded)),
+              ),
+              const SizedBox(height: 12),
+              _buildMeCard(tokens, shape, compact: true),
+              const SizedBox(height: 10),
+              IgnorePointer(
+                  child: PostCard(
+                      post: _sampleFeedPost, disableAuthorNavigation: true)),
+            ]);
+      case WorkshopSamplePage.me:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -882,50 +932,33 @@ class _ThemeWorkshopSampleStageState extends State<ThemeWorkshopSampleStage> {
           ],
         );
       case WorkshopSamplePage.toolbox:
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final tool in const [
-              (Icons.calculate_outlined, '绩点计算器'),
-              (Icons.calendar_today_outlined, '校历速查'),
-              (Icons.timer_outlined, '番茄自习钟'),
-              (Icons.school_outlined, '空教室查询'),
-            ])
-              SizedBox(
-                width: 150,
-                child: _wrapPreviewCard(
-                  context: context,
-                  tokens: tokens,
-                  shape: shape,
-                  opacity: cardOpacity,
-                  frostStrength: frostStrength,
-                  onTap: () =>
-                      widget.onFocusTarget?.call(WorkshopFocusTarget.material),
-                  child: Row(
-                    children: [
-                      Icon(tool.$1, size: 20, color: tokens.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tool.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: tokens.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
+        return CampusServiceGroup([
+          for (final entry in const [
+            (AppArt.exam, '考试', 'exam'),
+            (AppArt.erke, '二课分', 'erke'),
+            (AppArt.fitness, '体测', 'fitness'),
+            (AppArt.papers, '试卷库', 'papers'),
+            (AppArt.contest, '竞赛', 'contest'),
+            (AppArt.lottery, '抽奖', 'lottery'),
+            (AppArt.game, '云原神', 'cloudGame'),
+            (AppArt.emoji, '表情', 'emoji'),
+          ])
+            CampusServiceItem(
+                title: entry.$2,
+                art: entry.$1,
+                themeKey: entry.$3,
+                onTap: () =>
+                    widget.onFocusTarget?.call(WorkshopFocusTarget.icons)),
+        ]);
     }
   }
+
+  Widget _samplePostCard(Post post) => IgnorePointer(
+        child: ThemeOrnamented(
+            slot: 'postCard',
+            inset: 36,
+            child: PostCard(post: post, disableAuthorNavigation: true)),
+      );
 
   Widget _buildMeCard(
     AppThemeTokens tokens,
@@ -1071,20 +1104,7 @@ class ThemeWorkshopExportStage extends StatelessWidget {
     );
     overlay.insert(entry);
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      final images = <Future<void>>[];
-      void collect(Element element) {
-        final widget = element.widget;
-        if (widget is Image) {
-          images.add(precacheImage(widget.image, element));
-        }
-        element.visitChildren(collect);
-      }
-      for (final key in [lightKey, darkKey]) {
-        (key.currentContext! as Element).visitChildren(collect);
-      }
-      await Future.wait(images);
-      await WidgetsBinding.instance.endOfFrame;
+      await prepareImages([lightKey, darkKey]);
       Future<Uint8List> grab(GlobalKey key) async {
         final boundary =
             key.currentContext!.findRenderObject() as RenderRepaintBoundary;
@@ -1098,6 +1118,23 @@ class ThemeWorkshopExportStage extends StatelessWidget {
     } finally {
       entry.remove();
     }
+  }
+
+  static Future<void> prepareImages(List<GlobalKey> keys) async {
+      await WidgetsBinding.instance.endOfFrame;
+      final images = <Future<void>>[];
+      void collect(Element element) {
+        final widget = element.widget;
+        if (widget is Image) {
+          images.add(precacheImage(widget.image, element));
+        }
+        element.visitChildren(collect);
+      }
+      for (final key in keys) {
+        (key.currentContext! as Element).visitChildren(collect);
+      }
+      await Future.wait(images);
+      await WidgetsBinding.instance.endOfFrame;
   }
 
   const ThemeWorkshopExportStage({

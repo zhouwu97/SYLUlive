@@ -15,8 +15,10 @@ import '../../utils/share_position.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../screens/user_home_screen.dart';
-import '../../theme/app_haptics.dart';
-import '../../theme/app_motion.dart';
+import '../../widgets/app_page_app_bar.dart';
+import '../../widgets/app_page_background.dart';
+import '../../widgets/pack_store_controls.dart';
+import 'theme_motion_preview.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_radius.dart';
 import '../../theme/app_theme_tokens.dart';
@@ -89,6 +91,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _sort = 'latest';
   String? _selectedTag;
+  bool _motionOnly = false;
+  final _checked = <String>{};
+  int _balanceRequest = 0;
   String _appliedQuery = '';
 
   List<ThemeCatalogItem> _items = const [];
@@ -110,6 +115,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
 
   bool get _showOriginalDefault =>
       widget.library &&
+      !_motionOnly &&
       (_selectedTag == null ||
           const ['浅色', '深色', '明暗自适应', '简约', '纯色'].contains(_selectedTag)) &&
       '默认主题（经典） 原始外观 官方 内置 青绿 纯色 明暗自适应'.contains(_appliedQuery);
@@ -146,6 +152,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                 accountId: uid, accountSessionEpoch: auth!.accountSessionEpoch);
         _balance = null;
         _owned = {};
+        _checked.clear();
         if (_items.isNotEmpty && _storeSession != null) {
           unawaited(_syncPurchases(_items));
         }
@@ -204,22 +211,41 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
   }
 
   // 公共目录保持可匿名浏览。余额和拥有状态只查询当前账号，并随目录换页更新。
-  Future<void> _syncPurchases(List<ThemeCatalogItem> page) async {
+  Future<void> _syncPurchases(List<ThemeCatalogItem> page,
+      {bool readCards = true}) async {
     final session = _storeSession;
     if (session == null) return;
     final token = _cancelToken;
     final repo = _repo();
     bool current() =>
         mounted && _storeSession == session && token == _cancelToken;
+    Future<void> readBalance() async {
+      final request = ++_balanceRequest;
+      try {
+        final balance = await repo.cardBalance(session, token);
+        if (current() && request == _balanceRequest) {
+          setState(() => _balance = balance);
+        }
+      } on DioException {
+        if (current() && request == _balanceRequest) {
+          setState(() => _balance = null);
+        }
+      }
+    }
+
+    // 余额和作品权益互不依赖，任一请求失败仍可查看详情并刷新。
+    if (readCards) unawaited(readBalance());
     try {
-      final balance = await repo.cardBalance(session, token);
-      if (!current() || balance == null) return;
-      setState(() => _balance = balance);
       final owned = await repo.ownedFamilies(page, session, token);
       if (!current()) return;
-      setState(() => _owned = {..._owned, ...owned});
+      setState(() {
+        _checked.addAll(page.map((item) => item.familyId));
+        _owned = {..._owned, ...owned};
+      });
     } on DioException {
-      // 详情页重新读取购买资格，余额加载失败不影响公开预览。
+      if (current()) {
+        setState(() => _checked.removeAll(page.map((item) => item.familyId)));
+      }
     }
   }
 
@@ -261,6 +287,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         librarySession: session,
         sort: _sort,
         tag: _selectedTag,
+        motionOnly: _motionOnly,
         query: _appliedQuery,
         cancelToken: token,
       );
@@ -303,6 +330,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         librarySession: _librarySession,
         sort: _sort,
         tag: _selectedTag,
+        motionOnly: _motionOnly,
         query: _appliedQuery,
         cursor: cursor,
         cancelToken: _cancelToken,
@@ -312,7 +340,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         _items = [..._items, ...page.items];
         _nextCursor = page.nextCursor;
       });
-      if (!widget.library) unawaited(_syncPurchases(page.items));
+      if (!widget.library) {
+        unawaited(_syncPurchases(page.items, readCards: false));
+      }
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
         AppFeedback.error('加载更多主题失败，请重试', context: context);
@@ -448,6 +478,12 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             ]),
             const SizedBox(height: 16),
           ],
+          AppChoiceChip(
+              key: const ValueKey('theme-store-motion-filter'),
+              label: const Text('只看动态主题'),
+              selected: _motionOnly,
+              onSelected: (_) => Navigator.pop(ctx, 'motion')),
+          const SizedBox(height: 14),
           const Text('主题风格',
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 10),
@@ -463,7 +499,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
     );
     if (!mounted || value == null) return;
     setState(() {
-      if (const ['latest', 'popular', 'official'].contains(value)) {
+      if (value == 'motion') {
+        _motionOnly = !_motionOnly;
+      } else if (const ['latest', 'popular', 'official'].contains(value)) {
         _sort = value;
       } else {
         _selectedTag = value == '全部' ? null : value;
@@ -472,49 +510,29 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
     await _refreshAll();
   }
 
-  Widget _search(AppThemeTokens t) => TextField(
-        key: const ValueKey('theme-store-search-input'),
+  Widget _search() => PackStoreSearch(
+        fieldKey: const ValueKey('theme-store-search-input'),
         controller: _searchController,
-        textInputAction: TextInputAction.search,
         autofocus: widget.library,
-        onSubmitted: (val) {
-          setState(() => _appliedQuery = val.trim());
+        hint: '搜索主题名称或风格',
+        filtered: _selectedTag != null || _motionOnly,
+        onFilter: _chooseFilter,
+        onSearch: (query) {
+          setState(() => _appliedQuery = query);
           unawaited(_refreshAll());
         },
-        decoration: InputDecoration(
-          hintText: '搜索主题名称或风格',
-          hintStyle: TextStyle(fontSize: 14, color: t.textSecondary),
-          prefixIcon: Icon(Icons.search_rounded, color: t.textSecondary),
-          suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (_appliedQuery.isNotEmpty)
-              IconButton(
-                  tooltip: '清除搜索',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _appliedQuery = '');
-                    unawaited(_refreshAll());
-                  }),
-            SizedBox(
-                height: 19,
-                child: VerticalDivider(
-                    width: 1, color: t.outline.withValues(alpha: .5))),
-            IconButton(
-                tooltip: '筛选风格',
-                onPressed: _chooseFilter,
-                icon: Icon(Icons.tune_rounded,
-                    size: 20,
-                    color: _selectedTag == null ? t.textPrimary : t.primary)),
-          ]),
-          filled: true,
-          fillColor: t.searchFill,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(vertical: 12),
-          border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none),
-        ),
       );
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _appliedQuery = '';
+      _selectedTag = null;
+      _motionOnly = false;
+      _sort = 'latest';
+    });
+    unawaited(_refreshAll());
+  }
 
   Widget _state(Widget child) => SliverToBoxAdapter(
       child: Padding(
@@ -539,7 +557,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
     if (mounted) await _refreshAll();
   }
 
-  Widget _toolbar(AppThemeTokens t) {
+  Widget _toolbar() {
     if (widget.library) {
       return Row(children: [
         const Expanded(
@@ -558,79 +576,36 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             ])),
       ]);
     }
-    return Row(children: [
-      Expanded(
-          child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final entry in const {
-                  'latest': '最新',
-                  'popular': '热门',
-                  'official': '官方'
-                }.entries)
-                  Padding(
-                      padding: const EdgeInsets.only(right: 20),
-                      child: Semantics(
-                        selected: _sort == entry.key,
-                        button: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            if (_sort == entry.key) return;
-                            AppHaptics.tick();
-                            setState(() => _sort = entry.key);
-                            unawaited(_refreshAll());
-                          },
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                                minWidth: 46, minHeight: 48),
-                            child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(height: 8),
-                                  Text(entry.value,
-                                      style: TextStyle(
-                                          color: _sort == entry.key
-                                              ? t.textPrimary
-                                              : t.textSecondary,
-                                          fontWeight: _sort == entry.key
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          fontSize: 16)),
-                                  const SizedBox(height: 5),
-                                  AnimatedContainer(
-                                      duration:
-                                          MediaQuery.disableAnimationsOf(
-                                                  context)
-                                              ? Duration.zero
-                                              : AppMotion.fast,
-                                      width: _sort == entry.key ? 22 : 0,
-                                      height: 3,
-                                      decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(2),
-                                          color: t.primary)),
-                                ]),
-                          ),
-                        ),
-                      )),
-              ]))),
-      TextButton.icon(
+    return PackStoreTabs(
+      items: const {'latest': '最新', 'popular': '热门', 'official': '官方'},
+      value: _sort,
+      onChanged: (sort) {
+        setState(() => _sort = sort);
+        unawaited(_refreshAll());
+      },
+      trailing: TextButton.icon(
         onPressed: _openOther,
         icon: const Icon(Icons.inventory_2_outlined, size: 17),
         label: const Text('主题仓库'),
         style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 5)),
       ),
-    ]);
+    );
   }
 
   Widget _cover(ThemeCatalogItem item, ThemeStoreRepository repo) {
     final installed = _installedThemes[item.familyId.toLowerCase()];
+    final source = Theme.of(context).brightness == Brightness.dark
+        ? item.previewDark
+        : item.previewLight;
+    final uri = Uri.parse(repo.resolveUrl(source));
     return _ThemeCover(
-      url: repo.resolveUrl(Theme.of(context).brightness == Brightness.dark
-          ? item.previewDark
-          : item.previewLight),
+      url: source.isEmpty
+          ? ''
+          : uri.replace(queryParameters: {
+              ...uri.queryParameters,
+              'size': 'thumb'
+            }).toString(),
       alignment: Alignment.topCenter,
       installed: installed?.manifest.version == item.version ? installed : null,
     );
@@ -649,7 +624,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
   Widget _catalogItem(
       ThemeCatalogItem item, ThemeStoreRepository repo, bool canRemove) {
     final t = AppThemeTokens.of(context);
-    final owned = _owned.contains(item.familyId);
+    final owned =
+        _checked.contains(item.familyId) && _owned.contains(item.familyId);
+    final known = _storeSession == null || _checked.contains(item.familyId);
     final ownWork = context.read<AuthProvider?>()?.user?.id == item.author.id;
     return Material(
         color: Colors.transparent,
@@ -661,6 +638,25 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
             Expanded(
                 child: Stack(fit: StackFit.expand, children: [
               _framed(t, 17, _cover(item, repo)),
+              if (item.motion.effects.isNotEmpty)
+                Positioned(
+                    left: 7,
+                    bottom: 7,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                          color: t.primaryContainer,
+                          borderRadius: BorderRadius.circular(14)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.motion_photos_on_outlined,
+                            size: 15, color: t.onPrimaryContainer),
+                        const SizedBox(width: 4),
+                        Text('动效',
+                            style: TextStyle(
+                                fontSize: 12, color: t.onPrimaryContainer)),
+                      ]),
+                    )),
               if (canRemove)
                 Positioned(
                     top: 6,
@@ -703,7 +699,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
               Icon(
                   owned || ownWork
                       ? Icons.check_rounded
-                      : Icons.confirmation_number_outlined,
+                      : known
+                          ? Icons.confirmation_number_outlined
+                          : Icons.chevron_right_rounded,
                   size: 17,
                   color: t.primary),
               const SizedBox(width: 4),
@@ -712,7 +710,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                       ? '本人'
                       : owned
                           ? '已购'
-                          : '3 张',
+                          : known
+                              ? '3 张'
+                              : '详情',
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -821,15 +821,16 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
         _librarySession != null &&
         theme != null &&
         _selectedTag == null &&
+        !_motionOnly &&
         _appliedQuery.isEmpty;
     final libraryItems = [
       for (final item in _items)
         if (!showBanner || item != active) item,
       if (_showOriginalDefault) null
     ];
-    return Scaffold(
-      backgroundColor: t.background,
-      appBar: FadingAppBar(child: AppBar(
+    return AppPageBackground(builder: (context) => Scaffold(
+      backgroundColor: AppPageBackground.color(context, t.background),
+      appBar: AppPageAppBar(
         title: Text(widget.library ? '主题仓库' : '主题商城'),
         actions: [
           if (widget.library)
@@ -868,7 +869,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                               fontSize: 12)),
                     ]))),
         ],
-      )),
+      ),
       body: SafeArea(
           top: false,
           child: Center(
@@ -897,10 +898,16 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                                   const SizedBox(height: 14),
                                 ],
                                 if (!widget.library || _searchVisible) ...[
-                                  _search(t),
+                                  _search(),
                                   const SizedBox(height: 7),
                                 ],
-                                _toolbar(t),
+                                _toolbar(),
+                                if (_motionOnly) Align(alignment: Alignment.centerLeft,
+                                  child: AppChoiceChip(selected: true, label: const Text('仅动态 · 清除'),
+                                    onSelected: (_) {
+                                      setState(() => _motionOnly = false);
+                                      unawaited(_refreshAll());
+                                    })),
                                 if (_selectedTag != null && !widget.library)
                                   Align(
                                       alignment: Alignment.centerLeft,
@@ -938,7 +945,7 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                       ))
                     else if (!_loading && _items.isEmpty)
                       _state(widget.library &&
-                              _selectedTag == null &&
+                              _selectedTag == null && !_motionOnly &&
                               _appliedQuery.isEmpty
                           ? const StatePlaceholder(
                               key: ValueKey('theme-library-empty'),
@@ -947,7 +954,9 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                               title: '还没有已购主题',
                               subtitle: '可以去主题商城选一款',
                             )
-                          : const StatePlaceholder(
+                          : StatePlaceholder(
+                              actionLabel: '清除筛选',
+                              onAction: _clearFilters,
                               compact: true,
                               icon: Icons.search_off_rounded,
                               title: '暂无符合条件的主题',
@@ -1052,11 +1061,11 @@ class _ThemeStoreScreenState extends State<ThemeStoreScreen> {
                   ],
                 )),
           ))),
-    );
+    ));
   }
 }
 
-/// 预览图未就绪或加载失败时，画一张抽象的手机界面骨架，避免卡片中间只剩一个图标。
+/// 预览图未就绪时，画一张抽象的手机界面骨架，避免卡片中间只剩一个图标。
 class _PreviewSkeleton extends StatelessWidget {
   const _PreviewSkeleton();
 
@@ -1163,7 +1172,11 @@ class _ThemeCover extends StatelessWidget {
             excludeFromSemantics: true,
             frameBuilder: (_, child, frame, synchronouslyLoaded) =>
                 synchronouslyLoaded || frame != null ? child : placeholder,
-            errorBuilder: (_, __, ___) => placeholder,
+            errorBuilder: (context, _, __) => ColoredBox(
+                color: AppThemeTokens.of(context).surfaceMuted,
+                child: const Center(
+                    child: Icon(Icons.broken_image_outlined,
+                        semanticLabel: '封面加载失败，打开详情重试'))),
           );
     final local = installed;
     if (local == null) return remotePreview();
@@ -1515,14 +1528,19 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     if (confirmed != true || !_owns(session) || _busyAction) return;
     setState(() => _busyAction = true);
     try {
-      final result = await _repo()
-          .themeAccess(item.familyId, session: session, purchase: true);
+      final result = await _repo().themeAccess(item.familyId,
+          session: session, purchase: true, expectedVersion: item.version);
       if (!_owns(session)) return;
       setState(() => _access = result);
     } catch (e) {
       if (!mounted || !_owns(session)) return;
       AppFeedback.error(e is ThemeStoreApiException ? e.message : '未能确认购买结果，请刷新重试', context: context);
-      await _loadAccess(session);
+      if (e is ThemeStoreApiException &&
+          (e.code == 'theme_conflict' || e.statusCode == 404)) {
+        await _loadDetail();
+      } else {
+        await _loadAccess(session);
+      }
       return;
     } finally {
       if (_owns(session)) setState(() => _busyAction = false);
@@ -1677,9 +1695,9 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     final tokens = AppThemeTokens.of(context);
     final item = _item;
 
-    return Scaffold(
-      backgroundColor: tokens.background,
-      appBar: FadingAppBar(child: AppBar(
+    return AppPageBackground(builder: (context) => Scaffold(
+      backgroundColor: AppPageBackground.color(context, tokens.background),
+      appBar: AppPageAppBar(
         title: Text(widget.library ? '主题仓库' : '主题详情'),
         actions: [
           if (item != null)
@@ -1703,7 +1721,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
               ],
             ),
         ],
-      )),
+      ),
       body: _loading
           ? const AppSolidSurfaceScope(
               child: StatePlaceholder(loading: true, title: '正在加载主题'))
@@ -1744,11 +1762,18 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                         fontWeight: FontWeight.w600, fontSize: 16),
                     shape: const StadiumBorder(),
                   )),
-                  child: _buildBottomBar(context, item, provider),
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 624),
+                      child: SizedBox(width: double.infinity,
+                          child: _buildBottomBar(context, item, provider)),
+                    ),
+                  ),
                 ),
               ),
             ),
-    );
+    ));
   }
 
   Widget _buildContent(
@@ -1819,6 +1844,20 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
                       preview(1)
                     ]),
                   ),
+                  if (item.motion.effects.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    ThemeMotionPreview(
+                      key: ValueKey((item.familyId, item.version)),
+                      info: item.motion,
+                      imageFor: (mode) {
+                        final url = Uri.parse(urls[mode == 'light' ? 0 : 1]);
+                        return NetworkImage(url.replace(queryParameters: {
+                          ...url.queryParameters,
+                          'variant': 'motion',
+                        }).toString());
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 19),
                   Row(children: [
                     Expanded(
@@ -1967,7 +2006,7 @@ class _ThemeDetailScreenState extends State<ThemeDetailScreen> {
     }
 
     // 状态 6：App 版本过低
-    if (ThemeReviewReasons.compareSemver(
+    if (ThemeManifest.compareSemver(
           _currentAppVersion,
           item.minAppVersion,
         ) <

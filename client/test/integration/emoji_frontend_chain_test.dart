@@ -350,6 +350,10 @@ void main() {
                 .onPressed !=
             null);
     await _tap(tester, find.text('表情商城 · 免费'));
+    // 商城按可见行加载。先验证官方包的代表图，再切换来源查找新上架的社区包。
+    await _until(tester, () => find.bySemanticsLabel('明风 OvO，预览第 1 张').evaluate().isNotEmpty,
+        reason: '官方目录未提供首张静态预览');
+    await _tap(tester, find.text('校园分享'));
     await _until(tester, () => find.text('联调公开作品').evaluate().isNotEmpty);
     await _tap(tester, find.text('联调公开作品'));
     await _until(tester, () => find.text('收到联调').evaluate().isNotEmpty);

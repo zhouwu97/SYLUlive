@@ -46,8 +46,10 @@ import "./desktop-refresh.css";
 import { LoadingBar, PageLoading } from "./loading-bar";
 import { AppearanceButton, applyAppearance, readAppearance } from "./appearance";
 import { mountCollapsedTooltips, mountSlidingIndicator, revealTheme } from "./desktop-motion";
-import { useMobileThemeRuntime } from "./mobile-theme";
-import { MobileThemeBackdrop, MobileThemesPage, ThemeLandingPage } from "./mobile-theme-pages";
+import { useMobileThemeRuntime, type ActiveWallpaperRenderState } from "./mobile-theme";
+import "./theme-gallery.css";
+const MobileThemesPage = lazy(() => import("./mobile-theme-pages").then(module => ({default: module.MobileThemesPage})));
+const ThemeLandingPage = lazy(() => import("./mobile-theme-pages").then(module => ({default: module.ThemeLandingPage})));
 const Admin = lazy(() => import('./admin').then(module => ({default: module.Admin})));
 const Competition = lazy(() => import('./competition').then(module => ({default: module.Competition})));
 const CanteenPage = lazy(() => import('./canteen/canteen-page').then(module => ({default: module.CanteenPage})));
@@ -163,6 +165,24 @@ const MOBILE_SIDEBAR = ["dashboard", "community", "market", "schedule", "polls"]
 const SIDEBAR_ACCOUNT = ["toolbox", "feedback", "profile", "admin"];
 const DESKTOP_LABELS: Record<string, string> = { canteen: "食堂", campus: "校园" };
 const zoneOf = (active: string) => zones[active] || "home";
+function MobileThemeBackdrop({ wallpaper }: { wallpaper: ActiveWallpaperRenderState }) {
+  const { objectUrl, fit, focalX, focalY, scrim, cssFilter } = wallpaper;
+  return (
+    <div className="mobile-theme-wallpaper" aria-hidden="true" data-testid="mobile-theme-wallpaper">
+      <img
+        src={objectUrl}
+        alt=""
+        style={{
+          objectFit: fit,
+          objectPosition: `${(focalX * 100).toFixed(1)}% ${(focalY * 100).toFixed(1)}%`,
+          filter: cssFilter,
+        }}
+      />
+      {scrim > 0 && <div className="mobile-theme-wallpaper-scrim" style={{ opacity: scrim }} />}
+    </div>
+  );
+}
+
 function Shell() {
   const [menu, setMenu] = useState(false);
   const [navigationMotion, setNavigationMotion] = useState(true);
@@ -280,7 +300,7 @@ function Shell() {
   ); };
   return (
     <div data-mobile-page={active} data-has-mobile-wallpaper={mobile && mobileTheme.wallpaper ? "1" : undefined} data-zone={zoneOf(section)} className={`app-shell social-shell ${composing ? 'compose-shell' : ''} ${standaloneProfile ? "profile-shell" : ""} ${adminConsole ? "admin-shell" : ""} ${navigationMotion ? "" : "navigation-instant"}`}>
-      {mobile && <MobileThemeBackdrop />}
+      {mobile && mobileTheme.wallpaper && <MobileThemeBackdrop wallpaper={mobileTheme.wallpaper} />}
       <a className="skip-link" href="#mainContent">
         跳到主要内容
       </a>

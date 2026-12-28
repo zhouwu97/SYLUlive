@@ -31,6 +31,9 @@ import 'theme_contrast.dart';
 import 'theme_font_registry.dart';
 import 'theme_layout_decoration_screen.dart';
 import 'theme_manifest.dart';
+import 'theme_motion.dart';
+import 'theme_motion_capture.dart';
+import 'theme_atlas_importer.dart';
 import 'theme_pack_codec.dart';
 import 'theme_pack_store.dart';
 import 'theme_presentation.dart';
@@ -50,6 +53,7 @@ part 'workshop_controls.dart';
 part 'workshop_colors.dart';
 part 'workshop_course_colors.dart';
 part 'workshop_background.dart';
+part 'workshop_effects.dart';
 part 'workshop_assets.dart';
 part 'theme_creation_guide.dart';
 
@@ -112,13 +116,20 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
   WorkshopSampleState _sampleState = WorkshopSampleState.normal;
   WorkshopTab _activeTab = WorkshopTab.colors;
   bool _showDialogOverlay = false;
+  bool _previewPaused = false;
+  bool _previewCollapsed = false;
+  ThemePlayback _previewPlayback = ThemePlayback.full;
+  int? _atlasFrame;
+  String _stateSlot = 'loading';
+  String _ornamentSlot = 'fab';
+  bool _importingEffect = false;
   bool _advancedTokensExpanded = false;
   String? _highlightedToken;
   String _wallpaperSlot = 'global';
   String _headerSlot = 'home';
   final _editorAnchor = GlobalKey();
 
-  bool _forceAllowPop = false;
+  bool _leaving = false;
 
   late TextEditingController _seedHexController;
   final _seedHexFocus = FocusNode();
@@ -131,6 +142,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
     _editor =
         _WorkshopController(provider, widget.initialState, widget.draftStore)
           ..addListener(_refresh);
+    _previewPaused = provider?.playback != ThemePlayback.full;
     _seedHexController = TextEditingController(
       text: _editor._state.variant(_editor._brightness).seedColor,
     );
@@ -214,6 +226,22 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
     });
   }
 
+  Future<void> _finishEditing() async {
+    if (_leaving || _editor._exporting) return;
+    _leaving = true;
+    try {
+      if (_editor._draftPending) await _editor._saveDraftNow();
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      if (_editor._draftSaveFailed) {
+        await _confirmDiscardOnSaveFailure();
+      } else {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _leaving = false;
+    }
+  }
+
   Future<void> _confirmDiscardOnSaveFailure() async {
     final choice = await showAppDialog<String>(
       context: context,
@@ -243,10 +271,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
         Navigator.of(context).pop();
       }
     } else if (choice == 'discard') {
-      _redraw(() => _forceAllowPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
-      });
+      Navigator.of(context).pop();
     }
   }
 
@@ -265,7 +290,15 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           const gap = 3.0;
-          final columns = constraints.maxWidth >= 510 ? 8 : 4;
+          final scaled = MediaQuery.textScalerOf(context).scale(12);
+          final fit = constraints.maxWidth / (scaled * 4 + 16);
+          final columns = fit >= 8
+              ? 8
+              : fit >= 4
+                  ? 4
+                  : fit >= 3
+                      ? 3
+                      : 2;
           final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
           return Wrap(
             spacing: gap,
@@ -277,7 +310,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                   child: _choiceTile(
                     key: ValueKey('workshop-category-${item.name}'),
                     selected: item == category,
-                    onTap: () => _redraw(() => _activeTab = item.tabs.first),
+                    onTap: () => _selectTab(item.tabs.first),
                     builder: (foreground) => Padding(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 4, vertical: 7),
@@ -288,8 +321,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                           const SizedBox(height: 3),
                           Text(
                             item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
@@ -447,7 +479,7 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
             selected: _activeTab,
             label: (tab) => tab.label,
             keyOf: (tab) => ValueKey('workshop-tab-${tab.name}'),
-            onSelected: (tab) => _redraw(() => _activeTab = tab),
+            onSelected: _selectTab,
             radius: middle,
           ),
         ],
@@ -465,14 +497,22 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
         return _buildCourseSegments();
       case WorkshopTab.wallpapers:
         return _buildWallpaperSegments();
+      case WorkshopTab.ambient:
+        return _buildAmbientSegments();
       case WorkshopTab.material:
         return _buildMaterialSegments();
       case WorkshopTab.layout:
         return _buildLayoutSegments();
       case WorkshopTab.decoration:
         return _buildDecorationSegments();
+      case WorkshopTab.states:
+        return _buildStateSegments();
       case WorkshopTab.icons:
         return _buildIconSegments();
+      case WorkshopTab.serviceIcons:
+        return _buildServiceIconSegments();
+      case WorkshopTab.ornaments:
+        return _buildOrnamentSegments();
       case WorkshopTab.font:
         return _buildFontSegments();
       case WorkshopTab.launcherIcon:
@@ -524,22 +564,22 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
     final canApply = context.watch<ThemeProvider?>() != null &&
         !_editor._exporting &&
         !_editor._savingDraft &&
+        !_importingEffect &&
         !_editor._loadingStartPoints &&
         _editor._editedGroups(appearance).isNotEmpty;
 
     return PopScope(
-      canPop:
-          _forceAllowPop || (!_editor._draftSaveFailed && !_editor._exporting),
+      canPop: !_editor._draftPending &&
+          !_editor._draftSaveFailed &&
+          !_editor._exporting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || _editor._exporting) return;
-        if (_editor._draftSaveFailed) {
-          unawaited(_confirmDiscardOnSaveFailure());
-        }
+        if (!didPop) unawaited(_finishEditing());
       },
       child: GlobalBackgroundWrapper(
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          appBar: FadingAppBar(child: AppBar(
+          appBar: FadingAppBar(
+              child: AppBar(
             backgroundColor: Colors.transparent,
             surfaceTintColor: Colors.transparent,
             scrolledUnderElevation: 0,
@@ -609,10 +649,12 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
             top: false,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
+                constraints: const BoxConstraints(maxWidth: 1080),
                 child: Column(
                   children: [
-                    if (_editor._exporting || _editor._loadingStartPoints)
+                    if (_editor._exporting ||
+                        _editor._loadingStartPoints ||
+                        _importingEffect)
                       LinearProgressIndicator(
                         semanticsLabel:
                             _editor._exporting ? '正在处理主题' : '正在读取主题与草稿',
@@ -646,29 +688,8 @@ class _ThemeWorkshopScreenState extends State<ThemeWorkshopScreen> {
                       ),
                     Expanded(
                       child: AbsorbPointer(
-                        absorbing: _editor._exporting,
-                        child: SingleChildScrollView(
-                          key: const ValueKey('workshop-scroll'),
-                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 28),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _WorkshopPreviewCard(
-                                  appearance: appearance,
-                                  brightness: _editor._brightness,
-                                  schemeVariant:
-                                      _editor._currentVariant.schemeVariant,
-                                  ratio: _phoneRatio,
-                                  thumbnail: _scaledSample(appearance),
-                                  onOpen: () =>
-                                      _showFullscreenPreview(appearance)),
-                              const SizedBox(height: 10),
-                              _buildCategories(category),
-                              const SizedBox(height: 10),
-                              _buildSectionGroup(appearance, category),
-                            ],
-                          ),
-                        ),
+                        absorbing: _editor._exporting || _importingEffect,
+                        child: _editorLayout(appearance, category),
                       ),
                     ),
                   ],

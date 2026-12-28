@@ -2165,34 +2165,7 @@ class _AppContent extends StatelessWidget {
           ),
         );
         if (AppPlatforms.current.isAndroid) {
-          // Flutter 会从屏幕底边单独取系统栏样式。放在 Navigator 外层，
-          // 避免新路由和弹层沿用 AppBar 的黑底，页面仍按原安全区布局。
-          content = Stack(fit: StackFit.expand, children: [
-            content,
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: max(
-                mediaQuery.viewPadding.bottom,
-                mediaQuery.systemGestureInsets.bottom,
-              ) + 1,
-              child: IgnorePointer(
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: SystemUiOverlayStyle(
-                    systemNavigationBarColor: Colors.transparent,
-                    systemNavigationBarDividerColor: Colors.transparent,
-                    systemNavigationBarContrastEnforced: false,
-                    systemNavigationBarIconBrightness:
-                        Theme.of(context).brightness == Brightness.dark
-                            ? Brightness.light
-                            : Brightness.dark,
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ]);
+          content = androidNavigationBarBuilder(context, content);
         }
         return MediaQuery(
           data: mediaQuery.copyWith(textScaler: appTextScaler),
@@ -2208,6 +2181,37 @@ class _AppContent extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Flutter 从屏幕底边单独取系统栏样式。放在 Navigator 外，避免新路由和弹层沿用 AppBar 的黑底。
+Widget androidNavigationBarBuilder(BuildContext context, Widget? child) {
+  final mediaQuery = MediaQuery.of(context);
+  return Stack(fit: StackFit.expand, children: [
+    child ?? const SizedBox.shrink(),
+    Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: max(
+        mediaQuery.viewPadding.bottom,
+        mediaQuery.systemGestureInsets.bottom,
+      ) + 1,
+      child: IgnorePointer(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarContrastEnforced: false,
+            systemNavigationBarIconBrightness:
+                Theme.of(context).brightness == Brightness.dark
+                    ? Brightness.light
+                    : Brightness.dark,
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    ),
+  ]);
 }
 
 class AuthWrapper extends StatefulWidget {

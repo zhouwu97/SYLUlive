@@ -176,6 +176,7 @@ func formatPublicCatalogItem(row themeJoinedRow, author gin.H) gin.H {
 		"packageSize":   row.PackageSize,
 		"packageSha256": row.PackageSHA256,
 		"minAppVersion": row.MinAppVersion,
+		"motion":        row.Motion,
 		"downloads":     row.RootDownloads,
 		"updatedAt":     row.UpdatedAt,
 		"createdAt":     row.CreatedAt,
@@ -211,6 +212,7 @@ func formatSubmissionItem(pack models.ThemePack, author gin.H) gin.H {
 		"source":           pack.Source,
 		"status":           pack.Status,
 		"minAppVersion":    pack.MinAppVersion,
+		"motion":           pack.Motion,
 		"fontCopyright":    pack.FontCopyright,
 		"fontLicenseNote":  pack.FontLicenseNote,
 		"packageSha256":    pack.PackageSHA256,
@@ -276,6 +278,15 @@ func (h *ThemePackHandler) ListLibrary(c *gin.Context) {
 	h.listCatalog(c, true)
 }
 
+// Capabilities 供制作端在上传前确认服务端不会丢弃动态装饰。
+func (h *ThemePackHandler) Capabilities(c *gin.Context) {
+	if !h.requireStoreEnabled(c) {
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"motionVersion": 1})
+}
+
 func (h *ThemePackHandler) listCatalog(c *gin.Context, library bool) {
 	if !h.requireStoreEnabled(c) {
 		return
@@ -290,6 +301,9 @@ func (h *ThemePackHandler) listCatalog(c *gin.Context, library bool) {
 		)
 
 	cacheControl := "public, max-age=0, must-revalidate"
+	if c.Query("motion") == "1" {
+		baseQuery = baseQuery.Where("theme_packs.motion IS NOT NULL")
+	}
 	if library {
 		userID := c.GetUint("user_id")
 		owned := db.Model(&models.ThemePurchase{}).Select("family_id").Where("user_id = ?", userID)
@@ -478,7 +492,16 @@ func (h *ThemePackHandler) themeAccess(c *gin.Context, claim *services.Installed
 		return
 	}
 	familyID := strings.ToLower(strings.TrimSpace(c.Param("familyId")))
-	owned, balance, err := h.service.ThemeAccess(c.Request.Context(), c.GetUint("user_id"), familyID, claim == nil && c.Request.Method == http.MethodPost, claim, now)
+	buy := claim == nil && c.Request.Method == http.MethodPost
+	var expected int
+	if raw, present := c.GetQuery("version"); buy && present {
+		expected, err = strconv.Atoi(raw)
+		if err != nil || expected < 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"code": services.ThemeCodeFieldInvalid, "field": "version", "error": "作品版本无效"})
+			return
+		}
+	}
+	owned, balance, err := h.service.ThemeAccess(c.Request.Context(), c.GetUint("user_id"), familyID, buy, expected, claim, now)
 	if errors.Is(err, services.ErrNoMakeupCards) {
 		c.JSON(http.StatusConflict, gin.H{"code": "insufficient_makeup_cards", "error": "补签卡不足，购买主题需要 3 张"})
 		return
@@ -577,7 +600,11 @@ func (h *ThemePackHandler) ServePublicPreview(c *gin.Context) {
 	}
 
 	// size=thumb 供商城卡片使用；其他取值一律返回原图，旧客户端不受影响。
-	thumb := c.Query("size") == "thumb"
+	motion := c.Query("variant") == "motion"
+	if motion {
+		mode += "_motion"
+	}
+	thumb := !motion && c.Query("size") == "thumb"
 	etag := fmt.Sprintf(`"%s-%s"`, pack.PackageSHA256, mode)
 	if thumb {
 		etag = fmt.Sprintf(`"%s-%s-thumb"`, pack.PackageSHA256, mode)
@@ -831,6 +858,9 @@ func (h *ThemePackHandler) ServePrivatePreview(c *gin.Context) {
 	if err != nil {
 		writeThemeError(c, err)
 		return
+	}
+	if c.Query("variant") == "motion" {
+		mode += "_motion"
 	}
 	filePath := filepath.Join(h.service.PackDir(pack.ID), "preview_"+mode+".jpg")
 	file, err := os.Open(filePath)

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 
 import '../features/theme_pack/theme_presentation.dart';
+import '../features/theme_pack/theme_motion.dart';
+import '../providers/theme_provider.dart' show ThemePlayback;
 
 /// 主题视觉 V2 的附加参数：识别色协调、区块记号、状态插画和标题字体。
 ///
@@ -17,6 +19,8 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
     this.sectionMarkImage,
     this.emptyIllustration,
     this.errorIllustration,
+    this.stateFrames = const {},
+    this.navFeedback,
     this.titleFontFamily,
     this.ornaments = const {},
     this.serviceIcons = const {},
@@ -36,6 +40,8 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
   final String? sectionMarkImage;
   final String? emptyIllustration;
   final String? errorIllustration;
+  final Map<String, String> stateFrames;
+  final String? navFeedback;
   final String? titleFontFamily;
 
   /// 卡片角饰，键为 postCard／campusHeader／campusNotice／campusServices／fab。
@@ -107,6 +113,8 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
     String? sectionMarkImage,
     String? emptyIllustration,
     String? errorIllustration,
+    Map<String, String>? stateFrames,
+    String? navFeedback,
     String? titleFontFamily,
     Map<String, ThemeOrnamentSpec>? ornaments,
     Map<String, String>? serviceIcons,
@@ -119,6 +127,8 @@ class AppThemeStyle extends ThemeExtension<AppThemeStyle> {
         sectionMarkImage: sectionMarkImage ?? this.sectionMarkImage,
         emptyIllustration: emptyIllustration ?? this.emptyIllustration,
         errorIllustration: errorIllustration ?? this.errorIllustration,
+        stateFrames: stateFrames ?? this.stateFrames,
+        navFeedback: navFeedback ?? this.navFeedback,
         titleFontFamily: titleFontFamily ?? this.titleFontFamily,
         ornaments: ornaments ?? this.ornaments,
         serviceIcons: serviceIcons ?? this.serviceIcons,
@@ -207,6 +217,7 @@ class ThemeCardArt extends StatelessWidget {
 class ThemeOrnamentSpec {
   const ThemeOrnamentSpec({
     required this.image,
+    this.feedback,
     this.corner = 'topRight',
     required this.width,
     this.dx = 0,
@@ -216,6 +227,7 @@ class ThemeOrnamentSpec {
 
   factory ThemeOrnamentSpec.fromJson(Map value) => ThemeOrnamentSpec(
         image: value['image'] as String,
+        feedback: value['feedback'] as String?,
         corner: value['corner'] as String? ?? 'topRight',
         width: (value['width'] as num).toDouble(),
         dx: (value['dx'] as num? ?? 0).toDouble(),
@@ -225,6 +237,7 @@ class ThemeOrnamentSpec {
 
   final String image;
   final String corner;
+  final String? feedback;
   final double width;
   final double dx;
   final double dy;
@@ -268,20 +281,23 @@ class ThemeOrnamented extends StatelessWidget {
       opacity: spec.opacity < 1 ? AlwaysStoppedAnimation(spec.opacity) : null,
       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
     );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        child,
-        Positioned(
-          key: ValueKey('theme-ornament-$slot'),
-          top: top ? spec.dy : null,
-          bottom: top ? null : spec.dy,
-          left: left ? spec.dx + inset : null,
-          right: left ? null : spec.dx + inset,
-          child: IgnorePointer(child: ExcludeSemantics(child: art)),
-        ),
-      ],
-    );
+    Widget withArt(Widget art) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            child,
+            Positioned(
+              key: ValueKey('theme-ornament-$slot'),
+              top: top ? spec.dy : null,
+              bottom: top ? null : spec.dy,
+              left: left ? spec.dx + inset : null,
+              right: left ? null : spec.dx + inset,
+              child: IgnorePointer(child: ExcludeSemantics(child: art)),
+            ),
+          ],
+        );
+    return spec.feedback == null
+        ? withArt(art)
+        : ThemeArtFeedback(effect: spec.feedback, wrap: withArt, child: art);
   }
 }
 
@@ -372,38 +388,58 @@ class ThemeStateArt extends StatelessWidget {
     super.key,
     required this.fallback,
     this.error = false,
+    this.loading = false,
     this.size = 120,
     this.enabled = true,
   });
 
   final Widget fallback;
   final bool error;
+  final bool loading;
   final double size;
 
-  /// 加载态等不应替换的场景传 false。
+  /// 权限与明确业务进度等不可替换场景传 false。
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     if (!enabled) return fallback;
     final style = AppThemeStyle.of(context);
-    final path = error ? style.errorIllustration : style.emptyIllustration;
-    final provider = style.imageFor(path);
-    if (provider == null) return fallback;
-    return ExcludeSemantics(
-      child: Image(
-        key: ValueKey('theme-state-art-${error ? 'error' : 'empty'}'),
-        image: ResizeImage(
-          provider,
-          width: (size * MediaQuery.devicePixelRatioOf(context))
-              .round()
-              .clamp(64, 800),
-        ),
-        width: size,
+    final resolver = ThemePresentationOverride.maybeOf(context)?.assetResolver;
+    ImageProvider? imageFor(String? path) =>
+        path == null ? null : resolver?.call(path) ?? style.imageFor(path);
+    final provider = loading
+        ? null
+        : imageFor(error ? style.errorIllustration : style.emptyIllustration);
+    final still = provider == null
+        ? fallback
+        : ExcludeSemantics(
+            child: Image(
+              key: ValueKey('theme-state-art-${error ? 'error' : 'empty'}'),
+              image: ResizeImage(
+                provider,
+                width: (size * MediaQuery.devicePixelRatioOf(context))
+                    .round()
+                    .clamp(64, 800),
+              ),
+              width: size,
+              height: size,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => fallback,
+            ),
+          );
+    final frames = imageFor(style.stateFrames[loading
+        ? 'loading'
+        : error
+            ? 'errorFrames'
+            : 'emptyFrames']);
+    if (frames == null ||
+        ThemeMotionScene.levelOf(context) == ThemePlayback.off) {
+      return still;
+    }
+    return SizedBox(
+        width: size * 1.45,
         height: size,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => fallback,
-      ),
-    );
+        child: ThemeAtlas(image: frames, fallback: Center(child: still)));
   }
 }

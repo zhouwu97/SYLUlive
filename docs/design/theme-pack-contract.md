@@ -10,7 +10,7 @@
 ## 0. 设计要点
 
 - **manifest 写完整的颜色值。** 主题工坊导出时，把明暗两套的全部 Token 都写进 manifest。这样服务端和 Web 端直接读取颜色值即可，不需要移植配色推导逻辑；推导只在 Dart 的工坊里做（见第 4 节）。
-- **默认完整应用。** App 默认选择除桌面启动图标外的所有外观分组。选中但未提供的分组恢复该组默认值，未选分组保留当前值。导航分组只应用图标与着色。试用、应用及重启保留设备的底栏样式、画质、强度和材质。经典主题和内置主题的「恢复默认外观」恢复默认液态玻璃。应用配色后课表颜色选项同步为跟随主题。系统明暗与字号独立，桌面启动图标仍需主动勾选和系统确认。
+- **默认完整应用。** App 默认选择除桌面启动图标外的所有外观分组。选中但未提供的分组恢复该组默认值，未选分组保留当前值。导航分组应用图标、着色及可选点击反馈。试用、应用及重启保留设备的底栏样式、画质、强度和材质。经典主题和内置主题的「恢复默认外观」恢复默认液态玻璃。应用配色后课表颜色选项同步为跟随主题。系统明暗与字号独立，桌面启动图标仍需主动勾选和系统确认。
 - **完整性校验。**
   - 商城目录记录规范包的 SHA-256，客户端下载完成后核对一次。
   - 包内条目逐个校验 ZIP 自带的 CRC32。`archive` 4.2.0 的 `ZipDecoder` 中对应的校验代码被注释掉了，`verify: true` 不起作用，因此要对每个读取的条目显式调用 `ZipFile.verifyCrc32()`。
@@ -55,6 +55,7 @@ UTF-8 编码，大小不超过 64KB。
 | `license` | string | 是 | `CC0-1.0`、`CC-BY-4.0`、`CC-BY-NC-4.0`、`personal-use` 之一 |
 | `source` | string | 否 | 只出现在商城规范包里，取值 `community` 或 `official`。本机文件中的这个字段一律忽略 |
 | `preview` | object | 是 | `{ "light": path, "dark": path }` |
+| `motionPreview` | object | 否 | 低分辨率演示，见 2.11 节。保留原有静态封面 |
 | `light`、`dark` | object | 是 | 见 2.2 节 |
 | `shape` | string | 否 | `compact`、`standard`（默认）、`rounded` 之一 |
 | `bottomNav` | object | 否 | 见 2.4 节 |
@@ -75,7 +76,8 @@ UTF-8 编码，大小不超过 64KB。
 | `tokens` | object | 是 | 第 3 节的全部 Token 都要给出。值为 `#RRGGBB`；标注了"可透明"的 Token 也可以用 `#AARRGGBB` |
 | `coursePalette` | string[] | 是 | 5–12 个 `#RRGGBB` |
 | `wallpapers` | object | 否 | 键为 `global`、`home`、`schedule`、`me`、`secondary`，值为壁纸对象或 null |
-| `componentOpacity` | number | 否 | 0–1.0，默认 1.0。百分比直接对应卡片底色不透明度；明暗两套分别生效，系统切换明暗时随之切换。低于 0.75 的主题包需将 `minAppVersion` 设为支持该范围的客户端版本。客户端显示时下限为 0.88，更低的值仍可导入，按 0.88 绘制；开启毛玻璃时，再按 `frostedGlass.strength` 变透：实际不透明度 = 该值 ×（1 − 0.43 × 强度）；课表课程块不受此限 |
+| `ambient` | object | 否 | 环境效果与显示页面，见 2.11 节 |
+| `componentOpacity` | number | 否 | 0–1，默认 1。明暗分别保存，旧包低值导入时保留。普通卡片用 max(0.88, 基准值) × (1 − 0.43 × 毛玻璃强度) 绘制，毛玻璃关闭时强度按 0 计。课表课程块另行设置 |
 | `frostedGlass` | object | 否 | `{ "enabled": bool, "strength": 0–1 }` |
 | `cardStyle` | object | 否 | 共享卡片样式，见 2.7 节；省略时保留当前组件默认样式 |
 | `decorations` | object | 否 | 三个页头的背景图与贴纸，见 2.8 节；明暗分别生效 |
@@ -109,6 +111,7 @@ UTF-8 编码，大小不超过 64KB。
 | 字段 | 约束 |
 | --- | --- |
 | `style` | `normal`、`floating`、`liquid_glass` 之一。兼容旧包，客户端忽略其值，工坊导出和服务端新规范包省略此字段。旧客户端按自己的缺省规则应用液态玻璃 |
+| `feedback` | 可选，选中图标的触发反馈，见 2.11 节 |
 | `iconTint` | `template`（默认）或 `original`。`template` 模式只取图标的 alpha 通道，再按 `navSelected` 或 `navUnselected` 着色 |
 | `icons` | 键为 `home`、`market`、`schedule`、`campus`、`me`，值为 `{ "normal": path, "selected": path }` 或 null。每个槽位的两态必须同时给出 |
 
@@ -162,7 +165,7 @@ UTF-8 编码，大小不超过 64KB。
 | `imageHeight` | 96–280，默认 150，单位 dp，表示沉浸页头的预留高度。已规范化的旧包沿用其中记录的高度 |
 | `imageWidth` | 0.45–1.0，默认 1.0，旧字段，仅供兼容读取。手机 hero 整宽，平板 hero 填满所属内容栏 |
 
-**immersive（沉浸页头）**：在主壳的首页、校园、我三个页签里，页头背景图作为 hero 画在页面背景层中，从屏幕顶部（状态栏下方）铺到内容区锚点下方 28dp，顶栏、搜索框、页头信息和第一张内容卡都叠在 hero 上。hero 顶部用 `background` 色从 62% 透明度渐变到 0，保证顶栏文字清楚；底部最后 18% 渐隐到 `background`。首页不再显示单独的信息卡，标题直接叠在 hero 上；校园、我的信息卡上压 hero 底边。滚动时 hero 以内容一半的速度上移，校园和我滚过 hero 高度 70% 时完全淡出，首页在吸顶控件背后保留一段 hero。贴纸坐标按 hero 区域换算。主题设置实时预览、全屏样例、导入应用效果、工坊及 1080×2340 明暗导出共用沉浸绘制。预览顶栏与搜索框叠在 hero 上，校园和我的信息卡压住底边，同时显示主题底栏图标、首页顶栏图标和发帖按钮角饰。二级页面及页头素材编辑器沿用内嵌装饰区。`imageWidth` 对 immersive 不生效，hero 始终整宽。
+**immersive（沉浸页头）**：在主壳的首页、校园、我三个页签里，页头背景图作为 hero 画在页面背景层中，从屏幕顶部（状态栏下方）铺到内容区锚点下方 28dp，首页菜单、分类、搜索与通知三组控件、页头信息和第一张内容卡都叠在 hero 上。hero 顶部用 `background` 色从 62% 透明度渐变到 0，保证顶栏文字清楚；底部最后 18% 渐隐到 `background`。首页不再显示单独的信息卡，标题直接叠在 hero 上；校园、我的信息卡上压 hero 底边。滚动时 hero 以内容一半的速度上移，校园和我滚过 hero 高度 70% 时完全淡出，首页在吸顶控件背后保留一段 hero。贴纸坐标按 hero 区域换算。主题设置实时预览、全屏样例、导入应用效果、工坊及 1080×2340 明暗导出共用沉浸绘制。预览使用同一套首页三组控件，校园和我的信息卡压住底边，同时显示主题底栏图标、首页顶栏图标和发帖按钮角饰。二级页面及页头素材编辑器沿用内嵌装饰区。`imageWidth` 对 immersive 不生效，hero 始终整宽。
 
 明暗共用布局，装饰分别判断。无装饰时信息区自然排版。有装饰的槽位导出为 immersive；若只有一个明暗变体有装饰且作者显式选择 compact，导出保留 compact 供另一模式使用。信息区依内容和系统文字缩放自然增长，图片区尺寸不能限制资料、通知、按钮的高度。平板侧栏下，hero 从所属内容栏顶部铺到锚点下方，沿用手机渐隐规则，在内容栏边界裁切。
 
@@ -216,7 +219,7 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 - 亮度、对比度、饱和度按 sRGB 线性颜色矩阵组合（亮度偏移 `brightness / 100`，对比度系数 `contrast / 100`，饱和度按亮度权重 `0.2126R + 0.7152G + 0.0722B` 插值 `saturation / 100`，alpha 保持不变）；网页端对应 `brightness()`、`contrast()`、`saturate()`。
 - 工坊预览、实际页面和导出预览复用同一渲染矩阵；明暗两套参数独立保存。服务端只规范化原图并保留这些参数，不把效果烘焙进图片后再次应用。
 
-本次字段纳入尚未交付的 formatVersion 1；带上述字段的包由 P1 实现确定并填写 minAppVersion。以后不能把同名字段改成另一种含义。已知模板、枚举或数字字段不合法，统一报 theme_field_invalid 并带字段路径；缺图和坏图分别使用既有 theme_asset_missing、theme_image_invalid。
+静态图片调整沿用 formatVersion 1。已知模板、枚举或数字字段不合法，统一报 theme_field_invalid 并带字段路径；缺图和坏图分别使用既有 theme_asset_missing、theme_image_invalid。
 
 ### 2.10 视觉 V2 扩展（全部可选）
 
@@ -230,10 +233,10 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | `backdrop` | 见下表，至少一项 | 氛围背景。没有壁纸图片的页面显示它；页面因此保持透明，但顶栏文字仍按"无壁纸"取色 |
 | `cardStyle.fill` | `solid`、`tint`、`glass` | `tint`／`glass` 把默认卡片底色向 `primaryContainer` 混合 32%；显式指定底色的卡片不变 |
 | `sectionMark` | `{style: none／dot／bar／icon, image}`；icon 必须带 `decorations/` 下的透明图 | 区块标题前的主题记号，按 `primary` 着色 |
-| `illustrations` | `{empty, error, loading}`，引用 `decorations/` 下的透明 PNG／WebP。空态和错误插画长边 ≤ 1024，加载分镜图为 1024×744。单张上限 1 MiB | `empty` 和 `error` 用于共享空态和错误态。`loading` 提供 4 列 × 6 行分镜，每格 256×124，按从左到右、从上到下的顺序播放。播放需要客户端支持该字段。 |
+| `illustrations` | `empty` 和 `error` 为长边不超过 1024 的静态插画，`loading`、`emptyFrames`、`errorFrames` 为分镜表。均使用 `decorations/` 下的静态 PNG 或 WebP，单张上限 1 MiB | 空态和失败优先保留同名静态插画，分镜播放见 2.11 节 |
 | `ornaments` | 键为 `postCard`、`campusHeader`、`campusNotice`、`campusServices`、`fab`，值见下表 | 角饰：首页信息流帖子卡片、校园页头信息卡、校园通知卡、校园服务宫格、首页发帖按钮。`fab` 的坐标以 52×52 的圆形按钮为基准，通常用负 `dy` 让角色趴在按钮上沿；只在手机底栏布局的首页出现，旧版 App 会忽略这个键 |
 | `cardArt` | `{image, alignment, width, opacity}`：image 为 `decorations/` 下透明插画（插画限制）；alignment 取 `bottomRight`（默认）、`bottomLeft`、`topRight`、`topLeft`；width 0.2–0.7，占卡片宽度的比例，默认 0.42，最宽 200 逻辑像素；opacity 0.04–0.4，默认 0.14 | 内容卡片（帖子、评论区、说明卡、表单卡等）里的淡底图，画在内容后面并按卡片圆角裁切；胶囊、圆形、弹窗面板和过小的卡片不画 |
-| `serviceIcons` | 键为 `edu`、`canteen`、`ranking`、`team`、`map`、`calendar`（校园服务）和 `erke`、`fitness`、`exam`、`papers`、`sites`、`cloudGame`、`lottery`（工具箱），以及 `menu`、`messages`、`search`（首页顶栏的菜单、消息按钮和搜索框图标），值为 `icons/` 下透明方图（图标限制） | 替换入口图标：服务与工具按 40×40 显示，不再叠加识别色底板；顶栏菜单 26、消息 25、搜索 22 逻辑像素，按原图颜色显示，未读红点仍由 App 绘制。没给的键保持原图标，旧版 App 忽略新增的键 |
+| `serviceIcons` | 校园服务使用 `edu`、`canteen`、`ranking`、`team`、`map`、`calendar`、`cats`、`laundry`、`contest`、`toolbox`，工具箱使用 `emoji`、`erke`、`fitness`、`exam`、`papers`、`sites`、`cloudGame`、`lottery`，首页顶栏使用 `menu`、`messages`、`search` | `icons/` 下透明方图。首页的 `messages` 指通知，保留未读点、权限和点击区域。未配置的键沿用原图标，主题不能增删入口 |
 
 角饰对象：
 
@@ -257,6 +260,20 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | `pattern` | `{tile: decorations/ 下透明图（贴纸限制）, opacity: 0–1（默认 0.2）, scale: 0.5–2（默认 1）}`；scale 1 时一个纹理块按 256 逻辑像素平铺 |
 
 顶层 `font` 新增可选的 `title: {name, regular, license}`：标题字体只作用于 16 号及以上的展示文字（页头标题、区块标题、`TextTheme` 的 display／headline／titleLarge），小字号保持正文字体。`font` 可以只提供 `title` 而不提供正文字体。
+
+### 2.11 可选动态效果
+
+未声明效果时保持静态。普通静态导出以 1.7.21 为兼容基线，使用下列任一效果的主题最低为 1.7.23，作品版本 `version` 独立递增。导入和服务端规范化会将低于要求的动效版本声明提高至 1.7.23。工坊另存静态兼容副本时创建新 UUID、作品版本 1，移除动态字段与演示，保留静态配置和素材。
+
+| 所在位置 | 数据和限制 |
+| --- | --- |
+| 明暗变体的 `ambient` | `type` 取 `leaves`、`snow`、`fireflies`、`glow`。`count` 为 3–24 的整数。`pages` 从 `home`、`market`、`schedule`、`campus`、`me`、`secondary` 中选一项或多项，不能重复。另需 `periodMs` |
+| 明暗变体的 `decorations.<页头>.stickers[].motion` | 每个页头最多五张贴纸，其中最多两张运动。`float` 指定 `amplitudeDp`，`breathe` 指定 `scalePercent`，`swing` 指定 `angleDeg`。对应数值为 1–8。另需 `type`、`periodMs`，可选的整数 `delayMs` 满足 0 ≤ 延迟 < 周期 |
+| 明暗变体的 `illustrations` | `loading`、`emptyFrames`、`errorFrames` 分别用于普通加载、空态和失败。每张为 4 列 × 6 行，单格 256×124，按行从左至右每秒 12 帧。真实加载结束立即切入内容，权限和确定进度继续使用原控件 |
+| 顶层 `bottomNav.feedback`、明暗变体的 `ornaments.fab.feedback` | `bounce` 或 `glow`，用于导航选中与发帖按钮的短暂反馈 |
+| 顶层 `motionPreview` | 有动效的主题可提供 `light`、`dark` 任意一套或两套，在 `preview/` 下使用扩展名为 `.jpg` 的分镜表。每张 3 列 × 4 行，单格 320×180，每秒 6 帧、共 2 秒。仅使用样例内容，单独请求，列表不播放 |
+
+`periodMs` 为 2000–8000 的整数。动效使用内置绘制和有界参数，包内只接收静态图，拒绝 GIF、APNG 和动态 WebP。设备的「动态效果」默认关闭，轻量档允许状态分镜和点击反馈，完整档再启用环境与贴纸运动。系统减动优先，装饰不参与点击和读屏。设备偏好、明暗时间表和编辑器的播放状态均不写入包。
 
 ## 3. 语义 Token
 
@@ -416,7 +433,8 @@ image、x、y、width 必填；rotation 可省略。数值字段只接受有限�
 | 自定义桌面图标 | WebP、PNG | 正方形，边长 432–1024，不能有透明像素 | 1MB |
 | 页头背景 | WebP、JPEG、PNG | 投稿长边 1200–2048，本机导入保留 2048 上限 | 2MB |
 | 装饰贴纸 | WebP、PNG | 长边不超过 1024 | 512KB |
-| 加载分镜图 | 静态 WebP、PNG | 1024×744 | 1 MiB |
+| 状态分镜图 | 静态 WebP、PNG | 1024×744 | 1 MiB |
+| 动效演示图 | JPEG | 960×720 | 1 MiB |
 
 **字体文件**：
 

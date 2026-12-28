@@ -6,6 +6,8 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import 'theme_manifest.dart';
+import 'theme_appearance.dart';
+import 'theme_resolver.dart' show ThemeWorkshopDraftStore;
 import 'theme_pack_codec.dart';
 
 class InstalledTheme {
@@ -185,6 +187,14 @@ class ThemePackStore {
     final root = await directory;
     final index = await list();
     final paths = retainedPaths.map(path.normalize).toSet();
+    // 以已安装主题为起点的草稿会复用原始文件，移出本机列表时仍要保留这些素材。
+    for (final draft
+        in await ThemeWorkshopDraftStore(themesDirectory: root).list()) {
+      paths.addAll(ThemeAppearance(draft)
+          .paths
+          .where(path.isAbsolute)
+          .map(path.normalize));
+    }
     final versions = {
       ...retainedVersions,
       for (final item in index) (item.manifest.id, item.manifest.version)

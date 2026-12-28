@@ -29,7 +29,7 @@ async function setup(page: Page) {
     if (path === "/api/messages/conversations/1") return route.fulfill({ json: { messages: [] } });
     if (path === "/api/messages/events") return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
     if (path === "/api/messages/7") return route.fulfill({ status: state.sendFail ? 503 : 200, json: { message: state.sendFail ? "发送暂未完成" : "已发送" } });
-    if (path === "/api/emoji/packs") return route.fulfill({ status: state.packsFail ? 503 : 200, json: state.packsFail ? { message: "官方目录暂不可用" } : catalog.map((pack) => ({ id: pack.id, name: pack.name, version: pack.version, asset_count: pack.items.length })) });
+    if (path === "/api/emoji/packs") return route.fulfill({ status: state.packsFail ? 503 : 200, json: state.packsFail ? { message: "官方目录暂不可用" } : catalog.map((pack) => ({ id: pack.id, name: pack.name, version: pack.version, asset_count: pack.items.length, media_version: pack.id === "mingfeng-ovo" ? 1 : 0 })) });
     if (path === "/api/emoji/favorites" && method === "GET") {
       if (state.holdFavorites) await new Promise<void>((done) => { state.releaseFavorites = done; });
       return route.fulfill({ status: state.favoritesFail ? 503 : 200, json: state.favoritesFail ? { message: "收藏暂不可用" } : { items: state.items, quota_used: 15360, quota_limit: 52428800 } });
@@ -53,6 +53,10 @@ async function setup(page: Page) {
     if (path.includes("/emoji/packs/")) {
       const parts = path.split("/"), pack = catalog.find((pack) => pack.id === parts[4]);
       if (parts[5] === "manifest") return route.fulfill({ status: state.manifestFail ? 503 : 200, json: state.manifestFail ? { message: "表情内容加载失败" } : { assets: pack?.items.map((item) => ({ id: item.id, name: item.label, animated: item.mime_type === "image/gif" })) || [] } });
+      if (pack && (parts[5] === "cover" || url.searchParams.get("variant") === "thumbnail")) {
+        const id = parts[5] === "cover" ? pack.items[0].id : parts[6];
+        return route.fulfill({ contentType: "image/png", body: readFileSync(resolve("client/assets/images/stickers/mingfeng-ovo", id + ".png")) });
+      }
       const item = pack?.items.find((item) => item.id === parts[6]);
       return item ? route.fulfill({ contentType: item.mime_type, body: readFileSync(resolve(source, item.file)) }) : route.fulfill({ status: 404, body: "" });
     }
@@ -169,6 +173,36 @@ test("切号中的评论读取不继续上传，旧预览及草稿立即关闭",
   await expect(page.getByRole("dialog")).toHaveCount(0); state.releaseFile!();
   await expect(page.locator(".toast")).not.toContainText("回复已发布");
   expect(state.writes.filter((write) => write.path === "/api/upload_multiple" || write.path === "/api/posts/675/replies")).toHaveLength(0);
+});
+
+test("官方目录用静态封面和缩略图，单张预览与选择保留原资源", async ({ page }) => {
+  const state = await setup(page);
+  const requests: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("/packs/mingfeng-ovo/")) requests.push(request.url()); });
+  await openPicker(page);
+  const picker = page.locator(".emoji-picker");
+  await picker.getByRole("button", { name: "管理", exact: true }).click();
+  await picker.getByRole("tab", { name: "官方表情包" }).click();
+  await picker.getByLabel("搜索表情").fill("无此表情");
+  await expect(picker).toContainText("没有找到匹配的表情");
+  await picker.getByLabel("搜索表情").fill("OvO");
+  await expect(picker.getByAltText("明风 OvO封面")).toHaveAttribute("src", /mingfeng-ovo\/cover\?version=\d+$/);
+  expect(requests.some((url) => url.includes("/manifest"))).toBe(false);
+  await picker.getByRole("button", { name: "预览", exact: true }).click();
+  const item = picker.locator(".emoji-option").first();
+  await expect(item.locator("img")).toHaveAttribute("src", /variant=thumbnail$/);
+  const src = (await item.locator("img").getAttribute("src"))!.split("&")[0];
+  const slots = await picker.locator(".emoji-option").evaluateAll((buttons) => buttons.map((button) => {
+    const rect = button.getBoundingClientRect();
+    return { x: rect.x, y: rect.y, bottom: rect.bottom };
+  }));
+  const secondRow = slots.slice(1).find((slot) => slot.x === slots[0].x);
+  if (secondRow) expect(secondRow.y).toBeGreaterThanOrEqual(slots[0].bottom);
+  await item.click();
+  await expect(picker.locator(".emoji-preview img")).toHaveAttribute("src", src);
+  await picker.getByRole("button", { name: "选择这个表情" }).click();
+  await expect(page.locator(".composer-sticker img")).toHaveAttribute("src", src);
+  expect(state.errors).toEqual([]);
 });
 
 test("紧凑列表实际渲染：明暗、窄屏、大字号、44px 控件与键盘分类", async ({ page }) => {

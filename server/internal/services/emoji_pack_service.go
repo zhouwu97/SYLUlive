@@ -226,7 +226,7 @@ func (s *EmojiPackService) Submit(ctx context.Context, userID uint, key, name, d
 		if err := os.WriteFile(filepath.Join(stage, asset.AssetID), normalized.Bytes, 0600); err != nil {
 			return nil, err
 		}
-		thumbnail, err := emojiPackPreview(normalized.Bytes, 256)
+		thumbnail, err := EmojiPackPreview(normalized.Bytes, 256)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +255,7 @@ func (s *EmojiPackService) Submit(ctx context.Context, userID uint, key, name, d
 		if err != nil {
 			return nil, err
 		}
-		preview, err := emojiPackPreview(src, media.size)
+		preview, err := EmojiPackPreview(src, media.size)
 		if err != nil {
 			return nil, err
 		}

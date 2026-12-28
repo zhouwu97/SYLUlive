@@ -44,7 +44,7 @@ class StatePlaceholder extends StatelessWidget {
   /// 紧凑模式：缩小的圆底与间距（用于聊天详情消息区）。
   final bool compact;
 
-  /// 失败类图标使用主题的错误插画，其余使用空状态插画；加载态不替换。
+  /// 只给普通等待、失败和空态使用主题插画，访问限制保留原图标。
   bool get _looksLikeError => <IconData?>[
         Icons.error_outline,
         Icons.error_outline_rounded,
@@ -85,7 +85,13 @@ class StatePlaceholder extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ThemeStateArt(
-                    enabled: !loading,
+                    enabled: !{
+                      Icons.lock_outline,
+                      Icons.lock_outline_rounded,
+                      Icons.lock_rounded,
+                      Icons.lock
+                    }.contains(icon),
+                    loading: loading,
                     error: _looksLikeError,
                     size: tight ? 64 : compact ? 96 : 132,
                     fallback: Container(

@@ -52,6 +52,9 @@ class LiquidGlassRenderer extends StatefulWidget {
     this.axis = Axis.horizontal,
     this.themeImages = const {},
     this.originalIcons = false,
+    this.feedbackIndex = -1,
+    this.iconBounce = 0,
+    this.iconGlow = 0,
   });
 
   final Rect lens;
@@ -73,6 +76,9 @@ class LiquidGlassRenderer extends StatefulWidget {
   final Axis axis;
   final ThemeNavigationImages themeImages;
   final bool originalIcons;
+  final int feedbackIndex;
+  final double iconBounce;
+  final double iconGlow;
 
   @override
   State<LiquidGlassRenderer> createState() => _LiquidGlassRendererState();
@@ -373,6 +379,9 @@ class _GlassPainter extends CustomPainter {
       background.r,
       background.g,
       background.b,
+      settings.feedbackIndex.toDouble(),
+      settings.iconBounce,
+      settings.iconGlow,
     ];
     for (var i = 0; i < values.length; i++) {
       shader.setFloat(i, values[i]);
@@ -436,6 +445,17 @@ class _GlassPainter extends CustomPainter {
           ? (vertical ? position : size.height / 2) - iconSize / 2
           : top + 12;
       final image = resources.icons[i * 2 + (accent ? 1 : 0)]?.image;
+      canvas.save();
+      if (accent && i == settings.feedbackIndex) {
+        canvas.translate(0, -3 * settings.iconBounce);
+        if (settings.iconGlow > .001) {
+          canvas.drawCircle(
+              Offset(center, iconTop + iconSize / 2),
+              iconSize * .66,
+              Paint()
+                ..color = color.withValues(alpha: settings.iconGlow * .24));
+        }
+      }
       if (image != null) {
         paintImage(
             canvas: canvas,
@@ -467,6 +487,7 @@ class _GlassPainter extends CustomPainter {
             canvas, Offset(center - iconPainter.width / 2, iconTop));
         iconPainter.dispose();
       }
+      canvas.restore();
       if (!artworkOnly) {
         final label = TextPainter(
           text: TextSpan(

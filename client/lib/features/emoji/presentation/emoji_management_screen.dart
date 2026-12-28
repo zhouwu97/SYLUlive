@@ -10,10 +10,11 @@ import 'package:flutter/material.dart';
 
 import '../../../config/api_constants.dart';
 import '../../../services/emoji_favorite_service.dart';
-import '../../../theme/app_radius.dart';
+import '../../../theme/app_palette.dart';
 import '../../../theme/app_spacing.dart';
 import '../../../widgets/emoji/sticker_catalog.dart';
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/pack_store_controls.dart';
 import '../application/emoji_pack_installer.dart';
 import '../application/emoji_recent_manager.dart';
 import '../data/emoji_pack_local_store.dart';
@@ -72,6 +73,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
   int _favoriteGeneration = 0;
   int _accountEpoch = 0;
   String _query = '';
+  final _search = TextEditingController();
   final Set<String> _selected = {};
 
   bool _current(int epoch) => mounted && epoch == _accountEpoch;
@@ -111,6 +113,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
       _selecting = false;
       _selected.clear();
       _query = '';
+      _search.clear();
     });
     unawaited(_load());
     unawaited(_loadFavorites());
@@ -122,6 +125,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
   void dispose() {
     _recentManager.removeListener(_accountChanged);
     _favoriteService.removeListener(_favoritesChanged);
+    _search.dispose();
     super.dispose();
   }
 
@@ -236,6 +240,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
         builder: (_) => EmojiDownloadScreen(
             store: store,
             initialPackId: packId,
+            returnToPicker: widget.returnToPicker,
             recentManager: _recentManager)));
     if (_current(epoch)) await _load();
     if (mounted && _current(epoch) && result != null && widget.returnToPicker) {
@@ -660,7 +665,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
         child: Material(
           color: emojiSurface(context),
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderRadius: BorderRadius.circular(AppShape.of(context).md),
               side: BorderSide(
                   color: selected
                       ? Theme.of(context).colorScheme.primary
@@ -859,7 +864,7 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                             title: '已安装',
                             detail: packs == null
                                 ? null
-                                : '${packs.length} 个表情包 · ${emojiBytesLabel(_storageBytes)}',
+                                : '${packs.length} 个表情包 · 本机占用 ${emojiBytesLabel(_storageBytes)}',
                             action: TextButton(
                                 onPressed:
                                     _busy || packs == null || packs.length < 2
@@ -867,23 +872,16 @@ class _EmojiManagementScreenState extends State<EmojiManagementScreen> {
                                         : () => setState(() {
                                               _sorting = !_sorting;
                                               _query = '';
+                                              _search.clear();
                                             }),
                                 child: Text(_sorting ? '完成' : '排序'))),
                         if (!_sorting && packs?.isNotEmpty == true)
-                          TextField(
-                            key: const ValueKey('emoji-pack-search'),
-                            onChanged: (value) =>
-                                setState(() => _query = value),
-                            decoration: InputDecoration(
-                                hintText: '搜索表情包、对应文字或个人标签',
-                                prefixIcon: const Icon(Icons.search, size: 20),
-                                filled: true,
-                                fillColor: emojiSurface(context),
-                                enabledBorder: OutlineInputBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.md),
-                                    borderSide: BorderSide(
-                                        color: emojiBorder(context)))),
+                          PackStoreSearch(
+                            fieldKey: const ValueKey('emoji-pack-search'),
+                            controller: _search,
+                            instant: true,
+                            hint: '搜索包名、文字或个人标签',
+                            onSearch: (value) => setState(() => _query = value),
                           ),
                         if (_error != null)
                           EmojiInlineError(

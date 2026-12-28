@@ -21,10 +21,10 @@ import 'frosted_glass_settings_screen.dart';
 import '../../widgets/app_card.dart';
 import '../../features/theme_pack/theme_layout_decoration_screen.dart';
 import '../../features/theme_pack/theme_section.dart';
+import '../../features/theme_pack/theme_current_banner.dart';
 import '../../features/theme_pack/installed_themes_screen.dart';
 import '../../features/theme_pack/theme_store_screen.dart';
 import '../../features/theme_pack/theme_workshop_screen.dart';
-import '../../features/theme_pack/themed_wallpaper_layer.dart';
 
 /// 界面设置二级页
 class AppearanceSettingsScreen extends StatefulWidget {
@@ -40,6 +40,59 @@ class AppearanceSettingsScreen extends StatefulWidget {
 class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   int _themeSaveGeneration = 0;
   int _blurGeneration = 0;
+  int _playbackGeneration = 0;
+
+  Future<void> _saveSchedule(ThemeDaySchedule value) async {
+    if (value.light == value.dark) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('请选择两个不同的切换时间')));
+      return;
+    }
+    final saved = await context.read<ThemeProvider>().setDaySchedule(value);
+    if (!mounted || saved) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('定时切换未保存'),
+      action: SnackBarAction(
+          label: '重试',
+          onPressed: () {
+            if (mounted) _saveSchedule(value);
+          }),
+    ));
+  }
+
+  Widget _scheduleRow(ThemeDaySchedule schedule, {required bool light}) {
+    final minutes = light ? schedule.light : schedule.dark;
+    final initial = TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
+    return SettingsTile(
+      title: light ? '切换浅色' : '切换深色',
+      value: initial.format(context),
+      onTap: () async {
+        final picked =
+            await showTimePicker(context: context, initialTime: initial);
+        if (picked == null || !mounted) return;
+        final next = picked.hour * 60 + picked.minute;
+        await _saveSchedule(ThemeDaySchedule(
+          enabled: true,
+          light: light ? next : schedule.light,
+          dark: light ? schedule.dark : next,
+        ));
+      },
+    );
+  }
+
+  Future<void> _setPlayback(ThemePlayback value) async {
+    final request = ++_playbackGeneration;
+    final ok = await context.read<ThemeProvider>().setPlayback(value);
+    if (!mounted || request != _playbackGeneration || ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('动态效果未保存'),
+      action: SnackBarAction(
+          label: '重试',
+          onPressed: () {
+            if (mounted && request == _playbackGeneration) _setPlayback(value);
+          }),
+    ));
+  }
 
   Future<void> _saveBlur(double value) async {
     final theme = context.read<ThemeProvider>();
@@ -114,8 +167,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     }
   }
 
-  /// 智能自适应微缩预览模型 (引用全局 CampusTheme 标准规范 Token)
-  Widget _buildLivePreviewCard(
+  Widget _buildPhotoPreview(
       BuildContext context, ThemeProvider themeProvider) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = AppThemeTokens.of(context).primary;
@@ -128,9 +180,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
 
     final isLandscapeScreen =
         MediaQuery.of(context).orientation == Orientation.landscape;
-    final bgPath = themeProvider.shouldShowCustomBackground
-        ? themeProvider.getCustomBackgroundImageFor(context)
-        : null;
+    final bgPath = themeProvider.getCustomBackgroundImageFor(context);
 
     final isLandscapeBg = isLandscapeScreen ||
         (bgPath != null &&
@@ -143,14 +193,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     final previewWidth = (frameWidth * dpr).ceil();
     final previewHeight = (frameHeight * dpr).ceil();
     Widget backgroundWidget;
-    if (themeProvider.usesThemeWallpapers &&
-        themeProvider.themeWallpaper != null) {
-      backgroundWidget = ThemedWallpaperLayer(
-        settings: themeProvider.themeWallpaper,
-      );
-    } else if (bgPath != null &&
-        bgPath.isNotEmpty &&
-        !themeProvider.isCleanBackgroundMode) {
+    if (bgPath != null && bgPath.isNotEmpty) {
       final isAsset = ThemeProvider.isBundledAssetBackground(bgPath);
       final isLocalFile = ThemeProvider.isLocalFileBackground(bgPath);
       if (isAsset || isLocalFile) {
@@ -406,26 +449,73 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
         ),
 
         if (widget.showThemeFirst) themeSection,
-        _buildLivePreviewCard(context, themeProvider),
+        // 手动照片需要按设备方向预览裁切，纯色和主题模式共用仓库的首页样例。
+        if (themeProvider.appearanceMode == AppAppearanceMode.custom &&
+            themeProvider.shouldShowCustomBackground &&
+            !themeProvider.usesThemeWallpapers &&
+            !themeProvider.hasImmersiveHero('home'))
+          _buildPhotoPreview(context, themeProvider)
+        else
+          const ThemeCurrentBanner(),
         SettingsSection(
           title: '深浅色',
           showCard: false,
           children: [
-            CampusSegmentedControl<ThemeMode>(
-              key: const ValueKey('appearance-theme-mode'),
-              items: const [
-                CampusSegmentItem(value: ThemeMode.system, label: '跟随系统'),
-                CampusSegmentItem(value: ThemeMode.light, label: '浅色'),
-                CampusSegmentItem(value: ThemeMode.dark, label: '深色'),
-              ],
-              selectedValue: themeProvider.themeMode,
-              onSelectionChanged: (mode) =>
-                  _handleThemeModeChange(context, themeProvider, mode),
+            if (!themeProvider.daySchedule.enabled)
+              CampusSegmentedControl<ThemeMode>(
+                key: const ValueKey('appearance-theme-mode'),
+                items: const [
+                  CampusSegmentItem(value: ThemeMode.system, label: '跟随系统'),
+                  CampusSegmentItem(value: ThemeMode.light, label: '浅色'),
+                  CampusSegmentItem(value: ThemeMode.dark, label: '深色'),
+                ],
+                selectedValue: themeProvider.themeMode,
+                onSelectionChanged: (mode) =>
+                    _handleThemeModeChange(context, themeProvider, mode),
+              ),
+            SettingsTile(
+              title: '定时切换深浅色',
+              subtitle: '使用本机时间，关闭后恢复原来的选择',
+              trailing: SettingsSwitch(
+                value: themeProvider.daySchedule.enabled,
+                onChanged: (enabled) => _saveSchedule(ThemeDaySchedule(
+                    enabled: enabled,
+                    light: themeProvider.daySchedule.light,
+                    dark: themeProvider.daySchedule.dark)),
+              ),
             ),
+            if (themeProvider.daySchedule.enabled) ...[
+              _scheduleRow(themeProvider.daySchedule, light: true),
+              _scheduleRow(themeProvider.daySchedule, light: false),
+            ],
           ],
         ),
 
         if (!widget.showThemeFirst) themeSection,
+        SettingsSection(
+          title: '动态效果',
+          showCard: false,
+          children: [
+            CampusSegmentedControl<ThemePlayback>(
+              key: const ValueKey('theme-playback'),
+              items: [
+                for (final level in ThemePlayback.values)
+                  CampusSegmentItem(value: level, label: level.label),
+              ],
+              selectedValue: themeProvider.playback,
+              onSelectionChanged: _setPlayback,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: Text(
+                  MediaQuery.disableAnimationsOf(context)
+                      ? '系统已开启减少动态效果，当前仅显示静态装饰'
+                      : themeProvider.playback.description,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppThemeTokens.of(context).textSecondary)),
+            ),
+          ],
+        ),
         SettingsSection(
           title: '文字',
           children: [

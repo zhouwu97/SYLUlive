@@ -1,9 +1,143 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/features/agent/trace_lesson.dart';
 
+import 'trace_samples_v1.dart';
+
 void main() {
+  test('trace v1.0.0 本地源码和样例锁', () {
+    String digest(String path) {
+      final source = File(path).readAsStringSync().replaceAll('\r\n', '\n');
+      return sha256.convert(utf8.encode(source)).toString();
+    }
+
+    expect(digest('lib/features/agent/trace_core_v1.dart'),
+        'feb9cd86deea974592e7f23f6552062417a1726a72f3d8fc022041f3cc34883b');
+    expect(digest('test/features/agent/trace_samples_v1.dart'),
+        '779071f599445c806f675623f85d5738897e1b3e120da7a01769c8c0a935edae');
+  });
+
+  group('trace v1', () {
+    TraceLesson? decode(Object input) => TraceLesson.parse(jsonEncode(input));
+    for (final sample in traceAccepted) {
+      for (final legacy in [true, false]) {
+        final input = {...sample.input, if (!legacy) 'version': 1};
+        test('${input['title']} ${legacy ? '旧记录' : '版本 1'}', () {
+          final player = TracePlayer(decode(input)!);
+          expect(player.revealed, isNull);
+          for (final _ in player.current.steps) {
+            player.advance();
+          }
+          expect(player.done, isTrue);
+          expect(player.values, sample.output);
+          if (sample.input == traceNetwork) {
+            expect(player.revealed!.links, [2, 3, 4]);
+            expect(player.current.edges.map((e) => e.label),
+                ['等待', '步行', '休息', '返程', '骑行']);
+          }
+        });
+      }
+    }
+
+    for (final entry in traceRejected.entries) {
+      test('拒绝 ${entry.key}', () => expect(decode(entry.value), isNull));
+    }
+
+    test('不支持自环时整段降级，其余历史题不受影响', () {
+      TraceLesson? legacy(Object input) =>
+          TraceLesson.parse(jsonEncode(input), supportsSelfLoops: false);
+      expect(legacy(traceSolo), isNull);
+      expect(legacy({...traceNetwork, 'version': 1}), isNull);
+      expect(legacy(traceMotion), isNotNull);
+      expect(
+          legacy({
+            ...traceNetwork,
+            'edges': List.filled(5, [0, 1]),
+          }),
+          isNotNull);
+    });
+
+    test('解析结果只读，播放进度按实例隔离', () {
+      final lesson = decode(traceNetwork)!;
+      final c = lesson.cases.single;
+      expect(() => lesson.cases.clear(), throwsUnsupportedError);
+      expect(() => c.initial.clear(), throwsUnsupportedError);
+      expect(() => c.labels.clear(), throwsUnsupportedError);
+      expect(() => c.edges.clear(), throwsUnsupportedError);
+      expect(() => c.steps.clear(), throwsUnsupportedError);
+      expect(() => c.steps.single.links.clear(), throwsUnsupportedError);
+      final demo = TracePlayer(lesson)..advance();
+      expect(demo.done, isTrue);
+      expect(TracePlayer(lesson).revealed, isNull);
+    });
+
+    test('资源边界内可读，超过文本上限拒绝', () {
+      expect(decode({...traceMotion, ...traceSequence(24, 1)}), isNotNull);
+      expect(
+          decode({
+            ...traceAverage,
+            'cols': 8,
+            'cases': [traceSequence(64, 1)],
+          }),
+          isNotNull);
+      expect(decode({...traceSolo, ...traceSequence(10, 1)}), isNotNull);
+      expect(decode(traceMany([40, 40])), isNotNull);
+      expect(decode(traceMany(List.filled(8, 1))), isNotNull);
+      expect(
+          decode({
+            ...traceSolo,
+            'edges': List.filled(24, [0, 0])
+          }),
+          isNotNull);
+      final source = jsonEncode(traceMotion);
+      expect(TraceLesson.parse(source.padRight(32768)), isNotNull);
+      expect(TraceLesson.parse(source.padRight(32769)), isNull);
+    });
+
+    test('预测、回放、回退、重置与换题', () {
+      final player = TracePlayer(decode({
+        'title': traceMotion['title'],
+        'kind': 'array',
+        'cases': [
+          {
+            'name': '运动',
+            'initial': traceMotion['initial'],
+            'steps': traceMotion['steps'],
+          },
+          {'name': '静止', ...traceSequence(1, 1)},
+        ],
+      })!);
+      for (final op in tracePlayback) {
+        switch (op.action) {
+          case 'predict':
+            player.predict(op.arg);
+          case 'advance':
+            player.advance();
+          case 'back':
+            player.back();
+          case 'restart':
+            player.restart();
+          case 'selectCase':
+            player.selectCase(op.arg);
+            expect(player.caseIndex, op.arg);
+          default:
+            fail(op.action);
+        }
+        expect(player.step, op.step);
+        expect(player.guess, op.guess);
+        expect(player.correct, op.correct);
+        if (op.step == 0) {
+          expect(player.revealed, isNull);
+          expect(player.prediction, isNull);
+          expect(player.values, player.current.initial);
+        }
+      }
+    });
+  });
+
   const task = {
     'ask': '从首格移一枚到中间，首格还剩多少？',
     'choices': [2, 1, 0],

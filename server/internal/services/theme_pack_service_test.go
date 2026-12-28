@@ -1188,7 +1188,7 @@ func TestThemePackPostgresAutoMigrateAndConcurrency(t *testing.T) {
 	if dsn == "" {
 		t.Skip("未设置 THEME_TEST_PG_DSN，跳过隔离 PostgreSQL 锁语义测试")
 	}
-	db := openIsolatedPostgres(t, dsn)
+	db := openIsolatedServiceDB(t, dsn)
 
 	// 验证首次与重复启动 AutoMigrate 均幂等无错
 	for i := 0; i < 2; i++ {
@@ -1312,7 +1312,8 @@ func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T)
 	require.Contains(t, audit[0].Detail, commit)
 }
 
-func openIsolatedPostgres(t *testing.T, dsn string) *gorm.DB {
+// 主题测试也在不带 integration 标签时编译，两个入口共用无标签的隔离函数。
+func openIsolatedServiceDB(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
 	// 并发连接共享本轮独立 schema，固定账号与幂等键不会污染其他轮次。
 	cfg, err := pgx.ParseConfig(dsn)

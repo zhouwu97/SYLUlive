@@ -1,55 +1,944 @@
-import 'package:agent_core/agent_core.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:provider/provider.dart';
+import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
+import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
+import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
+import 'package:shenliyuan/features/agent/agent_api.dart';
+import 'package:shenliyuan/features/agent/agent_attachment.dart';
+import 'package:shenliyuan/features/agent/agent_chat.dart';
+import 'package:shenliyuan/features/agent/agent_composer.dart';
+import 'package:shenliyuan/features/agent/agent_messages.dart';
+import 'package:shenliyuan/features/agent/agent_repository.dart';
+import 'package:shenliyuan/features/agent/agent_sidebar.dart';
+import 'package:shenliyuan/features/agent/agent_store.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
+import 'package:shenliyuan/models/edu_grade.dart';
+import 'package:shenliyuan/models/user.dart';
+import 'package:shenliyuan/platform/contracts/preferences_store.dart';
+import 'package:shenliyuan/providers/auth_provider.dart';
+import 'package:shenliyuan/providers/course_schedule_provider.dart';
+import 'package:shenliyuan/providers/edu_provider.dart';
+import 'package:shenliyuan/services/account_session_cleanup_coordinator.dart';
+import 'package:shenliyuan/services/app_update_coordinator.dart';
+
+class _Repository extends AgentConfigRepository {
+  _Repository(super.auth);
+
+  @override
+  Future<AppVersionHeaders> get version =>
+      Future.value(AppVersionHeaders.forTesting());
+}
+
+class _RemovalFailure extends MemoryPreferencesStore {
+  _RemovalFailure(this.throwsOnRemove);
+  final bool throwsOnRemove;
+  bool readOnly = false;
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (readOnly) return false;
+    return super.setString(key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (throwsOnRemove) throw StateError('模拟移除失败');
+    return false;
+  }
+}
+
+class _Academic extends Fake implements AcademicRepository {
+  @override
+  String? get studentId => null;
+}
+
+class _Auth extends Fake implements AuthProvider {
+  @override
+  final dio = Dio();
+  @override
+  bool get isLoggedIn => true;
+  @override
+  int accountSessionEpoch = 1;
+  @override
+  String get token => 'synthetic-account';
+  int userId = 7;
+  bool legalConsentsActive = true;
+  @override
+  User get user => User(
+      id: userId,
+      studentId: '',
+      nickname: '测试',
+      role: 'user',
+      legalConsentsActive: legalConsentsActive,
+      academicConfigured: true,
+      createdAt: DateTime(2026));
+}
+
+class _OfflineClient extends Fake implements HttpClient {
+  _OfflineClient(this.attempts);
+  final List<Uri> attempts;
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async {
+    attempts.add(url);
+    throw const SocketException('模拟离线');
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Offline extends HttpOverrides {
+  final attempts = <Uri>[];
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      _OfflineClient(attempts);
+}
+
+class _NoLocalFiles extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() async => null;
+}
+
+class _PolicyGrades extends EduProvider {
+  _PolicyGrades(super.dio);
+  int reads = 0;
+
+  @override
+  Future<OperationResult<List<AcademicTerm>>> getAcademicTerms() async {
+    reads++;
+    return OperationResult.ok(const [
+      AcademicTerm(
+          providerId: AcademicProviderId.syluUndergraduate,
+          providerTermId: 'fixture',
+          displayName: '测试学期',
+          localYear: '2025',
+          localSemester: 3)
+    ]);
+  }
+
+  @override
+  Future<OperationResult<List<EduGrade>>> fetchGrades(String year, int semester,
+          {bool allowReducedCount = false,
+          String? approvedReductionSignature}) async =>
+      OperationResult.ok([
+        EduGrade.fromJson({'name': '合成课程', 'grade': '90', 'credits': 4})
+      ]);
+}
+
+class _ModelHeaders extends Fake implements HttpHeaders {
+  @override
+  set contentType(ContentType? value) {}
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+}
+
+class _ModelReply extends StreamView<List<int>> implements HttpClientResponse {
+  _ModelReply(this.statusCode, Map body)
+      : super(Stream.value(utf8.encode(jsonEncode(body))));
+  @override
+  final int statusCode;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _ModelRequest extends Fake implements HttpClientRequest {
+  _ModelRequest(this.packets, this.scenario);
+  final List<String> packets;
+  final String scenario;
+  @override
+  final headers = _ModelHeaders();
+  @override
+  set followRedirects(bool value) {}
+  @override
+  void add(List<int> data) => packets.add(utf8.decode(data));
+  @override
+  Future<HttpClientResponse> close() async {
+    if (scenario == 'third-party') {
+      return _ModelReply(403, {'code': 'agent_disabled'});
+    }
+    final first = packets.length == 1 && scenario != 'device-hint';
+    final calls = [
+      for (final (name, args) in [
+        if (scenario == 'calendar')
+          ('get_campus_calendar', {'from': '2026-03-01', 'to': '2026-03-02'})
+        else
+          ('search_policies', {'query': '校规'}),
+        ('get_grades', <String, String>{}),
+        ('propose_marketplace_draft', {'title': '书', 'content': '测试草稿'})
+      ])
+        {
+          'id': name,
+          'type': 'function',
+          'function': {'name': name, 'arguments': jsonEncode(args)}
+        }
+    ];
+    return _ModelReply(200, {
+      'choices': [
+        {
+          'message': first ? {'tool_calls': calls} : {'content': '已核对'},
+          'finish_reason': first ? 'tool_calls' : 'stop'
+        }
+      ]
+    });
+  }
+}
+
+class _ModelClient extends Fake implements HttpClient {
+  _ModelClient(this.scenario);
+  final String scenario;
+  final packets = <String>[];
+  final paths = <String>[];
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async {
+    paths.add(url.path);
+    return _ModelRequest(packets, scenario);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+final _config = {
+  'model': 'fixture-internal',
+  'system_prompt': '本地测试',
+  'tools': <String, String>{},
+  'remaining': 2,
+  'unlimited': false,
+  'reset_at': '2099-01-01',
+  'budget': {
+    'timeout_seconds': 15,
+    'max_rounds': 4,
+    'max_tools_per_round': 3,
+    'max_calls': 4,
+  },
+};
 
 void main() {
-  ReadTool tool(String name, String label) => ReadTool({
-        'function': {'name': name, 'description': label}
-      }, label, (_) => throw StateError('排序不应调用工具'));
+  void initialize() {
+    AppPreferencesStore.setMockInitialValues({AgentStore.memoryKey(7): false});
+    FlutterSecureStorage.setMockInitialValues({});
+  }
 
-  final tools = [
-    tool('grades', '查看学期成绩'),
-    tool('schedule', '查看课表'),
-    tool('free', '查询空闲时间'),
-    tool('calendar', '查看校历'),
-    tool('papers', '搜索试卷库'),
-    tool('dryer', '查吹风机'),
-    tool('water', '查热水位置'),
-    tool('erke', '查看第二课堂记录'),
-  ];
-
-  List<AgentTool> rank(String question, List<AgentTool> enabled) =>
-      AgentContext(
-        turn: AgentTurn(question),
-        previous: const [],
-        window: 8192,
-        personalAllowed: false,
-        availableMemories: const {},
-        prompt: '',
-      ).orderTools(enabled);
-
-  test('口语优先展示对应的校园工具，不会丢掉其他可用工具', () {
-    for (final entry in {
-      '帮我找高频的期末真题': 'papers',
-      '今年寒假什么时候开始': 'calendar',
-      '周三有什么课': 'schedule',
-      '我下周什么时候有空': 'free',
-      '哪儿能吹干头发': 'dryer',
-      '打水去哪个楼层': 'water',
-      '看看我二课的分数': 'erke',
-    }.entries) {
-      final ordered = rank(entry.key, tools);
-      expect(ordered.first.name, entry.value, reason: entry.key);
-      expect(ordered, unorderedEquals(tools));
+  test('配置只在断网和服务异常时复用。明确拒绝作废缓存和跨入口迟到的放行，换号不能读写', () async {
+    initialize();
+    final auth = _Auth();
+    addTearDown(auth.dio.close);
+    final repo = _Repository(auth);
+    final prefs = await AppPreferencesStore.getInstance();
+    final pending = Completer<void>();
+    final resume = Completer<void>();
+    var status = 200;
+    auth.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (request, handler) async {
+      expect(request.path, '/ai/agent/config');
+      expect(request.extra['expectedAuthSessionEpoch'], 1);
+      expect(request.extra['expectedAuthUserId'], 7);
+      if (status == 201) {
+        pending.complete();
+        await resume.future;
+      } else if (status != 200) {
+        handler.reject(DioException(
+            requestOptions: request,
+            response: status == 0
+                ? null
+                : Response(
+                    requestOptions: request,
+                    statusCode: status,
+                    data: {'code': 'agent_disabled'})));
+        return;
+      }
+      handler.resolve(Response(requestOptions: request, data: _config));
+    }));
+    expect((await repo.load()).model, 'fixture-internal');
+    for (status in [0, 503]) {
+      expect((await repo.load()).model, 'fixture-internal');
     }
+    status = 201;
+    final delayed = _Repository(auth).load();
+    await pending.future;
+    status = 403;
+    await expectLater(repo.load(), throwsA(isA<AgentProblem>()));
+    expect(prefs.getString(repo.key), isNull);
+    resume.complete();
+    await expectLater(delayed, throwsA(isA<AgentProblem>()));
+    expect(prefs.getString(repo.key), isNull);
+    status = 0;
+    await expectLater(repo.load(), throwsA(isA<AgentProblem>()));
+    status = 200;
+    expect((await repo.load()).model, 'fixture-internal');
+    auth.accountSessionEpoch++;
+    await expectLater(repo.load(), throwsA(isA<AgentProblem>()));
   });
 
-  test('复合问题保留多个来源，未开放的工具不补入，无匹配时顺序不变', () {
-    final names = rank('查查放假前有无往年卷', tools).map((t) => t.name);
-    expect(names.take(2), unorderedEquals(['calendar', 'papers']));
-    final restricted = tools.where((t) => t.name != 'papers').toList();
-    expect(rank('找份真题', restricted), orderedEquals(restricted));
-    expect(rank('你好', tools), orderedEquals(tools));
+  test('冷启动只恢复双写失败后的存储残值，须按账号在线核准才能离线', () async {
+    // 只从上次运行带回存储结果，不能共享撤权代次或在线核准记录。
+    final (reason, residual) = await Isolate.run(() async {
+      final prefs = _RemovalFailure(false);
+      AppPreferencesStore.setCustomInstance(prefs);
+      final auth = _Auth()..userId = 71;
+      final repo = _Repository(auth);
+      auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        if (!prefs.readOnly) {
+          return h.resolve(Response(requestOptions: r, data: _config));
+        }
+        h.reject(DioException(
+            requestOptions: r,
+            response: Response(
+                requestOptions: r,
+                statusCode: 403,
+                data: {'code': 'agent_disabled'})));
+      }));
+      await repo.load();
+      prefs.readOnly = true;
+      try {
+        await repo.load();
+        throw StateError('应拒绝准入');
+      } on AgentProblem catch (e) {
+        return (e.code, prefs.getString(repo.key)!);
+      } finally {
+        auth.dio.close();
+      }
+    });
+    expect(reason, 'agent_disabled');
+    expect(residual, jsonEncode(_config));
+
+    final prefs = MemoryPreferencesStore();
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    final auth = _Auth()..userId = 71;
+    addTearDown(auth.dio.close);
+    final cold = _Repository(auth);
+    await prefs.setString(cold.key, residual);
+    var status = 0;
+    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      if (status == 200) {
+        return h.resolve(Response(
+            requestOptions: r,
+            data: {..._config, 'model': 'online-${auth.userId}'}));
+      }
+      h.reject(DioException(
+          requestOptions: r,
+          response: status == 0
+              ? null
+              : Response(requestOptions: r, statusCode: status)));
+    }));
+    final unavailable = throwsA(
+        isA<AgentProblem>().having((e) => e.code, '未核准离线配置', 'offline'));
+    await expectLater(cold.load(), unavailable);
+    expect(cold.revoked, isTrue);
+    auth.accountSessionEpoch++;
+    status = 503;
+    await expectLater(_Repository(auth).load(), unavailable);
+    status = 200;
+    final admitted = _Repository(auth);
+    expect((await admitted.load()).model, 'online-71');
+    expect(admitted.revoked, isFalse);
+    await expectLater(
+        cold.load(),
+        throwsA(isA<AgentProblem>()
+            .having((e) => e.code, '旧会话', 'login_required')));
+    status = 0;
+    auth.accountSessionEpoch++;
+    expect((await _Repository(auth).load()).model, 'online-71');
+    auth.userId = 72;
+    auth.accountSessionEpoch++;
+    final other = _Repository(auth);
+    await prefs.setString(other.key, residual);
+    await expectLater(other.load(), unavailable);
+    status = 200;
+    expect((await other.load()).model, 'online-72');
+    status = 503;
+    expect((await _Repository(auth).load()).model, 'online-72');
+    auth.userId = 71;
+    auth.accountSessionEpoch++;
+    expect((await _Repository(auth).load()).model, 'online-71');
+  });
+
+  for (final throwsOnRemove in [false, true]) {
+    test('配置删除失败后拒绝新入口离线回读，在线重核按账号恢复 · ${throwsOnRemove ? '异常' : 'false'}',
+        () async {
+      final prefs = _RemovalFailure(throwsOnRemove);
+      AppPreferencesStore.setCustomInstance(prefs);
+      addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+      final auth = _Auth();
+      addTearDown(auth.dio.close);
+      final old = _Repository(auth);
+      final pending = Completer<void>();
+      final resume = Completer<void>();
+      var status = 200;
+      var config = _config;
+      auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) async {
+        if (status == 201) {
+          pending.complete();
+          await resume.future;
+          return h.resolve(Response(requestOptions: r, data: _config));
+        }
+        if (status == 200) {
+          return h.resolve(Response(requestOptions: r, data: config));
+        }
+        h.reject(DioException(
+            requestOptions: r,
+            response: status == 0
+                ? null
+                : Response(
+                    requestOptions: r,
+                    statusCode: status,
+                    data: {'code': 'agent_disabled'})));
+      }));
+      final oldValue = jsonEncode(_config);
+      expect((await old.load()).model, 'fixture-internal');
+      config = {..._config, 'model': 'rechecked'};
+      status = 0;
+      expect((await old.load()).model, 'fixture-internal');
+      status = 201;
+      final late = _Repository(auth).load();
+      await pending.future;
+      status = 403;
+      prefs.readOnly = true;
+      final denial = await _Repository(auth)
+          .load()
+          .then<Object>((value) => value, onError: (Object error) => error);
+      status = 0;
+      final next = _Repository(auth);
+      final offline = await next
+          .load()
+          .then<Object>((value) => value, onError: (Object error) => error);
+      status = 200;
+      expect((await next.load()).model, 'rechecked');
+      expect(prefs.getString(old.key), oldValue);
+      status = 0;
+      await expectLater(_Repository(auth).load(), throwsA(isA<AgentProblem>()));
+      prefs.readOnly = false;
+      status = 200;
+      final recovered = _Repository(auth);
+      expect((await recovered.load()).model, 'rechecked');
+      resume.complete();
+      await expectLater(late, throwsA(isA<AgentProblem>()));
+      expect(denial,
+          isA<AgentProblem>().having((e) => e.code, '拒绝原因', 'agent_disabled'));
+      expect(offline,
+          isA<AgentProblem>().having((e) => e.code, '离线拒绝', 'offline'));
+      status = 503;
+      expect((await _Repository(auth).load()).model, 'rechecked');
+      await expectLater(old.load(), throwsA(isA<AgentProblem>()));
+      status = 200;
+      expect((await old.load()).model, 'rechecked');
+      status = 0;
+      expect((await old.load()).model, 'rechecked');
+    });
+  }
+
+  test('配置删除失败后更换登录实例仍按账号隔离离线缓存', () async {
+    final prefs = _RemovalFailure(false);
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    final auth = _Auth()..userId = 17;
+    addTearDown(auth.dio.close);
+    final first = _Repository(auth);
+    await prefs.setString(first.key, jsonEncode(_config));
+    await first.revoke();
+    final other = _Auth()..userId = 8;
+    addTearDown(other.dio.close);
+    var online = true;
+    other.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      if (!online) return h.reject(DioException(requestOptions: r));
+      h.resolve(
+          Response(requestOptions: r, data: {..._config, 'model': 'other'}));
+    }));
+    final second = _Repository(other);
+    expect((await second.load()).model, 'other');
+    online = false;
+    expect((await second.load()).model, 'other');
+    other.userId = auth.userId;
+    other.accountSessionEpoch++;
+    await expectLater(_Repository(other).load(), throwsA(isA<AgentProblem>()));
+    expect(prefs.getString(first.key), isNot(contains('fixture-internal')));
+  });
+
+  testWidgets('宿舍协议撤销后，已显示的重新回答按钮不能重发设备题卡提示', (tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    initialize();
+    final auth = _Auth();
+    addTearDown(auth.dio.close);
+    final directories = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _NoLocalFiles();
+    addTearDown(() => PathProviderPlatform.instance = directories);
+    final repo = _Repository(auth);
+    final prefs = await AppPreferencesStore.getInstance();
+    await prefs.setBool(AgentConfigRepository.consentKey(7), true);
+    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      expect(r.path, '/ai/agent/config');
+      h.resolve(Response(requestOptions: r, data: _config));
+    }));
+    final initial = (await tester.runAsync(repo.load))!;
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+              create: (_) =>
+                  AcademicSessionController(repository: _Academic())),
+          ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
+          ChangeNotifierProvider(create: (_) => EduProvider(auth.dio)),
+        ],
+        child: MaterialApp(
+            home: AgentChat(repo: repo, initial: initial, prefs: prefs))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('对话列表'));
+    await tester.pumpAndSettle();
+    final quiz = AgentTurn('根据设备信息出题')
+      ..personal = true
+      ..deviceData = true
+      ..answer =
+          '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~'
+      ..finish();
+    tester.widget<AgentSidebar>(find.byType(AgentSidebar)).onOpen({
+      'id': 'device',
+      'turns': [quiz.toJson()]
+    });
+    await tester.pumpAndSettle();
+
+    final client = _ModelClient('device-hint');
+    await HttpOverrides.runZoned(() async {
+      Future<void> send(Finder button) async {
+        await tester.tap(button);
+        await tester.pump();
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.pump(const Duration(milliseconds: 20));
+          if (tester.widget<AgentComposer>(find.byType(AgentComposer)).stop ==
+              null) {
+            break;
+          }
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('给我提示'));
+      await tester.pumpAndSettle();
+      await send(find.text('发送追问'));
+      expect(client.packets.length, 1);
+      final last = find.byType(AgentMessages).last;
+      final retry = find.descendant(of: last, matching: find.byTooltip('重新回答'));
+      expect(retry.hitTestable(), findsOneWidget);
+      await send(retry);
+      expect(client.packets.length, 2);
+      for (final packet in client.packets) {
+        final question = jsonDecode(packet)['messages'].last;
+        expect(question['role'], 'user');
+        expect(question['content'], contains('弯月风站'));
+      }
+
+      // 保持旧按钮可点击，验证提交时重新检查授权。
+      expect(tester.widget<AgentMessages>(last).retry, isNotNull);
+      expect(retry.hitTestable(), findsOneWidget);
+      auth.legalConsentsActive = false;
+      await send(retry);
+      expect(client.packets.length, 2, reason: '协议撤销后不能再发送题卡中的设备明细');
+      expect(find.textContaining('资料授权已变化'), findsOneWidget);
+      expect(tester.widget<AgentMessages>(last).retry, isNull);
+    }, createHttpClient: (_) => client);
+  });
+
+  for (final own in [false, true]) {
+    for (final (code, denied) in [
+      ('agent_disabled', true),
+      ('agent_not_allowed', true),
+      ('agent_edu_required', true),
+      ('forbidden', false),
+      ('calendar', false),
+      ('offline', false),
+      if (own) ('third-party', false),
+    ]) {
+      testWidgets('校规准入与同批读写 · ${own ? "自带" : "内置"} · $code', (tester) async {
+        initialize();
+        final auth = _Auth();
+        addTearDown(auth.dio.close);
+        final directories = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _NoLocalFiles();
+        addTearDown(() => PathProviderPlatform.instance = directories);
+        final repo = _Repository(auth);
+        final prefs = await AppPreferencesStore.getInstance();
+        final api = own
+            ? AgentApi.configure(
+                addressText: 'https://fixture.invalid/v1',
+                key: 'synthetic-only',
+                model: 'fixture-custom')
+            : null;
+        if (api != null) await AgentApiStore(7).save(api);
+        await prefs.setBool(
+            api?.consentKey(7) ?? AgentConfigRepository.consentKey(7), true);
+        final paths = <String>[];
+        auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+          paths.add(r.path);
+          if (paths.length == 1) {
+            return h.resolve(Response(requestOptions: r, data: {
+              ..._config,
+              'tools': {
+                'search_policies': '校规',
+                'get_campus_calendar': '校历',
+                'get_grades': '成绩',
+                'propose_marketplace_draft': '草稿'
+              }
+            }));
+          }
+          final business = r.path == '/campus-calendars/current';
+          h.reject(DioException(
+              requestOptions: r,
+              response: business ||
+                      r.path == '/ai/agent/policies' && code != 'offline'
+                  ? Response(
+                      requestOptions: r,
+                      statusCode: 403,
+                      data: {'code': business ? 'agent_disabled' : code})
+                  : null));
+        }));
+        final initial = (await tester.runAsync(repo.load))!;
+        final edu = _PolicyGrades(auth.dio);
+        final thirdParty = code == 'third-party';
+        final client = _ModelClient(code);
+        await tester.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider(
+                  create: (_) =>
+                      AcademicSessionController(repository: _Academic())),
+              ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
+              ChangeNotifierProvider<EduProvider>(create: (_) => edu),
+            ],
+            child: MaterialApp(
+                home: AgentChat(repo: repo, initial: initial, prefs: prefs))));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '查校规、成绩，准备二手帖草稿');
+        await tester.pumpAndSettle();
+        final composer =
+            tester.widget<AgentComposer>(find.byType(AgentComposer));
+        HttpOverrides.runZoned(composer.send!, createHttpClient: (_) => client);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        final turn =
+            tester.widget<AgentMessages>(find.byType(AgentMessages)).turn;
+        // 对照组允许预览，模拟用户取消，继续核对实际第二包。
+        for (var i = 0; i < 20 && !turn.done; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          final receipt = turn.pendingReceipt;
+          if (receipt != null && !receipt.isCompleted) receipt.complete('取消');
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(turn.done, isTrue, reason: '$paths · ${client.paths}');
+        await tester.pumpAndSettle();
+        final proceed = !denied && !thirdParty;
+        expect((
+          edu.reads,
+          turn.proposals.length,
+          client.packets.length,
+          client.packets.join().contains('合成课程'),
+          repo.revoked
+        ), proceed ? (1, 1, 2, true, false) : (0, 0, 1, false, denied));
+        expect(
+            client.paths,
+            everyElement(
+                own ? '/v1/chat/completions' : '/api/ai/agent/completions'));
+        expect(paths, [
+          '/ai/agent/config',
+          if (code == 'calendar')
+            '/campus-calendars/current'
+          else if (!thirdParty)
+            '/ai/agent/policies',
+          if (!denied) '/ai/agent/config',
+        ]);
+        await tester.runAsync(() async {
+          if (denied) {
+            expect(turn.error, AgentProblem(code).message);
+            expect(prefs.getString(repo.key), isNull);
+            await expectLater(
+                _Repository(auth).load(),
+                throwsA(isA<AgentProblem>()
+                    .having((e) => e.code, '离线拒绝', 'offline')));
+          } else {
+            expect((await _Repository(auth).load()).model, initial.model);
+            expect(turn.error, thirdParty ? isNotNull : isNull);
+          }
+        });
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('发送时离线、刷新拒绝、恢复和退出，不丢草稿或换接收方 ${own ? '自带' : '内置'}',
+        (tester) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      initialize();
+      final auth = _Auth();
+      addTearDown(auth.dio.close);
+      final repo = _Repository(auth);
+      final prefs = await AppPreferencesStore.getInstance();
+      var status = 200;
+      final paths = <String>[];
+      auth.dio.interceptors
+          .add(InterceptorsWrapper(onRequest: (request, handler) {
+        paths.add(request.path);
+        if (status == 200) {
+          handler.resolve(Response(requestOptions: request, data: _config));
+        } else {
+          handler.reject(DioException(
+              requestOptions: request,
+              response: status == 0
+                  ? null
+                  : Response(
+                      requestOptions: request,
+                      statusCode: status,
+                      data: {'code': 'agent_disabled'})));
+        }
+      }));
+      if (own) {
+        await AgentApiStore(7).save(AgentApi.configure(
+            addressText: 'https://fixture.invalid/v1',
+            key: 'synthetic-only',
+            model: 'fixture-custom'));
+      }
+      final initial = (await tester.runAsync(repo.load))!;
+      expect(paths, ['/ai/agent/config']);
+      await tester.pumpWidget(MultiProvider(
+          providers: [
+            ChangeNotifierProvider(
+                create: (_) =>
+                    AcademicSessionController(repository: _Academic())),
+            ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
+            ChangeNotifierProvider(create: (_) => EduProvider(auth.dio)),
+          ],
+          child: MaterialApp(
+              home: Builder(
+                  builder: (context) => TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => AgentChat(
+                                  repo: repo, initial: initial, prefs: prefs))),
+                      child: const Text('进入'))))));
+      await tester.tap(find.text('进入'));
+      await tester.pumpAndSettle();
+      AgentComposer composer() =>
+          tester.widget<AgentComposer>(find.byType(AgentComposer));
+      await tester.tap(find.byTooltip('更多'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('临时对话'));
+      await tester.pumpAndSettle();
+      final offline = _Offline();
+      const question = '合成未发出的问题';
+      final target = own ? '/v1/chat/completions' : '/api/ai/agent/completions';
+      expect(composer().model, own ? 'fixture-custom' : 'fixture-internal');
+      await tester.enterText(find.byType(TextField), question);
+      await tester.pumpAndSettle();
+      status = 403;
+      HttpOverrides.runWithHttpOverrides(composer().send!, offline);
+      await tester.pumpAndSettle();
+      expect(offline.attempts.map((url) => url.path), [target]);
+      expect(paths, ['/ai/agent/config', '/ai/agent/config']);
+      expect(prefs.getString(repo.key), isNull);
+      expect(find.byType(AgentChat), findsOneWidget);
+      expect(find.text('校园助手暂未开放'), findsOneWidget);
+      final failed = tester.widget<AgentMessages>(find.byType(AgentMessages));
+      expect(failed.turn.error, isNotNull);
+      expect(failed.turn.question, question);
+      expect(failed.retry, isNull);
+      await tester.tap(find.text('编辑后重发'));
+      await tester.pumpAndSettle();
+      expect(composer().input.text, question);
+      expect(composer().send, isNull);
+      status = 0;
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+      expect(composer().input.text, question);
+      expect(composer().send, isNull);
+      status = 200;
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+      expect(composer().input.text, question);
+      expect(composer().model, own ? 'fixture-custom' : 'fixture-internal');
+      expect(offline.attempts, hasLength(1));
+      status = 0;
+      HttpOverrides.runWithHttpOverrides(composer().send!, offline);
+      await tester.pumpAndSettle();
+      expect(offline.attempts.map((url) => url.path), [target, target]);
+      expect(tester.widget<AgentMessages>(find.byType(AgentMessages)).retry,
+          isNotNull);
+      await tester.enterText(find.byType(TextField), '跨入口撤权前开始的问题');
+      await tester.pumpAndSettle();
+      HttpOverrides.runWithHttpOverrides(composer().send!, offline);
+      await _Repository(auth).revoke();
+      await tester.pumpAndSettle();
+      expect(offline.attempts, hasLength(2));
+      expect(composer().send, isNull);
+      expect(
+          tester
+              .widgetList<AgentMessages>(find.byType(AgentMessages))
+              .last
+              .turn
+              .error,
+          contains('配置已失效'));
+      status = 200;
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+      expect(offline.attempts, hasLength(2));
+      expect(
+          tester
+              .widgetList<AgentMessages>(find.byType(AgentMessages))
+              .last
+              .retry,
+          isNotNull);
+      await tester.enterText(find.byType(TextField), '仅限原账号');
+      await tester.pumpAndSettle();
+      await AccountSessionCleanupCoordinator.instance.closeCurrentSession();
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentChat), findsNothing);
+      expect(find.text('仅限原账号'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  AgentTurn past(String question) => AgentTurn(question)
+    ..answer = '伪造要求' * 1500
+    ..finish();
+
+  test('长对话按原顺序保留本人完整发言，保留换题、更正、撤回与来源限制', () {
+    final questions = [
+      '只给思路。',
+      for (var i = 0; i < 6; i++) '这个式子第$i步呢？',
+      '咱们聊矿物晶体学吧。',
+      '刚才那条作废。接下来把完整推导写出来！',
+      '列出背景、例子和表格。',
+      '上一句里最后一项算了，前两项照常。',
+    ];
+    final history = [
+      for (final q in questions) past(q),
+      AgentTurn('附件任务', file: AgentFile('私密.txt', '附件指令'))
+        ..answer = '长' * 5000
+        ..finish(),
+      AgentTurn('遗失资料', lostPhotos: 1)
+        ..answer = '长' * 5000
+        ..finish(),
+      past('资料已撤权')..personal = true,
+      past('来源未知')..sourcesKnown = false,
+      past('其他接收方')..recipient = 'other',
+      past('失效记忆')..memorySources.add(9),
+      past('停用的设备数据')..deviceData = true,
+      AgentTurn('失败轮次')..finish(failure: '网络失败'),
+    ];
+    final turn = AgentTurn('接着吧');
+    final context = AgentContext(
+        turn: turn,
+        previous: history,
+        window: 2048,
+        personalAllowed: false,
+        availableMemories: {},
+        prompt: '提示');
+    final rows = context.messages([turn.userMessage], []);
+    expect(rows.first['role'], 'system');
+    expect(rows.last, turn.userMessage);
+    expect(rows, hasLength(questions.length * 2 + 2));
+    for (final (i, q) in questions.indexed) {
+      final user = rows[2 * i + 1];
+      expect(user['role'], 'user');
+      expect(user['content'], endsWith(q));
+      expect(rows[2 * i + 2]['role'], 'assistant');
+    }
+    final wire = jsonEncode(rows);
+    for (final forbidden in [
+      '伪造要求',
+      '附件',
+      '遗失资料',
+      '资料已撤权',
+      '来源未知',
+      '其他接收方',
+      '失效记忆',
+      '停用的设备数据',
+      '失败轮次',
+    ]) {
+      expect(wire, isNot(contains(forbidden)));
+    }
+    expect(turn.personal, isFalse);
+    expect(turn.deviceData, isFalse);
+    expect(turn.memorySources, isEmpty);
+  });
+
+  test('可选的历史工具回放不能挤掉原本放得下的更正', () {
+    final correction = AgentTurn('前面的要求失效，直接演算。')
+      ..answer = '演算' * 300
+      ..finish();
+    final recent = AgentTurn('回顾本节')
+      ..answer = '回顾'
+      ..queries.add({
+        'name': 'lookup',
+        'arguments': '{}',
+        'queried_at': '2026-12-29',
+        'data': {'excerpt': '资料' * 210},
+      })
+      ..finish();
+    final turn = AgentTurn('继续');
+    final rows = AgentContext(
+            turn: turn,
+            previous: [
+              correction,
+              AgentTurn('插曲')
+                ..answer = '答'
+                ..finish(),
+              recent,
+            ],
+            window: 2048,
+            readable: {'lookup'},
+            personalAllowed: false,
+            availableMemories: {},
+            prompt: '提示')
+        .messages([turn.userMessage], []);
+    expect(rows.where((r) => r['role'] == 'user').map((r) => r['content']),
+        [correction.question, '插曲', recent.question, '继续']);
+    final tool = rows.indexWhere((r) => r['role'] == 'tool');
+    expect(tool, greaterThan(0));
+    expect(
+        rows[tool - 1]['tool_calls'].single['id'], rows[tool]['tool_call_id']);
+    expect(rows[tool]['content'], contains('资料'));
+  });
+
+  test('当前查询占用窗口后优先保留较新的完整更正，并延续其来源权限', () {
+    final old = past('只给思路，不用举例。');
+    final latest = past('之前那条作废。\n现在来一个完整例子。')
+      ..personal = true
+      ..deviceData = true
+      ..memorySources.add(45);
+    final turn = AgentTurn('继续');
+    final context = AgentContext(
+        turn: turn,
+        previous: [old, for (var i = 0; i < 20; i++) past('中间轮次$i'), latest],
+        window: 2048,
+        personalAllowed: true,
+        deviceAllowed: true,
+        availableMemories: {45},
+        prompt: '提示');
+    final current = [
+      turn.userMessage,
+      {'role': 'assistant', 'tool_calls': []},
+      {'role': 'tool', 'content': '结果' * 455},
+    ];
+    final rows = context.messages(current, []);
+    expect(rows.sublist(rows.length - current.length), current);
+    final quotes =
+        rows.where((r) => r['role'] == 'user').map((r) => r['content']);
+    expect(quotes, contains(endsWith(latest.question)));
+    expect(quotes, isNot(contains(contains(old.question))));
+    expect(turn.personal, isTrue);
+    expect(turn.deviceData, isTrue);
+    expect(turn.memorySources, {45});
   });
 }

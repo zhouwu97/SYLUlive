@@ -209,6 +209,12 @@ String agentToolLabel(String name) => switch (name) {
       _ => _definitions[name]!.$1,
     };
 
+// 工具循环只会把 AiEndpointException 向上传递，普通资料错误允许继续查询。
+class AgentPolicyDenied extends AiEndpointException {
+  const AgentPolicyDenied(this.code) : super('未获准使用校园助手');
+  final String code;
+}
+
 class AgentTools {
   AgentTools(
       {required this.dio,
@@ -225,6 +231,7 @@ class AgentTools {
       required this.openSyncLogin,
       required this.openAcademicLogin,
       required this.cancel,
+      this.admissionRevoked,
       this.deviceAccess,
       this.scanDryer,
       this.deviceAdapter,
@@ -236,6 +243,7 @@ class AgentTools {
   final String student;
   final CancelToken cancel;
   final bool Function() current;
+  final bool Function()? admissionRevoked;
   final bool Function()? deviceAccess;
   final Future<String?> Function()? scanDryer;
   final HttpClientAdapter? deviceAdapter;
@@ -266,6 +274,17 @@ class AgentTools {
       result = await run(step);
       return result;
     } on DioException catch (e) {
+      if ((name, e.response?.statusCode, e.response?.data)
+          case ('search_policies', 403, {'code': String code})
+          when const {
+            'agent_disabled',
+            'agent_not_allowed',
+            'agent_edu_required'
+          }.contains(code)) {
+        final denied = AgentPolicyDenied(code);
+        failure = denied.message;
+        throw denied;
+      }
       failure = const {
         DioExceptionType.connectionTimeout,
         DioExceptionType.sendTimeout,
@@ -359,14 +378,31 @@ class AgentTools {
     }
   }
 
-  List<CampusArticleSummary>? _articles;
-  List<Map>? _competitions;
-  bool _active() => current() && !cancel.isCancelled;
+  final _articles = _CampusCatalog<CampusArticleSummary>();
+  final _competitions = _CampusCatalog<Map>();
+
+  Duration readSourceAge(String name) => switch (name) {
+        'search_campus_notices' => _articles.age.elapsed,
+        'search_competitions' => _competitions.age.elapsed,
+        _ => Duration.zero,
+      };
+
+  bool _active() =>
+      current() && !cancel.isCancelled && admissionRevoked?.call() != true;
   // 等待扫码或学校登录时，用户可从其他入口撤回原先的长期授权。
   bool get _canReadPersonal =>
       _active() &&
       !turn.access.denied &&
       (!turn.access.needsStandingAccess || access.allowed);
+  // 实时状态、扫码、在洗订单、价格均须重新核实。目录由本轮设备读取器单独管理。
+  bool canReuseRead(String name) =>
+      _active() &&
+      !_deviceTools.containsKey(name) &&
+      name != 'get_lottery_status' &&
+      (_remote.containsKey(name) ||
+          name == loadSkillName ||
+          (_canReadPersonal && access.allowed));
+
   bool offered(String name) =>
       _active() &&
       (name != 'propose_exam_import' ||
@@ -434,9 +470,11 @@ class AgentTools {
         tools.add(WriteTool(schema, label, (args) async {
           if (!offered(name)) throw const FormatException();
           return _track(name, args, (_) => _proposal(name, args));
-        },
-            preview: turn.proposals.add,
-            ignoredForDedup: const {'source_title'}));
+        }, preview: (proposal) {
+          _articles.clear();
+          _competitions.clear();
+          turn.proposals.add(proposal);
+        }, ignoredForDedup: const {'source_title'}));
       } else {
         tools.add(ReadTool(schema, label, (args) async {
           if (!_active()) throw const AiEndpointException('会话已结束');

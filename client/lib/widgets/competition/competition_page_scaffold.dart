@@ -1,9 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../providers/auth_provider.dart';
+import '../../services/publish_session_scope.dart';
+import '../security_session_guard.dart';
 
 import 'competition_module_theme.dart';
 import 'competition_ui_tokens.dart';
 import '../app_page_background.dart';
 import '../fading_app_bar.dart';
+
+// 子路由和弹窗不在父页面的会话守卫内，必须延续打开时的登录代次。
+WidgetBuilder competitionSessionBuilder(
+  PublishSessionScope? session,
+  WidgetBuilder builder, {
+  bool dialog = false,
+}) {
+  if (session == null) return builder;
+  return (context) => SecuritySessionGuard(
+        auth: context.read<AuthProvider>(),
+        session: session,
+        dialog: dialog,
+        child: Builder(builder: builder),
+      );
+}
 
 class CompetitionPageScaffold extends StatelessWidget {
   final String title;

@@ -240,6 +240,83 @@ test("浏览器重启后保存的密码仍可读取，历史账号去重并限�
   } finally { await context.close(); }
 });
 
+async function delayHistoryOpen(page: Page, delay: () => Promise<void>) {
+  await page.exposeFunction("delayHistoryOpen", delay);
+  await page.evaluate(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      const request = open(...args);
+      if (args[0] !== "sylulive-login") return request;
+      indexedDB.open = open;
+      // 保留真实建库和事务，只延后首次打开的成功通知。
+      request.addEventListener("success", async event => {
+        event.stopImmediatePropagation();
+        await (window as any).delayHistoryOpen();
+        request.dispatchEvent(new Event("success"));
+      }, { once: true });
+      return request;
+    };
+  });
+}
+
+test("本机账号库首次打开超过 1.5 秒仍可保存并读取记录", async ({ page }) => {
+  await fixture(page); await page.clock.install(); await page.goto("./");
+  await delayHistoryOpen(page, () => page.clock.fastForward(2000));
+  await seed(page, [{ account, password }]);
+  const dialog = await openLogin(page);
+  await expect(dialog.getByLabel("邮箱或账号")).toHaveValue(account);
+  await expect(dialog.getByLabel("密码", { exact: true })).toHaveValue(password);
+});
+
+test("等待本机账号库时可提交登录，迟到的历史记录不覆盖手动输入", async ({ page }) => {
+  const state = await fixture(page); await page.goto("./"); await seed(page, [{ account, password }]);
+  await page.reload();
+  let release = () => {};
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await delayHistoryOpen(page, () => pending);
+  state.fail = true;
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "登录沈理校园", exact: true });
+  try {
+    await expect(dialog.getByLabel("记住账号", { exact: true })).toBeDisabled();
+    await dialog.getByLabel("邮箱或账号").fill("manual@example.test");
+    await dialog.getByLabel("密码", { exact: true }).fill("manual-password");
+    await dialog.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toContainText("账号或密码错误");
+  } finally { release(); }
+  await expect(dialog.getByRole("button", { name: "选择历史账号" })).toBeVisible();
+  await expect(dialog.getByLabel("邮箱或账号")).toHaveValue("manual@example.test");
+  await expect(dialog.getByLabel("密码", { exact: true })).toHaveValue("manual-password");
+  expect(state.loginCalls).toBe(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const clear of [false, true]) test(`账号为空时先${clear ? "输入再清空" : "输入"}密码，迟到的历史记录只供手动选择`, async ({ page }) => {
+  const state = await fixture(page); await page.goto("./"); await seed(page, [{ account, password }]);
+  await page.reload();
+  let release = () => {};
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await delayHistoryOpen(page, () => pending);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "登录沈理校园", exact: true });
+  const username = dialog.getByLabel("邮箱或账号"), secret = dialog.getByLabel("密码", { exact: true });
+  try {
+    await expect(dialog.getByLabel("记住账号", { exact: true })).toBeDisabled();
+    await secret.fill("manual-password");
+    if (clear) await secret.clear();
+  } finally { release(); }
+  const choices = dialog.getByRole("button", { name: "选择历史账号" });
+  await expect(choices).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "登录", exact: true })).toBeEnabled();
+  expect([await username.inputValue(), await secret.inputValue()]).toEqual(["", clear ? "" : "manual-password"]);
+  await choices.click();
+  await dialog.getByRole("button", { name: `使用账号 ${account}`, exact: true }).click();
+  await expect(username).toHaveValue(account);
+  await expect(secret).toHaveValue(password);
+  expect(state.loginCalls).toBe(0);
+  expect(state.errors).toEqual([]);
+});
+
 test("本机写入失败不阻断成功登录，也不降级保存明文", async ({ page }) => {
   const state = await fixture(page); await page.goto("./");
   const dialog = await openLogin(page);

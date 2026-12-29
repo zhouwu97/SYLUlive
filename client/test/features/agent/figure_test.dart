@@ -1,13 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart' show Math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shenliyuan/features/agent/agent_answer.dart';
 import 'package:shenliyuan/features/agent/agent_code_block.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
+import 'package:shenliyuan/features/agent/agent_csv.dart';
 import 'package:shenliyuan/features/agent/agent_figures.dart';
 import 'package:shenliyuan/features/agent/agent_memory.dart';
 import 'package:shenliyuan/features/agent/agent_messages.dart';
@@ -19,7 +22,10 @@ import 'package:shenliyuan/features/agent/figure/figure_view.dart';
 import 'package:shenliyuan/features/agent/figure/handbook.dart';
 import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/figure/lesson_lab.dart';
+import 'package:shenliyuan/features/agent/trace_diagram.dart';
 import 'package:shenliyuan/features/agent/trace_view.dart';
+
+import 'trace_samples_v1.dart';
 
 Widget _page(Widget answer, {double scale = 1, bool dark = false}) =>
     MaterialApp(
@@ -44,6 +50,334 @@ Future<void> _activate(WidgetTester tester, Finder button) async {
 }
 
 void main() {
+  group('工具图历史边界', () {
+    String plot(String name) =>
+        '~~~figure\n<chart data={$name.rows} $chartFields/>\n~~~';
+    String bind(AgentFigures host, String tool) {
+      final row = tool == 'file_table' ? visibleRow : syntheticRow;
+      final response = host.observe(
+          tool,
+          jsonEncode({
+            'rows': [row]
+          }));
+      return jsonDecode(response)['figure_ref'] as String;
+    }
+
+    final patch = '~~~figure-patch\n${jsonEncode({
+          'find': '<chart ',
+          'replace': '<chart type="line" ',
+        })}\n~~~';
+    for (final tool in [
+      'get_erke',
+      'get_laundry_status',
+      'get_water_status',
+      'get_dryer_status',
+    ]) {
+      test('$tool 当轮可看，历史、旧存档与下一轮改图不继承原件', () {
+        final live = AgentFigures(true);
+        final name = bind(live, tool);
+        final answer = live.present('前文\n${plot(name)}\n后文');
+        final turn = AgentTurn('看图')
+          ..answer = answer
+          ..personal = true
+          ..deviceData = tool != 'get_erke'
+          ..finish();
+        expect(answer, contains(hiddenValue));
+        expect(copyAgentAnswer(answer), contains('实践'));
+        final saved = jsonDecode(jsonEncode(turn.toJson())) as Map;
+        final restored = AgentTurn.fromJson({...saved, 'answer': answer});
+        for (final text in [
+          jsonEncode(saved),
+          restored.answer,
+          jsonEncode(restored.toJson()),
+          jsonEncode(turn.history()),
+          jsonEncode(turn.history(historyAnswer: answer)),
+        ]) {
+          expect(text, contains('前文'));
+          expect(text, contains('后文'));
+          expect(text, isNot(contains(hiddenValue)));
+          expect(text, isNot(contains(name)));
+        }
+        expect(turn.answer, answer);
+
+        for (final previous in [turn, restored]) {
+          final next = AgentTurn('改图');
+          final figures = AgentFigures(true);
+          final context = AgentContext(
+            turn: next,
+            previous: [previous],
+            window: 8192,
+            personalAllowed: true,
+            deviceAllowed: true,
+            availableMemories: {},
+            prompt: '助手',
+            readable: {tool},
+            figures: figures,
+          );
+          final packet = jsonEncode(context.messages([next.userMessage], []));
+          expect(packet, isNot(contains(name)));
+          expect(packet, isNot(contains(hiddenValue)));
+          expect(figures.present(patch), figureError);
+          expect(figures.present(plot(name)), isNot(contains(hiddenValue)));
+        }
+      });
+    }
+
+    test('同一回答只移除受限图，普通图、代码与选区文件仍能重开改图', () {
+      final live = AgentFigures(true);
+      final sensitive = bind(live, 'get_erke');
+      final ordinary = bind(live, 'file_table');
+      const code = '~~~dart\n// data_1_get_erke\n~~~';
+      const other = '~~~figure\n<text>普通图</text>\n~~~';
+      final mixed = live.present(
+          '$code\n$other\n~~~figure\n<text>{$ordinary.rows.length} {$sensitive.rows.length}</text>\n~~~\n${plot(ordinary)}');
+      final saved = (AgentTurn('列表')..answer = mixed).toJson();
+      final restored = AgentTurn.fromJson(saved).answer;
+      expect(restored, contains(code));
+      expect(copyAgentAnswer(restored), contains('普通图'));
+      expect(copyAgentAnswer(restored), contains('实践'));
+      expect(restored, isNot(contains('{@const $sensitive=')));
+      expect(restored, isNot(contains(hiddenValue)));
+      final prior = AgentFigures(true)..originalInWindow = true;
+      final source =
+          prior.history(restored, answerFences(restored).last, {'file_table'});
+      expect(source, contains(ordinary));
+      expect(source, isNot(contains(hiddenValue)));
+      final changed = prior.present(patch);
+      expect(changed, contains('{@const $ordinary='));
+      expect(changed, contains('<chart type="line"'));
+      expect(copyAgentAnswer(changed), contains('实践'));
+    });
+
+    test('受限查询的回答不能通过图中文字回放，改图也不套用更早的图', () {
+      final first = AgentTurn('画一张图')
+        ..answer = '~~~figure\n<text>早期图</text>\n~~~'
+        ..finish();
+      final recent = AgentTurn('把活动画出来')
+        ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+        ..answer = '~~~figure\n<text>星空活动明细</text>\n~~~'
+        ..finish();
+      final next = AgentTurn('调整这张图');
+      final context = AgentContext(
+          turn: next,
+          previous: [first, recent],
+          window: 8192,
+          personalAllowed: true,
+          availableMemories: {},
+          prompt: '助手');
+      final packet = jsonEncode(context.messages([next.userMessage], []));
+      expect(packet, isNot(contains('星空活动明细')));
+      expect(packet, isNot(contains('早期图')));
+      expect(context.figures.originalInWindow, isFalse);
+      expect(
+          context.figures
+              .present('~~~figure-patch\n{"find":"星空","replace":"露营"}\n~~~'),
+          figureError);
+    });
+
+    test('重开后最近的图已过期，改图不能套到更早的文件图', () {
+      final live = AgentFigures(true);
+      final first = bind(live, 'file_table');
+      final last = bind(live, 'get_erke');
+      final old = AgentTurn('两张图')
+        ..answer = live.present('${plot(first)}\n${plot(last)}')
+        ..finish();
+      for (final prior in [old, AgentTurn.fromJson(old.toJson())]) {
+        final next = AgentTurn('改成折线图');
+        final context = AgentContext(
+            turn: next,
+            previous: [prior],
+            window: 8192,
+            personalAllowed: true,
+            availableMemories: {},
+            prompt: '助手',
+            readable: {'file_table', 'get_erke'});
+        final packet = context.messages([next.userMessage], []);
+        expect(jsonEncode(packet), isNot(contains(first)));
+        expect(context.figures.present(patch), figureError);
+      }
+    });
+
+    test('旧记录中的截断声明和未闭合受限图不带回正文', () {
+      for (final body in [
+        '{@const data_1_get_erke={"note":"$hiddenValue"',
+        '{@const data_1_get_water_status={"note":"$hiddenValue"}}\n<text>未结束',
+      ]) {
+        final saved = AgentTurn('历史').toJson();
+        final old =
+            AgentTurn.fromJson({...saved, 'answer': '说明\n~~~figure\n$body'});
+        expect(old.answer, contains('说明'));
+        expect(old.answer, isNot(contains(hiddenValue)));
+      }
+    });
+  });
+
+  testWidgets('旧记录增加一列隐藏标记不改变可见图表、读屏或导出像素', (t) async {
+    Future<List<int>> render(Map<String, Object> row) async {
+      final source = '<chart data={[${jsonEncode(row)}]} $chartFields/>';
+      final edge = GlobalKey();
+      final area = RepaintBoundary(
+        key: edge,
+        child: Semantics(
+          container: true,
+          child: SizedBox(width: 288, child: FigureView(source)),
+        ),
+      );
+      await t.pumpWidget(_page(area, scale: 1.3, dark: true));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(find.text(figureError), findsNothing);
+      final boundary =
+          edge.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      expect(boundary.size.height, greaterThan(100));
+      final spoken = t.getSemantics(find.byKey(edge)).toStringDeep();
+      expect(spoken, isNot(contains(hiddenColumn)));
+      expect(spoken, isNot(contains(hiddenValue)));
+      return (await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          return bytes!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    final plain = await render(visibleRow);
+    expect(await render(syntheticRow), orderedEquals(plain));
+  });
+
+  test('图解语言 v1 的空值、数值和错误边界', () {
+    final parser = FigureParser();
+    for (final e in expressionOutputs.entries) {
+      final node =
+          parser.parse('<text>{${e.key}}</text>').evaluate().nodes.single;
+      expect(node.text, e.value, reason: e.key);
+    }
+    expect(
+        () => parser.parse(textDivision).evaluate(),
+        throwsA(isA<FigureLangException>()
+            .having((e) => e.message, '除零', contains('除数为零'))));
+    for (final e in expressionErrors.entries) {
+      expect(
+        () => parser.parse(e.value).evaluate(),
+        throwsA(isA<FigureLangException>().having((err) => err.line, '行号', 1)),
+        reason: e.key,
+      );
+    }
+  });
+
+  test('旧图重放只向图表节点交付选定列，错误也不回显隐藏列名', () {
+    final parser = FigureParser();
+    final input = '<chart data={[${jsonEncode(syntheticRow)}]} $chartFields/>';
+    final props = parser.parse(input).evaluate().nodes.single.props;
+    expect(props.toString(), isNot(contains(hiddenValue)));
+    expect(props.toString(), isNot(contains(hiddenColumn)));
+    final chart = props['chart'] as FigureChartData;
+    expect(chart.labels, ['实践']);
+    expect(chart.series.single.values, [2]);
+    expect(chart.series.single.label, '已修');
+    for (final field in ['类别', '已修']) {
+      expect(
+        () => parser
+            .parse(input.replaceFirst(
+                chartFields, chartFields.replaceFirst(field, '不存在')))
+            .evaluate(),
+        throwsA(isA<FigureLangException>().having(
+            (err) => err.message, '错误反馈', isNot(contains(hiddenColumn)))),
+      );
+    }
+  });
+
+  test('宿主选列先于工具、求值与历史绑定，撤权后旧图不可引用', () async {
+    final csv = AgentCsv.parse(syntheticCsv).select({0, 1});
+    final tool = csv.tools({'file_table': '取表'}, true).single;
+    final result = await tool.execute({
+      'columns': [1, 2]
+    });
+    final host = AgentFigures(true);
+    final observed = host.observe(tool.name, result);
+    const chart = '<chart data={data_1_file_table.rows} $chartFields/>';
+    final source = host.present('~~~figure\n$chart\n~~~');
+    for (final text in [
+      csv.directory,
+      result,
+      observed,
+      source,
+      copyAgentAnswer(source)
+    ]) {
+      expect(text, isNot(contains(hiddenColumn)));
+      expect(text, isNot(contains(hiddenValue)));
+    }
+    expect(jsonDecode(observed)['rows'], [visibleRow]);
+    expect(copyAgentAnswer(source), contains('实践'));
+    final denied = AgentFigures(true);
+    final history = denied.history(source, answerFences(source).single, {});
+    expect(history, isNot(contains('实践')));
+    denied.originalInWindow = true;
+    expect(denied.present('~~~figure\n$chart\n~~~'), isNot(contains('实践')));
+    expect(
+        host.present('~~~figure\n{@const data_1_file_table=[]}\n$chart\n~~~'),
+        contains(figureError));
+  });
+
+  for (final graph in [traceSolo, traceNetwork]) {
+    testWidgets('${graph['title']} 的曲线、端点和高亮保持原始边序', (t) async {
+      final source = '```trace\n${jsonEncode(graph)}\n```';
+      await t.pumpWidget(_page(
+        AgentAnswer(AgentFigures(true).present(source), streaming: false),
+        scale: 1.6,
+        dark: true,
+      ));
+      await t.pumpAndSettle();
+      final edges = graph['edges'] as List;
+      Semantics edge(int i) =>
+          t.widget<Semantics>(find.byKey(ValueKey('trace-edge-$i')));
+      for (var i = 0; i < edges.length; i++) {
+        expect(edge(i).properties.selected, isFalse);
+      }
+      final paints = find.descendant(
+        of: find.byType(TraceDiagram),
+        matching: find.byType(CustomPaint),
+      );
+      final canvas = TestRecordingCanvas();
+      for (final element in paints.evaluate()) {
+        final widget = element.widget as CustomPaint;
+        widget.painter?.paint(canvas, t.getSize(find.byWidget(widget)));
+      }
+      final heights = <double>{};
+      final lines = <(Offset, Offset)>{};
+      for (final call in canvas.invocations) {
+        final args = call.invocation.positionalArguments;
+        if (call.invocation.memberName == #drawPath) {
+          final box = (args.first as Path).getBounds();
+          expect(box.isFinite, isTrue);
+          if (box.height > 20) heights.add(box.height.roundToDouble());
+        }
+        if (call.invocation.memberName == #drawLine) {
+          final a = args[0] as Offset, b = args[1] as Offset;
+          expect(a.isFinite && b.isFinite, isTrue);
+          lines.add((a, b));
+        }
+      }
+      expect(heights, hasLength(graph == traceSolo ? 1 : 2));
+      expect(lines, hasLength(graph == traceSolo ? 0 : 3));
+      await _activate(t, find.byKey(const ValueKey('trace-next')));
+      final selected = graph == traceSolo ? [0] : [2, 3, 4];
+      for (var i = 0; i < edges.length; i++) {
+        expect(edge(i).properties.selected, selected.contains(i));
+      }
+      if (graph == traceNetwork) {
+        expect(edge(0).properties.label, contains('甲 → 甲'));
+        expect(edge(2).properties.label, contains('休息'));
+        expect(edge(3).properties.label, contains('乙 → 甲'));
+        expect(edge(4).properties.label, contains('骑行'));
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
+
   const trace = '```trace\n'
       '{"title":"纸桥推演","kind":"table","cols":2,"parameter":"纸张数","cases":['
       '{"name":"单张","initial":["左","右"],"steps":['
@@ -89,7 +423,8 @@ void main() {
     expect(find.text('哪边会折起？'), findsOneWidget);
     for (final bad in [
       trace.substring(0, trace.length - 3),
-      trace.replaceFirst('"answer":0', '"answer":8')
+      trace.replaceFirst('"answer":0', '"answer":8'),
+      trace.replaceFirst('{"title"', '{"version":2,"title"')
     ]) {
       await show(bad);
       expect(find.byType(TraceView), findsNothing);

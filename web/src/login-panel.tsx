@@ -179,7 +179,7 @@ export function LoginPanel({ initialAccount = "", onAuthenticated, onRegister, o
         </div>
         <div className="auth-field">
           <label htmlFor={`${id}-password`}>密码</label>
-          <div className="auth-input"><Icon name="lock" size={18} /><input id={`${id}-password`} name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required maxLength={1024} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} placeholder={readingPassword ? "正在读取保存的密码…" : "请输入密码"} value={password} onChange={event => { selection.current++; fromSaved.current = undefined; setReadingPassword(false); setPassword(event.target.value); setError(""); }} />
+          <div className="auth-input"><Icon name="lock" size={18} /><input id={`${id}-password`} name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required maxLength={1024} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} placeholder={readingPassword ? "正在读取保存的密码…" : "请输入密码"} value={password} onChange={event => { edited.current = true; selection.current++; fromSaved.current = undefined; setReadingPassword(false); setPassword(event.target.value); setError(""); }} />
             <button className="auth-input-action" type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}><Icon name={showPassword ? "eye-off" : "eye"} size={18} /></button>
           </div>
         </div>

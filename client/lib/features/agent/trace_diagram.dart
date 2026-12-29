@@ -203,7 +203,18 @@ class TraceDiagram extends StatelessWidget {
         count == 1 ? 0.0 : spacing / (2 * math.sin(math.pi / count));
     final rx = math.max(minRadius, (math.min(width, 440) - diameter - 12) / 2);
     final ry = count <= 2 ? 0.0 : math.max(minRadius, rx * .6);
-    final pad = data.edges.any((e) => e.from == e.to) ? 36.0 : 0.0;
+    // 每个自环独占一条弧，三次贝塞尔曲线最高处是控制点高度的 3/4。
+    final loops = <int, int>{};
+    final heights = <int, double>{};
+    var pad = 0.0;
+    for (final (i, e) in data.edges.indexed) {
+      if (e.from != e.to) continue;
+      final lane = loops[e.from] ?? 0;
+      loops[e.from] = lane + 1;
+      final height = 44.0 + lane * 12;
+      heights[i] = height;
+      pad = math.max(pad, height * .75);
+    }
     final size = Size(2 * rx + diameter + 12,
         2 * ry + diameter + 12 + (count < 3 ? pad : 2 * pad));
     final center = Offset(size.width / 2, ry + radius + 6 + pad);
@@ -281,7 +292,7 @@ class TraceDiagram extends StatelessWidget {
       ]));
     }
 
-    final segments = <(Offset, Offset)>[];
+    final segments = <(Offset, Offset, double)>[];
     final labels = <Widget>[];
     final outside = <Widget>[];
     final occupied = [
@@ -317,7 +328,7 @@ class TraceDiagram extends StatelessWidget {
       if (edge.from == edge.to) {
         final above = count < 3 || a.dy <= center.dy;
         final anchor = a + Offset(0, (above ? -1 : 1) * (radius - 1));
-        segments.add((anchor, anchor));
+        segments.add((anchor, anchor, above ? -heights[i]! : heights[i]!));
         outside.add(badge(description));
         continue;
       }
@@ -335,7 +346,7 @@ class TraceDiagram extends StatelessWidget {
           Offset(-unit.dy, unit.dx) * (edge.from < edge.to ? lane : -lane);
       final gap = unit * (math.sqrt(radius * radius - lane * lane) + 2);
       final start = a + shift + gap, end = b + shift - gap;
-      segments.add((start, end));
+      segments.add((start, end, 0));
 
       // 不让权值遮住节点或互相覆盖。密集边和长文本改在画布下逐条对应。
       final extent = measure(edge.label, small);
@@ -441,20 +452,23 @@ List<int> _ring(int count, List<TraceEdge> edges) {
 
 // 环的两端落在同一顶点外缘，箭头沿曲线末端的切线进入顶点。
 void _drawLoop(
-    Canvas canvas, Paint paint, Offset anchor, bool above, bool directed) {
+    Canvas canvas, Paint paint, Offset anchor, double height, bool directed) {
   canvas.save();
   canvas.translate(anchor.dx, anchor.dy);
-  if (!above) canvas.scale(1, -1);
   final arc = Path()
     ..moveTo(-11, 0)
-    ..cubicTo(-29, -44, 29, -44, 11, 0);
+    ..cubicTo(-29, height, 29, height, 11, 0);
   canvas.drawPath(arc, paint..style = PaintingStyle.stroke);
   paint.style = PaintingStyle.fill;
   if (directed) {
+    final tangent = Offset(18, height);
+    final unit = tangent / tangent.distance;
+    final base = const Offset(11, 0) + unit * 9;
+    final wing = Offset(-unit.dy, unit.dx) * 4.5;
     final arrow = Path()
       ..moveTo(11, 0)
-      ..lineTo(10.5, -10)
-      ..lineTo(19, -7)
+      ..lineTo((base + wing).dx, (base + wing).dy)
+      ..lineTo((base - wing).dx, (base - wing).dy)
       ..close();
     canvas.drawPath(arrow, paint);
   }
@@ -463,7 +477,7 @@ void _drawLoop(
 
 class _Edges extends CustomPainter {
   const _Edges(this.segments, this.links, this.directed, this.ink, this.muted);
-  final List<(Offset, Offset)> segments;
+  final List<(Offset, Offset, double)> segments;
   final List<int> links;
   final bool directed;
   final Color ink, muted;
@@ -475,13 +489,13 @@ class _Edges extends CustomPainter {
       ...segments.asMap().keys.where((i) => !links.contains(i)),
       ...links
     ]) {
-      final (start, end) = segments[i];
+      final (start, end, loop) = segments[i];
       final selected = links.contains(i);
       paint
         ..strokeWidth = selected ? 3.2 : 1.6
         ..color = selected ? ink : muted;
-      if (start == end) {
-        _drawLoop(canvas, paint, start, start.dy < size.height / 2, directed);
+      if (loop != 0) {
+        _drawLoop(canvas, paint, start, loop, directed);
         continue;
       }
       if (!directed) {

@@ -4,11 +4,11 @@ import 'package:agent_core/agent_core.dart';
 import '../../models/campus_timeline.dart';
 import 'agent_attachment.dart';
 import 'agent_consent.dart';
+import 'agent_figures.dart' show agentDeviceHistorySources, archivedAgentAnswer;
 import 'agent_memory.dart' show recallName;
 import 'agent_skills.dart';
 import 'agent_store.dart';
 import 'agent_study.dart';
-import 'figure/blocks.dart';
 import 'lesson.dart';
 
 String weekday(DateTime day) => '周${'一二三四五六日'[day.weekday - 1]}';
@@ -128,41 +128,82 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
     ];
   }
   final names = turn.steps.where((s) => s.success == true).map((s) => s.name);
-  final questions = turns.reversed
-      .take(3)
-      .map((t) => t.question.replaceAll(RegExp(r'[\s，。、！？,.!?]'), ''));
-  bool asked(String pattern) => questions.any(RegExp(pattern).hasMatch);
+  // 仅用本机记录的成功调用判断已经覆盖的时间范围与明细。
+  // 不从措辞猜测意图。旧记录没有查询参数时，宁可少给建议。
+  final recent = turns.reversed.take(3);
+  final queries = recent.expand((t) => t.queries);
+  Iterable<Map> arguments(String name) sync* {
+    for (final query in queries) {
+      if (query['name'] != name || query['arguments'] is! String) continue;
+      try {
+        final args = jsonDecode(query['arguments']);
+        if (args is Map) yield args;
+      } on FormatException {
+        // 早期记录可能缺少完整参数。
+      }
+    }
+  }
+
+  final now = DateTime.now();
+  DateTime day(int offset) => DateTime(now.year, now.month, now.day + offset);
+  bool covered(String name, int start, int days) => arguments(name).any((args) {
+        final from = DateTime.tryParse('${args['from']}')?.toLocal();
+        final to = DateTime.tryParse('${args['to']}')?.toLocal();
+        if (from == null || to == null || !to.isAfter(from)) return false;
+        // 单日与整周是不同的问题。以查询起止日判断，不依赖具体小时。
+        final first = day(start);
+        final last = day(start + days - 1);
+        return !from.isBefore(first) &&
+            from.isBefore(day(start + 1)) &&
+            to.isAfter(last) &&
+            !to.isAfter(day(start + days));
+      });
+  final asked = recent.map((t) => t.question.trim()).toSet();
+  List<String> suggest(List<String> items) =>
+      items.where((s) => !asked.contains(s)).take(2).toList();
+
+  // 旧记录不再保留筛选条件，恢复后不猜测刚才查过的范围。
+  bool hasScope(String name) =>
+      !turn.queries.any((q) => q['name'] == name && q['arguments'] == null);
   if (names.contains('get_erke')) {
-    return [
+    return suggest([
       if (visual &&
           turn.answer.contains('```figure') &&
           turn.answer.contains(RegExp(r'<chart\s+type="bar"')) &&
           turn.answer.contains(RegExp(r'data_\d+_get_erke\b')))
-        '改成折线图',
-      if (!asked('缺|还差|没修')) '我还差哪几项学分？',
-      if (!asked('活动')) '有哪些近期活动？',
-    ];
+        '重新查二课学分，画成折线图',
+      if (hasScope('get_erke') &&
+          !arguments('get_erke').any((a) => a.containsKey('category')))
+        '我还差哪几项学分？',
+      if (hasScope('get_erke') &&
+          !arguments('get_erke')
+              .any((a) => a.containsKey('offset') || a.containsKey('query')))
+        '我最近参加了哪些活动？',
+    ]);
   }
-  if (names.contains('get_laundry_status') && !asked('进度|剩余|还要多久')) {
-    return ['我的洗衣进度怎么样了？'];
+  if (names.contains('get_laundry_status') &&
+      hasScope('get_laundry_status') &&
+      !arguments('get_laundry_status').any((a) => a['view'] == 'orders')) {
+    return suggest(['我的洗衣进度怎么样了？']);
   }
-  if (names.contains('find_free_slots')) {
-    return [
-      if (!asked('后天|后日')) '后天呢？',
-      if (!asked(r'^(?!.*[上下]个?(周|星期|礼拜)).*'
-          r'(最(有空|空|闲|清闲|轻松)|课最少|最少课|'
-          r'(空|闲|自由时间).*最[多长]|最[多长].*[空闲])'))
-        '这周哪天最空？'
-    ];
+  if (names.contains('find_free_slots') &&
+      arguments('find_free_slots').isNotEmpty) {
+    return suggest([
+      if (!covered('find_free_slots', 2, 1)) '后天呢？',
+      if (!covered('find_free_slots', 1 - now.weekday, 7)) '这周哪天最空？',
+    ]);
   }
-  if (names.contains('get_exams')) {
-    return [if (!asked('最近|最早|先考|下一[场门次]|第[一1][场门]')) '哪门最近？'];
+  if (names.contains('get_exams') && arguments('get_exams').isNotEmpty) {
+    return suggest(['按考试时间帮我排个复习顺序']);
   }
-  if (names.contains('search_competitions')) {
-    return [if (!asked('大[一1]|新生|一年级')) '哪些适合大一？'];
+  if (names.contains('search_competitions') &&
+      arguments('search_competitions').any((a) => !a.containsKey('query'))) {
+    return suggest(['这些竞赛有哪些报名限制？']);
   }
-  if (names.contains('get_schedule')) {
-    return [if (!asked('明天|明日|明早|明晚')) '明天的课呢？'];
+  if (names.contains('get_schedule') &&
+      arguments('get_schedule').isNotEmpty &&
+      !covered('get_schedule', 1, 1)) {
+    return suggest(['明天的课呢？']);
   }
   return const [];
 }
@@ -226,6 +267,45 @@ class AgentTurn {
   String? recipient;
   final queries = <Data>[];
 
+  static const _devices = agentDeviceHistorySources;
+
+  // 设备反馈与标价有时效。明细只在本轮交付，历史保留可核对的来源，
+  // 没有经过当前投影的旧缓存同样不能带着整页记录再次出站。
+  static bool _summaryOnly(Object? name) =>
+      _devices.contains(name) || name == 'get_erke';
+
+  static Data _historyQuery(Data query, {bool inMemory = false}) {
+    final name = query['name'];
+    if (!_summaryOnly(name)) return query;
+    final data = query['data'];
+    return {
+      'name': name,
+      'queried_at': query['queried_at'],
+      // 当前界面能按已查范围去重。持久化与读取旧档均只保留允许的字段。
+      if (inMemory) 'arguments': query['arguments'],
+      'data': _devices.contains(name)
+          ? {'source': '历史设备查询，当前情况需要重新查询'}
+          : {
+              if (data is Map && data.containsKey('count'))
+                'scope': '活动数量按当时的查询条件统计，明细和筛选条件未回放',
+              if (data is Map)
+                for (final key in [
+                  'source',
+                  'synced_at',
+                  'refresh_error',
+                  'partial',
+                  'year',
+                  'earned',
+                  'required',
+                  'gap',
+                  'percentage',
+                  'count',
+                ])
+                  if (data.containsKey(key)) key: data[key],
+            }
+    };
+  }
+
   // 只留实际执行成功的查询。重建协议时不允许旧记录插入角色、指令或推理。
   void captureQueries(List<Data> history, bool Function(String) readable) {
     if (attached) return;
@@ -242,7 +322,10 @@ class AgentTurn {
         final result = jsonDecode(row['content']);
         if (result is Map) result.remove('figure_ref');
         if (result is Map &&
-            (result.containsKey('error') || result['status'] != null)) {
+            (result.containsKey('error') ||
+                result['reused'] == true ||
+                result['already_queried'] == true ||
+                result['status'] != null)) {
           continue;
         }
         final step = completed.where((s) => s.name == name).firstOrNull;
@@ -258,9 +341,10 @@ class AgentTurn {
     }
     var left = 16384;
     for (final query in results.reversed) {
-      final size = utf8.encode(jsonEncode(query)).length;
+      final retained = _historyQuery(query, inMemory: true);
+      final size = utf8.encode(jsonEncode(retained)).length;
       if (size > left) continue;
-      queries.insert(0, query);
+      queries.insert(0, retained);
       left -= size;
     }
   }
@@ -304,6 +388,17 @@ class AgentTurn {
 
   bool get attached => photos.isNotEmpty || file != null;
 
+  // 明细也会出现在模型写的正文里。附件轮没有查询快照，旧记录也会缺步骤。
+  // 只看本轮实际读过的来源，不能因为追问继承了授权标记而丢掉后续普通回答。
+  bool get summaryOnlyAnswer =>
+      steps.any((s) => s.success == true && _summaryOnly(s.name)) ||
+      queries.any((q) => _summaryOnly(q['name']));
+
+  // 同一轮里，模型可能把刚查到的明细填入其他工具的参数，结果也会转述它。
+  List<Data> get replayQueries => summaryOnlyAnswer
+      ? queries.where((q) => _summaryOnly(q['name'])).toList()
+      : queries;
+
   List<Data> history(
       {String? historyAnswer, List<Data> replay = const [], int index = 0}) {
     if (!done || error != null) return const [];
@@ -338,7 +433,9 @@ class AgentTurn {
               'type': 'function',
               'function': {
                 'name': query['name'],
-                'arguments': query['arguments']
+                // 本机追问去重用的机位和活动筛选条件不随历史摘要出站。
+                'arguments':
+                    _summaryOnly(query['name']) ? '{}' : query['arguments']
               }
             }
           ]
@@ -352,7 +449,9 @@ class AgentTurn {
       ],
       {
         'role': 'assistant',
-        'content': historyAnswer ?? summarizeTraces(answer)
+        'content': summaryOnlyAnswer
+            ? '〔上次回答涉及限本轮查看的数据，明细需要重新查询〕'
+            : archivedAgentAnswer(historyAnswer ?? answer)
       },
       if (checked.isNotEmpty)
         {
@@ -365,7 +464,7 @@ class AgentTurn {
   /// 存入本机历史。思考过程、照片和文件正文不保存，提案过期后也不能再执行。
   Data toJson() => {
         'question': question,
-        'answer': summarizeTraces(answer),
+        'answer': archivedAgentAnswer(answer),
         if (study != null) 'studyPath': study!.toJson(),
         if (lesson != null) 'lesson': lesson,
         if (mistakes != null) 'mistakes': mistakes,
@@ -379,7 +478,8 @@ class AgentTurn {
             'personal': personal,
             if (deviceData) 'devices': true,
             if (recipient != null) 'recipient': recipient,
-            if (queries.isNotEmpty) 'queries': queries,
+            if (replayQueries case final saved when saved.isNotEmpty)
+              'queries': [for (final query in saved) _historyQuery(query)],
             'memories': memorySources.toList(),
           },
         'steps': [
@@ -387,12 +487,16 @@ class AgentTurn {
             {
               'label': s.label,
               'name': s.name,
-              'query': s.name == recallName ? '' : s.query,
+              'query': s.name == recallName ||
+                      summaryOnlyAnswer ||
+                      _summaryOnly(s.name)
+                  ? ''
+                  : s.query,
               'round': s.round,
               'ok': s.success,
               'skipped': s.skipped,
-              'detail': s.detail,
-              'source': s.source
+              'detail': _devices.contains(s.name) ? '' : s.detail,
+              'source': _devices.contains(s.name) ? '' : s.source
             }
         ],
         'cards': cards,
@@ -407,7 +511,7 @@ class AgentTurn {
         lostPhotos: data['photos'], lostFile: data['file'])
       ..watch.stop()
       ..done = true
-      ..answer = summarizeTraces(data['answer'])
+      ..answer = archivedAgentAnswer(data['answer'])
       ..lesson = data['lesson']
       ..mistakes = (data['mistakes'] as List?)?.cast<int>()
       .._elapsed = Duration(milliseconds: data['ms'])
@@ -445,22 +549,26 @@ class AgentTurn {
       turn.personal = sources['personal'];
       turn.deviceData = sources['devices'] == true ||
           (data['steps'] as List)
-              .any((s) => s['ok'] == true && s['name'] == 'get_laundry_status');
+              .any((s) => s['ok'] == true && _devices.contains(s['name']));
       turn.recipient = sources['recipient'];
-      turn.queries.addAll(List<Data>.from(sources['queries'] ?? const []));
+      turn.queries.addAll(
+          List<Data>.from(sources['queries'] ?? const []).map(_historyQuery));
+      turn.deviceData |= turn.queries.any((q) => _devices.contains(q['name']));
       turn.memorySources.addAll(List<int>.from(sources['memories']));
     }
     turn.receipts.addAll(List<Data>.from(data['results']));
     for (final s in data['steps']) {
       turn.steps.add(AgentStep(s['label'],
           name: s['name'],
-          query: s['name'] == recallName ? '' : s['query'],
+          query: s['name'] == recallName || _summaryOnly(s['name'])
+              ? ''
+              : s['query'],
           round: s['round'])
         ..finish(s['ok'])
         ..saved = true
         ..skipped = s['skipped']
-        ..detail = s['detail']
-        ..source = s['source']);
+        ..detail = _devices.contains(s['name']) ? '' : s['detail']
+        ..source = _devices.contains(s['name']) ? '' : s['source']);
     }
     turn.cards.addAll(Map<String, Object>.from(data['cards']));
     turn.sourceNotes.addAll(Map<String, String>.from(data['sources']));
@@ -497,6 +605,11 @@ class AgentTurn {
         } else if (data case {'source': 'live', 'synced_at': String date}) {
           sourceNotes[source] = '$label · 学校实时数据（$date）';
         }
+      }
+      if (sources case {
+        'academic_situation': {'source': 'cache', 'synced_at': String date}
+      }) {
+        sourceNotes['academic_situation'] = '官方绩点未更新，使用 $date 的缓存';
       }
       missing[name] = [
         if (name == 'get_erke' &&

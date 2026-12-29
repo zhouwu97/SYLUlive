@@ -40,6 +40,7 @@ class _CompetitionCapabilityProfileScreenState
   bool _profileLoading = true;
   bool _accessLoading = true;
   bool _savingAccess = false;
+  int _accessSerial = 0;
   String? _profileError;
   String? _accessError;
   int _loadSerial = 0;
@@ -101,14 +102,15 @@ class _CompetitionCapabilityProfileScreenState
   }
 
   Future<void> _loadAIAccess() async {
-    final account = widget.accountKey;
+    if (_savingAccess) return;
+    final serial = ++_accessSerial;
     setState(() {
       _accessLoading = true;
       _accessError = null;
     });
     try {
       final response = await widget.repository.aiAccess();
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
           Map<String, dynamic>.from(response.data as Map),
@@ -116,42 +118,51 @@ class _CompetitionCapabilityProfileScreenState
         _accessLoading = false;
       });
     } catch (error) {
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
+        _aiAccess = null;
         _accessLoading = false;
         _accessError = error is DioException
-            ? AppFeedback.dioErrorMessage(error, fallback: 'AI 授权状态读取失败')
+            ? AppFeedback.dioErrorMessage(error, fallback: '暂时无法确认当前设置，请重试')
             : 'AI 授权状态解析失败';
       });
     }
   }
 
   Future<void> _setAIAccess(bool enabled) async {
-    if (_savingAccess) return;
+    if (_savingAccess || _accessLoading) return;
+    final serial = ++_accessSerial;
     setState(() => _savingAccess = true);
     try {
       final response = await widget.repository.setAiAccess(enabled);
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
+      final confirmed = CompetitionCapabilityAIAccess.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+        expected: enabled,
+      );
       setState(() {
-        _aiAccess = CompetitionCapabilityAIAccess.fromJson(
-          Map<String, dynamic>.from(response.data as Map),
-        );
+        _aiAccess = confirmed;
       });
       AppFeedback.showSnackBar(
         context,
         enabled ? '已允许 AI 解释竞赛匹配' : '已关闭 AI 竞赛匹配解释',
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
       AppFeedback.showSnackBar(
         context,
         error is DioException
             ? AppFeedback.dioErrorMessage(error, fallback: '授权设置失败')
-            : '授权设置失败',
+            : '未收到有效的授权回执，正在核对当前设置',
         isError: true,
       );
+      // 服务端可能已经保存。只复核当前值，不重复提交。
+      _savingAccess = false;
+      await _loadAIAccess();
     } finally {
-      if (mounted) setState(() => _savingAccess = false);
+      if (mounted && serial == _accessSerial) {
+        setState(() => _savingAccess = false);
+      }
     }
   }
 
@@ -219,11 +230,20 @@ class _CompetitionCapabilityProfileScreenState
   }
 
   Widget _buildAIAccess(bool isDark) {
-    if (_accessError != null && _aiAccess == null) {
+    if (_accessLoading) {
+      return const SettingsSection(children: [
+        SettingsTile(
+          title: '允许 AI 解释竞赛匹配',
+          subtitle: '正在读取授权状态',
+        ),
+      ]);
+    }
+    final access = _aiAccess;
+    if (access == null) {
       return SettingsSection(children: [
         SettingsTile(
           title: 'AI 授权状态读取失败',
-          subtitle: _accessError!,
+          subtitle: _accessError,
           value: '重试',
           onTap: _loadAIAccess,
         ),
@@ -237,10 +257,8 @@ class _CompetitionCapabilityProfileScreenState
         maxSubtitleLines: 5,
         trailing: SettingsSwitch(
           key: const Key('competition-capability-ai-access'),
-          value: _aiAccess?.enabled ?? false,
-          onChanged: _savingAccess || _accessLoading || _aiAccess == null
-              ? null
-              : _setAIAccess,
+          value: access.enabled,
+          onChanged: _savingAccess ? null : _setAIAccess,
         ),
       ),
     ]);
@@ -362,9 +380,12 @@ class _CompetitionCapabilityProfileScreenState
   Future<void> _openPreference() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionPreferenceScreen(
-          repository: widget.repository,
-          accountKey: widget.accountKey,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => CompetitionPreferenceScreen(
+            repository: widget.repository,
+            accountKey: widget.accountKey,
+          ),
         ),
       ),
     );
@@ -374,9 +395,12 @@ class _CompetitionCapabilityProfileScreenState
   Future<void> _openAwards() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionAwardScreen(
-          repository: widget.repository,
-          accountKey: widget.accountKey,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => CompetitionAwardScreen(
+            repository: widget.repository,
+            accountKey: widget.accountKey,
+          ),
         ),
       ),
     );

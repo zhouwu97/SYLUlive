@@ -92,6 +92,9 @@ class _DeviceReads {
   final AgentTools tools;
   final AgentBudget budget;
   bool _askedToScan = false;
+  // 只在本次已授权会话内保留本楼已上线的目录。实时反馈、价格和订单不缓存。
+  final _directoryAge = Stopwatch();
+  List<Washer>? _machines;
 
   bool get _allowed => tools.deviceAccess?.call() == true;
   bool get _active => tools._canReadPersonal && budget.active && _allowed;
@@ -119,6 +122,7 @@ class _DeviceReads {
 
   Future<Data> read(String name, Data args, AgentStep step) async {
     if (!_allowed) {
+      _machines = null;
       return {
         'status': '请先登录沈理校园，再到$_dormPage → 洗衣 → 查看协议确认基础协议',
         'queried_at': DateTime.now().toIso8601String()
@@ -141,6 +145,8 @@ class _DeviceReads {
             await _during(repo.dispose, () => _directory(repo, water, args));
       }
     } on LaundryFailure {
+      // 实时接口也会报告拒绝，后续位置查询须向校园服务重新核实目录。
+      _machines = null;
       result = {'error': '校园设备查询失败，请到$_dormPage核对登录、基础协议和楼栋后重试'};
     } on UjingFailure catch (e) {
       result = {
@@ -183,21 +189,35 @@ class _DeviceReads {
   }
 
   Future<Data> _directory(LaundryRepository repo, bool water, Data args) async {
-    final home = await repo.home();
     _check();
-    final id = home.homeId;
-    if (id == null) {
-      return {'status': '请到$_dormPage点“选择楼栋”设置住处。已在浏览楼栋时点“设为我住的楼”'};
-    }
-    if (!home.buildings.any((b) => b.id == id && b.active)) {
-      return {'status': '该楼栋暂停服务，请到$_dormPage核对'};
+    if (_machines == null ||
+        !tools.access.allowed ||
+        _directoryAge.elapsed >= const Duration(seconds: 15)) {
+      _machines = null;
+      final home = await repo.home();
+      _check();
+      final id = home.homeId;
+      if (id == null) {
+        return {'status': '请到$_dormPage点“选择楼栋”设置住处。已在浏览楼栋时点“设为我住的楼”'};
+      }
+      if (!home.buildings.any((b) => b.id == id && b.active)) {
+        return {'status': '该楼栋暂停服务，请到$_dormPage核对'};
+      }
+      _machines = [
+        for (final w in home.washers)
+          if (w.building == id &&
+              !w.pending &&
+              (w.device == DormDevice.washer || w.device == DormDevice.water))
+            w
+      ];
+      _directoryAge
+        ..reset()
+        ..start();
     }
     final kind = water ? DormDevice.water : DormDevice.washer;
-    final machines = home
-        .machines(kind)
+    final machines = _machines!
         .where((w) =>
-            w.building == id &&
-            !w.pending &&
+            w.device == kind &&
             (args['floor'] == null || args['floor'] == w.floor) &&
             (args['position'] == null || args['position'] == w.position))
         .toList();
@@ -219,6 +239,9 @@ class _DeviceReads {
       if (args['floor'] == null || args['position'] == null) {
         return {...places, 'status': '请从登记位置中指定楼层和机位再查套餐，不要发送设备码'};
       }
+      if (machines.length != 1) {
+        return {'status': '同一位置登记了多台机器，请到$_dormPage扫码核对套餐'};
+      }
       if (machines.single.brand == DormBrand.ujing) {
         return _ujing(machine: machines.single);
       }
@@ -230,11 +253,12 @@ class _DeviceReads {
     final live = await repo.live();
     _check();
     // 与宿舍页的“报空闲”同一时效，响应返回时已满两分钟的不再采用。
-    final cutoff = DateTime.now().subtract(const Duration(minutes: 2));
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(minutes: 2));
     final observations = [
       for (final w in washers)
         if (live.observations[w.code] case final observation?
-            when observation.at.isAfter(cutoff))
+            when observation.at.isAfter(cutoff) && !observation.at.isAfter(now))
           (washer: w, free: observation.free, at: observation.at)
     ];
     final free = observations.where((o) => o.free);
@@ -397,6 +421,7 @@ class _DeviceReads {
       final identifiers = [
         nqt,
         session.profile?.maskedPhone,
+        session.profile?.name,
         device.imei,
         device.id,
         device.org,
@@ -407,15 +432,18 @@ class _DeviceReads {
       return {
         'source': '胖乖生活 · 本次扫码',
         'scope': '可选机位按平台当前提供的时长判断，标价单位为分，实际状态和金额请到吹风页核对',
-        'device': _deviceText(device.name, identifiers),
+        'device':
+            _deviceText(session.redactCredential(device.name), identifiers),
         if (device.shop.isNotEmpty)
-          'shop': _deviceText(device.shop, identifiers),
+          'shop':
+              _deviceText(session.redactCredential(device.shop), identifiers),
         'available_count': available,
         'count': device.sides.length,
         'sides': [
           for (final side in device.sides.take(8))
             {
-              'name': _deviceText(side.name, identifiers),
+              'name':
+                  _deviceText(session.redactCredential(side.name), identifiers),
               'available': side.tiers.isNotEmpty,
               'tiers': [
                 for (final tier in side.tiers.take(16))

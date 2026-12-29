@@ -244,19 +244,23 @@ class _TraceBlock extends StatefulWidget {
 }
 
 class _TraceBlockState extends State<_TraceBlock> {
-  late TraceLesson? lesson = TraceLesson.parse(widget.source);
+  late TraceRead result = TraceLesson.read(widget.source);
 
   @override
   void didUpdateWidget(_TraceBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source) {
-      lesson = TraceLesson.parse(widget.source);
+      result = TraceLesson.read(widget.source);
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      lesson == null ? const Text(traceError) : TraceView(lesson: lesson!);
+  Widget build(BuildContext context) {
+    final (:lesson, :error) = result;
+    return lesson == null
+        ? Text(error ?? traceError)
+        : TraceView(lesson: lesson);
+  }
 }
 
 class _Prose extends StatelessWidget {

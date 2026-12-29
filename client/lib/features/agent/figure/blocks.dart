@@ -3,7 +3,7 @@ import '../lesson.dart';
 import '../trace_lesson.dart';
 
 const figureError = '这张图解暂时无法显示';
-const traceError = '推演数据不完整或格式有误，请点「重新回答」重试。';
+const traceError = TraceLesson.invalidMessage;
 
 class AnswerFence {
   const AnswerFence(
@@ -55,9 +55,10 @@ String replaceFigures(String text, String Function(AnswerFence)? replace) {
     if (!fence.trace && !(fence.figure && replace != null)) continue;
     buf.write(text.substring(start, fence.start));
     if (fence.trace) {
-      final lesson = fence.closed ? TraceLesson.parse(fence.body) : null;
+      final result = fence.closed ? TraceLesson.read(fence.body) : null;
+      final lesson = result?.lesson;
       buf.write(lesson == null
-          ? traceError
+          ? result?.error ?? traceError
           : '〔互动推演 · ${lesson.title} · ${lesson.cases.length} 组输入，步骤与作答未保留〕');
     } else {
       buf.write(replace!(fence));

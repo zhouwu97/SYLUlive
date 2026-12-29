@@ -106,23 +106,18 @@ class PhysicalDataSyncService {
       if (isCurrent?.call() == false) {
         return const PhysicalDataSyncResult.failure('session_changed');
       }
-      final body = _decodeMap(response.data);
-      final data = body?['data'];
-      if (response.statusCode != 200 || data is! Map) {
+      final data = decodeScores(response.data);
+      if (response.statusCode != 200 || data == null) {
         return const PhysicalDataSyncResult.failure('physical_refresh_failed');
       }
-      final rawScores = data['data_arr'];
-      final scores = rawScores is List
-          ? rawScores.whereType<Map>().map(_normalizeScore).toList()
-          : <Map<String, dynamic>>[];
       await PhysicalCacheStore(
         appUserId: appUserId,
         sourceAccountId: sourceAccountId,
       ).writeYear(year, <String, dynamic>{
         'fetched_at': DateTime.now().toUtc().toIso8601String(),
-        'total_grade': data['total_grade']?.toString() ?? '',
-        'total_score': _number(data['total_score']),
-        'scores': scores,
+        'total_grade': data.grade,
+        'total_score': data.total,
+        'scores': data.rows.whereType<Map>().map(_normalizeScore).toList(),
       });
       return PhysicalDataSyncResult.success(year);
     } on DioException {
@@ -182,6 +177,22 @@ class PhysicalDataSyncService {
       userId: userId,
       token: token == null || token.isEmpty ? userId : token,
       schoolYear: schoolYear,
+    );
+  }
+
+  // 手动查询和后台同步写入同一学年。业务失败或缺少总分时不可把旧分覆盖为零。
+  static ({double total, String grade, List rows})? decodeScores(Object? value) {
+    final body = _decodeMap(value);
+    final status = body?['status'];
+    final data = body?['data'];
+    if (data is! Map || status != null && status != 'PASS') return null;
+    final total = double.tryParse(data['total_score']?.toString() ?? '');
+    if (total == null || !total.isFinite) return null;
+    final rows = data['data_arr'];
+    return (
+      total: total,
+      grade: data['total_grade']?.toString() ?? '',
+      rows: rows is List ? rows : const [],
     );
   }
 

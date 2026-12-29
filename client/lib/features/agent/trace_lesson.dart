@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+part 'trace_core_v1.dart';
+
+typedef TraceRead = ({TraceLesson? lesson, String? error});
+
 /// 模型只描述有限的状态序列。渲染器不执行代码，也不根据标题猜学习意图。
 class TraceLesson {
   const TraceLesson._(this.title, this.kind, this.parameter, this.cases);
@@ -17,250 +21,61 @@ class TraceLesson {
 每步给完整等长的新 values 和解释 why，可用 active 标记格或点、links 标记边，均为下标数组。预测同时给 ask、2~6 个不同 choices 和正确下标 answer，并列可答任一项时用下标数组。需要调参数时在顶层给 parameter 名称，给至少两个不同输入的 cases，用 name 表示参数值，各自从头推演。每次选关键的 2~8 步，先验算，禁止脚本和外链。
 ''';
 
-  static TraceLesson? parse(String source) {
-    if (source.length > 32768) return null;
-    try {
-      final root = jsonDecode(source);
-      if (root is! Map<String, dynamic>) return null;
-      // 单组推演有时直接给出 initial 和 steps。其余字段仍交给同一个严格解析器。
-      const meta = {'title', 'kind', 'parameter', 'cols'};
-      final List<dynamic> rows;
-      if (root.containsKey('cases')) {
-        _fields(root, const {...meta, 'cases'});
-        rows = _list(root['cases'], 1, 8);
-      } else {
-        final single = Map<String, dynamic>.of(root)
-          ..removeWhere((key, _) => meta.contains(key));
-        rows = [single];
-      }
-      final kind = _text(root['kind'], 8);
-      if (!const {'array', 'table', 'graph'}.contains(kind)) return null;
-      // 多组表格可以共享列数，不能让冲突的列数悄悄改变单元格的位置。
-      final columns = root['cols'];
-      if (root.containsKey('cols') && (kind != 'table' || columns is! int)) {
-        return null;
-      }
-      final cases = [
-        for (final item in rows) TraceCase._parse(item, kind, columns),
-      ];
-      if (cases.map((c) => c.name).toSet().length != cases.length ||
-          cases.expand((c) => c.steps).length > 80) {
-        return null;
-      }
-      return TraceLesson._(
-        _text(root['title'], 80),
-        kind,
-        _text(root['parameter'] ?? '输入', 36),
-        List.unmodifiable(cases),
-      );
-    } on FormatException {
-      return null;
+  static const invalidMessage = '推演数据不完整或格式有误，请点「重新回答」重试。';
+
+  /// 旧记录不带版本号。宿主若尚不能画自环，整段回退到文字提示。
+  static TraceLesson? parse(String source, {bool supportsSelfLoops = true}) =>
+      read(source, supportsSelfLoops: supportsSelfLoops).lesson;
+
+  static TraceRead read(String source, {bool supportsSelfLoops = true}) {
+    const invalid = (lesson: null, error: invalidMessage);
+    if (source.length > 32768) return invalid;
+    // 仅用加引号的副本验证建议是否可行。下标等必须是整数，不能建议改成字符串。
+    final checked = source.replaceAllMapped(_tokens, _quoteIfRounded);
+    final lesson = _parseTrace(checked, supportsSelfLoops: supportsSelfLoops);
+    if (lesson == null) return invalid;
+    if (checked != source) {
+      return (lesson: null, error: '推演中的数字超出显示精度，请让助手将这些数字写成带双引号的字符串后重试。');
     }
+    return (lesson: lesson, error: null);
   }
 }
 
-class TraceCase {
-  const TraceCase._(this.name, this.initial, this.labels, this.cols, this.edges,
-      this.directed, this.steps);
+// 只分辨 JSON 字符串和数字。跳过整个字符串，包括转义的引号和反斜线。
+final _tokens = RegExp(
+  r'"(?:[^"\\]|\\[\s\S])*"?|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?',
+);
 
-  final String name;
-  final List<String> initial, labels;
-  final int cols;
-  final List<TraceEdge> edges;
-  final bool directed;
-  final List<TraceStep> steps;
-
-  static TraceCase _parse(Object? item, String kind, Object? columns) {
-    final graph = kind == 'graph';
-    final table = kind == 'table';
-    final row = _fields(item, {
-      'name',
-      'initial',
-      'labels',
-      'steps',
-      if (table) 'cols',
-      if (graph) ...['edges', 'directed'],
-    });
-    final max = graph ? 10 : (table ? 64 : 24);
-    final initial = _cells(row['initial'], 1, max);
-    final n = initial.length;
-    if (columns != null && row.containsKey('cols') && columns != row['cols']) {
-      throw const FormatException();
-    }
-    final cols = table ? (row['cols'] ?? columns) : n;
-    if (cols is! int || cols < 1 || (table && cols > 8) || n % cols != 0) {
-      throw const FormatException();
-    }
-    final labels = row.containsKey('labels')
-        ? _cells(row['labels'], n, n)
-        : List<String>.generate(n, (i) => graph ? '$i' : '', growable: false);
-    if (graph && (labels.toSet().length != n || labels.contains(''))) {
-      throw const FormatException();
-    }
-    final directed = row['directed'] ?? false;
-    if (directed is! bool) throw const FormatException();
-    final edges = <TraceEdge>[];
-    if (graph) {
-      for (final raw in _list(row['edges'], 0, 24)) {
-        final link = _list(raw, 2, 3);
-        final u = _index(link[0], n), v = _index(link[1], n);
-        edges.add(TraceEdge._(u, v, link.length == 3 ? _cell(link[2]) : ''));
-      }
-    }
-    final steps = <TraceStep>[];
-    var previous = initial;
-    for (final value in _list(row['steps'], 1, 40)) {
-      final frame = TraceStep._parse(value, previous, edges.length);
-      steps.add(frame);
-      previous = frame.values;
-    }
-    final name = _cell(row['name'] ?? '示例');
-    if (name.isEmpty) throw const FormatException();
-    return TraceCase._(name, initial, List.unmodifiable(labels), cols,
-        List.unmodifiable(edges), directed, List.unmodifiable(steps));
+String _quoteIfRounded(Match match) {
+  final raw = match[0]!;
+  if (raw.startsWith('"')) return raw;
+  // 与内核的 jsonDecode 和 _cell 使用同一平台的实际显示值，保留原生 int。
+  final value = jsonDecode(raw) as num;
+  final displayed = value.toString();
+  if (!value.isFinite ||
+      raw != displayed && _decimal(raw) != _decimal(displayed)) {
+    return '"$raw"';
   }
+  return raw;
 }
 
-class TraceEdge {
-  const TraceEdge._(this.from, this.to, this.label);
-  final int from, to;
-  final String label;
-}
-
-class TraceStep {
-  const TraceStep._(this.values, this.active, this.links, this.why, this.ask,
-      this.choices, this.answers);
-
-  final List<String> values, choices;
-  final List<int> active, links, answers;
-  final String ask, why;
-
-  static TraceStep _parse(Object? item, List<String> previous, int edgeCount) {
-    final row = _fields(item, const {
-      'values',
-      'active',
-      'links',
-      'why',
-      'ask',
-      'choices',
-      'answer',
-    });
-    final n = previous.length;
-    final values = _cells(row['values'], n, n);
-    final active = row.containsKey('active')
-        ? _indices(row['active'], n)
-        : List<int>.unmodifiable([
-            for (var i = 0; i < n; i++)
-              if (previous[i] != values[i]) i,
-          ]);
-    final links = _indices(row['links'] ?? const [], edgeCount);
-    final why = _text(row['why'], 600);
-    if (!row.keys.any(const {'ask', 'choices', 'answer'}.contains)) {
-      return TraceStep._(values, active, links, why, '', const [], const []);
-    }
-    final ask = _text(row['ask'], 300);
-    final choices = _cells(row['choices'], 2, 6, limit: 120);
-    final answer = row['answer'];
-    final answers =
-        _indices(answer is List ? answer : [answer], choices.length);
-    if (answers.isEmpty ||
-        choices.contains('') ||
-        choices.toSet().length != choices.length) {
-      throw const FormatException();
-    }
-    return TraceStep._(values, active, links, why, ask, choices, answers);
+// 用有效数字和十进制位移比较 1.20e3 与 1200.0，避免再次舍入或展开大指数。
+(String, int)? _decimal(String token) {
+  final parts = token.toLowerCase().split('e');
+  final mantissa = parts.first.split('.');
+  final digits = mantissa.join().replaceFirst('-', '');
+  var start = 0, end = digits.length;
+  while (start < end && digits[start] == '0') {
+    start++;
   }
-}
-
-/// 只保留当前输入的已揭晓记录。下一步的问题可以先看，解释和结果由 revealed 提供。
-class TracePlayer {
-  TracePlayer(this.lesson);
-
-  final TraceLesson lesson;
-  final _history = <int?>[];
-  int _caseIndex = 0;
-  int? _guess;
-
-  int get caseIndex => _caseIndex;
-  TraceCase get current => lesson.cases[caseIndex];
-  int get step => _history.length;
-  bool get done => step == current.steps.length;
-  List<String> get values => revealed?.values ?? current.initial;
-  TraceStep? get next => done ? null : current.steps[step];
-  TraceStep? get revealed => step == 0 ? null : current.steps[step - 1];
-  int? get guess => _guess;
-  int? get prediction => step == 0 ? null : _history.last;
-  bool? get correct =>
-      prediction == null ? null : revealed!.answers.contains(prediction);
-
-  void selectCase(int index) {
-    if (index == caseIndex) return;
-    _caseIndex = RangeError.checkValidIndex(index, lesson.cases);
-    restart();
+  if (start == end) return ('0', 0);
+  while (digits[end - 1] == '0') {
+    end--;
   }
-
-  void predict(int choice) {
-    final options = next?.choices;
-    if (options == null || choice < 0 || choice >= options.length) return;
-    _guess = _guess == choice ? null : choice;
-  }
-
-  void advance() {
-    if (done) return;
-    _history.add(_guess);
-    _guess = null;
-  }
-
-  void back() {
-    if (_history.isNotEmpty) _history.removeLast();
-    _guess = null;
-  }
-
-  void restart() {
-    _history.clear();
-    _guess = null;
-  }
-}
-
-Map<String, dynamic> _fields(Object? value, Set<String> allowed) {
-  if (value is! Map<String, dynamic> || !value.keys.every(allowed.contains)) {
-    throw const FormatException();
-  }
-  return value;
-}
-
-List<dynamic> _list(Object? value, int min, int max) {
-  if (value is! List || value.length < min || value.length > max) {
-    throw const FormatException();
-  }
-  return value;
-}
-
-String _text(Object? value, int limit, {bool blank = false}) {
-  if (value is! String ||
-      value.length > limit ||
-      !blank && value.trim().isEmpty) {
-    throw const FormatException();
-  }
-  return value.trim();
-}
-
-String _cell(Object? value, {int limit = 40}) {
-  if (value is num && value.isFinite) return value.toString();
-  return _text(value, limit, blank: true);
-}
-
-List<String> _cells(Object? value, int min, int max, {int limit = 40}) =>
-    List.unmodifiable(
-        _list(value, min, max).map((v) => _cell(v, limit: limit)));
-
-int _index(Object? value, int n) {
-  if (value is! int || value < 0 || value >= n) throw const FormatException();
-  return value;
-}
-
-List<int> _indices(Object? value, int n) {
-  final result = _list(value, 0, n).map((v) => _index(v, n)).toList();
-  if (result.toSet().length != result.length) throw const FormatException();
-  return List.unmodifiable(result);
+  final exponent = parts.length == 1 ? 0 : int.tryParse(parts.last);
+  if (exponent == null) return null;
+  final fraction = mantissa.length == 1 ? 0 : mantissa.last.length;
+  final power = exponent - fraction + digits.length - end;
+  final significant = digits.substring(start, end);
+  return (token.startsWith('-') ? '-$significant' : significant, power);
 }

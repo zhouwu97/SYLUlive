@@ -66,11 +66,135 @@ void main() {
         expect(history[2]['content'], contains('floor'));
         expect(history[4]['content'], contains('count'));
         expect(history[5]['content'], contains('已查过'));
+        expect(jsonDecode(history[5]['content']), containsPair('count', 3));
+        expect(jsonDecode(history[5]['content']), containsPair('reused', true));
+        expect(jsonDecode(history[5]['content']), isNot(contains('error')));
         return Completion()..text = '完成';
       },
     ).execute([]);
     expect(attempts, 1);
   });
+
+  test('失败、未授权和旧数据不占用缓存，再查可恢复且新一轮不复用', () async {
+    var reads = 0;
+    final results = [
+      '{"error":"失败"}',
+      '{"status":"未授权"}',
+      '{"refresh_error":"刷新失败","count":99}',
+      '{"count":4}',
+      '{"count":5}',
+    ];
+    final tool = ReadTool(
+      toolSchema('query', '查询', {}),
+      '查询',
+      (_) => results[reads++],
+      reuseWithinRun: true,
+    );
+    for (final n in [5, 1]) {
+      await AgentRuntime(
+        tools: [tool],
+        maxSteps: 3,
+        active: () => true,
+        onTool: (_) {},
+        onStage: (_) {},
+        validate: (_, _) {},
+        model: (history, schemas, round) async {
+          if (round == 0) {
+            return Completion()
+              ..calls.addEntries([
+                for (var i = 0; i < n; i++)
+                  MapEntry(i, _call('query', {}, id: 'q$i')),
+              ]);
+          }
+          final last = jsonDecode(history.last['content']);
+          expect(last['count'], n == 5 ? 4 : 5);
+          expect(last['reused'], n == 5 ? true : null);
+          return Completion()..text = '完成';
+        },
+      ).execute([]);
+    }
+    expect(reads, 5);
+  });
+
+  for (final mode in [
+    '写入成功',
+    '回执丢失',
+    '授权变化',
+    '初次仅单次授权',
+    '过期',
+    '来源已到期',
+    '大结果',
+  ]) {
+    test('本轮复用边界 · $mode', () async {
+      var reads = 0;
+      var canReuse = mode != '初次仅单次授权';
+      final stages = <String>[];
+      final write = mode == '写入成功' || mode == '回执丢失';
+      await AgentRuntime(
+        tools: [
+          ReadTool(
+            toolSchema('query', '查询', {}),
+            '查询',
+            (_) => jsonEncode({
+              'value': ++reads,
+              if (mode == '大结果') 'data': '字' * 1024,
+            }),
+            reuseWithinRun: true,
+            canReuse: () => canReuse,
+            sourceAge: () =>
+                mode == '来源已到期' ? const Duration(minutes: 1) : Duration.zero,
+            reuseFor: mode == '过期' ? Duration.zero : const Duration(minutes: 1),
+          ),
+          if (write)
+            WriteTool(
+              toolSchema('edit', '调整', {}),
+              '调整',
+              (_) => Proposal(
+                type: 'edit',
+                display: {},
+                revision: 1,
+                expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+              ),
+              preview: (_) {},
+            ),
+        ],
+        maxSteps: 6,
+        active: () => true,
+        onTool: (_) {},
+        onStage: stages.add,
+        validate: (_, _) {},
+        awaitReceipt: (_) async {
+          if (mode == '回执丢失') throw TimeoutException('回执丢失');
+          return '已完成';
+        },
+        model: (history, schemas, round) async {
+          if (round == 0) {
+            return Completion()..calls[0] = _call('query', {}, id: 'a');
+          }
+          if (round == 1 && write) {
+            return Completion()..calls[0] = _call('edit', {}, id: 'b');
+          }
+          if (round == (write ? 2 : 1)) {
+            if (mode == '授权变化') canReuse = false;
+            if (mode == '初次仅单次授权') canReuse = true;
+            return Completion()..calls[0] = _call('query', {}, id: 'c');
+          }
+          final last = jsonDecode(history.last['content']);
+          if (mode == '大结果') {
+            expect(last['already_queried'], true);
+            expect(last, isNot(contains('data')));
+            expect(last, isNot(contains('error')));
+            expect(stages, contains('已查询相同条件'));
+          } else {
+            expect(last['value'], 2);
+            expect(last, isNot(contains('reused')));
+          }
+          return Completion()..text = '完成';
+        },
+      ).execute([]);
+      expect(reads, mode == '大结果' ? 1 : 2);
+    });
+  }
 
   test('参数错误可以修正，已提交或被拒绝的提案不能换来源重复申请', () async {
     var attempts = 0, previews = 0;
@@ -240,6 +364,110 @@ void main() {
       await checked;
     });
   }
+
+  for (final (scenario, rounds, response)
+      in <(String, int, Data Function(int))>[
+        ('仅状态', 2, (_) => {'status': '未同步'}),
+        ('仅部分标记', 2, (_) => {'partial': true}),
+        (
+          '空列表和变化的查询时间',
+          2,
+          (i) => {
+            'status': 'pending',
+            'action': 'sync',
+            'queried_at': i,
+            'items': [],
+          },
+        ),
+        (
+          '刷新失败但有零值',
+          3,
+          (i) => {'refresh_error': 'offline', 'count': 0, 'queried_at': i},
+        ),
+        (
+          '部分结果有新事实',
+          4,
+          (i) => {
+            'partial': true,
+            'items': [if (i > 0) 2, 1],
+          },
+        ),
+      ]) {
+    test('连续两轮无新事实收起工具 · $scenario', () async {
+      var reads = 0;
+      final offered = <bool>[];
+      await AgentRuntime(
+        tools: [
+          ReadTool(
+            toolSchema('query', '查询', {}),
+            '查询',
+            (_) => jsonEncode(response(reads++)),
+            reuseWithinRun: true,
+          ),
+        ],
+        maxSteps: 7,
+        active: () => true,
+        onTool: (_) {},
+        onStage: (_) {},
+        validate: (_, _) {},
+        model: (history, schemas, round) async {
+          offered.add(schemas.isNotEmpty);
+          if (round > 0) {
+            expect(jsonDecode(history.last['content']), response(round - 1));
+          }
+          if (schemas.isEmpty || round == 5) return Completion()..text = '完成';
+          return Completion()..calls[0] = _call('query', {}, id: 'q$round');
+        },
+      ).execute([]);
+      expect(offered, [...List.filled(rounds, true), false]);
+      expect(reads, rounds);
+    });
+  }
+
+  test('允许后可重查，换条件的相同事实和同批空状态按轮判断进展', () async {
+    var allowed = false;
+    final reads = <int>[];
+    await AgentRuntime(
+      tools: [
+        ReadTool(
+          toolSchema('query', '查询', {
+            'page': {'type': 'integer'},
+          }),
+          '查询',
+          (args) {
+            reads.add(args['page']);
+            if (!allowed) return '{"status":"denied"}';
+            if (args['page'] == 3) return '{"partial":true}';
+            return '{"status":"limited","items":[1]}';
+          },
+          reuseWithinRun: true,
+          canReuse: () => allowed,
+        ),
+      ],
+      maxSteps: 7,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      validate: (_, _) {},
+      model: (history, schemas, round) async {
+        if (round == 5) {
+          expect(schemas, isEmpty);
+          return Completion()..text = '完成';
+        }
+        expect(schemas, isNotEmpty);
+        if (round == 1) allowed = true;
+        final answer = Completion()
+          ..calls[0] = _call('query', {
+            'page': round < 2 ? 1 : 2,
+          }, id: 'q$round');
+        if (round == 2) {
+          answer.calls[1] = _call('query', {'page': 3}, id: 'empty');
+        }
+        return answer;
+      },
+    ).execute([]);
+    expect(reads, [1, 1, 2, 3, 2, 2]);
+  });
 
   test('连续失败后只允许根据已有结果收尾', () async {
     var attempts = 0;

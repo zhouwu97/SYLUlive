@@ -48,13 +48,14 @@ function database(): Promise<IDBDatabase> {
   if (opening) return opening;
   const pending = new Promise<IDBDatabase>((resolve, reject) => {
     let settled = false;
-    const fail = () => {
+    const fail = (reason: string) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new Error("本机账号记录暂不可用，仍可手动登录"));
+      reject(new Error(`本机账号记录暂不可用（${reason}），仍可手动登录`));
     };
-    const timer = setTimeout(fail, 1500);
+    // 持久化目录首次建库需要磁盘 I/O，手动登录在加载期间仍可提交。
+    const timer = setTimeout(() => fail("打开超时"), 10_000);
     try {
       const request = indexedDB.open(LOGIN_HISTORY_DB, 1);
       request.onupgradeneeded = () => {
@@ -62,8 +63,8 @@ function database(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains("accounts")) db.createObjectStore("accounts", { keyPath: "key" });
         if (!db.objectStoreNames.contains("settings")) db.createObjectStore("settings");
       };
-      request.onerror = fail;
-      request.onblocked = fail;
+      request.onerror = () => fail("打开失败");
+      request.onblocked = () => fail("升级被阻塞");
       request.onsuccess = () => {
         if (settled) { request.result.close(); return; }
         settled = true;
@@ -73,7 +74,7 @@ function database(): Promise<IDBDatabase> {
         db.onclose = () => { if (opening === pending) opening = undefined; };
         resolve(db);
       };
-    } catch { fail(); }
+    } catch { fail("无法发起打开请求"); }
   });
   opening = pending;
   pending.catch(() => { if (opening === pending) opening = undefined; });

@@ -82,6 +82,10 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
   Route<bool>? syncRoute;
   late final registry = proposalRegistry(() => current ? generation : -1);
   String? error;
+  String? configError;
+  bool refreshing = false;
+  String? get blocked =>
+      configError ?? (widget.repo.revoked ? '配置已失效，请刷新' : null);
   String? clarification;
   AttachmentSource? failedAttachment;
   late final apiStore = AgentApiStore(widget.repo.user);
@@ -117,6 +121,14 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
       !closed &&
       widget.repo.current &&
       academic.contextGeneration == generation;
+  bool get deviceAllowed =>
+      widget.repo.current &&
+      widget.repo.auth.user?.legalConsentsActive == true &&
+      widget.repo.auth.user?.legalConsentsRequired == false;
+  bool canRetry(AgentTurn turn) =>
+      (!turn.deviceData || deviceAllowed) &&
+      turn.canResend(api?.recipient, access);
+
   bool get busy => running != null;
   bool get canStart =>
       current && !busy && !picking && !savingEffort && !library;
@@ -811,21 +823,31 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
     return '草稿已保存，尚未发布';
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({AgentProblem? rejection}) async {
+    if (!current || refreshing) return;
+    setState(() => refreshing = true);
     try {
+      if (rejection != null) {
+        // 本站已拒绝本账号。不得用下一次断网时读到的旧配置恢复发送。
+        await widget.repo.revoke();
+        throw rejection;
+      }
       final latest = await widget.repo.load();
-      if (current) setState(() => config = latest);
+      if (!current) return;
+      config = latest;
+      configError = null;
     } on AgentProblem catch (e) {
       if (!current) return;
-      if (e.hidden ||
-          e.code == 'agent_edu_required' ||
-          e.code == 'agent_version_required') {
+      if (e.code == 'login_required') {
         closeSession();
-      } else {
-        setState(() => error = e.message);
+        return;
       }
+      // 本人仍在当前会话，可以编辑失败的问题和草稿，重新放行后手动发送。
+      configError = e.message;
     } catch (_) {
-      if (current) setState(() => error = '配置加载失败，请重试');
+      configError = '配置加载失败，请重试';
+    } finally {
+      if (current) setState(() => refreshing = false);
     }
   }
 
@@ -834,8 +856,15 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
       String? prompt,
       AgentTurn? source,
       StudyIntent? intent}) async {
-    if (!canStart || exhausted) return;
-    if (retry != null && !retry.canResend(api?.recipient, access)) return;
+    if (!canStart || exhausted || refreshing) return;
+    if (blocked != null) {
+      setState(() {});
+      return;
+    }
+    if (retry != null && !canRetry(retry)) {
+      setState(() => clarification = '原问题的资料授权已变化，请重新提问。');
+      return;
+    }
     if (source != null && !turns.contains(source)) return;
     final fromInput = retry == null && prompt == null;
     final question = retry?.question ?? prompt ?? input.text.trim();
@@ -845,8 +874,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
     }
     final turn = AgentTurn(question.isEmpty ? '请根据附件内容帮我处理' : question,
         photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
-        file: fromInput ? file : retry?.file)
-      ..personal = retry?.needsConsent(api?.recipient) ?? false;
+        file: fromInput ? file : retry?.file);
     final draft = fromInput ? studyDraft : null;
     final parent = source ?? turns.lastOrNull;
     if (retry != null) {
@@ -867,11 +895,13 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
           });
     } else if (!turn.attached) {
       turn.study = parent?.study?.follow(intent ?? StudyIntent.follow);
-      if (source?.study != null) {
-        turn.personal = source!.needsConsent(api?.recipient);
-        turn.deviceData = source.deviceData;
-        turn.memorySources.addAll(source.memorySources);
-      }
+    }
+    // 题卡生成的提问本身就可能含有资料，重试仍需在每次发包前复核原来源。
+    final origin = retry ?? (source?.study == null ? null : source);
+    if (origin != null) {
+      turn.personal = origin.needsConsent(api?.recipient);
+      turn.deviceData = origin.deviceData;
+      turn.memorySources.addAll(origin.memorySources);
     }
     final history = turns.takeWhile((t) => t != retry).toList();
     if (source?.study != null) history.length = history.indexOf(source!) + 1;
@@ -916,11 +946,9 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
             '',
         revision: generation,
         current: () => current && turns.contains(turn),
+        admissionRevoked: () => repo.revoked,
         cancel: cancel,
-        deviceAccess: () =>
-            repo.current &&
-            repo.auth.user?.legalConsentsActive == true &&
-            repo.auth.user?.legalConsentsRequired == false,
+        deviceAccess: () => deviceAllowed,
         scanDryer: () => covered(() => scanAgentDryer(context, cancel)),
         openDraft: openDraft,
         openSyncLogin: openSyncLogin,
@@ -962,7 +990,10 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
     }
     setState(() {});
     bottom();
-    await Future.wait([if (turn.error == null) saveChat(), refresh()]);
+    await Future.wait([
+      if (turn.error == null) saveChat(),
+      refresh(rejection: run.admissionFailure)
+    ]);
     if (current) setState(() => running = null);
   }
 
@@ -988,8 +1019,8 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
                           child: const Text('本次使用内置 AI'))
                     ])));
     }
-    final ready = !busy && !picking && !exhausted && !savingEffort;
     final idle = !busy && !picking && !savingEffort;
+    final ready = idle && !exhausted && !refreshing && blocked == null;
     return AgentLayout(
         quota: api == null ? config.quota : '自己的 API',
         temporary: temporary,
@@ -1081,12 +1112,10 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
                                           : const [],
                                       registry: registry,
                                       undo: undoMemory,
-                                      retry: ready &&
-                                              turn.canResend(
-                                                  api?.recipient, access)
+                                      retry: ready && canRetry(turn)
                                           ? () => send(retry: turn)
                                           : null,
-                                      edit: ready ? () => edit(turn) : null,
+                                      edit: idle ? () => edit(turn) : null,
                                       ask: ready
                                           ? (prompt) =>
                                               send(prompt: prompt, source: turn)
@@ -1122,10 +1151,12 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
                     : model.trim().isEmpty
                         ? '去设置'
                         : '补充'),
-          if (exhausted)
+          if (blocked case final message?)
+            _Notice(message, refresh, label: refreshing ? '刷新中' : '刷新')
+          else if (exhausted)
             TextButton(
                 onPressed: settings, child: const Text('内置次数已用完，使用自己的 API')),
-          if (error != null || exhausted)
+          if (blocked == null && (error != null || exhausted))
             _Notice(
                 exhausted
                     ? const AgentProblem('agent_daily_limit').message

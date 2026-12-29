@@ -49,6 +49,17 @@ import '../../helpers/personal_snapshot_test_fakes.dart';
 
 class _LocalHttp extends HttpOverrides {}
 
+class _ListedEdu extends EduProvider {
+  _ListedEdu(super.legacyAuthDio);
+
+  @override
+  String get college => 'synthetic_college';
+  @override
+  String get major => 'synthetic_major';
+  @override
+  String get grade => 'synthetic_grade';
+}
+
 class _PhotoCodes extends MobileScannerPlatform {
   @override
   Future<BarcodeCapture?> analyzeImage(String path,
@@ -122,12 +133,16 @@ void main() {
   final zero = AgentConfig({
     'model': 'gpt-5.6',
     'system_prompt': '测试提示',
+    'new_policy_field': 'synthetic_extra',
     'remaining': 0,
     'unlimited': false,
     'tools': {
       'get_grades': '成绩',
       'search_campus_notices': '通知',
-      'propose_exam_import': '考试识别'
+      'search_exam_papers': '试卷库',
+      'get_campus_calendar': '校历',
+      'propose_exam_import': '考试识别',
+      'unknown_tool': 'synthetic_private_tool'
     },
     'reset_at': '2099-01-01',
     'budget': {
@@ -590,6 +605,102 @@ void main() {
         figureError);
   });
 
+  for (final tool in [
+    'get_erke',
+    'get_laundry_status',
+    'get_dryer_status',
+    'get_water_status',
+  ]) {
+    test('受限查询的回答留在本机，后续请求只回放摘要 · $tool', () {
+      final erke = tool == 'get_erke';
+      final prior = AgentTurn('查一下今天的情况')
+        ..answer = erke ? '活动名为星轨和月影' : '天井旁的设备单价为 0.73 元'
+        ..personal = true
+        ..deviceData = !erke
+        ..steps.add(AgentStep('查询', name: tool)..finish(true))
+        ..queries.add({
+          'name': tool,
+          'queried_at': '2026-10-21T09:01:00',
+          'data': erke ? {'gap': 2} : {'source': '历史设备查询'}
+        })
+        ..finish();
+      final restored =
+          AgentTurn.fromJson(jsonDecode(jsonEncode(prior.toJson())));
+      expect(restored.answer, prior.answer);
+      final ordinary = AgentTurn('给我一道口算题')
+        ..deviceData = prior.deviceData
+        ..answer = '请计算 8 加 3'
+        ..finish();
+      for (final old in [
+        prior,
+        restored..steps.clear(),
+        AgentTurn.fromJson(prior.toJson())..queries.clear(),
+      ]) {
+        final next = AgentTurn('先给提示');
+        final context = AgentContext(
+            turn: next,
+            previous: [old, ordinary],
+            window: 8192,
+            personalAllowed: true,
+            deviceAllowed: true,
+            availableMemories: {},
+            prompt: '助手',
+            readable: {tool});
+        final packet = jsonEncode(context.messages([next.userMessage], []));
+        expect(packet, isNot(contains(prior.answer)));
+        expect(packet, contains(prior.question));
+        expect(packet, contains(ordinary.answer));
+        if (old.queries.isNotEmpty) {
+          expect(packet, contains('2026-10-21T09:01:00'));
+          if (erke) expect(packet, contains('gap'));
+        }
+        expect(jsonEncode(old.history(historyAnswer: old.answer)),
+            isNot(contains(prior.answer)));
+      }
+    });
+  }
+
+  test('混合查询不从其他工具带回明细，操作回执保留', () {
+    final prior = AgentTurn('查活动，再核对校规')
+      ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+      ..steps.add(AgentStep('查校规', name: 'search_policies', query: '星轨活动')
+        ..finish(true))
+      ..queries.addAll([
+        {
+          'name': 'get_erke',
+          'data': {'gap': 2},
+        },
+        {
+          'name': 'search_policies',
+          'arguments': '{"query":"星轨活动"}',
+          'data': {'title': '星轨管理办法'},
+        }
+      ])
+      ..receipts.add({'role': 'system', 'content': '生成二手帖草稿 · 取消'})
+      ..answer = '已核对'
+      ..finish();
+    final legacy = jsonDecode(jsonEncode(prior.toJson()));
+    legacy['context']['queries'] = prior.queries;
+    for (final old in [prior, AgentTurn.fromJson(legacy)]) {
+      final next = AgentTurn('出一道小题');
+      final context = AgentContext(
+          turn: next,
+          previous: [old],
+          window: 8192,
+          personalAllowed: true,
+          availableMemories: {},
+          prompt: '助手',
+          readable: {'get_erke', 'search_policies'});
+      final packet = jsonEncode(context.messages([next.userMessage], []));
+      expect(packet, isNot(contains('星轨')));
+      expect(packet, contains('gap'));
+      expect(packet, contains('生成二手帖草稿 · 取消'));
+      final local = old.toJson();
+      expect(jsonEncode(local['context']), isNot(contains('星轨')));
+      expect(jsonEncode(local['steps']), isNot(contains('星轨')));
+    }
+  });
+
   test('宿舍协议失效后，历史查询和引用过设备信息的追问不再发给模型', () {
     final old = AgentTurn('查本楼洗衣机')
       ..answer = '二层五号位有空闲反馈'
@@ -681,8 +792,12 @@ void main() {
     addTearDown(() => server.close(force: true));
     final packets = <Map>[];
     final paths = <String>[];
+    var reject = false;
     var redirect = false;
     var reflect = false;
+    var responseText = '模拟回答';
+    Future<void> Function()? beforeReply;
+    final visible = <String>[];
     final pending = Completer<void>();
     final resume = Completer<void>();
     var hold = false;
@@ -709,13 +824,17 @@ void main() {
           expect(body, isNot(contains('propose_exam_import')));
         }
       }
-      if (redirect) {
+      if (reject) {
+        response.statusCode = 403;
+        response.write('{"code":"agent_disabled"}');
+      } else if (redirect) {
         response.statusCode = 303;
         response.headers
             .set('Location', 'http://localhost:${server.port}/leak');
       } else if (path == '/v1/models') {
         response.write('{"data":[{"id":"gpt-5.6"},"embedding","gpt-5.6"]}');
       } else {
+        await beforeReply?.call();
         final pause = hold;
         if (pause) {
           pending.complete();
@@ -734,7 +853,7 @@ void main() {
                         }
                       ]
                     }
-                  : {'content': reflect ? testKey : '模拟回答'}
+                  : {'content': reflect ? testKey : responseText}
             }
           ]
         }));
@@ -764,15 +883,22 @@ void main() {
     addTearDown(() => dio.close(force: true));
     var epoch = 1;
     var prompts = 0;
+    AgentProblem? admissionFailure;
     Future<AgentTurn> send(
-        AgentApi? own, List<AgentTurn> past, PermissionChoice decision) async {
+        AgentApi? own, List<AgentTurn> past, PermissionChoice decision,
+        {String question = '追问', AgentTurn? from, StudyIntent? intent}) async {
       final start = epoch;
-      final turn = AgentTurn('追问');
+      final turn = AgentTurn(question);
+      if (from != null) {
+        turn.study = intent == null ? from.study : from.study?.follow(intent);
+        turn.personal = from.needsConsent(own?.recipient);
+        turn.memorySources.addAll(from.memorySources);
+      }
       final access = AgentAccess(prefs, own?.consentKey(9) ?? builtinKey,
           receiver: own?.base);
       final tools = AgentTools(
           dio: dio,
-          edu: EduProvider(dio),
+          edu: _ListedEdu(dio),
           schedule: CourseScheduleProvider(),
           user: 9,
           epoch: start,
@@ -795,6 +921,7 @@ void main() {
           temporary: false,
           effort: own?.effort ?? zero.builtinEffort('max'),
           changed: () {
+            visible.add(turn.answer);
             final request = turn.access.pending;
             if (request == null) return;
             prompts++;
@@ -805,6 +932,7 @@ void main() {
         expect(own, isNull);
         return _Endpoint(Uri.parse('https://fixture.invalid/builtin'));
       });
+      admissionFailure = run.admissionFailure;
       return turn;
     }
 
@@ -864,6 +992,30 @@ void main() {
       expect(jsonEncode(rows), isNot(contains('私有推理')));
       await send(api, history, PermissionChoice.deny);
       expect(prompts, 2);
+      for (final own in [null, api]) {
+        for (final question in ['云层如何形成', '看看通知', '放假前有真题吗', '来份往年卷，再翻翻校历']) {
+          final count = packets.length;
+          final reply =
+              await send(own, [], PermissionChoice.deny, question: question);
+          expect(reply.error, isNull);
+          expect(packets, hasLength(count + 1));
+          expect(paths.last, own == null ? '/builtin' : '/v1/chat/completions');
+          expect(packets.last['messages'].last['content'], question);
+          expect(
+              (packets.last['tools'] as List).map((t) => t['function']['name']),
+              [
+                'get_grades',
+                'search_campus_notices',
+                'search_exam_papers',
+                'get_campus_calendar',
+                if (own == null) 'propose_exam_import',
+              ],
+              reason: question);
+          expect(jsonEncode(packets.last).contains('synthetic_'), isFalse);
+          expect(reply.personal, isFalse);
+        }
+      }
+      expect(prompts, 2);
       final other = AgentApi.configure(
           previous: api,
           addressText: 'https://fixture.invalid/v2',
@@ -878,8 +1030,50 @@ void main() {
       expect(prefs.getKeys(),
           {builtinKey, AgentStore.memoryKey(9), api.consentKey(9)});
       await prefs.setBool(AgentStore.memoryKey(9), true);
+      // 列表只保留最近三轮的工具结果，较早的来源仍要限制自动记忆。
+      final older = AgentTurn('查一下活动')
+        ..personal = true
+        ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+        ..answer = '活动名为星轨'
+        ..finish();
+      responseText = '好的\n```memory\n'
+          '{"new":[{"quote":"口算","text":"喜欢星轨口算"},'
+          '{"quote":"每次一题","text":"每次一题"}]}\n```';
+      final follow = await send(null, [older], PermissionChoice.deny,
+          question: '口算练习，每次一题');
+      expect(follow.error, isNull);
+      expect(jsonEncode(packets.last), isNot(contains('星轨')));
+      expect(follow.remembered.map((m) => m.item.text), ['每次一题']);
+      responseText = '模拟回答';
       final memoryStore = open();
       await memoryStore.ready;
+      final preference = AgentMemory('口算想用小鹿举例');
+      await memoryStore.putMemory(preference);
+      responseText =
+          '~~~figure\n<quiz items={[["2 加 3 等于几？",["4","5"],1,"相加"]]}/>\n~~~';
+      const firstQuestion = '帮我出一道口算题';
+      final quiz =
+          await send(null, [], PermissionChoice.deny, question: firstQuestion);
+      expect(quiz.study, isNotNull);
+      expect(
+          quiz.memorySources, contains(preference.at.microsecondsSinceEpoch));
+      expect(jsonEncode(packets.last), contains('小鹿'));
+      responseText = '模拟回答';
+      for (final hint in [false, true]) {
+        final result = await send(
+            null, hint ? [quiz] : [], PermissionChoice.deny,
+            question: hint ? '给我口算提示' : firstQuestion,
+            from: quiz,
+            intent: hint ? StudyIntent.hint : null);
+        expect(result.error, isNull);
+        expect(jsonEncode(packets.last), isNot(contains('小鹿')));
+      }
+      final sent = packets.length;
+      await memoryStore.putMemory(null, replace: preference);
+      final lostMemory = await send(null, [quiz], PermissionChoice.deny,
+          question: '继续', from: quiz, intent: StudyIntent.hint);
+      expect(lostMemory.error, contains('授权已变化'));
+      expect(packets, hasLength(sent));
       await remember(
           memoryStore,
           [
@@ -904,11 +1098,32 @@ void main() {
       expect((await send(api, [], PermissionChoice.deny)).error, isNotNull);
       expect(paths, isNot(contains('/leak')));
       redirect = false;
+      reject = true;
+      final beforeDenials = packets.length;
+      expect((await send(null, [], PermissionChoice.deny)).error, '校园助手暂未开放');
+      expect(admissionFailure?.code, 'agent_disabled');
+      expect((await send(api, [], PermissionChoice.deny)).error, isNotNull);
+      expect(admissionFailure, isNull);
+      expect(
+          paths.skip(paths.length - 2), ['/builtin', '/v1/chat/completions']);
+      expect(packets, hasLength(beforeDenials + 2));
+      reject = false;
       reflect = true;
       final refused = await send(api, [], PermissionChoice.deny);
       expect(refused.error, isNotNull);
       expect(jsonEncode(refused.toJson()), isNot(contains(testKey)));
       reflect = false;
+      visible.clear();
+      beforeReply = () async {
+        await prefs.remove(api.consentKey(9));
+      };
+      final revoked = await send(api, history, PermissionChoice.deny);
+      expect(jsonEncode(packets.last), contains('模拟成绩'));
+      expect(revoked.error, contains('授权已变化'));
+      expect(visible.join(), isNot(contains('模拟回答')));
+      expect(revoked.answer, isEmpty);
+      beforeReply = null;
+      await prefs.setBool(api.consentKey(9), true);
       hold = true;
       final old = send(api, [], PermissionChoice.deny);
       await pending.future;
@@ -1123,7 +1338,7 @@ void main() {
         ..answer = '解释'
         ..finish(),
       for (var n = 0; n < 10; n++) past('第$n题', '答案$n'),
-      past('超长问答', '长' * 4000),
+      past('超长问答' * 1000, '长' * 4000),
       past('最近一轮', '继续做题'),
     ];
     final turn = AgentTurn('结合之前的目标');
@@ -1197,15 +1412,19 @@ void main() {
         throwsA(isA<AiEndpointException>()));
   });
 
-  test('按提问选择相关记忆，编号顺序随筛选结果', () {
+  test('仅凭原话交集选取记忆，等分保留快照顺序，不按类别扩词或一次披露全部', () {
     final all = [
       AgentMemory('准备保研'),
       AgentMemory('花生过敏'),
-      AgentMemory('晚上不排课')
+      AgentMemory('晚上不排课'),
+      for (var i = 0; i < 8; i++) AgentMemory('RUST 笔记第$i册'),
     ];
-    expect(selectAgentMemories('二食堂吃什么', all), [all[1]]);
-    expect(selectAgentMemories('绩点目标', all), [all[0]]);
-    expect(selectAgentMemories('怎么安排复习', all), [all[2]]);
+    expect(selectAgentMemories('晚上吃花生会过敏吗', all), [all[1], all[2]]);
+    expect(selectAgentMemories('保研要求', all), [all[0]]);
+    expect(selectAgentMemories('rust', all), all.skip(3).take(6));
+    for (final q in ['二食堂吃什么', '绩点目标', '怎么安排复习', '你记住了什么', '我的记忆']) {
+      expect(selectAgentMemories(q, all), isEmpty, reason: q);
+    }
   });
 
   for (final scenario in [

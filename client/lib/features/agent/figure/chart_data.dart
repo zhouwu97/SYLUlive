@@ -210,9 +210,8 @@ class FigureChartData {
       }
     }
     if (keys.isEmpty) _bad('data 里没有列');
-    final known = keys.take(8).join('、');
     if (x != null && (x is! String || !keys.contains(x))) {
-      _bad('x 应为 data 里的列名，可用 $known');
+      _bad('x 应为 data 里的列名，请核对选区和表头');
     }
     final axis = x as String? ??
         keys.firstWhere(
@@ -236,7 +235,7 @@ class FigureChartData {
       for (final (i, s) in raw.indexed) {
         final key = s is Map ? s['key'] ?? s['label'] : s;
         if (key is! String || !keys.contains(key)) {
-          _bad('series[$i] 应为 data 里的列名，可用 $known');
+          _bad('series[$i] 应为 data 里的列名，请核对选区和表头');
         }
         picked.add((
           key: key,

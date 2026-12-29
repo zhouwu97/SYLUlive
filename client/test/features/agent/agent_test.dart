@@ -6,6 +6,8 @@ import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/agent/agent_sync_sheet.dart';
 import 'package:shenliyuan/features/agent/agent_progress.dart';
 import 'package:shenliyuan/features/physical/physical_data_sync_service.dart';
+import 'package:shenliyuan/features/campus_data/storage/physical_cache_store.dart';
+import 'package:shenliyuan/services/physical_credential_store.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -85,9 +87,11 @@ class _DeviceWire implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-class _NoVault extends PathProviderPlatform {
+class _TestVault extends PathProviderPlatform {
+  _TestVault([this.path]);
+  final String? path;
   @override
-  Future<String?> getApplicationSupportPath() async => null;
+  Future<String?> getApplicationSupportPath() async => path;
 }
 
 class _SyncEdu extends EduProvider {
@@ -146,18 +150,32 @@ class _SyncEdu extends EduProvider {
 
   @override
   Future<OperationResult<EduAcademicSituation>> fetchAcademicSituation(
-          {bool forceRefresh = false}) async =>
-      OperationResult.ok(
-          EduAcademicSituation.fromJson({'all_gpa': 1.9, 'failed_courses': 1}));
+      {bool forceRefresh = false}) async {
+    if (scenario == '绩点超时') throw TimeoutException('fixture');
+    if (scenario == '绩点缓存' || scenario == '绩点缺失') {
+      return OperationResult.fail('fixture-private-error');
+    }
+    return OperationResult.ok(
+        EduAcademicSituation.fromJson({'all_gpa': 1.9, 'failed_courses': 1}));
+  }
 
   @override
   Future<AcademicSituationCacheEntry?> restoreCachedAcademicSituation() async =>
-      null;
+      scenario == '绩点缓存' || scenario == '绩点超时'
+          ? AcademicSituationCacheEntry(
+              updatedAt: DateTime(2021, 1, 2),
+              data: EduAcademicSituation.fromJson(
+                  {'all_gpa': 1.25, 'failed_courses': 9}))
+          : null;
 
   @override
   Future<OperationResult<EduCreditRequirementOverview>> fetchCreditRequirements(
       {bool forceRefresh = false}) async {
     creditRequests++;
+    if (scenario == '缺二课') {
+      return OperationResult.ok(
+          (await restoreCachedCreditRequirements())!.data);
+    }
     await response.future;
     return OperationResult.fail('登录过期', errorCode: 'credentials_required');
   }
@@ -263,8 +281,8 @@ void main() {
       '2 段',
       '后天呢？'
     ),
-    ('get_exams', [1], '1 场', '哪门最近？'),
-    ('search_competitions', {'count': 2}, '2 项', '哪些适合大一？'),
+    ('get_exams', [1], '1 场', '按考试时间帮我排个复习顺序'),
+    ('search_competitions', {'count': 2}, '2 项', '这些竞赛有哪些报名限制？'),
     ('get_personal_calendar', [], '0 个日程', null),
     ('get_grades', {'status': '未同步'}, '未同步', null),
     ('get_erke', {'error': '失败'}, '失败', null),
@@ -295,23 +313,218 @@ void main() {
       final turn = AgentTurn('查询')
         ..steps.add(AgentStep(tool, name: tool)..finish(ok))
         ..finish();
+      turn.queries.add({'name': tool, 'arguments': '{}'});
       expect(followUps([turn]).firstOrNull, prompt);
     });
   }
-  for (final (tool, questions, expected) in [
-    ('find_free_slots', ['这周哪天最空？'], ['后天呢？']),
-    ('find_free_slots', ['本周哪一天空闲时间最多', '后天有空吗？'], <String>[]),
-    ('find_free_slots', ['后天呢？', '这星期我哪天最闲'], <String>[]),
-    ('find_free_slots', ['下周哪天最空？'], ['后天呢？', '这周哪天最空？']),
-    ('get_schedule', ['明天有什么课'], <String>[]),
-    ('get_exams', ['下一场考试是哪门'], <String>[]),
-    ('search_competitions', ['适合新生的竞赛'], <String>[]),
+  for (final tool in [
+    'get_laundry_status',
+    'get_dryer_status',
+    'get_water_status',
+    'get_erke',
   ]) {
-    test('追问排除近期同义问题 $questions', () {
-      final turns = questions.map(AgentTurn.new).toList();
-      turns.last
-        ..steps.add(AgentStep(tool, name: tool)..finish(true))
-        ..finish();
+    test('本机结构化历史不保留设备条件或活动筛选 · $tool', () {
+      final erke = tool == 'get_erke';
+      final turn = AgentTurn('帮我查查进度');
+      final args = erke
+          ? {'query': '演讲会筛选标记', 'category': 'D', 'year': 2026}
+          : {'floor': 8, 'position': 17, 'view': 'orders'};
+      turn.steps.add(AgentStep('查询', name: tool, query: stepQuery(args))
+        ..finish(true)
+        ..detail = erke ? '2 / 3 学分' : '旧设备明细');
+      turn.captureQueries([
+        {'role': 'user', 'content': turn.question},
+        {
+          'tool_calls': [
+            {
+              'id': 'r',
+              'function': {'name': tool, 'arguments': jsonEncode(args)}
+            }
+          ]
+        },
+        {
+          'tool_call_id': 'r',
+          'content': jsonEncode(erke
+              ? {
+                  'gap': 1,
+                  'year': 2026,
+                  'activities': ['旧活动明细']
+                }
+              : {
+                  'items': ['旧设备明细']
+                })
+        }
+      ], (_) => true);
+      turn.finish();
+      expect(turn.steps.single.query, isNotEmpty);
+      expect(turn.queries.single['arguments'], jsonEncode(args));
+      final local = jsonEncode(turn.toJson());
+      for (final data in [
+        '演讲会筛选标记',
+        '8 楼',
+        '17 号位',
+        '旧设备明细',
+        '旧活动明细',
+        'position'
+      ]) {
+        expect(local, isNot(contains(data)));
+      }
+      final legacy = jsonDecode(local);
+      final query = legacy['context']['queries'].single;
+      query['arguments'] = jsonEncode(args);
+      query['legacy_filter'] = '早期筛选';
+      final step = legacy['steps'].single;
+      step['query'] = '早期筛选';
+      if (!erke) step['detail'] = '旧设备明细';
+      final old = AgentTurn.fromJson(legacy);
+      expect(old.steps.single.query, isEmpty);
+      expect(old.queries.single['arguments'], isNull);
+      expect(old.queries.single['queried_at'], isNotEmpty);
+      final stored = jsonEncode(old.toJson());
+      expect(stored, isNot(contains('早期筛选')));
+      expect(stored, isNot(contains('旧设备明细')));
+      if (erke) {
+        expect(old.queries.single['data']['year'], 2026);
+        expect(old.queries.single['data']['gap'], 1);
+      }
+      expect(followUps([old]), isEmpty);
+      expect(turn.queries.single['arguments'], jsonEncode(args));
+    });
+  }
+
+  test('二课数据图不跨轮保留，换图入口明确重新查询', () {
+    final turn = AgentTurn('查二课分并画图')
+      ..steps.add(AgentStep('查询二课', name: 'get_erke')..finish(true))
+      ..answer = '```figure\n<chart type="bar" data={data_1_get_erke.rows}/>\n```'
+      ..finish();
+    const redraw = '重新查二课学分，画成折线图';
+    expect(followUps([turn]).first, redraw);
+    expect(followUps([turn], visual: false), isNot(contains(redraw)));
+    expect(followUps([turn]), hasLength(2));
+  });
+
+  test('重复命中不挤占后一次查询，二课明细和设备读数不随历史重发', () {
+    final turn = AgentTurn('查进度和热水');
+    final rows = <Map<String, dynamic>>[
+      {'role': 'user', 'content': turn.question}
+    ];
+    for (final (i, row) in [
+      (
+        'get_erke',
+        {
+          'gap': 3,
+          'count': 1,
+          'activities': ['hidden-first']
+        }
+      ),
+      ('get_erke', {'gap': 3, 'reused': true}),
+      ('get_erke', {'already_queried': true}),
+      (
+        'get_erke',
+        {
+          'gap': 1,
+          'activities': ['hidden-second']
+        }
+      ),
+      (
+        'get_water_status',
+        {
+          'source': '本楼',
+          'items': ['hidden-water']
+        }
+      )
+    ].indexed) {
+      if (i != 1 && i != 2) {
+        turn.steps.add(AgentStep(row.$1, name: row.$1)..finish(true));
+      }
+      rows.add({
+        'tool_calls': [
+          {
+            'id': 'q$i',
+            'function': {
+              'name': row.$1,
+              'arguments': row.$1 == 'get_water_status'
+                  ? '{"floor":12,"position":18}'
+                  : '{"query":"活动名称标记"}'
+            }
+          }
+        ]
+      });
+      rows.add({'tool_call_id': 'q$i', 'content': jsonEncode(row.$2)});
+    }
+    turn
+      ..captureQueries(rows, (_) => true)
+      ..finish();
+    expect(turn.queries.map((q) => q['data']['gap']), [3, 1, null]);
+    expect(jsonEncode(turn.toJson()), isNot(contains('hidden-')));
+    final saved = jsonDecode(jsonEncode(turn.toJson()));
+    saved['context']['queries'][0]['data']['activities'] = ['legacy-private'];
+    saved['context']['queries'][2]['data']['price'] = 'legacy-private';
+    final old = AgentTurn.fromJson(saved);
+    expect(old.deviceData, isTrue);
+    for (final source in [turn, old]) {
+      final replay = jsonEncode(source.history(replay: source.queries));
+      expect(replay, isNot(contains('legacy-private')));
+      expect(replay, isNot(contains('活动名称标记')));
+      expect(replay, isNot(contains('position')));
+      expect(replay, contains('queried_at'));
+      expect(replay, contains('gap'));
+      expect(replay, contains('按当时的查询条件'));
+    }
+  });
+
+  final today = DateTime.now();
+  Map<String, String> span(int first, int days) => {
+        'from': DateTime(today.year, today.month, today.day + first)
+            .toIso8601String(),
+        'to': DateTime(today.year, today.month, today.day + first + days)
+            .toIso8601String(),
+      };
+  final week = span(1 - today.weekday, 7);
+  final later = span(2, 1);
+  for (final (tool, questions, expected) in [
+    ('find_free_slots', [('这周哪天最空？', week)], ['后天呢？']),
+    ('find_free_slots', [('本周哪一天空闲时间最多', week), ('后天有空吗？', later)], <String>[]),
+    ('find_free_slots', [('后天呢？', later), ('这星期我哪天最闲', week)], <String>[]),
+    (
+      'find_free_slots',
+      [('下周哪天最空？', span(8 - today.weekday, 7))],
+      ['后天呢？', '这周哪天最空？']
+    ),
+    ('find_free_slots', [('请比较七天的余量', week)], ['后天呢？']),
+    ('get_schedule', [('明天有什么课', span(1, 1))], <String>[]),
+    ('get_schedule', [('When do I start?', span(1, 1))], <String>[]),
+    ('get_exams', [('下一场考试是哪门', week)], ['按考试时间帮我排个复习顺序']),
+    (
+      'search_competitions',
+      [
+        ('适合新生的竞赛', {'query': '新生'})
+      ],
+      <String>[]
+    ),
+    (
+      'get_laundry_status',
+      [
+        ('我的洗衣机要多久才好', {'view': 'orders'})
+      ],
+      <String>[]
+    ),
+    (
+      'get_erke',
+      [
+        ('查一下', {'query': '运动会', 'category': 'D'})
+      ],
+      <String>[]
+    ),
+  ]) {
+    test('追问按查询范围去重 $tool ${questions.map((e) => e.$1)}', () {
+      final turns = [
+        for (final (text, args) in questions)
+          AgentTurn(text)
+            ..queries.add({'name': tool, 'arguments': jsonEncode(args)})
+            ..steps.add(AgentStep(tool, name: tool)..finish(true))
+            ..finish()
+      ];
       expect(followUps(turns), expected);
     });
   }
@@ -1384,6 +1597,9 @@ $$
 
   for (final (scenario, source, reason) in [
     ('成功', 'live', null),
+    ('绩点缓存', 'live', null),
+    ('绩点超时', 'live', null),
+    ('绩点缺失', 'live', null),
     ('重新登录', 'live', null),
     ('失败', 'cache', '学期列表获取失败'),
     ('超时', 'cache', '学校超时'),
@@ -1391,13 +1607,14 @@ $$
     ('无缓存', null, null),
     ('拒绝', null, null),
     ('毕业要求', 'cache', '学校超时'),
+    ('缺二课', 'live', null),
     ('体测跳过', null, null),
   ]) {
     testWidgets('授权后读取学校数据并在本轮复用 $scenario', (tester) async {
       AppPreferencesStore.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
       final paths = PathProviderPlatform.instance;
-      PathProviderPlatform.instance = _NoVault();
+      PathProviderPlatform.instance = _TestVault();
       addTearDown(() => PathProviderPlatform.instance = paths);
       final turn = AgentTurn('查一下我的成绩');
       final dio = Dio();
@@ -1410,7 +1627,7 @@ $$
           schedule: CourseScheduleProvider(),
           user: 9,
           epoch: 1,
-          student: 'fixture',
+          student: scenario == '缺二课' ? '' : 'fixture',
           revision: 1,
           current: () => true,
           turn: turn,
@@ -1437,7 +1654,7 @@ $$
 
       final graduation = scenario == '毕业要求';
       final first = read(switch (scenario) {
-        '毕业要求' => 'check_graduation_requirements',
+        '毕业要求' || '缺二课' => 'check_graduation_requirements',
         '体测跳过' => 'get_physical_tests',
         _ => 'get_grades'
       });
@@ -1453,6 +1670,13 @@ $$
         expect((await first)['status'], contains('未授权'));
         expect(edu.terms + edu.cached, 0);
         expect(prompts, isEmpty);
+        return;
+      }
+      if (scenario == '缺二课') {
+        final result = await first;
+        expect(result['sources']['credit_requirements']['source'], 'live');
+        expect(result['erke'], contains('未同步'));
+        expect(result['partial'], isNotNull);
         return;
       }
       if (scenario == '超时' || graduation) {
@@ -1473,6 +1697,11 @@ $$
       expect(result.toString(), isNot(contains('fixture')));
       if (source == null) {
         expect(result['status'], '未同步');
+        if (scenario == '无缓存') {
+          expect(edu.terms, 1);
+          expect((await read('get_grades'))['status'], '未同步');
+          expect(edu.terms, 2);
+        }
         if (scenario == '体测跳过') {
           expect((await read('get_physical_tests'))['status'], '未同步');
           expect(prompts, ['体测密码']);
@@ -1513,8 +1742,35 @@ $$
         return;
       }
       final second = await read('calculate_academics');
-      expect(second['source'], source);
-      expect(second['gpa'], closeTo(source == 'live' ? 1.9 : 2.5, 1e-12));
+      if (scenario == '绩点缓存' || scenario == '绩点超时') {
+        expect(second['source'], 'cache');
+        expect(second['synced_at'], '2021-01-02');
+        expect(second['oldest_synced_at'], '2021-01-02');
+        expect(second['refresh_error'], contains('官方绩点'));
+        expect(second['sources']['grades']['source'], 'live');
+        expect(second['sources']['grades']['synced_at'], result['synced_at']);
+        expect(second['sources']['academic_situation']['source'], 'cache');
+        expect(second['sources']['academic_situation']['synced_at'],
+            '2021-01-02');
+        expect(second['gpa'], 1.25);
+        expect(second['failed_courses'], 9);
+        expect(turn.steps.last.source, contains('缓存'));
+        await read('get_grades');
+        expect(turn.sourceNotes['grades'], contains('学校实时数据'));
+        expect(turn.sourceNotes['academic_situation'], contains('2021-01-02'));
+      } else if (scenario == '绩点缺失') {
+        expect(second['source'], 'live');
+        expect(second['gpa_source'], contains('估算'));
+        expect(second['gpa'], 2);
+        expect(second, isNot(contains('failed_courses')));
+      } else {
+        expect(second['source'], source);
+        expect(second['gpa'], closeTo(source == 'live' ? 1.9 : 2.5, 1e-12));
+        if (source == 'live') {
+          expect(second['gpa_source'], '教务官方');
+          expect(second, isNot(contains('refresh_error')));
+        }
+      }
       expect(edu.terms, scenario == '重新登录' ? 2 : 1);
       expect(
           edu.fetches,
@@ -1620,6 +1876,7 @@ $$
   Future<AgentTools> planTools(Dio dio, AgentTurn turn,
       {required bool Function() current,
       bool Function()? agreed,
+      bool Function()? admissionRevoked,
       Future<String?> Function()? scan,
       HttpClientAdapter? adapter}) async {
     AppPreferencesStore.setMockInitialValues({'allowed': true});
@@ -1632,6 +1889,7 @@ $$
         student: 'fixture',
         revision: 1,
         current: current,
+        admissionRevoked: admissionRevoked,
         deviceAccess: agreed ?? () => true,
         scanDryer: scan,
         deviceAdapter: adapter,
@@ -1644,6 +1902,207 @@ $$
         openSyncLogin: (_, __, ___, ____, _____) async => false);
   }
 
+  for (final scenario in [
+    '完整九页',
+    '空目录',
+    '负总数',
+    '小数总数',
+    '总数变化',
+    '页码错位',
+    '空页',
+    '中间短页',
+    '末页缺项',
+    '请求失败',
+    '中途撤权'
+  ]) {
+    test('竞赛目录分批读取 · $scenario', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      var revoked = false, recovered = false;
+      var pending = 0, peak = 0;
+      final pages = <int>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) async {
+        expect(r.path, '/competitions/events');
+        final page = r.queryParameters['page'] as int;
+        pages.add(page);
+        pending++;
+        if (pending > peak) peak = pending;
+        await Future<void>.delayed(Duration.zero);
+        pending--;
+        final mode = recovered ? '恢复' : scenario;
+        if (page == 2 && mode == '中途撤权') revoked = true;
+        if (page == 2 && mode == '请求失败') {
+          return h.reject(DioException(requestOptions: r));
+        }
+        final total = switch (mode) {
+          '恢复' => 1,
+          '空目录' => 0,
+          '负总数' => -1,
+          '小数总数' => 0.5,
+          '总数变化' when page == 2 => 404,
+          _ => 403
+        };
+        final count = switch (mode) {
+          '恢复' => 1,
+          '空目录' || '负总数' || '小数总数' => 0,
+          '空页' when page == 2 => 0,
+          '中间短页' when page == 2 => 49,
+          '末页缺项' when page == 9 => 2,
+          _ => page == 9 ? 3 : 50
+        };
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'total': total,
+          'page': mode == '页码错位' && page == 2 ? 1 : page,
+          'page_size': 50,
+          'items': [
+            for (var i = 0; i < count; i++)
+              {'title': page == 9 && i == 2 ? '末场' : '活动$page-$i'}
+          ]
+        }));
+      }));
+      final tools = await planTools(dio, AgentTurn('查竞赛'),
+          current: () => true, admissionRevoked: () => revoked);
+      final read =
+          tools.register({'search_competitions': '竞赛'}, AgentBudget()).single
+              as ReadTool;
+      Future<Map> query([String q = '']) async =>
+          jsonDecode(await read.execute({'query': q}));
+
+      if (scenario == '完整九页' || scenario == '空目录') {
+        final empty = scenario == '空目录';
+        expect((await query())['untrusted_data']['count'], empty ? 0 : 403);
+        final last = (await query('末场'))['untrusted_data'];
+        expect(last['count'], empty ? 0 : 1);
+        if (!empty) expect(last['items'].single['title'], '末场');
+        expect(pages, empty ? [1] : [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        expect(peak, empty ? 1 : inInclusiveRange(2, 3));
+        return;
+      }
+      if (scenario == '中途撤权') {
+        await expectLater(query(), throwsA(isA<AiEndpointException>()));
+        revoked = false;
+      } else {
+        expect(await query(), contains('error'));
+      }
+      expect(
+          pages,
+          switch (scenario) {
+            '负总数' || '小数总数' => [1],
+            '末页缺项' => [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            _ => [1, 2, 3, 4]
+          });
+      recovered = true;
+      pages.clear();
+      expect((await query())['untrusted_data']['count'], 1);
+      expect(pages, [1]);
+    });
+  }
+
+  for (final (scenario, firstYear, prior, rejected) in [
+    ('有旧分', '2026', 60, null),
+    ('无记录', '2026', null, null),
+    ('先查其他学年', '2025', 70, null),
+    ('业务拒绝', '2026', 77, {'status': 'FAIL', 'data': {}}),
+    ('拒绝仍带总分', '2026', 77, {'status': 'FAIL', 'data': {'total_score': 95}}),
+    ('缺总分', '2026', 77, {'status': 'PASS', 'data': {}}),
+    ('非数字总分', '2026', 77, {'data': {'total_score': '--'}}),
+    ('无效总分', '2026', 77, {'data': {'total_score': 'NaN'}}),
+    ('缺总分无旧分', '2026', null, {'data': {'total_score': null}}),
+  ]) {
+    test('体测同轮重查成功后只更新同步学年 · $scenario', () async {
+      final root = await Directory.systemTemp.createTemp('agent-fitness-');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _TestVault(root.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = paths;
+        await root.delete(recursive: true);
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final dio = Dio();
+      addTearDown(dio.close);
+      final turn = AgentTurn('查体测');
+      final tools = await planTools(dio, turn, current: () => true);
+      await tools.access.prefs.remove(tools.access.key);
+      await PhysicalCredentialStore().write(tools.student, 'fixture');
+      final store = PhysicalCacheStore(
+          appUserId: tools.user.toString(), sourceAccountId: tools.student);
+      addTearDown(store.close);
+      await store.writeYear('2025', {'total_score': 70});
+      if (firstYear == '2026' && prior != null) {
+        await store.writeYear(firstYear, {'total_score': prior});
+      }
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <String>[];
+      server.listen((request) async {
+        await request.drain<void>();
+        requests.add(request.uri.path);
+        final response = request.response;
+        response.headers.contentType = ContentType.json;
+        if (rejected == null && requests.length == 1) {
+          response.statusCode = 503;
+        } else if (rejected != null && requests.length == 2) {
+          response.write(jsonEncode(rejected));
+        } else {
+          response.write(jsonEncode({
+            'status': 'PASS',
+            'data': request.uri.path.endsWith('/check')
+                ? {'user_id': 'fixture', 'school_date': '2026'}
+                : {'total_score': rejected == null ? 90 : '0'}
+          }));
+        }
+        await response.close();
+      });
+
+      final budget = AgentBudget();
+      final tool = tools.register({'get_physical_tests': '体测'}, budget).single
+          as ReadTool;
+      Future<Map> query(String year) async => jsonDecode(
+          await budget.withinTool(() => tool.execute({'year': year})));
+      await HttpOverrides.runZoned(() async {
+        final first = query(firstYear);
+        expect(requests, isEmpty);
+        turn.access.pending!.choose(PermissionChoice.conversation);
+        final initial = await first;
+        if (prior == null) {
+          expect(initial['status'], '未同步');
+        } else {
+          expect(initial['source'], 'cache');
+          expect(initial['total'], prior);
+          expect(initial['refresh_error'], isNotNull);
+        }
+        final initialRequests = [
+          '/service/login/mobile/check',
+          if (rejected != null) '/service/mobile/gymResult/selectUserPlanScore',
+        ];
+        expect(requests, initialRequests);
+        expect((await store.readYear(firstYear))?['total_score'], prior);
+        final fresh = await query('2026');
+        final expected = rejected == null ? 90 : 0;
+        expect((await store.readYear('2026'))!['total_score'], expected);
+        final older = await query('2025');
+        expect(older['source'], 'cache');
+        expect(older['year'], '2025');
+        expect(older['total'], 70);
+        expect(requests, [
+          ...initialRequests,
+          '/service/login/mobile/check',
+          '/service/mobile/gymResult/selectUserPlanScore',
+        ]);
+        expect(fresh['total'], expected, reason: '$fresh');
+        expect(fresh['source'], 'live');
+        expect(fresh['synced_at'], isNotNull);
+        expect(fresh['year'], '2026');
+        expect(fresh, isNot(contains('refresh_error')));
+      },
+          createHttpClient: (context) => _Loopback().createHttpClient(context)
+            ..findProxy = ((_) => 'DIRECT')
+            ..connectionFactory = (_, __, ___) =>
+                Socket.startConnect(InternetAddress.loopbackIPv4, server.port));
+    });
+  }
+
   registerCampusToolTests(planTools);
 
   Future<Map<String, dynamic>> readTool(
@@ -1653,6 +2112,53 @@ $$
     expect(tool.inputSchema['required'], isEmpty);
     return jsonDecode(await tool.execute(args));
   }
+
+  test('实时查询被拒后丢弃本楼目录，恢复授权后重新核对位置', () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final tools = await planTools(dio, AgentTurn('查本楼设备'), current: () => true);
+    final reads = tools.register(
+        {'get_laundry_status': '洗衣', 'get_water_status': '热水'},
+        AgentBudget()).cast<ReadTool>();
+    final paths = <String>[];
+    var denied = false;
+    var floor = 2;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      paths.add(r.path);
+      if (r.path == '/laundry/live') denied = true;
+      if (denied) {
+        return h.reject(DioException(
+            requestOptions: r,
+            response: Response(requestOptions: r, statusCode: 403)));
+      }
+      h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+        'home_id': 9,
+        'buildings': [
+          {'id': 9, 'name': '本楼', 'active': true}
+        ],
+        'devices': [
+          for (final type in ['water', 'washer'])
+            {
+              'device': type,
+              'code': type,
+              'building_id': 9,
+              'brand': type == 'water' ? 'life798' : 'ujing',
+              'floor': floor,
+              'position': 1
+            }
+        ]
+      }));
+    }));
+    Future<Map> query(String name) async =>
+        jsonDecode(await reads.singleWhere((t) => t.name == name).execute({}));
+    expect((await query('get_water_status'))['items'].single['floor'], 2);
+    expect(await query('get_laundry_status'), contains('error'));
+    expect(await query('get_water_status'), contains('error'));
+    denied = false;
+    floor = 3;
+    expect((await query('get_water_status'))['items'].single['floor'], 3);
+    expect(paths, ['/dorm', '/laundry/live', '/dorm', '/dorm']);
+  });
 
   test('热水仅列本人楼栋已上线的位置和说明，投票与抽奖不读取身份和投票选择', () async {
     final dio = Dio();
@@ -1956,7 +2462,13 @@ $$
       },
       fetchedAt: DateTime(2026, 10, 1),
     );
-    final all = erkeToolResult(snapshot, {});
+    final summary = erkeToolResult(snapshot, {});
+    expect(summary['gap'], 2);
+    expect(summary['count'], 20);
+    expect(summary, isNot(contains('activities')));
+    expect(summary, isNot(contains('next_offset')));
+    expect(jsonEncode(summary), isNot(contains('图书馆')));
+    final all = erkeToolResult(snapshot, {'offset': 0});
     expect(all['gap'], 2);
     expect(all['percentage'], closeTo(83.33, .01));
     expect(all['conclusion'], '尚未达标');
@@ -2127,7 +2639,7 @@ $$
               'goodsId': 'private-goods',
               'categoryCode': '03',
               'payment': 'before',
-              'name': '吹风机 $nqt 139****0000',
+              'name': '吹风机 $nqt 139****0000 个人昵称 fixture-token',
               'orgName': '甲楼二层',
               'orgId': 'private-shop',
               'imei': 'private-imei'
@@ -2402,6 +2914,196 @@ void registerCampusToolTests(
     Future<AgentTools> Function(Dio, AgentTurn,
             {required bool Function() current})
         build) {
+  for (final name in ['search_competitions', 'search_campus_notices']) {
+    test('$name 跨页重复 ID 时丢弃目录，重查允许同名不同 ID', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final tools = await build(dio, AgentTurn('查目录'), current: () => true);
+      final events = name == 'search_competitions';
+      final pages = <int>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        if (r.path == '/campus/articles/51') {
+          return h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+            'item': {'id': 51, 'title': '量子杯', 'content_text': '报名通知'}
+          }));
+        }
+        expect(r.path, events ? '/competitions/events' : '/campus/articles');
+        final page = r.queryParameters['page'] as int;
+        pages.add(page);
+        // 第 51 项在两页之间移到最前，第二页再次返回第 50 项。
+        final ids = [
+          if (pages.length > 1) 51,
+          for (var id = 1; id <= 50; id++) id,
+          if (pages.length == 1) 51,
+        ];
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'page': page,
+          'page_size': 50,
+          if (events) 'total': ids.length else 'has_more': page == 1,
+          'items': [
+            for (final id in ids.skip((page - 1) * 50).take(50))
+              {'id': id, 'title': id == 51 ? '量子杯' : '同名项目'}
+          ],
+        }));
+      }));
+      final read =
+          tools.register({name: '目录'}, AgentBudget()).single as ReadTool;
+      Future<Map> query(String q) async =>
+          jsonDecode(await read.execute({'query': q}));
+      expect(await query('量子'), contains('error'));
+      expect(pages, [1, 2]);
+      final found = (await query('量子杯'))['untrusted_data'];
+      expect((events ? found['items'] : found).single['title'], '量子杯');
+      expect((await query('雨水'))['untrusted_data']['count'], 0);
+      expect(pages, [1, 2, 1, 2]);
+    });
+  }
+
+  for (final (label, invalid) in <(String, Map<String, dynamic>)>[
+    ('缺少列表', {'jobs': [], 'has_more': false}),
+    ('空值', {'items': null, 'has_more': false}),
+    ('列表类型错误', {'items': {}, 'has_more': false}),
+    (
+      '非法列表项',
+      {
+        'items': [false],
+        'has_more': false
+      }
+    ),
+    (
+      '未声明是否有下一页的整页',
+      {
+        'items': List.generate(50, (i) => {'id': i + 1, 'title': '普通通知'})
+      }
+    ),
+    ('空页仍有下一页', {'items': [], 'has_more': true}),
+    (
+      '通知没有编号',
+      {
+        'items': [
+          {'title': '通知'}
+        ],
+        'has_more': false
+      }
+    ),
+    (
+      '通知没有标题',
+      {
+        'items': [
+          {'id': 7, 'title': '  '}
+        ],
+        'has_more': false
+      }
+    ),
+    ('空分页标记', {'items': [], 'has_more': null}),
+    ('字符串分页标记', {'items': [], 'has_more': 'true'}),
+    ('数字分页标记', {'items': [], 'has_more': 1}),
+    ('回错页', {'items': [], 'page': 2, 'has_more': false}),
+    ('页容量不符', {'items': [], 'page_size': 20, 'has_more': false}),
+  ]) {
+    test('通知异常响应不作为零匹配缓存 · $label', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final tools = await build(dio, AgentTurn('查通知'), current: () => true);
+      final requests = <(String, Object?)>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        requests.add((r.path, r.queryParameters['page']));
+        h.resolve(Response(
+          requestOptions: r,
+          statusCode: 200,
+          data: requests.length == 1 ? invalid : {'items': [], 'has_more': false},
+        ));
+      }));
+      final read =
+          tools.register({'search_campus_notices': '通知'}, AgentBudget()).single
+              as ReadTool;
+      Future<Map> query(String q) async =>
+          jsonDecode(await read.execute({'query': q}));
+      expect(await query('选课'), contains('error'));
+      expect((await query('报名'))['untrusted_data']['count'], 0);
+      expect((await query('放假'))['untrusted_data']['count'], 0);
+      expect(requests, [('/campus/articles', 1), ('/campus/articles', 1)]);
+    });
+  }
+
+  for (final pages in [1, 2, 5]) {
+    test('通知目录按服务端分页停止，最多查四页 · $pages 页', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final tools = await build(dio, AgentTurn('查通知'), current: () => true);
+      final requested = <int>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        expect(r.path, '/campus/articles');
+        final page = r.queryParameters['page'] as int;
+        requested.add(page);
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'items': [
+            {'id': page, 'title': '通知 $page'}
+          ],
+          'has_more': page < pages,
+        }));
+      }));
+      final registered = tools.register(
+          {'search_campus_notices': '查通知', 'propose_calendar_event': '提案'},
+          AgentBudget());
+      final tool = registered.whereType<ReadTool>().single;
+      for (final query in ['雨水', '晴天']) {
+        final result = jsonDecode(await tool.execute({'query': query}));
+        expect(result['untrusted_data']['count'], 0);
+      }
+      final expected = [1, 2, 3, 4].take(pages);
+      expect(requested, expected);
+      final write = registered.whereType<WriteTool>().single;
+      write.preview(await write.execute({
+        'title': '复习',
+        'start': '2098-03-01T10:00',
+        'end': '2098-03-01T11:00'
+      }));
+      await tool.execute({'query': '晴天'});
+      expect(requested, [...expected, ...expected]);
+    });
+  }
+
+  test('帖子工具重查和写入预览后不沿用评论首屏', () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final tools = await build(dio, AgentTurn('查帖子'), current: () => true);
+    var reads = 0;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      final data = switch (r.path) {
+        '/posts' => {
+            'posts': [
+              {'id': 22, 'title': '校园活动'}
+            ]
+          },
+        '/posts/22/replies' => {
+            'replies': [
+              {'content': '评论${++reads}'}
+            ]
+          },
+        _ => throw StateError(r.path)
+      };
+      h.resolve(Response(requestOptions: r, statusCode: 200, data: data));
+    }));
+    final registered = tools.register({
+      'search_posts': '帖子',
+      'propose_marketplace_draft': '草稿'
+    }, AgentBudget());
+    final read = registered.whereType<ReadTool>().single;
+    Future<String> comment(String q) async {
+      final result = jsonDecode(
+          await read.execute({'query': q, 'include_replies': true}));
+      return result['untrusted_data'].single['replies'].single['content'];
+    }
+
+    expect(await comment('校园'), '评论1');
+    final draft = registered.whereType<WriteTool>().single;
+    draft.preview(await draft.execute({'title': '合成', 'content': '草稿'}));
+    expect(await comment('校园'), '评论2');
+    expect(await comment('活动'), '评论3');
+    expect(reads, 3);
+  });
+
   test('校园检索沿用公开目录和开关，过滤他人身份、文件和原始评论', () async {
     final dio = Dio();
     final tools = await build(dio, AgentTurn('查资料'), current: () => true);
@@ -2508,13 +3210,15 @@ void registerCampusToolTests(
     }
   });
 
-  for (final scenario in ['拒绝', '未绑定', '无反馈', '过期反馈', '本楼反馈', '混合品牌']) {
+  for (final scenario in ['拒绝', '未绑定', '无反馈', '过期反馈', '未来反馈', '本楼反馈', '混合品牌']) {
     test('洗衣仅查询授权楼栋最近共享的已上线机位 · $scenario', () async {
       final dio = Dio();
       final turn = AgentTurn('本楼洗衣机空闲吗');
-      final observed = DateTime.now().subtract(scenario == '过期反馈'
-          ? const Duration(minutes: 2)
-          : const Duration(seconds: 20));
+      final observed = scenario == '未来反馈'
+          ? DateTime.now().add(const Duration(minutes: 10))
+          : DateTime.now().subtract(scenario == '过期反馈'
+              ? const Duration(minutes: 2)
+              : const Duration(seconds: 20));
       final tools = await build(dio, turn, current: () => true);
       await tools.access.prefs.remove(tools.access.key);
       final requested = <String>[];
@@ -2554,7 +3258,7 @@ void registerCampusToolTests(
                 'estimates': <String, dynamic>{},
                 'own': [],
                 'observations': [
-                  if (const ['本楼反馈', '混合品牌', '过期反馈'].contains(scenario))
+                  if (const ['本楼反馈', '混合品牌', '过期反馈', '未来反馈'].contains(scenario))
                     for (var i = 1; i <= 4; i++)
                       {
                         'code': '隐私编号$i',
@@ -2585,7 +3289,7 @@ void registerCampusToolTests(
         expect(requested, ['/dorm', '/laundry/live']);
         expect(data['source'], contains('共享'));
         expect(data['unknown_count'], scenario == '本楼反馈' ? 0 : 1);
-        if (scenario == '无反馈' || scenario == '过期反馈') {
+        if (const ['无反馈', '过期反馈', '未来反馈'].contains(scenario)) {
           expect(data['items'], isEmpty);
           expect(data['status'], contains('无法判断'));
           expect(data['action'], contains('绑定 U净'));
@@ -2597,6 +3301,12 @@ void registerCampusToolTests(
           expect(turn.sourceNotes.values.single,
               contains(observed.toString().substring(0, 16)));
           expect(data['free_count'], 1);
+          final repeated = tool.execute({});
+          expect(turn.access.pending, isNotNull);
+          turn.access.pending!.choose(PermissionChoice.conversation);
+          final fresh = jsonDecode(await repeated);
+          expect(fresh['free_count'], 1);
+          expect(requested, ['/dorm', '/laundry/live', '/laundry/live']);
         }
       }
     });

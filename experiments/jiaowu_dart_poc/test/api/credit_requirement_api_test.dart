@@ -1,10 +1,8 @@
-import 'package:jiaowu_dart_poc/src/parser/credit_requirement_parser.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 import 'package:jiaowu_dart_poc/jiaowu_dart.dart';
-import 'package:jiaowu_dart_poc/src/api/credit_requirement_api.dart';
 import 'package:jiaowu_dart_poc/src/parser/credit_requirement_json_parser.dart';
 import '../helpers/queued_http_adapter.dart';
 

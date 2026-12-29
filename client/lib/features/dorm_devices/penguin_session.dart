@@ -49,6 +49,15 @@ class PenguinSession extends ChangeNotifier {
   Future<void>? _loadingFuture;
 
   bool get active => !_disposed && isCurrent();
+
+  // 平台返回的显示名有可能回显凭据，调用者不需要获取令牌。
+  String redactCredential(String text) {
+    final token = _token;
+    if (token == null || token.isEmpty) return text;
+    return text.replaceAll(
+        RegExp(RegExp.escape(token), caseSensitive: false), '…');
+  }
+
   bool get loading => _loading;
   bool get ready => _loaded || _loadError != null;
   bool get signedIn => _api != null;

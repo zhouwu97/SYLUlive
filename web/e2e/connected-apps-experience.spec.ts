@@ -274,15 +274,16 @@ for (const [theme, width] of [["light", 1440], ["dark", 390]] as const) {
 
 test("AI 权限总览可独立重试，保存后回读本人资料策略", async ({ page }) => {
   await fixture(page);
-  let reads = 0, ready = false, competition = false, policy = "ask";
+  let reads = 0, ready = false, duplicate = false, competition = false, policy = "ask";
   const payloads: unknown[] = [];
   await page.route("**/api/ai/permissions/overview", route => {
     reads++;
     if (!ready) return route.fulfill({json:{services:[],permissions:[],policies:[],competition_profile_enabled:false}});
+    const row = {scope:"academic_cloud_storage",title:"使用云端学业快照",detail:"也影响 QQ 查询。",editable:true,policy};
     return route.fulfill({json:{
       services:[{id:"schedule_import",title:"课表通知识别",enabled:true,detail:"确认后写入课表。"}],
       policies:[{value:"ask",label:"每次询问"},{value:"never",label:"永不允许"}],
-      permissions:[{scope:"academic_cloud_storage",title:"使用云端学业快照",detail:"也影响 QQ 查询。",editable:true,policy}],
+      permissions:duplicate ? [row, {...row, policy:"never"}] : [row],
       competition_profile_enabled:competition,
     }});
   });
@@ -307,10 +308,19 @@ test("AI 权限总览可独立重试，保存后回读本人资料策略", async
   await expect(permissionsTab).toHaveAttribute("aria-pressed", "true");
   const retry = page.getByRole("button",{name:"重新读取权限"});
   await expect(retry).toBeVisible();
-  const failedReads = reads;
-  ready = true;
-  await retry.click();
   const select = page.getByRole("combobox",{name:"使用云端学业快照"});
+  ready = true;
+  duplicate = true;
+  const response = page.waitForResponse(r => r.url().endsWith("/api/ai/permissions/overview"));
+  await retry.click();
+  await response;
+  await expect(retry).toBeVisible();
+  await expect(select).toHaveCount(0);
+  await expect(page.getByRole("checkbox",{name:"允许 AI 使用竞赛画像解释匹配"})).toHaveCount(0);
+  expect(payloads).toEqual([]);
+  const failedReads = reads;
+  duplicate = false;
+  await retry.click();
   await expect(select).toHaveValue("ask");
   await select.selectOption("never");
   await expect(select).toHaveValue("never");

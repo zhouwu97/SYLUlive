@@ -34,6 +34,24 @@ class _Repository extends AgentConfigRepository {
       Future.value(AppVersionHeaders.forTesting());
 }
 
+class _RemovalFailure extends MemoryPreferencesStore {
+  _RemovalFailure(this.throwsOnRemove);
+  final bool throwsOnRemove;
+  bool readOnly = false;
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (readOnly) return false;
+    return super.setString(key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (throwsOnRemove) throw StateError('模拟移除失败');
+    return false;
+  }
+}
+
 class _Academic extends Fake implements AcademicRepository {
   @override
   String? get studentId => null;
@@ -48,9 +66,10 @@ class _Auth extends Fake implements AuthProvider {
   int accountSessionEpoch = 1;
   @override
   String get token => 'synthetic-account';
+  int userId = 7;
   @override
   User get user => User(
-      id: 7,
+      id: userId,
       studentId: '',
       nickname: '测试',
       role: 'user',
@@ -148,6 +167,102 @@ void main() {
     expect((await repo.load()).model, 'fixture-internal');
     auth.accountSessionEpoch++;
     await expectLater(repo.load(), throwsA(isA<AgentProblem>()));
+  });
+
+  for (final throwsOnRemove in [false, true]) {
+    test('配置删除失败后拒绝新入口离线回读，在线重核按账号恢复 · ${throwsOnRemove ? '异常' : 'false'}',
+        () async {
+      final prefs = _RemovalFailure(throwsOnRemove);
+      AppPreferencesStore.setCustomInstance(prefs);
+      addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+      final auth = _Auth();
+      addTearDown(auth.dio.close);
+      final old = _Repository(auth);
+      final pending = Completer<void>();
+      final resume = Completer<void>();
+      var status = 200;
+      auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) async {
+        if (status == 201) {
+          pending.complete();
+          await resume.future;
+          return h.resolve(Response(requestOptions: r, data: _config));
+        }
+        if (status == 200) {
+          return h.resolve(Response(
+              requestOptions: r, data: {..._config, 'model': 'rechecked'}));
+        }
+        h.reject(DioException(
+            requestOptions: r,
+            response: status == 0
+                ? null
+                : Response(
+                    requestOptions: r,
+                    statusCode: status,
+                    data: {'code': 'agent_disabled'})));
+      }));
+      final oldValue = jsonEncode(_config);
+      await prefs.setString(old.key, oldValue);
+      status = 0;
+      expect((await old.load()).model, 'fixture-internal');
+      status = 201;
+      final late = _Repository(auth).load();
+      await pending.future;
+      status = 403;
+      prefs.readOnly = true;
+      final denial = await _Repository(auth)
+          .load()
+          .then<Object>((value) => value, onError: (Object error) => error);
+      status = 0;
+      final next = _Repository(auth);
+      final offline = await next
+          .load()
+          .then<Object>((value) => value, onError: (Object error) => error);
+      status = 200;
+      expect((await next.load()).model, 'rechecked');
+      expect(prefs.getString(old.key), oldValue);
+      status = 0;
+      await expectLater(_Repository(auth).load(), throwsA(isA<AgentProblem>()));
+      prefs.readOnly = false;
+      status = 200;
+      final recovered = _Repository(auth);
+      expect((await recovered.load()).model, 'rechecked');
+      resume.complete();
+      await expectLater(late, throwsA(isA<AgentProblem>()));
+      expect(denial,
+          isA<AgentProblem>().having((e) => e.code, '拒绝原因', 'agent_disabled'));
+      expect(offline,
+          isA<AgentProblem>().having((e) => e.code, '离线拒绝', 'offline'));
+      status = 503;
+      expect((await _Repository(auth).load()).model, 'rechecked');
+      await expectLater(old.load(), throwsA(isA<AgentProblem>()));
+      status = 200;
+      expect((await old.load()).model, 'rechecked');
+      status = 0;
+      expect((await old.load()).model, 'rechecked');
+    });
+  }
+
+  test('配置删除失败后更换登录实例仍按账号隔离离线缓存', () async {
+    final prefs = _RemovalFailure(false);
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    final auth = _Auth()..userId = 17;
+    addTearDown(auth.dio.close);
+    final first = _Repository(auth);
+    await prefs.setString(first.key, jsonEncode(_config));
+    await first.revoke();
+    final other = _Auth()..userId = 8;
+    addTearDown(other.dio.close);
+    other.dio.interceptors.add(InterceptorsWrapper(
+        onRequest: (r, h) => h.reject(DioException(requestOptions: r))));
+    final second = _Repository(other);
+    await prefs.setString(
+        second.key, jsonEncode({..._config, 'model': 'other'}));
+    expect((await second.load()).model, 'other');
+    other.userId = auth.userId;
+    other.accountSessionEpoch++;
+    await expectLater(_Repository(other).load(), throwsA(isA<AgentProblem>()));
+    expect(prefs.getString(first.key), isNot(contains('fixture-internal')));
   });
 
   for (final own in [false, true]) {

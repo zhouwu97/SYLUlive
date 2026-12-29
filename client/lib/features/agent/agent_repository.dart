@@ -123,22 +123,41 @@ class AgentConfig {
 class AgentConfigRepository {
   AgentConfigRepository(this.auth)
       : user = auth.user!.id,
-        epoch = auth.accountSessionEpoch,
-        _admittedAt = _revocations[auth];
+        epoch = auth.accountSessionEpoch {
+    if (!_blockedCaches.contains(user)) _admittedAt = _revocations[user];
+  }
   late final version = AppVersionHeaders.load();
   final AuthProvider auth;
   final int user, epoch;
 
   // 校园页和互动复习可以并发取配置。明确拒绝后，较早发出的请求不能恢复准入。
-  static final _revocations = Expando<int>();
+  static final _revocations = <int, int>{};
+  // 缓存按账号共享。新入口和重新登录不能因存储故障读回已被拒绝的配置。
+  static final _blockedCaches = <int>{};
   int? _admittedAt;
-  bool get revoked => _admittedAt != _revocations[auth];
+  bool get revoked => _admittedAt != _revocations[user];
+
+  Future<bool> _persist(Future<bool> Function() write) async {
+    try {
+      return await write();
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<void> revoke() async {
     if (!current) return;
-    _revocations[auth] = (_revocations[auth] ?? 0) + 1;
+    final revision = _revocations[user] = (_revocations[user] ?? 0) + 1;
+    _blockedCaches.add(user);
     final prefs = await AppPreferencesStore.getInstance();
-    if (current) await prefs.remove(key);
+    if (!current) return;
+    if (!await _persist(() => prefs.remove(key)) &&
+        current &&
+        revision == _revocations[user] &&
+        _blockedCaches.contains(user)) {
+      // 部分平台删除失败仍可覆盖，空值在下次启动时也不能作为配置使用。
+      await _persist(() => prefs.setString(key, ''));
+    }
   }
 
   bool get current =>
@@ -155,10 +174,10 @@ class AgentConfigRepository {
   }
 
   Future<AgentConfig> load() async {
-    final startedAt = _revocations[auth];
+    final startedAt = _revocations[user];
     void check() {
       if (!current) throw const AgentProblem('login_required');
-      if (startedAt != _revocations[auth]) {
+      if (startedAt != _revocations[user]) {
         throw const AgentProblem('agent_not_allowed');
       }
     }
@@ -179,8 +198,10 @@ class AgentConfigRepository {
       check();
       final data = response.data!;
       final config = AgentConfig(data);
-      await prefs.setString(key, jsonEncode(data));
+      final saved =
+          await _persist(() => prefs.setString(key, jsonEncode(data)));
       check();
+      if (saved) _blockedCaches.remove(user);
       _admittedAt = startedAt;
       return config;
     } on DioException catch (e) {
@@ -195,8 +216,12 @@ class AgentConfigRepository {
                 ? data['code'] ?? 'unknown'
                 : 'unknown');
       }
-      final cached = prefs.getString(key);
-      if (!revoked && cached != null) return AgentConfig(jsonDecode(cached));
+      if (!revoked && !_blockedCaches.contains(user)) {
+        final cached = prefs.getString(key);
+        if (cached != null && cached.isNotEmpty) {
+          return AgentConfig(jsonDecode(cached));
+        }
+      }
       throw const AgentProblem('offline');
     }
   }

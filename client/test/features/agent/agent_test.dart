@@ -317,6 +317,81 @@ void main() {
       expect(followUps([turn]).firstOrNull, prompt);
     });
   }
+  for (final tool in [
+    'get_laundry_status',
+    'get_dryer_status',
+    'get_water_status',
+    'get_erke',
+  ]) {
+    test('本机结构化历史不保留设备条件或活动筛选 · $tool', () {
+      final erke = tool == 'get_erke';
+      final turn = AgentTurn('帮我查查进度');
+      final args = erke
+          ? {'query': '演讲会筛选标记', 'category': 'D', 'year': 2026}
+          : {'floor': 8, 'position': 17, 'view': 'orders'};
+      turn.steps.add(AgentStep('查询', name: tool, query: stepQuery(args))
+        ..finish(true)
+        ..detail = erke ? '2 / 3 学分' : '旧设备明细');
+      turn.captureQueries([
+        {'role': 'user', 'content': turn.question},
+        {
+          'tool_calls': [
+            {
+              'id': 'r',
+              'function': {'name': tool, 'arguments': jsonEncode(args)}
+            }
+          ]
+        },
+        {
+          'tool_call_id': 'r',
+          'content': jsonEncode(erke
+              ? {
+                  'gap': 1,
+                  'year': 2026,
+                  'activities': ['旧活动明细']
+                }
+              : {
+                  'items': ['旧设备明细']
+                })
+        }
+      ], (_) => true);
+      turn.finish();
+      expect(turn.steps.single.query, isNotEmpty);
+      expect(turn.queries.single['arguments'], jsonEncode(args));
+      final local = jsonEncode(turn.toJson());
+      for (final data in [
+        '演讲会筛选标记',
+        '8 楼',
+        '17 号位',
+        '旧设备明细',
+        '旧活动明细',
+        'position'
+      ]) {
+        expect(local, isNot(contains(data)));
+      }
+      final legacy = jsonDecode(local);
+      final query = legacy['context']['queries'].single;
+      query['arguments'] = jsonEncode(args);
+      query['legacy_filter'] = '早期筛选';
+      final step = legacy['steps'].single;
+      step['query'] = '早期筛选';
+      if (!erke) step['detail'] = '旧设备明细';
+      final old = AgentTurn.fromJson(legacy);
+      expect(old.steps.single.query, isEmpty);
+      expect(old.queries.single['arguments'], isNull);
+      expect(old.queries.single['queried_at'], isNotEmpty);
+      final stored = jsonEncode(old.toJson());
+      expect(stored, isNot(contains('早期筛选')));
+      expect(stored, isNot(contains('旧设备明细')));
+      if (erke) {
+        expect(old.queries.single['data']['year'], 2026);
+        expect(old.queries.single['data']['gap'], 1);
+      }
+      expect(followUps([old]), isEmpty);
+      expect(turn.queries.single['arguments'], jsonEncode(args));
+    });
+  }
+
   test('重复命中不挤占后一次查询，二课明细和设备读数不随历史重发', () {
     final turn = AgentTurn('查进度和热水');
     final rows = <Map<String, dynamic>>[

@@ -162,6 +162,9 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
   List<String> suggest(List<String> items) =>
       items.where((s) => !asked.contains(s)).take(2).toList();
 
+  // 旧记录不再保留筛选条件，恢复后不猜测刚才查过的范围。
+  bool hasScope(String name) =>
+      !turn.queries.any((q) => q['name'] == name && q['arguments'] == null);
   if (names.contains('get_erke')) {
     return suggest([
       if (visual &&
@@ -169,14 +172,17 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
           turn.answer.contains(RegExp(r'<chart\s+type="bar"')) &&
           turn.answer.contains(RegExp(r'data_\d+_get_erke\b')))
         '改成折线图',
-      if (!arguments('get_erke').any((a) => a.containsKey('category')))
+      if (hasScope('get_erke') &&
+          !arguments('get_erke').any((a) => a.containsKey('category')))
         '我还差哪几项学分？',
-      if (!arguments('get_erke')
-          .any((a) => a.containsKey('offset') || a.containsKey('query')))
+      if (hasScope('get_erke') &&
+          !arguments('get_erke')
+              .any((a) => a.containsKey('offset') || a.containsKey('query')))
         '我最近参加了哪些活动？',
     ]);
   }
   if (names.contains('get_laundry_status') &&
+      hasScope('get_laundry_status') &&
       !arguments('get_laundry_status').any((a) => a['view'] == 'orders')) {
     return suggest(['我的洗衣进度怎么样了？']);
   }
@@ -265,35 +271,38 @@ class AgentTurn {
 
   // 设备反馈与标价有时效。明细只在本轮交付，历史保留可核对的来源，
   // 没有经过当前投影的旧缓存同样不能带着整页记录再次出站。
-  static Data _historyQuery(Data query) {
+  static bool _summaryOnly(Object? name) =>
+      _devices.contains(name) || name == 'get_erke';
+
+  static Data _historyQuery(Data query, {bool inMemory = false}) {
+    final name = query['name'];
+    if (!_summaryOnly(name)) return query;
     final data = query['data'];
-    if (_devices.contains(query['name'])) {
-      return {
-        ...query,
-        'data': {'source': '历史设备查询，当前情况需要重新查询'},
-      };
-    }
-    if (query['name'] != 'get_erke') return query;
     return {
-      ...query,
-      'data': {
-        if (data is Map && data.containsKey('count'))
-          'scope': '活动数量按当时的查询条件统计，明细和筛选条件未回放',
-        if (data is Map)
-          for (final key in [
-            'source',
-            'synced_at',
-            'refresh_error',
-            'partial',
-            'year',
-            'earned',
-            'required',
-            'gap',
-            'percentage',
-            'count',
-          ])
-            if (data.containsKey(key)) key: data[key],
-      }
+      'name': name,
+      'queried_at': query['queried_at'],
+      // 当前界面能按已查范围去重。持久化与读取旧档均只保留允许的字段。
+      if (inMemory) 'arguments': query['arguments'],
+      'data': _devices.contains(name)
+          ? {'source': '历史设备查询，当前情况需要重新查询'}
+          : {
+              if (data is Map && data.containsKey('count'))
+                'scope': '活动数量按当时的查询条件统计，明细和筛选条件未回放',
+              if (data is Map)
+                for (final key in [
+                  'source',
+                  'synced_at',
+                  'refresh_error',
+                  'partial',
+                  'year',
+                  'earned',
+                  'required',
+                  'gap',
+                  'percentage',
+                  'count',
+                ])
+                  if (data.containsKey(key)) key: data[key],
+            }
     };
   }
 
@@ -332,7 +341,7 @@ class AgentTurn {
     }
     var left = 16384;
     for (final query in results.reversed) {
-      final retained = _historyQuery(query);
+      final retained = _historyQuery(query, inMemory: true);
       final size = utf8.encode(jsonEncode(retained)).length;
       if (size > left) continue;
       queries.insert(0, retained);
@@ -458,7 +467,8 @@ class AgentTurn {
             'personal': personal,
             if (deviceData) 'devices': true,
             if (recipient != null) 'recipient': recipient,
-            if (queries.isNotEmpty) 'queries': queries,
+            if (queries.isNotEmpty)
+              'queries': [for (final query in queries) _historyQuery(query)],
             'memories': memorySources.toList(),
           },
         'steps': [
@@ -466,12 +476,13 @@ class AgentTurn {
             {
               'label': s.label,
               'name': s.name,
-              'query': s.name == recallName ? '' : s.query,
+              'query':
+                  s.name == recallName || _summaryOnly(s.name) ? '' : s.query,
               'round': s.round,
               'ok': s.success,
               'skipped': s.skipped,
-              'detail': s.detail,
-              'source': s.source
+              'detail': _devices.contains(s.name) ? '' : s.detail,
+              'source': _devices.contains(s.name) ? '' : s.source
             }
         ],
         'cards': cards,
@@ -535,13 +546,15 @@ class AgentTurn {
     for (final s in data['steps']) {
       turn.steps.add(AgentStep(s['label'],
           name: s['name'],
-          query: s['name'] == recallName ? '' : s['query'],
+          query: s['name'] == recallName || _summaryOnly(s['name'])
+              ? ''
+              : s['query'],
           round: s['round'])
         ..finish(s['ok'])
         ..saved = true
         ..skipped = s['skipped']
-        ..detail = s['detail']
-        ..source = s['source']);
+        ..detail = _devices.contains(s['name']) ? '' : s['detail']
+        ..source = _devices.contains(s['name']) ? '' : s['source']);
     }
     turn.cards.addAll(Map<String, Object>.from(data['cards']));
     turn.sourceNotes.addAll(Map<String, String>.from(data['sources']));

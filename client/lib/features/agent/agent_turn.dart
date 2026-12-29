@@ -171,7 +171,7 @@ List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
           turn.answer.contains('```figure') &&
           turn.answer.contains(RegExp(r'<chart\s+type="bar"')) &&
           turn.answer.contains(RegExp(r'data_\d+_get_erke\b')))
-        '改成折线图',
+        '重新查二课学分，画成折线图',
       if (hasScope('get_erke') &&
           !arguments('get_erke').any((a) => a.containsKey('category')))
         '我还差哪几项学分？',

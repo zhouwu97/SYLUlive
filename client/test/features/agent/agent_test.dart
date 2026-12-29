@@ -392,6 +392,17 @@ void main() {
     });
   }
 
+  test('二课数据图不跨轮保留，换图入口明确重新查询', () {
+    final turn = AgentTurn('查二课分并画图')
+      ..steps.add(AgentStep('查询二课', name: 'get_erke')..finish(true))
+      ..answer = '```figure\n<chart type="bar" data={data_1_get_erke.rows}/>\n```'
+      ..finish();
+    const redraw = '重新查二课学分，画成折线图';
+    expect(followUps([turn]).first, redraw);
+    expect(followUps([turn], visual: false), isNot(contains(redraw)));
+    expect(followUps([turn]), hasLength(2));
+  });
+
   test('重复命中不挤占后一次查询，二课明细和设备读数不随历史重发', () {
     final turn = AgentTurn('查进度和热水');
     final rows = <Map<String, dynamic>>[

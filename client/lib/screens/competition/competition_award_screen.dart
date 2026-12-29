@@ -87,9 +87,12 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
   Future<void> _openEditor([CompetitionAward? initial]) async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CompetitionAwardEditorScreen(
-          repository: widget.repository,
-          initial: initial,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => CompetitionAwardEditorScreen(
+            repository: widget.repository,
+            initial: initial,
+          ),
         ),
       ),
     );
@@ -99,20 +102,24 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
   Future<void> _delete(CompetitionAward award) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
-        title: const Text('删除竞赛经历？'),
-        content: Text('“${award.competitionTitle}”将从你的私有档案中删除。'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('删除')),
-        ],
+      builder: competitionSessionBuilder(
+        widget.repository.accessSession,
+        (context) => AppAlertDialog(
+          title: const Text('删除竞赛经历？'),
+          content: Text('“${award.competitionTitle}”将从你的私有档案中删除。'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('删除')),
+          ],
+        ),
+        dialog: true,
       ),
     );
-    if (confirmed != true || _deleting.contains(award.id)) return;
+    if (!mounted || confirmed != true || _deleting.contains(award.id)) return;
     setState(() => _deleting.add(award.id));
     try {
       await widget.repository.deleteAward(award.id);
@@ -146,20 +153,24 @@ class _CompetitionAwardScreenState extends State<CompetitionAwardScreen> {
     }
     final confirmed = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(submit ? '提交材料核验？' : '取消材料核验？'),
-        content: Text(
-            submit ? '提交后，比赛信息和证明材料在核验完成前不可修改。' : '取消后将恢复为“本人填写”，你可以继续修改材料。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('返回'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(submit ? '确认提交' : '确认取消'),
-          ),
-        ],
+      builder: competitionSessionBuilder(
+        widget.repository.accessSession,
+        (context) => AppAlertDialog(
+          title: Text(submit ? '提交材料核验？' : '取消材料核验？'),
+          content: Text(
+              submit ? '提交后，比赛信息和证明材料在核验完成前不可修改。' : '取消后将恢复为“本人填写”，你可以继续修改材料。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('返回'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(submit ? '确认提交' : '确认取消'),
+            ),
+          ],
+        ),
+        dialog: true,
       ),
     );
     if (confirmed != true || !mounted) return;

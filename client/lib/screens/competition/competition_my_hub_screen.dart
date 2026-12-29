@@ -1,10 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../features/competition/competition_repository.dart';
-import '../../providers/auth_provider.dart';
-import '../../widgets/security_session_guard.dart';
 import '../../config/beta_release_policy.dart';
 import '../../models/competition_capability_profile.dart';
 import '../../models/competition_dashboard_summary.dart';
@@ -206,9 +203,10 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     } catch (error) {
       if (!mounted || serial != _accessSerial) return;
       setState(() {
+        _aiAccess = null;
         _accessLoading = false;
         _accessError = error is DioException
-            ? AppFeedback.dioErrorMessage(error, fallback: 'AI 授权状态读取失败')
+            ? AppFeedback.dioErrorMessage(error, fallback: '暂时无法确认当前设置，请重试')
             : 'AI 授权状态解析失败';
       });
     }
@@ -221,10 +219,12 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     try {
       final response = await widget.repository.setAiAccess(enabled);
       if (!mounted || serial != _accessSerial) return;
+      final confirmed = CompetitionCapabilityAIAccess.fromJson(
+        Map<String, dynamic>.from(response.data as Map),
+        expected: enabled,
+      );
       setState(() {
-        _aiAccess = CompetitionCapabilityAIAccess.fromJson(
-          Map<String, dynamic>.from(response.data as Map),
-        );
+        _aiAccess = confirmed;
         _accessError = null;
       });
       AppFeedback.showSnackBar(
@@ -237,9 +237,12 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         context,
         error is DioException
             ? AppFeedback.dioErrorMessage(error, fallback: '授权设置失败')
-            : '授权设置失败',
+            : '未收到有效的授权回执，正在核对当前设置',
         isError: true,
       );
+      // 服务端可能已经保存。只复核当前值，不重复提交。
+      _savingAccess = false;
+      await _loadAIAccess();
     } finally {
       if (mounted && serial == _accessSerial) {
         setState(() => _savingAccess = false);
@@ -250,9 +253,12 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   Future<void> _openPreference() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionPreferenceScreen(
-          repository: widget.repository,
-          accountKey: widget.accountKey,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => CompetitionPreferenceScreen(
+            repository: widget.repository,
+            accountKey: widget.accountKey,
+          ),
         ),
       ),
     );
@@ -264,9 +270,12 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   Future<void> _openAwards() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionAwardScreen(
-          repository: widget.repository,
-          accountKey: widget.accountKey,
+        builder: competitionSessionBuilder(
+          widget.repository.accessSession,
+          (_) => CompetitionAwardScreen(
+            repository: widget.repository,
+            accountKey: widget.accountKey,
+          ),
         ),
       ),
     );
@@ -283,14 +292,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
     );
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => session == null
-            ? profile
-            : SecuritySessionGuard(
-                auth: context.read<AuthProvider>(),
-                session: session,
-                dialog: false,
-                child: profile,
-              ),
+        builder: competitionSessionBuilder(session, (_) => profile),
       ),
     );
     if (mounted) {
@@ -402,7 +404,16 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   }
 
   Widget _aiAccessCard() {
-    if (_accessError != null && _aiAccess == null) {
+    if (_accessLoading) {
+      return const SettingsSection(children: [
+        SettingsTile(
+          title: '允许 AI 解释竞赛匹配',
+          subtitle: '正在读取授权状态',
+        ),
+      ]);
+    }
+    final access = _aiAccess;
+    if (access == null) {
       return SettingsSection(children: [
         SettingsTile(
           title: 'AI 授权状态读取失败',
@@ -423,8 +434,8 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         maxSubtitleLines: 6,
         trailing: SettingsSwitch(
           key: const Key('competition-hub-ai-access'),
-          value: _aiAccess?.enabled ?? false,
-          onChanged: _accessLoading || _savingAccess ? null : _setAIAccess,
+          value: access.enabled,
+          onChanged: _savingAccess ? null : _setAIAccess,
         ),
       ),
     ]);

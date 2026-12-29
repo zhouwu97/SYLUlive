@@ -9,6 +9,7 @@ import 'package:shenliyuan/screens/competition/competition_capability_profile_sc
 import 'package:shenliyuan/screens/competition/competition_my_hub_screen.dart';
 import 'package:shenliyuan/widgets/settings/settings_switch.dart';
 import 'package:shenliyuan/services/publish_session_scope.dart';
+import 'package:shenliyuan/providers/auth_provider.dart';
 
 class _HubAdapter implements HttpClientAdapter {
   final List<String> paths = [];
@@ -119,7 +120,198 @@ void main() {
     });
   }
 
+  test('旧竞赛草稿的保存和证明材料操作在发送前失效', () async {
+    final adapter = _HubAdapter();
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+      ..httpClientAdapter = adapter;
+    final auth = AuthProvider(dio, loadStoredAuth: false);
+    addTearDown(auth.dispose);
+    final repo = CompetitionRepository(dio,
+        accessSession:
+            const PublishSessionScope(accountId: 7, accountSessionEpoch: 1));
+    for (final invoke in [
+      () => repo.savePreference({'weekly_hours': 5}),
+      () => repo.createAward({}),
+      () => repo.updateAward(1, {}),
+      () => repo.deleteAward(1),
+      () => repo.awardAction(1, 'submit-verification'),
+      () => repo.evidence(1, 2),
+      () => repo.uploadEvidence([1, 2], 'fixture.png',
+          endpoint: '/user/competition-awards/evidence'),
+    ]) {
+      await expectLater(
+          invoke(),
+          throwsA(isA<DioException>()
+              .having((e) => e.type, 'type', DioExceptionType.cancel)));
+    }
+    expect(adapter.paths, isEmpty);
+  });
+
+  for (final fromHub in [false, true]) {
+    final route = fromHub ? '档案进入画像' : '画像返回档案';
+    testWidgets('$route时授权写入尚未完成，回读等写入结束', (tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = _HubAdapter();
+      addTearDown(dio.close);
+      var enabled = false;
+      final methods = <String>[];
+      final applied = Completer<void>();
+      dio.interceptors
+          .add(InterceptorsWrapper(onRequest: (options, handler) async {
+        if (!options.path.endsWith('/ai-access')) return handler.next(options);
+        methods.add(options.method);
+        if (options.method == 'PUT') {
+          await applied.future;
+          enabled = true;
+        }
+        handler.resolve(
+            Response(requestOptions: options, data: {'enabled': enabled}));
+      }));
+      await tester.pumpWidget(MaterialApp(
+          home: CompetitionMyHubScreen(
+              repository: CompetitionRepository(dio), accountKey: 1)));
+      await tester.pumpAndSettle();
+      final hub = find.byKey(const Key('competition-hub-ai-access'));
+      final profile = find.byKey(const Key('competition-capability-ai-access'));
+      if (!fromHub) {
+        await tester.tap(find.text('能力画像'));
+        await tester.pumpAndSettle();
+      }
+      final toggle = fromHub ? hub : profile;
+      await tester.scrollUntilVisible(toggle, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(methods.last, 'PUT');
+      if (fromHub) {
+        await tester.ensureVisible(find.text('能力画像'));
+        await tester.tap(find.text('能力画像'));
+      } else {
+        await tester.pageBack();
+      }
+      await tester.pumpAndSettle();
+      final before = List.of(methods);
+      final destination = fromHub ? profile : hub;
+      final hadSwitch = destination.evaluate().isNotEmpty;
+      applied.complete();
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(destination, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(before.last, 'PUT');
+      expect(hadSwitch, isFalse);
+      expect(methods, [...before, 'GET']);
+      expect(tester.widget<SettingsSwitch>(destination).value, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('画像更改授权后档案回读失败，需重查后才能再操作', (tester) async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+      ..httpClientAdapter = _HubAdapter();
+    addTearDown(dio.close);
+    var enabled = false;
+    var failed = false;
+    final methods = <String>[];
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (!options.path.endsWith('/ai-access')) return handler.next(options);
+      methods.add(options.method);
+      if (options.method == 'PUT') {
+        enabled = true;
+      } else if (enabled && !failed) {
+        failed = true;
+        return handler.reject(DioException(requestOptions: options));
+      }
+      handler.resolve(
+          Response(requestOptions: options, data: {'enabled': enabled}));
+    }));
+    await tester.pumpWidget(MaterialApp(
+        home: CompetitionMyHubScreen(
+            repository: CompetitionRepository(dio), accountKey: 1)));
+    await tester.pumpAndSettle();
+    final hubSwitch = find.byKey(const Key('competition-hub-ai-access'));
+    expect(tester.widget<SettingsSwitch>(hubSwitch).value, isFalse);
+    await tester.tap(find.text('能力画像'));
+    await tester.pumpAndSettle();
+    final profileSwitch =
+        find.byKey(const Key('competition-capability-ai-access'));
+    await tester.scrollUntilVisible(profileSwitch, 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(profileSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitch>(profileSwitch).value, isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(methods, ['GET', 'GET', 'PUT', 'GET']);
+    expect(hubSwitch, findsNothing);
+    expect(find.text('AI 授权状态读取失败'), findsOneWidget);
+    await tester.tap(find.byTooltip('重试'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitch>(hubSwitch).value, isTrue);
+    expect(methods, ['GET', 'GET', 'PUT', 'GET', 'GET']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final hub in [true, false]) {
+    testWidgets('${hub ? "竞赛汇总" : "能力画像"}授权回执不确定时只核对一次，读取无效后允许手动重查',
+        (tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = _HubAdapter();
+      addTearDown(dio.close);
+      final methods = <String>[];
+      final retryRead = Completer<void>();
+      dio.interceptors
+          .add(InterceptorsWrapper(onRequest: (options, handler) async {
+        if (!options.path.endsWith('/ai-access')) return handler.next(options);
+        methods.add(options.method);
+        if (methods.length == 4) await retryRead.future;
+        if (options.method == 'PUT' && hub) {
+          return handler.reject(DioException(
+              requestOptions: options, type: DioExceptionType.receiveTimeout));
+        }
+        // 另一个页面收到 200，但回执与刚开启的设置相反。
+        final data = switch (methods.length) {
+          1 || 2 => {'enabled': false},
+          3 => <String, dynamic>{},
+          _ => {'enabled': true},
+        };
+        handler.resolve(Response(requestOptions: options, data: data));
+      }));
+      final repo = CompetitionRepository(dio);
+      await tester.pumpWidget(MaterialApp(
+          home: hub
+              ? CompetitionMyHubScreen(repository: repo, accountKey: 1)
+              : CompetitionCapabilityProfileScreen(
+                  repository: repo, accountKey: 1)));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(Key(hub
+          ? 'competition-hub-ai-access'
+          : 'competition-capability-ai-access'));
+      await tester.scrollUntilVisible(toggle, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(methods, ['GET', 'PUT', 'GET']);
+      expect(toggle, findsNothing);
+      expect(find.text('已允许 AI 解释竞赛匹配'), findsNothing);
+      expect(find.text('AI 授权状态读取失败'), findsOneWidget);
+      final retry = hub ? find.byTooltip('重试') : find.text('重试');
+      await tester.ensureVisible(retry);
+      await tester.pumpAndSettle();
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(toggle, findsNothing);
+      expect(find.text('正在读取授权状态'), findsOneWidget);
+      retryRead.complete();
+      await tester.pumpAndSettle();
+      expect(methods, ['GET', 'PUT', 'GET', 'GET']);
+      expect(tester.widget<SettingsSwitch>(toggle).value, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('${hub ? "竞赛汇总" : "能力画像"}切换账号后丢弃迟到的 AI 授权回执', (tester) async {
       final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
         ..httpClientAdapter = _HubAdapter();

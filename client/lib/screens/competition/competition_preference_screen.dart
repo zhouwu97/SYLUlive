@@ -266,19 +266,23 @@ class _CompetitionPreferenceScreenState
         if (didPop || !_isDirty) return;
         final leave = await showAppDialog<bool>(
           context: context,
-          builder: (context) => AppAlertDialog(
-            title: const Text('放弃未保存的修改？'),
-            content: const Text('返回后，本次修改不会保留。'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('继续编辑'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('放弃修改'),
-              ),
-            ],
+          builder: competitionSessionBuilder(
+            widget.repository.accessSession,
+            (context) => AppAlertDialog(
+              title: const Text('放弃未保存的修改？'),
+              content: const Text('返回后，本次修改不会保留。'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('继续编辑'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('放弃修改'),
+                ),
+              ],
+            ),
+            dialog: true,
           ),
         );
         if (leave == true && context.mounted) {

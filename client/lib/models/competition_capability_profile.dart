@@ -88,9 +88,14 @@ class CompetitionCapabilityAIAccess {
     required this.enabledAt,
   });
 
-  factory CompetitionCapabilityAIAccess.fromJson(Map<String, dynamic> json) {
+  factory CompetitionCapabilityAIAccess.fromJson(Map<String, dynamic> json,
+      {bool? expected}) {
+    final enabled = json['enabled'];
+    if (enabled is! bool || (expected != null && enabled != expected)) {
+      throw const FormatException('竞赛画像授权回执无效');
+    }
     return CompetitionCapabilityAIAccess(
-      enabled: json['enabled'] == true,
+      enabled: enabled,
       enabledAt: DateTime.tryParse(json['enabled_at']?.toString() ?? ''),
     );
   }

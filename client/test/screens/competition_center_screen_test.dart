@@ -421,6 +421,60 @@ void main() {
           findsOneWidget);
     });
 
+    for (final target in ['竞赛目标', '竞赛经历', '添加竞赛经历', '选择目录赛事']) {
+      testWidgets('竞赛子页面重新登录后不再显示旧资料 · $target', (tester) async {
+        final adapter = _CompetitionAdapter((options) {
+          if (options.path.endsWith('/ai-access')) {
+            return _json({'enabled': false});
+          }
+          if (options.path.startsWith('/user/')) return _json({});
+          if (options.path == '/competitions/events') {
+            return _json({'items': [], 'total': 0});
+          }
+          return _catalogStub(options);
+        });
+        final auth = _HubAuth(_dio(adapter));
+        addTearDown(auth.dispose);
+        await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+          value: auth,
+          child: const MaterialApp(home: CompetitionCenterScreen()),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('我的竞赛档案'));
+        await tester.pumpAndSettle();
+        final picking = target == '选择目录赛事';
+        final editing = picking || target == '添加竞赛经历';
+        await tester.tap(find.text(editing ? '竞赛经历' : target));
+        await tester.pumpAndSettle();
+        if (editing) {
+          await tester.tap(find.text('添加第一段经历'));
+          await tester.pumpAndSettle();
+        }
+        if (picking) {
+          await tester.tap(find.text('目录赛事'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('competition-award-event')));
+          await tester.pumpAndSettle();
+        }
+        final heading = find.text(editing ? target : '我的$target');
+        expect(heading, findsOneWidget);
+        final last = picking
+            ? adapter.requests
+                .lastWhere((r) => r.path == '/competitions/events')
+            : adapter.requests.lastWhere((r) =>
+                r.path == '/user/competition-preference' ||
+                r.path == '/user/competition-awards');
+        auth.signInAgain();
+        await tester.pumpAndSettle();
+        expect(heading, findsNothing);
+        expect(find.text('关闭'), findsOneWidget);
+        expect(last.extra['expectedAuthUserId'], 7);
+        expect(last.extra['expectedAuthSessionEpoch'], 1);
+        expect(adapter.requests.where((r) => r.method != 'GET'), isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('重新登录后已打开的竞赛档案和画像不再允许操作旧授权', (tester) async {
       final adapter = _CompetitionAdapter((options) {
         if (options.path.endsWith('/ai-access')) {

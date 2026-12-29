@@ -34,6 +34,7 @@ import '../academic_data_settings_screen.dart';
 import '../../widgets/competition/competition_empty_state.dart';
 import '../../widgets/competition/competition_match_reason_sheet.dart';
 import '../../widgets/competition/competition_module_theme.dart';
+import '../../widgets/competition/competition_page_scaffold.dart';
 import '../../widgets/competition/competition_profile_compact_card.dart';
 import '../../widgets/competition/competition_registration_resources.dart';
 import '../../widgets/competition/competition_status_helper.dart';
@@ -422,13 +423,22 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
     }
     final accountID = auth.user?.id;
     if (accountID == null) return;
+    final session = PublishSessionScope(
+        accountId: accountID, accountSessionEpoch: auth.accountSessionEpoch);
+    final repository = CompetitionRepository(auth.dio, accessSession: session);
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionPreferenceScreen(
-            repository: _model.repository, accountKey: accountID),
+        builder: competitionSessionBuilder(
+          session,
+          (_) => CompetitionPreferenceScreen(
+              repository: repository, accountKey: accountID),
+        ),
       ),
     );
-    if (!mounted || context.read<AuthProvider>().user?.id != accountID) return;
+    if (!mounted ||
+        !SecuritySessionGuard.owns(context.read<AuthProvider>(), session)) {
+      return;
+    }
     if (_model._studentFocusFilter == 'fit') {
       await _model._loadEvents(reset: true);
     }

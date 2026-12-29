@@ -65,6 +65,7 @@ final class AiPermissionsService {
   }
 
   Future<void> setCompetitionAccess(bool enabled) async {
-    await CompetitionRepository(_dio).setAiAccess(enabled, session: _session);
+    await CompetitionRepository(_dio, accessSession: _session)
+        .setAiAccess(enabled);
   }
 }

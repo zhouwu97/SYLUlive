@@ -4,9 +4,14 @@ import '../../services/publish_session_scope.dart';
 import '../../utils/competition_batch_action_payload.dart';
 
 class CompetitionRepository {
-  const CompetitionRepository(this._dio);
+  const CompetitionRepository(this._dio, {this.accessSession});
   final Dio _dio;
-  bool sharesClient(CompetitionRepository other) => identical(_dio, other._dio);
+  final PublishSessionScope? accessSession;
+  bool sharesClient(CompetitionRepository other) =>
+      identical(_dio, other._dio) &&
+      accessSession?.accountId == other.accessSession?.accountId &&
+      accessSession?.accountSessionEpoch ==
+          other.accessSession?.accountSessionEpoch;
 
   Future<Response> dashboard() => _dio.get('/user/competitions/dashboard');
   Future<Response> categories() => _dio.get('/competitions/categories');
@@ -50,11 +55,12 @@ class CompetitionRepository {
   Future<Response> profile() =>
       _dio.get('/user/competition-capability-profile');
   Future<Response> aiAccess() =>
-      _dio.get('/user/competition-capability-profile/ai-access');
-  Future<Response> setAiAccess(bool enabled, {PublishSessionScope? session}) =>
+      _dio.get('/user/competition-capability-profile/ai-access',
+          options: Options(extra: accessSession?.requestExtra));
+  Future<Response> setAiAccess(bool enabled) =>
       _dio.put('/user/competition-capability-profile/ai-access',
           data: {'enabled': enabled},
-          options: Options(extra: session?.requestExtra));
+          options: Options(extra: accessSession?.requestExtra));
   Future<Response> preference() => _dio.get('/user/competition-preference');
   Future<Response> savePreference(Map<String, dynamic> data) =>
       _dio.put('/user/competition-preference', data: data);

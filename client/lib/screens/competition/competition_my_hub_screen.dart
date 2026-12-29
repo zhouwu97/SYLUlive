@@ -1,7 +1,10 @@
-import '../../features/competition/competition_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../features/competition/competition_repository.dart';
+import '../../providers/auth_provider.dart';
+import '../../widgets/security_session_guard.dart';
 import '../../config/beta_release_policy.dart';
 import '../../models/competition_capability_profile.dart';
 import '../../models/competition_dashboard_summary.dart';
@@ -40,6 +43,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   bool _profileLoading = true;
   bool _accessLoading = true;
   bool _savingAccess = false;
+  int _accessSerial = 0;
   bool _candidateLoading = true;
   int? _candidateCount;
   String? _candidateError;
@@ -65,6 +69,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
       _dashboard = null;
       _profile = null;
       _aiAccess = null;
+      _savingAccess = false;
       _candidateRequestSerial++;
       _candidateCount = null;
       _candidateServiceStatus = null;
@@ -183,14 +188,15 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   }
 
   Future<void> _loadAIAccess() async {
-    final account = widget.accountKey;
+    if (_savingAccess) return;
+    final serial = ++_accessSerial;
     setState(() {
       _accessLoading = true;
       _accessError = null;
     });
     try {
       final response = await widget.repository.aiAccess();
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
           Map<String, dynamic>.from(response.data as Map),
@@ -198,7 +204,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         _accessLoading = false;
       });
     } catch (error) {
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _accessLoading = false;
         _accessError = error is DioException
@@ -209,11 +215,12 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   }
 
   Future<void> _setAIAccess(bool enabled) async {
-    if (_savingAccess) return;
+    if (_savingAccess || _accessLoading) return;
+    final serial = ++_accessSerial;
     setState(() => _savingAccess = true);
     try {
       final response = await widget.repository.setAiAccess(enabled);
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
           Map<String, dynamic>.from(response.data as Map),
@@ -225,7 +232,7 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         enabled ? '已允许 AI 解释竞赛匹配' : '已关闭 AI 竞赛匹配解释',
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
       AppFeedback.showSnackBar(
         context,
         error is DioException
@@ -234,7 +241,9 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
         isError: true,
       );
     } finally {
-      if (mounted) setState(() => _savingAccess = false);
+      if (mounted && serial == _accessSerial) {
+        setState(() => _savingAccess = false);
+      }
     }
   }
 
@@ -267,12 +276,21 @@ class _CompetitionMyHubScreenState extends State<CompetitionMyHubScreen> {
   }
 
   Future<void> _openProfile() async {
+    final session = widget.repository.accessSession;
+    final profile = CompetitionCapabilityProfileScreen(
+      repository: widget.repository,
+      accountKey: widget.accountKey,
+    );
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CompetitionCapabilityProfileScreen(
-          repository: widget.repository,
-          accountKey: widget.accountKey,
-        ),
+        builder: (context) => session == null
+            ? profile
+            : SecuritySessionGuard(
+                auth: context.read<AuthProvider>(),
+                session: session,
+                dialog: false,
+                child: profile,
+              ),
       ),
     );
     if (mounted) {

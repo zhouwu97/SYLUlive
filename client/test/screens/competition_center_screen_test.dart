@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/competition/competition_repository.dart';
+import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
 import 'package:shenliyuan/providers/theme_provider.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
@@ -46,6 +47,27 @@ class _TestAuthProvider extends AuthProvider {
   // 公开目录用例保持未登录，候选链路用例显式模拟登录状态。
   @override
   bool get isLoggedIn => loggedIn;
+}
+
+class _HubAuth extends _TestAuthProvider {
+  _HubAuth(Dio client) : super(client, loggedIn: true) {
+    client.interceptors.clear();
+  }
+  int epoch = 1;
+  @override
+  int get accountSessionEpoch => epoch;
+  @override
+  User get user => User(
+      id: 7,
+      studentId: '',
+      nickname: '测试',
+      role: 'user',
+      createdAt: DateTime(2026));
+
+  void signInAgain() {
+    epoch++;
+    notifyListeners();
+  }
 }
 
 ResponseBody _json(Object data, [int status = 200]) {
@@ -397,6 +419,45 @@ void main() {
       expect(find.text('310'), findsOneWidget);
       expect(find.byKey(const Key('competition-registration-coverage')),
           findsOneWidget);
+    });
+
+    testWidgets('重新登录后已打开的竞赛档案和画像不再允许操作旧授权', (tester) async {
+      final adapter = _CompetitionAdapter((options) {
+        if (options.path.endsWith('/ai-access')) {
+          return _json({'enabled': true});
+        }
+        if (options.path.startsWith('/user/')) return _json({});
+        if (options.path == '/competitions/events') {
+          return _json({'items': [], 'total': 0});
+        }
+        return _catalogStub(options);
+      });
+      final auth = _HubAuth(_dio(adapter));
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+        value: auth,
+        child: const MaterialApp(home: CompetitionCenterScreen()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('我的竞赛档案'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('能力画像'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的能力画像'), findsOneWidget);
+      final reads =
+          adapter.requests.where((r) => r.path.endsWith('/ai-access'));
+      expect(reads.map((r) => r.extra['expectedAuthSessionEpoch']), [1, 1]);
+      auth.signInAgain();
+      await tester.pumpAndSettle();
+      expect(find.text('我的能力画像'), findsNothing);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('能力画像'), findsNothing);
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的竞赛档案'), findsOneWidget);
+      expect(reads, hasLength(2));
+      expect(adapter.requests.where((r) => r.method == 'PUT'), isEmpty);
     });
 
     testWidgets('首页只保留一个竞赛档案组件并使用单行筛选', (tester) async {

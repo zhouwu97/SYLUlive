@@ -5,7 +5,10 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shenliyuan/screens/competition/competition_capability_profile_screen.dart';
 import 'package:shenliyuan/screens/competition/competition_my_hub_screen.dart';
+import 'package:shenliyuan/widgets/settings/settings_switch.dart';
+import 'package:shenliyuan/services/publish_session_scope.dart';
 
 class _HubAdapter implements HttpClientAdapter {
   final List<String> paths = [];
@@ -113,6 +116,65 @@ void main() {
       expect(find.text('未开放'), findsNothing);
       expect(find.text('暂不可用'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final hub in [true, false]) {
+    testWidgets('${hub ? "竞赛汇总" : "能力画像"}切换账号后丢弃迟到的 AI 授权回执', (tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'))
+        ..httpClientAdapter = _HubAdapter();
+      addTearDown(dio.close);
+      final saves = <void Function()>[];
+      final accesses = <(String, Object?, Object?)>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+        if (options.path.endsWith('/ai-access')) {
+          accesses.add((
+            options.method,
+            options.extra['expectedAuthUserId'],
+            options.extra['expectedAuthSessionEpoch']
+          ));
+        }
+        if (options.method != 'PUT') return handler.next(options);
+        saves.add(() => handler.resolve(
+            Response(requestOptions: options, data: {'enabled': true})));
+      }));
+      final toggle = find.byKey(Key(hub
+          ? 'competition-hub-ai-access'
+          : 'competition-capability-ai-access'));
+      Future<void> show(int account, int epoch) async {
+        final repo = CompetitionRepository(dio,
+            accessSession: PublishSessionScope(
+                accountId: account, accountSessionEpoch: epoch));
+        await tester.pumpWidget(MaterialApp(
+            home: hub
+                ? CompetitionMyHubScreen(repository: repo, accountKey: account)
+                : CompetitionCapabilityProfileScreen(
+                    repository: repo, accountKey: account)));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(toggle, 200,
+            scrollable: find.byType(Scrollable).first);
+        await tester.pumpAndSettle();
+      }
+
+      await show(1, 1);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(saves, hasLength(1));
+      await show(2, 2);
+      await show(1, 3);
+      await show(1, 4);
+      expect(accesses, [
+        ('GET', 1, 1),
+        ('PUT', 1, 1),
+        ('GET', 2, 2),
+        ('GET', 1, 3),
+        ('GET', 1, 4)
+      ]);
+      expect(tester.widget<SettingsSwitch>(toggle).onChanged, isNotNull);
+      saves.single();
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitch>(toggle).value, isFalse);
+      expect(find.text('已允许 AI 解释竞赛匹配'), findsNothing);
     });
   }
 

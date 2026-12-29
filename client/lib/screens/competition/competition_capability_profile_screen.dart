@@ -40,6 +40,7 @@ class _CompetitionCapabilityProfileScreenState
   bool _profileLoading = true;
   bool _accessLoading = true;
   bool _savingAccess = false;
+  int _accessSerial = 0;
   String? _profileError;
   String? _accessError;
   int _loadSerial = 0;
@@ -101,14 +102,15 @@ class _CompetitionCapabilityProfileScreenState
   }
 
   Future<void> _loadAIAccess() async {
-    final account = widget.accountKey;
+    if (_savingAccess) return;
+    final serial = ++_accessSerial;
     setState(() {
       _accessLoading = true;
       _accessError = null;
     });
     try {
       final response = await widget.repository.aiAccess();
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
           Map<String, dynamic>.from(response.data as Map),
@@ -116,7 +118,7 @@ class _CompetitionCapabilityProfileScreenState
         _accessLoading = false;
       });
     } catch (error) {
-      if (!mounted || account != widget.accountKey) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _accessLoading = false;
         _accessError = error is DioException
@@ -127,11 +129,12 @@ class _CompetitionCapabilityProfileScreenState
   }
 
   Future<void> _setAIAccess(bool enabled) async {
-    if (_savingAccess) return;
+    if (_savingAccess || _accessLoading) return;
+    final serial = ++_accessSerial;
     setState(() => _savingAccess = true);
     try {
       final response = await widget.repository.setAiAccess(enabled);
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
       setState(() {
         _aiAccess = CompetitionCapabilityAIAccess.fromJson(
           Map<String, dynamic>.from(response.data as Map),
@@ -142,7 +145,7 @@ class _CompetitionCapabilityProfileScreenState
         enabled ? '已允许 AI 解释竞赛匹配' : '已关闭 AI 竞赛匹配解释',
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || serial != _accessSerial) return;
       AppFeedback.showSnackBar(
         context,
         error is DioException
@@ -151,7 +154,9 @@ class _CompetitionCapabilityProfileScreenState
         isError: true,
       );
     } finally {
-      if (mounted) setState(() => _savingAccess = false);
+      if (mounted && serial == _accessSerial) {
+        setState(() => _savingAccess = false);
+      }
     }
   }
 

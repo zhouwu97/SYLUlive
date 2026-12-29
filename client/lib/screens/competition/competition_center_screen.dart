@@ -24,6 +24,8 @@ import '../../config/beta_release_policy.dart';
 import '../../models/competition.dart';
 import '../../models/competition_dashboard_summary.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/publish_session_scope.dart';
+import '../../widgets/security_session_guard.dart';
 import '../../services/competition_signal_service.dart';
 import '../../services/domain_change_bus.dart';
 import '../../utils/app_feedback.dart';
@@ -377,13 +379,25 @@ class _CompetitionCenterScreenState extends State<CompetitionCenterScreen> {
     }
     final accountID = auth.user?.id;
     if (accountID == null) return;
+    final session = PublishSessionScope(
+        accountId: accountID, accountSessionEpoch: auth.accountSessionEpoch);
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CompetitionMyHubScreen(
-            repository: _model.repository, accountKey: accountID),
+        builder: (_) => SecuritySessionGuard(
+          auth: auth,
+          session: session,
+          dialog: false,
+          child: CompetitionMyHubScreen(
+              repository:
+                  CompetitionRepository(auth.dio, accessSession: session),
+              accountKey: accountID),
+        ),
       ),
     );
-    if (!mounted || context.read<AuthProvider>().user?.id != accountID) return;
+    if (!mounted ||
+        !SecuritySessionGuard.owns(context.read<AuthProvider>(), session)) {
+      return;
+    }
     await Future.wait(
         [_model._loadCompetitionDashboard(), _model._loadUserState()]);
     if (result == 'fit' && BetaReleasePolicy.competitionCandidateMatching) {

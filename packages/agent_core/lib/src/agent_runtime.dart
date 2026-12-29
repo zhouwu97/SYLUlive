@@ -95,6 +95,29 @@ Data toolSchema(
 
 String toolError(String message) => jsonEncode({'error': message});
 
+// 状态提示、来源和查询时间本身不能证明读到了新的业务数据。
+const _readMetadata = {
+  'status',
+  'partial',
+  'refresh_error',
+  'action',
+  'ok',
+  'requires_confirmation',
+  'source',
+  'sources',
+  'queried_at',
+  'synced_at',
+  'scope',
+};
+
+bool _hasFact(Object? value) => switch (value) {
+  null => false,
+  String s => s.trim().isNotEmpty,
+  List items => items.any(_hasFact),
+  Map fields => fields.values.any(_hasFact),
+  _ => true,
+};
+
 // 只检查宿主工具实际使用的 JSON Schema 子集，错误仅引用声明中的字段名。
 String? _inputError(Object? value, Map spec, [String key = '参数']) {
   final invalid = '$key 的类型或取值不正确，请按工具说明修正';
@@ -218,6 +241,7 @@ class AgentRuntime {
     final mutations = <String>{};
     final blocked = <String>{};
     final observations = <String, ({String value, Duration at})>{};
+    final partialFacts = <int>{};
     final age = Stopwatch()..start();
     var processed = 0, round = 0, failedRounds = 0;
     var fallback = false, hasObservation = false;
@@ -270,6 +294,7 @@ class AgentRuntime {
               mutations.add(request);
               // 确认超时也可能已经写入，不能继续使用操作前的结果。
               observations.clear();
+              partialFacts.clear();
               awaitingReceipt = true;
               tool.preview(proposal);
               hasObservation = true;
@@ -325,18 +350,32 @@ class AgentRuntime {
               return toolError('结果格式无效，不能据此声称已完成');
             } else {
               label = tool.label;
-              hasObservation = true;
               onTool(label);
-              // 后续授权不能把先前仅允许单次读取的结果变成缓存。
-              if ((read.canReuse?.call() ?? true) &&
-                  (data is! Map ||
-                      (data['status'] == null &&
-                          data['refresh_error'] == null &&
-                          data['partial'] == null))) {
-                observations[request] = (
-                  value: value,
-                  at: age.elapsed - (read.sourceAge?.call() ?? Duration.zero),
-                );
+              if (data is Data &&
+                  (data['status'] != null ||
+                      data['refresh_error'] != null ||
+                      data['partial'] != null)) {
+                final facts = Map.of(data)
+                  ..removeWhere(
+                    (key, field) =>
+                        _readMetadata.contains(key) || !_hasFact(field),
+                  );
+                // 部分结果每次都重查，只在本任务中用摘要识别重复事实。
+                if (facts.isNotEmpty &&
+                    partialFacts.add(
+                      Object.hash(request, jsonEncode(canonical(facts))),
+                    )) {
+                  hasObservation = true;
+                }
+              } else {
+                hasObservation = true;
+                // 后续授权不能把先前仅允许单次读取的结果变成缓存。
+                if (read.canReuse?.call() ?? true) {
+                  observations[request] = (
+                    value: value,
+                    at: age.elapsed - (read.sourceAge?.call() ?? Duration.zero),
+                  );
+                }
               }
               if (previous?.value == value) {
                 return jsonEncode({

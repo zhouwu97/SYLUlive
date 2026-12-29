@@ -365,6 +365,110 @@ void main() {
     });
   }
 
+  for (final (scenario, rounds, response)
+      in <(String, int, Data Function(int))>[
+        ('仅状态', 2, (_) => {'status': '未同步'}),
+        ('仅部分标记', 2, (_) => {'partial': true}),
+        (
+          '空列表和变化的查询时间',
+          2,
+          (i) => {
+            'status': 'pending',
+            'action': 'sync',
+            'queried_at': i,
+            'items': [],
+          },
+        ),
+        (
+          '刷新失败但有零值',
+          3,
+          (i) => {'refresh_error': 'offline', 'count': 0, 'queried_at': i},
+        ),
+        (
+          '部分结果有新事实',
+          4,
+          (i) => {
+            'partial': true,
+            'items': [if (i > 0) 2, 1],
+          },
+        ),
+      ]) {
+    test('连续两轮无新事实收起工具 · $scenario', () async {
+      var reads = 0;
+      final offered = <bool>[];
+      await AgentRuntime(
+        tools: [
+          ReadTool(
+            toolSchema('query', '查询', {}),
+            '查询',
+            (_) => jsonEncode(response(reads++)),
+            reuseWithinRun: true,
+          ),
+        ],
+        maxSteps: 7,
+        active: () => true,
+        onTool: (_) {},
+        onStage: (_) {},
+        validate: (_, _) {},
+        model: (history, schemas, round) async {
+          offered.add(schemas.isNotEmpty);
+          if (round > 0) {
+            expect(jsonDecode(history.last['content']), response(round - 1));
+          }
+          if (schemas.isEmpty || round == 5) return Completion()..text = '完成';
+          return Completion()..calls[0] = _call('query', {}, id: 'q$round');
+        },
+      ).execute([]);
+      expect(offered, [...List.filled(rounds, true), false]);
+      expect(reads, rounds);
+    });
+  }
+
+  test('允许后可重查，换条件的相同事实和同批空状态按轮判断进展', () async {
+    var allowed = false;
+    final reads = <int>[];
+    await AgentRuntime(
+      tools: [
+        ReadTool(
+          toolSchema('query', '查询', {
+            'page': {'type': 'integer'},
+          }),
+          '查询',
+          (args) {
+            reads.add(args['page']);
+            if (!allowed) return '{"status":"denied"}';
+            if (args['page'] == 3) return '{"partial":true}';
+            return '{"status":"limited","items":[1]}';
+          },
+          reuseWithinRun: true,
+          canReuse: () => allowed,
+        ),
+      ],
+      maxSteps: 7,
+      active: () => true,
+      onTool: (_) {},
+      onStage: (_) {},
+      validate: (_, _) {},
+      model: (history, schemas, round) async {
+        if (round == 5) {
+          expect(schemas, isEmpty);
+          return Completion()..text = '完成';
+        }
+        expect(schemas, isNotEmpty);
+        if (round == 1) allowed = true;
+        final answer = Completion()
+          ..calls[0] = _call('query', {
+            'page': round < 2 ? 1 : 2,
+          }, id: 'q$round');
+        if (round == 2) {
+          answer.calls[1] = _call('query', {'page': 3}, id: 'empty');
+        }
+        return answer;
+      },
+    ).execute([]);
+    expect(reads, [1, 1, 2, 3, 2, 2]);
+  });
+
   test('连续失败后只允许根据已有结果收尾', () async {
     var attempts = 0;
     final answer = await AgentRuntime(

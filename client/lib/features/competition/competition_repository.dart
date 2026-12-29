@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../services/publish_session_scope.dart';
 import '../../utils/competition_batch_action_payload.dart';
 
 class CompetitionRepository {
@@ -50,9 +51,10 @@ class CompetitionRepository {
       _dio.get('/user/competition-capability-profile');
   Future<Response> aiAccess() =>
       _dio.get('/user/competition-capability-profile/ai-access');
-  Future<Response> setAiAccess(bool enabled) =>
+  Future<Response> setAiAccess(bool enabled, {PublishSessionScope? session}) =>
       _dio.put('/user/competition-capability-profile/ai-access',
-          data: {'enabled': enabled});
+          data: {'enabled': enabled},
+          options: Options(extra: session?.requestExtra));
   Future<Response> preference() => _dio.get('/user/competition-preference');
   Future<Response> savePreference(Map<String, dynamic> data) =>
       _dio.put('/user/competition-preference', data: data);

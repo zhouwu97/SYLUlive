@@ -33,7 +33,11 @@ class _Auth extends AuthProvider {
   int id = 7, epoch = 1;
   @override
   User get user => User(
-      id: id, studentId: '', nickname: '合成创建者', role: role, createdAt: DateTime(2026));
+      id: id,
+      studentId: '',
+      nickname: '合成创建者',
+      role: role,
+      createdAt: DateTime(2026));
   @override
   bool get isLoggedIn => true;
   @override
@@ -192,6 +196,33 @@ Future<double> _appBarContrast(WidgetTester tester, GlobalKey boundary) async {
   }))!;
 }
 
+Map<String, dynamic> _overview(
+        {String policy = 'ask', bool competition = false}) =>
+    {
+      'services': [
+        {
+          'id': 'schedule_import',
+          'title': '课表通知识别',
+          'enabled': true,
+          'detail': '确认预览后保存。'
+        }
+      ],
+      'policies': [
+        {'value': 'ask', 'label': '每次询问'},
+        {'value': 'never', 'label': '永不允许'}
+      ],
+      'permissions': [
+        {
+          'scope': 'academic_cloud_storage',
+          'policy': policy,
+          'editable': true,
+          'title': '使用云端学业快照',
+          'detail': '也影响 QQ 查询。'
+        }
+      ],
+      'competition_profile_enabled': competition,
+    };
+
 void main() {
   testWidgets('AI 权限总览失败可重试且保存后回读本人策略', (tester) async {
     final auth =
@@ -208,36 +239,20 @@ void main() {
     auth.dio.interceptors
         .add(InterceptorsWrapper(onRequest: (request, handler) {
       if (request.path == '/ai/permissions/overview') {
+        expect(request.method, 'GET');
+        expect(request.extra['expectedAuthUserId'], auth.id);
+        expect(request.extra['expectedAuthSessionEpoch'], auth.epoch);
         if (++reads == 1) {
           handler.reject(DioException(requestOptions: request));
           return;
         }
-        handler.resolve(Response(requestOptions: request, data: {
-          'services': [
-            {
-              'id': 'schedule_import',
-              'title': '课表通知识别',
-              'enabled': true,
-              'detail': '确认预览后保存。'
-            }
-          ],
-          'policies': [
-            {'value': 'ask', 'label': '每次询问'},
-            {'value': 'never', 'label': '永不允许'}
-          ],
-          'permissions': [
-            {
-              'scope': 'academic_cloud_storage',
-              'policy': policy,
-              'editable': true,
-              'title': '使用云端学业快照',
-              'detail': '也影响 QQ 查询。'
-            }
-          ],
-          'competition_profile_enabled': competition,
-        }));
+        handler.resolve(Response(
+            requestOptions: request,
+            data: _overview(policy: policy, competition: competition)));
       } else if (request.path == '/ai/personal-data-access') {
         expect(request.extra['expectedAuthUserId'], auth.id);
+        expect(request.method, 'PUT');
+        expect(request.extra['expectedAuthSessionEpoch'], auth.epoch);
         writes.add(request.data);
         policy = request.data['policy'] as String;
         handler.resolve(Response(
@@ -246,6 +261,7 @@ void main() {
           '/user/competition-capability-profile/ai-access') {
         expect(request.method, 'PUT');
         expect(request.extra['expectedAuthUserId'], auth.id);
+        expect(request.extra['expectedAuthSessionEpoch'], auth.epoch);
         expect(request.data, {'enabled': true});
         competition = request.data['enabled'] as bool;
         handler.resolve(
@@ -283,6 +299,72 @@ void main() {
     expect(reads, 4);
     await _show(tester, heading, -200);
     await _capture(tester, boundary, 'ai-permissions');
+  });
+
+  testWidgets('AI 权限总览拒绝冲突策略，切换账号后不回读旧保存结果', (tester) async {
+    final auth =
+        _Auth(Dio(BaseOptions(baseUrl: 'https://fixture.invalid/api')));
+    final boundary = GlobalKey();
+    addTearDown(() {
+      auth.dio.close();
+      auth.dispose();
+    });
+    var reads = 0, writes = 0;
+    late void Function() completeSave;
+    auth.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.path == '/ai/permissions/overview') {
+        final data = _overview();
+        if (++reads == 1) {
+          (data['permissions'] as List)
+              .add((_overview(policy: 'never')['permissions'] as List).single);
+        }
+        handler.resolve(Response(requestOptions: request, data: data));
+      } else if (request.method == 'PUT') {
+        expect(request.path, '/user/competition-capability-profile/ai-access');
+        expect(request.extra['expectedAuthUserId'], 7);
+        expect(request.extra['expectedAuthSessionEpoch'], 1);
+        writes++;
+        completeSave = () => handler.resolve(
+            Response(requestOptions: request, data: {'enabled': true}));
+      } else {
+        handler.resolve(Response(requestOptions: request, data: _status(null)));
+      }
+    }));
+    await _pump(tester, auth,
+        theme: ThemeMode.dark,
+        scale: 1.35,
+        viewport: const Size(320, 700),
+        boundary: boundary);
+    await tester.pumpAndSettle();
+    final heading = find.text('AI 服务与资料权限');
+    await _show(tester, heading, 180);
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    final selector = find.byType(DropdownButton<String>);
+    final profile = find.widgetWithText(SettingsSwitchRow, '允许 AI 使用竞赛画像解释匹配');
+    expect(selector, findsNothing);
+    expect(profile, findsNothing);
+    expect(writes, 0);
+    final retry = find.text('重新读取权限');
+    await _show(tester, heading, -180);
+    await _capture(tester, boundary, 'permissions-invalid-dark-320');
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    await _show(tester, heading, -180);
+    expect(tester.widget<DropdownButton<String>>(selector).value, 'ask');
+    await _capture(tester, boundary, 'permissions-recovered-dark-320');
+    await tester.tap(profile);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(profile, findsNothing);
+    auth.switchAccount();
+    await tester.pumpAndSettle();
+    completeSave();
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(selector, findsNothing);
+    expect(profile, findsNothing);
   });
 
   testWidgets('普通用户没有机器人时无新建表单，已有机器人仍可管理', (tester) async {
@@ -830,9 +912,10 @@ void main() {
       expect(find.byType(CustomBackgroundLayer), findsOneWidget);
       expect(find.byType(AppCardSurface), findsWidgets);
       expect(activeBackdropFilters(), findsWidgets);
-      expect(
-          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-management-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       expect(tester.takeException(), isNull);
@@ -850,9 +933,10 @@ void main() {
               .getTopLeft(find.byKey(const ValueKey('bot-management-surface')))
               .dy,
           lessThan(before - 100));
-      expect(
-          _surfaceAlpha(tester, 'bot-management-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-management-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       await _capture(tester, boundary, 'app-bot-$label-glass-scroll');
@@ -860,7 +944,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(_surfaceAlpha(tester, 'bot-management-surface'),
           closeTo(appearance.effectiveComponentOpacity, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
       expect(
           await _appBarContrast(tester, boundary), greaterThanOrEqualTo(4.5));
       await _capture(tester, boundary, 'app-bot-$label-glass-low-opacity');
@@ -869,7 +954,8 @@ void main() {
       expect(activeBackdropFilters(), findsNothing);
       expect(_surfaceAlpha(tester, 'bot-management-surface'),
           closeTo(appearance.effectiveComponentOpacity, .001));
-      expect(_surfaceAlpha(tester, 'bot-appbar-surface'), closeTo(appearance.effectiveComponentOpacity, .001));
+      expect(_surfaceAlpha(tester, 'bot-appbar-surface'),
+          closeTo(appearance.effectiveComponentOpacity, .001));
       await _capture(tester, boundary, 'app-bot-$label-blur-off');
       await appearance.setFrostedGlass(true);
       await appearance.setCleanBackgroundMode();

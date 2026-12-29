@@ -886,9 +886,14 @@ void main() {
     AgentProblem? admissionFailure;
     Future<AgentTurn> send(
         AgentApi? own, List<AgentTurn> past, PermissionChoice decision,
-        {String question = '追问'}) async {
+        {String question = '追问', AgentTurn? from, StudyIntent? intent}) async {
       final start = epoch;
       final turn = AgentTurn(question);
+      if (from != null) {
+        turn.study = intent == null ? from.study : from.study?.follow(intent);
+        turn.personal = from.needsConsent(own?.recipient);
+        turn.memorySources.addAll(from.memorySources);
+      }
       final access = AgentAccess(prefs, own?.consentKey(9) ?? builtinKey,
           receiver: own?.base);
       final tools = AgentTools(
@@ -1042,6 +1047,33 @@ void main() {
       responseText = '模拟回答';
       final memoryStore = open();
       await memoryStore.ready;
+      final preference = AgentMemory('口算想用小鹿举例');
+      await memoryStore.putMemory(preference);
+      responseText =
+          '~~~figure\n<quiz items={[["2 加 3 等于几？",["4","5"],1,"相加"]]}/>\n~~~';
+      const firstQuestion = '帮我出一道口算题';
+      final quiz =
+          await send(null, [], PermissionChoice.deny, question: firstQuestion);
+      expect(quiz.study, isNotNull);
+      expect(
+          quiz.memorySources, contains(preference.at.microsecondsSinceEpoch));
+      expect(jsonEncode(packets.last), contains('小鹿'));
+      responseText = '模拟回答';
+      for (final hint in [false, true]) {
+        final result = await send(
+            null, hint ? [quiz] : [], PermissionChoice.deny,
+            question: hint ? '给我口算提示' : firstQuestion,
+            from: quiz,
+            intent: hint ? StudyIntent.hint : null);
+        expect(result.error, isNull);
+        expect(jsonEncode(packets.last), isNot(contains('小鹿')));
+      }
+      final sent = packets.length;
+      await memoryStore.putMemory(null, replace: preference);
+      final lostMemory = await send(null, [quiz], PermissionChoice.deny,
+          question: '继续', from: quiz, intent: StudyIntent.hint);
+      expect(lostMemory.error, contains('授权已变化'));
+      expect(packets, hasLength(sent));
       await remember(
           memoryStore,
           [

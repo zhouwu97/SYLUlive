@@ -72,8 +72,8 @@ class CampusAgentRun {
   AgentTurn get turn => tools.turn;
   bool get active => tools.current() && budget.active;
   String get _memoryKey => AgentStore.memoryKey(store.user);
-  bool get _memoryEnabled =>
-      turn.study == null &&
+  // 教学追问只复核已引用的记忆，不主动选取或提取新的记忆。
+  bool get _memoryAvailable =>
       (api == null || tools.access.allowed) &&
       !temporary &&
       !turn.attached &&
@@ -181,6 +181,12 @@ class CampusAgentRun {
         if (!active) return;
       }
       await _askMemory();
+      if (turn.study != null &&
+          _memoryAvailable &&
+          (turn.memorySources.isNotEmpty ||
+              previous.any((t) => t.memorySources.isNotEmpty))) {
+        await store.ready;
+      }
       if (!active) return;
       final AiEndpoint endpoint = api ?? await open();
       if (!active) return;
@@ -201,11 +207,14 @@ class CampusAgentRun {
           !(turn.study != null && turn.access.readPersonal)) {
         throw const AiEndpointException('资料授权已变化，请重新提问');
       }
-      final useMemory = _memoryEnabled && !turn.access.denied;
-      final memories = useMemory
+      final available = _memoryAvailable && !turn.access.denied;
+      final useMemory = available && turn.study == null;
+      final memories = available
           ? store.memories.where((m) => !m.requiresAccess || personal).toList()
           : <AgentMemory>[];
-      final known = selectAgentMemories(turn.question, memories);
+      final known = useMemory
+          ? selectAgentMemories(turn.question, memories)
+          : const <AgentMemory>[];
       final registry = tools.register(config.tools, budget, skills: skills);
       turn.personal |= known.any((m) => m.requiresAccess || api != null);
       turn.memorySources.addAll(known.map((m) => m.at.microsecondsSinceEpoch));
@@ -267,8 +276,10 @@ class CampusAgentRun {
             (personal || turn.access.needsStandingAccess) &&
                 !tools.access.allowed ||
             turn.memorySources.isNotEmpty &&
-                (!_memoryEnabled ||
+                (!_memoryAvailable ||
+                    turn.access.denied ||
                     !store.memories
+                        .where((m) => !m.requiresAccess || tools.access.allowed)
                         .map((m) => m.at.microsecondsSinceEpoch)
                         .toSet()
                         .containsAll(turn.memorySources))) {
@@ -363,7 +374,7 @@ class CampusAgentRun {
       turn.answer = answer.isEmpty
           ? '没有收到回答，请以实际查询和操作结果为准。'
           : figures.present(checkLessonExcerpts(answer, turn.file));
-      if (useMemory && _memoryEnabled) {
+      if (useMemory && _memoryAvailable) {
         final used = [
           for (final i in note.used.toSet())
             if (i > 0 && i <= known.length) known[i - 1].text

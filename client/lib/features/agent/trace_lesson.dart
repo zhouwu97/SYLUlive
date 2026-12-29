@@ -2,6 +2,8 @@ import 'dart:convert';
 
 part 'trace_core_v1.dart';
 
+typedef TraceRead = ({TraceLesson? lesson, String? error});
+
 /// 模型只描述有限的状态序列。渲染器不执行代码，也不根据标题猜学习意图。
 class TraceLesson {
   const TraceLesson._(this.title, this.kind, this.parameter, this.cases);
@@ -19,7 +21,61 @@ class TraceLesson {
 每步给完整等长的新 values 和解释 why，可用 active 标记格或点、links 标记边，均为下标数组。预测同时给 ask、2~6 个不同 choices 和正确下标 answer，并列可答任一项时用下标数组。需要调参数时在顶层给 parameter 名称，给至少两个不同输入的 cases，用 name 表示参数值，各自从头推演。每次选关键的 2~8 步，先验算，禁止脚本和外链。
 ''';
 
+  static const invalidMessage = '推演数据不完整或格式有误，请点「重新回答」重试。';
+
   /// 旧记录不带版本号。宿主若尚不能画自环，整段回退到文字提示。
   static TraceLesson? parse(String source, {bool supportsSelfLoops = true}) =>
-      _parseTrace(source, supportsSelfLoops: supportsSelfLoops);
+      read(source, supportsSelfLoops: supportsSelfLoops).lesson;
+
+  static TraceRead read(String source, {bool supportsSelfLoops = true}) {
+    const invalid = (lesson: null, error: invalidMessage);
+    if (source.length > 32768) return invalid;
+    // 仅用加引号的副本验证建议是否可行。下标等必须是整数，不能建议改成字符串。
+    final checked = source.replaceAllMapped(_tokens, _quoteIfRounded);
+    final lesson = _parseTrace(checked, supportsSelfLoops: supportsSelfLoops);
+    if (lesson == null) return invalid;
+    if (checked != source) {
+      return (lesson: null, error: '推演中的数字超出显示精度，请让助手将这些数字写成带双引号的字符串后重试。');
+    }
+    return (lesson: lesson, error: null);
+  }
+}
+
+// 只分辨 JSON 字符串和数字。跳过整个字符串，包括转义的引号和反斜线。
+final _tokens = RegExp(
+  r'"(?:[^"\\]|\\[\s\S])*"?|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?',
+);
+
+String _quoteIfRounded(Match match) {
+  final raw = match[0]!;
+  if (raw.startsWith('"')) return raw;
+  // 与内核的 jsonDecode 和 _cell 使用同一平台的实际显示值，保留原生 int。
+  final value = jsonDecode(raw) as num;
+  final displayed = value.toString();
+  if (!value.isFinite ||
+      raw != displayed && _decimal(raw) != _decimal(displayed)) {
+    return '"$raw"';
+  }
+  return raw;
+}
+
+// 用有效数字和十进制位移比较 1.20e3 与 1200.0，避免再次舍入或展开大指数。
+(String, int)? _decimal(String token) {
+  final parts = token.toLowerCase().split('e');
+  final mantissa = parts.first.split('.');
+  final digits = mantissa.join().replaceFirst('-', '');
+  var start = 0, end = digits.length;
+  while (start < end && digits[start] == '0') {
+    start++;
+  }
+  if (start == end) return ('0', 0);
+  while (digits[end - 1] == '0') {
+    end--;
+  }
+  final exponent = parts.length == 1 ? 0 : int.tryParse(parts.last);
+  if (exponent == null) return null;
+  final fraction = mantissa.length == 1 ? 0 : mantissa.last.length;
+  final power = exponent - fraction + digits.length - end;
+  final significant = digits.substring(start, end);
+  return (token.startsWith('-') ? '-$significant' : significant, power);
 }

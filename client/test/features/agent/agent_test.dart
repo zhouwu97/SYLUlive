@@ -6,6 +6,8 @@ import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/agent/agent_sync_sheet.dart';
 import 'package:shenliyuan/features/agent/agent_progress.dart';
 import 'package:shenliyuan/features/physical/physical_data_sync_service.dart';
+import 'package:shenliyuan/features/campus_data/storage/physical_cache_store.dart';
+import 'package:shenliyuan/services/physical_credential_store.dart';
 import 'package:shenliyuan/providers/course_schedule_provider.dart';
 import 'package:shenliyuan/providers/edu_provider.dart';
 import 'package:shenliyuan/widgets/app_bottom_sheet.dart';
@@ -85,9 +87,11 @@ class _DeviceWire implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-class _NoVault extends PathProviderPlatform {
+class _TestVault extends PathProviderPlatform {
+  _TestVault([this.path]);
+  final String? path;
   @override
-  Future<String?> getApplicationSupportPath() async => null;
+  Future<String?> getApplicationSupportPath() async => path;
 }
 
 class _SyncEdu extends EduProvider {
@@ -1511,7 +1515,7 @@ $$
       AppPreferencesStore.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
       final paths = PathProviderPlatform.instance;
-      PathProviderPlatform.instance = _NoVault();
+      PathProviderPlatform.instance = _TestVault();
       addTearDown(() => PathProviderPlatform.instance = paths);
       final turn = AgentTurn('查一下我的成绩');
       final dio = Dio();
@@ -1865,6 +1869,97 @@ $$
       pages.clear();
       expect((await query())['untrusted_data']['count'], 1);
       expect(pages, [1]);
+    });
+  }
+
+  for (final (scenario, firstYear, prior) in [
+    ('有旧分', '2026', 60),
+    ('无记录', '2026', null),
+    ('先查其他学年', '2025', 70),
+  ]) {
+    test('体测同轮重查成功后只更新同步学年 · $scenario', () async {
+      final root = await Directory.systemTemp.createTemp('agent-fitness-');
+      final paths = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _TestVault(root.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = paths;
+        await root.delete(recursive: true);
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      final dio = Dio();
+      addTearDown(dio.close);
+      final turn = AgentTurn('查体测');
+      final tools = await planTools(dio, turn, current: () => true);
+      await tools.access.prefs.remove(tools.access.key);
+      await PhysicalCredentialStore().write(tools.student, 'fixture');
+      final store = PhysicalCacheStore(
+          appUserId: tools.user.toString(), sourceAccountId: tools.student);
+      addTearDown(store.close);
+      await store.writeYear('2025', {'total_score': 70});
+      if (firstYear == '2026' && prior != null) {
+        await store.writeYear(firstYear, {'total_score': prior});
+      }
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <String>[];
+      server.listen((request) async {
+        await request.drain<void>();
+        requests.add(request.uri.path);
+        final response = request.response;
+        response.headers.contentType = ContentType.json;
+        if (requests.length == 1) {
+          response.statusCode = 503;
+        } else {
+          response.write(jsonEncode({
+            'status': 'PASS',
+            'data': requests.length == 2
+                ? {'user_id': 'fixture', 'school_date': '2026'}
+                : {'total_score': 90}
+          }));
+        }
+        await response.close();
+      });
+
+      final budget = AgentBudget();
+      final tool = tools.register({'get_physical_tests': '体测'}, budget).single
+          as ReadTool;
+      Future<Map> query(String year) async => jsonDecode(
+          await budget.withinTool(() => tool.execute({'year': year})));
+      await HttpOverrides.runZoned(() async {
+        final first = query(firstYear);
+        expect(requests, isEmpty);
+        turn.access.pending!.choose(PermissionChoice.conversation);
+        final initial = await first;
+        if (prior == null) {
+          expect(initial['status'], '未同步');
+        } else {
+          expect(initial['source'], 'cache');
+          expect(initial['total'], prior);
+          expect(initial['refresh_error'], isNotNull);
+        }
+        expect(requests, ['/service/login/mobile/check']);
+        final fresh = await query('2026');
+        expect((await store.readYear('2026'))!['total_score'], 90);
+        final older = await query('2025');
+        expect(older['source'], 'cache');
+        expect(older['year'], '2025');
+        expect(older['total'], 70);
+        expect(requests, [
+          '/service/login/mobile/check',
+          '/service/login/mobile/check',
+          '/service/mobile/gymResult/selectUserPlanScore',
+        ]);
+        expect(fresh['total'], 90, reason: '$fresh');
+        expect(fresh['source'], 'live');
+        expect(fresh['synced_at'], isNotNull);
+        expect(fresh['year'], '2026');
+        expect(fresh, isNot(contains('refresh_error')));
+      },
+          createHttpClient: (context) => _Loopback().createHttpClient(context)
+            ..findProxy = ((_) => 'DIRECT')
+            ..connectionFactory = (_, __, ___) =>
+                Socket.startConnect(InternetAddress.loopbackIPv4, server.port));
     });
   }
 

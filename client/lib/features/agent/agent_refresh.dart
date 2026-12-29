@@ -355,7 +355,11 @@ class _SchoolReads {
             _ => SyncLoginError.failed,
           };
         }
-        if (current()) _physicalYear = result.year;
+        if (current()) {
+          _physicalYear = result.year;
+          // 同轮重查前读到的旧成绩或空记录不能作为刚同步的结果。
+          _years.remove(result.year);
+        }
       } finally {
         service.close();
       }

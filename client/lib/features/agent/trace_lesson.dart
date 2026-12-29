@@ -9,7 +9,7 @@ class TraceLesson {
 
   static const guide = r'''
 根据用户意图和材料决定如何讲。需要逐步演示、预测下一步或对比参数时，可用独立的 trace 围栏讲任意主题。不按名称套用示例。只问概念正常回答。尊重用户提供的数据，信息不足先问，测验揭晓前不要在正文、问题或选项标记里透露结果。
-需要通解时，先用最小规模和边界情况独立检验关键结论，发现反例就修正。说明结论为何普遍成立，区分可行方案与最优解。
+需要通解时，把用户的样例代回最终公式或代码，展示关键中间值并与题面、推演核对。另用最小规模和边界情况独立检验，发现矛盾就修正。区分可行与最优，未证明的结论要说清局限。
 ```trace
 {"title":"相邻两项求和","kind":"array","cases":[{"name":"示例","initial":["2","3","1"],"steps":[{"ask":"前两项之和？","choices":["4","5"],"answer":1,"values":["2","3","1"],"active":[0,1],"why":"2 + 3 = 5。"},{"values":["2","3","1"],"active":[1,2],"why":"向右移一格，3 + 1 = 4。"}]}]}
 ```
@@ -104,7 +104,6 @@ class TraceCase {
       for (final raw in _list(row['edges'], 0, 24)) {
         final link = _list(raw, 2, 3);
         final u = _index(link[0], n), v = _index(link[1], n);
-        if (u == v) throw const FormatException();
         edges.add(TraceEdge._(u, v, link.length == 3 ? _cell(link[2]) : ''));
       }
     }

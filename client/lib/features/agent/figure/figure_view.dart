@@ -30,6 +30,9 @@ import 'svg_painter.dart';
 import 'svg_shapes.dart';
 
 part 'layout.dart';
+part 'layout_content.dart';
+part 'layout_containers.dart';
+part 'layout_lists.dart';
 part 'styles.dart';
 part 'drawing.dart';
 part 'figure_plot.dart';

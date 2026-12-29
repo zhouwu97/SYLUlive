@@ -25,7 +25,7 @@ func TestGovernancePostgres(t *testing.T) {
 	if dsn == "" || os.Getenv("ALLOW_DESTRUCTIVE_INTEGRATION_TESTS") != "1" {
 		requireIntegrationEnv(t, "治理并发测试需要独立的 TEST_DATABASE_DSN 和 ALLOW_DESTRUCTIVE_INTEGRATION_TESTS=1")
 	}
-	db := prepareGovernanceDB(t, openIsolatedServiceDB(t, dsn))
+	db := prepareGovernanceDB(t, openIsolatedPostgres(t, dsn))
 	exerciseTeacherMergeWithUniqueIndex(t, db)
 	exerciseCourseRenameConflict(t, db)
 	exerciseMergeConcurrency(t, db)

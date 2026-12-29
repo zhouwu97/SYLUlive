@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
+import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
 import 'package:shenliyuan/features/agent/agent_api.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
@@ -18,6 +21,7 @@ import 'package:shenliyuan/features/agent/agent_repository.dart';
 import 'package:shenliyuan/features/agent/agent_store.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
+import 'package:shenliyuan/models/edu_grade.dart';
 import 'package:shenliyuan/models/user.dart';
 import 'package:shenliyuan/platform/contracts/preferences_store.dart';
 import 'package:shenliyuan/providers/auth_provider.dart';
@@ -97,6 +101,110 @@ class _Offline extends HttpOverrides {
       _OfflineClient(attempts);
 }
 
+class _NoLocalFiles extends PathProviderPlatform {
+  @override
+  Future<String?> getApplicationSupportPath() async => null;
+}
+
+class _PolicyGrades extends EduProvider {
+  _PolicyGrades(super.dio);
+  int reads = 0;
+
+  @override
+  Future<OperationResult<List<AcademicTerm>>> getAcademicTerms() async {
+    reads++;
+    return OperationResult.ok(const [
+      AcademicTerm(
+          providerId: AcademicProviderId.syluUndergraduate,
+          providerTermId: 'fixture',
+          displayName: '测试学期',
+          localYear: '2025',
+          localSemester: 3)
+    ]);
+  }
+
+  @override
+  Future<OperationResult<List<EduGrade>>> fetchGrades(String year, int semester,
+          {bool allowReducedCount = false,
+          String? approvedReductionSignature}) async =>
+      OperationResult.ok([
+        EduGrade.fromJson({'name': '合成课程', 'grade': '90', 'credits': 4})
+      ]);
+}
+
+class _ModelHeaders extends Fake implements HttpHeaders {
+  @override
+  set contentType(ContentType? value) {}
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+}
+
+class _ModelReply extends StreamView<List<int>> implements HttpClientResponse {
+  _ModelReply(this.statusCode, Map body)
+      : super(Stream.value(utf8.encode(jsonEncode(body))));
+  @override
+  final int statusCode;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _ModelRequest extends Fake implements HttpClientRequest {
+  _ModelRequest(this.packets, this.scenario);
+  final List<String> packets;
+  final String scenario;
+  @override
+  final headers = _ModelHeaders();
+  @override
+  set followRedirects(bool value) {}
+  @override
+  void add(List<int> data) => packets.add(utf8.decode(data));
+  @override
+  Future<HttpClientResponse> close() async {
+    if (scenario == 'third-party') {
+      return _ModelReply(403, {'code': 'agent_disabled'});
+    }
+    final first = packets.length == 1;
+    final calls = [
+      for (final (name, args) in [
+        if (scenario == 'calendar')
+          ('get_campus_calendar', {'from': '2026-03-01', 'to': '2026-03-02'})
+        else
+          ('search_policies', {'query': '校规'}),
+        ('get_grades', <String, String>{}),
+        ('propose_marketplace_draft', {'title': '书', 'content': '测试草稿'})
+      ])
+        {
+          'id': name,
+          'type': 'function',
+          'function': {'name': name, 'arguments': jsonEncode(args)}
+        }
+    ];
+    return _ModelReply(200, {
+      'choices': [
+        {
+          'message': first ? {'tool_calls': calls} : {'content': '已核对'},
+          'finish_reason': first ? 'tool_calls' : 'stop'
+        }
+      ]
+    });
+  }
+}
+
+class _ModelClient extends Fake implements HttpClient {
+  _ModelClient(this.scenario);
+  final String scenario;
+  final packets = <String>[];
+  final paths = <String>[];
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async {
+    paths.add(url.path);
+    return _ModelRequest(packets, scenario);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 final _config = {
   'model': 'fixture-internal',
   'system_prompt': '本地测试',
@@ -169,6 +277,90 @@ void main() {
     await expectLater(repo.load(), throwsA(isA<AgentProblem>()));
   });
 
+  test('冷启动只恢复双写失败后的存储残值，须按账号在线核准才能离线', () async {
+    // 只从上次运行带回存储结果，不能共享撤权代次或在线核准记录。
+    final (reason, residual) = await Isolate.run(() async {
+      final prefs = _RemovalFailure(false);
+      AppPreferencesStore.setCustomInstance(prefs);
+      final auth = _Auth()..userId = 71;
+      final repo = _Repository(auth);
+      auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        if (!prefs.readOnly) {
+          return h.resolve(Response(requestOptions: r, data: _config));
+        }
+        h.reject(DioException(
+            requestOptions: r,
+            response: Response(
+                requestOptions: r,
+                statusCode: 403,
+                data: {'code': 'agent_disabled'})));
+      }));
+      await repo.load();
+      prefs.readOnly = true;
+      try {
+        await repo.load();
+        throw StateError('应拒绝准入');
+      } on AgentProblem catch (e) {
+        return (e.code, prefs.getString(repo.key)!);
+      } finally {
+        auth.dio.close();
+      }
+    });
+    expect(reason, 'agent_disabled');
+    expect(residual, jsonEncode(_config));
+
+    final prefs = MemoryPreferencesStore();
+    AppPreferencesStore.setCustomInstance(prefs);
+    addTearDown(() => AppPreferencesStore.setCustomInstance(null));
+    final auth = _Auth()..userId = 71;
+    addTearDown(auth.dio.close);
+    final cold = _Repository(auth);
+    await prefs.setString(cold.key, residual);
+    var status = 0;
+    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      if (status == 200) {
+        return h.resolve(Response(
+            requestOptions: r,
+            data: {..._config, 'model': 'online-${auth.userId}'}));
+      }
+      h.reject(DioException(
+          requestOptions: r,
+          response: status == 0
+              ? null
+              : Response(requestOptions: r, statusCode: status)));
+    }));
+    final unavailable = throwsA(
+        isA<AgentProblem>().having((e) => e.code, '未核准离线配置', 'offline'));
+    await expectLater(cold.load(), unavailable);
+    expect(cold.revoked, isTrue);
+    auth.accountSessionEpoch++;
+    status = 503;
+    await expectLater(_Repository(auth).load(), unavailable);
+    status = 200;
+    final admitted = _Repository(auth);
+    expect((await admitted.load()).model, 'online-71');
+    expect(admitted.revoked, isFalse);
+    await expectLater(
+        cold.load(),
+        throwsA(isA<AgentProblem>()
+            .having((e) => e.code, '旧会话', 'login_required')));
+    status = 0;
+    auth.accountSessionEpoch++;
+    expect((await _Repository(auth).load()).model, 'online-71');
+    auth.userId = 72;
+    auth.accountSessionEpoch++;
+    final other = _Repository(auth);
+    await prefs.setString(other.key, residual);
+    await expectLater(other.load(), unavailable);
+    status = 200;
+    expect((await other.load()).model, 'online-72');
+    status = 503;
+    expect((await _Repository(auth).load()).model, 'online-72');
+    auth.userId = 71;
+    auth.accountSessionEpoch++;
+    expect((await _Repository(auth).load()).model, 'online-71');
+  });
+
   for (final throwsOnRemove in [false, true]) {
     test('配置删除失败后拒绝新入口离线回读，在线重核按账号恢复 · ${throwsOnRemove ? '异常' : 'false'}',
         () async {
@@ -181,6 +373,7 @@ void main() {
       final pending = Completer<void>();
       final resume = Completer<void>();
       var status = 200;
+      var config = _config;
       auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) async {
         if (status == 201) {
           pending.complete();
@@ -188,8 +381,7 @@ void main() {
           return h.resolve(Response(requestOptions: r, data: _config));
         }
         if (status == 200) {
-          return h.resolve(Response(
-              requestOptions: r, data: {..._config, 'model': 'rechecked'}));
+          return h.resolve(Response(requestOptions: r, data: config));
         }
         h.reject(DioException(
             requestOptions: r,
@@ -201,7 +393,8 @@ void main() {
                     data: {'code': 'agent_disabled'})));
       }));
       final oldValue = jsonEncode(_config);
-      await prefs.setString(old.key, oldValue);
+      expect((await old.load()).model, 'fixture-internal');
+      config = {..._config, 'model': 'rechecked'};
       status = 0;
       expect((await old.load()).model, 'fixture-internal');
       status = 201;
@@ -253,11 +446,15 @@ void main() {
     await first.revoke();
     final other = _Auth()..userId = 8;
     addTearDown(other.dio.close);
-    other.dio.interceptors.add(InterceptorsWrapper(
-        onRequest: (r, h) => h.reject(DioException(requestOptions: r))));
+    var online = true;
+    other.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      if (!online) return h.reject(DioException(requestOptions: r));
+      h.resolve(
+          Response(requestOptions: r, data: {..._config, 'model': 'other'}));
+    }));
     final second = _Repository(other);
-    await prefs.setString(
-        second.key, jsonEncode({..._config, 'model': 'other'}));
+    expect((await second.load()).model, 'other');
+    online = false;
     expect((await second.load()).model, 'other');
     other.userId = auth.userId;
     other.accountSessionEpoch++;
@@ -266,6 +463,128 @@ void main() {
   });
 
   for (final own in [false, true]) {
+    for (final (code, denied) in [
+      ('agent_disabled', true),
+      ('agent_not_allowed', true),
+      ('agent_edu_required', true),
+      ('forbidden', false),
+      ('calendar', false),
+      ('offline', false),
+      if (own) ('third-party', false),
+    ]) {
+      testWidgets('校规准入与同批读写 · ${own ? "自带" : "内置"} · $code', (tester) async {
+        initialize();
+        final auth = _Auth();
+        addTearDown(auth.dio.close);
+        final directories = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _NoLocalFiles();
+        addTearDown(() => PathProviderPlatform.instance = directories);
+        final repo = _Repository(auth);
+        final prefs = await AppPreferencesStore.getInstance();
+        final api = own
+            ? AgentApi.configure(
+                addressText: 'https://fixture.invalid/v1',
+                key: 'synthetic-only',
+                model: 'fixture-custom')
+            : null;
+        if (api != null) await AgentApiStore(7).save(api);
+        await prefs.setBool(
+            api?.consentKey(7) ?? AgentConfigRepository.consentKey(7), true);
+        final paths = <String>[];
+        auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+          paths.add(r.path);
+          if (paths.length == 1) {
+            return h.resolve(Response(requestOptions: r, data: {
+              ..._config,
+              'tools': {
+                'search_policies': '校规',
+                'get_campus_calendar': '校历',
+                'get_grades': '成绩',
+                'propose_marketplace_draft': '草稿'
+              }
+            }));
+          }
+          final business = r.path == '/campus-calendars/current';
+          h.reject(DioException(
+              requestOptions: r,
+              response: business ||
+                      r.path == '/ai/agent/policies' && code != 'offline'
+                  ? Response(
+                      requestOptions: r,
+                      statusCode: 403,
+                      data: {'code': business ? 'agent_disabled' : code})
+                  : null));
+        }));
+        final initial = (await tester.runAsync(repo.load))!;
+        final edu = _PolicyGrades(auth.dio);
+        final thirdParty = code == 'third-party';
+        final client = _ModelClient(code);
+        await tester.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider(
+                  create: (_) =>
+                      AcademicSessionController(repository: _Academic())),
+              ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
+              ChangeNotifierProvider<EduProvider>(create: (_) => edu),
+            ],
+            child: MaterialApp(
+                home: AgentChat(repo: repo, initial: initial, prefs: prefs))));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '查校规、成绩，准备二手帖草稿');
+        await tester.pumpAndSettle();
+        final composer =
+            tester.widget<AgentComposer>(find.byType(AgentComposer));
+        HttpOverrides.runZoned(composer.send!, createHttpClient: (_) => client);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        final turn =
+            tester.widget<AgentMessages>(find.byType(AgentMessages)).turn;
+        // 对照组允许预览，模拟用户取消，继续核对实际第二包。
+        for (var i = 0; i < 20 && !turn.done; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          final receipt = turn.pendingReceipt;
+          if (receipt != null && !receipt.isCompleted) receipt.complete('取消');
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(turn.done, isTrue, reason: '$paths · ${client.paths}');
+        await tester.pumpAndSettle();
+        final proceed = !denied && !thirdParty;
+        expect((
+          edu.reads,
+          turn.proposals.length,
+          client.packets.length,
+          client.packets.join().contains('合成课程'),
+          repo.revoked
+        ), proceed ? (1, 1, 2, true, false) : (0, 0, 1, false, denied));
+        expect(
+            client.paths,
+            everyElement(
+                own ? '/v1/chat/completions' : '/api/ai/agent/completions'));
+        expect(paths, [
+          '/ai/agent/config',
+          if (code == 'calendar')
+            '/campus-calendars/current'
+          else if (!thirdParty)
+            '/ai/agent/policies',
+          if (!denied) '/ai/agent/config',
+        ]);
+        await tester.runAsync(() async {
+          if (denied) {
+            expect(turn.error, AgentProblem(code).message);
+            expect(prefs.getString(repo.key), isNull);
+            await expectLater(
+                _Repository(auth).load(),
+                throwsA(isA<AgentProblem>()
+                    .having((e) => e.code, '离线拒绝', 'offline')));
+          } else {
+            expect((await _Repository(auth).load()).model, initial.model);
+            expect(turn.error, thirdParty ? isNotNull : isNull);
+          }
+        });
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('发送时离线、刷新拒绝、恢复和退出，不丢草稿或换接收方 ${own ? '自带' : '内置'}',
         (tester) async {
       tester.view
@@ -301,8 +620,8 @@ void main() {
             key: 'synthetic-only',
             model: 'fixture-custom'));
       }
-      await prefs.setString(repo.key, jsonEncode(_config));
-      final initial = AgentConfig(_config);
+      final initial = (await tester.runAsync(repo.load))!;
+      expect(paths, ['/ai/agent/config']);
       await tester.pumpWidget(MultiProvider(
           providers: [
             ChangeNotifierProvider(
@@ -337,7 +656,7 @@ void main() {
       HttpOverrides.runWithHttpOverrides(composer().send!, offline);
       await tester.pumpAndSettle();
       expect(offline.attempts.map((url) => url.path), [target]);
-      expect(paths, ['/ai/agent/config']);
+      expect(paths, ['/ai/agent/config', '/ai/agent/config']);
       expect(prefs.getString(repo.key), isNull);
       expect(find.byType(AgentChat), findsOneWidget);
       expect(find.text('校园助手暂未开放'), findsOneWidget);

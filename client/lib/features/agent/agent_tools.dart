@@ -209,6 +209,12 @@ String agentToolLabel(String name) => switch (name) {
       _ => _definitions[name]!.$1,
     };
 
+// 工具循环只会把 AiEndpointException 向上传递，普通资料错误允许继续查询。
+class AgentPolicyDenied extends AiEndpointException {
+  const AgentPolicyDenied(this.code) : super('未获准使用校园助手');
+  final String code;
+}
+
 class AgentTools {
   AgentTools(
       {required this.dio,
@@ -268,6 +274,17 @@ class AgentTools {
       result = await run(step);
       return result;
     } on DioException catch (e) {
+      if ((name, e.response?.statusCode, e.response?.data)
+          case ('search_policies', 403, {'code': String code})
+          when const {
+            'agent_disabled',
+            'agent_not_allowed',
+            'agent_edu_required'
+          }.contains(code)) {
+        final denied = AgentPolicyDenied(code);
+        failure = denied.message;
+        throw denied;
+      }
       failure = const {
         DioExceptionType.connectionTimeout,
         DioExceptionType.sendTimeout,

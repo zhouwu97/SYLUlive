@@ -820,7 +820,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
     setState(() => refreshing = true);
     try {
       if (rejection != null) {
-        // 内置代理已经拒绝本账号。不得用下一次断网时读到的旧配置恢复发送。
+        // 本站已拒绝本账号。不得用下一次断网时读到的旧配置恢复发送。
         await widget.repo.revoke();
         throw rejection;
       }

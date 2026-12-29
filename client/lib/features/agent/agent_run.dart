@@ -394,11 +394,13 @@ class CampusAgentRun {
       if (active) turn.finish();
     } catch (e) {
       if (!tools.current()) return;
-      if (api == null && e is AgentProblem && e.admissionDenied) {
+      if (e is AgentPolicyDenied) {
+        admissionFailure = AgentProblem(e.code);
+      } else if (api == null && e is AgentProblem && e.admissionDenied) {
         admissionFailure = e;
       }
       final reason = budget.active
-          ? switch (e) {
+          ? switch (admissionFailure ?? e) {
               AgentProblem p => p.failureMessage(turn.round == 0),
               NoticeImportException n => n.message,
               AiEndpointException a => a.message,

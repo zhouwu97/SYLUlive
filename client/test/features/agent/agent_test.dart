@@ -2903,6 +2903,118 @@ void registerCampusToolTests(
     Future<AgentTools> Function(Dio, AgentTurn,
             {required bool Function() current})
         build) {
+  for (final name in ['search_competitions', 'search_campus_notices']) {
+    test('$name 跨页重复 ID 时丢弃目录，重查允许同名不同 ID', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final tools = await build(dio, AgentTurn('查目录'), current: () => true);
+      final events = name == 'search_competitions';
+      final pages = <int>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        if (r.path == '/campus/articles/51') {
+          return h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+            'item': {'id': 51, 'title': '量子杯', 'content_text': '报名通知'}
+          }));
+        }
+        expect(r.path, events ? '/competitions/events' : '/campus/articles');
+        final page = r.queryParameters['page'] as int;
+        pages.add(page);
+        // 第 51 项在两页之间移到最前，第二页再次返回第 50 项。
+        final ids = [
+          if (pages.length > 1) 51,
+          for (var id = 1; id <= 50; id++) id,
+          if (pages.length == 1) 51,
+        ];
+        h.resolve(Response(requestOptions: r, statusCode: 200, data: {
+          'page': page,
+          'page_size': 50,
+          if (events) 'total': ids.length else 'has_more': page == 1,
+          'items': [
+            for (final id in ids.skip((page - 1) * 50).take(50))
+              {'id': id, 'title': id == 51 ? '量子杯' : '同名项目'}
+          ],
+        }));
+      }));
+      final read =
+          tools.register({name: '目录'}, AgentBudget()).single as ReadTool;
+      Future<Map> query(String q) async =>
+          jsonDecode(await read.execute({'query': q}));
+      expect(await query('量子'), contains('error'));
+      expect(pages, [1, 2]);
+      final found = (await query('量子杯'))['untrusted_data'];
+      expect((events ? found['items'] : found).single['title'], '量子杯');
+      expect((await query('雨水'))['untrusted_data']['count'], 0);
+      expect(pages, [1, 2, 1, 2]);
+    });
+  }
+
+  for (final (label, invalid) in <(String, Map<String, dynamic>)>[
+    ('缺少列表', {'jobs': [], 'has_more': false}),
+    ('空值', {'items': null, 'has_more': false}),
+    ('列表类型错误', {'items': {}, 'has_more': false}),
+    (
+      '非法列表项',
+      {
+        'items': [false],
+        'has_more': false
+      }
+    ),
+    (
+      '未声明是否有下一页的整页',
+      {
+        'items': List.generate(50, (i) => {'id': i + 1, 'title': '普通通知'})
+      }
+    ),
+    ('空页仍有下一页', {'items': [], 'has_more': true}),
+    (
+      '通知没有编号',
+      {
+        'items': [
+          {'title': '通知'}
+        ],
+        'has_more': false
+      }
+    ),
+    (
+      '通知没有标题',
+      {
+        'items': [
+          {'id': 7, 'title': '  '}
+        ],
+        'has_more': false
+      }
+    ),
+    ('空分页标记', {'items': [], 'has_more': null}),
+    ('字符串分页标记', {'items': [], 'has_more': 'true'}),
+    ('数字分页标记', {'items': [], 'has_more': 1}),
+    ('回错页', {'items': [], 'page': 2, 'has_more': false}),
+    ('页容量不符', {'items': [], 'page_size': 20, 'has_more': false}),
+  ]) {
+    test('通知异常响应不作为零匹配缓存 · $label', () async {
+      final dio = Dio();
+      addTearDown(dio.close);
+      final tools = await build(dio, AgentTurn('查通知'), current: () => true);
+      final requests = <(String, Object?)>[];
+      dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+        requests.add((r.path, r.queryParameters['page']));
+        h.resolve(Response(
+          requestOptions: r,
+          statusCode: 200,
+          data: requests.length == 1 ? invalid : {'items': [], 'has_more': false},
+        ));
+      }));
+      final read =
+          tools.register({'search_campus_notices': '通知'}, AgentBudget()).single
+              as ReadTool;
+      Future<Map> query(String q) async =>
+          jsonDecode(await read.execute({'query': q}));
+      expect(await query('选课'), contains('error'));
+      expect((await query('报名'))['untrusted_data']['count'], 0);
+      expect((await query('放假'))['untrusted_data']['count'], 0);
+      expect(requests, [('/campus/articles', 1), ('/campus/articles', 1)]);
+    });
+  }
+
   for (final pages in [1, 2, 5]) {
     test('通知目录按服务端分页停止，最多查四页 · $pages 页', () async {
       final dio = Dio();

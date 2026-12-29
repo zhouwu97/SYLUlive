@@ -210,10 +210,22 @@ extension _Reads on AgentTools {
   Future<List<CampusArticleSummary>> _loadNotices(
       CampusArticleService service) async {
     final articles = <CampusArticleSummary>[];
+    final ids = <int>{};
     for (var page = 1; page <= 4; page++) {
       final result = await service.getArticles(page: page, pageSize: 50);
       if (!_active()) throw const AiEndpointException('会话已结束');
-      articles.addAll(result.items);
+      if (result.items.isEmpty && result.hasMore) {
+        throw const CampusArticleServiceException('通知分页不完整');
+      }
+      // 同步改动发布日期会移动分页边界，直接去重仍会漏掉移到前页的通知。
+      for (final article in result.items) {
+        if (article.id <= 0 ||
+            article.title.trim().isEmpty ||
+            !ids.add(article.id)) {
+          throw const CampusArticleServiceException('通知目录已变化');
+        }
+        articles.add(article);
+      }
       if (!result.hasMore) break;
     }
     return articles;
@@ -230,6 +242,7 @@ extension _Reads on AgentTools {
     final total = batch.single['total'];
     if (total is! int || total < 0) throw const FormatException();
     final events = <Map>[];
+    final ids = <int>{};
     var next = 1;
     // 按完整目录统计匹配数量，缺页或目录变动时不能沿用已取到的部分。
     while (true) {
@@ -244,7 +257,12 @@ extension _Reads on AgentTools {
             items.length != (remaining < pageSize ? remaining : pageSize)) {
           throw const FormatException();
         }
-        events.addAll(items.cast<Map>());
+        // 页间改序时总数和页长仍能一致，只有赛事主键能区分重复项和同名项目。
+        for (final event in items.cast<Map>()) {
+          final id = event['id'];
+          if (id is int && !ids.add(id)) throw const FormatException();
+          events.add(event);
+        }
         next++;
       }
       if (events.length == total) return events;
@@ -407,7 +425,7 @@ extension _Reads on AgentTools {
           ])
         };
       case 'search_campus_notices':
-        final service = CampusArticleService(_campusApi);
+        final service = CampusArticleService(_campusApi, validatePages: true);
         // 接口按日期倒序，单页最多 50 条，取最近 200 条，约半年。
         final articles = await _articles.read(() => _loadNotices(service));
         final matches = matchNotices(articles, q).take(6).toList();

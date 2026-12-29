@@ -149,6 +149,32 @@ void main() {
       expect(copyAgentAnswer(changed), contains('实践'));
     });
 
+    test('受限查询的回答不能通过图中文字回放，改图也不套用更早的图', () {
+      final first = AgentTurn('画一张图')
+        ..answer = '~~~figure\n<text>早期图</text>\n~~~'
+        ..finish();
+      final recent = AgentTurn('把活动画出来')
+        ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+        ..answer = '~~~figure\n<text>星空活动明细</text>\n~~~'
+        ..finish();
+      final next = AgentTurn('调整这张图');
+      final context = AgentContext(
+          turn: next,
+          previous: [first, recent],
+          window: 8192,
+          personalAllowed: true,
+          availableMemories: {},
+          prompt: '助手');
+      final packet = jsonEncode(context.messages([next.userMessage], []));
+      expect(packet, isNot(contains('星空活动明细')));
+      expect(packet, isNot(contains('早期图')));
+      expect(context.figures.originalInWindow, isFalse);
+      expect(
+          context.figures
+              .present('~~~figure-patch\n{"find":"星空","replace":"露营"}\n~~~'),
+          figureError);
+    });
+
     test('重开后最近的图已过期，改图不能套到更早的文件图', () {
       final live = AgentFigures(true);
       final first = bind(live, 'file_table');

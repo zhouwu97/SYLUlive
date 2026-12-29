@@ -104,6 +104,14 @@ class AgentContext {
     var keptQuiz = false;
     for (final pair in _past.reversed) {
       final text = pair.turn.answer;
+      if (pair.turn.summaryOnlyAnswer) {
+        // 纯文本图也能复述查询明细。隐去最近的图或题组后不能退回更早的原件。
+        kept |= text.contains(expiredAgentFigure) ||
+            answerFences(text).any((f) => f.figure);
+        keptQuiz |= text.contains('<quiz');
+        pair.answer = '';
+        continue;
+      }
       // 点题时已有明确题干。自然追问只保留最近一组题面，不回放答案下标或解析。
       if (turn.study != null && text.contains('<quiz')) {
         final focused = turn.study?.intent == StudyIntent.hint ||

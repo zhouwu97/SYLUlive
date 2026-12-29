@@ -605,6 +605,61 @@ void main() {
         figureError);
   });
 
+  for (final tool in [
+    'get_erke',
+    'get_laundry_status',
+    'get_dryer_status',
+    'get_water_status',
+  ]) {
+    test('受限查询的回答留在本机，后续请求只回放摘要 · $tool', () {
+      final erke = tool == 'get_erke';
+      final prior = AgentTurn('查一下今天的情况')
+        ..answer = erke ? '活动名为星轨和月影' : '天井旁的设备单价为 0.73 元'
+        ..personal = true
+        ..deviceData = !erke
+        ..steps.add(AgentStep('查询', name: tool)..finish(true))
+        ..queries.add({
+          'name': tool,
+          'queried_at': '2026-10-21T09:01:00',
+          'data': erke ? {'gap': 2} : {'source': '历史设备查询'}
+        })
+        ..finish();
+      final restored =
+          AgentTurn.fromJson(jsonDecode(jsonEncode(prior.toJson())));
+      expect(restored.answer, prior.answer);
+      final ordinary = AgentTurn('给我一道口算题')
+        ..deviceData = prior.deviceData
+        ..answer = '请计算 8 加 3'
+        ..finish();
+      for (final old in [
+        prior,
+        restored..steps.clear(),
+        AgentTurn.fromJson(prior.toJson())..queries.clear(),
+      ]) {
+        final next = AgentTurn('先给提示');
+        final context = AgentContext(
+            turn: next,
+            previous: [old, ordinary],
+            window: 8192,
+            personalAllowed: true,
+            deviceAllowed: true,
+            availableMemories: {},
+            prompt: '助手',
+            readable: {tool});
+        final packet = jsonEncode(context.messages([next.userMessage], []));
+        expect(packet, isNot(contains(prior.answer)));
+        expect(packet, contains(prior.question));
+        expect(packet, contains(ordinary.answer));
+        if (old.queries.isNotEmpty) {
+          expect(packet, contains('2026-10-21T09:01:00'));
+          if (erke) expect(packet, contains('gap'));
+        }
+        expect(jsonEncode(old.history(historyAnswer: old.answer)),
+            isNot(contains(prior.answer)));
+      }
+    });
+  }
+
   test('宿舍协议失效后，历史查询和引用过设备信息的追问不再发给模型', () {
     final old = AgentTurn('查本楼洗衣机')
       ..answer = '二层五号位有空闲反馈'

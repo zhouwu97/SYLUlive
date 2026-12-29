@@ -388,6 +388,12 @@ class AgentTurn {
 
   bool get attached => photos.isNotEmpty || file != null;
 
+  // 明细也会出现在模型写的正文里。附件轮没有查询快照，旧记录也会缺步骤。
+  // 只看本轮实际读过的来源，不能因为追问继承了授权标记而丢掉后续普通回答。
+  bool get summaryOnlyAnswer =>
+      steps.any((s) => s.success == true && _summaryOnly(s.name)) ||
+      queries.any((q) => _summaryOnly(q['name']));
+
   List<Data> history(
       {String? historyAnswer, List<Data> replay = const [], int index = 0}) {
     if (!done || error != null) return const [];
@@ -423,8 +429,7 @@ class AgentTurn {
               'function': {
                 'name': query['name'],
                 // 本机追问去重用的机位和活动筛选条件不随历史摘要出站。
-                'arguments': _devices.contains(query['name']) ||
-                        query['name'] == 'get_erke'
+                'arguments': _summaryOnly(query['name'])
                     ? '{}'
                     : query['arguments']
               }
@@ -440,7 +445,9 @@ class AgentTurn {
       ],
       {
         'role': 'assistant',
-        'content': archivedAgentAnswer(historyAnswer ?? answer)
+        'content': summaryOnlyAnswer
+            ? '〔上次回答涉及限本轮查看的数据，明细需要重新查询〕'
+            : archivedAgentAnswer(historyAnswer ?? answer)
       },
       if (checked.isNotEmpty)
         {

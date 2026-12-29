@@ -377,7 +377,7 @@ class CampusAgentRun {
                 ..detail = '${used.length} 条');
         }
         // 读过外部内容时，不能只凭模型引用了本人原话就写入另一段文字。
-        final drafts = tools.sawExternalData
+        final drafts = tools.sawExternalData || context.includedLimitedHistory
             ? note.drafts
                 .where((d) =>
                     d['text'] is String &&

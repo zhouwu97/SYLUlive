@@ -660,6 +660,47 @@ void main() {
     });
   }
 
+  test('混合查询不从其他工具带回明细，操作回执保留', () {
+    final prior = AgentTurn('查活动，再核对校规')
+      ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+      ..steps.add(AgentStep('查校规', name: 'search_policies', query: '星轨活动')
+        ..finish(true))
+      ..queries.addAll([
+        {
+          'name': 'get_erke',
+          'data': {'gap': 2},
+        },
+        {
+          'name': 'search_policies',
+          'arguments': '{"query":"星轨活动"}',
+          'data': {'title': '星轨管理办法'},
+        }
+      ])
+      ..receipts.add({'role': 'system', 'content': '生成二手帖草稿 · 取消'})
+      ..answer = '已核对'
+      ..finish();
+    final legacy = jsonDecode(jsonEncode(prior.toJson()));
+    legacy['context']['queries'] = prior.queries;
+    for (final old in [prior, AgentTurn.fromJson(legacy)]) {
+      final next = AgentTurn('出一道小题');
+      final context = AgentContext(
+          turn: next,
+          previous: [old],
+          window: 8192,
+          personalAllowed: true,
+          availableMemories: {},
+          prompt: '助手',
+          readable: {'get_erke', 'search_policies'});
+      final packet = jsonEncode(context.messages([next.userMessage], []));
+      expect(packet, isNot(contains('星轨')));
+      expect(packet, contains('gap'));
+      expect(packet, contains('生成二手帖草稿 · 取消'));
+      final local = old.toJson();
+      expect(jsonEncode(local['context']), isNot(contains('星轨')));
+      expect(jsonEncode(local['steps']), isNot(contains('星轨')));
+    }
+  });
+
   test('宿舍协议失效后，历史查询和引用过设备信息的追问不再发给模型', () {
     final old = AgentTurn('查本楼洗衣机')
       ..answer = '二层五号位有空闲反馈'
@@ -754,6 +795,7 @@ void main() {
     var reject = false;
     var redirect = false;
     var reflect = false;
+    var responseText = '模拟回答';
     Future<void> Function()? beforeReply;
     final visible = <String>[];
     final pending = Completer<void>();
@@ -811,7 +853,7 @@ void main() {
                         }
                       ]
                     }
-                  : {'content': reflect ? testKey : '模拟回答'}
+                  : {'content': reflect ? testKey : responseText}
             }
           ]
         }));
@@ -983,6 +1025,21 @@ void main() {
       expect(prefs.getKeys(),
           {builtinKey, AgentStore.memoryKey(9), api.consentKey(9)});
       await prefs.setBool(AgentStore.memoryKey(9), true);
+      // 列表只保留最近三轮的工具结果，较早的来源仍要限制自动记忆。
+      final older = AgentTurn('查一下活动')
+        ..personal = true
+        ..steps.add(AgentStep('查活动', name: 'get_erke')..finish(true))
+        ..answer = '活动名为星轨'
+        ..finish();
+      responseText = '好的\n```memory\n'
+          '{"new":[{"quote":"口算","text":"喜欢星轨口算"},'
+          '{"quote":"每次一题","text":"每次一题"}]}\n```';
+      final follow = await send(null, [older], PermissionChoice.deny,
+          question: '口算练习，每次一题');
+      expect(follow.error, isNull);
+      expect(jsonEncode(packets.last), isNot(contains('星轨')));
+      expect(follow.remembered.map((m) => m.item.text), ['每次一题']);
+      responseText = '模拟回答';
       final memoryStore = open();
       await memoryStore.ready;
       await remember(

@@ -394,6 +394,11 @@ class AgentTurn {
       steps.any((s) => s.success == true && _summaryOnly(s.name)) ||
       queries.any((q) => _summaryOnly(q['name']));
 
+  // 同一轮里，模型可能把刚查到的明细填入其他工具的参数，结果也会转述它。
+  List<Data> get replayQueries => summaryOnlyAnswer
+      ? queries.where((q) => _summaryOnly(q['name'])).toList()
+      : queries;
+
   List<Data> history(
       {String? historyAnswer, List<Data> replay = const [], int index = 0}) {
     if (!done || error != null) return const [];
@@ -429,9 +434,8 @@ class AgentTurn {
               'function': {
                 'name': query['name'],
                 // 本机追问去重用的机位和活动筛选条件不随历史摘要出站。
-                'arguments': _summaryOnly(query['name'])
-                    ? '{}'
-                    : query['arguments']
+                'arguments':
+                    _summaryOnly(query['name']) ? '{}' : query['arguments']
               }
             }
           ]
@@ -474,8 +478,8 @@ class AgentTurn {
             'personal': personal,
             if (deviceData) 'devices': true,
             if (recipient != null) 'recipient': recipient,
-            if (queries.isNotEmpty)
-              'queries': [for (final query in queries) _historyQuery(query)],
+            if (replayQueries case final saved when saved.isNotEmpty)
+              'queries': [for (final query in saved) _historyQuery(query)],
             'memories': memorySources.toList(),
           },
         'steps': [
@@ -483,8 +487,11 @@ class AgentTurn {
             {
               'label': s.label,
               'name': s.name,
-              'query':
-                  s.name == recallName || _summaryOnly(s.name) ? '' : s.query,
+              'query': s.name == recallName ||
+                      summaryOnlyAnswer ||
+                      _summaryOnly(s.name)
+                  ? ''
+                  : s.query,
               'round': s.round,
               'ok': s.success,
               'skipped': s.skipped,

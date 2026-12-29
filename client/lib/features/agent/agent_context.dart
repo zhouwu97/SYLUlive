@@ -157,6 +157,7 @@ class AgentContext {
   final String prompt;
   final _past = <_Exchange>[];
   bool _filtered = false;
+  bool includedLimitedHistory = false;
 
   /// 工具来回调用会挤占历史空间，每次发包前重算，不拆分当前轮或配对的工具消息。
   List<Data> messages(List<Data> current, List<Data> schemas) {
@@ -216,12 +217,13 @@ class AgentContext {
     // 只回放本次仍开放的工具，最近三轮优先。空间不够时整对舍弃。
     final expanded = <_Exchange, List<Data>>{};
     for (final (index, pair) in _past.reversed.take(3).indexed) {
-      if (pair.turn.queries.isEmpty) continue;
+      final queries = pair.turn.replayQueries;
+      if (queries.isEmpty) continue;
       take(pair);
       if (!keep.contains(pair)) continue;
       final replay = <Data>[];
       var cost = pair.cost;
-      for (final query in pair.turn.queries.reversed) {
+      for (final query in queries.reversed) {
         if (!readable.contains(query['name'])) continue;
         final rows = [
           ...pair.turn.history(
@@ -251,6 +253,8 @@ class AgentContext {
       take(pair);
     }
     for (final pair in keep.followedBy(quotes.keys)) {
+      // 工具关闭、预算不足或只剩原话时，也不能据此把旧资料当成本轮用户偏好。
+      includedLimitedHistory |= pair.turn.summaryOnlyAnswer;
       turn.personal |= pair.turn.needsConsent(turn.recipient);
       turn.deviceData |= pair.turn.deviceData;
       turn.memorySources.addAll(pair.turn.memorySources);

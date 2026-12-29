@@ -699,6 +699,8 @@ void main() {
     var reject = false;
     var redirect = false;
     var reflect = false;
+    Future<void> Function()? beforeReply;
+    final visible = <String>[];
     final pending = Completer<void>();
     final resume = Completer<void>();
     var hold = false;
@@ -735,6 +737,7 @@ void main() {
       } else if (path == '/v1/models') {
         response.write('{"data":[{"id":"gpt-5.6"},"embedding","gpt-5.6"]}');
       } else {
+        await beforeReply?.call();
         final pause = hold;
         if (pause) {
           pending.complete();
@@ -816,6 +819,7 @@ void main() {
           temporary: false,
           effort: own?.effort ?? zero.builtinEffort('max'),
           changed: () {
+            visible.add(turn.answer);
             final request = turn.access.pending;
             if (request == null) return;
             prompts++;
@@ -965,6 +969,17 @@ void main() {
       expect(refused.error, isNotNull);
       expect(jsonEncode(refused.toJson()), isNot(contains(testKey)));
       reflect = false;
+      visible.clear();
+      beforeReply = () async {
+        await prefs.remove(api.consentKey(9));
+      };
+      final revoked = await send(api, history, PermissionChoice.deny);
+      expect(jsonEncode(packets.last), contains('模拟成绩'));
+      expect(revoked.error, contains('授权已变化'));
+      expect(visible.join(), isNot(contains('模拟回答')));
+      expect(revoked.answer, isEmpty);
+      beforeReply = null;
+      await prefs.setBool(api.consentKey(9), true);
       hold = true;
       final old = send(api, [], PermissionChoice.deny);
       await pending.future;

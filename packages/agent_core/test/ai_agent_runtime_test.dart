@@ -116,10 +116,18 @@ void main() {
     expect(reads, 5);
   });
 
-  for (final mode in ['写入成功', '回执丢失', '授权变化', '过期', '大结果']) {
+  for (final mode in [
+    '写入成功',
+    '回执丢失',
+    '授权变化',
+    '初次仅单次授权',
+    '过期',
+    '来源已到期',
+    '大结果',
+  ]) {
     test('本轮复用边界 · $mode', () async {
       var reads = 0;
-      var canReuse = true;
+      var canReuse = mode != '初次仅单次授权';
       final stages = <String>[];
       final write = mode == '写入成功' || mode == '回执丢失';
       await AgentRuntime(
@@ -133,6 +141,8 @@ void main() {
             }),
             reuseWithinRun: true,
             canReuse: () => canReuse,
+            sourceAge: () =>
+                mode == '来源已到期' ? const Duration(minutes: 1) : Duration.zero,
             reuseFor: mode == '过期' ? Duration.zero : const Duration(minutes: 1),
           ),
           if (write)
@@ -166,6 +176,7 @@ void main() {
           }
           if (round == (write ? 2 : 1)) {
             if (mode == '授权变化') canReuse = false;
+            if (mode == '初次仅单次授权') canReuse = true;
             return Completion()..calls[0] = _call('query', {}, id: 'c');
           }
           final last = jsonDecode(history.last['content']);

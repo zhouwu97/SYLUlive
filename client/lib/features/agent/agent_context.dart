@@ -126,13 +126,17 @@ class AgentContext {
       final last = kept
           ? null
           : answerFences(text).where((f) => f.figure && f.closed).lastOrNull;
+      // 存档用占位文字替换受限图，重开后不能把改图指令套到它之前的图。
+      final expired = text.lastIndexOf(expiredAgentFigure);
       final answer = replaceFigures(text, (block) {
-        if (block.start != last?.start) return '〔图解已省略〕';
+        if (block.start != last?.start || block.start < expired) {
+          return '〔图解已省略〕';
+        }
         _original = pair;
         return this.figures.history(text, block, readable);
       });
       pair.answer = this.figures.enabled ? answer : plainAgentReply(answer);
-      kept |= last != null;
+      kept |= last != null || expired >= 0;
     }
   }
   final AgentTurn turn;

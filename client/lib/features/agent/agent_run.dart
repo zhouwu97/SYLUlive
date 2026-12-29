@@ -256,6 +256,9 @@ class CampusAgentRun {
       );
       void checkAccess() {
         budget.check();
+        if (tools.admissionRevoked?.call() == true) {
+          throw const AiEndpointException('配置已失效，请刷新');
+        }
         if (turn.access.denied && turn.access.readPersonal) {
           throw const AiEndpointException('已停止发送此前读取的个人资料，请重新提问');
         }
@@ -297,6 +300,7 @@ class CampusAgentRun {
           return value;
         },
             reuseWithinRun: true,
+            sourceAge: () => tools.readSourceAge(tool.name),
             canReuse: () => file || tools.canReuseRead(tool.name));
       }
 

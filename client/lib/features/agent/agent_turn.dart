@@ -277,6 +277,8 @@ class AgentTurn {
     return {
       ...query,
       'data': {
+        if (data is Map && data.containsKey('count'))
+          'scope': '活动数量按当时的查询条件统计，明细和筛选条件未回放',
         if (data is Map)
           for (final key in [
             'source',
@@ -411,7 +413,11 @@ class AgentTurn {
               'type': 'function',
               'function': {
                 'name': query['name'],
-                'arguments': query['arguments']
+                // 本机追问去重用的机位和活动筛选条件不随历史摘要出站。
+                'arguments': _devices.contains(query['name']) ||
+                        query['name'] == 'get_erke'
+                    ? '{}'
+                    : query['arguments']
               }
             }
           ]

@@ -115,7 +115,7 @@ const agentDeviceHistorySources = {
   'get_water_status',
   'get_dryer_status',
 };
-const _expiredFigure = '〔本轮数据图未保留，需要时请重新查询〕';
+const expiredAgentFigure = '〔本轮数据图未保留，需要时请重新查询〕';
 
 // 宿主的绑定声明包含整次工具返回值，远多于图上可见的字段。
 // 二课和设备与查询历史遵循相同边界。混合、截断或错位的受限声明整图省略。
@@ -138,7 +138,7 @@ const _expiredFigure = '〔本轮数据图未保留，需要时请重新查询�
 String archivedAgentAnswer(String text) => replaceFigures(
     text,
     (block) => _historyTemplate(block.body) == null
-        ? _expiredFigure
+        ? expiredAgentFigure
         : text.substring(block.start, block.end));
 
 class AgentFigures {
@@ -153,7 +153,7 @@ class AgentFigures {
   /// 先在本地剥离声明，再交给窗口选择。没有进入本次请求的旧图不能成为改图来源。
   String history(String text, AnswerFence block, Set<String> readable) {
     final template = _historyTemplate(block.body);
-    if (template == null) return _expiredFigure;
+    if (template == null) return expiredAgentFigure;
     final matches = template.bindings;
     if (matches.any((m) => !readable.contains(m[2]))) return '〔历史数据已省略〕';
     final source = template.source;

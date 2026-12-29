@@ -149,6 +149,29 @@ void main() {
       expect(copyAgentAnswer(changed), contains('实践'));
     });
 
+    test('重开后最近的图已过期，改图不能套到更早的文件图', () {
+      final live = AgentFigures(true);
+      final first = bind(live, 'file_table');
+      final last = bind(live, 'get_erke');
+      final old = AgentTurn('两张图')
+        ..answer = live.present('${plot(first)}\n${plot(last)}')
+        ..finish();
+      for (final prior in [old, AgentTurn.fromJson(old.toJson())]) {
+        final next = AgentTurn('改成折线图');
+        final context = AgentContext(
+            turn: next,
+            previous: [prior],
+            window: 8192,
+            personalAllowed: true,
+            availableMemories: {},
+            prompt: '助手',
+            readable: {'file_table', 'get_erke'});
+        final packet = context.messages([next.userMessage], []);
+        expect(jsonEncode(packet), isNot(contains(first)));
+        expect(context.figures.present(patch), figureError);
+      }
+    });
+
     test('旧记录中的截断声明和未闭合受限图不带回正文', () {
       for (final body in [
         '{@const data_1_get_erke={"note":"$hiddenValue"',

@@ -225,6 +225,7 @@ class AgentTools {
       required this.openSyncLogin,
       required this.openAcademicLogin,
       required this.cancel,
+      this.admissionRevoked,
       this.deviceAccess,
       this.scanDryer,
       this.deviceAdapter,
@@ -236,6 +237,7 @@ class AgentTools {
   final String student;
   final CancelToken cancel;
   final bool Function() current;
+  final bool Function()? admissionRevoked;
   final bool Function()? deviceAccess;
   final Future<String?> Function()? scanDryer;
   final HttpClientAdapter? deviceAdapter;
@@ -359,9 +361,17 @@ class AgentTools {
     }
   }
 
-  List<CampusArticleSummary>? _articles;
-  List<Map>? _competitions;
-  bool _active() => current() && !cancel.isCancelled;
+  final _articles = _CampusCatalog<CampusArticleSummary>();
+  final _competitions = _CampusCatalog<Map>();
+
+  Duration readSourceAge(String name) => switch (name) {
+        'search_campus_notices' => _articles.age.elapsed,
+        'search_competitions' => _competitions.age.elapsed,
+        _ => Duration.zero,
+      };
+
+  bool _active() =>
+      current() && !cancel.isCancelled && admissionRevoked?.call() != true;
   // 等待扫码或学校登录时，用户可从其他入口撤回原先的长期授权。
   bool get _canReadPersonal =>
       _active() &&
@@ -443,9 +453,11 @@ class AgentTools {
         tools.add(WriteTool(schema, label, (args) async {
           if (!offered(name)) throw const FormatException();
           return _track(name, args, (_) => _proposal(name, args));
-        },
-            preview: turn.proposals.add,
-            ignoredForDedup: const {'source_title'}));
+        }, preview: (proposal) {
+          _articles.clear();
+          _competitions.clear();
+          turn.proposals.add(proposal);
+        }, ignoredForDedup: const {'source_title'}));
       } else {
         tools.add(ReadTool(schema, label, (args) async {
           if (!_active()) throw const AiEndpointException('会话已结束');

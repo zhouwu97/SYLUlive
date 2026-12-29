@@ -934,6 +934,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
             '',
         revision: generation,
         current: () => current && turns.contains(turn),
+        admissionRevoked: () => repo.revoked,
         cancel: cancel,
         deviceAccess: () =>
             repo.current &&

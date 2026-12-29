@@ -29,13 +29,17 @@ final class ReadTool extends AgentTool {
     super.textFallback,
     this.reuseWithinRun = false,
     this.canReuse,
-    this.reuseFor = const Duration(seconds: 20),
+    this.reuseFor = defaultReuseFor,
+    this.sourceAge,
   });
   final FutureOr<String> Function(Data) execute;
   final bool reuseWithinRun;
   final bool Function()? canReuse;
   // 实际时长包含等用户确认的时间，不能使用暂停过的请求预算计时。
+  static const defaultReuseFor = Duration(seconds: 20);
   final Duration reuseFor;
+  // 在同一份来源上更换查询条件，不能给衍生结果重新计算完整有效期。
+  final Duration Function()? sourceAge;
 }
 
 final class WriteTool extends AgentTool {
@@ -323,11 +327,16 @@ class AgentRuntime {
               label = tool.label;
               hasObservation = true;
               onTool(label);
-              if (data is! Map ||
-                  (data['status'] == null &&
-                      data['refresh_error'] == null &&
-                      data['partial'] == null)) {
-                observations[request] = (value: value, at: age.elapsed);
+              // 后续授权不能把先前仅允许单次读取的结果变成缓存。
+              if ((read.canReuse?.call() ?? true) &&
+                  (data is! Map ||
+                      (data['status'] == null &&
+                          data['refresh_error'] == null &&
+                          data['partial'] == null))) {
+                observations[request] = (
+                  value: value,
+                  at: age.elapsed - (read.sourceAge?.call() ?? Duration.zero),
+                );
               }
               if (previous?.value == value) {
                 return jsonEncode({

@@ -251,6 +251,30 @@ void main() {
       expect(offline.attempts.map((url) => url.path), [target, target]);
       expect(tester.widget<AgentMessages>(find.byType(AgentMessages)).retry,
           isNotNull);
+      await tester.enterText(find.byType(TextField), '跨入口撤权前开始的问题');
+      await tester.pumpAndSettle();
+      HttpOverrides.runWithHttpOverrides(composer().send!, offline);
+      await _Repository(auth).revoke();
+      await tester.pumpAndSettle();
+      expect(offline.attempts, hasLength(2));
+      expect(composer().send, isNull);
+      expect(
+          tester
+              .widgetList<AgentMessages>(find.byType(AgentMessages))
+              .last
+              .turn
+              .error,
+          contains('配置已失效'));
+      status = 200;
+      await tester.tap(find.text('刷新'));
+      await tester.pumpAndSettle();
+      expect(offline.attempts, hasLength(2));
+      expect(
+          tester
+              .widgetList<AgentMessages>(find.byType(AgentMessages))
+              .last
+              .retry,
+          isNotNull);
       await tester.enterText(find.byType(TextField), '仅限原账号');
       await tester.pumpAndSettle();
       await AccountSessionCleanupCoordinator.instance.closeCurrentSession();

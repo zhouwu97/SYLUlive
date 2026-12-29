@@ -189,19 +189,72 @@ Data matchCompetitions(List<Map> events, String query, DateTime now) {
   };
 }
 
+// 不同查询共用一次完整目录，分页中断或失败时不保留半份结果。
+class _CampusCatalog<T> {
+  final age = Stopwatch();
+  List<T>? _items;
+  void clear() => _items = null;
+
+  Future<List<T>> read(Future<List<T>> Function() load) async {
+    if (_items == null || age.elapsed >= ReadTool.defaultReuseFor) {
+      _items = await load();
+      age
+        ..reset()
+        ..start();
+    }
+    return _items!;
+  }
+}
+
 extension _Reads on AgentTools {
+  Future<List<CampusArticleSummary>> _loadNotices(
+      CampusArticleService service) async {
+    final articles = <CampusArticleSummary>[];
+    for (var page = 1; page <= 4; page++) {
+      final result = await service.getArticles(page: page, pageSize: 50);
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      articles.addAll(result.items);
+      if (!result.hasMore) break;
+    }
+    return articles;
+  }
+
   Future<List<Map>> _loadCompetitions() async {
+    const pageSize = 50, batchSize = 3;
     final repository = CompetitionRepository(_campusApi);
     Future<Map> load(int page) async => (await repository.events(
-            isFit: false, filters: const {}, page: page, pageSize: 50))
+            isFit: false, filters: const {}, page: page, pageSize: pageSize))
         .data;
-    final first = await load(1);
-    if (!_active()) throw const AiEndpointException('会话已结束');
-    final rest = await Future.wait(
-        [for (var i = 2; (i - 1) * 50 < first['total']; i++) load(i)]);
-    return [
-      for (final page in [first, ...rest]) ...List<Map>.from(page['items'])
-    ];
+
+    var batch = [await load(1)];
+    final total = batch.single['total'];
+    if (total is! int || total < 0) throw const FormatException();
+    final events = <Map>[];
+    var next = 1;
+    // 按完整目录统计匹配数量，缺页或目录变动时不能沿用已取到的部分。
+    while (true) {
+      if (!_active()) throw const AiEndpointException('会话已结束');
+      for (final data in batch) {
+        final items = data['items'];
+        final remaining = total - events.length;
+        if (data['total'] != total ||
+            (data['page'] ?? next) != next ||
+            (data['page_size'] ?? pageSize) != pageSize ||
+            items is! List ||
+            items.length != (remaining < pageSize ? remaining : pageSize)) {
+          throw const FormatException();
+        }
+        events.addAll(items.cast<Map>());
+        next++;
+      }
+      if (events.length == total) return events;
+      batch = await Future.wait([
+        for (var i = 0;
+            i < batchSize && i * pageSize < total - events.length;
+            i++)
+          load(next + i)
+      ]);
+    }
   }
 
   Future<Object> _remoteData(String name, Data args) async {
@@ -293,8 +346,12 @@ extension _Reads on AgentTools {
             }
         ];
       case 'search_competitions':
-        final events = _competitions ??= await _loadCompetitions();
-        return matchCompetitions(events, q, DateTime.now());
+        try {
+          final events = await _competitions.read(_loadCompetitions);
+          return matchCompetitions(events, q, DateTime.now());
+        } on FormatException {
+          return {'error': '竞赛目录不完整，请稍后重新查询'};
+        }
       case 'search_policies':
         final response = await _campusApi.get('/ai/agent/policies',
             queryParameters: {'query': q}, cancelToken: cancel);
@@ -351,13 +408,7 @@ extension _Reads on AgentTools {
       case 'search_campus_notices':
         final service = CampusArticleService(_campusApi);
         // 接口按日期倒序，单页最多 50 条，取最近 200 条，约半年。
-        final articles = _articles ??= [
-          for (final page in await Future.wait([
-            for (var i = 1; i <= 4; i++)
-              service.getArticles(page: i, pageSize: 50)
-          ]))
-            ...page.items
-        ];
+        final articles = await _articles.read(() => _loadNotices(service));
         final matches = matchNotices(articles, q).take(6).toList();
         if (matches.isEmpty) {
           return {
@@ -618,6 +669,9 @@ extension _SchoolResults on _SchoolReads {
             'credit_requirements': (_credits!.updatedAt, errors.first),
           if (erke != null) 'erke': (_erkeDate, errors.last),
         };
+        if (parts.length < errors.length) {
+          result['partial'] = '学分要求或二课未同步，只能核对已有记录';
+        }
         if (parts.isEmpty) return result;
         final dates = parts.values.map((p) => p.$1).whereType<DateTime>();
         final failures =

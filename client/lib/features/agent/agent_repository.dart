@@ -230,6 +230,7 @@ Future<Completion> requestAgentModel(
           (visualization ||
               plainAgentReply(text, streaming: true) == text.trim()),
       update: (partial) {
+        checkAccess?.call();
         api?.checkReply(partial);
         update(partial);
       },

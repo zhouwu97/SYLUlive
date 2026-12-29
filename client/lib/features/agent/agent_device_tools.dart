@@ -122,6 +122,7 @@ class _DeviceReads {
 
   Future<Data> read(String name, Data args, AgentStep step) async {
     if (!_allowed) {
+      _machines = null;
       return {
         'status': '请先登录沈理校园，再到$_dormPage → 洗衣 → 查看协议确认基础协议',
         'queried_at': DateTime.now().toIso8601String()
@@ -144,6 +145,8 @@ class _DeviceReads {
             await _during(repo.dispose, () => _directory(repo, water, args));
       }
     } on LaundryFailure {
+      // 实时接口也会报告拒绝，后续位置查询须向校园服务重新核实目录。
+      _machines = null;
       result = {'error': '校园设备查询失败，请到$_dormPage核对登录、基础协议和楼栋后重试'};
     } on UjingFailure catch (e) {
       result = {

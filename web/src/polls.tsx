@@ -72,7 +72,8 @@ export function Polls() {
           {[["all", "全部"], ["campus_life", "校园生活"], ["study", "学习"], ["activity", "活动"], ["other", "其他"]].map(([value, label]) => <button key={value} aria-pressed={category === value} onClick={() => filter("category", value)}>{label}</button>)}
         </div>
       </section>}
-      <QueryState query={q}>
+      {/* 命中缓存时同一投票会出现在不同筛选结果里，未提交的选择只属于当前列表。 */}
+      <QueryState key={params.toString()} query={q}>
         <div key={auth.user?.id ?? "guest"}>
           {team ? <div className="participation-grid">{items.map((p) => (
               <article className="panel team-card" key={p.id}>

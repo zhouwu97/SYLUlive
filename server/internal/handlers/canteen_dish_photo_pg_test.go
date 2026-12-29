@@ -38,26 +38,35 @@ func TestCanteenRateConcurrentOptimisticLock(t *testing.T) {
 
 	requireIntegrationTestDatabase(t, db)
 
-	cleanup := func() {
-		db.Exec("DELETE FROM canteen_dish_photos")
-		db.Exec("DELETE FROM canteen_dishes")
-		db.Exec("DELETE FROM canteen_rating_dish_recommendations")
-		db.Exec("DELETE FROM canteen_ratings")
-		db.Exec("DELETE FROM canteens")
-		db.Exec("DELETE FROM academic_identity_bindings WHERE user_id > 1000")
-		db.Exec("DELETE FROM academic_account_configs WHERE user_id = 3001")
-		db.Exec("DELETE FROM users WHERE id > 1000")
-		db.Exec("DELETE FROM files")
-	}
-	cleanup()
-	t.Cleanup(cleanup)
-
 	if err := db.AutoMigrate(&models.AcademicAccountConfig{}, &models.Canteen{}, &models.CanteenRating{}, &models.CanteenRatingVote{},
 		&models.CanteenDish{}, &models.CanteenDishPhoto{}, &models.CanteenRatingDishRecommendation{},
 		&models.AcademicIdentityBinding{}, &models.TeacherRating{}, &models.MajorRating{},
 		&models.Report{}, &models.File{}, &models.User{}, &models.AdminLog{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
+
+	// 空库先建表，清理失败时不能带着残留数据验证并发写入。
+	cleanup := func() {
+		t.Helper()
+		for _, stmt := range []string{
+			"DELETE FROM canteen_dish_photos",
+			"DELETE FROM canteen_dishes",
+			"DELETE FROM canteen_rating_dish_recommendations",
+			"DELETE FROM canteen_ratings",
+			"DELETE FROM canteens",
+			"DELETE FROM academic_identity_bindings WHERE user_id > 1000",
+			"DELETE FROM academic_account_configs WHERE user_id = 3001",
+			"DELETE FROM users WHERE id > 1000",
+			"DELETE FROM files",
+		} {
+			if err := db.Exec(stmt).Error; err != nil {
+				t.Fatalf("cleanup %s: %v", stmt, err)
+			}
+		}
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+
 	// /rate 的写入依赖 canteen_ratings (canteen_id,user_id) 上的唯一索引做
 	// ON CONFLICT DO UPDATE，而这条索引不在 GORM tag 里，是启动时
 	// EnsureRatingInteractionSchema 建的（cmd/migrations.go）。夹具只 AutoMigrate 不跑它，

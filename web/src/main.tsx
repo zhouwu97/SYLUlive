@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import {
   BrowserRouter,
   Link,
+  matchPath,
   Navigate,
   NavLink,
   Route,
@@ -179,6 +180,11 @@ function Shell() {
     navigate = useNavigate();
   useEffect(() => () => clearPostDrafts(), [auth.user?.id]);
   const active = location.pathname.split("/")[1] || "dashboard";
+  // 查询参数变化时保留授权管理草稿和投票标签焦点，账号与列表状态由页面内的 key 隔离。
+  const pollsList = matchPath("/polls", location.pathname);
+  const pageKey = location.pathname === "/connected-apps" || pollsList
+    ? location.pathname
+    : `${location.pathname}${location.search}`;
   const composing = active === 'compose' || /^\/post\/[^/]+\/edit$/.test(location.pathname);
   const openPostEditor = usePostEditor();
   // 详情页沿用来源分区：从集市进入的闲置详情保持集市的收起侧栏与分区色，从首页进入的帖子保持首页选中
@@ -418,9 +424,8 @@ function Shell() {
         <main className="workspace" id="mainContent" ref={workspace}>
           <div className={`workspace-grid ${["dashboard","community","polls"].includes(active) && !detail ? "" : "no-rail"}`}>
             <div className="main-pane">
-              {/* 授权成功清理一次性连接码时保留管理草稿；账号切换由页面账号 key 隔离。 */}
-              <section key={location.pathname === "/connected-apps" ? location.pathname : `${location.pathname}${location.search}`} className="page active">
-                <RouteBoundary><Suspense fallback={<PageLoading />}><Routes>
+              <section key={pageKey} className="page active">
+                <RouteBoundary resetKey={pollsList ? location.search : undefined}><Suspense fallback={<PageLoading />}><Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/community" element={<Community />} />
                   <Route path="/market" element={<Community market />} />

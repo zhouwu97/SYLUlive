@@ -174,17 +174,21 @@ function useStickyRail() {
     const BOTTOM = 16;
     let lastY = window.scrollY;
     let top = TOP;
+    let minTop = TOP;
     const sync = () => {
       if (window.innerWidth < 1080) {
         el.style.top = "";
         return;
       }
-      const minTop = window.innerHeight - el.offsetHeight - BOTTOM;
+      // 已贴底时，异步内容增高或视口变矮后仍贴底。回滚途中保留原阅读位置。
+      const pinnedBottom = top < TOP && top === minTop;
+      minTop = window.innerHeight - el.offsetHeight - BOTTOM;
       if (minTop >= TOP || window.scrollY <= 0) {
         top = TOP;
       } else {
         const dy = window.scrollY - lastY;
-        top = Math.max(minTop, Math.min(TOP, top - dy));
+        const from = pinnedBottom ? minTop : top;
+        top = Math.max(minTop, Math.min(TOP, from - dy));
       }
       lastY = window.scrollY;
       el.style.top = `${Math.round(top)}px`;

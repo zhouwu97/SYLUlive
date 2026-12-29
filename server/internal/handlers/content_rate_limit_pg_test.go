@@ -15,6 +15,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
+	"shenliyuan/internal/academiccalendar"
 	"shenliyuan/internal/clients"
 	"shenliyuan/internal/models"
 	"shenliyuan/internal/services"
@@ -56,13 +58,18 @@ func openPostQuotaPG(t *testing.T, maxOpenConns int) *gorm.DB {
 
 func setupPostQuotaSchema(t *testing.T, db *gorm.DB) {
 	t.Helper()
+	// 发布后按上海自然日发放经验，独立运行时也要初始化时区。
+	local, shanghai := time.Local, academiccalendar.ShanghaiLocation
+	t.Cleanup(func() { time.Local, academiccalendar.ShanghaiLocation = local, shanghai })
+	require.NoError(t, academiccalendar.InitializeTimezone())
 	require.NoError(t, db.AutoMigrate(
 		&models.User{}, &models.Post{}, &models.PostImage{}, &models.File{}, &models.ImageVariant{},
 		&models.Reply{}, &models.ReplyImage{},
+		&models.Topic{}, &models.PostTopic{}, &models.Like{}, &models.ExpLog{},
 	))
 	// 破坏性清理仅作用于 *_test 数据库（requireIntegrationTestDatabase 已校验）。
 	require.NoError(t, db.Exec(
-		"TRUNCATE posts, post_images, replies, reply_images, files, image_variants, users RESTART IDENTITY CASCADE",
+		"TRUNCATE post_topics, topics, likes, exp_logs, posts, post_images, replies, reply_images, files, image_variants, users RESTART IDENTITY CASCADE",
 	).Error)
 }
 
@@ -230,6 +237,33 @@ func classifyQuotaOutcomes(t *testing.T, results []*httptest.ResponseRecorder) q
 		}
 	}
 	return outcome
+}
+
+// 话题和点赞读取失败时接口仍能成功，必须检查实际返回的数据。
+func TestPostPublishQuotaCreatedPostDetails(t *testing.T) {
+	db := openPostQuotaPG(t, 2)
+	setupPostQuotaSchema(t, db)
+	author := seedQuotaPGUser(t, db, "quota-author")
+	reader := seedQuotaPGUser(t, db, "quota-reader")
+	h := NewPostHandler(db, "", "")
+	w := performArticlePostRequest(t, h.Create, author.ID, "user", 0, url.Values{
+		"board_id": {"3"}, "title": {"安全提醒"}, "content": {"请核对通知来源"},
+		"topics_json": {`[{"name":"防骗"}]`},
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var created models.Post
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+	require.Len(t, created.Topics, 1)
+	require.Equal(t, "防骗", created.Topics[0].Name)
+	require.Equal(t, services.GlobalExpPostDaily, created.ExpEarned)
+
+	require.NoError(t, db.Create(&models.Like{UserID: reader.ID, TargetType: "post", TargetID: created.ID}).Error)
+	w = getPostDetailRequest(t, h, reader.ID, "user", created.ID)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var detail models.Post
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detail))
+	require.Equal(t, created.Topics, detail.Topics)
+	require.True(t, detail.IsLiked)
 }
 
 // RATE-02：同一用户 20 个并发、不同内容，成功数严格不超过剩余配额，且没有 500。

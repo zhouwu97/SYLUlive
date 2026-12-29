@@ -12,7 +12,7 @@ class _SchoolReads {
   ErkeSnapshot? _erke;
   ErkeRepository? _erkeRepo;
   final _extraErkeYears = <String, Future<ErkeToolYear?>>{};
-  Future<EduAcademicSituation?>? _situation;
+  Future<({EduAcademicSituation? data, DateTime? cachedAt})>? _situation;
   String? _physicalYear;
   final _years = <String, Future<Data?>>{};
   Future<bool>? _login;
@@ -233,7 +233,7 @@ class _SchoolReads {
   }
 
   /// 官方绩点和在读、未通过门数。成绩没拉到时不再请求学校，只看本机缓存。
-  Future<EduAcademicSituation?> _loadSituation(
+  Future<({EduAcademicSituation? data, DateTime? cachedAt})> _loadSituation(
       bool live, Duration began) async {
     // 单个工具满 30 秒会中止整轮，成绩和官方绩点合计留在 27 秒内。
     final left = began + const Duration(seconds: 27) - budget.elapsed;
@@ -243,12 +243,13 @@ class _SchoolReads {
             .fetchAcademicSituation(forceRefresh: true)
             .timeout(left);
         _check();
-        if (result.success) return result.data;
+        if (result.success) return (data: result.data, cachedAt: null);
       } on TimeoutException {
         _check();
       }
     }
-    return (await tools.edu.restoreCachedAcademicSituation())?.data;
+    final cached = await tools.edu.restoreCachedAcademicSituation();
+    return (data: cached?.data, cachedAt: cached?.updatedAt);
   }
 
   Future<List<String>?> _savedPasswords(String target) async {

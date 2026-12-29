@@ -579,6 +579,11 @@ class AgentTurn {
           sourceNotes[source] = '$label · 学校实时数据（$date）';
         }
       }
+      if (sources case {
+        'academic_situation': {'source': 'cache', 'synced_at': String date}
+      }) {
+        sourceNotes['academic_situation'] = '官方绩点未更新，使用 $date 的缓存';
+      }
       missing[name] = [
         if (name == 'get_erke' &&
             result['status'] != '未同步' &&

@@ -379,7 +379,8 @@ extension _Reads on AgentTools {
             _active()) {
           final cache = PostReplyCache.forClient(_campusApi)
             ..useScope('$user|$epoch');
-          final page = await cache.load(posts.first['id'], 'hot');
+          // 轮内复用和写入失效由运行时统一处理，重查时评论须与帖子一起刷新。
+          final page = await cache.load(posts.first['id'], 'hot', force: true);
           posts.first['replies'] =
               _rows(page['replies'], ['content', 'created_at']);
         }
@@ -633,13 +634,22 @@ extension _SchoolResults on _SchoolReads {
             ? await (_situation ??=
                 _loadSituation(errors.single == null, began))
             : null;
+        // 官方绩点和学期成绩分别刷新，合并后不能把旧绩点标作本次拉取。
+        final cachedAt = official?.cachedAt;
+        final syncedAt = cachedAt == null ? oldest : _earlier(oldest, cachedAt);
+        final reason = errors.single ?? (cachedAt == null ? null : '官方绩点拉取失败');
         return {
-          ..._source(oldest, errors.single),
+          ..._source(syncedAt, reason),
+          if (cachedAt != null)
+            'sources': {
+              'grades': _source(oldest, errors.single),
+              'academic_situation': _source(cachedAt, '官方绩点未更新'),
+            },
           'cached_terms': labels,
-          'oldest_synced_at': _day(oldest),
+          'oldest_synced_at': _day(syncedAt),
           if (name == 'calculate_academics')
             ...AcademicCalculationEngine().calculate(grades,
-                official: official,
+                official: official?.data,
                 target: (args['target_gpa'] as num?)?.toDouble(),
                 remainingCredits:
                     (args['remaining_credits'] as num?)?.toDouble())

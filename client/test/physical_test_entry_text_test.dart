@@ -57,12 +57,15 @@ class _Credentials extends PhysicalCredentialStore {
 
 class _Cache extends PhysicalCacheStore {
   _Cache() : super(appUserId: '77', sourceAccountId: 'fixture');
+  final saved = <Object?>[];
   @override
   Future<void> discardUnownedLegacy(Iterable<String> years) async {}
   @override
   Future<Map<String, dynamic>?> readYear(String year) async => null;
   @override
-  Future<void> writeYear(String year, Map<String, dynamic> data) async {}
+  Future<void> writeYear(String year, Map<String, dynamic> data) async {
+    saved.add(data['total_score']);
+  }
 }
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
@@ -170,6 +173,66 @@ void main() {
       auth.dispose();
     });
   }
+
+  testWidgets('体测刷新业务失败时保留成绩，下一次允许真实零分', (tester) async {
+    final auth = _Auth();
+    final dio = Dio();
+    final cache = _Cache();
+    var attempts = 0;
+    final replies = [
+      {'data': {'total_score': 77}},
+      {'status': 'FAIL', 'data': {}},
+      {'status': 'PASS', 'data': {'total_score': 0}}
+    ];
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      if (r.path.endsWith('/selectUserPlanScore') && ++attempts == 2) {
+        return h.reject(DioException(
+            requestOptions: r, type: DioExceptionType.receiveTimeout));
+      }
+      final data = r.path.endsWith('/check')
+          ? {'status': 'PASS', 'user_id': 'fixture-user'}
+          : r.path.endsWith('/selectUserPlanScore')
+              ? replies.removeAt(0)
+              : {};
+      h.resolve(Response(requestOptions: r, statusCode: 200, data: data));
+    }));
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider(
+              create: (_) => ThemeProvider(loadOnStart: false)),
+        ],
+        child: GoldenTestApp(
+            home: PhysicalTestPage(
+                appUserId: '77',
+                username: 'fixture',
+                password: 'fixture',
+                dio: dio,
+                credentialStore: _Credentials(),
+                cacheStore: cache))));
+    await tester.pumpAndSettle();
+    expect(find.text('77.0 分'), findsOneWidget);
+    for (final attempt in [2, 3]) {
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('体测成绩未更新，请重试'), findsNothing);
+      await tester.tap(find.byTooltip('刷新当前学年'));
+      await tester.pumpAndSettle();
+      expect(attempts, attempt);
+      expect(cache.saved, [77]);
+      expect(find.text('77.0 分'), findsOneWidget);
+      expect(find.text('体测成绩未更新，请重试'), findsOneWidget);
+      expect(find.text('成绩已更新'), findsNothing);
+    }
+    await tester.tap(find.byTooltip('刷新当前学年'));
+    await tester.pumpAndSettle();
+    expect(cache.saved, [77, 0]);
+    expect(find.text('0.0 分'), findsOneWidget);
+    expect(find.text('成绩已更新'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    dio.close();
+    auth.dispose();
+  });
 
   for (final changedSession in [false, true]) {
     testWidgets('保存失败不误报登录失败，旧会话不保存密码：切换=$changedSession', (tester) async {

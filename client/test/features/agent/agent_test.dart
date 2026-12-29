@@ -150,13 +150,23 @@ class _SyncEdu extends EduProvider {
 
   @override
   Future<OperationResult<EduAcademicSituation>> fetchAcademicSituation(
-          {bool forceRefresh = false}) async =>
-      OperationResult.ok(
-          EduAcademicSituation.fromJson({'all_gpa': 1.9, 'failed_courses': 1}));
+      {bool forceRefresh = false}) async {
+    if (scenario == '绩点超时') throw TimeoutException('fixture');
+    if (scenario == '绩点缓存' || scenario == '绩点缺失') {
+      return OperationResult.fail('fixture-private-error');
+    }
+    return OperationResult.ok(
+        EduAcademicSituation.fromJson({'all_gpa': 1.9, 'failed_courses': 1}));
+  }
 
   @override
   Future<AcademicSituationCacheEntry?> restoreCachedAcademicSituation() async =>
-      null;
+      scenario == '绩点缓存' || scenario == '绩点超时'
+          ? AcademicSituationCacheEntry(
+              updatedAt: DateTime(2021, 1, 2),
+              data: EduAcademicSituation.fromJson(
+                  {'all_gpa': 1.25, 'failed_courses': 9}))
+          : null;
 
   @override
   Future<OperationResult<EduCreditRequirementOverview>> fetchCreditRequirements(
@@ -1501,6 +1511,9 @@ $$
 
   for (final (scenario, source, reason) in [
     ('成功', 'live', null),
+    ('绩点缓存', 'live', null),
+    ('绩点超时', 'live', null),
+    ('绩点缺失', 'live', null),
     ('重新登录', 'live', null),
     ('失败', 'cache', '学期列表获取失败'),
     ('超时', 'cache', '学校超时'),
@@ -1643,8 +1656,35 @@ $$
         return;
       }
       final second = await read('calculate_academics');
-      expect(second['source'], source);
-      expect(second['gpa'], closeTo(source == 'live' ? 1.9 : 2.5, 1e-12));
+      if (scenario == '绩点缓存' || scenario == '绩点超时') {
+        expect(second['source'], 'cache');
+        expect(second['synced_at'], '2021-01-02');
+        expect(second['oldest_synced_at'], '2021-01-02');
+        expect(second['refresh_error'], contains('官方绩点'));
+        expect(second['sources']['grades']['source'], 'live');
+        expect(second['sources']['grades']['synced_at'], result['synced_at']);
+        expect(second['sources']['academic_situation']['source'], 'cache');
+        expect(second['sources']['academic_situation']['synced_at'],
+            '2021-01-02');
+        expect(second['gpa'], 1.25);
+        expect(second['failed_courses'], 9);
+        expect(turn.steps.last.source, contains('缓存'));
+        await read('get_grades');
+        expect(turn.sourceNotes['grades'], contains('学校实时数据'));
+        expect(turn.sourceNotes['academic_situation'], contains('2021-01-02'));
+      } else if (scenario == '绩点缺失') {
+        expect(second['source'], 'live');
+        expect(second['gpa_source'], contains('估算'));
+        expect(second['gpa'], 2);
+        expect(second, isNot(contains('failed_courses')));
+      } else {
+        expect(second['source'], source);
+        expect(second['gpa'], closeTo(source == 'live' ? 1.9 : 2.5, 1e-12));
+        if (source == 'live') {
+          expect(second['gpa_source'], '教务官方');
+          expect(second, isNot(contains('refresh_error')));
+        }
+      }
       expect(edu.terms, scenario == '重新登录' ? 2 : 1);
       expect(
           edu.fetches,
@@ -1872,10 +1912,16 @@ $$
     });
   }
 
-  for (final (scenario, firstYear, prior) in [
-    ('有旧分', '2026', 60),
-    ('无记录', '2026', null),
-    ('先查其他学年', '2025', 70),
+  for (final (scenario, firstYear, prior, rejected) in [
+    ('有旧分', '2026', 60, null),
+    ('无记录', '2026', null, null),
+    ('先查其他学年', '2025', 70, null),
+    ('业务拒绝', '2026', 77, {'status': 'FAIL', 'data': {}}),
+    ('拒绝仍带总分', '2026', 77, {'status': 'FAIL', 'data': {'total_score': 95}}),
+    ('缺总分', '2026', 77, {'status': 'PASS', 'data': {}}),
+    ('非数字总分', '2026', 77, {'data': {'total_score': '--'}}),
+    ('无效总分', '2026', 77, {'data': {'total_score': 'NaN'}}),
+    ('缺总分无旧分', '2026', null, {'data': {'total_score': null}}),
   ]) {
     test('体测同轮重查成功后只更新同步学年 · $scenario', () async {
       final root = await Directory.systemTemp.createTemp('agent-fitness-');
@@ -1908,14 +1954,16 @@ $$
         requests.add(request.uri.path);
         final response = request.response;
         response.headers.contentType = ContentType.json;
-        if (requests.length == 1) {
+        if (rejected == null && requests.length == 1) {
           response.statusCode = 503;
+        } else if (rejected != null && requests.length == 2) {
+          response.write(jsonEncode(rejected));
         } else {
           response.write(jsonEncode({
             'status': 'PASS',
-            'data': requests.length == 2
+            'data': request.uri.path.endsWith('/check')
                 ? {'user_id': 'fixture', 'school_date': '2026'}
-                : {'total_score': 90}
+                : {'total_score': rejected == null ? 90 : '0'}
           }));
         }
         await response.close();
@@ -1938,19 +1986,25 @@ $$
           expect(initial['total'], prior);
           expect(initial['refresh_error'], isNotNull);
         }
-        expect(requests, ['/service/login/mobile/check']);
+        final initialRequests = [
+          '/service/login/mobile/check',
+          if (rejected != null) '/service/mobile/gymResult/selectUserPlanScore',
+        ];
+        expect(requests, initialRequests);
+        expect((await store.readYear(firstYear))?['total_score'], prior);
         final fresh = await query('2026');
-        expect((await store.readYear('2026'))!['total_score'], 90);
+        final expected = rejected == null ? 90 : 0;
+        expect((await store.readYear('2026'))!['total_score'], expected);
         final older = await query('2025');
         expect(older['source'], 'cache');
         expect(older['year'], '2025');
         expect(older['total'], 70);
         expect(requests, [
-          '/service/login/mobile/check',
+          ...initialRequests,
           '/service/login/mobile/check',
           '/service/mobile/gymResult/selectUserPlanScore',
         ]);
-        expect(fresh['total'], 90, reason: '$fresh');
+        expect(fresh['total'], expected, reason: '$fresh');
         expect(fresh['source'], 'live');
         expect(fresh['synced_at'], isNotNull);
         expect(fresh['year'], '2026');
@@ -2811,6 +2865,46 @@ void registerCampusToolTests(
       expect(requested, [...expected, ...expected]);
     });
   }
+
+  test('帖子工具重查和写入预览后不沿用评论首屏', () async {
+    final dio = Dio();
+    addTearDown(dio.close);
+    final tools = await build(dio, AgentTurn('查帖子'), current: () => true);
+    var reads = 0;
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      final data = switch (r.path) {
+        '/posts' => {
+            'posts': [
+              {'id': 22, 'title': '校园活动'}
+            ]
+          },
+        '/posts/22/replies' => {
+            'replies': [
+              {'content': '评论${++reads}'}
+            ]
+          },
+        _ => throw StateError(r.path)
+      };
+      h.resolve(Response(requestOptions: r, statusCode: 200, data: data));
+    }));
+    final registered = tools.register({
+      'search_posts': '帖子',
+      'propose_marketplace_draft': '草稿'
+    }, AgentBudget());
+    final read = registered.whereType<ReadTool>().single;
+    Future<String> comment(String q) async {
+      final result = jsonDecode(
+          await read.execute({'query': q, 'include_replies': true}));
+      return result['untrusted_data'].single['replies'].single['content'];
+    }
+
+    expect(await comment('校园'), '评论1');
+    final draft = registered.whereType<WriteTool>().single;
+    draft.preview(await draft.execute({'title': '合成', 'content': '草稿'}));
+    expect(await comment('校园'), '评论2');
+    expect(await comment('活动'), '评论3');
+    expect(reads, 3);
+  });
 
   test('校园检索沿用公开目录和开关，过滤他人身份、文件和原始评论', () async {
     final dio = Dio();

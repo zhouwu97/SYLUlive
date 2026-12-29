@@ -18,6 +18,7 @@ import 'package:shenliyuan/features/agent/agent_chat.dart';
 import 'package:shenliyuan/features/agent/agent_composer.dart';
 import 'package:shenliyuan/features/agent/agent_messages.dart';
 import 'package:shenliyuan/features/agent/agent_repository.dart';
+import 'package:shenliyuan/features/agent/agent_sidebar.dart';
 import 'package:shenliyuan/features/agent/agent_store.dart';
 import 'package:shenliyuan/features/agent/agent_context.dart';
 import 'package:shenliyuan/features/agent/agent_turn.dart';
@@ -71,12 +72,14 @@ class _Auth extends Fake implements AuthProvider {
   @override
   String get token => 'synthetic-account';
   int userId = 7;
+  bool legalConsentsActive = true;
   @override
   User get user => User(
       id: userId,
       studentId: '',
       nickname: '测试',
       role: 'user',
+      legalConsentsActive: legalConsentsActive,
       academicConfigured: true,
       createdAt: DateTime(2026));
 }
@@ -163,7 +166,7 @@ class _ModelRequest extends Fake implements HttpClientRequest {
     if (scenario == 'third-party') {
       return _ModelReply(403, {'code': 'agent_disabled'});
     }
-    final first = packets.length == 1;
+    final first = packets.length == 1 && scenario != 'device-hint';
     final calls = [
       for (final (name, args) in [
         if (scenario == 'calendar')
@@ -460,6 +463,92 @@ void main() {
     other.accountSessionEpoch++;
     await expectLater(_Repository(other).load(), throwsA(isA<AgentProblem>()));
     expect(prefs.getString(first.key), isNot(contains('fixture-internal')));
+  });
+
+  testWidgets('宿舍协议撤销后，已显示的重新回答按钮不能重发设备题卡提示', (tester) async {
+    tester.view
+      ..physicalSize = const Size(800, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    initialize();
+    final auth = _Auth();
+    addTearDown(auth.dio.close);
+    final directories = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _NoLocalFiles();
+    addTearDown(() => PathProviderPlatform.instance = directories);
+    final repo = _Repository(auth);
+    final prefs = await AppPreferencesStore.getInstance();
+    await prefs.setBool(AgentConfigRepository.consentKey(7), true);
+    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+      expect(r.path, '/ai/agent/config');
+      h.resolve(Response(requestOptions: r, data: _config));
+    }));
+    final initial = (await tester.runAsync(repo.load))!;
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider(
+              create: (_) =>
+                  AcademicSessionController(repository: _Academic())),
+          ChangeNotifierProvider(create: (_) => CourseScheduleProvider()),
+          ChangeNotifierProvider(create: (_) => EduProvider(auth.dio)),
+        ],
+        child: MaterialApp(
+            home: AgentChat(repo: repo, initial: initial, prefs: prefs))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('对话列表'));
+    await tester.pumpAndSettle();
+    final quiz = AgentTurn('根据设备信息出题')
+      ..personal = true
+      ..deviceData = true
+      ..answer =
+          '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~'
+      ..finish();
+    tester.widget<AgentSidebar>(find.byType(AgentSidebar)).onOpen({
+      'id': 'device',
+      'turns': [quiz.toJson()]
+    });
+    await tester.pumpAndSettle();
+
+    final client = _ModelClient('device-hint');
+    await HttpOverrides.runZoned(() async {
+      Future<void> send(Finder button) async {
+        await tester.tap(button);
+        await tester.pump();
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.pump(const Duration(milliseconds: 20));
+          if (tester.widget<AgentComposer>(find.byType(AgentComposer)).stop ==
+              null) {
+            break;
+          }
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('给我提示'));
+      await tester.pumpAndSettle();
+      await send(find.text('发送追问'));
+      expect(client.packets.length, 1);
+      final last = find.byType(AgentMessages).last;
+      final retry = find.descendant(of: last, matching: find.byTooltip('重新回答'));
+      expect(retry.hitTestable(), findsOneWidget);
+      await send(retry);
+      expect(client.packets.length, 2);
+      for (final packet in client.packets) {
+        final question = jsonDecode(packet)['messages'].last;
+        expect(question['role'], 'user');
+        expect(question['content'], contains('弯月风站'));
+      }
+
+      // 保持旧按钮可点击，验证提交时重新检查授权。
+      expect(tester.widget<AgentMessages>(last).retry, isNotNull);
+      expect(retry.hitTestable(), findsOneWidget);
+      auth.legalConsentsActive = false;
+      await send(retry);
+      expect(client.packets.length, 2, reason: '协议撤销后不能再发送题卡中的设备明细');
+      expect(find.textContaining('资料授权已变化'), findsOneWidget);
+      expect(tester.widget<AgentMessages>(last).retry, isNull);
+    }, createHttpClient: (_) => client);
   });
 
   for (final own in [false, true]) {

@@ -121,6 +121,14 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
       !closed &&
       widget.repo.current &&
       academic.contextGeneration == generation;
+  bool get deviceAllowed =>
+      widget.repo.current &&
+      widget.repo.auth.user?.legalConsentsActive == true &&
+      widget.repo.auth.user?.legalConsentsRequired == false;
+  bool canRetry(AgentTurn turn) =>
+      (!turn.deviceData || deviceAllowed) &&
+      turn.canResend(api?.recipient, access);
+
   bool get busy => running != null;
   bool get canStart =>
       current && !busy && !picking && !savingEffort && !library;
@@ -853,7 +861,10 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
       setState(() {});
       return;
     }
-    if (retry != null && !retry.canResend(api?.recipient, access)) return;
+    if (retry != null && !canRetry(retry)) {
+      setState(() => clarification = '原问题的资料授权已变化，请重新提问。');
+      return;
+    }
     if (source != null && !turns.contains(source)) return;
     final fromInput = retry == null && prompt == null;
     final question = retry?.question ?? prompt ?? input.text.trim();
@@ -863,8 +874,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
     }
     final turn = AgentTurn(question.isEmpty ? '请根据附件内容帮我处理' : question,
         photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
-        file: fromInput ? file : retry?.file)
-      ..personal = retry?.needsConsent(api?.recipient) ?? false;
+        file: fromInput ? file : retry?.file);
     final draft = fromInput ? studyDraft : null;
     final parent = source ?? turns.lastOrNull;
     if (retry != null) {
@@ -885,11 +895,13 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
           });
     } else if (!turn.attached) {
       turn.study = parent?.study?.follow(intent ?? StudyIntent.follow);
-      if (source?.study != null) {
-        turn.personal = source!.needsConsent(api?.recipient);
-        turn.deviceData = source.deviceData;
-        turn.memorySources.addAll(source.memorySources);
-      }
+    }
+    // 题卡生成的提问本身就可能含有资料，重试仍需在每次发包前复核原来源。
+    final origin = retry ?? (source?.study == null ? null : source);
+    if (origin != null) {
+      turn.personal = origin.needsConsent(api?.recipient);
+      turn.deviceData = origin.deviceData;
+      turn.memorySources.addAll(origin.memorySources);
     }
     final history = turns.takeWhile((t) => t != retry).toList();
     if (source?.study != null) history.length = history.indexOf(source!) + 1;
@@ -936,10 +948,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
         current: () => current && turns.contains(turn),
         admissionRevoked: () => repo.revoked,
         cancel: cancel,
-        deviceAccess: () =>
-            repo.current &&
-            repo.auth.user?.legalConsentsActive == true &&
-            repo.auth.user?.legalConsentsRequired == false,
+        deviceAccess: () => deviceAllowed,
         scanDryer: () => covered(() => scanAgentDryer(context, cancel)),
         openDraft: openDraft,
         openSyncLogin: openSyncLogin,
@@ -1103,9 +1112,7 @@ class _AgentChatState extends State<AgentChat> with WidgetsBindingObserver {
                                           : const [],
                                       registry: registry,
                                       undo: undoMemory,
-                                      retry: ready &&
-                                              turn.canResend(
-                                                  api?.recipient, access)
+                                      retry: ready && canRetry(turn)
                                           ? () => send(retry: turn)
                                           : null,
                                       edit: idle ? () => edit(turn) : null,

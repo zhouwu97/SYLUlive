@@ -94,10 +94,21 @@ class _FigureInputState extends State<_FigureInput> {
     ..addListener(_edit);
   bool get _numeric => widget.node.str('type') == 'number';
 
+  // 首次点击预填数字即可替换。之后点按应能移动光标，组字时也不改选区。
+  bool _initialNumber = true;
+
+  void _selectInitialNumber() {
+    if (!_initialNumber || !_text.value.composing.isCollapsed) return;
+    _initialNumber = false;
+    _text.selection =
+        TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+  }
+
   // 组字时不要让表达式改写拼音。提交时可能只清除了 composing，
   // 文本没有变化，TextField.onChanged 收不到这一次通知。
   void _edit() {
     if (!_text.value.composing.isCollapsed || _committed == _text.text) return;
+    _initialNumber = false;
     _committed = _text.text;
     widget.change(_parse(_committed));
   }
@@ -147,6 +158,18 @@ class _FigureInputState extends State<_FigureInput> {
         if (label.isNotEmpty) Text(label, style: _fieldLabel(context)),
         TextField(
           controller: _text,
+          // 数值输入时给后续参数和联动读数留出键盘上方的空间。
+          scrollPadding: _numeric
+              ? EdgeInsets.fromLTRB(
+                  20,
+                  22 + MediaQuery.textScalerOf(context).scale(20),
+                  20,
+                  96 + 6 * MediaQuery.textScalerOf(context).scale(15),
+                )
+              : const EdgeInsets.all(20),
+          onTap: _numeric && n.events.containsKey('onChange')
+              ? _selectInitialNumber
+              : null,
           maxLength: 200,
           maxLengthEnforcement:
               MaxLengthEnforcement.truncateAfterCompositionEnds,

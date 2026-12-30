@@ -27,12 +27,16 @@ final class ReadTool extends AgentTool {
     super.label,
     this.execute, {
     super.textFallback,
+    this.allowPartialBatch = false,
     this.reuseWithinRun = false,
     this.canReuse,
     this.reuseFor = defaultReuseFor,
     this.sourceAge,
   });
   final FutureOr<String> Function(Data) execute;
+
+  /// 仅用于彼此独立、可分批查询的只读来源。默认超额时整批拒绝。
+  final bool allowPartialBatch;
   final bool reuseWithinRun;
   final bool Function()? canReuse;
   // 实际时长包含等用户确认的时间，不能使用暂停过的请求预算计时。
@@ -245,6 +249,7 @@ class AgentRuntime {
     final age = Stopwatch()..start();
     var processed = 0, round = 0, failedRounds = 0;
     var fallback = false, hasObservation = false;
+    var omitted = 0;
     // 参数对象的键顺序不影响操作身份，数组顺序则必须保留。
     Object? canonical(Object? value) {
       if (value is List) return value.map(canonical).toList();
@@ -467,6 +472,13 @@ class AgentRuntime {
                   },
           );
         }
+        if (omitted > 0) {
+          final notice =
+              '本轮每批最多 $maxToolsPerRound 个工具。末尾 $omitted 项未执行（从第 ${maxToolsPerRound + 1} 项起）。'
+              '请只依据已返回的结果。仍需核对且工具可用时，可分批补查或补算。';
+          history.add({'role': 'user', 'content': notice});
+          omitted = 0;
+        }
         processed = steps.length;
       }
       hasObservation = false;
@@ -498,8 +510,22 @@ class AgentRuntime {
           lc.AgentFinish(returnValues: {'output': answer}),
         ];
       }
-      if (calls.length > maxToolsPerRound)
-        throw const AiEndpointException('一次查询过多，请缩小范围');
+      if (calls.length > maxToolsPerRound) {
+        // 纯本地验算与附件读取分别分批，不能把混入其他工具的请求截成可执行的前缀。
+        final calculation = calls.first['function']['name'] == 'calculate';
+        if (maxToolsPerRound <= 0 ||
+            calls.length > 12 ||
+            !calls.every((call) {
+              final name = call['function']['name'] as String;
+              return (name == 'calculate') == calculation &&
+                  _registry[name] is ReadTool &&
+                  (_registry[name] as ReadTool).allowPartialBatch &&
+                  offered?.call(name) != false;
+            })) {
+          throw const AiEndpointException('一次查询过多，请缩小范围');
+        }
+        omitted = calls.length - maxToolsPerRound;
+      }
       // 最后一次机会只接受答案。没有后续验证轮次时不再执行副作用。
       if (finalRound || limits.remainingModels <= 0) {
         if (failedRounds >= 2) {
@@ -517,6 +543,7 @@ class AgentRuntime {
         if (id is! String || id.isEmpty || !ids.add(id)) {
           throw const AiEndpointException('工具调用编号不合法');
         }
+        if (i >= maxToolsPerRound) continue;
         final next = action(id, f['name'], f['arguments']);
         if (next.tool == refused) {
           // 拒绝的参数中可能带有凭据，保留配对 ID 和纠错原因即可。
@@ -531,11 +558,14 @@ class AgentRuntime {
       }
       history.add({
         'role': 'assistant',
-        'content': fallback || actions.any((a) => a.tool == refused)
+        'content':
+            omitted > 0 || fallback || actions.any((a) => a.tool == refused)
             ? ''
             : answer.text,
-        if (calls.isNotEmpty) 'tool_calls': calls.toList(),
-        if (answer.reasoning.isNotEmpty &&
+        if (calls.isNotEmpty)
+          'tool_calls': calls.take(maxToolsPerRound).toList(),
+        if (omitted == 0 &&
+            answer.reasoning.isNotEmpty &&
             !fallback &&
             actions.every((a) => a.tool != refused))
           'reasoning_content': answer.reasoning,

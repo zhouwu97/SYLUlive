@@ -48,8 +48,9 @@ var deviceInputs = map[string]map[string]deviceArgument{
 	"get_dryer_status":   {"scan": func(v any) bool { _, ok := v.(bool); return ok }},
 	"get_campus_polls":   {"sort": deviceEnum("latest", "ending"), "category": deviceEnum("all", "campus_life", "study", "activity", "other")},
 	"get_lottery_status": {},
-	"read_file":          {"part": deviceInteger(1, 50000), "offset": deviceInteger(0, 2000000)},
+	"read_file":          {"part": deviceInteger(1, 50000), "offset": deviceInteger(0, 2000000), "view": deviceEnum("text", "overview")},
 	"search_file":        {"part": deviceInteger(1, 50000), "query": deviceText(96)},
+	"calculate":          {"expression": deviceText(256)},
 	"search_policies":    {"query": deviceText(500)},
 	"load_skill":         {"id": deviceText(64)},
 	"file_stats":         {"value": deviceColumn, "group": deviceColumn},
@@ -73,11 +74,27 @@ var deviceInputs = map[string]map[string]deviceArgument{
 
 var deviceFieldName = strings.NewReplacer("_", "", "-", "")
 
-// 旧客户端也可直接调用代理。识别明文赋值和平台码，保留“怎么改密码”等普通问题。
-var privateDeviceText = regexp.MustCompile(`(?i)(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|weimaqi\.net)/|` +
-	`(?:nqt|device_name)\s*=|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|(?:^|[^\d])\d{15,18}(?:$|[^\d])|` +
-	`(?:设备码|机身码|机器码)\s*[为是:：=]?\s*[a-z\d_-]{4,}|(?:密码|口令|验证码|cookie|password|api[_ -]?key|token)["']?\s*[为是:：=]\s*["']?[a-z\d_./+=!-]{3,}|` +
-	`\b(?:bearer\s+|sk-)[a-z\d_.-]{8,}`)
+// 问题、历史与文件共用客户端的格式边界。变量名、教材示例和普通数字不代表凭据。
+var privateDevicePattern = regexp.MustCompile(`(?i)(?:^|[^a-z\d.-])(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|(?:www\.)?weimaqi\.net)/|` +
+	`\bnqt\s*=\s*(?:\\?["'])?[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|` +
+	`\bsk-(?:(?:proj|svcacct|admin)-[a-z\d_-]{32,}|[a-z\d]{32,})\b`)
+var bearerHeader = regexp.MustCompile(`(?i)\bauthorization(?:\\?["'])?[ \t]*:[ \t]*(?:\\?["'])?bearer[ \t]+([a-z\d._~+/-]{16,})`)
+
+func privateDeviceText(text string) bool {
+	if privateDevicePattern.MatchString(text) {
+		return true
+	}
+	// 教材会讨论认证方案。仅带有足够长且含数字的实际授权头才视为凭据。
+	for _, header := range bearerHeader.FindAllStringSubmatch(text, -1) {
+		if strings.ContainsAny(header[1], "0123456789") {
+			return true
+		}
+	}
+	return false
+}
+
+// 宿舍设备工具返回的结构化业务数据仍须去除设备序列号和标识符。
+var dormIdentifier = regexp.MustCompile(`(?i)[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|(?:^|[^\d])\d{15,18}(?:$|[^\d])`)
 
 // 保留图解引用、二课分类代码和历史回放外层，禁止透传业务对象中的凭据和设备标识。
 func safeAgentData(data any, dorm bool) bool {
@@ -104,15 +121,15 @@ func safeAgentData(data any, dorm bool) bool {
 			}
 		}
 	case string:
-		return !privateDeviceText.MatchString(v) && (!dorm || !strings.Contains(v, "://"))
+		return !privateDeviceText(v) && (!dorm || (!strings.Contains(v, "://") && !dormIdentifier.MatchString(v)))
 	case json.Number:
-		return !dorm || !privateDeviceText.MatchString(v.String())
+		return !dorm || !dormIdentifier.MatchString(v.String())
 	}
 	return true
 }
 
 func (a *DeviceAgent) allowsTool(name string) bool {
-	return a.defaults.Tools[name] != "" || name == "load_skill" || name == "read_file" || name == "search_file"
+	return a.defaults.Tools[name] != "" || name == "load_skill" || name == "read_file" || name == "search_file" || (name == "calculate" && a.defaults.Calculate)
 }
 
 func decodeDeviceField(data []byte, target any) bool {
@@ -141,7 +158,25 @@ func validDeviceInput(name string, args map[string]any, schema bool) bool {
 		return args["value"] != nil
 	case "file_table":
 		return args["columns"] != nil
+	case "calculate":
+		if schema {
+			field, _ := args["expression"].(map[string]any)
+			return field["type"] == "string" && field["minLength"] == json.Number("1") && field["maxLength"] == json.Number("256")
+		}
+		return args["expression"] != nil
 	case "read_file":
+		if raw, exists := args["view"]; schema && exists {
+			view, _ := raw.(map[string]any)
+			options, _ := view["enum"].([]any)
+			if view["type"] != "string" || len(options) == 0 {
+				return false
+			}
+			for _, option := range options {
+				if !rules["view"](option) {
+					return false
+				}
+			}
+		}
 		return args["part"] != nil
 	case "search_file", "search_policies":
 		return args["query"] != nil
@@ -163,7 +198,7 @@ func (a *DeviceAgent) validDeviceTools(fields map[string]json.RawMessage) bool {
 	for _, tool := range tools {
 		fn := tool.Function
 		props, _ := fn.Parameters["properties"].(map[string]any)
-		if tool.Type != "function" || seen[fn.Name] || !a.allowsTool(fn.Name) || privateDeviceText.MatchString(fn.Description) ||
+		if tool.Type != "function" || seen[fn.Name] || !a.allowsTool(fn.Name) || privateDeviceText(fn.Description) ||
 			fn.Parameters["type"] != "object" || fn.Parameters["additionalProperties"] != false || !validDeviceInput(fn.Name, props, true) {
 			return false
 		}
@@ -187,7 +222,7 @@ func (a *DeviceAgent) validDeviceTools(fields map[string]json.RawMessage) bool {
 
 func validDeviceContent(role string, content any) bool {
 	if text, ok := content.(string); ok {
-		return !privateDeviceText.MatchString(text)
+		return !privateDeviceText(text)
 	}
 	parts, ok := content.([]any)
 	if !ok || len(parts) == 0 || role != "user" {
@@ -201,7 +236,7 @@ func validDeviceContent(role string, content any) bool {
 		switch obj["type"] {
 		case "text":
 			text, ok := obj["text"].(string)
-			if !ok || privateDeviceText.MatchString(text) {
+			if !ok || privateDeviceText(text) {
 				return false
 			}
 		case "image_url":
@@ -240,10 +275,37 @@ func validDeviceResult(tool string, content any) bool {
 	default:
 		return false
 	}
+	if tool == "calculate" {
+		obj, _ := result.(map[string]any)
+		if message, ok := obj["error"].(string); ok {
+			return len(obj) == 1 && deviceText(256)(message) && safeAgentData(message, false)
+		}
+		n, _ := obj["value"].(json.Number)
+		value, err := n.Float64()
+		if err != nil || value < -1e100 || value > 1e100 || (value != 0 && value > -1e-100 && value < 1e-100) {
+			return false
+		}
+		// 可视化和本轮复用会在数值旁附带引用或来源提示。
+		for key, field := range obj {
+			switch key {
+			case "value":
+			case "figure_ref", "reminder":
+				if !deviceText(256)(field) {
+					return false
+				}
+			case "reused":
+				if field != true {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
 	if tool == "_guga_invalid" {
 		obj, _ := result.(map[string]any)
 		message, _ := obj["error"].(string)
-		return len(obj) == 1 && message != "" && !privateDeviceText.MatchString(message)
+		return len(obj) == 1 && message != "" && !privateDeviceText(message)
 	}
 	dorm := tool == "get_laundry_status" || tool == "get_dryer_status" || tool == "get_water_status"
 	return safeAgentData(result, dorm)
@@ -277,7 +339,7 @@ func (a *DeviceAgent) ValidRequest(fields map[string]json.RawMessage) bool {
 	}
 	pending := map[string]string{}
 	for _, m := range messages {
-		if m.Reasoning != "" && (m.Role != "assistant" || privateDeviceText.MatchString(m.Reasoning)) {
+		if m.Reasoning != "" && (m.Role != "assistant" || privateDeviceText(m.Reasoning)) {
 			return false
 		}
 		if m.Role == "tool" {

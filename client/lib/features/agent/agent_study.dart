@@ -1,5 +1,6 @@
 import '../../services/request_id.dart';
 import 'figure/blocks.dart';
+import 'figure/language.dart';
 import 'trace_lesson.dart';
 import 'lesson.dart';
 
@@ -38,13 +39,21 @@ class StudyPath {
         final demo = TraceLesson.parse(block.body);
         if (demo != null) {
           return StudyPath.start(
-              topic: demo.title, material: material, intent: StudyIntent.trace);
+              topic: demo.title, material: material, intent: StudyIntent.other);
         }
       }
-      if (block.figure &&
-          (block.body.contains('<quiz') || block.body.contains('<plan'))) {
-        return StudyPath.start(
-            topic: null, material: material, intent: StudyIntent.learn);
+      if (!block.figure ||
+          !block.body.contains('<quiz') && !block.body.contains('<plan')) {
+        continue;
+      }
+      try {
+        final nodes = FigureParser().parse(block.body).evaluate().allNodes;
+        if (nodes.any((node) => node.type == 'quiz' || node.type == 'plan')) {
+          return StudyPath.start(
+              topic: null, material: material, intent: StudyIntent.other);
+        }
+      } on FigureLangException {
+        // 损坏的图解不建立学习记录。
       }
     }
     return null;
@@ -55,36 +64,39 @@ class StudyPath {
         if (material) '所选材料' else 'AI 学习',
       ].join(' · ');
 
-  String guide({required bool visual, required bool attached}) {
+  String guide(
+      {required bool visual,
+      required bool attached,
+      bool canLookupPdf = false}) {
     final practice = visual
         ? '在独立的 figure 围栏里用 quiz 组件让用户点选，题目和解析一一对应，正文不要提前给答案。'
         : '出题后等用户作答，再逐题反馈。只用文字，不输出交互模板。';
     final action = switch (intent) {
       StudyIntent.trace => visual
-          ? '用户选择交互推演。选用贴合输入的表示，按推演协议给出可逐步操作的完整示例。缺少必要的规则或材料先询问。'
+          ? '若本轮需要推演，使用用户给出的输入和规则，按推演协议逐步演示。缺少必要的规则或材料先询问。'
           : '按步骤列出初值、状态变化与原因，用文字提问，等待回答后再揭晓。',
-      StudyIntent.learn => '先用小例子讲清一个核心概念，再分步骤演示。'
-          '${visual ? "需要分课时先给精简的 plan。选择适合内容的图、对照表或实例。" : ""}'
-          '最后给对应练习和小结，默认一课 8 题，数量以用户为准。$practice',
+      StudyIntent.learn => '按这次的提问讲解。只在用户要求练习时出题。必要时用例子说明。',
       StudyIntent.practice => '直接出本主题的练习，遵守指定题数和难度，不另开课程。$practice',
       StudyIntent.concept => '解释概念，举一个例子和一个容易混淆的反例。不要自动组课或出题。',
       StudyIntent.advice => '按目标和时间给可执行的学习建议，条件不足先问关键问题。不要自动出题或创建日历。',
       StudyIntent.hint => '只给原题下一步所需的一条线索，没有题干时只给本主题的入门提示。不要透露选项、答案或完整解法，不另出题。',
       StudyIntent.explain => '围绕用户指定的原题或步骤解释依据和易错点。题意或题号不清先询问，不要另出题。',
-      StudyIntent.next => '承接本主题用户选中的任务或下一节，依据本次明示的错题先复盘，再给新例子和同类练习。$practice',
-      _ => '结合上下文理解本轮原话。相关追问承接上文，换话题则独立回答，不沿用先前题目、成绩、来源或教学形式。',
+      StudyIntent.next =>
+        '只讲用户选中的任务或继续下一节。本次提供了错题就先复盘对应要点。遵循用户的学习目标、练习约定和输出范围，点选任务或带成绩继续本身不要求新增测验。',
+      _ =>
+        '结合上下文理解本轮原话。未指明对象的追问承接最近问答，旧题不覆盖后来的提问。当前题标记表示用户最近又点选了该题。换话题则独立回答，不沿用先前题目、成绩、来源或教学形式。',
     };
     return [
       action,
       if (attached)
         '仅以本轮选中的正文、列或照片作为所选材料。先读相关部分，写明依据。读不到就说明，不猜内容。'
+      else if (canLookupPdf)
+        '需核对这份 PDF 时先用 read_file 回查原页，仍缺依据再请用户补充。'
       else if (material)
-        '本轮未带原始材料。只能承接对话中已有的教学内容，核对原文须让用户重新选择材料。'
+        '如需核对先前附件的原文且当前看不到，请用户补发。用户本轮粘贴的新材料可直接分析。'
       else
         '通用知识举例和练习须标自编，不宣称来自题库。',
       '信息不足或指代不清先问。严禁把示例、校园数据或其他课程当作用户原题。只在用户明确要求查校园信息时调用对应工具。',
     ].join('\n');
   }
 }
-
-const studyNeedsFile = '本轮还没有原始材料。请用「＋」选文件或照片，或把原题贴到输入框。';

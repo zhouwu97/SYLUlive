@@ -92,17 +92,18 @@ class LessonBody extends StatelessWidget {
             runSpacing: 8,
             children: [
               Text('高频电路 · 本机自编', style: muted),
-              OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                      foregroundColor: t.textPrimary,
-                      minimumSize: const Size(0, 44),
-                      visualDensity: VisualDensity.standard,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      side: BorderSide(color: t.divider)),
-                  onPressed: plan,
-                  icon: const AgentIcon(AgentIcons.menu, size: 18),
-                  label: const Text('复习清单')),
+              if (plan != null)
+                OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: t.textPrimary,
+                        minimumSize: const Size(0, 44),
+                        visualDensity: VisualDensity.standard,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        side: BorderSide(color: t.divider)),
+                    onPressed: plan,
+                    icon: const AgentIcon(AgentIcons.menu, size: 18),
+                    label: const Text('复习清单')),
             ],
           ),
         ),

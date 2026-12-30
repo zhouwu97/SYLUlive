@@ -5,21 +5,27 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as im;
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../services/request_id.dart';
+import '../../theme/app_theme_tokens.dart';
 import '../../platform/app_platform.dart';
 import '../dorm_devices/dorm_platform.dart';
 import '../../widgets/app_bottom_sheet.dart';
+import '../../widgets/app_dialog.dart';
 import '../../services/schedule/notice_import.dart';
 import 'agent_document.dart';
 import 'agent_photo_picker.dart';
 import 'agent_surface.dart';
 
 export 'agent_document.dart' show AgentFile;
+
+part 'agent_pdf.dart';
+part 'agent_pdf_picker.dart';
 
 Future<AgentFile?> selectAgentColumns(BuildContext context, AgentFile file,
     {AgentFile? selection, bool temporary = false}) async {
@@ -119,12 +125,13 @@ Future<void> checkAgentPhoto(String path) async {
   }
 }
 
+// 提问、历史、附件与工具输出使用同一个格式边界。变量名、教材示例和普通数字不代表凭据。
+// 仅校验设备服务地址、平台专用的 NQT 标识及明确的访问密钥格式。
 final privateAgentInput = RegExp(
-    r'(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|weimaqi\.net)/|'
-    r'(?:NQT|device_name)\s*=|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|'
-    r'(?<!\d)\d{15,18}(?!\d)|(?:设备码|机身码|机器码)\s*(?:为|是|[:：=])?\s*[a-z\d_-]{4,}|'
-    r'(?:密码|口令|验证码|cookie|password|api[_ -]?key|token)\s*(?:为|是|[:：=])\s*[a-z\d_./+=!-]{3,}|'
-    r'\b(?:Bearer\s+|sk-)[a-z\d_.-]{8,}',
+    r'(?:^|[^a-z\d.-])(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|(?:www\.)?weimaqi\.net)/|'
+    r'''\bnqt\s*=\s*(?:\\?["'])?[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|'''
+    r'\bsk-(?:(?:proj|svcacct|admin)-[a-z\d_-]{32,}|[a-z\d]{32,})\b|'
+    r'''\bauthorization(?:\\?["'])?[ \t]*:[ \t]*(?:\\?["'])?bearer[ \t]+(?=[a-z\d._~+/-]{16,})[a-z._~+/-]*\d''',
     caseSensitive: false);
 
 String agentDocxText(Uint8List bytes) {
@@ -158,7 +165,13 @@ String agentDocxText(Uint8List bytes) {
   return out.toString().trim();
 }
 
-Future<AgentFile?> pickAgentFile() async {
+Future<AgentFile?> pickAgentFile({
+  int pageLimit = 0,
+  bool Function()? active,
+  ValueChanged<AgentPdfDraft>? onPdfDraft,
+  Future<AgentPdfChoice?> Function(PdfDocument, String, List<String>)?
+      choosePages,
+}) async {
   final file = (await FilePicker.platform.pickFiles(
           type: FileType.custom,
           allowedExtensions: const ['pdf', 'docx', 'txt', 'md', 'csv']))
@@ -171,23 +184,13 @@ Future<AgentFile?> pickAgentFile() async {
     final type = file.extension?.toLowerCase();
     if (type == 'pdf') {
       await pdfrxFlutterInitialize();
-      final pdf = await PdfDocument.openData(bytes);
-      try {
-        if (pdf.pages.length > 200) {
-          throw const FormatException('PDF 超过 200 页，请拆分后再选择');
-        }
-        final pages = <String>[];
-        var length = 0;
-        for (final page in pdf.pages) {
-          final text = (await page.loadText())?.fullText ?? '';
-          length += text.length;
-          if (length > maxAgentDocumentChars) throw agentDocumentTooLong;
-          pages.add(text);
-        }
-        return AgentFile.pdf(file.name, pages);
-      } finally {
-        await pdf.dispose();
-      }
+      final draft = AgentPdfDraft._(file.name, Uint8List.fromList(bytes));
+      final selection = await draft.read(
+          limit: pageLimit,
+          active: active ?? () => true,
+          choosePages: choosePages);
+      if (selection != null) onPdfDraft?.call(draft);
+      return selection;
     }
     final text = type == 'docx'
         ? await compute(agentDocxText, bytes)
@@ -196,6 +199,9 @@ Future<AgentFile?> pickAgentFile() async {
   } on FormatException {
     rethrow;
   } catch (_) {
+    if (file.extension?.toLowerCase() == 'pdf') {
+      throw const FormatException('无法读取或检查 PDF，请选择能直接打开且允许复制的文件');
+    }
     return AgentFile(file.name, null);
   }
 }

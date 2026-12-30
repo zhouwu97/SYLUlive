@@ -171,15 +171,17 @@ class _TraceViewState extends State<TraceView> {
                     child: const Text('上一步')),
                 FilledButton(
                     key: ValueKey(player.done ? 'trace-restart' : 'trace-next'),
-                    onPressed: () =>
-                        _show(player.done ? player.restart : player.advance),
+                    onPressed: player.needsChoice
+                        ? null
+                        : () => _show(
+                            player.done ? player.restart : player.advance),
                     style: agentButton(context),
                     child: Text(player.done
                         ? '再来一次'
                         : choices.isEmpty
                             ? '下一步'
-                            : player.guess == null
-                                ? '直接揭晓'
+                            : player.needsChoice
+                                ? '请先选择'
                                 : '揭晓')),
               )),
         ]);

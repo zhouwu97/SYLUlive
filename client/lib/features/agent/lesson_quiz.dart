@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -10,18 +12,24 @@ class LessonQuiz extends StatefulWidget {
   const LessonQuiz({
     super.key,
     required this.questions,
+    this.exam = false,
     this.onContinue,
     this.onQuestion,
+    this.onFocus,
+    this.onSimilar,
     this.nextLabel,
     this.initialMistakes,
     this.onComplete,
   });
 
   final List<LessonQuestion> questions;
+  final bool exam;
   final void Function(int score, int total, List<int> mistakes)? onContinue;
 
   /// 只在模型生成的测验中提供。回练仍使用原题号，提示不传已选项。
   final void Function(int index, bool hint, int? choice)? onQuestion;
+  final ValueChanged<int?>? onFocus;
+  final ValueChanged<int>? onSimilar;
   final String? nextLabel;
 
   /// null 表示尚未完成首轮，空列表表示首轮全对。题号从 0 开始。
@@ -38,16 +46,23 @@ class _LessonQuizState extends State<LessonQuiz> {
   late _Mode _mode;
   List<int>? _mistakes;
   final _answers = <int, int>{};
-  final _firstPicks = <int, int>{};
+  final _reviewPicks = <int, int>{};
+  final _questionKeys = <int, GlobalKey>{};
+  bool _reviewPractice = false;
   final _feedback = GlobalKey();
   String? _lastResult;
   int _position = 0;
   bool _expanded = true;
+  bool _previousOpen = false;
 
   int get _total => widget.questions.length;
-  int get _count => _mode == _Mode.practice ? _mistakes!.length : _total;
-  int _index(int position) =>
-      _mode == _Mode.practice ? _mistakes![position] : position;
+  bool get _paper =>
+      widget.exam && (_mode == _Mode.test || _mode == _Mode.practice);
+  bool get _subset =>
+      _mode == _Mode.practice ||
+      (_review || _mode == _Mode.result) && _reviewPractice;
+  int get _count => _subset ? _mistakes!.length : _total;
+  int _index(int position) => _subset ? _mistakes![position] : position;
   int get _current => _index(_position);
   bool get _review => _mode == _Mode.review;
   int get _score => _total - _mistakes!.length;
@@ -66,7 +81,8 @@ class _LessonQuizState extends State<LessonQuiz> {
     super.didUpdateWidget(oldWidget);
     // 流式回答和保存成绩都会重建父组件。相同题目需保留当前页和解析。
     final previous = oldWidget.questions;
-    if (previous.length != _total ||
+    if (oldWidget.exam != widget.exam ||
+        previous.length != _total ||
         widget.questions.indexed.any((item) {
           final (index, q) = item;
           final old = previous[index];
@@ -83,12 +99,14 @@ class _LessonQuizState extends State<LessonQuiz> {
 
   void _restore() {
     _mistakes = widget.initialMistakes;
-    _firstPicks.clear();
+    _reviewPicks.clear();
+    _reviewPractice = false;
     _answers.clear();
     _lastResult = null;
     _mode = _mistakes == null ? _Mode.test : _Mode.result;
     _position = 0;
     _expanded = true;
+    _previousOpen = false;
   }
 
   void _show(_Mode mode, [int position = 0]) {
@@ -97,7 +115,9 @@ class _LessonQuizState extends State<LessonQuiz> {
       _mode = mode;
       _position = position;
       _expanded = true;
+      _previousOpen = false;
     });
+    widget.onFocus?.call(mode == _Mode.result || _paper ? null : _current);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Scrollable.ensureVisible(context,
@@ -136,17 +156,35 @@ class _LessonQuizState extends State<LessonQuiz> {
     });
   }
 
-  void _choose(int choice) {
-    if (_answers.containsKey(_current)) return;
-    setState(() => _answers[_current] = choice);
+  void _choose(int index, int choice) {
+    if (!_paper && _answers.containsKey(index)) return;
+    widget.onFocus?.call(index);
+    setState(() => _answers[index] = choice);
+    if (_paper) return;
     _revealFeedback();
-    if (_answers.length != _count) return;
+    if (_answers.length == _count) _grade();
+  }
+
+  void _submit() {
+    if (!_paper || _answers.length != _count) return;
+    _grade();
+    _show(_Mode.result);
+  }
+
+  void _grade() {
+    // 整卷可逐题核对刚提交的选择，持久化和续课始终使用首轮错题。
+    final first = _mistakes == null;
+    if (widget.exam || first) {
+      _reviewPractice = _mode == _Mode.practice;
+      _reviewPicks
+        ..clear()
+        ..addAll(_answers);
+    }
     if (_mode == _Mode.practice) {
       _lastResult = '本轮回练答对 $_correct / $_count 题';
       return;
     }
-    if (_mistakes == null) {
-      _firstPicks.addAll(_answers);
+    if (first) {
       _mistakes = List.unmodifiable([
         for (var i = 0; i < _total; i++)
           if (_answers[i] != widget.questions[i].correct) i,
@@ -154,7 +192,7 @@ class _LessonQuizState extends State<LessonQuiz> {
     } else {
       _lastResult = '本次重测答对 $_correct / $_total 题';
     }
-    widget.onComplete?.call(_mistakes!);
+    if (first || !widget.exam) widget.onComplete?.call(_mistakes!);
   }
 
   @override
@@ -164,7 +202,7 @@ class _LessonQuizState extends State<LessonQuiz> {
     final label = switch (_mode) {
       _Mode.practice => '回练错题',
       _Mode.review => '复习解析',
-      _ => '随堂测试',
+      _ => widget.exam ? '整卷测验' : '随堂测试',
     };
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -182,7 +220,7 @@ class _LessonQuizState extends State<LessonQuiz> {
                       color: t.textPrimary)),
             ),
           ),
-          if (_mode != _Mode.result)
+          if (_mode != _Mode.result && !_paper)
             PopupMenuButton<int>(
               tooltip: '选择题目',
               color: t.card,
@@ -197,13 +235,22 @@ class _LessonQuizState extends State<LessonQuiz> {
               ],
             ),
         ]),
-        if (_mode == _Mode.result) ..._result(t) else ..._question(t),
+        if (_mode == _Mode.result)
+          ..._result(t)
+        else if (_paper)
+          ..._exam(t)
+        else
+          ..._question(t),
       ],
     );
   }
 
+  bool _gradedCorrect(int index) => _reviewPicks.containsKey(index)
+      ? _reviewPicks[index] == widget.questions[index].correct
+      : !_mistakes!.contains(index);
+
   bool? _outcome(int index) {
-    if (_review) return !_mistakes!.contains(index);
+    if (_review || _mode == _Mode.result) return _gradedCorrect(index);
     final pick = _answers[index];
     return pick == null ? null : pick == widget.questions[index].correct;
   }
@@ -235,14 +282,9 @@ class _LessonQuizState extends State<LessonQuiz> {
             ?.copyWith(fontSize: 14, height: 1.4, fontWeight: FontWeight.w500),
       );
 
-  List<Widget> _question(AppThemeTokens t) {
-    final index = _current;
-    final q = widget.questions[index];
-    final outcome = _outcome(index);
-    final ask = widget.onQuestion;
-    final hint = outcome == null;
-    final choice = hint ? null : (_review ? _firstPicks : _answers)[index];
-    final complete = _answers.length == _count;
+  bool get _latest => widget.exam && _lastResult != null;
+
+  List<Widget> _progress(AppThemeTokens t) {
     final answered = _review ? _position + 1 : _answers.length;
     final muted = TextStyle(color: t.textSecondary, fontSize: 14, height: 1.5);
     return [
@@ -254,7 +296,10 @@ class _LessonQuizState extends State<LessonQuiz> {
           children: [
             Text('${_review ? '复习' : '已答'} $answered / $_count 题',
                 style: muted),
-            Text(_review ? '首次答对 $_score 题' : '答对 $_correct 题', style: muted),
+            if (_paper)
+              Text('交卷前可改选', style: muted)
+            else if (!_latest)
+              Text(_review ? '首次答对 $_score 题' : '答对 $_correct 题', style: muted),
           ]),
       const SizedBox(height: 10),
       LinearProgressIndicator(
@@ -265,11 +310,17 @@ class _LessonQuizState extends State<LessonQuiz> {
         color: t.primaryFill,
         backgroundColor: t.divider,
       ),
+    ];
+  }
+
+  List<Widget> _prompt(AppThemeTokens t, int index, bool? outcome) {
+    final q = widget.questions[index];
+    return [
       const SizedBox(height: 22),
       Semantics(
-        liveRegion: true,
+        liveRegion: !_paper,
         header: true,
-        child: Text('${_current + 1}. ${q.question}',
+        child: Text('${index + 1}. ${q.question}',
             style: TextStyle(
                 fontSize: 17,
                 height: 1.6,
@@ -279,8 +330,123 @@ class _LessonQuizState extends State<LessonQuiz> {
       const SizedBox(height: 16),
       for (var i = 0; i < q.answers.length; i++) ...[
         if (i > 0) const SizedBox(height: 10),
-        _option(t, q, i, outcome),
+        _option(t, index, i, outcome),
       ],
+    ];
+  }
+
+  List<Widget> _ask(AppThemeTokens t, int index, {required bool hint}) {
+    final ask = widget.onQuestion;
+    if (ask == null || !TickerMode.valuesOf(context).enabled) return const [];
+    final choice = hint ? null : (_review ? _reviewPicks : _answers)[index];
+    return [
+      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          if (!hint && _outcome(index) == false && widget.onSimilar != null)
+            OutlinedButton(
+              style: _secondaryButton(t),
+              onPressed: () => widget.onSimilar!(index),
+              child: const Text('换一道'),
+            ),
+          OutlinedButton.icon(
+            style: _secondaryButton(t),
+            icon: Icon(
+                hint
+                    ? Icons.lightbulb_outline_rounded
+                    : Icons.chat_bubble_outline_rounded,
+                size: 17),
+            label: Text(hint ? '给我提示' : '追问本题'),
+            onPressed: () => ask(index, hint, choice),
+          ),
+        ]),
+      ),
+    ];
+  }
+
+  // 联题可能共用条件。只回看本组未同屏的前题题干，不带选项、选择和解析。
+  List<Widget> _previousPrompts(AppThemeTokens t, List<int> visible) {
+    final last = visible.fold(0, max);
+    final shown = visible.toSet();
+    final hidden = [
+      for (var i = 0; i < last; i++)
+        if (!shown.contains(i)) '${i + 1}. ${widget.questions[i].question}',
+    ];
+    if (hidden.isEmpty) return const [];
+    return [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          expanded: _previousOpen,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: t.textSecondary),
+            onPressed: () => setState(() => _previousOpen = !_previousOpen),
+            icon: Icon(_previousOpen ? Icons.expand_less : Icons.expand_more),
+            label: Text(_previousOpen ? '收起前题题干' : '查看前题题干'),
+          ),
+        ),
+      ),
+      if (_previousOpen)
+        Text(hidden.join('\n\n'),
+            style:
+                TextStyle(color: t.textSecondary, fontSize: 15, height: 1.6)),
+    ];
+  }
+
+  List<Widget> _exam(AppThemeTokens t) {
+    final indices = List.generate(_count, _index);
+    final missing = indices.where((i) => !_answers.containsKey(i)).firstOrNull;
+    return [
+      ..._progress(t),
+      if (_subset) ..._previousPrompts(t, indices),
+      for (final index in indices) ...[
+        if (index != indices.first) Divider(height: 24, color: t.divider),
+        Column(
+          key: _questionKeys.putIfAbsent(index, GlobalKey.new),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ..._prompt(t, index, null),
+            ..._ask(t, index, hint: true),
+          ],
+        ),
+      ],
+      if (missing != null)
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: t.textPrimary),
+          onPressed: () => Scrollable.ensureVisible(
+              _questionKeys[missing]!.currentContext!,
+              duration: AppMotion.duration(context, AppMotion.fast),
+              curve: AppMotion.standard),
+          child: Text('还有 ${_count - _answers.length} 题未答，前往第 ${missing + 1} 题',
+              textAlign: TextAlign.center),
+        ),
+      SizedBox(height: missing == null ? 22 : 8),
+      FilledButton(
+        style: _primaryButton,
+        onPressed: missing == null ? _submit : null,
+        child: const Text('交卷查看成绩', textAlign: TextAlign.center),
+      ),
+      if (_mistakes != null) ...[
+        const SizedBox(height: 12),
+        OutlinedButton(
+            style: _secondaryButton(t),
+            onPressed: () => _show(_Mode.result),
+            child: Text(_answers.isEmpty ? '返回成绩' : '放弃本轮，返回成绩')),
+      ],
+    ];
+  }
+
+  List<Widget> _question(AppThemeTokens t) {
+    final index = _current;
+    final q = widget.questions[index];
+    final outcome = _outcome(index);
+    final complete = _answers.length == _count;
+    final first = _review && !_latest;
+    return [
+      ..._progress(t),
+      if (_mode == _Mode.practice || _review) ..._previousPrompts(t, [index]),
+      ..._prompt(t, index, outcome),
       if (outcome != null) ...[
         const SizedBox(height: 16),
         LayoutBuilder(
@@ -298,8 +464,8 @@ class _LessonQuizState extends State<LessonQuiz> {
                     liveRegion: true,
                     child: Text(
                       outcome
-                          ? (_review ? '首次答对' : '回答正确')
-                          : '${_review ? '首次答错' : '回答有误'}${split ? '\n' : '，'}正确答案是 ${_letter(q.correct)}',
+                          ? (first ? '首次答对' : '回答正确')
+                          : '${first ? '首次答错' : '回答有误'}${split ? '\n' : '，'}正确答案是 ${_letter(q.correct)}',
                       style: TextStyle(
                           color: outcome ? t.success : t.error,
                           fontWeight: FontWeight.w600,
@@ -331,22 +497,7 @@ class _LessonQuizState extends State<LessonQuiz> {
                   TextStyle(fontSize: 16, height: 1.75, color: t.textPrimary)),
         ],
       ],
-      if (ask != null && TickerMode.valuesOf(context).enabled) ...[
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerRight,
-          child: OutlinedButton.icon(
-            style: _secondaryButton(t),
-            icon: Icon(
-                hint
-                    ? Icons.lightbulb_outline_rounded
-                    : Icons.chat_bubble_outline_rounded,
-                size: 17),
-            label: Text(hint ? '给我提示' : '追问本题'),
-            onPressed: () => ask(index, hint, choice),
-          ),
-        ),
-      ],
+      ..._ask(t, index, hint: outcome == null),
       if (outcome != null) ...[
         if (!_review || _position + 1 < _count) ...[
           const SizedBox(height: 22),
@@ -370,13 +521,14 @@ class _LessonQuizState extends State<LessonQuiz> {
 
   String _letter(int index) => String.fromCharCode(65 + index);
 
-  Widget _option(AppThemeTokens t, LessonQuestion q, int i, bool? outcome) {
-    final selected = (_review ? _firstPicks : _answers)[_current] == i;
+  Widget _option(AppThemeTokens t, int index, int i, bool? outcome) {
+    final q = widget.questions[index];
+    final selected = (_review ? _reviewPicks : _answers)[index] == i;
     final correct = outcome != null && i == q.correct;
     final mark = correct
         ? t.success
         : selected
-            ? t.error
+            ? (_paper ? t.primaryFill : t.error)
             : null;
     final letter = _letter(i);
     final fontSize = MediaQuery.textScalerOf(context).scale(16);
@@ -384,11 +536,11 @@ class _LessonQuizState extends State<LessonQuiz> {
       side: BorderSide(color: mark?.withValues(alpha: .28) ?? t.divider),
       borderRadius: BorderRadius.circular(14),
     );
-    final action = outcome == null ? () => _choose(i) : null;
+    final action = outcome == null ? () => _choose(index, i) : null;
     final state = correct
         ? '，正确答案'
         : selected
-            ? '，回答有误'
+            ? (_paper ? '，已选' : '，回答有误')
             : '';
     return Semantics(
       key: ValueKey('lesson-option-$i'),
@@ -427,7 +579,11 @@ class _LessonQuizState extends State<LessonQuiz> {
                 SizedBox(
                   height: fontSize * 1.5,
                   child: Icon(
-                      correct ? Icons.check_rounded : Icons.close_rounded,
+                      _paper
+                          ? Icons.radio_button_checked
+                          : correct
+                              ? Icons.check_rounded
+                              : Icons.close_rounded,
                       size: 22,
                       color: mark),
                 ),
@@ -463,6 +619,25 @@ class _LessonQuizState extends State<LessonQuiz> {
               ? '全部答对'
               : '首轮答错了第 ${mistakes.map((i) => i + 1).join('、')} 题',
           style: TextStyle(fontSize: 15, height: 1.6, color: t.textSecondary)),
+      if (widget.exam) ...[
+        const SizedBox(height: 18),
+        Text(_latest ? '本轮逐题核对' : '逐题核对',
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: t.textPrimary)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          for (var i = 0; i < _count; i++)
+            OutlinedButton(
+              style: _secondaryButton(t).copyWith(
+                  foregroundColor: WidgetStatePropertyAll(
+                      _gradedCorrect(_index(i)) ? t.success : t.error)),
+              onPressed: () => _show(_Mode.review, i),
+              child: Text(_itemLabel(_index(i))),
+            ),
+        ]),
+      ],
       const SizedBox(height: 18),
       Wrap(spacing: 10, runSpacing: 8, children: [
         if (mistakes.isNotEmpty)

@@ -177,11 +177,12 @@ class _ToolboxScreenState extends State<ToolboxScreen> {
           ]),
           const SizedBox(height: 10),
           SettingsSection(children: [
-            SettingsTile(
-              title: '互动复习',
-              subtitle: kIsWeb ? '高频电路 · 离线示例' : '自选主题、用材料出题或体验离线示例',
-              onTap: () => _push(const StudyEntry()),
-            ),
+            if (!kIsWeb)
+              SettingsTile(
+                title: '复习',
+                subtitle: '把材料发给校园助手，或直接提问',
+                onTap: () => _push(const StudyEntry()),
+              ),
           ]),
           const SizedBox(height: 14),
           _groupTitle('校园与娱乐'),

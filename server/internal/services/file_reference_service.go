@@ -368,6 +368,10 @@ func (checker *publicReferenceChecker) hasActivePublicReferences(fileID uint, fi
 	if fileID == 0 {
 		return false, nil
 	}
+	// 礼盒目录只存超管发布的不可变素材。历史开奖结果仍引用旧路径。
+	if strings.HasPrefix(filePath, giftUploadPrefix) {
+		return true, nil
+	}
 	// 实拍审核、所属菜品和食堂都允许公开时，才构成公开引用。
 	if checker.hasTable("canteen_dish_photos") {
 		var dishPhotoCount int64

@@ -107,6 +107,11 @@ func IdempotencyMiddlewareWithJWT(db *gorm.DB, secret string) gin.HandlerFunc {
 	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret})
 }
 
+// 上传请求在角色校验后使用与路由一致的 multipart 上限。
+func IdempotencyForUpload(db *gorm.DB, secret string, limit int64) gin.HandlerFunc {
+	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret, bodyLimit: limit, storeBody: true})
+}
+
 // IdempotencyForReceipt 仅用于不含凭证、个人数据或按资源授权字段的操作回执。
 func IdempotencyForReceipt(db *gorm.DB, secret string) gin.HandlerFunc {
 	return idempotencyMiddleware(db, idempotencyPolicy{secret: secret, storeBody: true})
@@ -125,6 +130,7 @@ func IdempotencyWithReplayCheck(db *gorm.DB, secret, field string, check ReplayC
 }
 
 type idempotencyPolicy struct {
+	bodyLimit      int64
 	secret         string
 	field          string
 	check          ReplayCheck
@@ -133,6 +139,9 @@ type idempotencyPolicy struct {
 }
 
 func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFunc {
+	if policy.bodyLimit == 0 {
+		policy.bodyLimit = idempotencyMaxBodySize
+	}
 	return func(c *gin.Context) {
 		// 教务配置、集成草稿和表情投稿由业务事务持久化幂等结果。
 		// 授权接口不能缓存凭证或确认 nonce；表情 multipart 使用独立上传上限。
@@ -171,17 +180,17 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 		scope := idempotencyPrincipal(c)
 
 		// 评论的文字和已上传附件 ID 也使用 multipart；沿用大小上限，不能按格式一律拒绝。
-		if c.Request.ContentLength > idempotencyMaxBodySize {
+		if c.Request.ContentLength > policy.bodyLimit {
 			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{
 				"code":    "idempotency_body_too_large",
-				"message": "幂等请求体不能超过 1 MiB",
+				"message": "幂等请求体超过大小限制",
 			})
 			return
 		}
 		var body []byte
 		var err error
 		if c.Request.Body != nil {
-			body, err = io.ReadAll(io.LimitReader(c.Request.Body, idempotencyMaxBodySize+1))
+			body, err = io.ReadAll(io.LimitReader(c.Request.Body, policy.bodyLimit+1))
 		}
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{
@@ -190,10 +199,10 @@ func idempotencyMiddleware(db *gorm.DB, policy idempotencyPolicy) gin.HandlerFun
 			})
 			return
 		}
-		if len(body) > idempotencyMaxBodySize {
+		if int64(len(body)) > policy.bodyLimit {
 			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{
 				"code":    "idempotency_body_too_large",
-				"message": "幂等请求体不能超过 1 MiB",
+				"message": "幂等请求体超过大小限制",
 			})
 			return
 		}

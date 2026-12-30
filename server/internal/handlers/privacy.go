@@ -137,7 +137,7 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 	}
 	payload := gin.H{
 		"exported_at":             time.Now().UTC(),
-		"scope":                   "账户资料、法律文件授权记录、食堂收藏、表情包投稿、主题投稿与购买记录和个人信息请求记录；不含密码、教务 Cookie、会话令牌、推送标识及内部文件地址",
+		"scope":                   "账户资料、法律文件授权记录、食堂收藏、表情包投稿、主题投稿与购买记录、节日礼盒参与和回信、个人信息请求记录。不含密码、教务 Cookie、会话令牌、推送标识、兑换码及内部文件地址",
 		"legal_consents_active":   consentState == models.LegalConsentStateActive,
 		"legal_consents_required": consentState == models.LegalConsentStateRequired,
 		"consent_revoked_at":      user.LegalConsentRevokedAt,
@@ -190,6 +190,13 @@ func (h *PrivacyHandler) personalDataPayload(userID uint, includeRequests bool) 
 		payload["canteen_favorites"] = favorites
 	}
 	if includeRequests {
+		if h.db.Migrator().HasTable(&models.GiftEntry{}) {
+			entries, err := services.GiftEntriesForExport(h.db, userID)
+			if err != nil {
+				return nil, err
+			}
+			payload["gift_entries"] = entries
+		}
 		if h.db.Migrator().HasTable(&models.EmojiCreator{}) {
 			var creator models.EmojiCreator
 			if err := h.db.First(&creator, "user_id = ?", userID).Error; err == nil {
@@ -677,6 +684,9 @@ func (h *PrivacyHandler) cancelAccountTx(tx *gorm.DB, user models.User, randomPa
 		}
 	}
 	if err := services.WithdrawThemePacksForUser(tx, userID); err != nil {
+		return err
+	}
+	if err := services.ClearGiftAccountData(tx, userID); err != nil {
 		return err
 	}
 	if err := models.DeleteLaundryAccountData(tx, userID); err != nil {

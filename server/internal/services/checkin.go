@@ -111,7 +111,7 @@ func (s *CheckInService) CheckIn(userID uint, now time.Time) (CheckInResult, err
 			return err
 		}
 		if err := tx.Create(&models.UserExperienceLedger{
-			UserID: userID, SourceType: "checkin", SourceID: record.ID, Delta: expEarned, Reason: "每日签到",
+			UserID: userID, SourceType: models.ExperienceSourceCheckIn, SourceID: record.ID, Delta: expEarned, Reason: "每日签到",
 		}).Error; err != nil {
 			return err
 		}
@@ -268,7 +268,7 @@ func (s *CheckInService) Makeup(userID uint, targetDate, now time.Time) (MakeupC
 			return err
 		}
 		var ledgers []models.UserExperienceLedger
-		if err := tx.Where("user_id = ? AND source_type = ?", userID, "checkin").Find(&ledgers).Error; err != nil {
+		if err := tx.Where("user_id = ? AND source_type = ?", userID, models.ExperienceSourceCheckIn).Find(&ledgers).Error; err != nil {
 			return err
 		}
 		ledgerByCheckIn := make(map[uint]models.UserExperienceLedger, len(ledgers))
@@ -287,7 +287,7 @@ func (s *CheckInService) Makeup(userID uint, targetDate, now time.Time) (MakeupC
 			if record.ID == makeupRecord.ID {
 				expDelta += expectedExp
 				if err := tx.Create(&models.UserExperienceLedger{
-					UserID: userID, SourceType: "checkin", SourceID: record.ID, Delta: expectedExp,
+					UserID: userID, SourceType: models.ExperienceSourceCheckIn, SourceID: record.ID, Delta: expectedExp,
 					Reason: fmt.Sprintf("补签：%s", FormatCheckInDate(targetDate)),
 				}).Error; err != nil {
 					return err
@@ -425,13 +425,17 @@ func awardStreakCards(tx *gorm.DB, userID uint, today time.Time, count int, rebu
 
 // RewardCommunityCard 在首次购买或加精事务中调用，用户行锁保证与解绑、签到重算串行。
 func RewardCommunityCard(tx *gorm.DB, userID uint, today time.Time) error {
-	granted, err := models.GrantVerifiedCards(tx, userID, today, 1)
+	return grantExtraCards(tx, userID, today, 1)
+}
+
+func grantExtraCards(tx *gorm.DB, userID uint, today time.Time, count int) error {
+	granted, err := models.GrantVerifiedCards(tx, userID, today, count)
 	if err != nil || granted == 0 {
 		return err
 	}
 	return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}},
-		DoUpdates: clause.Assignments(map[string]any{"makeup_cards_granted": gorm.Expr("user_check_in_stats.makeup_cards_granted + 1")}),
-	}).Create(&models.UserCheckInStat{UserID: userID, MakeupCardsGranted: 1}).Error
+		DoUpdates: clause.Assignments(map[string]any{"makeup_cards_granted": gorm.Expr("user_check_in_stats.makeup_cards_granted + ?", granted)}),
+	}).Create(&models.UserCheckInStat{UserID: userID, MakeupCardsGranted: granted}).Error
 }
 
 // SpendMakeupCards 调用方持有用户行锁；跨批次扣款和业务记录同事务，余额不足时一起回滚。

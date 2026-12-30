@@ -20,8 +20,8 @@ import '../../utils/app_feedback.dart';
 import 'agent_api.dart';
 import 'agent_api_settings.dart';
 import 'agent_attachment.dart';
+import 'agent_pdf_session.dart';
 import 'agent_composer.dart';
-import 'agent_context.dart';
 import 'agent_effort.dart';
 import 'agent_icon.dart';
 import 'agent_sidebar.dart';
@@ -135,6 +135,7 @@ class _AgentChatState extends State<AgentChat>
     academic.removeListener(checkSession);
     closed = true;
     stop();
+    forgetPdf();
     focus.dispose();
     input.dispose();
     scroll.dispose();
@@ -240,6 +241,7 @@ class _AgentChatState extends State<AgentChat>
     }
     final idle = !busy && !picking && !savingEffort;
     final ready = idle && !exhausted && !refreshing && blocked == null;
+    final hadDraft = hasDraft;
     return AgentLayout(
         quota: api == null ? config.quota : '自己的 API',
         temporary: temporary,
@@ -281,7 +283,8 @@ class _AgentChatState extends State<AgentChat>
                 study: idle ? study : null,
                 reviewHint: reviewHint,
                 temporary: temporary,
-                showPrompts: menu == null,
+                showPrompts: menu == null &&
+                    (temporary || file == null && photos.isEmpty),
                 pickNotice: ready &&
                         !temporary &&
                         api == null &&
@@ -316,10 +319,20 @@ class _AgentChatState extends State<AgentChat>
                                     saveChat();
                                   }, next: null, plan: null))
                             else
-                              StudyProgress(turn.studyProgress, () {
-                                if (turn.done && !busy) saveChat();
-                              },
+                              StudyProgress(
+                                  turn.studyProgress,
+                                  () {
+                                    if (turn.done && !busy) saveChat();
+                                  },
                                   key: GlobalObjectKey(turn),
+                                  focusQuestion: (offset, index) {
+                                    turns.last
+                                        .focusQuestion(turn, offset, index);
+                                  },
+                                  similar: ready && canPractice(turn)
+                                      ? (offset, index) =>
+                                          practice(turn, offset, index)
+                                      : null,
                                   child: AgentMessages(turn,
                                       consentKey:
                                           turn == turns.last && waitingForConsent
@@ -348,10 +361,7 @@ class _AgentChatState extends State<AgentChat>
                                           ? (prompt) =>
                                               send(prompt: prompt, source: turn)
                                           : null,
-                                      onFigure: ready
-                                          ? (prompt, offset) =>
-                                              send(prompt: prompt, source: turn, figureAt: offset)
-                                          : null,
+                                      onFigure: ready ? (prompt, offset) => send(prompt: prompt, source: turn, figureAt: offset) : null,
                                       onStudy: ready ? (prompt, intent, offset) => send(prompt: prompt, source: turn, figureAt: offset, intent: intent) : null, onResult: (result) {
                                     final wait = turn.pendingReceipt;
                                     if (current &&
@@ -394,7 +404,11 @@ class _AgentChatState extends State<AgentChat>
               focus: focus,
               photos: photos,
               file: file,
-              editColumns: csvSource == null ? null : editColumns,
+              editFile: pdfDraft != null
+                  ? editPdf
+                  : csvSource == null
+                      ? null
+                      : editColumns,
               remove: (i) => setState(() {
                     final page = i - photos.length;
                     if (page < 0) {
@@ -403,9 +417,11 @@ class _AgentChatState extends State<AgentChat>
                         when page < f.pageImages.length) {
                       file =
                           f.removePageImage(f.pageImages.keys.elementAt(page));
+                      if (file == null) pdfDraft = null;
                     } else {
                       file = null;
                       csvSource = null;
+                      pdfDraft = null;
                     }
                   }),
               menu: menu == _Menu.attachments,
@@ -416,7 +432,10 @@ class _AgentChatState extends State<AgentChat>
               toggleEffort: () => toggleMenu(_Menu.effort),
               send: ready ? send : null,
               onChanged: (_) {
-                if (reviewHint) setState(() => reviewHint = false);
+                if (reviewHint ||
+                    turns.lastOrNull?.study != null && hadDraft != hasDraft) {
+                  setState(() => reviewHint = false);
+                }
               },
               stop: busy ? stop : null,
               picking: picking)

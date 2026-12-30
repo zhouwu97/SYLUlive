@@ -125,12 +125,13 @@ Future<void> checkAgentPhoto(String path) async {
   }
 }
 
+// 提问、历史、附件与工具输出使用同一个格式边界。变量名、教材示例和普通数字不代表凭据。
+// 仅校验设备服务地址、平台专用的 NQT 标识及明确的访问密钥格式。
 final privateAgentInput = RegExp(
-    r'(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|weimaqi\.net)/|'
-    r'(?:NQT|device_name)\s*=|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}|'
-    r'(?<!\d)\d{15,18}(?!\d)|(?:设备码|机身码|机器码)\s*(?:为|是|[:：=])?\s*[a-z\d_-]{4,}|'
-    r'(?:密码|口令|验证码|cookie|password|api[_ -]?key|token)\s*(?:为|是|[:：=])\s*[a-z\d_./+=!-]{3,}|'
-    r'\b(?:Bearer\s+|sk-)[a-z\d_.-]{8,}',
+    r'(?:^|[^a-z\d.-])(?:h5\.qiekj\.com|q\.ujing\.com\.cn|(?:i|cloud)\.hnkzy\.com|(?:www\.)?weimaqi\.net)/|'
+    r'''\bnqt\s*=\s*(?:\\?["'])?[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\b|'''
+    r'\bsk-(?:(?:proj|svcacct|admin)-[a-z\d_-]{32,}|[a-z\d]{32,})\b|'
+    r'''\bauthorization(?:\\?["'])?[ \t]*:[ \t]*(?:\\?["'])?bearer[ \t]+(?=[a-z\d._~+/-]{16,})[a-z._~+/-]*\d''',
     caseSensitive: false);
 
 String agentDocxText(Uint8List bytes) {
@@ -167,6 +168,7 @@ String agentDocxText(Uint8List bytes) {
 Future<AgentFile?> pickAgentFile({
   int pageLimit = 0,
   bool Function()? active,
+  ValueChanged<AgentPdfDraft>? onPdfDraft,
   Future<AgentPdfChoice?> Function(PdfDocument, String, List<String>)?
       choosePages,
 }) async {
@@ -182,18 +184,13 @@ Future<AgentFile?> pickAgentFile({
     final type = file.extension?.toLowerCase();
     if (type == 'pdf') {
       await pdfrxFlutterInitialize();
-      final pdf = await PdfDocument.openData(bytes);
-      try {
-        return await readAgentPdf(pdf, file.name,
-            original: bytes,
-            limit: pageLimit,
-            active: active ?? () => true,
-            choose: choosePages == null
-                ? null
-                : (pages) => choosePages(pdf, file.name, pages));
-      } finally {
-        await pdf.dispose();
-      }
+      final draft = AgentPdfDraft._(file.name, Uint8List.fromList(bytes));
+      final selection = await draft.read(
+          limit: pageLimit,
+          active: active ?? () => true,
+          choosePages: choosePages);
+      if (selection != null) onPdfDraft?.call(draft);
+      return selection;
     }
     final text = type == 'docx'
         ? await compute(agentDocxText, bytes)

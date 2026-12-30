@@ -92,6 +92,27 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       setState(() => clarification = '请先在「模型与接口」选择可用的模型。');
       return;
     }
+    if (fromInput && file?.allImages == true) {
+      final selected = file!;
+      final target = api;
+      final recipient = model;
+      focus.unfocus();
+      final confirmed = await covered(() => confirmAgentPdf(context, selected,
+          recipient: '${target == null ? "内置模型" : "自带接口"} $recipient',
+          seconds: target?.seconds ?? config.seconds));
+      if (!mounted ||
+          !confirmed ||
+          !canStart ||
+          exhausted ||
+          refreshing ||
+          blocked != null ||
+          file != selected ||
+          api != target ||
+          model != recipient ||
+          input.text.trim() != question) {
+        return;
+      }
+    }
     final turn = AgentTurn(question.isEmpty ? '（仅发送附件）' : question,
         attachmentOnly: question.isEmpty,
         fromInput: fromInput || retry?.fromInput == true,
@@ -126,6 +147,9 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       turn.memorySources.addAll(origin.memorySources);
     }
     final repo = widget.repo;
+    final confirmedPdf =
+        fromInput && turn.file?.allImages == true ? pdfDraft : null;
+    if (turn.attached) forgetPdf();
     final edu = context.read<EduProvider>();
     final schedule = context.read<CourseScheduleProvider>();
     focus.unfocus();
@@ -137,6 +161,7 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
         photos.clear();
         file = null;
         csvSource = null;
+        pdfDraft = null;
       } else if (retry?.error != null) {
         turns.remove(retry);
       }
@@ -183,6 +208,7 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
     final run = running = CampusAgentRun(
         config: config,
         api: api,
+        pdfSession: pdfSession,
         tools: tools,
         store: store,
         previous: history,
@@ -201,6 +227,14 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       return AgentEndpoint(repo.auth.token!, config.model, version);
     });
     if (!current || running != run) return;
+    if (confirmedPdf != null && turn.error == null) {
+      final count = turn.file!.pages!;
+      pdfSession = AgentPdfSession(turn, model, repo.user, repo.epoch,
+          (page, check) => confirmedPdf.page(page, count, check));
+    } else if (turn.file?.allImages == true) {
+      turn.file!.releasePdf();
+    }
+    if (turn.access.denied) forgetPdf();
     if (turn.error == null) {
       if (retry != null) turns.remove(retry);
       for (final old
@@ -214,6 +248,9 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       if (turn.error == null) saveChat(),
       refresh(rejection: run.admissionFailure)
     ]);
-    if (current) setState(() => running = null);
+    if (!current) return;
+    setState(() => running = null);
+    // 刷新结束才恢复旧题的追问按钮。仅在仍贴底时随这次布局更新位置。
+    if (scroll.hasClients && scroll.position.extentAfter == 0) bottom();
   }
 }

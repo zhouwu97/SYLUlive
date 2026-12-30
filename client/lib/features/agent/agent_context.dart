@@ -59,10 +59,12 @@ List<AgentMemory> selectAgentMemories(String question, List<AgentMemory> all) {
 }
 
 class _Exchange {
-  _Exchange(this.turn, Set<String> terms, {required this.questionOnly})
+  _Exchange(this.turn, Set<String> terms,
+      {required this.questionOnly, required this.teachingOnly})
       : relevance = _score(terms, turn.question);
   final AgentTurn turn;
   final bool questionOnly;
+  final bool teachingOnly;
   late final String answer;
   late final quote = <Data>[
     {'role': 'user', 'content': turn.question},
@@ -70,7 +72,13 @@ class _Exchange {
   ];
   late final rows = questionOnly
       ? quote
-      : [...turn.history(historyAnswer: answer), ...turn.receipts];
+      : teachingOnly
+          ? teaching(answer)
+          : [...turn.history(historyAnswer: answer), ...turn.receipts];
+  List<Data> teaching(String text) => [
+        quote.first,
+        {'role': 'assistant', 'content': text}
+      ];
   final int relevance;
   late final int cost = _tokens(jsonEncode(rows));
 }
@@ -112,9 +120,21 @@ class AgentContext {
             (latest[name] != old || turn.replacedFiles.contains(name));
       }
       final originalOnly = old == attachmentInput;
+      final priorTeaching = card?.intent == StudyIntent.follow &&
+          history.length >= 2 &&
+          identical(old, history.first) &&
+          history[1].study?.id == card!.id &&
+          history[1].study?.intent == StudyIntent.other &&
+          !history[1].attached &&
+          !history[1].lost &&
+          old.study == null &&
+          old.canShareTeaching(turn.recipient) &&
+          !turn.attached &&
+          !turn.lost &&
+          turn.replyTo == null;
       final questionOnly = originalOnly ||
           replaced ||
-          card != null && old.study?.id != card.id ||
+          card != null && old.study?.id != card.id && !priorTeaching ||
           turn.attached && old.study?.intent == StudyIntent.follow;
       // 按钮文案可能引用旧图中的值，不能把它当作用户独立写下的要求。
       if (questionOnly && (old.quotesCard || old.replyTo != null)) continue;
@@ -127,7 +147,8 @@ class AgentContext {
         _filtered = true;
         continue;
       }
-      _past.add(_Exchange(old, terms, questionOnly: questionOnly));
+      _past.add(_Exchange(old, terms,
+          questionOnly: questionOnly, teachingOnly: priorTeaching));
       if (turn.attachmentOnly &&
           turn.file?.fullText == true &&
           identical(old, history.last) &&
@@ -145,6 +166,10 @@ class AgentContext {
       final selected = reply.selectedFigure(pair.turn);
       reply = pair.turn;
       if (pair.questionOnly) continue;
+      if (pair.teachingOnly) {
+        pair.answer = plainAgentReply(pair.turn.answer);
+        continue;
+      }
       final text = selected == null
           ? pair.turn.answer
           : archivedAgentAnswer(pair.turn.answer);
@@ -157,8 +182,10 @@ class AgentContext {
         continue;
       }
       // 小测只带最近一组题面。自然追问还能沿用同条回复的图，点题时不带图源。
+      bool studyBlock(AnswerFence block) =>
+          block.body.contains('<quiz') || block.body.contains('<plan');
       final withQuiz = (turn.study != null || selected != null) &&
-          (text.contains('<quiz') || text.contains('<plan'));
+          answerFences(text).any((block) => block.figure && studyBlock(block));
       final focused = turn.study?.intent == StudyIntent.hint ||
           turn.study?.intent == StudyIntent.explain;
       final keepDiagram = !withQuiz ||
@@ -166,8 +193,6 @@ class AgentContext {
               !turn.attached &&
               !turn.quotesCard &&
               !keptQuiz);
-      bool studyBlock(AnswerFence block) =>
-          block.body.contains('<quiz') || block.body.contains('<plan');
       final last = kept || !keepDiagram
           ? null
           : answerFences(text)
@@ -189,6 +214,11 @@ class AgentContext {
           if (block.body.contains('data_')) return '〔历史数据已省略〕';
           final content = copyAgentAnswer(
               text.substring(block.start, block.end),
+              numberQuestions: true,
+              activeQuestion:
+                  selected == null && card?.intent == StudyIntent.follow
+                      ? history.last.focusedIndex(pair.turn, block.start)
+                      : null,
               singleStudy: selected != null);
           return String.fromCharCodes(content.runes.take(2400));
         }
@@ -223,6 +253,13 @@ class AgentContext {
   final AgentTurn turn;
   final AgentTurn? attachmentInput;
   final int window;
+  int? _pdfWindow;
+
+  // 服务端拒绝整份首包后，分批、末答及后续工具都遵循本轮更低的上限。
+  void limitPdfWindow(int? reported) {
+    _pdfWindow = math.min(window, reported ?? 32768);
+  }
+
   final AgentFigures figures;
   _Exchange? _original;
   bool _resumeDiagram = false;
@@ -247,7 +284,7 @@ class AgentContext {
 
   int remainingTokens(List<Data> current, List<Data> schemas,
       {bool reading = false}) {
-    var left = window -
+    var left = (_pdfWindow ?? window) -
         reservedOutput -
         256 -
         (reading ? 0 : _tokens(prompt)) -
@@ -270,7 +307,8 @@ class AgentContext {
       (_pdfInput == null ? 0 : _tokens(jsonEncode(_pdfInput!.quote)));
 
   /// 工具来回调用会挤占历史空间，每次发包前重算，不拆分当前轮或配对的工具消息。
-  List<Data> messages(List<Data> current, List<Data> schemas) {
+  List<Data> messages(List<Data> current, List<Data> schemas,
+      {bool estimateOnly = false}) {
     var left = remainingTokens(current, schemas);
     if (left < 0) {
       if (turn.file?.fullText == true) {
@@ -298,10 +336,40 @@ class AgentContext {
       }
     }
 
+    // 附件不能回放。紧接讲解的手输追问在超窗时保留开头与末尾的题面，
+    // 不拆分图解原件、工具消息或其他历史回答。
+    void excerpt(_Exchange pair) {
+      if (pair.questionOnly ||
+          quotes.containsKey(pair) ||
+          !turn.fromInput ||
+          turn.attached ||
+          turn.lost ||
+          turn.quotesCard ||
+          turn.replyTo != null ||
+          !pair.teachingOnly && !identical(pair, _past.last) ||
+          !pair.turn.canShareTeaching(turn.recipient)) {
+        return;
+      }
+      final size = math.min(1200, left ~/ 4);
+      if (size == 0) return;
+      final text = plainAgentReply(pair.answer);
+      if (text.isEmpty) return;
+      final runes = text.runes.toList();
+      final rows = pair.teaching(runes.length <= 2 * size
+          ? text
+          : '${String.fromCharCodes(runes.take(size))}\n〔中间省略〕\n'
+              '${String.fromCharCodes(runes.skip(runes.length - size))}');
+      final cost = _tokens(jsonEncode(rows));
+      if (cost <= left) {
+        quotes[pair] = (rows: rows, cost: cost);
+        left -= cost;
+      }
+    }
+
     void take(_Exchange pair) {
       if (keep.contains(pair)) return;
       final extra = pair.cost - (quotes[pair]?.cost ?? 0);
-      if (extra > left) return;
+      if (extra > left) return excerpt(pair);
       left -= extra;
       quotes.remove(pair);
       keep.add(pair);
@@ -314,7 +382,7 @@ class AgentContext {
     // 只回放本次仍开放的工具，最近三轮优先。空间不够时整对舍弃。
     final expanded = <_Exchange, List<Data>>{};
     for (final (index, pair) in _past.reversed.take(3).indexed) {
-      if (pair.questionOnly) continue;
+      if (pair.questionOnly || pair.teachingOnly) continue;
       final queries = pair.turn.replayQueries;
       if (queries.isEmpty) continue;
       take(pair);
@@ -337,8 +405,10 @@ class AgentContext {
         replay.insert(0, query);
         expanded[pair] = rows;
         final data = query['data'];
-        recordSource?.call(
-            query['name'], data is Map ? data['untrusted_data'] ?? data : data);
+        if (!estimateOnly) {
+          recordSource?.call(query['name'],
+              data is Map ? data['untrusted_data'] ?? data : data);
+        }
       }
     }
     if (_past.isNotEmpty) take(_past.first);
@@ -350,26 +420,28 @@ class AgentContext {
     for (final pair in _past.reversed) {
       take(pair);
     }
-    for (final pair in keep.followedBy(quotes.keys)) {
-      // 工具关闭、预算不足或只剩原话时，也不能据此把旧资料当成本轮用户偏好。
-      includedLimitedHistory |= pair.turn.summaryOnlyAnswer;
-      turn.personal |= pair.turn.needsConsent(turn.recipient);
-      turn.deviceData |= pair.turn.deviceData;
-      if (pair.turn != attachmentInput) {
-        turn.memorySources.addAll(pair.turn.memorySources);
+    if (!estimateOnly) {
+      for (final pair in keep.followedBy(quotes.keys)) {
+        // 工具关闭、预算不足或只剩原话时，也不能据此把旧资料当成本轮用户偏好。
+        includedLimitedHistory |= pair.turn.summaryOnlyAnswer;
+        turn.personal |= pair.turn.needsConsent(turn.recipient);
+        turn.deviceData |= pair.turn.deviceData;
+        if (pair.turn != attachmentInput) {
+          turn.memorySources.addAll(pair.turn.memorySources);
+        }
       }
     }
-    figures.originalInWindow = keep.contains(_original);
-    final editing = _resumeDiagram &&
-        figures.originalInWindow &&
-        left >= _tokens(_editGuide);
+    final originalInWindow = keep.contains(_original);
+    if (!estimateOnly) figures.originalInWindow = originalInWindow;
+    final editing =
+        _resumeDiagram && originalInWindow && left >= _tokens(_editGuide);
     final partial = _filtered || keep.length < _past.length;
     return [
       {
         'role': 'system',
         'content': prompt +
             (editing ? _editGuide : '') +
-            (partial ? '\n已按可用空间和权限节选历史，缺少依据时请用户补充。' : '') +
+            (partial ? '\n已按可用空间和权限节选历史，缺少依据时先核对已授权的可用材料，仍不足再请用户补充。' : '') +
             (schemas.isEmpty ? '\n本次仅整理已有结果。未查到或未执行的部分如实说明，不再调用工具。' : '')
       },
       for (final pair in _past)

@@ -240,6 +240,8 @@ Future<Completion> requestAgentModel(
     void Function(Completion) update,
     {void Function()? checkAccess,
     bool reading = false,
+    int? maxAttempts,
+    int? maxBytes,
     bool visualization = true,
     ModelAdapter? adapter}) async {
   final api = endpoint is AgentApi ? endpoint : null;
@@ -252,7 +254,8 @@ Future<Completion> requestAgentModel(
       messages,
       schemas,
       checkAccess: checkAccess,
-      maxBytes: api == null || reading ? 8 << 20 : null,
+      maxAttempts: maxAttempts,
+      maxBytes: api == null || reading ? 8 << 20 : maxBytes,
       maxTokens: api?.output,
       safeDraft: (text) =>
           !reading &&

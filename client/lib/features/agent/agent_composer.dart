@@ -39,13 +39,16 @@ class AttachmentMenu extends StatelessWidget {
 }
 
 class AgentComposer extends StatelessWidget {
+  // 超出自动跟随范围时，空输入框提供回到最新消息的入口。
+  static const followDistance = 72.0;
+
   const AgentComposer(
       {super.key,
       required this.input,
       required this.focus,
       required this.photos,
       required this.file,
-      this.editColumns,
+      this.editFile,
       this.messages,
       this.onChanged,
       required this.remove,
@@ -62,7 +65,7 @@ class AgentComposer extends StatelessWidget {
   final FocusNode focus;
   final List<AgentPhoto> photos;
   final AgentFile? file;
-  final VoidCallback? editColumns;
+  final VoidCallback? editFile;
   final ScrollController? messages;
   final ValueChanged<String>? onChanged;
   final ValueChanged<int> remove;
@@ -117,11 +120,11 @@ class AgentComposer extends StatelessWidget {
               tile(photos.length + i, AgentPdfTile(f, page, size: 58)),
             tile(
                 photos.length + f.pageImages.length,
-                editColumns == null
+                editFile == null
                     ? AgentFileTile(f)
                     : AiPressable(
-                        tooltip: '修改所选列',
-                        onTap: enabled ? editColumns : null,
+                        tooltip: f.pages == null ? '修改所选列' : '修改发送范围',
+                        onTap: enabled ? editFile : null,
                         child: AgentFileTile(f, editable: true))),
           ]
         ]));
@@ -261,9 +264,8 @@ class AgentComposer extends StatelessWidget {
                                         scroll == null ||
                                         !scroll.hasClients ||
                                         !scroll.position.hasContentDimensions ||
-                                        scroll.position.extentAfter <
-                                            scroll.position.viewportDimension *
-                                                .6) {
+                                        scroll.position.extentAfter <=
+                                            followDistance) {
                                       return sendButton!;
                                     }
                                     return IconButton.filledTonal(
@@ -417,7 +419,7 @@ class AgentFileTile extends StatelessWidget {
                         height: 1.35,
                         color: file.readable ? t.textSecondary : t.error)),
                 if (editable)
-                  Text('修改所选列',
+                  Text(file.pages == null ? '修改所选列' : '修改发送范围',
                       style: TextStyle(fontSize: 13, color: t.primary))
               ]),
         ),

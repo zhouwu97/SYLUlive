@@ -110,6 +110,39 @@ class AgentStep {
   bool? success;
   String detail = '进行中', source = '';
 
+  // 仅供本轮进度展示。查询起点不是命中页，概览也不表示读过整页。
+  List<int> displayPages = const [];
+  bool fileOverview = false;
+
+  void previewFile(Data args, {required int? pages}) {
+    if (name != 'read_file') return;
+    fileOverview = args['view'] == 'overview';
+    final part = args['part'];
+    if (!fileOverview &&
+        pages != null &&
+        part is int &&
+        part > 0 &&
+        part <= pages) {
+      displayPages = [part];
+    }
+  }
+
+  void showFileResult(Object? result) {
+    if (fileOverview ||
+        name != 'read_file' && name != 'search_file' ||
+        result is! Map ||
+        result['unit'] != '页') {
+      return;
+    }
+    final items = result[name == 'search_file' ? 'matches' : 'items'];
+    if (items is List) {
+      displayPages = [
+        for (final item in items)
+          if (item case {'part': int page} when page > 0) page
+      ];
+    }
+  }
+
   /// 未授权或中途停止，不算失败。
   bool skipped = false;
 

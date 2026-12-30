@@ -221,6 +221,51 @@ class AgentFigures {
     return null;
   }
 
+  // 仅处理协议中的练习，普通代码和其他图解沿用原路径。
+  bool _brokenQuiz(AnswerFence block, {bool replacement = false}) {
+    if (!block.closed) return true;
+    try {
+      final tree = FigureParser().parse(block.body).evaluate();
+      return !tree.hasVisibleNodes ||
+          replacement &&
+              (tree.state.isNotEmpty ||
+                  tree.nodes.length != 1 ||
+                  tree.nodes.single.type != 'quiz');
+    } on FigureLangException {
+      return true;
+    }
+  }
+
+  Future<String> repairQuizzes(
+      String text, Future<String?> Function(List<String>) retry) async {
+    if (!enabled || !text.contains('<quiz')) return text;
+    final broken = [
+      for (final block in answerFences(text))
+        if ((block.figure || block.language.toLowerCase() == 'guga') &&
+            block.body.contains('<quiz') &&
+            _brokenQuiz(block))
+          block,
+    ];
+    if (broken.isEmpty) return text;
+    // 一条回复共用一次重出机会，修复结果不覆盖原文或其他已生成的图。
+    final reply = await retry([for (final block in broken) block.body]);
+    final fixed = answerFences(reply ?? '').toList();
+    final output = StringBuffer();
+    var start = 0;
+    for (final (i, old) in broken.indexed) {
+      output.write(text.substring(start, old.start));
+      if (fixed.length == broken.length &&
+          fixed[i].figure &&
+          !_brokenQuiz(fixed[i], replacement: true)) {
+        output.write(reply!.substring(fixed[i].start, fixed[i].end));
+      } else {
+        output.write('这组练习暂时无法显示。');
+      }
+      start = old.end;
+    }
+    return (output..write(text.substring(start))).toString();
+  }
+
   String present(String text, {bool streaming = false}) {
     if (!enabled) {
       final visible = plainAgentReply(text, streaming: streaming);
@@ -246,6 +291,14 @@ class AgentFigures {
       }
       final partial =
           !f.closed && streaming && (kind == 'figure' || kind == 'guga');
+      if (streaming &&
+          f.closed &&
+          (f.figure || kind == 'guga') &&
+          f.body.contains('<quiz') &&
+          _brokenQuiz(f)) {
+        out.write('正在整理练习…');
+        continue;
+      }
       if (!f.closed && !partial) {
         out.write(streaming ? '```figure\n' : figureError);
         continue;

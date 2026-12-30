@@ -14,19 +14,11 @@ mixin _ChatInput on _ChatSession {
     });
     try {
       if (source == AttachmentSource.file) {
-        final limit = photoSlots;
+        AgentPdfDraft? draft;
         var selected = await pickAgentFile(
-          pageLimit: limit,
+          pageLimit: 3 - photos.length,
           active: () => current,
-          choosePages: (pdf, name, pages) => covered(() => selectAgentPdfPages(
-                  context, pdf, name, pages, limit,
-                  reservedOutput: api?.output ??
-                      AgentContext.defaultOutput(config.contextTokens),
-                  budget: (
-                    custom: api != null,
-                    seconds: api?.seconds ?? config.seconds,
-                    calls: api?.calls ?? config.calls
-                  ))),
+          onPdfDraft: (value) => draft = value,
         );
         if (mounted && current && selected?.csv != null) {
           final csv = selected!;
@@ -37,7 +29,12 @@ mixin _ChatInput on _ChatSession {
         if (selected != null && !selected.readable) {
           throw const FormatException('文件没有可读取的正文。扫描件请改选照片，或选择含文字的文件。');
         }
-        if (selected != null && current) file = selected;
+        if (selected != null && current) {
+          forgetPdf();
+          file = selected;
+          pdfDraft = draft;
+          if (selected.csv == null) csvSource = null;
+        }
       } else {
         if (photoSlots <= 0) return;
         final selected = await pickAgentPhotos(context, source, photoSlots);
@@ -45,7 +42,10 @@ mixin _ChatInput on _ChatSession {
           if (!current) return;
           await checkAgentPhoto(photo.path);
         }
-        if (current) photos.addAll(selected);
+        if (current && selected.isNotEmpty) {
+          forgetPdf();
+          photos.addAll(selected);
+        }
       }
     } catch (e) {
       if (current) {
@@ -62,6 +62,47 @@ mixin _ChatInput on _ChatSession {
         context, csvSource!,
         selection: file, temporary: temporary));
     if (current && selected != null) setState(() => file = selected);
+  }
+
+  Future<void> editPdf() async {
+    final draft = pdfDraft;
+    if (draft == null || !canStart) return;
+    final limit = 3 - photos.length;
+    bool active() => current && pdfDraft == draft;
+    setState(() => picking = true);
+    try {
+      final selected = await draft.read(
+          limit: limit,
+          active: active,
+          choosePages: (pdf, name, pages) => covered(() => selectAgentPdfPages(
+              context, pdf, name, pages, limit,
+              selected: file!.pageImages.keys)));
+      if (active() && selected != null) file = selected;
+    } catch (e) {
+      if (active()) error = e is FormatException ? e.message : '无法修改发送范围，请重新选择';
+    } finally {
+      if (current) setState(() => picking = false);
+    }
+  }
+
+  bool canPractice(AgentTurn turn) =>
+      canStart &&
+      !hasDraft &&
+      turn.done &&
+      turn.error == null &&
+      turn.study != null &&
+      turns.lastOrNull?.study?.id == turn.study!.id &&
+      turn.sourcesKnown &&
+      !turn.summaryOnlyAnswer &&
+      turn.recipient == api?.recipient &&
+      (!turn.personal || access.allowed) &&
+      (!turn.deviceData || deviceAllowed);
+
+  void practice(AgentTurn turn, int offset, int index) {
+    if (!canPractice(turn)) return;
+    turns.last.focusQuestion(turn, offset, index);
+    fill('围绕第 ${index + 1} 题的考点，换一道条件不同的题让我试试。换个判断角度，重新设计选项。');
+    setState(() {});
   }
 
   void fill(String prompt) {
@@ -81,6 +122,7 @@ mixin _ChatInput on _ChatSession {
     if (!current || busy) return;
     setState(() {
       turns.remove(turn);
+      if (turn.attached || identical(pdfSession?.source, turn)) forgetPdf();
       reviewHint = false;
       input.text = turn.question;
       photos
@@ -88,6 +130,7 @@ mixin _ChatInput on _ChatSession {
         ..addAll(turn.photos);
       file = turn.file;
       csvSource = null;
+      pdfDraft = null;
       focus.requestFocus();
     });
   }

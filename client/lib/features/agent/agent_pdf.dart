@@ -1,8 +1,54 @@
 part of 'agent_attachment.dart';
 
-enum AgentPdfMode { onDemand, fullText, allImages, allImagesExtended }
+enum AgentPdfMode { onDemand, fullText, allImages }
 
 typedef AgentPdfChoice = ({List<int> pages, AgentPdfMode mode});
+
+/// 编辑中由草稿持有，整份图文成功发送后可交给本次聊天，手选页不保留。
+class AgentPdfDraft {
+  AgentPdfDraft._(this.name, this._bytes);
+  final String name;
+  final Uint8List _bytes;
+
+  Future<Uint8List> page(int number, int count, void Function() check) async {
+    check();
+    final document = await PdfDocument.openData(_bytes);
+    try {
+      check();
+      _checkPdfPermission(document);
+      if (document.pages.length != count || number < 1 || number > count) {
+        throw const FormatException('PDF 页码超出范围');
+      }
+      final image = await _checkedJpeg(document.pages[number - 1], edge: 1536);
+      check();
+      return image;
+    } finally {
+      await document.dispose();
+    }
+  }
+
+  Future<AgentFile?> read({
+    required int limit,
+    required bool Function() active,
+    Future<AgentPdfChoice?> Function(PdfDocument, String, List<String>)?
+        choosePages,
+  }) async {
+    if (!active()) return null;
+    final pdf = await PdfDocument.openData(_bytes);
+    try {
+      return await readAgentPdf(pdf, name,
+          original: _bytes,
+          limit: limit,
+          active: active,
+          choose: choosePages == null
+              ? (_) async =>
+                  (pages: const <int>[], mode: AgentPdfMode.allImages)
+              : (pages) => choosePages(pdf, name, pages));
+    } finally {
+      await pdf.dispose();
+    }
+  }
+}
 
 /// PDFium 通过 PdfPermissions.permissions 原样返回 PDF 表 22 的权限位。
 /// pdfrx_engine 0.4.5 的 allowsCopying 检查了打印位 0x04，复制位为 0x10。
@@ -47,14 +93,12 @@ Future<AgentFile?> readAgentPdf(
   final choice = await choose?.call(text);
   if (!active() || (choose != null && choice == null)) return null;
   final chosen = choice?.pages ?? const <int>[];
-  final extendTime = choice?.mode == AgentPdfMode.allImagesExtended;
-  if (choice?.mode == AgentPdfMode.allImages || extendTime) {
+  if (choice?.mode == AgentPdfMode.allImages) {
     if (original == null || chosen.isNotEmpty) {
       throw const FormatException('无法使用整份图文，请重新选择文件');
     }
     final count = text.length;
     return AgentFile.pdf(name, text,
-        extendTime: extendTime,
         renderAll: (check) => _allPageImages(original, count, check));
   }
   if (chosen.isEmpty && !readable) return null;

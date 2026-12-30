@@ -20,6 +20,7 @@ mixin _ChatSettings on _ChatSession {
       if (result == null) return;
       final before = api;
       savedApi = result.$1;
+      if (before != api) forgetPdf();
       if (before?.recipient != api?.recipient) {
         newChat();
         access = newAccess();
@@ -68,6 +69,7 @@ mixin _ChatSettings on _ChatSession {
       return;
     }
     if (!current) return;
+    if (!value) forgetPdf();
     setState(() => access.conversation = false);
   }
 
@@ -82,10 +84,12 @@ mixin _ChatSettings on _ChatSession {
       }
       final latest = await widget.repo.load();
       if (!current) return;
+      if (api == null && config.model != latest.model) forgetPdf();
       config = latest;
       configError = null;
     } on AgentProblem catch (e) {
       if (!current) return;
+      if (widget.repo.revoked) forgetPdf();
       if (e.code == 'login_required') {
         closeSession();
         return;

@@ -1,26 +1,48 @@
 part of 'agent_attachment.dart';
 
-typedef AgentPdfBudget = ({int seconds, int calls, bool custom});
+Future<bool> confirmAgentPdf(BuildContext context, AgentFile file,
+    {required String recipient, required int seconds}) async {
+  final limit = file.taskSeconds(seconds);
+  final duration = limit % 60 == 0 ? '${limit ~/ 60} 分钟' : '$limit 秒';
+  return await showAppDialog<bool>(
+        context: context,
+        builder: (ctx) => AppAlertDialog(
+          scrollable: true,
+          title: const Text('发送整份图文？'),
+          content: Text('本轮将向$recipient发送《${file.name}》的全部 ${file.pages} 张页图'
+              '${file.scanOnly ? "（无可提取文字）" : "和可提取文字"}，不发送 PDF 原件。'
+              '本次对话中，同一接收方可按需查阅正文和原页图。换附件、切换接口、撤销授权或离开对话即失效。'
+              '需要支持多图的模型。容量不足时会分批阅读并用逐页笔记作答，可能增加请求和费用。本轮限时 $duration。'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('确认发送')),
+          ],
+        ),
+      ) ??
+      false;
+}
 
-/// 取消返回 null。等页面和预览都关闭后再释放原文档。
+/// 从草稿进入，取消时保持原附件与发送范围。
 Future<AgentPdfChoice?> selectAgentPdfPages(BuildContext context,
     PdfDocument document, String name, List<String> pages, int limit,
-    {AgentPdfBudget? budget, int? reservedOutput}) async {
+    {Iterable<int> selected = const []}) async {
   final route = MaterialPageRoute<AgentPdfChoice>(
       builder: (context) => Theme(
           data: agentTheme(context),
-          child: _PdfPicker(
-              document, name, pages, limit, budget, reservedOutput)));
+          child: _PdfPicker(document, name, pages, limit, selected)));
   final result = await Navigator.of(context).push(route);
   await route.completed;
   return result;
 }
 
 class _PdfPicker extends StatefulWidget {
-  const _PdfPicker(this.document, this.name, this.text, this.limit, this.budget,
-      this.reservedOutput);
-  final AgentPdfBudget? budget;
-  final int? reservedOutput;
+  const _PdfPicker(
+      this.document, this.name, this.text, this.limit, this.selected);
+  final Iterable<int> selected;
   final PdfDocument document;
   final String name;
   final List<String> text;
@@ -33,7 +55,7 @@ class _PdfPicker extends StatefulWidget {
 class _PdfPickerState extends State<_PdfPicker> {
   final scroll = ScrollController();
   final number = TextEditingController();
-  final selected = <int>{};
+  late final selected = widget.selected.toSet();
   late final all = List.generate(widget.text.length, (i) => i + 1);
   late final sparse =
       all.where((i) => widget.text[i - 1].trim().length < 40).toList();
@@ -42,28 +64,7 @@ class _PdfPickerState extends State<_PdfPicker> {
   int? target;
   String? error;
 
-  // 图文较大或上下文较小时还会拆批，另保留一次正式作答。
-  int? get minimumRequests {
-    final output = widget.reservedOutput;
-    final limit = output == null
-        ? AgentFile.pdfBatchPages
-        : AgentFile.imageBatchLimit(output);
-    return limit < 1
-        ? null
-        : AgentFile.pdfBatches(all.length, perBatch: limit) + 1;
-  }
-
-  bool get enough {
-    final requests = minimumRequests;
-    final calls = widget.budget?.calls;
-    return requests != null && (calls == null || calls >= requests);
-  }
-
   String get selectionHint {
-    if (!enough) {
-      final alternative = widget.limit == 0 ? '手选页图请先返回移除照片。' : '可手选页图。';
-      return '当前预算不足以发送整份图文。${readable ? "仍可选文字范围，长文可能分批。" : ""}$alternative';
-    }
     if (!readable) {
       return widget.limit == 0
           ? '无可读文字，手选图片已满。可选整份图文，或返回移除照片。'
@@ -73,74 +74,8 @@ class _PdfPickerState extends State<_PdfPicker> {
         '仅本轮使用，长文可能分批，不发 PDF 原件。';
   }
 
-  Future<void> confirmAll() async {
-    FocusScope.of(context).unfocus();
-    final budget = widget.budget;
-    final requests = minimumRequests;
-    final reading =
-        readable ? '用逐页笔记和可用正文作答。' : '没有可提取的文字层。回答时使用逐页笔记，核对原图请重新手选页图。';
-    final estimate = requests == null
-        ? '每批至少 ${AgentFile.outputPerPageImage} 个输出 token，请调大输出上限或手选页图。'
-        : '至少 $requests 次请求，费用及额度仍按原规则计算。';
-    final advice = enough
-        ? '超时后需重新选择。长卷可拆分或手选页图。'
-        : requests == null || budget == null
-            ? ''
-            : '次数不足，请手选页图${budget.calls < 2 ? "" : "或拆分文件"}。';
-    final minutes = AgentFile.pdfMinutes(all.length);
-    var extend = false;
-    final mode = await showAppDialog<AgentPdfMode>(
-        context: context,
-        builder: (ctx) => AppAlertDialog(
-                scrollable: true,
-                title: Text('附上全部 ${all.length} 页图文？'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        '仅本轮使用。分批发送${readable ? "文字层和" : ""}全部 ${all.length} 张页图，含未勾选页，不发送 PDF 原件。'
-                        '$reading需要支持多图的模型，$estimate'),
-                    if (budget != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                          '${budget.custom ? "当前" : "内置接口"}限时 ${budget.seconds} 秒，本轮最多 ${budget.calls} 次请求。'
-                          '$advice'),
-                      if (enough &&
-                          budget.custom &&
-                          minutes * 60 > budget.seconds)
-                        StatefulBuilder(
-                            builder: (context, update) => CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  title: Text('仅本次延长至 $minutes 分钟'),
-                                  value: extend,
-                                  onChanged: (v) =>
-                                      update(() => extend = v == true),
-                                )),
-                    ],
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('返回选页')),
-                  FilledButton(
-                      onPressed: !enough
-                          ? null
-                          : () => Navigator.pop(
-                              ctx,
-                              extend
-                                  ? AgentPdfMode.allImagesExtended
-                                  : AgentPdfMode.allImages),
-                      child: const Text('确认整份图文')),
-                ]));
-    if (mounted && mode != null) {
-      Navigator.pop<AgentPdfChoice>(
-          context, (pages: const <int>[], mode: mode));
-    }
-  }
+  void chooseAll() => Navigator.pop<AgentPdfChoice>(
+      context, (pages: const <int>[], mode: AgentPdfMode.allImages));
 
   @override
   void dispose() {
@@ -295,7 +230,7 @@ class _PdfPickerState extends State<_PdfPicker> {
     final t = AppThemeTokens.of(context);
     final shown = filtered ? sparse : all;
     final picked = selected.toList()..sort();
-    final wholeFirst = picked.isEmpty && enough;
+    final wholeFirst = picked.isEmpty;
     final wholeLabel =
         Text('整份图文（全部 ${all.length} 页）', textAlign: TextAlign.center);
     void chooseText() => Navigator.pop(context, (
@@ -396,7 +331,7 @@ class _PdfPickerState extends State<_PdfPicker> {
                                 fontSize: 14, color: t.textSecondary))),
                   if (!compact || !keyboard) ...[
                     if (!wholeFirst)
-                      TextButton(onPressed: confirmAll, child: wholeLabel),
+                      TextButton(onPressed: chooseAll, child: wholeLabel),
                     if (readable || picked.isNotEmpty)
                       AgentActionPair(
                           TextButton(
@@ -427,7 +362,7 @@ class _PdfPickerState extends State<_PdfPicker> {
                           width: double.infinity,
                           child: FilledButton(
                               style: agentButton(context),
-                              onPressed: confirmAll,
+                              onPressed: chooseAll,
                               child: wholeLabel))
                   ]
                 ]));

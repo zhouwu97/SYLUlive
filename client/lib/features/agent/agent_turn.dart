@@ -104,6 +104,25 @@ class AgentTurn {
   int? lesson;
   List<int>? mistakes;
   final studyProgress = <String, List<int>>{};
+  // 把点题事件挂在点选时的最新轮，不持有原轮或成绩，不持久化。
+  // 此后有新提问就自然失效，回看旧题时重新点选才能恢复。
+  final _questionSource = Object();
+  ({Object source, int offset, int index})? _focus;
+  void focusQuestion(AgentTurn source, int offset, int? index) {
+    _focus = index == null
+        ? null
+        : (source: source._questionSource, offset: offset, index: index);
+  }
+
+  int? focusedIndex(AgentTurn source, int offset) {
+    final focus = _focus;
+    return focus != null &&
+            identical(focus.source, source._questionSource) &&
+            focus.offset == offset
+        ? focus.index
+        : null;
+  }
+
   final List<AgentPhoto> photos;
   final AgentFile? file;
 
@@ -216,6 +235,20 @@ class AgentTurn {
   bool deviceData = false;
   bool sourcesKnown = true;
   bool needsConsent(String? target) => personal || recipient != target;
+  // 补回讲解只适用于同一收件人已看过的普通材料，不扩展到个人来源和操作记录。
+  bool canShareTeaching(String? target) =>
+      (attached || lost) &&
+      lesson == null &&
+      sourcesKnown &&
+      !needsConsent(target) &&
+      !deviceData &&
+      !summaryOnlyAnswer &&
+      memorySources.isEmpty &&
+      !quotesCard &&
+      replyTo == null &&
+      !hasProposal &&
+      receipts.isEmpty;
+
   bool canResend(String? target, AgentAccess access) =>
       sourcesKnown &&
       !lost &&
@@ -241,13 +274,16 @@ class AgentTurn {
 
   Data get userMessage => buildUserMessage(fileOverview: true);
 
-  Data buildUserMessage({required bool fileOverview, String? pdfReading}) {
+  Data buildUserMessage(
+      {required bool fileOverview,
+      String? pdfReading,
+      List<Data> pdfImages = const []}) {
     final text = file == null
         ? question
-        : '$question\n\n${file!.messageFor(photos.length, overview: fileOverview, pdfReading: pdfReading)}';
+        : '$question\n\n${file!.messageFor(photos.length, overview: fileOverview, pdfReading: pdfReading, directImages: pdfImages.isNotEmpty)}';
     return {
       'role': 'user',
-      'content': imageCount == 0
+      'content': imageCount == 0 && pdfImages.isEmpty
           ? text
           : [
               {'type': 'text', 'text': text},
@@ -257,7 +293,8 @@ class AgentTurn {
                   'image_url': {
                     'url': 'data:image/jpeg;base64,${base64Encode(bytes)}'
                   }
-                }
+                },
+              ...pdfImages,
             ]
     };
   }

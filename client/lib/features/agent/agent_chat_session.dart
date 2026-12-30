@@ -38,6 +38,13 @@ mixin _ChatSession on State<AgentChat> {
   final photos = <AgentPhoto>[];
   AgentFile? file;
   AgentFile? csvSource;
+  AgentPdfDraft? pdfDraft;
+  AgentPdfSession? pdfSession;
+  void forgetPdf() {
+    pdfSession?.close();
+    pdfSession = null;
+  }
+
   bool get visual => widget.prefs.getBool(agentVisualizationKey) ?? true;
   _Menu? menu;
   final focus = FocusNode();
@@ -69,6 +76,7 @@ mixin _ChatSession on State<AgentChat> {
   late bool pendingReview = widget.startReview;
 
   void newChat() {
+    forgetPdf();
     access.conversation = false;
     chatId = null;
     reviewHint = false;
@@ -78,6 +86,7 @@ mixin _ChatSession on State<AgentChat> {
     input.clear();
     file = null;
     csvSource = null;
+    pdfDraft = null;
     failedAttachment = null;
     waitingForConsent = false;
     error = null;
@@ -139,7 +148,11 @@ mixin _ChatSession on State<AgentChat> {
     }
     force |= waitingForConsent;
     waitingForConsent = false;
-    if (!force && scroll.hasClients && scroll.position.extentAfter > 72) return;
+    if (!force &&
+        scroll.hasClients &&
+        scroll.position.extentAfter > AgentComposer.followDistance) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // 结果卡出现时保留正文位置，避免长课表把回答推到屏幕外。
       if (!mounted ||

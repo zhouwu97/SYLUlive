@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shenliyuan/features/academic/application/academic_session_controller.dart';
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/academic/domain/academic_repository.dart';
+import 'package:shenliyuan/features/agent/agent_answer.dart';
 import 'package:shenliyuan/features/agent/agent_api.dart';
 import 'package:shenliyuan/features/agent/agent_attachment.dart';
 import 'package:shenliyuan/features/agent/agent_chat.dart';
@@ -166,9 +167,10 @@ class _ModelReply extends StreamView<List<int>> implements HttpClientResponse {
 }
 
 class _ModelRequest extends Fake implements HttpClientRequest {
-  _ModelRequest(this.packets, this.scenario);
+  _ModelRequest(this.packets, this.scenario, this.answer);
   final List<String> packets;
   final String scenario;
+  final Future<String>? answer;
   @override
   final headers = _ModelHeaders();
   @override
@@ -205,7 +207,9 @@ class _ModelRequest extends Fake implements HttpClientRequest {
     return _ModelReply(200, {
       'choices': [
         {
-          'message': first ? {'tool_calls': calls} : {'content': '已核对'},
+          'message': first
+              ? {'tool_calls': calls}
+              : {'content': await answer ?? '已核对'},
           'finish_reason': first ? 'tool_calls' : 'stop'
         }
       ]
@@ -216,6 +220,7 @@ class _ModelRequest extends Fake implements HttpClientRequest {
 class _ModelClient extends Fake implements HttpClient {
   _ModelClient(this.scenario);
   VoidCallback? connected;
+  Future<String>? answer;
   final String scenario;
   final packets = <String>[];
   final paths = <String>[];
@@ -223,7 +228,7 @@ class _ModelClient extends Fake implements HttpClient {
   Future<HttpClientRequest> postUrl(Uri url) async {
     paths.add(url.path);
     connected?.call();
-    return _ModelRequest(packets, scenario);
+    return _ModelRequest(packets, scenario, answer);
   }
 
   @override
@@ -573,7 +578,7 @@ void main() {
     await excluded(prior()..linkSource(first));
     await excluded(prior()..steps.add(AgentStep('查结果', name: 'get_schedule')));
     await excluded(prior()..deviceData = true);
-    await excluded(prior(question: '设备码：abc1234'));
+    await excluded(prior(question: 'NQT=aaaa1111-bbbb-cccc-dddd-eeeeffffffff'));
     await excluded(prior()..personal = true);
     access.conversation = true;
     await excluded(prior()..recipient = 'other-recipient');
@@ -595,12 +600,16 @@ void main() {
 
   Future<void> checkSource(WidgetTester tester,
       {required bool diagram,
+      bool similar = false,
+      bool? scrollWhileWaiting,
       bool replaced = false,
       bool typed = false,
       ({String text, bool includePaper})? paper,
       String? exercise}) async {
     tester.view
-      ..physicalSize = const Size(800, 2000)
+      ..physicalSize = scrollWhileWaiting == null
+          ? const Size(800, 2000)
+          : const Size(400, 890)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     initialize();
@@ -612,8 +621,13 @@ void main() {
     final repo = _Repository(auth);
     final prefs = await AppPreferencesStore.getInstance();
     await prefs.setBool(AgentConfigRepository.consentKey(7), true);
-    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) {
+    var delayRefresh = false;
+    auth.dio.interceptors.add(InterceptorsWrapper(onRequest: (r, h) async {
       expect(r.path, '/ai/agent/config');
+      // 让答案先渲染一帧，再恢复旧题的追问按钮。
+      if (delayRefresh) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
       h.resolve(Response(requestOptions: r, data: _config));
     }));
     final initial = (await tester.runAsync(repo.load))!;
@@ -638,18 +652,27 @@ void main() {
     final earlier = AgentTurn('先查看副表', lostFile: '副表.txt')
       ..answer = '旧版副表答复'
       ..finish();
-    final source = AgentTurn(diagram ? '绘制风速' : '根据设备信息出题',
+    const practiceQuiz =
+        '~~~figure\n<quiz items={[["图纸用什么尺寸？",["大","小"],1,"隐藏解析一"],["用哪种边线？",["直线","虚线"],0,"隐藏解析二"]]}/>\n~~~';
+    final source = AgentTurn(
+        similar
+            ? '给我两题'
+            : diagram
+                ? '绘制风速'
+                : '根据设备信息出题',
         lostFile: diagram ? '读数.txt' : null)
-      ..personal = true
-      ..deviceData = true
-      ..answer = paper?.text ??
-          (diagram
-              ? [
-                  first,
-                  second,
-                  if (exercise != null) '~~~figure\n$exercise\n~~~'
-                ].join('\n')
-              : '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~')
+      ..personal = !similar
+      ..deviceData = !similar
+      ..answer = similar
+          ? practiceQuiz
+          : paper?.text ??
+              (diagram
+                  ? [
+                      first,
+                      second,
+                      if (exercise != null) '~~~figure\n$exercise\n~~~'
+                    ].join('\n')
+                  : '~~~figure\n<quiz items={[["弯月风站在哪层？",["二层","三层"],0,"二层"]]}/>\n~~~')
       ..finish();
     final other = AgentTurn('绘制南山气压', lostFile: replaced ? '读数.txt' : '副表.txt')
       ..answer = '~~~figure\n<text>另一张图中的气压</text>\n~~~'
@@ -666,9 +689,7 @@ void main() {
 
     final client = _ModelClient('device-hint');
     await HttpOverrides.runZoned(() async {
-      Future<void> send(Finder button) async {
-        await tester.tap(button);
-        await tester.pump();
+      Future<void> settleReply() async {
         for (var i = 0; i < 20; i++) {
           await tester.runAsync(() => Future<void>.delayed(Duration.zero));
           await tester.pump(const Duration(milliseconds: 20));
@@ -680,6 +701,107 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> send(Finder button) async {
+        await tester.tap(button);
+        await tester.pump();
+        await settleReply();
+      }
+
+      if (similar) {
+        Future<void> tap(String text) async {
+          final button = find.text(text).last;
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        await tap('小');
+        expect(find.text('换一道'), findsNothing);
+        await tap('下一题');
+        await tap('虚线');
+        expect(find.text('追问本题'), findsOneWidget);
+        expect(find.text('换一道'), findsOneWidget);
+        final field = find.byType(TextField);
+        await tester.enterText(field, '已有草稿');
+        await tester.pumpAndSettle();
+        expect(find.text('换一道'), findsNothing);
+        await tester.enterText(field, '');
+        await tester.pumpAndSettle();
+        await tap('换一道');
+        final draft = tester.widget<TextField>(field).controller!.text;
+        expect(draft, contains('第 2 题'));
+        expect(draft, contains('换一道'));
+        expect(draft, isNot(contains('边线')));
+        expect(client.packets, isEmpty);
+        await tester.enterText(field, '$draft 难一些');
+        await tester.pumpAndSettle();
+        if (scrollWhileWaiting != null) {
+          client.answer = Future.value('${"先读图例，再看方向。\n" * 32}~~~figure\n'
+              '<quiz items={[["哪边是入口？",["北","南","西"],1,"沿箭头看"]]}/>\n~~~');
+        }
+        await send(find.byTooltip('发送'));
+        final packet = client.packets.single;
+        final history = jsonDecode(packet)['messages'] as List;
+        expect(history.last['content'], '$draft 难一些');
+        expect(packet, contains('第 2 题（当前题）'));
+        expect(packet, contains('用哪种边线'));
+        for (final hidden in ['隐藏解析一', '隐藏解析二', '我的选择是', '首轮答对', '当前得分']) {
+          expect(packet, isNot(contains(hidden)));
+        }
+        if (scrollWhileWaiting != null) {
+          final rows = find.byType(AgentMessages);
+          final composer = find.byType(AgentComposer);
+          final position =
+              tester.widget<AgentComposer>(composer).messages!.position;
+          final viewport = tester.getRect(find
+              .ancestor(
+                  of: rows.last, matching: find.byType(SingleChildScrollView))
+              .first);
+          final answer = find.descendant(
+              of: rows.last, matching: find.byType(AgentAnswer));
+          final longReply = tester.getRect(answer);
+          expect(longReply.top,
+              inInclusiveRange(viewport.top, viewport.center.dy));
+          expect(longReply.bottom, greaterThan(viewport.bottom));
+          final pending = Completer<String>();
+          client.answer = pending.future;
+          delayRefresh = true;
+          await tester.tap(field);
+          tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+          await tester.enterText(field, '请稍微提示一下，保留答案。');
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('发送'));
+          await tester.pump();
+          tester.view.resetViewInsets();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          if (scrollWhileWaiting) {
+            await tester.dragFrom(const Offset(24, 305), const Offset(0, 220));
+            await tester.pump(const Duration(seconds: 1));
+            expect(position.extentAfter, greaterThan(100));
+          }
+          final before = position.pixels;
+          pending.complete('先看图示中箭头指向哪里，再对照图例。');
+          await settleReply();
+          expect(client.packets, hasLength(2));
+          final latest = find.byTooltip('回到最新消息');
+          if (scrollWhileWaiting) {
+            expect(position.pixels, closeTo(before, .01));
+            expect(latest.hitTestable(), findsOneWidget);
+            await tester.tap(latest);
+            await tester.pumpAndSettle();
+          }
+          final retry =
+              find.descendant(of: rows.last, matching: find.byTooltip('重新回答'));
+          expect(
+              tester.getTopLeft(answer).dy, greaterThanOrEqualTo(viewport.top));
+          expect(tester.getBottomLeft(retry).dy,
+              lessThanOrEqualTo(tester.getTopLeft(composer).dy));
+          expect(latest, findsNothing);
+        }
+        return;
+      }
       if (typed) {
         await tester.enterText(find.byType(TextField), ask);
         await tester.pump();
@@ -767,6 +889,14 @@ void main() {
     }, createHttpClient: (_) => client);
   }
 
+  testWidgets('错题换一道只起草题号和目标，保留已有输入，编辑后手发不带成绩解析',
+      (tester) => checkSource(tester, diagram: false, similar: true));
+  for (final drag in [false, true]) {
+    testWidgets(
+        '换题后键盘收起，${drag ? "手动上翻不抢滚动位置" : "短答和操作完整显示"}',
+        (tester) => checkSource(tester,
+            diagram: false, similar: true, scrollWhileWaiting: drag));
+  }
   testWidgets('宿舍协议撤销后，已显示的重新回答按钮不能重发设备题卡提示',
       (tester) => checkSource(tester, diagram: false));
   testWidgets('点旧图追问、重试、重开继续都使用原图，授权撤销后不重发',

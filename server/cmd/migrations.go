@@ -324,6 +324,8 @@ func migrateTables(db *gorm.DB) {
 		&models.LotteryEvent{},
 		&models.LotteryParticipant{},
 		&models.LotteryWinner{},
+		&models.GiftSkin{}, &models.GiftCampaign{}, &models.GiftPrize{},
+		&models.GiftEntry{},
 		&models.SystemConfig{},
 		&models.Canteen{},
 		&models.CanteenRating{},

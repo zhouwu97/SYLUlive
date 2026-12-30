@@ -131,7 +131,13 @@ type CheckInCompensationClaim struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// UserExperienceLedger 记录签到域产生的经验变动，users.exp 仅作为总额缓存。
+const (
+	ExperienceSourceCheckIn             = "checkin"
+	ExperienceSourceCheckInCompensation = "checkin_compensation"
+	ExperienceSourceGift                = "gift"
+)
+
+// UserExperienceLedger 的来源 ID 只在同一来源内唯一，重算和回收都需限定来源。
 type UserExperienceLedger struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	UserID     uint      `gorm:"not null;index" json:"user_id"`

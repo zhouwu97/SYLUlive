@@ -412,3 +412,158 @@ test('食堂审核与商户菜品运营、安全中心告警处置及获奖核�
   await dialog.getByRole('button', {name: '保存', exact: true}).click();
   expect(writes.find(w => w.path === '/api/admin/competition-awards/verifications/66/approve')?.body).toEqual({note: '证书编号核验一致'});
 });
+
+test('节日礼盒对普通管理员隐藏，直达不请求超管接口', async ({page})=>{
+  const requested: string[] = [];
+  await page.route('**/api/**',route=>{
+    const path = new URL(route.request().url()).pathname;
+    if (path.startsWith('/api/super/gift')) requested.push(path);
+    return route.fulfill({json:path === '/api/user/profile' ? {id:30,role:'admin'} : {items:[]}});
+  });
+  await page.goto('admin?tab=gifts');
+  await expect(page.getByText('此模块需要超级管理员权限')).toBeVisible();
+  await expect(page.getByRole('link',{name:'节日礼盒'})).toHaveCount(0);
+  expect(requested).toEqual([]);
+});
+
+for (const width of [1440,390]) test(`节日礼盒编辑、上传、核对名单和确认发布 ${width}`, async ({page},info)=>{
+  await page.setViewportSize({width,height:width === 390 ? 844 : 980});
+  const skins = [{id:1,name:'元旦',files:{'closed.webp':'/uploads/ny_closed.webp'}}];
+  const stats = {
+    opened:0,replied:0,drawn:0,average_score:null as number|null,topics:{课表:0,考试:0,食堂:0,社区:0,宿舍设备:0},
+    prizes:['bili','card','exp','secret'].map((kind,i)=>({kind,issued:0,remaining:[1,10000,null,10000][i]})),
+  };
+  let campaign: any;
+  let listFailed = true, failPicture = false, newFirst = false;
+  const keys: string[] = [];
+  const steps: string[] = [];
+  await page.route('**/uploads/**',route=>route.fulfill({
+    contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="royalblue"/></svg>',
+  }));
+  await page.route('**/api/**',async route=>{
+    const req = route.request(), path = new URL(req.url()).pathname, method = req.method();
+    if (path === '/api/user/profile') return route.fulfill({json:{id:900,nickname:'合成超管',role:'super_admin'}});
+    if (!path.startsWith('/api/super/gift')) return route.fulfill({json:{items:[]}});
+    if (method !== 'GET') expect(req.headers()['idempotency-key']).toBeTruthy();
+    if (path === '/api/super/gift-skins') {
+      if (method === 'GET') return route.fulfill({json:{items:skins}});
+      expect(req.postData()).toContain('name="file"');
+      const skin = {id:2,name:'春节',files:{'closed.webp':'/uploads/cny_closed.webp'}};
+      skins.push(skin);
+      return route.fulfill({json:{skin}});
+    }
+    if (path === '/api/super/gift-media') {
+      if (failPicture) return route.fulfill({status:400,json:{error:'图片应为 720×720'}});
+      return route.fulfill({json:{url:req.postData()?.includes('animation') ? '/uploads/effect.gif' : '/uploads/prize-member.webp'}});
+    }
+    if (path === '/api/super/gifts' && method === 'GET') {
+      if (listFailed) {
+        return route.fulfill({status:503,json:{error:'读取活动失败'}});
+      }
+      const items = campaign ? [campaign] : [];
+      if (newFirst) items.unshift({id:9,title:'其他活动',status:'draft'});
+      return route.fulfill({json:{items}});
+    }
+    if (path.endsWith('/winners')) return route.fulfill({json:{items:stats.prizes[0].issued ? [{nickname:'小雪',ticket_no:'741951',drawn_at:'2027-01-01T04:00:00Z'}] : []}});
+    if (path.endsWith('/replies')) return route.fulfill({json:{page:1,page_size:20,total:stats.replied,
+      items:stats.replied ? [{text:'希望新学期能在课表里提前看到考试安排。',score:5,topics:['课表','考试'],replied_at:'2027-01-01T05:00:00Z'}] : []}});
+    if (path === '/api/super/gifts') {
+      keys.push(req.headers()['idempotency-key']);
+      if (keys.length === 1) return route.fulfill({status:503,json:{error:'草稿保存失败'}});
+      campaign = {...req.postDataJSON(),id:8,status:'draft'};
+    } else if (method === 'PUT') {
+      campaign = {...campaign,...req.postDataJSON()};
+    } else if (path.endsWith('/status')) {
+      campaign.status = req.postDataJSON().status;
+      steps.push(campaign.status);
+    }
+    return route.fulfill({json:{campaign,stats}});
+  });
+  await page.goto('admin?tab=gifts');
+  const click = (name:string)=>page.getByRole('button',{name,exact:true}).click();
+  await expect(page.getByText('读取活动失败')).toBeVisible();
+  listFailed = false;
+  await click('重试');
+  await expect(page.getByText('暂无节日礼盒')).toBeVisible();
+  await click('新建礼盒');
+  await click('上传皮肤');
+  await page.getByLabel('皮肤名称').fill('春节');
+  await page.locator('input[accept*=".zip"]').setInputFiles({name:'skin.zip',mimeType:'application/zip',buffer:Buffer.from('synthetic')});
+  await click('上传并选用');
+  await expect(page.getByRole('button',{name:'春节'})).toHaveAttribute('aria-pressed','true');
+  await click('元旦');
+  await page.getByLabel('标题',{exact:true}).fill('新年快乐');
+  await page.getByLabel('开始时间').fill('2027-01-01T00:00');
+  await page.getByLabel('结束时间').fill('2027-01-04T00:00');
+  await page.getByLabel('落款日期').fill('2027-01-01');
+  const letter = '沈理的同学：\n新年好！\n这几天沈阳下了雪。去图书馆复习，记得绕开门前结冰的那段路。\n谢谢你这一年告诉我们哪节课排错了，哪家窗口换了菜单。我们也在用这张课表，也常去那儿吃饭。\n祝考试顺利，平安到家！';
+  await page.getByLabel('信件正文').fill(letter);
+  await expect(page.getByText(`${letter.length} / 600 字`,{exact:false})).toBeVisible();
+  const member = page.getByRole('group',{name:'大会员'});
+  const upload = (i:number)=>member.locator('input[type=file]').nth(i).setInputFiles({name:'prize.webp',mimeType:'image/webp',buffer:Buffer.from('synthetic')});
+  await upload(0);
+  const image = member.getByRole('img',{name:'大会员奖品图片'});
+  await expect(image).toBeVisible();
+  failPicture = true;
+  await upload(0);
+  await expect(member.getByRole('alert')).toContainText('图片应为 720×720');
+  await expect(image).toBeVisible();
+  failPicture = false;
+  await upload(1);
+  await expect(member.getByLabel('开奖动画')).toHaveValue('own');
+  await click('保存草稿');
+  await expect(page.getByRole('alert')).toContainText('草稿保存失败');
+  await click('保存草稿');
+  await expect(page.getByText('暂无回信')).toBeVisible();
+  expect(keys[1]).toBe(keys[0]);
+  expect(campaign).toMatchObject({skin_id:1,letter:{body:letter}});
+  const originalTime = campaign.starts_at.replace(':00.000Z', ':43.500Z');
+  campaign.starts_at = originalTime;
+  await page.reload();
+  await member.getByLabel('开奖动画').selectOption('fire');
+  await page.getByRole('group',{name:'补签卡'}).getByLabel('中奖率').fill('30.25');
+  await member.getByLabel('中奖率').fill('2');
+  await member.getByLabel('总库存').fill('3');
+  listFailed = true;
+  await click('刷新数据');
+  await expect(page.getByText('读取活动失败')).toBeVisible();
+  listFailed = false;
+  newFirst = true;
+  await click('重试');
+  await expect(page.getByLabel('切换礼盒')).toContainText('其他活动');
+  await expect(page.getByLabel('切换礼盒')).toHaveValue('8');
+  await expect(member.getByLabel('总库存')).toHaveValue('3');
+  await click('保存修改');
+  await expect(page.getByRole('button',{name:'保存修改'})).toBeDisabled();
+  expect(campaign.prizes[0]).toMatchObject({rate:200,stock:3});
+  expect(campaign.prizes[1].rate).toBe(3025);
+  expect(campaign.starts_at).toBe(originalTime);
+  await click('仅超管可见');
+  await expect(page.getByRole('heading',{name:'仅超管可见'})).toBeVisible();
+  await click('发布给所有人');
+  const dialog = page.getByRole('dialog',{name:'确认发布礼盒'});
+  await expect(dialog).toContainText('2027-01-01 00:00');
+  await expect(dialog).toContainText('30.25%');
+  await expect(dialog).toContainText('37.76%');
+  expect(steps).toEqual(['admin_only']);
+  await page.screenshot({path:info.outputPath('gift-confirm.png'),animations:'disabled'});
+  await click('确认发布');
+  await expect(page.getByRole('heading',{name:'已发布'})).toBeVisible();
+  expect(steps).toEqual(['admin_only','published']);
+  stats.opened = 12; stats.drawn = 5; stats.average_score = 5; stats.replied = stats.topics.考试 = stats.topics.课表 = 1;
+  stats.prizes[0].issued = 1; stats.prizes[0].remaining = 2;
+  stats.prizes[2].issued = 4; stats.prizes[1].issued = 1; stats.prizes[1].remaining = 9999;
+  await click('刷新数据');
+  await expect(page.getByText('12 人',{exact:true})).toBeVisible();
+  await click('刷新名单');
+  await expect(page.getByText('№ 741951')).toBeVisible();
+  await click('刷新回信');
+  await expect(page.getByText('希望新学期能在课表里提前看到考试安排。')).toBeVisible();
+  await expect(page.getByRole('button',{name:'仅超管可见'})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.mouse.move(0,0);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await expect(page.locator('.toast.show')).toHaveCount(0);
+  await page.screenshot({path:info.outputPath('gift-admin.png'), fullPage:true});
+});

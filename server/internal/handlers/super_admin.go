@@ -298,6 +298,9 @@ func (h *SuperAdminHandler) DeleteUser(c *gin.Context) {
 		if err := tx.Delete(&user).Error; err != nil {
 			return err
 		}
+		if err := services.ClearGiftAccountData(tx, user.ID); err != nil {
+			return err
+		}
 		return models.DeleteLaundryAccountData(tx, user.ID)
 	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "数据库操作失败"})

@@ -459,6 +459,9 @@ func ExecuteDrawWithMode(db *gorm.DB, eventID uint, mode string) error {
 		if err := tx.Create(&winnerRecords).Error; err != nil {
 			return err
 		}
+		if err := services.SettleTimedGifts(tx, event, now); err != nil {
+			return err
+		}
 
 		sysUser, err := services.EnsureSystemUser(tx)
 		if err != nil {

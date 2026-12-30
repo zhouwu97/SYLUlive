@@ -13,6 +13,7 @@ import {AdminTickets} from './admin-tickets';
 import {AdminOverview,useAdminCounts} from './admin-overview';
 import {AdminCanteenModule} from './admin-canteen';
 import {AdminCampusCats} from './admin-campus-cats';
+import {AdminGifts} from './admin-gifts';
 import {AdminAcademicReviews,AdminAppealsAndRectification,AdminCompetitionsModule,AdminEmojiModeration,AdminFeaturedAndPins,AdminLotteryModule,AdminSecurityCenter,AdminTeamCollaboration} from './admin-governance';
 import {useMobile} from './mobile';
 import {ServerAvatar} from './server-avatar';
@@ -27,7 +28,7 @@ const queues:Record<string,[string,string,string]>={
   awards:['获奖核验','/api/admin/competition-awards/verifications','核对获奖证明材料后通过或驳回（超级管理员专属）。'],
 };
 const reportFilters:[string,string][]=[['pending','待处理'],['handled','已处理'],['ignored','已忽略'],['all','全部']];
-const superOnly=new Set(['awards','bots','users','releases','logs','lottery']);
+const superOnly=new Set(['awards','bots','users','releases','logs','gifts','lottery']);
 // 桌面端分组导航：[分组名, [模块 id, 名称, 图标]]；对照 App 管理处与超级管理员完整能力矩阵。
 const groups:[string,[string,string,string][]][]=[
   ['',[['overview','工作台','dashboard']]],
@@ -35,7 +36,7 @@ const groups:[string,[string,string,string][]][]=[
   ['内容审核',[['canteens','食堂管理','canteen'],['campus-cats','校园猫审核','image'],['themes','主题审核','palette'],['papers','试卷审核','file'],['teachers','教评与资料','profile'],['emoji','表情审核','palette'],['featured','精华与置顶','bookmark'],['awards','获奖核验','competition']]],
   ['站点运营',[['notices','公告','bell'],['sections','水帖版块','community'],['competitions','竞赛管理','competition'],['team','管理员协作','admin'],['metrics','AI 指标','trending']]],
   ['集成',[['integrations','助手授权','monitor']]],
-  ['超级管理员',[['users','用户管理','admin'],['bots','所属 AI','ai'],['lottery','抽奖管理','polls'],['releases','版本发布','phone'],['logs','操作日志','clock']]],
+  ['超级管理员',[['users','用户管理','admin'],['bots','所属 AI','ai'],['gifts','节日礼盒','gift'],['lottery','抽奖管理','polls'],['releases','版本发布','phone'],['logs','操作日志','clock']]],
 ];
 const allModules=groups.flatMap(([,items])=>items);
 export function Admin(){
@@ -80,6 +81,7 @@ export function Admin(){
     :tab==='emoji'?<AdminEmojiModeration/>
     :tab==='team'?<AdminTeamCollaboration/>
     :tab==='competitions'?<AdminCompetitionsModule/>
+    :tab==='gifts'?<AdminGifts key={auth.user.id}/>
     :tab==='lottery'?<AdminLotteryModule/>
     :queues[tab]?<Queue kind={tab}/>
     :managementTabs.some(([id])=>id===tab)?<Management kind={tab}/>

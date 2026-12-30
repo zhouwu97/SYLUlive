@@ -128,6 +128,8 @@ func newRouter(db *gorm.DB, cfg *config.Config, securityEvents *services.Securit
 		middleware.BodyLimitRule{Prefix: "/api/integrations/v1/bot/media", Limit: (4 << 20) + (64 << 10)},
 		middleware.BodyLimitRule{Prefix: "/api/emoji/submissions", Limit: services.EmojiPackMaxUploadBytes},
 		middleware.BodyLimitRule{Prefix: "/api/themes/submissions", Limit: services.ThemePackMaxRequestBodyBytes},
+		middleware.BodyLimitRule{Prefix: "/api/super/gift-skins", Limit: giftSkinBodyLimit},
+		middleware.BodyLimitRule{Prefix: "/api/super/gift-media", Limit: giftMediaBodyLimit},
 		middleware.BodyLimitRule{Prefix: "/api/exam-papers", Limit: services.ExamPaperMaxRequestBodySize},
 		middleware.BodyLimitRule{Prefix: "/api/admin/ai/knowledge/import", Limit: 9 << 20},
 		middleware.BodyLimitRule{Prefix: "/api/ai/schedule-import", Limit: handlers.ScheduleImportBodyLimit},

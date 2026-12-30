@@ -117,7 +117,7 @@ func RequestTraceMiddleware() gin.HandlerFunc {
 			if protocolCode := oauthProtocolErrorCode(c.Request.URL.Path, body); protocolCode != "" {
 				errorCode = protocolCode
 			} else {
-				body, errorCode = normalizeAPIError(status, body, requestID)
+				body, errorCode = normalizeAPIError(status, body, requestID, c.Request.URL.Path)
 			}
 			c.Set("error_code", errorCode)
 		}
@@ -179,7 +179,7 @@ func isAPIError(c *gin.Context, status int) bool {
 		!strings.Contains(strings.ToLower(c.Writer.Header().Get("Content-Type")), "text/event-stream")
 }
 
-func normalizeAPIError(status int, body []byte, requestID string) ([]byte, string) {
+func normalizeAPIError(status int, body []byte, requestID, path string) ([]byte, string) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
 		raw = nil
@@ -210,6 +210,9 @@ func normalizeAPIError(status int, body []byte, requestID string) ([]byte, strin
 		"code":       code,
 		"message":    message,
 		"request_id": requestID,
+	}
+	if path == "/api/gift" || strings.HasPrefix(path, "/api/gift/") || strings.HasPrefix(path, "/api/super/gift") {
+		payload["error"] = message
 	}
 	if details := collectErrorDetails(raw); len(details) > 0 {
 		payload["details"] = details

@@ -226,7 +226,7 @@ func (s *CheckInCompensationService) Claim(userID, campaignID uint, checkInDate,
 			}
 		}
 		if err := tx.Create(&models.UserExperienceLedger{
-			UserID: userID, SourceType: "checkin_compensation", SourceID: claim.ID, Delta: eligibility.ExpReward,
+			UserID: userID, SourceType: models.ExperienceSourceCheckInCompensation, SourceID: claim.ID, Delta: eligibility.ExpReward,
 			Reason: fmt.Sprintf("签到补偿：%s（%s）", campaign.Title, FormatCheckInDate(checkInDate)),
 		}).Error; err != nil {
 			return err

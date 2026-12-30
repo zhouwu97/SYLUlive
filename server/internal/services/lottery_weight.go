@@ -1,26 +1,12 @@
 package services
 
+var userLevelMinimum = [...]int{0, 50, 150, 500, 1000, 2500, 5000, 8000}
+
 func CalculateUserLevel(exp int) int {
-	if exp >= 8000 {
-		return 8
-	}
-	if exp >= 5000 {
-		return 7
-	}
-	if exp >= 2500 {
-		return 6
-	}
-	if exp >= 1000 {
-		return 5
-	}
-	if exp >= 500 {
-		return 4
-	}
-	if exp >= 150 {
-		return 3
-	}
-	if exp >= 50 {
-		return 2
+	for i := len(userLevelMinimum) - 1; i > 0; i-- {
+		if exp >= userLevelMinimum[i] {
+			return i + 1
+		}
 	}
 	return 1
 }

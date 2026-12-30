@@ -1,5 +1,6 @@
 // 24px 圆角图标体系。淡填充只用于功能图标，操作状态由控件自身表达。
 export const paths: Record<string, string> = {
+  gift: '<path data-tone d="M4 11h16v10H4z"/><rect x="2.5" y="7" width="19" height="4.5" rx="1.5"/><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M12 7v14M12 7C10 0 5 1.5 6 5c.4 1.4 2 2 6 2Zm0 0c2-7 7-5.5 6-2-.4 1.4-2 2-6 2Z"/>',
   dashboard: '<path data-tone d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9l-7-6z"/><path d="m3 11 7.6-7a2 2 0 0 1 2.8 0L21 11M5 10v9a2 2 0 0 0 2 2h3v-6h4v6h3a2 2 0 0 0 2-2v-9"/>',
   community: '<path data-tone d="M3 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8l-5 3z"/><path d="M3 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8l-5 3V5ZM8 7h4m-4 4h6M9 18h7l5 3V10a2 2 0 0 0-2-2"/>',
   messages: '<rect data-tone x="3" y="5" width="18" height="14" rx="4"/><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m4 7 6.3 5a2.8 2.8 0 0 0 3.4 0L20 7"/>',

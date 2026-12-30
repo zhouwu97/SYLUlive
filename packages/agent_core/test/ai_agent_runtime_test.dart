@@ -11,6 +11,95 @@ Data _call(String name, Data args, {String? id}) => {
 
 void main() {
   group('只读分批', () {
+    for (final variant in [
+      'calculate',
+      'duplicate',
+      'closed',
+      'over',
+      'read_file',
+      'unknown',
+    ]) {
+      test('八项验算只回传已执行项，越界项 $variant', () async {
+        final budget = AgentBudget();
+        final before = budget.remainingTools;
+        Data call(int n) =>
+            _call('calculate', {'expression': '$n*2'}, id: 'n$n');
+        final request = AgentRuntime(
+          tools: [
+            ReadTool(
+              toolSchema('calculate', '本机验算', {
+                'expression': {'type': 'string'},
+              }),
+              '本机验算',
+              (a) => jsonEncode({
+                'value':
+                    int.parse((a['expression'] as String).split('*').first) * 2,
+              }),
+              allowPartialBatch: true,
+            ),
+            ReadTool(
+              toolSchema('read_file', '读取', {}),
+              '读取',
+              (_) => fail('混合批次不得执行'),
+              allowPartialBatch: true,
+            ),
+          ],
+          budget: budget,
+          onTool: (_) {},
+          onStage: (_) {},
+          active: () => true,
+          offered: (name) => variant != 'closed',
+          validate: (_, _) {},
+          maxSteps: 3,
+          model: (history, _, round) async {
+            if (round == 0) {
+              final answer = Completion()
+                ..text = '本批不应回放'
+                ..reasoning = '本批不应回放'
+                ..calls.addAll({
+                  for (var n = 1; n <= (variant == 'over' ? 13 : 8); n++)
+                    n - 1: call(n),
+                });
+              if (variant == 'duplicate') {
+                answer.calls[7]!['id'] = 'n1';
+              } else if (!const [
+                'calculate',
+                'closed',
+                'over',
+              ].contains(variant)) {
+                answer.calls[7] = _call(variant, {}, id: 'n8');
+              }
+              return answer;
+            }
+            final results = history.where((m) => m['role'] == 'tool');
+            if (round == 1) {
+              expect(history.first['tool_calls'], hasLength(6));
+              expect(jsonEncode(history), isNot(contains('本批不应回放')));
+              expect(jsonEncode(history), isNot(contains('"n7"')));
+              expect(history.last['content'], contains('末尾 2 项未执行'));
+              expect(history.last['content'], contains('补算'));
+              expect(history.last['role'], isNot('tool'));
+              expect(budget.remainingTools, before - 6);
+              return Completion()..calls.addAll({0: call(7), 1: call(8)});
+            }
+            expect(results.map((e) => e['tool_call_id']), [
+              for (var n = 1; n <= 8; n++) 'n$n',
+            ]);
+            expect(results.map((e) => jsonDecode(e['content'])['value']), [
+              for (var n = 1; n <= 8; n++) n * 2,
+            ]);
+            return Completion()..text = '完成';
+          },
+        ).execute([]);
+        if (variant == 'calculate') {
+          expect((await request).text, '完成');
+          expect(budget.remainingTools, before - 8);
+        } else {
+          await expectLater(request, throwsA(isA<AiEndpointException>()));
+          expect(budget.remainingTools, before);
+        }
+      });
+    }
     for (final extra in ['read_file', 'probe', 'unavailable', 'duplicate']) {
       test('附件请求过多时保留成对回执，越界项 $extra', () async {
         final reads = <int>[];

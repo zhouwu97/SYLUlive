@@ -474,7 +474,8 @@ class AgentRuntime {
         }
         if (omitted > 0) {
           final notice =
-              '本轮每批最多 $maxToolsPerRound 个工具。末尾 $omitted 项未执行，先核对已返回的正文，再按需分批补读缺少的部分。';
+              '本轮每批最多 $maxToolsPerRound 个工具。末尾 $omitted 项未执行（从第 ${maxToolsPerRound + 1} 项起）。'
+              '请只依据已返回的结果。仍需核对且工具可用时，可分批补查或补算。';
           history.add({'role': 'user', 'content': notice});
           omitted = 0;
         }
@@ -510,13 +511,14 @@ class AgentRuntime {
         ];
       }
       if (calls.length > maxToolsPerRound) {
-        // 只允许独立的本地读取分批；不扩大执行、消息、权限或总调用预算。
-        // 先检查整批身份，包含任何其他工具就一项也不执行。
+        // 纯本地验算与附件读取分别分批，不能把混入其他工具的请求截成可执行的前缀。
+        final calculation = calls.first['function']['name'] == 'calculate';
         if (maxToolsPerRound <= 0 ||
             calls.length > 12 ||
             !calls.every((call) {
               final name = call['function']['name'] as String;
-              return _registry[name] is ReadTool &&
+              return (name == 'calculate') == calculation &&
+                  _registry[name] is ReadTool &&
                   (_registry[name] as ReadTool).allowPartialBatch &&
                   offered?.call(name) != false;
             })) {

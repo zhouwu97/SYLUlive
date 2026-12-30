@@ -1,7 +1,9 @@
 // Copyright (c) 2026 SYLUlive
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
-// Trace v1.0.0。两个宿主独立锁定，同步流程见 docs/trace-contract-v1.md。
+// Trace v1.2.0。两个宿主独立锁定，同步流程见 docs/trace-contract-v1.md。
 part of 'trace_lesson.dart';
+
+const _maxArrayCells = 24;
 
 TraceLesson? _parseTrace(String source, {required bool supportsSelfLoops}) {
   if (source.length > 32768) return null;
@@ -70,6 +72,9 @@ class TraceCase {
   final bool directed;
   final List<TraceStep> steps;
 
+  // 只有未指定标签的序列可以在初始范围之外新增位置。
+  String labelAt(int index) => index < labels.length ? labels[index] : '';
+
   static TraceCase _parse(Object? item, String kind, Object? columns) {
     final graph = kind == 'graph';
     final table = kind == 'table';
@@ -81,14 +86,15 @@ class TraceCase {
       if (table) 'cols',
       if (graph) ...['edges', 'directed'],
     });
-    final max = graph ? 10 : (table ? 64 : 24);
-    final initial = _cells(row['initial'], 1, max);
+    final variable = kind == 'array' && !row.containsKey('labels');
+    final max = graph ? 10 : (table ? 64 : _maxArrayCells);
+    final initial = _cells(row['initial'], variable ? 0 : 1, max);
     final n = initial.length;
     if (columns != null && row.containsKey('cols') && columns != row['cols']) {
       throw const FormatException();
     }
     final cols = table ? (row['cols'] ?? columns) : n;
-    if (cols is! int || cols < 1 || (table && cols > 8) || n % cols != 0) {
+    if (cols is! int || table && (cols < 1 || cols > 8 || n % cols != 0)) {
       throw const FormatException();
     }
     final labels = row.containsKey('labels')
@@ -110,9 +116,17 @@ class TraceCase {
     final steps = <TraceStep>[];
     var previous = initial;
     for (final value in _list(row['steps'], 1, 40)) {
-      final frame = TraceStep._parse(value, previous, edges.length);
+      final frame = TraceStep._parse(
+        value,
+        previous,
+        edges.length,
+        fixedLength: variable ? null : n,
+      );
       steps.add(frame);
       previous = frame.values;
+    }
+    if (initial.isEmpty && steps.every((step) => step.values.isEmpty)) {
+      throw const FormatException();
     }
     final name = _cell(row['name'] ?? '示例');
     if (name.isEmpty) throw const FormatException();
@@ -149,7 +163,12 @@ class TraceStep {
   final List<int> active, links, answers;
   final String ask, why;
 
-  static TraceStep _parse(Object? item, List<String> previous, int edgeCount) {
+  static TraceStep _parse(
+    Object? item,
+    List<String> previous,
+    int edgeCount, {
+    required int? fixedLength,
+  }) {
     final row = _fields(item, const {
       'values',
       'active',
@@ -159,13 +178,16 @@ class TraceStep {
       'choices',
       'answer',
     });
-    final n = previous.length;
-    final values = _cells(row['values'], n, n);
+    final values = _cells(
+      row['values'],
+      fixedLength ?? 0,
+      fixedLength ?? _maxArrayCells,
+    );
     final active = row.containsKey('active')
-        ? _indices(row['active'], n)
+        ? _indices(row['active'], values.length)
         : List<int>.unmodifiable([
-            for (var i = 0; i < n; i++)
-              if (previous[i] != values[i]) i,
+            for (var i = 0; i < values.length; i++)
+              if (i >= previous.length || previous[i] != values[i]) i,
           ]);
     final links = _indices(row['links'] ?? const [], edgeCount);
     final why = _text(row['why'], 600);
@@ -205,6 +227,7 @@ class TracePlayer {
   TraceStep? get next => done ? null : current.steps[step];
   TraceStep? get revealed => step == 0 ? null : current.steps[step - 1];
   int? get guess => _guess;
+  bool get needsChoice => _guess == null && next?.choices.isNotEmpty == true;
   int? get prediction => step == 0 ? null : _history.last;
   bool? get correct =>
       prediction == null ? null : revealed!.answers.contains(prediction);
@@ -222,7 +245,7 @@ class TracePlayer {
   }
 
   void advance() {
-    if (done) return;
+    if (done || needsChoice) return;
     _history.add(_guess);
     _guess = null;
   }

@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show PointMode, ImageByteFormat;
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart'
@@ -62,7 +61,7 @@ class FigureHost extends InheritedWidget {
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
   final void Function(String, int)? onFigure;
-  final void Function(String, StudyIntent)? onStudy;
+  final void Function(String, StudyIntent, int)? onStudy;
   static FigureHost? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FigureHost>();
 
@@ -187,7 +186,7 @@ class _FigureViewState extends State<FigureView> {
     if (ask == null) return;
     button.findAncestorStateOfType<_FigureFrameState>()?.close();
     if (intent != null && host?.onStudy != null) {
-      host!.onStudy!(question, intent);
+      host!.onStudy!(question, intent, _offset);
     } else if (intent == null && host?.onFigure != null) {
       host!.onFigure!(question, _offset);
     } else {
@@ -201,16 +200,10 @@ class _FigureViewState extends State<FigureView> {
   // 一条回答可以有多个相同题组，滑杆也可以在同一位置换题。
   // 仅在该位置内容改变时计算一次标识。历史里不另存题目、答案或表单输入。
   String _studyKey(String position, FigureNode node) {
-    final content = jsonEncode(node.type == 'plan'
-        ? node.props['tasks']
-        : [
-            for (final q in node.props['items'] as List<LessonQuestion>)
-              [q.question, q.answers, q.correct, q.explanation]
-          ]);
+    final content = studyNodeContent(node);
     final previous = _studyKeys[position];
     if (content == previous?.content) return previous!.key;
-    final key =
-        '$position:${node.type}:${sha256.convert(utf8.encode(content))}';
+    final key = studyNodeKey(position, node.type, content);
     _studyKeys[position] = (content: content, key: key);
     return key;
   }
@@ -222,7 +215,8 @@ class _FigureViewState extends State<FigureView> {
     final canAsk = !widget.preview && FigureHost.of(context)?.onAsk != null;
     final position = '$_offset/${node.path}';
     final slot = _studyKey(position, node);
-    final legacy = result!.state.isEmpty ? position : null;
+    final exam = node.props['mode'] == 'exam';
+    final legacy = !exam && result!.state.isEmpty ? position : null;
     void record(List<int> values) {
       if (progress == null) return;
       progress.values[slot] = values;
@@ -248,6 +242,7 @@ class _FigureViewState extends State<FigureView> {
     return LessonQuiz(
         key: ValueKey(slot),
         questions: items,
+        exam: exam,
         onComplete: record,
         initialMistakes: progress?._restore(slot, items.length, legacy: legacy),
         onQuestion: !canAsk

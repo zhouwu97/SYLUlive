@@ -272,12 +272,52 @@ class _Parser extends _Lexer {
   List<_Block> _blocks() {
     final body = <_Block>[];
     try {
+      if (_scopes.length == 1 && starts('@')) _readHeader(body);
       _readBlocks(body);
     } on FigureLangException {
       if (!prefix) rethrow;
       pos = end;
     }
     return body;
+  }
+
+  List<_Declaration> _readDeclarations() {
+    final state = eat('state');
+    if (!state) expect('const');
+    final declarations = <_Declaration>[];
+    do {
+      spaces();
+      final start = pos;
+      final name = identifier();
+      _declare(name, start, state: state);
+      expect('=');
+      declarations.add(_Declaration(start, state, name, _expression()));
+    } while (eat(','));
+    return declarations;
+  }
+
+  // 只在围栏起始处兼容一行一组的声明。使用原来的词法作用域、声明和
+  // 表达式解析器，保留源位置。行尾截住表达式，避免把下一行的 < 当比较。
+  void _readHeader(List<_Block> body) {
+    while (take('@')) {
+      final line = code.indexOf('\n', pos);
+      if (line < 0) fail('声明后需要另起一行写组件');
+      final limit = end;
+      end = pos + code.substring(pos, line).trimRight().length;
+      try {
+        final declarations = _readDeclarations();
+        eat(';');
+        if (pos < end) fail('声明行含多余内容');
+        body.addAll(declarations);
+      } finally {
+        end = limit;
+      }
+      pos = line + 1;
+      spaces();
+    }
+    if (!starts('<') || _Lexer._tag.matchAsPrefix(code, pos + 1) == null) {
+      fail('声明后需要组件');
+    }
   }
 
   void _readBlocks(List<_Block> body) {
@@ -292,17 +332,7 @@ class _Parser extends _Lexer {
         body.add(_element(at));
       } else if (take('{')) {
         if (take('@')) {
-          final state = eat('state');
-          if (!state) expect('const');
-          final declarations = <_Declaration>[];
-          do {
-            spaces();
-            final start = pos;
-            final name = identifier();
-            _declare(name, start, state: state);
-            expect('=');
-            declarations.add(_Declaration(start, state, name, _expression()));
-          } while (eat(','));
+          final declarations = _readDeclarations();
           expect('}');
           body.addAll(declarations);
         } else if (take('#')) {

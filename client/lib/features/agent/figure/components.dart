@@ -13,7 +13,7 @@ const _paint = '$_commonPaint transform $_markers';
 const _textStyle = 'fontSize fontWeight textAnchor dominantBaseline';
 const _svgText = 'x y dx dy $_textStyle';
 const _figures = {
-  'plot': 'x y curves marks guides',
+  'plot': 'x y curves marks guides span',
   'plane': 'points segments vectors lengths circles angles polygons tones',
   'tiles':
       'values matrix index arcs highlight pointer from result focus pending tones',
@@ -66,7 +66,7 @@ const _tags = {
   'date': '$_control min max',
   'timer': 'label minutes seconds',
   'lab': 'kind',
-  'quiz': 'items',
+  'quiz': 'items mode',
   'plan': 'tasks',
   'svg': 'viewBox width height $_paint $_svgText',
   'metric': 'label value digits unit accent color',

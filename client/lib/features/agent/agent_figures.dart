@@ -135,11 +135,13 @@ const expiredAgentFigure = '〔本轮数据图未保留，需要时请重新查�
   return (source: source, bindings: bindings);
 }
 
-String archivedAgentAnswer(String text) => replaceFigures(
-    text,
-    (block) => _historyTemplate(block.body) == null
-        ? expiredAgentFigure
-        : text.substring(block.start, block.end));
+String archivedAgentAnswer(String text, {Map<int, int>? retainedOffsets}) =>
+    replaceFigures(
+        text,
+        (block) => _historyTemplate(block.body) == null
+            ? expiredAgentFigure
+            : text.substring(block.start, block.end),
+        retainedOffsets: retainedOffsets);
 
 class AgentFigures {
   AgentFigures(this.enabled);

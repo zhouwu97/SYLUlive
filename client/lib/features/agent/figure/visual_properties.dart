@@ -63,6 +63,9 @@ extension _VisualProperties on _Runtime {
         }
       case 'quiz':
         tick(at, 12000);
+        if (p.containsKey('mode') && p['mode'] != 'exam') {
+          invalid('mode', '整卷测验用 exam，逐题反馈时省略');
+        }
         try {
           p['items'] =
               _list(p['items'], at, 10, 1).map(LessonQuestion.parse).toList();

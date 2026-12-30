@@ -182,6 +182,38 @@ bool _tile(FigureNode node) =>
         node.str('title').isNotEmpty ||
         node.props.containsKey('tone'));
 
+// 改字号或键盘挤窄可用区域时，只让输入框换行，不重建正在编辑的文本和焦点。
+Widget _numberFields(FigureNode n, List<Widget> fields, double gap) {
+  final requested = n.type == 'grid'
+      ? n.number('columns', 2).toInt().clamp(1, 24)
+      : fields.length;
+  final unit =
+      n.children.map((v) => v.str('unit').runes.length).reduce(math.max);
+  return LayoutBuilder(
+    builder: (context, bounds) {
+      final scale = MediaQuery.textScalerOf(context);
+      // 输入框两侧内边距、约八位数字和单位。
+      final minWidth =
+          26 + scale.scale(15.5) * 4.5 + math.min(88, scale.scale(13) * unit);
+      final available = bounds.hasBoundedWidth
+          ? bounds.maxWidth
+          : (minWidth + gap) * requested - gap;
+      final columns =
+          ((available + gap) / (minWidth + gap)).floor().clamp(1, requested);
+      final width = (available - gap * (columns - 1)) / columns;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        crossAxisAlignment: WrapCrossAlignment.end,
+        children: [
+          for (final field in fields)
+            SizedBox(key: field.key, width: width, child: field),
+        ],
+      );
+    },
+  );
+}
+
 Widget _grid(FigureNode n, List<Widget> children, double gap) {
   final count = n.number('columns', 2).toInt().clamp(1, 24);
   if (n.children.isNotEmpty && n.children.every(_tile)) {
@@ -353,7 +385,17 @@ Widget _box(BuildContext context, FigureNode n, List<Widget> children) {
       ),
     ...children,
   ];
-  Widget child = n.type == 'grid' ? _grid(n, body, gap) : _flow(n, body, gap);
+  final numberFields = (n.type == 'row' || n.type == 'grid') &&
+      n.children.length > 1 &&
+      !n.props.containsKey('height') &&
+      !n.props.containsKey('size') &&
+      !n.props.containsKey('wrap') &&
+      n.children.every((v) => v.type == 'input' && v.str('type') == 'number');
+  Widget child = numberFields
+      ? _numberFields(n, body, n.props.containsKey('gap') ? gap : 8)
+      : n.type == 'grid'
+          ? _grid(n, body, gap)
+          : _flow(n, body, gap);
   if (tone == null && bg != null && bg.a > .75) {
     final ink =
         bg.computeLuminance() < .35 ? Colors.white : const Color(0xff20242a);

@@ -530,6 +530,8 @@ func TestDeviceAgentAccess(t *testing.T) {
 	}
 	require.Equal(t, h.cfg.AIChatModel, d.Model)
 	require.Equal(t, "medium", d.MaxReasoningEffort)
+	require.True(t, d.FileOverview)
+	require.Contains(t, w.Body.String(), `"calculate":true`)
 	w = httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint(1))
@@ -664,7 +666,27 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 		{"file_table", `{"columns":[2],"limit":201}`, "{}"},
 		{"file_table", `{"columns":[2],"path":"file"}`, "{}"},
 		{"file_stats", `{"group":1}`, "{}"},
+		{"calculate", "{}", "{}"},
+		{"calculate", `{"expression":""}`, "{}"},
+		{"calculate", `{"expression":2}`, "{}"},
+		{"calculate", `{"expression":"1+1","path":"local"}`, "{}"},
+		{"calculate", `{"expression":"` + strings.Repeat("1+", 128) + `1"}`, "{}"},
+		{"calculate", `{"expression":"token=fake"}`, "{}"},
+		{"calculate", `{"expression":"2+1"}`, `{"value":1,"access_token":"fake"}`},
+		{"calculate", `{"expression":"2+1"}`, `{"value":1e900}`},
+		{"calculate", `{"expression":"2+1"}`, `{"value":"bad"}`},
 		{"read_file", `{"part":1,"path":"file"}`, "{}"},
+		{"read_file", `{"view":"overview"}`, "{}"},
+		{"read_file", `{"part":0,"view":"text"}`, "{}"},
+		{"read_file", `{"part":50001,"view":"overview"}`, "{}"},
+		{"read_file", `{"part":1,"view":"text","offset":-1}`, "{}"},
+		{"read_file", `{"part":1,"view":"text","offset":2000001}`, "{}"},
+		{"read_file", `{"part":1,"view":"other"}`, "{}"},
+		{"read_file", `{"part":1,"view":true}`, "{}"},
+		{"read_file", `{"part":1,"view":null}`, "{}"},
+		{"read_file", `{"part":1,"view":"overview","path":"file"}`, "{}"},
+		{"read_file", `{"part":1,"view":"overview"}`, `{"items":[{"access_token":"fake"}]}`},
+		{"search_file", `{"query":"章节","view":"overview"}`, "{}"},
 		{"search_file", `{"part":1}`, "{}"},
 		{"get_dryer_status", "{}", `{"items":[{"deviceCode":"fake"}]}`},
 		{"get_dryer_status", "{}", `{"shop":"00000000-0000-0000-0000-000000000001"}`},
@@ -680,6 +702,22 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 	} {
 		body := fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"查一下"},{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":%q,"arguments":%q}}]},{"role":"tool","tool_call_id":"q","content":%q}]}`, tc.name, tc.args, tc.result)
 		t.Run(tc.name, func(t *testing.T) { reject(t, body) })
+	}
+	for _, schema := range []string{
+		`"query":{"type":"string"}`,
+		`"expression":{"type":"number"}`,
+		`"expression":{"type":"string","minLength":1,"maxLength":257}`,
+	} {
+		reject(t, fmt.Sprintf(calculationSchema, schema))
+	}
+	for _, extra := range []string{
+		`"path":{"type":"string"}`,
+		`"view":{"type":"integer","enum":["text","overview"]}`,
+		`"view":{"type":"string","enum":[]}`,
+		`"view":{"type":"string","enum":["text","other"]}`,
+		`"view":{"type":"string","enum":["text","overview"],"token":"fake"}`,
+	} {
+		reject(t, fmt.Sprintf(deviceReadSchema, ","+extra))
 	}
 	for _, fields := range []string{
 		`"messages":[]`,
@@ -704,6 +742,68 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 	var n int64
 	require.NoError(t, db.Model(&models.AIQuotaEntry{}).Count(&n).Error)
 	require.Zero(t, n)
+}
+
+const calculationSchema = `{"model":"gpt-5.4","messages":[{"role":"user","content":"数值核对"}],
+	"tools":[{"type":"function","function":{"name":"calculate","parameters":{
+		"type":"object","required":["expression"],"additionalProperties":false,"properties":{%s}
+	}}}]}`
+
+func TestDeviceAgentCalculate(t *testing.T) {
+	h, _ := deviceFixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, deviceReply)
+	})
+	task := uuid.NewString()
+	ask := func(body string) {
+		t.Helper()
+		w := deviceRequest(h, 1, "POST", "", task, body)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+	ask(fmt.Sprintf(calculationSchema, `"expression":{"type":"string","minLength":1,"maxLength":256}`))
+	for _, result := range []string{`{"value":0.3125}`, `{"value":0.3125,"figure_ref":"data_1_calculate"}`, `{"error":"请检查除数"}`} {
+		ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"验算"},
+			{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"calculate","arguments":%q}}]},
+			{"role":"tool","tool_call_id":"q","content":%q}]}`, `{"expression":"5/16"}`, result))
+	}
+}
+
+const deviceReadSchema = `{"model":"gpt-5.4","messages":[{"role":"user","content":"核对附件"}],
+	"tools":[{"type":"function","function":{"name":"read_file","parameters":{
+		"type":"object","required":["part"],"additionalProperties":false,
+		"properties":{"part":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}%s}
+	}}}]}`
+
+func TestDeviceAgentReadFile(t *testing.T) {
+	requests := make(chan []byte, 1)
+	h, _ := deviceFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		requests <- body
+		io.WriteString(w, deviceReply)
+	})
+	task := uuid.NewString()
+	ask := func(body string) {
+		t.Helper()
+		w := deviceRequest(h, 1, "POST", "", task, body)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		expected := `{"reasoning_effort":"medium","stream":false,` + body[1:]
+		require.JSONEq(t, expected, string(<-requests))
+	}
+	ask(fmt.Sprintf(deviceReadSchema, ""))
+	ask(fmt.Sprintf(deviceReadSchema, `,"view":{"type":"string","enum":["text","overview"]}`))
+	// 收尾时撤下工具，历史仍包含已授权的调用与本机回执。
+	for _, tc := range []struct{ args, result string }{
+		{`{"part":1,"offset":42}`, `{"items":[{"text":"正文"}]}`},
+		{`{"part":1,"view":"overview"}`, `{"view":"overview","items":[{"part":1,"excerpt":"摘要"}]}`},
+		{`{"part":50000,"offset":2000000,"view":"text"}`, `{"items":[]}`},
+		{`{"part":1,"offset":1,"view":"overview"}`, `{"error":"概览不能带段内偏移"}`},
+	} {
+		ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"核对附件"},
+			{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"read_file","arguments":%q}}]},
+			{"role":"tool","tool_call_id":"q","content":%q}]}`, tc.args, tc.result))
+	}
 }
 
 func TestDeviceAgentCampusFollowUp(t *testing.T) {

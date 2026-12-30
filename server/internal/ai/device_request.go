@@ -48,8 +48,9 @@ var deviceInputs = map[string]map[string]deviceArgument{
 	"get_dryer_status":   {"scan": func(v any) bool { _, ok := v.(bool); return ok }},
 	"get_campus_polls":   {"sort": deviceEnum("latest", "ending"), "category": deviceEnum("all", "campus_life", "study", "activity", "other")},
 	"get_lottery_status": {},
-	"read_file":          {"part": deviceInteger(1, 50000), "offset": deviceInteger(0, 2000000)},
+	"read_file":          {"part": deviceInteger(1, 50000), "offset": deviceInteger(0, 2000000), "view": deviceEnum("text", "overview")},
 	"search_file":        {"part": deviceInteger(1, 50000), "query": deviceText(96)},
+	"calculate":          {"expression": deviceText(256)},
 	"search_policies":    {"query": deviceText(500)},
 	"load_skill":         {"id": deviceText(64)},
 	"file_stats":         {"value": deviceColumn, "group": deviceColumn},
@@ -112,7 +113,7 @@ func safeAgentData(data any, dorm bool) bool {
 }
 
 func (a *DeviceAgent) allowsTool(name string) bool {
-	return a.defaults.Tools[name] != "" || name == "load_skill" || name == "read_file" || name == "search_file"
+	return a.defaults.Tools[name] != "" || name == "load_skill" || name == "read_file" || name == "search_file" || (name == "calculate" && a.defaults.Calculate)
 }
 
 func decodeDeviceField(data []byte, target any) bool {
@@ -141,7 +142,25 @@ func validDeviceInput(name string, args map[string]any, schema bool) bool {
 		return args["value"] != nil
 	case "file_table":
 		return args["columns"] != nil
+	case "calculate":
+		if schema {
+			field, _ := args["expression"].(map[string]any)
+			return field["type"] == "string" && field["minLength"] == json.Number("1") && field["maxLength"] == json.Number("256")
+		}
+		return args["expression"] != nil
 	case "read_file":
+		if raw, exists := args["view"]; schema && exists {
+			view, _ := raw.(map[string]any)
+			options, _ := view["enum"].([]any)
+			if view["type"] != "string" || len(options) == 0 {
+				return false
+			}
+			for _, option := range options {
+				if !rules["view"](option) {
+					return false
+				}
+			}
+		}
 		return args["part"] != nil
 	case "search_file", "search_policies":
 		return args["query"] != nil
@@ -239,6 +258,33 @@ func validDeviceResult(tool string, content any) bool {
 	case map[string]any, []any:
 	default:
 		return false
+	}
+	if tool == "calculate" {
+		obj, _ := result.(map[string]any)
+		if message, ok := obj["error"].(string); ok {
+			return len(obj) == 1 && deviceText(256)(message) && safeAgentData(message, false)
+		}
+		n, _ := obj["value"].(json.Number)
+		value, err := n.Float64()
+		if err != nil || value < -1e100 || value > 1e100 || (value != 0 && value > -1e-100 && value < 1e-100) {
+			return false
+		}
+		// 可视化和本轮复用会在数值旁附带引用或来源提示。
+		for key, field := range obj {
+			switch key {
+			case "value":
+			case "figure_ref", "reminder":
+				if !deviceText(256)(field) {
+					return false
+				}
+			case "reused":
+				if field != true {
+					return false
+				}
+			default:
+				return false
+			}
+		}
 	}
 	if tool == "_guga_invalid" {
 		obj, _ := result.(map[string]any)

@@ -630,7 +630,9 @@ FEED-H1 加固：
 
 以下接口均要求本站登录，依次检查 `AI_AGENT_DEVICE_ENABLED`（默认关闭）、`AI_AGENT_DEVICE_USER_IDS`（逗号分隔，空名单放行所有登录账号）和有效教务配置（`models.HasAcademicConfig`）。端侧开关独立于 `AI_ENABLED`、`AI_AGENT_ENABLED`。拒绝时返回 403，错误码依次为 `agent_disabled`、`agent_not_allowed`、`agent_edu_required`。收到最后一种错误时引导绑定教务。
 
-- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、max_reasoning_effort、tools、skills、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。skills 按本次可用工具生成指引，不授予权限。预算含 timeout_seconds、max_rounds、max_tools_per_round、max_calls 和可选的 context_tokens（默认 32768，供 App 选择上下文，旧版本可忽略）。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+- `GET /api/ai/agent/config?client_version=1.7.21&tools=get_schedule,get_exams` 接受三段数字版本和逗号分隔或重复传入的 tools。版本不符合要求返回 403 和 `agent_version_required`。成功返回 min_client_version、system_prompt、model、max_reasoning_effort、file_overview、calculate、tools、skills、budget、remaining、reset_at、unlimited。tools 是已启用且客户端支持的名称到说明的映射。skills 按本次可用工具生成指引，不授予权限。预算含 timeout_seconds、max_rounds、max_tools_per_round、max_calls 和可选的 context_tokens（默认 32768，供 App 选择上下文，旧版本可忽略）。配置源见 [嵌入文件](internal/ai/agentconfig/default.json)。
+  - 顶层可选布尔字段 `file_overview` 为 `true` 时，内置代理支持 `read_file` 的 `view` 参数。旧客户端可忽略此字段。字段缺失或为 `false` 时，客户端只声明和发送 `part` 与可选的 `offset`。该能力不授予附件访问权。
+  - 顶层可选布尔字段 `calculate` 为 `true` 时，内置代理允许同名只读工具。缺失或关闭时不声明该工具。用户自配接口可直接使用本机验算。旧客户端忽略此字段。
   - `max_reasoning_effort` 固定为 `medium`，仅约束内置 AI。用户使用自己的 API 时仍需通过配置准入，手机直接向所选接口发送模型请求，不向本站提交 API Key，不调用本站模型代理，不占用内置额度。
   - 客户端声明支持的工具，服务端另按 `CAMPUS_CATS_ENABLED` 筛选图鉴。所有查询仍遵循业务页的账号、可见性和授权。配置响应不授予本机访问权，服务端不代查学校、U净或胖乖。旧客户端只声明 `get_laundry_status` 时仍下发共享状态说明。协商到吹风或热水工具后下发新版洗衣参数指引及宿舍设备技能。新客户端连接旧服务端时不注册未下发的工具。
   - `get_erke` 兼容空对象。单问二课直接使用此工具。可传字符串 `year`（学年或起始年份）、`category`（分项名或 A 至 E 代码）和 `query`（本人参加过的活动名关键词），分别最多 16、32、80 个字符。续页保留原条件，将返回的 `next_offset` 传给 `offset`（0–10000 整数）。区分毕业累计、学年要求和分项缺口，筛选活动不改变总分。未同步或不完整时按返回的页面引导本人核对，不把缺项算作零。没有开放活动报名工具。
@@ -642,6 +644,8 @@ FEED-H1 加固：
 - `GET /api/ai/agent/policies?query=转专业 条件` 检索随服务端发布的学校规定原文，关键词去除首尾空白后须为 1–500 个字符，越界返回 400 和 `agent_invalid_request`。返回 `items`，每项含 `title`、`effective_from`（未知时省略）和 `text`，最多四段，没有匹配时为空数组。不计任务额度。
 - `POST /api/ai/agent/completions` 使用 OpenAI Chat Completions JSON，最大 8 MiB。model 必须匹配 AI_CHAT_MODEL。同一任务的每次请求使用相同的 `X-Agent-Task-Id` UUID。模型或任务 ID 错误返回 400，超长返回 413。服务端通过 AI_BASE_URL 和 AI_API_KEY 请求中转站。流式请求强制开启 stream_options.include_usage，并逐块转发 SSE。上游 429 保留 Retry-After。
   - 占用额度前检查非空消息、当前开放的工具名、工具参数和结果配对。拒绝越界的校园及附件查询、凭据字段、宿舍楼栋和订单编号、已知设备码格式及远程图片。消息正文和工具数据另检查明确的明文凭据赋值及扫码链接。用户图片仅接受内嵌 JPEG，尺寸上限为每边 4096 像素。非法请求返回 400 和 `agent_invalid_request`，不调用上游。历史与收尾请求可以保留已授权的成对查询，省略当前轮工具声明。客户端拦截的无效调用用 `_guga_invalid`、空参数和仅含 `error` 的结果配对，不回传原参数。该标记不能注册成工具。
+  - `read_file` 读取本人当轮选择的长文档。`part` 为 1–50000 的整数，`offset` 为 0–2000000 的整数。可选的 `view` 枚举为 `text`（默认，读取正文）和 `overview`（从指定段起概览，省略偏移或传 0）。实际范围和授权由 App 复核，概览带非零偏移时由 App 返回错误回执。
+  - `calculate` 只接收 `expression` 字符串（1–256 个字符）。App 本机按双精度验算，支持十进制、科学记数、四则、幂、括号、`pi`、`π`、`e`、常用初等函数和弧度制三角函数。嵌套最多 24 层，最多 96 个表达式节点，非零值绝对值限制为 1e-100 至 1e100。成功返回数值 `value`，错误返回 `error`。使用普通工具批次上限。服务端只校验和转发，不能访问手机数据。
   - 代理按白名单构造请求，只接受顶层 `reasoning_effort` 选择强度。`low` 保留，未填、高于中档或未知值统一使用 `medium`。忽略 `reasoning`、`thinking`、`enable_thinking` 和供应商扩展。上游以 400 或 422 拒绝强度参数时，返回 422 `agent_reasoning_unsupported`，不自动改用未知默认强度重试。其他普通响应保留中转站状态码和正文。
 - 北京时间零点重置。AI_AGENT_DAILY_TASK_LIMIT 默认 5，AI_AGENT_TASK_MAX_CALLS 默认 12。超限返回 429 和 `agent_daily_limit` 或 `agent_task_limit`。AI_QUOTA_EXEMPT_USER_IDS 仅免每日限制，返回 unlimited=true、remaining=-1。一次调用在输出前失败时释放该调用的占位，仍计入该任务的调用次数。当天同任务存在其他在途或成功调用时仍占一次日额度。
 - Go 仅转发消息、工具数据和模型响应，正文不入库、不写日志。额度表关联账号、任务和调用 ID，用量表记录用户哈希、调用 ID、模型、Token、延迟和错误分类。升级前在既有 AI 表上执行 [增量迁移](sql/20261218_ai_device_agent.sql)。关闭端侧开关并重启可停用入口。回退旧版本时保留新增列和账本，旧滚动窗口忽略端侧状态。

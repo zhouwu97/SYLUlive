@@ -38,6 +38,8 @@ type DeviceConfig struct {
 	SystemPrompt       string            `json:"system_prompt"`
 	Model              string            `json:"model"`
 	MaxReasoningEffort string            `json:"max_reasoning_effort"`
+	FileOverview       bool              `json:"file_overview,omitempty"`
+	Calculate          bool              `json:"calculate,omitempty"`
 	Tools              map[string]string `json:"tools"`
 	Skills             []DeviceSkill     `json:"skills"`
 	Budget             struct {
@@ -90,6 +92,8 @@ func NewDeviceAgent(db *gorm.DB, cfg *config.Config, examImportReady bool) *Devi
 	}
 	d.Model = cfg.AIChatModel
 	d.MaxReasoningEffort = MaxDeviceReasoningEffort
+	d.FileOverview = true
+	d.Calculate = true
 	d.Budget.MaxCalls = cfg.AIAgentTaskMaxCalls
 	d.Budget.MaxRounds = min(d.Budget.MaxRounds, d.Budget.MaxCalls)
 	return &DeviceAgent{db: db, cfg: cfg, defaults: d, prompts: prompts, client: &http.Client{

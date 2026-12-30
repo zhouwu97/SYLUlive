@@ -8,7 +8,7 @@ import { emojiBytes, favoriteCreateFields, favoriteSelection, packAssetUrl, stic
 import "./emoji.css";
 
 export type { StickerPayload } from "./emoji-selection";
-type Pack = { id: string; name: string; asset_count?: number; total_size?: number; version?: number };
+type Pack = { id: string; name: string; asset_count?: number; total_size?: number; version?: number; media_version?: number };
 type ManifestAsset = { id: string; name?: string; animated?: boolean; is_animated?: boolean };
 type Manifest = { assets?: ManifestAsset[] };
 type View = "picker" | "manage" | "pack" | "preview";
@@ -32,9 +32,12 @@ export function EmojiSelectionPreview({ selection }: { selection: StickerPayload
 }
 
 function PackCover({ pack }: { pack: Pack }) {
-  const manifest = useApi<Manifest>(`/api/emoji/packs/${encodeURIComponent(pack.id)}/manifest${pack.version ? `?version=${pack.version}` : ""}`);
+  const path = `/api/emoji/packs/${encodeURIComponent(pack.id)}`;
+  const version = pack.version ? `?version=${pack.version}` : "";
+  const manifest = useApi<Manifest>(pack.media_version ? null : `${path}/manifest${version}`);
   const first = manifest.data?.assets?.[0];
-  return <span className="emoji-pack-cover">{first ? <EmojiImage src={packAssetUrl(pack.id, first.id, pack.version)} label={`${pack.name}封面`} /> : <Icon name="file" />}</span>;
+  const cover = pack.media_version ? `${path}/cover${version}` : first && packAssetUrl(pack.id, first.id, pack.version);
+  return <span className="emoji-pack-cover">{cover ? <EmojiImage src={cover} label={`${pack.name}封面`} /> : <Icon name="file" />}</span>;
 }
 
 export function StickerPicker(props: { onSelect: (payload: StickerPayload) => void; compact?: boolean; disabled?: boolean }) {
@@ -49,6 +52,7 @@ function StickerPickerContent({ onSelect, compact = false, disabled = false }: {
   const favorites = useApi(auth.user ? "/api/emoji/favorites" : null);
   const available = rows(packs.data, "packs") as Pack[];
   const [active, setActive] = useState("favorites"), [keyword, setKeyword] = useState("");
+  const matchingPacks = available.filter((pack) => pack.name.toLowerCase().includes(keyword.trim().toLowerCase()));
   const [view, setView] = useState<View>("picker"), [section, setSection] = useState("favorites");
   const [selecting, setSelecting] = useState(false), [selected, setSelected] = useState<Set<number>>(new Set());
   const [removed, setRemoved] = useState<Set<number>>(new Set()), [undoItems, setUndoItems] = useState<Entity[]>([]);
@@ -159,7 +163,8 @@ function StickerPickerContent({ onSelect, compact = false, disabled = false }: {
   })}</div>;
   const assetGrid = <div className="sticker-picker-grid emoji-grid">{assets.map((item) => {
     const selection: StickerPayload = { kind: "sticker", sticker_id: item.id, asset_key: `official:${active}:${item.id}`, pack_id: active, version: currentPack?.version, label: item.name, animated: item.animated || item.is_animated, url: packAssetUrl(active, item.id, currentPack?.version) };
-    return <button type="button" key={item.id} data-emoji-focus={`asset-${active}-${item.id}`} className="sticker-option emoji-option" title={item.name || "表情"} disabled={inactive} onClick={(event) => view === "pack" ? showPreview(selection, event.currentTarget) : choose(selection)}><EmojiImage src={selection.url} label={item.name || "表情"} />{selection.animated && <small className="emoji-animation">动图</small>}<span className="emoji-option-name">{item.name || "表情"}</span></button>;
+    const image = currentPack?.media_version ? `${selection.url}${currentPack.version ? "&" : "?"}variant=thumbnail` : selection.url;
+    return <button type="button" key={item.id} data-emoji-focus={`asset-${active}-${item.id}`} className="sticker-option emoji-option" title={item.name || "表情"} disabled={inactive} onClick={(event) => view === "pack" ? showPreview(selection, event.currentTarget) : choose(selection)}><EmojiImage src={image} label={item.name || "表情"} />{selection.animated && <small className="emoji-animation">动图</small>}<span className="emoji-option-name">{item.name || "表情"}</span></button>;
   })}</div>;
   return <div ref={bodyRef} className={`sticker-picker emoji-picker ${compact ? "compact" : ""}`}>
     <div className="sticker-picker-head emoji-head"><b>{view === "preview" ? "表情预览" : view === "manage" ? "表情管理" : view === "pack" ? currentPack?.name || "表情包" : "选择表情"}</b>{view === "picker" ? <button type="button" data-emoji-focus="manage" className="link-btn" disabled={inactive} onClick={(event) => navigate("manage", event.currentTarget)}>管理</button> : <button type="button" className="link-btn" disabled={busy} onClick={back}>返回{view === "manage" ? "选择" : ""}</button>}</div>
@@ -167,7 +172,7 @@ function StickerPickerContent({ onSelect, compact = false, disabled = false }: {
     {packs.error && <div className="emoji-inline-error" role="alert"><span>官方表情包加载未完成，收藏仍可使用</span><button type="button" className="link-btn" onClick={() => packs.refetch()}>重试官方表情包</button></div>}
     {view === "picker" && tabs([["favorites", "我的收藏"], ...available.map((pack) => [pack.id, pack.name] as [string, string])], active, setActive)}
     {view === "manage" && tabs([["favorites", "我的收藏"], ["catalog", "官方表情包"]], section, setSection)}
-    {view === "preview" && preview ? <div className="emoji-preview"><div className="emoji-preview-stage"><EmojiSelectionPreview selection={preview} /></div><b>{preview.label || "表情"}</b>{preview.animated && <span>动图</span>}<button type="button" className="btn primary" disabled={inactive} onClick={() => { choose(preview); back(); }}>选择这个表情</button></div> : view === "manage" && section === "catalog" ? queryState(packs, !available.length, <div className="emoji-pack-list">{available.filter((pack) => !keyword || pack.name.toLowerCase().includes(keyword.toLowerCase())).map((pack) => <div className="emoji-pack-row" key={pack.id}><PackCover pack={pack} /><div className="emoji-pack-copy"><b>{pack.name}</b><span>{pack.asset_count ?? "—"} 个{pack.total_size ? ` · ${emojiBytes(pack.total_size)}` : ""}</span><small>官方表情包 · 可直接选择</small></div><button type="button" data-emoji-focus={`pack-${pack.id}`} className="btn" disabled={inactive} onClick={(event) => { setActive(pack.id); setKeyword(""); navigate("pack", event.currentTarget); }}>预览</button></div>)}</div>, "暂无官方表情包") : (view === "manage" || active === "favorites") && view !== "pack" ? <>
+    {view === "preview" && preview ? <div className="emoji-preview"><div className="emoji-preview-stage"><EmojiSelectionPreview selection={preview} /></div><b>{preview.label || "表情"}</b>{preview.animated && <span>动图</span>}<button type="button" className="btn primary" disabled={inactive} onClick={() => { choose(preview); back(); }}>选择这个表情</button></div> : view === "manage" && section === "catalog" ? queryState(packs, !matchingPacks.length, <div className="emoji-pack-list">{matchingPacks.map((pack) => <div className="emoji-pack-row" key={pack.id}><PackCover pack={pack} /><div className="emoji-pack-copy"><b>{pack.name}</b><span>{pack.asset_count ?? "—"} 个{pack.total_size ? ` · ${emojiBytes(pack.total_size)}` : ""}</span><small>官方表情包 · 可直接选择</small></div><button type="button" data-emoji-focus={`pack-${pack.id}`} className="btn" disabled={inactive} onClick={(event) => { setActive(pack.id); setKeyword(""); navigate("pack", event.currentTarget); }}>预览</button></div>)}</div>, "暂无官方表情包") : (view === "manage" || active === "favorites") && view !== "pack" ? <>
       <div className="emoji-group-heading"><span>我的收藏 · {allFavorites.length} 个</span>{view === "manage" && !!allFavorites.length && <button type="button" className="link-btn" disabled={inactive} onClick={() => { setSelecting(!selecting); setSelected(new Set()); }}>{selecting ? "完成选择" : "批量整理"}</button>}</div>
       {!auth.user ? <div className="emoji-state"><b>登录后查看收藏</b><button type="button" className="btn" onClick={auth.login}>登录</button></div> : queryState(favorites, !favoriteItems.length, favoriteGrid, "还没有收藏表情")}
     </> : <><div className="emoji-group-heading"><span>{currentPack?.name || "表情包"} · {assets.length} 个</span><small>点击{view === "pack" ? "预览" : "选择"}</small></div>{queryState(manifest, !assets.length, assetGrid, "表情包暂无内容")}</>}

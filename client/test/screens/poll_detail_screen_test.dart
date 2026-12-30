@@ -155,9 +155,7 @@ void main() {
     expect(find.text('这是统一后的评论'), findsOneWidget);
     await tester.ensureVisible(find.text('这是统一后的评论'));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 550));
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 350));
     expect(writes, [
       {'post_id': 1, 'reply_id': 21},
       {

@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -20,6 +20,7 @@ import '../features/theme_pack/theme_manifest.dart';
 import '../features/theme_pack/theme_pack_codec.dart';
 import '../features/theme_pack/theme_pack_store.dart';
 import '../features/theme_pack/theme_trial_banner.dart';
+import '../services/publish_session_scope.dart';
 import '../utils/app_navigator.dart';
 import '../models/schedule_color_option.dart';
 
@@ -35,6 +36,55 @@ enum AppAppearanceMode {
 enum AppBackgroundMode {
   clean,
   custom,
+}
+
+/// 按设备本地时间切换两套外观，跨午夜的浅色时段也按同一规则计算。
+class ThemeDaySchedule {
+  const ThemeDaySchedule(
+      {this.enabled = false, this.light = 420, this.dark = 1140});
+  final bool enabled;
+  final int light;
+  final int dark;
+
+  factory ThemeDaySchedule.read(List<String>? saved) {
+    if (saved == null || saved.length != 3) return const ThemeDaySchedule();
+    final light = int.tryParse(saved[1]);
+    final dark = int.tryParse(saved[2]);
+    if (light == null ||
+        dark == null ||
+        light == dark ||
+        light < 0 ||
+        light >= 1440 ||
+        dark < 0 ||
+        dark >= 1440) {
+      return const ThemeDaySchedule();
+    }
+    return ThemeDaySchedule(enabled: saved[0] == '1', light: light, dark: dark);
+  }
+
+  ThemeMode modeAt(DateTime now) {
+    final minutes = now.hour * 60 + now.minute;
+    return (minutes - light) % 1440 < (dark - light) % 1440
+        ? ThemeMode.light
+        : ThemeMode.dark;
+  }
+
+  DateTime nextChange(DateTime now) {
+    final minutes = modeAt(now) == ThemeMode.light ? dark : light;
+    final day = now.day + (minutes <= now.hour * 60 + now.minute ? 1 : 0);
+    return DateTime(now.year, now.month, day, minutes ~/ 60, minutes % 60);
+  }
+}
+
+/// 播放偏好属于设备，应用、试用和导出任何主题都不改变它。
+enum ThemePlayback {
+  off('关闭', '保留静态装饰和操作反馈'),
+  light('轻量', '播放状态分镜和点击反馈，不播放常驻动效'),
+  full('完整', '播放背景、贴纸、状态分镜和点击反馈');
+
+  const ThemePlayback(this.label, this.description);
+  final String label;
+  final String description;
 }
 
 enum FrostedGlassPerformanceMode {
@@ -230,6 +280,7 @@ class ThemeTrialSession {
     this.installed,
     this.pack,
     this.stagingDirectory,
+    this.reviewer,
   });
 
   final ThemeManifest manifest;
@@ -242,6 +293,7 @@ class ThemeTrialSession {
   final InstalledTheme? installed;
   final PreparedThemePack? pack;
   final String? stagingDirectory;
+  final PublishSessionScope? reviewer;
 }
 
 class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
@@ -290,6 +342,47 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _nightModeKey = 'night_mode';
   static const String _followSystemKey = 'night_mode_follow_system';
   static const String _fontSizePresetKey = 'font_size_preset';
+  static const _playbackKey = 'theme_playback';
+  static const _scheduleKey = 'theme_day_schedule';
+  ThemeDaySchedule _schedule = const ThemeDaySchedule();
+  ThemeDaySchedule get daySchedule => _schedule;
+  Timer? _scheduleTimer;
+
+  Future<bool> setDaySchedule(ThemeDaySchedule value) =>
+      _queueCardAppearanceWrite((prefs) async {
+        if (!await prefs.setStringList(_scheduleKey, [
+          value.enabled ? '1' : '0',
+          value.light.toString(),
+          value.dark.toString(),
+        ])) {
+          return false;
+        }
+        if (_disposed) return true;
+        _schedule = value;
+        _scheduleNextChange();
+        notifyListeners();
+        return true;
+      });
+
+  void _scheduleNextChange() {
+    _scheduleTimer?.cancel();
+    if (!_schedule.enabled) return;
+    final now = DateTime.now();
+    _scheduleTimer = Timer(_schedule.nextChange(now).difference(now), () {
+      _scheduleNextChange();
+      notifyListeners();
+    });
+  }
+  ThemePlayback _playback = ThemePlayback.off;
+  ThemePlayback get playback => _playback;
+
+  Future<bool> setPlayback(ThemePlayback value) =>
+      _queueCardAppearanceWrite((prefs) async {
+        if (!await prefs.setString(_playbackKey, value.name)) return false;
+        _playback = value;
+        if (!_disposed) notifyListeners();
+        return true;
+      });
   static const String _backgroundModeKey = 'background_mode';
   static const String _backgroundImageKey = 'background_image';
   static const String _landscapeBackgroundImageKey =
@@ -379,8 +472,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 上次手动选择的明暗偏好；当前生效的策略以 [themeMode] 为准。
   bool get isDarkMode => _isDarkMode;
-  bool get followSystem => _followSystem;
-  ThemeMode get themeMode => _followSystem
+  bool get followSystem => !_schedule.enabled && _followSystem;
+  ThemeMode get themeMode => _schedule.enabled
+      ? _schedule.modeAt(DateTime.now())
+      : _followSystem
       ? ThemeMode.system
       : (_isDarkMode ? ThemeMode.dark : ThemeMode.light);
   AppFontSizePreset get fontSizePreset => _fontSizePreset;
@@ -497,7 +592,15 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 页面需要透明、露出背景层：壁纸图片或主题氛围背景。
   bool get hasSeeThroughBackground =>
-      shouldShowCustomBackground || themeBackdrop != null;
+      shouldShowCustomBackground ||
+      themeBackdrop != null ||
+      themeAmbient != null;
+
+  Map<String, dynamic>? get themeAmbient =>
+      _simple || !usesThemeWallpapers || _playback != ThemePlayback.full
+          ? null
+          : (_wallpaperGroup![_appearanceMode] as Map?)?['ambient']
+              as Map<String, dynamic>?;
 
   /// 当前明暗模式的氛围背景（渐变、光斑、纹理）。
   Map<String, dynamic>? get themeBackdrop {
@@ -684,6 +787,11 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// 将已初始化偏好应用到内存状态，供同步首帧与异步回退共用。
   void _applyStoredPreferences(AppPreferencesStore prefs) {
     _readThemePreferences(prefs);
+    _playback =
+        ThemePlayback.values.asNameMap()[prefs.getString(_playbackKey)] ??
+            ThemePlayback.off;
+    _schedule = ThemeDaySchedule.read(prefs.getStringList(_scheduleKey));
+    _scheduleNextChange();
     // 初始化晚到时不能覆盖用户刚选的配色模式。
     if (!_themeModeChanged) {
       _isDarkMode = prefs.getBool(_nightModeKey) ?? false;
@@ -1451,6 +1559,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     final active = _trial!;
     _trial = ThemeTrialSession(
       manifest: active.manifest,
+      reviewer: active.reviewer,
       groups: active.groups,
       appearance: next,
       customNavIntensity: customNavIntensity ?? active.customNavIntensity,
@@ -1601,11 +1710,12 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       _appearance.singleThemeName ??
       ( _appearance.activeGroupSources.isNotEmpty ? '我的混搭外观' : '当前外观');
 
-  Brightness get effectiveBrightness => _followSystem
-      ? WidgetsBinding.instance.platformDispatcher.platformBrightness
-      : _isDarkMode
-          ? Brightness.dark
-          : Brightness.light;
+  Brightness get effectiveBrightness => switch (themeMode) {
+        ThemeMode.system =>
+          WidgetsBinding.instance.platformDispatcher.platformBrightness,
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.light => Brightness.light,
+      };
   String get _appearanceMode =>
       effectiveBrightness == Brightness.dark ? 'dark' : 'light';
   Map<String, dynamic>? get _materialGroup =>
@@ -1726,8 +1836,19 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_schedule.enabled) return;
+    if (state == AppLifecycleState.resumed) {
+      _scheduleNextChange();
+      notifyListeners();
+    } else {
+      _scheduleTimer?.cancel();
+    }
+  }
+
+  @override
   void didChangePlatformBrightness() {
-    if (_followSystem &&
+    if (followSystem &&
         (_materialGroup != null ||
             usesThemeWallpapers ||
             appearance.group(ThemeGroup.decoration) != null)) {
@@ -1738,6 +1859,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _scheduleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     currentHomeTabIndex.removeListener(_onThemeTabChanged);
     super.dispose();
@@ -1826,6 +1948,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> startTrial({
     InstalledTheme? installed,
     PreparedThemePack? pack,
+    PublishSessionScope? reviewer,
     required Set<ThemeGroup> groups,
   }) async {
     assert(installed != null || pack != null);
@@ -1872,6 +1995,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     _trial = ThemeTrialSession(
       manifest: manifest,
+      reviewer: reviewer,
       groups: selected,
       appearance: trialAppearance,
       installed: installed,
@@ -1945,7 +2069,7 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> applyTrial() {
     final active = _trial;
-    if (active == null) return Future<void>.value();
+    if (active == null || active.reviewer != null) return Future<void>.value();
     final generation = _trialGeneration;
     return _queueAppearanceOperation((prefs) async {
       final targetTrial = generation == _trialGeneration ? _trial ?? active : active;
@@ -2011,6 +2135,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     String? appVersion,
   }) async {
     final prefs = await AppPreferencesStore.getInstance();
+    if (_trial?.reviewer != null) {
+      throw const ThemePackError(
+          'theme_field_invalid', 'trial', '审核试用仅供查看，不能导出。');
+    }
     final effective = _trial?.appearance ?? _snapshotAppearance(prefs);
     final legacy = effective.group(ThemeGroup.wallpapers)?['legacy'] as Map?;
     final hasThemeWalls = effective.group(ThemeGroup.wallpapers) != null &&

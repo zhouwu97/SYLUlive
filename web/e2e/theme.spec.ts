@@ -164,7 +164,7 @@ function buildThemeZip(opts: {
       },
       coursePalette: ["#2F7FD8", "#1E9BB8", "#1AA69C", "#2E8BC0", "#3B6FD8"],
       wallpapers: {
-        schedule: { portrait: "wallpapers/schedule.png", fit: "contain" },
+        schedule: { portrait: "wallpapers/schedule.png", landscape: "wallpapers/wide.png", fit: "contain" },
         global: {
           portrait: "wallpapers/sea.png",
           fit: "cover",
@@ -231,6 +231,7 @@ function buildThemeZip(opts: {
     "preview/dark.png": ONE_PIXEL_PNG,
     "wallpapers/sea.png": ONE_PIXEL_PNG,
     "wallpapers/schedule.png": ONE_PIXEL_PNG,
+    "wallpapers/wide.png": ONE_PIXEL_PNG,
     ...(opts.withFont ? { "fonts/regular.ttf": opts.fontBytesOverride || MINIMAL_TTF } : {}),
   });
 }
@@ -276,6 +277,8 @@ async function setupThemeApi(page: Page) {
   const state = {
     owned: new Set([SEA_ID, SAKURA_ID]),
     purchases: 0,
+    libraryUnavailable: false,
+    seaVersion: 1,
     failPackage: false,
     corruptSeaFont: false,
     paginatedCatalog: false,
@@ -283,6 +286,8 @@ async function setupThemeApi(page: Page) {
     holdPopularCatalog: null as Promise<void> | null,
     holdSakuraDetail: null as Promise<void> | null,
     seaPackageHits: 0,
+    demo: null as Buffer | null,
+    demoHits: 0,
     abortedCatalogUrls: [] as string[],
     errors: [] as string[],
   };
@@ -294,8 +299,9 @@ async function setupThemeApi(page: Page) {
   });
 
   const seaItem = {
+    get motion() {return state.demo ? {effects:["ambient", "sticker"], modes:["light", "dark"]} : null;},
     familyId: SEA_ID,
-    version: 1,
+    get version() { return state.seaVersion; },
     name: "海盐蓝",
     description: "清爽海盐蓝白移动主题",
     license: "CC-BY-4.0",
@@ -362,17 +368,27 @@ async function setupThemeApi(page: Page) {
       });
     }
     if (url.pathname === "/api/themes/library") {
+      if (state.libraryUnavailable) {
+        return route.fulfill({ status: 503, json: { message: "权益暂不可用" } });
+      }
       return route.fulfill({json: {items: [seaItem,sakuraItem].filter(item=>state.owned.has(item.familyId))}});
     }
     if (url.pathname.endsWith("/purchase")) {
       const id = url.pathname.split("/")[3];
       if (route.request().method() === "POST") {
+        if (id === SEA_ID && url.searchParams.get("version") !== String(state.seaVersion)) {
+          return route.fulfill({ status: 409, json: { code: "theme_conflict", error: "作品版本已更新" } });
+        }
         state.owned.add(id);
         state.purchases++;
       }
       return route.fulfill({json:{owned:state.owned.has(id),price:3,makeup_cards:3-state.purchases*3}});
     }
     if (url.pathname === "/api/themes") {
+      if (url.searchParams.get("motion") === "1") {
+        // 兼容旧版目录忽略 motion 参数的响应。
+        return route.fulfill({json: {items: [seaItem, sakuraItem]}});
+      }
       const sort = url.searchParams.get("sort") || "latest";
       const cursor = url.searchParams.get("cursor") || "";
       if (sort === "popular" && state.holdPopularCatalog) {
@@ -402,7 +418,15 @@ async function setupThemeApi(page: Page) {
       return route.fulfill({ json: sakuraItem });
     }
     if (url.pathname.endsWith("/preview/light") || url.pathname.endsWith("/preview/dark")) {
+      if (state.demo && url.searchParams.get("variant") === "motion") {
+        state.demoHits++;
+        return route.fulfill({contentType: "image/jpeg", body: state.demo});
+      }
       const mode = url.pathname.endsWith("/light") ? "light" : "dark";
+      const cover = themeQaDir && `${themeQaDir}/cover-${url.pathname.includes(SEA_ID) ? "sea" : "sakura"}-${mode}.jpg`;
+      if (cover && fs.existsSync(cover)) {
+        return route.fulfill({ contentType: "image/jpeg", body: fs.readFileSync(cover) });
+      }
       const preview = new URL(`../../client/build/theme-p1-qa/preview-${mode}.png`, import.meta.url);
       return route.fulfill({
         status: 200,
@@ -441,6 +465,105 @@ async function setupThemeApi(page: Page) {
 
   return state;
 }
+
+test("权益读取失败时不标价，确认期间更新版本必须重新确认", async ({ page }) => {
+  const state = await setupThemeApi(page);
+  state.libraryUnavailable = true;
+  state.owned.delete(SEA_ID);
+  await page.setViewportSize({ width: 320, height: 720 });
+  const denied = page.waitForResponse((response) => response.url().includes("/themes/library?ids=") && response.status() === 503);
+  await page.goto("themes");
+  await denied;
+  const cards = page.locator(".mobile-theme-card");
+  await expect(cards.filter({ hasText: "樱粉" })).toContainText("查看详情");
+  await expect(cards.filter({ hasText: "补签卡" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  state.libraryUnavailable = false;
+  await cards.filter({ hasText: "海盐蓝" }).click();
+  await page.getByRole("button",{name:"用 3 张补签卡购买"}).click();
+  await expect(page.getByText(/余额从 3 张变为 0 张/)).toBeVisible();
+  state.seaVersion++;
+  await page.getByRole("button",{name:"确认购买",exact:true}).click();
+  await expect(page.getByText(/作品已更新，未扣卡/)).toBeVisible();
+  await expect(page.locator(".theme-detail-intro")).toContainText("v2");
+  await expect(page.getByRole("button",{name:"用 3 张补签卡购买"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"确认购买",exact:true})).toHaveCount(0);
+  expect(state.purchases).toBe(0);
+  expect(state.seaPackageHits).toBe(0);
+  expect(state.errors).toEqual([]);
+});
+
+test("旧版目录没有动效标记时，动态筛选为空，清除后恢复作品", async ({ page }) => {
+  await setupThemeApi(page);
+  await page.goto("themes");
+  const cards = page.locator(".mobile-theme-card");
+  await expect(cards).toHaveCount(2);
+  await page.getByRole("button", { name: "动态主题", exact: true }).click();
+  await expect(page.getByText("暂无符合条件的主题")).toBeVisible();
+  await expect(cards).toHaveCount(0);
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  await expect(cards).toHaveCount(2);
+});
+
+test("未购动效只在点击后读取独立演示，减动时支持逐帧检查", async ({page}) => {
+  const state = await setupThemeApi(page);
+  state.owned.delete(SEA_ID);
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d")!;
+    for (let i=0; i<12; i++) {
+      ctx.fillStyle = `hsl(${200 + i * 4} 75% 84%)`;
+      ctx.fillRect(i%3*320,Math.floor(i/3)*180,320,180);
+      ctx.fillStyle = "#1567a1";
+      ctx.beginPath();
+      ctx.arc(i%3*320+160,Math.floor(i/3)*180+60+i*5,26,0,Math.PI*2);
+      ctx.fill();
+    }
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  });
+  state.demo = Buffer.from(encoded,"base64");
+  const warnings: string[] = [];
+  page.on("console", (entry) => {
+    if (["error", "warning"].includes(entry.type())) warnings.push(entry.text());
+  });
+  await page.setViewportSize({width: 360, height: 800});
+  await page.goto("themes");
+  await expect(page).toHaveURL(/\/web\/themes$/);
+  await expect(page).toHaveTitle(/沈理校园|主题商城/);
+  await expect(page.getByRole("heading", {name:"主题商城", exact:true}).first()).toBeAttached();
+  await expect(page.getByText("樱粉")).toBeVisible();
+  await expect(page.locator(".mobile-theme-card").filter({hasText:"海盐蓝"})).toContainText("3 张补签卡");
+  await expect(page.locator(".mobile-theme-card").filter({hasText:"樱粉"})).toContainText("已购");
+  await captureThemeUi(page, "web-store-motion");
+  await page.getByRole("button",{name:"动态主题", exact:true}).click();
+  await expect(page.getByText("樱粉")).toHaveCount(0);
+  await page.getByRole("link", {name:/动效.*海盐蓝/}).click();
+  await expect(page.getByText(/动态装饰在新版 App/)).toBeVisible();
+  expect(state.demoHits).toBe(0);
+  await page.getByRole("button",{name:"浅色演示"}).click();
+  const slider = page.getByRole("slider", {name:"演示帧"});
+  await expect(slider).toBeVisible();
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+  await page.getByRole("button",{name:"暂停",exact:true}).click();
+  await slider.press("End");
+  await expect(slider).toHaveValue("11");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.getByRole("button",{name:"深色演示"}).click();
+  await expect(slider).toHaveValue("0");
+  await expect(page.getByRole("button",{name:"播放",exact:true})).toHaveCount(0);
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("1");
+  await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:"海盐蓝", exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(state.seaPackageHits).toBe(0);
+  expect(state.purchases).toBe(0);
+  expect(state.errors).toEqual([]);
+  expect(warnings).toEqual([]);
+  await captureThemeUi(page, "web-detail-motion");
+});
 
 test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保配色与重试、恢复默认及 1280 桌面零影响", async ({ page }) => {
   const state = await setupThemeApi(page);
@@ -562,6 +685,11 @@ test("移动网页主题：应用海盐蓝、首帧无闪烁恢复、离线保�
   await expect(wallpaper).not.toHaveAttribute("src", appliedSeaStyles.wallSrc);
   await expect(wallpaper).toHaveCSS("object-fit", "contain");
   const scheduleWallSrc = await wallpaper.getAttribute("src");
+  await page.setViewportSize({ width: 570, height: 350 });
+  await expect(wallpaper).not.toHaveAttribute("src", scheduleWallSrc!);
+  await expect(wallpaper).not.toHaveAttribute("src", appliedSeaStyles.wallSrc);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(wallpaper).toHaveAttribute("src", scheduleWallSrc!);
   await dock.getByRole("link", { name: "首页", exact: true }).click();
   await expect(wallpaper).toHaveAttribute("src", appliedSeaStyles.wallSrc);
   await dock.getByRole("link", { name: "课表", exact: true }).click();

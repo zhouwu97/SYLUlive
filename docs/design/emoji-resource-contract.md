@@ -85,6 +85,9 @@ Manifest 中的 `official` 字段不能提升信任等级。
 - `GET /api/emoji/packs/:id`
 - `GET /api/emoji/packs/:id/manifest`
 - `GET /api/emoji/packs/:id/assets/:assetId`（Range / If-Range）
+- `GET /api/emoji/packs/:id/cover` 支持 `variant=icon`。在单张资源接口加 `variant=thumbnail` 获取静态 PNG。
+
+官方和已上架的社区包在目录中用 `media_version: 1` 标识派生资源。封面、图标和缩略图的最长边分别为 320、96 和 256 像素，`preview_asset_ids` 最多四项。所有请求保留版本约束。派生图不进原清单，不改动版本、下载续传及发送身份。旧目录缺少派生资源时只展示可用封面，不为凑齐预览格批量取原图。
 
 Manifest 使用递归排序键的紧凑 JSON；客户端先验证目录中的 Manifest Hash，再验证每项资源。客户端下载器只接受 HTTPS 官方目录并禁止重定向；导入器不能依据包内声明提升信任等级。
 

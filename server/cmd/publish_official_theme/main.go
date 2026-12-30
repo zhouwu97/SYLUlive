@@ -20,21 +20,29 @@ import (
 )
 
 func main() {
-	packagePath := flag.String("package", "", "发布记录批准的内置 .sltheme 包")
-	authorID := flag.Uint("author-id", 0, "负责署名的应用超级管理员 ID")
-	releaseCommit := flag.String("release-commit", "", "包含该主题的 App 完整提交 SHA")
-	description := flag.String("description", "", "商城简介，可用于补充素材署名")
+	packagePath := flag.String("package", "", "发布记录批准的 .sltheme 包")
+	authorID := flag.Uint("author-id", 0, "首次登记内置主题的超级管理员 ID")
+	updateFamily := flag.String("update-family", "", "更新已上架的官方主题，保留该作品原作者")
+	operatorID := flag.Uint("operator-id", 0, "批准官方资源更新的超级管理员 ID")
+	releaseCommit := flag.String("release-commit", "", "对应的 App 完整提交 SHA")
+	description := flag.String("description", "", "首次登记时的商城简介，可用于补充素材署名")
 	flag.Parse()
-	if *packagePath == "" || *authorID == 0 || *releaseCommit == "" || flag.NArg() != 0 {
+	initial := *updateFamily == "" && *authorID != 0 && *operatorID == 0
+	update := *updateFamily != "" && *authorID == 0 && *operatorID != 0 && *description == ""
+	if *packagePath == "" || (!initial && !update) || *releaseCommit == "" || flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := publish(*packagePath, *authorID, *releaseCommit, *description); err != nil {
+	publisher := *authorID
+	if update {
+		publisher = *operatorID
+	}
+	if err := publish(*packagePath, publisher, *releaseCommit, *description, *updateFamily); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func publish(packagePath string, authorID uint, releaseCommit, description string) error {
+func publish(packagePath string, operatorID uint, releaseCommit, description, updateFamily string) error {
 	f, err := os.Open(packagePath)
 	if err != nil {
 		return fmt.Errorf("打开主题包: %w", err)
@@ -45,8 +53,15 @@ func publish(packagePath string, authorID uint, releaseCommit, description strin
 		return fmt.Errorf("读取主题包: %w", err)
 	}
 
-	cfg := config.Load()
-	db, err := gorm.Open(postgres.Open(cfg.DSN), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	// 独立更新资源只需要目标库和上传卷，不加载 App 密钥或使用开发环境默认路径。
+	dsn, uploadDir := os.Getenv("DSN"), os.Getenv("UPLOAD_DIR")
+	if updateFamily == "" {
+		cfg := config.Load()
+		dsn, uploadDir = cfg.DSN, cfg.UploadDir
+	} else if dsn == "" || uploadDir == "" {
+		return fmt.Errorf("更新官方主题必须指定服务的 DSN 和 UPLOAD_DIR")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return fmt.Errorf("连接发布数据库失败")
 	}
@@ -62,8 +77,13 @@ func publish(packagePath string, authorID uint, releaseCommit, description strin
 	if description != "" {
 		overrides.Description = &description
 	}
-	pack, err := services.NewThemePackService(db, cfg.UploadDir).
-		PublishOfficialRelease(ctx, authorID, releaseCommit, overrides, raw)
+	svc := services.NewThemePackService(db, uploadDir)
+	var pack *models.ThemePack
+	if updateFamily != "" {
+		pack, err = svc.UpdateOfficialRelease(ctx, operatorID, updateFamily, releaseCommit, raw)
+	} else {
+		pack, err = svc.PublishOfficialRelease(ctx, operatorID, releaseCommit, overrides, raw)
+	}
 	if err != nil {
 		return err
 	}

@@ -2130,6 +2130,8 @@ void main() {
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
     await tester.pumpWidget(MaterialApp(
+      builder: (_, child) =>
+          Padding(padding: const EdgeInsets.only(top: 78), child: child),
       home: ThemeHeroScrollListener(
         child: SingleChildScrollView(
           controller: scroll,
@@ -2142,6 +2144,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final hero = ThemeHeroController.instance;
+    expect(hero.restBottomOf('home'), 228, reason: '全局试用横条不应影响吸顶切片使用的页头高度');
     var updates = 0;
     void onUpdate() => updates++;
     hero.addListener(onUpdate);

@@ -64,7 +64,9 @@ enum ThemeAssetKind {
   font,
   header,
   sticker,
-  illustration
+  illustration,
+  stateAtlas,
+  motionPreview,
 }
 
 class ThemeAsset {
@@ -91,7 +93,7 @@ class ThemeManifest {
     'fab',
   ];
 
-  /// 可替换的入口图标：前 6 个是校园服务宫格，中间 7 个是工具箱，最后 3 个是首页顶栏的菜单、消息和搜索图标。
+  /// 保留历史键，新增入口在缺图时使用应用插画。
   static const serviceIconKeys = [
     'edu',
     'canteen',
@@ -99,6 +101,11 @@ class ThemeManifest {
     'team',
     'map',
     'calendar',
+    'cats',
+    'laundry',
+    'contest',
+    'toolbox',
+    'emoji',
     'erke',
     'fitness',
     'exam',
@@ -110,6 +117,71 @@ class ThemeManifest {
     'messages',
     'search',
   ];
+  static const motionVersion = '1.7.23';
+  static const staticVersion = '1.7.21';
+  static const atlasSlots = ['loading', 'emptyFrames', 'errorFrames'];
+  static const motionPages = [
+    'home',
+    'market',
+    'schedule',
+    'campus',
+    'me',
+    'secondary'
+  ];
+  static const motionAmounts = {
+    'float': 'amplitudeDp',
+    'breathe': 'scalePercent',
+    'swing': 'angleDeg',
+  };
+
+  static Set<String> variantEffects(Map variant) {
+    final illustrations = variant['illustrations'] as Map?;
+    final headers = (variant['decorations'] as Map?)?.values ?? const [];
+    return {
+      if (variant['ambient'] != null) 'ambient',
+      if (illustrations?['loading'] != null) 'loading',
+      if (illustrations?['emptyFrames'] != null ||
+          illustrations?['errorFrames'] != null)
+        'states',
+      if (headers.whereType<Map>().any((header) =>
+          (header['stickers'] as List? ?? const [])
+              .any((s) => s['motion'] != null)))
+        'sticker',
+      if (variant['ornaments']?['fab']?['feedback'] != null) 'fab',
+    };
+  }
+
+  Set<String> get effects => {
+        for (final mode in ['light', 'dark']) ...variantEffects(data[mode]),
+        if (data['bottomNav']?['feedback'] != null) 'nav',
+      };
+
+  /// 静态包使用已验证的兼容基线，动态作品要求支持新清单的客户端。
+  static String minimumForExport(
+      Map<String, dynamic> manifest, String appVersion) {
+    if (ThemeManifest.fromStored(manifest).effects.isNotEmpty) {
+      return motionVersion;
+    }
+    return compareSemver(appVersion, staticVersion) < 0
+        ? appVersion
+        : staticVersion;
+  }
+
+  static int compareSemver(String a, String b) {
+    final left = a.split('.');
+    final right = b.split('.');
+    for (var i = 0; i < 3; i++) {
+      final x = i < left.length
+          ? BigInt.tryParse(left[i]) ?? BigInt.zero
+          : BigInt.zero;
+      final y = i < right.length
+          ? BigInt.tryParse(right[i]) ?? BigInt.zero
+          : BigInt.zero;
+      if (x != y) return x.compareTo(y);
+    }
+    return 0;
+  }
+
   String get id => data['id'] as String;
   int get version => data['version'] as int;
   String get name => data['name'] as String;
@@ -125,7 +197,8 @@ class ThemeManifest {
         if (data.containsKey('shape')) ThemeGroup.shape,
         if (['light', 'dark'].any((key) =>
             (data[key] as Map).containsKey('wallpapers') ||
-            (data[key] as Map).containsKey('backdrop')))
+            (data[key] as Map).containsKey('backdrop') ||
+            (data[key] as Map).containsKey('ambient')))
           ThemeGroup.wallpapers,
         if (['light', 'dark'].any((key) {
           final v = data[key] as Map;
@@ -160,6 +233,9 @@ class ThemeManifest {
     for (final value in preview.values) {
       yield ThemeAsset(value as String, ThemeAssetKind.preview);
     }
+    for (final value in (data['motionPreview'] as Map? ?? const {}).values) {
+      yield ThemeAsset(value as String, ThemeAssetKind.motionPreview);
+    }
     for (final mode in ['light', 'dark']) {
       final v = data[mode] as Map;
       for (final wallpaper in ((v['wallpapers'] as Map?) ?? {}).values) {
@@ -185,9 +261,13 @@ class ThemeManifest {
       if (tile != null) yield ThemeAsset(tile, ThemeAssetKind.sticker);
       final mark = (v['sectionMark'] as Map?)?['image'] as String?;
       if (mark != null) yield ThemeAsset(mark, ThemeAssetKind.sticker);
-      for (final image in ((v['illustrations'] as Map?) ?? {}).values) {
-        if (image != null) {
-          yield ThemeAsset(image as String, ThemeAssetKind.illustration);
+      for (final entry in ((v['illustrations'] as Map?) ?? {}).entries) {
+        if (entry.value != null) {
+          yield ThemeAsset(
+              entry.value as String,
+              atlasSlots.contains(entry.key)
+                  ? ThemeAssetKind.stateAtlas
+                  : ThemeAssetKind.illustration);
         }
       }
       for (final ornament in ((v['ornaments'] as Map?) ?? {}).values) {
@@ -240,13 +320,8 @@ class ThemeManifest {
         parser.text(source['minAppVersion'], 'minAppVersion', 1, 30);
     final semver = RegExp(r'^\d+\.\d+\.\d+$');
     if (!semver.hasMatch(minimum)) parser.invalid('minAppVersion');
-    final required = minimum.split('.').map(BigInt.parse).toList();
-    final installed = appVersion.split('.').map(BigInt.parse).toList();
-    for (var i = 0; i < 3; i++) {
-      if (installed[i] < required[i]) {
-        throw ThemePackError('theme_app_too_old', 'minAppVersion', minimum);
-      }
-      if (installed[i] > required[i]) break;
+    if (compareSemver(appVersion, minimum) < 0) {
+      throw ThemePackError('theme_app_too_old', 'minAppVersion', minimum);
     }
     final id = parser.text(source['id'], 'id', 36, 36);
     if (!RegExp(
@@ -277,6 +352,14 @@ class ThemeManifest {
       for (final mode in ['light', 'dark'])
         mode: parser.variant(source[mode], mode),
     };
+    if (source['motionPreview'] != null) {
+      final frames = parser.object(source['motionPreview'], 'motionPreview');
+      result['motionPreview'] = {
+        for (final mode in ['light', 'dark'])
+          if (frames[mode] != null)
+            mode: parser.path(frames[mode], 'motionPreview.$mode', 'preview'),
+      };
+    }
     if (preserveStoreSource && source['source'] != null) {
       result['source'] = parser.choice(
         source['source'],
@@ -316,6 +399,9 @@ class ThemeManifest {
           ? <String, dynamic>{}
           : parser.object(nav['icons'], 'bottomNav.icons');
       result['bottomNav'] = {
+        if (nav['feedback'] != null)
+          'feedback': parser.choice(
+              nav['feedback'], 'bottomNav.feedback', const ['bounce', 'glow']),
         if (nav['style'] != null)
           'style': parser.choice(nav['style'], 'bottomNav.style',
               const ['normal', 'floating', 'liquid_glass']),
@@ -384,7 +470,22 @@ class ThemeManifest {
             slot: parser.header(layout[slot], 'layout.$slot')
       };
     }
-    return ThemeManifest.fromStored(result);
+    final manifest = ThemeManifest.fromStored(result);
+    // 旧素材允许只声明加载分镜。与服务端一致，按实际使用的能力确定最低版本。
+    if (manifest.effects.isNotEmpty &&
+        compareSemver(minimum, motionVersion) < 0) {
+      if (compareSemver(appVersion, motionVersion) < 0) {
+        throw const ThemePackError(
+            'theme_app_too_old', 'minAppVersion', motionVersion);
+      }
+      result['minAppVersion'] = motionVersion;
+    }
+    if (result['motionPreview'] case final Map frames) {
+      if (frames.isEmpty || manifest.effects.isEmpty) {
+        parser.invalid('motionPreview');
+      }
+    }
+    return manifest;
   }
 }
 
@@ -416,6 +517,8 @@ class _ManifestParser {
           : invalid(field);
   bool boolean(Object? value, String field) =>
       value is bool ? value : invalid(field);
+  int integer(Object? value, String field, int min, int max) =>
+      value is int && value >= min && value <= max ? value : invalid(field);
   String color(Object? value, String field, {bool alpha = false}) {
     if (value is! String ||
         !RegExp(alpha
@@ -502,6 +605,10 @@ class _ManifestParser {
         ? null
         : object(v['background'], '$field.background');
     final stickers = list(v['stickers'] ?? [], '$field.stickers', 0, 5);
+    if (stickers.whereType<Map>().where((s) => s['motion'] != null).length >
+        2) {
+      invalid('$field.stickers');
+    }
     return {
       if (background != null)
         'background': {
@@ -579,7 +686,7 @@ class _ManifestParser {
   Map<String, dynamic> illustrations(Object? value, String field) {
     final v = object(value, field);
     return {
-      for (final key in const ['empty', 'error'])
+      for (final key in const ['empty', 'error', ...ThemeManifest.atlasSlots])
         if (v[key] != null)
           key: path(v[key], '$field.$key', 'decorations', transparent: true),
     };
@@ -590,13 +697,16 @@ class _ManifestParser {
     final v = object(value, field);
     return {
       for (final key in ThemeManifest.ornamentSlots)
-        if (v[key] != null) key: ornament(v[key], '$field.$key'),
+        if (v[key] != null) key: ornament(v[key], '$field.$key', key == 'fab'),
     };
   }
 
-  Map<String, dynamic> ornament(Object? value, String field) {
+  Map<String, dynamic> ornament(Object? value, String field, bool fab) {
     final v = object(value, field);
     return {
+      if (fab && v['feedback'] != null)
+        'feedback':
+            choice(v['feedback'], '$field.feedback', const ['bounce', 'glow']),
       'image':
           path(v['image'], '$field.image', 'decorations', transparent: true),
       'corner': choice(v['corner'] ?? 'topRight', '$field.corner',
@@ -630,6 +740,38 @@ class _ManifestParser {
     };
   }
 
+  Map<String, dynamic> ambient(Object? value, String field) {
+    final v = object(value, field);
+    final pages =
+        list(v['pages'], '$field.pages', 1, ThemeManifest.motionPages.length);
+    if (pages.toSet().length != pages.length) invalid('$field.pages');
+    return {
+      'type': choice(v['type'], '$field.type',
+          const ['leaves', 'snow', 'fireflies', 'glow']),
+      'count': integer(v['count'], '$field.count', 3, 24),
+      'periodMs': integer(v['periodMs'], '$field.periodMs', 2000, 8000),
+      'pages': [
+        for (final page in pages)
+          choice(page, '$field.pages', ThemeManifest.motionPages),
+      ],
+    };
+  }
+
+  Map<String, dynamic> motion(Object? value, String field) {
+    final v = object(value, field);
+    final type = choice(
+        v['type'], '$field.type', ThemeManifest.motionAmounts.keys.toList());
+    final amplitude = ThemeManifest.motionAmounts[type]!;
+    final period = integer(v['periodMs'], '$field.periodMs', 2000, 8000);
+    return {
+      'type': type,
+      amplitude: number(v[amplitude], '$field.$amplitude', 1, 8),
+      'periodMs': period,
+      if (v['delayMs'] != null)
+        'delayMs': integer(v['delayMs'], '$field.delayMs', 0, period - 1),
+    };
+  }
+
   Map<String, dynamic> sticker(Object? value, String field) {
     final v = object(value, field);
     return {
@@ -639,6 +781,7 @@ class _ManifestParser {
       'y': number(v['y'], '$field.y', 0, 1),
       'width': number(v['width'], '$field.width', .08, .4),
       'rotation': number(v['rotation'] ?? 0, '$field.rotation', -180, 180),
+      if (v['motion'] != null) 'motion': motion(v['motion'], '$field.motion'),
     };
   }
 
@@ -720,6 +863,8 @@ class _ManifestParser {
             number(v['identityHarmony'], '$field.identityHarmony', 0, 1),
       if (v['backdrop'] != null)
         'backdrop': backdrop(v['backdrop'], '$field.backdrop'),
+      if (v['ambient'] != null)
+        'ambient': ambient(v['ambient'], '$field.ambient'),
       if (v['sectionMark'] != null)
         'sectionMark': sectionMark(v['sectionMark'], '$field.sectionMark'),
       if (v['illustrations'] != null)

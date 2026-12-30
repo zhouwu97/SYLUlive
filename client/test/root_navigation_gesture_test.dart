@@ -222,8 +222,9 @@ void main() {
   });
 
   testWidgets('底部导航切换首页、集市、课表、校园和我时保持手势区透明', (tester) async {
-    tester.view.padding = const FakeViewPadding(top: 44, bottom: 24);
-    tester.view.viewPadding = tester.view.padding;
+    tester.view.viewPadding = const FakeViewPadding(top: 44, bottom: 24);
+    tester.view.padding = tester.view.viewPadding;
+    addTearDown(tester.view.resetViewPadding);
     final page = await _pumpHome(tester);
     await page.themeProvider.setBackgroundImage('morenbeijing.jpeg');
     await tester.pumpAndSettle();

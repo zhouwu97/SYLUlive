@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"mime/multipart"
@@ -41,7 +42,7 @@ type themeRouteFixture struct {
 	zipV1  []byte
 }
 
-func makeRouteTestZip(t *testing.T, themeName string) []byte {
+func makeRouteTestZip(t *testing.T, themeName string, motion bool) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 1080, 2340))
 	row := make([]byte, 1080*4)
@@ -110,6 +111,15 @@ func makeRouteTestZip(t *testing.T, themeName string) []byte {
 
 	var zBuf bytes.Buffer
 	zw := zip.NewWriter(&zBuf)
+	if motion {
+		manifest["motionPreview"] = map[string]string{"light": "preview/demo.jpg"}
+		manifest["light"].(map[string]any)["ambient"] = map[string]any{
+			"type": "leaves", "count": 12, "periodMs": 6000, "pages": []string{"home"},
+		}
+		fp, err := zw.Create("preview/demo.jpg")
+		require.NoError(t, err)
+		require.NoError(t, jpeg.Encode(fp, image.NewRGBA(image.Rect(0, 0, 960, 720)), nil))
+	}
 	mRaw, err := json.Marshal(manifest)
 	require.NoError(t, err)
 	mw, err := zw.Create("manifest.json")
@@ -166,7 +176,7 @@ func newThemeRouteFixtureOpt(t *testing.T, buildZip bool) *themeRouteFixture {
 	secret := "theme-routes-test-secret"
 	var zipBytes []byte
 	if buildZip {
-		zipBytes = makeRouteTestZip(t, "海盐蓝测试")
+		zipBytes = makeRouteTestZip(t, "海盐蓝测试", false)
 	}
 	f := &themeRouteFixture{
 		db:     db,
@@ -312,6 +322,9 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 	require.NoError(t, models.GrantCheckInMakeupCards(f.db, 2, now, 2))
 	require.Equal(t, http.StatusConflict, f.req(http.MethodPost, purchaseURL, 2, nil, nil).Code)
 	require.NoError(t, models.GrantCheckInMakeupCards(f.db, 2, now, 1))
+	stale := f.req(http.MethodPost, purchaseURL+"?version=2", 2, nil, nil)
+	require.Equal(t, http.StatusConflict, stale.Code)
+	require.Contains(t, stale.Body.String(), "theme_conflict")
 	for range 2 {
 		resp := f.req(http.MethodPost, purchaseURL, 2, nil, nil)
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
@@ -342,12 +355,21 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 	require.Equal(t, http.StatusNotModified, prev304.Code)
 
 	// 4. 用户 1 发布 v2 并由管理员审核通过：此时通过旧的 v1 packageUrl 仍能下载 v1，且 Range 分片续传与完整包逐字节一致
-	zipV2 := makeRouteTestZip(t, "海盐蓝二版")
+	zipV2 := makeRouteTestZip(t, "海盐蓝二版", true)
 	subV2 := f.submitPack(t, 1, "idem-user1-v2-0002", familyID, zipV2)
 	require.Equal(t, http.StatusOK, subV2.Code)
 	var v2SubBody map[string]any
 	require.NoError(t, json.Unmarshal(subV2.Body.Bytes(), &v2SubBody))
 	subV2ID := v2SubBody["id"].(string)
+	privateMotion := "/api/themes/submissions/" + subV2ID + "/preview/light?variant=motion"
+	publicMotion := "/api/themes/" + familyID + "/versions/2/preview/light?variant=motion"
+	require.JSONEq(t, `{"motionVersion":1}`, f.req("GET", "/api/themes/capabilities", 0, nil, nil).Body.String())
+	require.Equal(t, http.StatusNotFound, f.req("GET", publicMotion, 0, nil, nil).Code)
+	require.Equal(t, http.StatusNotFound, f.req("GET", privateMotion, 2, nil, nil).Code)
+	review := f.req("GET", privateMotion, 3, nil, nil)
+	require.Equal(t, http.StatusOK, review.Code)
+	require.Equal(t, "private, no-store", review.Header().Get("Cache-Control"))
+	require.JSONEq(t, `{"items":[]}`, f.req("GET", "/api/themes?motion=1", 0, nil, nil).Body.String())
 
 	// 管理员队列带出同家族已上架 v1 摘要
 	adminQueue := f.req(http.MethodGet, "/api/admin/themes?status=pending", 3, nil, nil)
@@ -364,6 +386,16 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 		map[string]string{"Content-Type": "application/json"},
 	)
 	require.Equal(t, http.StatusOK, revV2.Code)
+	demo := f.req("GET", publicMotion, 0, nil, nil)
+	require.Equal(t, http.StatusOK, demo.Code)
+	require.Equal(t, review.Body.Bytes(), demo.Body.Bytes())
+	require.Equal(t, http.StatusNotFound, f.req("GET", strings.Replace(publicMotion, "light", "dark", 1), 0, nil, nil).Code)
+	require.NotEqual(t, demo.Header().Get("ETag"), f.req("GET", strings.Split(publicMotion, "?")[0], 0, nil, nil).Header().Get("ETag"))
+	motionList := f.req("GET", "/api/themes?motion=1", 0, nil, nil)
+	require.NoError(t, json.Unmarshal(motionList.Body.Bytes(), &catV1Body))
+	require.Len(t, catV1Body.Items, 1)
+	require.Equal(t, map[string]any{"effects": []any{"ambient"}, "modes": []any{"light"}}, catV1Body.Items[0]["motion"])
+	require.Equal(t, "1.7.23", catV1Body.Items[0]["minAppVersion"])
 
 	fullBytes := dlV1Full.Body.Bytes()
 	splitAt := len(fullBytes) / 2
@@ -434,6 +466,7 @@ func TestThemePackRoutesPermissionsCatalogVersionedDownloadAndRemoval(t *testing
 		map[string]string{"Content-Type": "application/json"},
 	)
 	require.Equal(t, http.StatusOK, rmResp.Code)
+	require.Equal(t, http.StatusNotFound, f.req("GET", publicMotion, 0, nil, nil).Code)
 
 	catAfterRm := f.req(http.MethodGet, "/api/themes", 0, nil, nil)
 	require.NoError(t, json.Unmarshal(catAfterRm.Body.Bytes(), &catPendingBody))

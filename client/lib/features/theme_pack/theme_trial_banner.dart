@@ -6,6 +6,8 @@ import 'package:path/path.dart' as path;
 import 'package:provider/provider.dart';
 
 import '../../providers/theme_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../widgets/security_session_guard.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../utils/app_navigator.dart';
 
@@ -156,6 +158,29 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
     final provider = context.watch<ThemeProvider?>();
     final trial = provider?.trial;
     if (provider == null || trial == null) return widget.child;
+    final reviewer = trial.reviewer;
+    if (reviewer != null) {
+      // 离开审核页后仍能跨页检查，撤权或换号必须立即终止这次私有预览。
+      final auth = context.watch<AuthProvider?>();
+      if (auth == null ||
+          !SecuritySessionGuard.owns(auth, reviewer, requireAdmin: true)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(provider.trial, trial)) {
+            unawaited(provider.endTrial());
+          }
+        });
+        return widget.child;
+      }
+    }
+    final effects = trial.manifest.effects;
+    final level = MediaQuery.disableAnimationsOf(context)
+        ? ThemePlayback.off
+        : provider.playback;
+    final note = effects.isEmpty
+        ? ''
+        : level == ThemePlayback.off
+            ? ' · 静态'
+            : ' · ${level.label}动效';
 
     final tokens = AppThemeTokens.of(context);
     return Column(
@@ -179,7 +204,7 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
                     child: Semantics(
                       liveRegion: true,
                       child: Text(
-                        '试用中 · 《${trial.manifest.name}》',
+                        '${reviewer != null ? '审核预览' : '试用中'} · 《${trial.manifest.name}》$note',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -199,7 +224,7 @@ class _ThemeTrialBannerHostState extends State<ThemeTrialBannerHost> {
                     child: const Text('结束'),
                   ),
                   const SizedBox(width: 4),
-                  FilledButton(
+                  if (reviewer == null) FilledButton(
                     onPressed: _busy ? null : () => _apply(provider),
                     style: FilledButton.styleFrom(
                       backgroundColor: tokens.primaryFill,

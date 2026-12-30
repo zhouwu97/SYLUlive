@@ -65,7 +65,7 @@ class _ThemeStoreSetupHintState extends State<ThemeStoreSetupHint>
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>();
-    if (!_canShow) {
+    if (!_canShow || theme.isInTrial) {
       _delay?.cancel();
       _delay = null;
       return const SizedBox.shrink();

@@ -42,10 +42,20 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
                 if (provider != null)
                   ListTile(
                     leading: const Icon(Icons.palette_outlined),
-                    title: const Text('当前生效外观'),
-                    subtitle: Text(provider.currentAppearanceSummary),
+                    title: Text(provider.isInTrial ? '编辑试用前外观' : '当前生效外观'),
+                    subtitle: provider.isInTrial
+                        ? null
+                        : Text(provider.currentAppearanceSummary),
                     onTap: () => Navigator.of(sheetCtx).pop('current'),
                   ),
+                if (provider?.trial case final ThemeTrialSession trial)
+                  if (trial.reviewer == null)
+                    ListTile(
+                      leading: const Icon(Icons.visibility_outlined),
+                      title: const Text('从试用效果继续编辑'),
+                      subtitle: Text(trial.manifest.name),
+                      onTap: () => Navigator.of(sheetCtx).pop(trial),
+                    ),
                 for (final item in installed)
                   ListTile(
                     leading: const Icon(Icons.inventory_2_outlined),
@@ -68,7 +78,12 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
       },
     );
     if (!mounted || chosen == null) return;
-    _editor.select(chosen, provider);
+    if (chosen is ThemeTrialSession) {
+      await _editor.editTrial(provider!, chosen);
+      if (!mounted) return;
+    } else {
+      _editor.select(chosen, provider);
+    }
     _seedHexController.text = _editor._currentVariant.seedColor;
     _highlightedToken = null;
     _ensureFontLoadedIfAny();
@@ -81,6 +96,12 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
     final authorCtrl = TextEditingController(text: _editor._state.author);
     final descCtrl = TextEditingController(text: _editor._state.description);
     var selectedLicense = _editor._state.license;
+    final effects = _editor._state.effects;
+    // 点击反馈依赖真实操作，单独配置时没有可录制的循环画面。
+    final canCapture =
+        effects.any((effect) => effect != 'fab' && effect != 'nav');
+    var staticCopy = false;
+    var preview = false;
     final selectedTags = Set<String>.of(_editor._state.tags);
 
     final action = await showAppDialog<String>(
@@ -93,6 +114,24 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (effects.isNotEmpty) ...[
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('另存静态兼容副本'),
+                    subtitle: const Text('去除装饰动效，保留原始草稿'),
+                    value: staticCopy,
+                    onChanged: (v) => setDialogState(() => staticCopy = v!),
+                  ),
+                  if (!staticCopy && canCapture)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('生成动效演示'),
+                      subtitle: const Text('使用样例内容生成两秒画面，审核通过后可公开查看'),
+                      value: preview,
+                      onChanged: (v) => setDialogState(() => preview = v!),
+                    ),
+                ],
+                const Text('包内包含所选图片和字体。分享或投稿前请检查个人照片与素材授权。'),
                 TextField(
                   controller: nameCtrl,
                   maxLength: 20,
@@ -197,13 +236,15 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
       _editor._state.tags = selectedTags.toList();
     });
 
-    await _runPackAction(action);
+    await _runPackAction(action,
+        staticCopy: staticCopy, motionPreview: !staticCopy && preview);
   }
 
-  Future<void> _runPackAction(String action) async {
+  Future<void> _runPackAction(String action,
+      {bool staticCopy = false, bool motionPreview = false}) async {
     final applying = action == 'apply';
 
-    final snapshot = _editor.beginExport(applying);
+    final snapshot = _editor.beginExport(applying, staticCopy: staticCopy);
     if (snapshot == null) return;
     final (draft, appearance, groups) = snapshot;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -215,7 +256,6 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
         await provider.applyEditedAppearance(appearance, groups);
         if (!mounted) return;
         _editor.applied(appearance);
-        AppFeedback.success('主题已应用', context: context);
         return;
       }
       final appVer = widget.appVersion ?? await _resolveAppVersion();
@@ -225,17 +265,22 @@ extension _WorkshopActions on _ThemeWorkshopScreenState {
         appearance,
         _resolveLocalImage,
       );
+      if (!mounted) return;
+      final demos = motionPreview
+          ? await ThemeMotionCapture.capture(
+              context, appearance, _resolveLocalImage, _samplePage)
+          : const <String, Uint8List>{};
       final (bytes, prepared) = await draft._exportPack(
+        motionPreviews: demos,
         appVersion: appVer,
         renderedLightPng: lightPng,
         renderedDarkPng: darkPng,
         requireContrastPass: false,
-        applying: groups,
       );
       if (!mounted) return;
 
-      final fileName =
-          '${ThemeAppearanceExporter.sanitizeFileName(draft.name)}.sltheme';
+      final name = ThemeAppearanceExporter.sanitizeFileName(draft.name);
+      final fileName = staticCopy ? '$name-静态.sltheme' : '$name.sltheme';
       if (action == 'submit') {
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(

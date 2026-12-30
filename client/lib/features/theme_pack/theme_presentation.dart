@@ -13,6 +13,7 @@ import '../../widgets/app_card.dart';
 import 'theme_appearance.dart';
 import 'theme_hero_layer.dart';
 import 'theme_manifest.dart';
+import 'theme_motion.dart';
 import 'themed_wallpaper_layer.dart';
 
 typedef ThemeAssetProviderResolver = ImageProvider? Function(String path);
@@ -117,6 +118,7 @@ class ThemeCardStyleSpec {
 class ThemeHeaderResolved {
   const ThemeHeaderResolved({
     required this.hasCustomLayout,
+    required this.hasAmbient,
     required this.layout,
     required this.background,
     required this.stickers,
@@ -124,12 +126,14 @@ class ThemeHeaderResolved {
   });
 
   final bool hasCustomLayout;
+  final bool hasAmbient;
   final ThemeHeaderLayoutSpec layout;
   final Map<String, dynamic>? background;
   final List<Map<String, dynamic>> stickers;
   final ThemeAssetProviderResolver assetResolver;
 
-  bool get hasDecoration => background != null || stickers.isNotEmpty;
+  bool get hasDecoration =>
+      background != null || stickers.isNotEmpty || hasAmbient;
   bool get isCustomized => hasCustomLayout || hasDecoration;
 
   static ThemeHeaderResolved of(BuildContext context, String slot) {
@@ -148,6 +152,12 @@ class ThemeHeaderResolved {
     final modeDeco = decoGroup?[mode] as Map?;
     final rawDeco = modeDeco?[slot] as Map?;
     final rawBg = rawDeco?['background'] as Map?;
+    // 首页默认采用实色信息流，单独设置环境效果时也要露出可见页头。
+    final ambient =
+        appearance.group(ThemeGroup.wallpapers)?[mode]?['ambient'] as Map?;
+    final hasAmbient = slot == 'home' &&
+        (ambient?['pages'] as List?)?.contains(slot) == true &&
+        ThemeMotionScene.levelOf(context) == ThemePlayback.full;
     final rawStickers = (rawDeco?['stickers'] as List?) ?? const [];
     final stickers = <Map<String, dynamic>>[
       for (final item in rawStickers.take(5))
@@ -161,7 +171,9 @@ class ThemeHeaderResolved {
 
     return ThemeHeaderResolved(
       hasCustomLayout: rawHeader != null,
-      layout: ThemeHeaderLayoutSpec.fromMap(rawHeader, decorated: hasHeaderDecoration(rawDeco)),
+      hasAmbient: hasAmbient,
+      layout: ThemeHeaderLayoutSpec.fromMap(rawHeader,
+          decorated: hasAmbient || hasHeaderDecoration(rawDeco)),
       background: rawBg == null ? null : Map<String, dynamic>.from(rawBg),
       stickers: stickers,
       assetResolver: override?.assetResolver ?? defaultResolver,
@@ -358,6 +370,11 @@ class ThemeHeaderDecorationArea extends StatelessWidget {
       ),
     );
 
+    // 贴纸定位始终在静止基准上进行，手势不追随动画坐标。
+    final motion = sticker['motion'] as Map?;
+    if (motion != null && !interactive) {
+      visual = ThemeStickerMotion(motion: motion, child: visual);
+    }
     if (interactive) {
       final isSelected = selectedStickerIndex == index;
       visual = GestureDetector(

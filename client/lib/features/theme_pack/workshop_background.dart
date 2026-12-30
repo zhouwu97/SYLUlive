@@ -50,6 +50,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       'home': '首页',
       'schedule': '课表',
       'me': '我的',
+      'secondary': '二级页',
     };
     return [
       _choiceGrid<String>(
@@ -58,7 +59,17 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
         selected: _wallpaperSlot,
         label: (slot) => slots[slot]!,
         keyOf: (slot) => ValueKey('workshop-wallpaper-slot-$slot'),
-        onSelected: (slot) => _redraw(() => _wallpaperSlot = slot),
+        onSelected: (slot) => _redraw(() {
+          _wallpaperSlot = slot;
+          _samplePage = switch (slot) {
+            'schedule' => WorkshopSamplePage.schedule,
+            'me' => WorkshopSamplePage.me,
+            'secondary' => WorkshopSamplePage.settings,
+            'global' => WorkshopSamplePage.market,
+            _ => WorkshopSamplePage.home,
+          };
+          _sampleState = WorkshopSampleState.normal;
+        }),
       ),
       _settingRow(
         key: const ValueKey('workshop-wallpaper-portrait'),
@@ -93,12 +104,8 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
           title: '复制浅色壁纸设置',
           subtitle: '深色模式沿用浅色的全部壁纸位置',
           onTap: () => _editor._mutate(() {
-            _editor._state.dark.wallpapers = {
-              for (final entry in _editor._state.light.wallpapers.entries)
-                entry.key: entry.value == null
-                    ? null
-                    : Map<String, dynamic>.from(entry.value!),
-            };
+            _editor._state.dark.wallpapers =
+                _editor._state.light.copy().wallpapers;
           }),
         ),
       if (slotData != null)
@@ -217,7 +224,11 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
         selected: _headerSlot,
         label: (slot) => _headerSlots[slot]!,
         keyOf: (slot) => ValueKey('workshop-header-slot-$slot'),
-        onSelected: (slot) => _redraw(() => _headerSlot = slot),
+        onSelected: (slot) => _redraw(() {
+          _headerSlot = slot;
+          _samplePage = WorkshopSamplePage.values.byName(slot);
+          _sampleState = WorkshopSampleState.normal;
+        }),
       );
 
   List<Widget> _buildLayoutSegments() {
@@ -275,6 +286,7 @@ extension _BackgroundEditor on _ThemeWorkshopScreenState {
       _headerSlotGrid('装饰位置'),
       _embedded(
         ThemeHeaderDecorationEditor(
+          key: ValueKey((_headerSlot, _editor._brightness, _editor._state)),
           slot: _headerSlot,
           slotLabel: _headerSlots[_headerSlot]!,
           layoutSpec:

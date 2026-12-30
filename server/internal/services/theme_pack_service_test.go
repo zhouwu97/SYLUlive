@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf16"
 
 	"shenliyuan/internal/models"
@@ -989,8 +990,14 @@ func TestThemePackNormalizationAndFields(t *testing.T) {
 
 func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	t.Helper()
+	require.NoError(t, db.AutoMigrate(&models.ThemePurchase{}, &models.AcademicIdentityBinding{},
+		&models.UserCheckInStat{}, &models.CheckInMakeupCardGrant{}))
 	svc := NewThemePackService(db, t.TempDir())
-	rawZip := buildTestThemeZip(t, defaultValidManifest(), defaultValidAssets())
+	manifest := defaultValidManifest()
+	manifest["dark"].(map[string]any)["ambient"] = map[string]any{
+		"type": "fireflies", "count": 8, "periodMs": 5000, "pages": []string{"campus"},
+	}
+	rawZip := buildTestThemeZip(t, manifest, defaultValidAssets())
 
 	require.NoError(t, db.Create(&models.User{ID: 101, Nickname: "作者甲", Role: models.RoleUser, AccountStatus: "active", PasswordHash: "x"}).Error)
 	require.NoError(t, db.Create(&models.User{ID: 102, Nickname: "作者乙", Role: models.RoleUser, AccountStatus: "active", PasswordHash: "x"}).Error)
@@ -1107,6 +1114,33 @@ func runThemePackConcurrencyAndLifecycleSuite(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Where("family_id = ? AND status = ?", v1.FamilyID, models.ThemeStatusApproved).Find(&approvedRows).Error)
 	require.Len(t, approvedRows, 1)
 	require.Equal(t, 3, approvedRows[0].Version)
+	require.NotNil(t, approvedRows[0].Motion)
+	require.Equal(t, []string{"ambient"}, approvedRows[0].Motion.Effects)
+	// 新版审核期间停留在旧版详情的用户不能被扣卡。两次并发确认只结算一笔。
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, db.Create(&models.AcademicIdentityBinding{UserID: 102, StudentID: "fixture",
+		ProviderID: models.AcademicProviderUndergraduate, VerificationMethod: models.AcademicVerificationMethodSchoolProfile, VerifiedAt: now}).Error)
+	require.NoError(t, models.GrantCheckInMakeupCards(db, 101, now, 6))
+	_, _, err = svc.ThemeAccess(ctx, 101, v1.FamilyID, true, 2, nil, now)
+	require.ErrorAs(t, err, &te)
+	require.Equal(t, ThemeCodeConflict, te.Code)
+	purchaseErrors := make([]error, 2)
+	for i := range purchaseErrors {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, purchaseErrors[i] = svc.ThemeAccess(ctx, 101, v1.FamilyID, true, 3, nil, now)
+		}()
+	}
+	wg.Wait()
+	for _, purchaseErr := range purchaseErrors {
+		require.NoError(t, purchaseErr)
+	}
+	for uid, want := range map[uint]int{101: 3, 102: 1} {
+		got, err := MakeupCardBalance(db, uid, now)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
 	var author models.User
 	require.NoError(t, db.First(&author, 102).Error)
 	require.Equal(t, 50, author.Exp)
@@ -1270,6 +1304,49 @@ func TestThemePackV2FieldsAndTitleFont(t *testing.T) {
 	}
 }
 
+func TestThemeMotionValidation(t *testing.T) {
+	m := defaultValidManifest()
+	v := m["light"].(map[string]any)
+	fx := map[string]any{"type": "float", "amplitudeDp": 5, "periodMs": 6000, "delayMs": 500}
+	sticker := map[string]any{"image": "decorations/cat.png", "x": 0.72, "y": 0.42, "width": 0.28, "motion": fx}
+	header := map[string]any{"stickers": []any{sticker}}
+	v["decorations"] = map[string]any{"home": header}
+	v["illustrations"] = map[string]any{"loading": "decorations/book.png", "emptyFrames": "decorations/book.png"}
+	v["serviceIcons"] = map[string]any{"cats": "icons/cat.png", "laundry": "icons/cat.png"}
+	v["ornaments"] = map[string]any{"fab": map[string]any{"image": "decorations/cat.png", "width": 48, "feedback": "glow"}}
+	m["bottomNav"] = map[string]any{"feedback": "bounce"}
+	assets := defaultValidAssets()
+	assets["decorations/cat.png"] = testAssetSpec{Width: 96, Height: 96}
+	assets["icons/cat.png"] = testAssetSpec{Width: 96, Height: 96}
+	assets["decorations/book.png"] = testAssetSpec{Width: 1024, Height: 744}
+	result, err := ValidateAndNormalizeThemePack(buildTestThemeZip(t, m, assets), ThemeMetadataOverrides{})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"loading", "states", "sticker", "nav", "fab"}, result.Motion.Effects)
+	actual := result.Manifest["light"].(map[string]any)
+	require.Len(t, actual["serviceIcons"], 2)
+	require.Len(t, actual["illustrations"], 2)
+	for _, bad := range []map[string]any{
+		{"ambient": map[string]any{"type": "snow", "count": 25, "periodMs": 3000, "pages": []any{"home"}}},
+		{"ambient": map[string]any{"type": "snow", "count": 5, "periodMs": 3000, "pages": []any{"home", "home"}}},
+		{"ambient": map[string]any{"type": "leaves", "count": 5, "periodMs": 3000, "pages": []any{"unknown"}}},
+		{"decorations": map[string]any{"home": map[string]any{"stickers": []any{sticker, sticker, sticker}}}},
+	} {
+		broken := defaultValidManifest()
+		for k, val := range bad {
+			broken["light"].(map[string]any)[k] = val
+		}
+		_, _, err := parseAndValidateManifest(broken, "")
+		require.Error(t, err)
+	}
+	for key, bad := range map[string]any{"type": "custom", "periodMs": 100, "amplitudeDp": 8.5, "delayMs": 6000} {
+		old := fx[key]
+		fx[key] = bad
+		_, _, err := parseAndValidateManifest(m, "")
+		require.ErrorContains(t, err, "motion."+key)
+		fx[key] = old
+	}
+}
+
 func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T) {
 	db := openSQLiteThemeDB(t)
 	require.NoError(t, db.Create(&models.User{ID: 11, Nickname: "发布负责人", Role: models.RoleSuperAdmin, AccountStatus: "active", PasswordHash: "x"}).Error)
@@ -1310,6 +1387,70 @@ func TestThemePackOfficialReleasePreservesBuiltInIdentityAndAudits(t *testing.T)
 	require.Equal(t, uint(11), audit[0].AdminID)
 	require.Equal(t, item.FamilyID, audit[0].Target)
 	require.Contains(t, audit[0].Detail, commit)
+}
+
+func TestOfficialThemeResourceUpdate(t *testing.T) {
+	db := openSQLiteThemeDB(t)
+	ctx := context.Background()
+	svc := NewThemePackService(db, t.TempDir())
+	require.NoError(t, db.Create(&[]models.User{
+		{ID: 11, Nickname: "发布负责人", Role: models.RoleSuperAdmin, AccountStatus: "active", PasswordHash: "x"},
+		{ID: 12, Nickname: "原作者", Role: models.RoleAdmin, AccountStatus: "active", PasswordHash: "x"},
+	}).Error)
+	m := defaultValidManifest()
+	commit := strings.Repeat("b", 40)
+	family := m["id"].(string)
+	root := models.ThemePack{ID: family, FamilyID: family, Version: 3, Source: models.ThemeSourceOfficial,
+		Name: m["name"].(string), License: m["license"].(string),
+		Status: models.ThemeStatusApproved, AuthorUserID: 12, Downloads: 37, PackageSHA256: "old", IdempotencyKey: "original"}
+	require.NoError(t, db.Create(&root).Error)
+	m["version"] = 4
+	raw := buildTestThemeZip(t, m, defaultValidAssets())
+	_, err := svc.UpdateOfficialRelease(ctx, 12, family, commit, raw)
+	require.ErrorContains(t, err, "超级管理员")
+	_, err = svc.UpdateOfficialRelease(ctx, 11, uuid.NewString(), commit, raw)
+	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	m["license"] = "personal-use"
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, buildTestThemeZip(t, m, defaultValidAssets()))
+	require.ErrorContains(t, err, "许可不一致")
+	m["license"] = root.License
+	m["version"] = 5
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, buildTestThemeZip(t, m, defaultValidAssets()))
+	require.ErrorContains(t, err, "下一版")
+	require.NoError(t, db.Exec("ALTER TABLE theme_packs DROP COLUMN motion").Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER reject_audit BEFORE INSERT ON admin_logs BEGIN SELECT RAISE(ABORT,'audit failed'); END").Error)
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.ErrorContains(t, err, "audit failed")
+	var before models.ThemePack
+	require.NoError(t, db.First(&before, "id = ?", family).Error)
+	require.Equal(t, models.ThemeStatusApproved, before.Status)
+	require.NoError(t, db.Exec("DROP TRIGGER reject_audit").Error)
+	next, err := svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.NoError(t, err)
+	require.Equal(t, family, next.FamilyID)
+	require.NotEqual(t, family, next.ID)
+	require.Equal(t, 4, next.Version)
+	require.Equal(t, uint(12), next.AuthorUserID)
+	require.Equal(t, models.ThemeSourceOfficial, next.Source)
+	require.Equal(t, models.ThemeStatusApproved, next.Status)
+	require.Equal(t, "原作者", svc.ReadStoredManifest(next.ID)["author"])
+	again, err := svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.NoError(t, err)
+	require.Equal(t, next.ID, again.ID)
+	var previous models.ThemePack
+	require.NoError(t, db.First(&previous, "id = ?", family).Error)
+	require.Equal(t, models.ThemeStatusSuperseded, previous.Status)
+	require.Equal(t, int64(37), previous.Downloads)
+	require.Equal(t, "old", previous.PackageSHA256)
+	var audit []models.AdminLog
+	require.NoError(t, db.Find(&audit).Error)
+	require.Len(t, audit, 1)
+	require.Equal(t, uint(11), audit[0].AdminID)
+	require.Equal(t, family, audit[0].Target)
+	require.Contains(t, audit[0].Detail, commit)
+	require.NoError(t, svc.Remove(ctx, family, 11, "quality", "撤回测试"))
+	_, err = svc.UpdateOfficialRelease(ctx, 11, family, commit, raw)
+	require.ErrorContains(t, err, "不在架")
 }
 
 func openIsolatedPostgres(t *testing.T, dsn string) *gorm.DB {

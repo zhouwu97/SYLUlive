@@ -7,6 +7,7 @@ import '../../providers/theme_provider.dart';
 import '../../theme/app_theme_tokens.dart';
 import '../../widgets/global_background_wrapper.dart';
 import 'theme_presentation.dart';
+import 'theme_motion.dart';
 import 'theme_workshop_samples.dart';
 
 /// 设置和仓库以同一份生效外观展示预览。纯色主题用首页样例，避免出现空白手机框。
@@ -29,7 +30,7 @@ class ThemeCurrentBanner extends StatelessWidget {
     final appearance = provider.appearance;
     final header = ThemeHeaderResolved.of(context, 'home');
     final wallpaper = provider.themeWallpaperFor(slotOverride: 'home');
-    final hasImage = header.background != null ||
+    final hasImage = header.hasDecoration ||
         wallpaper != null ||
         provider.shouldShowCustomBackground;
     final base = Color.alphaBlend(t.primary.withValues(alpha: .11), t.card);
@@ -42,15 +43,26 @@ class ThemeCurrentBanner extends StatelessWidget {
                 : '自定义背景');
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final height = (library ? 151.0 : 161.0) + (scale - 1).clamp(0, 2) * 94;
-    Widget sample() => IgnorePointer(
+    Widget sample({bool live = false}) => IgnorePointer(
             child: ExcludeSemantics(
           child: FittedBox(
             fit: BoxFit.contain,
-            child: ThemeWorkshopExportStage(
-              appearance: appearance,
-              brightness: Theme.of(context).brightness,
-              assetResolver: (file) => FileImage(File(file)),
-            ),
+            child: live
+                ? SizedBox(
+                    width: 360,
+                    height: 780,
+                    child: ThemeWorkshopSampleStage(
+                      appearance: appearance,
+                      brightness: Theme.of(context).brightness,
+                      page: WorkshopSamplePage.home,
+                      sampleState: WorkshopSampleState.normal,
+                      assetResolver: (file) => FileImage(File(file)),
+                    ))
+                : ThemeWorkshopExportStage(
+                    appearance: appearance,
+                    brightness: Theme.of(context).brightness,
+                    assetResolver: (file) => FileImage(File(file)),
+                  ),
           ),
         ));
     void expand() {
@@ -59,7 +71,7 @@ class ThemeCurrentBanner extends StatelessWidget {
           appBar: AppBar(title: const Text('实时预览'), centerTitle: true),
           body: SafeArea(
               child: Column(children: [
-            Expanded(child: Center(child: ClipRect(child: sample()))),
+            Expanded(child: Center(child: ClipRect(child: sample(live: true)))),
             Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(provider.currentAppearanceSummary,
@@ -80,7 +92,9 @@ class ThemeCurrentBanner extends StatelessWidget {
       decoration:
           BoxDecoration(borderRadius: BorderRadius.circular(22), color: base),
       child: Stack(fit: StackFit.expand, children: [
-        if (header.background != null)
+        if (header.background == null && hasImage)
+          const CustomBackgroundLayer(wallpaperSlot: 'home'),
+        if (header.background != null || header.stickers.isNotEmpty)
           ThemeHeaderDecorationArea(
               slot: 'home',
               layout: header.layout,
@@ -89,9 +103,7 @@ class ThemeCurrentBanner extends StatelessWidget {
               assetResolver: header.assetResolver,
               boxHeight: height,
               transparent: true)
-        else if (hasImage)
-          const CustomBackgroundLayer(wallpaperSlot: 'home')
-        else ...[
+        else if (!hasImage) ...[
           Positioned(
               right: -45,
               top: -15,
@@ -121,6 +133,8 @@ class ThemeCurrentBanner extends StatelessWidget {
                 )),
           ),
         ],
+        if (header.background != null)
+          ThemeAmbientLayer(effect: provider.themeAmbient, page: 'home'),
         DecoratedBox(
             decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -151,7 +165,7 @@ class ThemeCurrentBanner extends StatelessWidget {
                                     ? '试用中'
                                     : library
                                         ? '使用中'
-                                        : '当前外观',
+                                        : '实时预览',
                                 style: TextStyle(
                                     color: t.onPrimaryContainer,
                                     fontSize: 13,

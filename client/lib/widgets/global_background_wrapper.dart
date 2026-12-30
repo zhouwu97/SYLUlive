@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 
 import '../providers/theme_provider.dart';
 import '../features/theme_pack/theme_hero_layer.dart';
+import '../features/theme_pack/theme_motion.dart';
+import '../utils/app_navigator.dart' show currentHomeTabIndex;
 import '../features/theme_pack/theme_presentation.dart';
 import '../features/theme_pack/themed_wallpaper_layer.dart';
 import '../theme/app_theme_tokens.dart';
@@ -58,14 +60,15 @@ class BackgroundWrapperState extends State<GlobalBackgroundWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return ThemeMotionScene(
+        child: Stack(
       fit: StackFit.expand,
       children: [
         CustomBackgroundLayer(wallpaperSlot: widget.wallpaperSlot),
         // 页面里的卡片毛玻璃共用一次背景采样；弹窗、底部弹层是独立路由，不在组内。
         BackdropGroup(child: widget.child),
       ],
-    );
+    ));
   }
 }
 
@@ -127,12 +130,11 @@ class CustomBackgroundLayer extends StatelessWidget {
             : themeProvider.hasThemeColors
                 ? ColoredBox(color: AppThemeTokens.of(context).background)
                 : _buildCleanBackground(isDark);
-    if (custom &&
+    final softBackground = custom &&
         canvasSize == null &&
         wallpaperSlot == null &&
-        (soft ?? _softByRoute(context, themeProvider))) {
-      return _SoftBackdrop(child: wallpaper);
-    }
+        (soft ?? _softByRoute(context, themeProvider));
+    final ambient = themed ? themeProvider.themeAmbient : null;
     final layer = scheduleLeftInset > 0 && themed
         ? ColoredBox(
             color: AppThemeTokens.of(context).background,
@@ -141,11 +143,19 @@ class CustomBackgroundLayer extends StatelessWidget {
               child: wallpaper,
             ),
           )
-        : wallpaper;
+        : softBackground
+            ? _SoftBackdrop(child: wallpaper)
+            : wallpaper;
     final canvas = canvasSize;
     // 隔离静态壁纸滤镜与滚动内容、沉浸页头的重绘。
     final background = custom ? RepaintBoundary(child: layer) : layer;
-    if (canvas == null) return background;
+    if (canvas == null) {
+      if (ambient == null) return background;
+      return Stack(fit: StackFit.expand, children: [
+        background,
+        ThemeAmbientLayer(effect: ambient, page: wallpaperSlot ?? 'secondary'),
+      ]);
+    }
     // 主壳一次性预解码各页签壁纸、二级页壁纸和沉浸页头图，切页时首帧即可画出。
     ThemedWallpaperLayer.precache(context, themeProvider.themeWallpaperSlots);
     for (final slot in const ['home', 'campus', 'me']) {
@@ -167,7 +177,27 @@ class CustomBackgroundLayer extends StatelessWidget {
         maxHeight: canvas.height,
         child: Stack(
           fit: StackFit.expand,
-          children: [background, const ThemeHeroLayer()],
+          children: [
+            background,
+            const ThemeHeroLayer(),
+            if (ambient != null)
+              ValueListenableBuilder<int>(
+                valueListenable: currentHomeTabIndex,
+                builder: (_, tab, __) => Padding(
+                  padding: EdgeInsets.only(left: scheduleLeftInset),
+                  child: ThemeAmbientLayer(
+                    effect: ambient,
+                    page: const [
+                      'home',
+                      'market',
+                      'schedule',
+                      'campus',
+                      'me'
+                    ][tab],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

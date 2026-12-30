@@ -31,7 +31,7 @@ class RawWallpaperInput {
   final double blur;
 }
 
-/// 将当前生效的混搭外观（含多主题分组混搭与手动壁纸/材质/导航设置）打包为标准 .sltheme。
+/// 工坊和当前外观共用清单构造，避免重新编辑后丢失未改动的主题能力。
 abstract final class ThemeAppearanceExporter {
   static Map<String, dynamic> headerLayout(
     Map? layout, Map<String, dynamic> light, Map<String, dynamic> dark,
@@ -66,12 +66,22 @@ abstract final class ThemeAppearanceExporter {
     required String name,
     required String author,
     required String appVersion,
-    required bool shouldExportManualMaterial,
-    required double manualComponentOpacity,
-    required bool manualFrostedGlass,
-    required double manualFrostedStrength,
+    bool shouldExportManualMaterial = false,
+    double manualComponentOpacity = 1,
+    bool manualFrostedGlass = false,
+    double manualFrostedStrength = 0,
     RawWallpaperInput? manualPortraitWallpaper,
     RawWallpaperInput? manualLandscapeWallpaper,
+    ({
+      String id,
+      int version,
+      String description,
+      String license,
+      List<String> tags
+    })? project,
+    Map<String, ({Uint8List bytes, String extension})> preparedWallpapers =
+        const {},
+    Map<String, Uint8List> motionPreviews = const {},
   }) async {
     final safeName = _clampRunes(
       name.replaceAll(RegExp(r'[\r\n]'), ' ').trim(),
@@ -87,16 +97,22 @@ abstract final class ThemeAppearanceExporter {
         ? appVersion
         : '1.0.0';
 
-    final filesToRead = <String, String>{};
+    final filesToRead = <(String, String), String>{};
     final contents = <String, Uint8List>{};
     var assetCounter = 0;
 
     String registerLocalAsset(String localPath, String folder) {
-      final existing = filesToRead[localPath];
+      final key = (localPath, folder);
+      final existing = filesToRead[key];
       if (existing != null) return existing;
-      final ext = _normalizeExtension(path.extension(localPath), folder: folder);
+      final prepared =
+          folder == 'wallpaper' ? preparedWallpapers[localPath] : null;
+      final ext = _normalizeExtension(
+          prepared?.extension ?? path.extension(localPath),
+          folder: folder);
       final archivePath = '$folder/asset_${++assetCounter}.$ext';
-      filesToRead[localPath] = archivePath;
+      filesToRead[key] = archivePath;
+      if (prepared != null) contents[archivePath] = prepared.bytes;
       return archivePath;
     }
 
@@ -259,11 +275,8 @@ abstract final class ThemeAppearanceExporter {
       // V2 附加参数：识别色协调、氛围背景、区块记号与状态插画。
       final modeColors = colorsGroup?[mode] as Map?;
       final harmony = (modeColors?['identityHarmony'] as num?)?.toDouble();
-      Map? rawBackdrop;
-      if (wallpapersGroup?['legacy'] == null) {
-        final modeWallpapers = wallpapersGroup?[mode] as Map?;
-        rawBackdrop = modeWallpapers?['backdrop'] as Map?;
-      }
+      final modeWallpapers = wallpapersGroup?[mode] as Map?;
+      final rawBackdrop = modeWallpapers?['backdrop'] as Map?;
       Map<String, dynamic>? exportedBackdrop;
       if (rawBackdrop != null) {
         final pattern = rawBackdrop['pattern'] as Map?;
@@ -290,6 +303,8 @@ abstract final class ThemeAppearanceExporter {
         'coursePalette': coursePalette,
         if (harmony != null) 'identityHarmony': harmony,
         if (exportedBackdrop != null) 'backdrop': exportedBackdrop,
+        if (modeWallpapers?['ambient'] != null)
+          'ambient': modeWallpapers!['ambient'],
         if (rawMark != null)
           'sectionMark': {
             'style': rawMark['style'],
@@ -353,6 +368,8 @@ abstract final class ThemeAppearanceExporter {
     if (navigationGroup != null || hasNavIcons) {
       exportedBottomNav = {
         'iconTint': (navigationGroup?['iconTint'] as String?) ?? 'template',
+        if (navigationGroup?['feedback'] != null)
+          'feedback': navigationGroup!['feedback'],
         'icons': exportedIcons,
       };
     }
@@ -397,18 +414,19 @@ abstract final class ThemeAppearanceExporter {
     );
 
     for (final entry in filesToRead.entries) {
-      contents[entry.value] = await File(entry.key).readAsBytes();
+      contents[entry.value] ??= await File(entry.key.$1).readAsBytes();
     }
 
     final manifestMap = <String, dynamic>{
       'formatVersion': 1,
-      'minAppVersion': normalizedVersion,
-      'id': _newUuidV4(),
-      'version': 1,
+      'id': project?.id ?? _newUuidV4(),
+      'version': project?.version ?? 1,
       'name': safeName,
       'author': safeAuthor,
-      'description': '从本机当前外观导出的混搭主题包',
-      'license': 'personal-use',
+      'description': project?.description ?? '从本机当前外观导出的混搭主题包',
+      'license': project?.license ?? 'personal-use',
+      if (project != null && project.tags.isNotEmpty)
+        'tags': project.tags.take(5).toList(),
       'preview': {
         'light': 'preview/light.jpg',
         'dark': 'preview/dark.jpg',
@@ -422,6 +440,17 @@ abstract final class ThemeAppearanceExporter {
       if (exportedLayout.isNotEmpty) 'layout': exportedLayout,
     };
 
+    if (motionPreviews.isNotEmpty) {
+      final paths = <String, String>{};
+      for (final entry in motionPreviews.entries) {
+        final location = 'preview/${entry.key}_motion.jpg';
+        contents[location] = entry.value;
+        paths[entry.key] = location;
+      }
+      manifestMap['motionPreview'] = paths;
+    }
+    manifestMap['minAppVersion'] =
+        ThemeManifest.minimumForExport(manifestMap, normalizedVersion);
     final manifest =
         ThemeManifest.parse(manifestMap, appVersion: normalizedVersion);
     final finalized = await Isolate.run(() {

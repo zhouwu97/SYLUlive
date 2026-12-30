@@ -150,6 +150,7 @@ class ThemeAppearance {
     final mark = decoration?['sectionMark'] as Map?;
     final illustrations = decoration?['illustrations'] as Map?;
     return AppThemeStyle(
+      navFeedback: group(ThemeGroup.navigation)?['feedback'] as String?,
       identityHarmony:
           ((colors?['identityHarmony'] as num?)?.toDouble() ?? 0).clamp(0, 1),
       identityAnchor: base.extension<AppPalette>()?.primary,
@@ -157,6 +158,10 @@ class ThemeAppearance {
       sectionMarkImage: mark?['image'] as String?,
       emptyIllustration: illustrations?['empty'] as String?,
       errorIllustration: illustrations?['error'] as String?,
+      stateFrames: {
+        for (final key in ThemeManifest.atlasSlots)
+          if (illustrations?[key] != null) key: illustrations![key] as String,
+      },
       ornaments: {
         for (final entry
             in ((decoration?['ornaments'] as Map?) ?? const {}).entries)
@@ -232,6 +237,7 @@ class ThemeAppearance {
                 ...resolve(variant['wallpapers'] ?? {}) as Map<String, dynamic>,
                 if (variant['backdrop'] != null)
                   'backdrop': resolve(variant['backdrop']),
+                if (variant['ambient'] != null) 'ambient': variant['ambient'],
               };
           next['wallpapers'] = {
             'source': source,
@@ -258,6 +264,8 @@ class ThemeAppearance {
           next['navigation'] = {
             'source': source,
             'iconTint': navigation['iconTint'] ?? 'template',
+            if (navigation['feedback'] != null)
+              'feedback': navigation['feedback'],
             'icons': navigation['icons'] ?? <String, dynamic>{},
             if (current?['style'] != null) 'style': current!['style'],
             if (current?['motion'] != null) 'motion': current!['motion'],

@@ -176,6 +176,8 @@ abstract final class ThemePackCodec {
         ThemeAssetKind.icon => 256 * 1024,
         ThemeAssetKind.launcher => 1024 * 1024,
         ThemeAssetKind.sticker => 512 * 1024,
+        ThemeAssetKind.stateAtlas ||
+        ThemeAssetKind.motionPreview ||
         ThemeAssetKind.illustration => 1024 * 1024,
         ThemeAssetKind.font => 24 * 1024 * 1024,
       };
@@ -261,6 +263,16 @@ abstract final class ThemePackCodec {
       if (!png && !jpeg && !webp) {
         throw const FormatException('不支持的图片格式');
       }
+      // 部分系统解码器只给出 APNG 的默认图。按 PNG 块边界查找动画声明。
+      if (png) {
+        final data = ByteData.sublistView(bytes);
+        for (var offset = 8; offset + 12 <= bytes.length;) {
+          final kind = data.getUint32(offset + 4);
+          if (kind == 0x49444154) break; // IDAT
+          if (kind == 0x6163544c) throw const FormatException('仅支持静态 PNG 或分镜图');
+          offset += 12 + data.getUint32(offset);
+        }
+      }
       if (checkExtensionMatch &&
           !(field.endsWith('.png') && png ||
               field.endsWith('.jpg') && jpeg ||
@@ -274,6 +286,8 @@ abstract final class ThemePackCodec {
       for (final kind in kinds) {
         final valid = switch (kind) {
           ThemeAssetKind.preview => w == 1080 && h == 2340,
+          ThemeAssetKind.motionPreview => jpeg && w == 960 && h == 720,
+          ThemeAssetKind.stateAtlas => !jpeg && w == 1024 && h == 744,
           ThemeAssetKind.icon => !jpeg && w == h && w >= 48 && w <= 256,
           ThemeAssetKind.launcher => !jpeg && w == h && w >= 432 && w <= 1024,
           ThemeAssetKind.wallpaper => w <= 4096 && h <= 4096,
@@ -284,9 +298,12 @@ abstract final class ThemePackCodec {
           ThemeAssetKind.font => true,
         };
         if (!valid) {
-          throw FormatException(kind == ThemeAssetKind.preview
-              ? '预览图须为 1080×2340，实际为 $w×$h'
-              : '图片尺寸不合规：$w×$h');
+          throw FormatException(switch (kind) {
+            ThemeAssetKind.preview => '预览图须为 1080×2340，实际为 $w×$h',
+            ThemeAssetKind.motionPreview => '演示分镜须为 960×720 JPEG',
+            ThemeAssetKind.stateAtlas => '状态分镜须为 1024×744 PNG 或 WebP',
+            _ => '图片尺寸不合规：$w×$h',
+          });
         }
       }
       codec = await descriptor.instantiateCodec();

@@ -96,7 +96,7 @@ class _DwellState extends State<_Dwell> with WidgetsBindingObserver {
       _timer = null;
       _reported = false;
     } else if (!_reported) {
-      _timer ??= Timer(const Duration(milliseconds: 700), () {
+      _timer ??= Timer(const Duration(milliseconds: 300), () {
         _timer = null;
         if (!mounted || !_visible) return;
         // 弹层、键盘和分栏的覆盖层不一定裁剪底层绘制，实际命中正文才提交。

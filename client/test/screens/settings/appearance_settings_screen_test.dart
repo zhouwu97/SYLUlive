@@ -140,6 +140,12 @@ void main() {
 
     expect(find.text('界面'), findsOneWidget);
     expect(find.text('实时预览'), findsOneWidget);
+    expect(find.byKey(const ValueKey('theme-current-banner')), findsOneWidget);
+    await tester.tap(find.byTooltip('实时预览'));
+    await tester.pumpAndSettle();
+    expect(find.text('综合'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('简洁模式'), findsOneWidget);
     expect(find.text('自定义模式'), findsOneWidget);
     expect(find.text('主题模式'), findsOneWidget);

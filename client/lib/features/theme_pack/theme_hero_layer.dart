@@ -27,7 +27,7 @@ class ThemeHeroController extends ChangeNotifier {
   bool _measureScheduled = false;
   bool _removedAnchor = false;
 
-  /// 锚点底边当前的全局纵坐标；槽位没有锚点时为 null。
+  /// 锚点底边相对主路由的纵坐标，排除上方全局试用条。
   double? bottomOf(String slot) => _bottom[slot];
 
   /// 锚点静止（未滚动）时的底边位置，作为 hero 的完整高度。
@@ -133,7 +133,7 @@ class _ThemeHeroAnchorState extends State<ThemeHeroAnchor> {
     super.dispose();
   }
 
-  /// 返回（底边全局纵坐标，所在滚动视图已滚动的距离）。
+  /// 试用横条在 Navigator 外部，占据的高度不能再算进页头和吸顶切片。
   (double, double)? _measure() {
     if (!mounted) return null;
     final box = context.findRenderObject();
@@ -142,7 +142,11 @@ class _ThemeHeroAnchorState extends State<ThemeHeroAnchor> {
     final scrolled = position != null && position.hasPixels
         ? math.max(0.0, position.pixels)
         : 0.0;
-    final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final viewport = Navigator.maybeOf(context, rootNavigator: true)
+        ?.context
+        .findRenderObject();
+    final bottom =
+        box.localToGlobal(Offset(0, box.size.height), ancestor: viewport).dy;
     return (bottom + widget.extend, scrolled);
   }
 
@@ -282,7 +286,9 @@ class ThemeHeroLayer extends StatelessWidget {
           final pinnedBottom =
               MediaQuery.paddingOf(context).top + extend - 4;
           final pinScroll = math.max(0.0, rest - pinnedBottom);
-          final shift = math.min(scrolled, pinScroll) * 0.5;
+          final shift = MediaQuery.disableAnimationsOf(context)
+              ? 0.0
+              : math.min(scrolled, pinScroll) * 0.5;
           return Positioned(
             left: 0,
             right: 0,
@@ -308,7 +314,7 @@ class ThemeHeroLayer extends StatelessWidget {
         return Positioned(
           left: 0,
           right: 0,
-          top: -scrolled * 0.5,
+          top: MediaQuery.disableAnimationsOf(context) ? 0 : -scrolled * 0.5,
           height: heroHeight,
           child: Opacity(opacity: opacity, child: art),
         );
@@ -403,7 +409,9 @@ class ThemeHeroSlice extends StatelessWidget {
     final heroHeight = rest + ThemeHeroLayer.overlap;
     final pinnedBottom = MediaQuery.paddingOf(context).top + extend - 4;
     final pinScroll = math.max(0.0, rest - pinnedBottom);
-    final shift = math.min(math.max(0.0, scrollOffset), pinScroll) * 0.5;
+    final shift = MediaQuery.disableAnimationsOf(context)
+        ? 0.0
+        : math.min(math.max(0.0, scrollOffset), pinScroll) * 0.5;
     return ColoredBox(
       color: background,
       child: Stack(

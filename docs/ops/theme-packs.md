@@ -8,7 +8,10 @@
 
 - `package.sltheme`：重编码去除图片元数据并写入规范 `manifest.json` 后的不可变主题包；
 - `preview_light.jpg`、`preview_dark.jpg`：JPEG（质量 88）规范化预览图；
-- `manifest.json`：供审核端读取比对的规范化描述副本。
+- `manifest.json` 存放供审核端读取比对的规范化描述。
+- 提供演示的版本另有 `preview_light_motion.jpg` 或 `preview_dark_motion.jpg`。它们与原包同目录，不能通过静态文件映射绕过审核与下架检查。
+
+`AutoMigrate` 为 `theme_packs` 新增可空文本列 `motion`，保存规范化后的效果类别及演示模式 JSON。旧记录保持 NULL，不改写历史包。先上线兼容服务端并确认 `GET /api/themes/capabilities` 返回 `motionVersion: 1`，再开放新版客户端投稿。确认旧版静态包可用、未授权的待审演示不可读取、公开演示在下架后返回 404。
 
 投稿处理在 `UPLOAD_DIR/.theme-packs/.stage-<uuid>` 暂存目录内完成，计算一次规范包 SHA-256 后原子 `rename` 到正式目录，再在同一数据库事务中写入 `theme_packs`；事务回滚立即删除目标目录。该子目录与数据库必须在同一备份批次中保全，且禁止通过 Nginx 静态别名、CDN 或对象存储直接暴露 `/uploads/.theme-packs/*`。
 
@@ -42,4 +45,4 @@
 
 1. 先将 `system_configs.theme_store_enabled` 设为 `false`，停止新投稿与目录入口。
 2. 客户端回退到旧版本时，旧版本忽略 `theme_appearance_v1`、`theme_previous_v1`，继续读取原有手动外观偏好 key（主题系统从不覆写原有手动 key），已迁移到 `themes/user/` 的自选壁纸按绝对路径继续可读；桌面小部件若存有 `appTheme`，旧版按跟随系统回退。
-3. 服务端二进制先于客户端回退前须确认已关闭商城入口；保留 `theme_packs` 表与 `.theme-packs/` 私有卷，不执行删表或物理逆迁移。
+3. 服务端二进制先于客户端回退前须确认已关闭商城入口；保留 `theme_packs` 表、可空的 `motion` 列与 `.theme-packs/` 私有卷，不执行删表或物理逆迁移。

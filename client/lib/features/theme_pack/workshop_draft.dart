@@ -4,10 +4,14 @@ enum WorkshopTab {
   colors('配色'),
   courses('课表'),
   wallpapers('壁纸'),
+  ambient('动态背景'),
   material('材质'),
   layout('布局'),
   decoration('装饰'),
+  states('状态插画'),
   icons('图标'),
+  serviceIcons('入口图标'),
+  ornaments('角饰'),
   font('字体'),
   launcherIcon('桌面图标'),
   widgets('小部件'),
@@ -20,13 +24,14 @@ enum WorkshopTab {
 enum _WorkshopCategory {
   colors('颜色', '种子色、配色方案与课表色板', Icons.colorize_outlined,
       [WorkshopTab.colors, WorkshopTab.courses]),
-  wallpapers(
-      '背景', '各页面壁纸、模糊与遮罩', Icons.wallpaper_outlined, [WorkshopTab.wallpapers]),
+  wallpapers('背景', '壁纸、遮罩与动态背景', Icons.wallpaper_outlined,
+      [WorkshopTab.wallpapers, WorkshopTab.ambient]),
   material(
       '卡片材质', '透明度、毛玻璃与描边阴影', Icons.layers_outlined, [WorkshopTab.material]),
-  cards('页头装饰', '页头布局、贴纸与装饰图', Icons.dashboard_customize_outlined,
-      [WorkshopTab.layout, WorkshopTab.decoration]),
-  navigation('底栏导航', '底栏图标与选中样式', Icons.space_bar_rounded, [WorkshopTab.icons]),
+  cards('页头装饰', '页头布局、贴纸动效与状态插画', Icons.dashboard_customize_outlined,
+      [WorkshopTab.layout, WorkshopTab.decoration, WorkshopTab.states]),
+  navigation('导航图标', '底栏、服务入口与角饰', Icons.space_bar_rounded,
+      [WorkshopTab.icons, WorkshopTab.serviceIcons, WorkshopTab.ornaments]),
   typography('字体', '标题与正文字体', Icons.text_fields_rounded, [WorkshopTab.font]),
   desktop('桌面组件', '桌面图标与小部件', Icons.widgets_outlined,
       [WorkshopTab.launcherIcon, WorkshopTab.widgets]),
@@ -49,6 +54,7 @@ class WorkshopVariantDraft {
   WorkshopVariantDraft({
     required this.seedColor,
     this.schemeVariant = 'tonalSpot',
+    this.identityHarmony,
     Map<String, String>? overrides,
     required List<String> coursePalette,
     Map<String, Map<String, dynamic>?>? wallpapers,
@@ -68,6 +74,7 @@ class WorkshopVariantDraft {
 
   String seedColor;
   String schemeVariant;
+  double? identityHarmony;
   Map<String, String> overrides;
   List<String> coursePalette;
   Map<String, Map<String, dynamic>?> wallpapers;
@@ -76,6 +83,9 @@ class WorkshopVariantDraft {
   double frostedStrength;
   Map<String, dynamic>? cardStyle;
   Map<String, Map<String, dynamic>?> decorations;
+
+  WorkshopVariantDraft copy() => WorkshopVariantDraft.fromJson(
+      jsonDecode(jsonEncode(toJson())) as Map<String, dynamic>);
 
   Map<String, String> effectiveTokens(Brightness brightness) =>
       ThemeResolver.deriveTokens(
@@ -88,6 +98,7 @@ class WorkshopVariantDraft {
   Map<String, dynamic> toJson() => {
         'seedColor': seedColor,
         'schemeVariant': schemeVariant,
+        if (identityHarmony != null) 'identityHarmony': identityHarmony,
         'overrides': overrides,
         'coursePalette': coursePalette,
         'wallpapers': wallpapers,
@@ -104,6 +115,7 @@ class WorkshopVariantDraft {
     return WorkshopVariantDraft(
       seedColor: (json['seedColor'] as String? ?? '#147C72').toUpperCase(),
       schemeVariant: json['schemeVariant'] as String? ?? 'tonalSpot',
+      identityHarmony: (json['identityHarmony'] as num?)?.toDouble(),
       overrides: {
         for (final entry in ((json['overrides'] as Map?) ?? const {}).entries)
           entry.key as String: (entry.value as String).toUpperCase(),
@@ -151,6 +163,7 @@ class ThemeWorkshopStateData {
     required this.light,
     required this.dark,
     this.bottomNavStyle,
+    this.navFeedback,
     this.iconTint = 'template',
     Map<String, Map<String, String>?>? navIcons,
     this.font,
@@ -175,6 +188,7 @@ class ThemeWorkshopStateData {
   WorkshopVariantDraft light;
   WorkshopVariantDraft dark;
   String? bottomNavStyle;
+  String? navFeedback;
   String iconTint;
   Map<String, Map<String, String>?> navIcons;
   Map<String, dynamic>? font;
@@ -268,7 +282,9 @@ class ThemeWorkshopStateData {
           'home',
           'schedule',
           'me',
-          'secondary'
+          'secondary',
+          'backdrop',
+          'ambient',
         ]) {
           final item = modeWalls[slot] as Map?;
           if (item != null) walls[slot] = Map<String, dynamic>.from(item);
@@ -300,7 +316,10 @@ class ThemeWorkshopStateData {
           'campus',
           'me',
           'ornaments',
-          'serviceIcons'
+          'serviceIcons',
+          'sectionMark',
+          'illustrations',
+          'cardArt',
         ]) {
           final item = modeDeco[slot] as Map?;
           if (item != null) decos[slot] = Map<String, dynamic>.from(item);
@@ -310,6 +329,7 @@ class ThemeWorkshopStateData {
       return WorkshopVariantDraft(
         seedColor: seed,
         schemeVariant: scheme,
+        identityHarmony: (storedColor?['identityHarmony'] as num?)?.toDouble(),
         overrides: overrides,
         coursePalette: palette,
         wallpapers: walls,
@@ -321,13 +341,15 @@ class ThemeWorkshopStateData {
       );
     }
 
-    base.light = loadMode(Brightness.light);
-    base.dark = loadMode(Brightness.dark);
+    // 贴纸等嵌套集合需与生效中的外观分离，编辑或撤销不能原地修改原主题。
+    base.light = loadMode(Brightness.light).copy();
+    base.dark = loadMode(Brightness.dark).copy();
     base.shape =
         appearance.group(ThemeGroup.shape)?['value'] as String? ?? 'standard';
     final nav = appearance.group(ThemeGroup.navigation);
     // 编辑现有外观时，未指定的样式继续由设备偏好决定。
     base.bottomNavStyle = nav?['style'] as String?;
+    base.navFeedback = nav?['feedback'] as String?;
     if (nav != null) {
       base.iconTint = nav['iconTint'] as String? ?? 'template';
       final rawIcons = nav['icons'] as Map? ?? const {};
@@ -344,13 +366,8 @@ class ThemeWorkshopStateData {
       }
     }
     final fontGroup = appearance.group(ThemeGroup.font);
-    if (fontGroup != null && fontGroup['regular'] is String) {
-      base.font = {
-        'name': fontGroup['name'] as String? ?? '自定义字体',
-        'regular': fontGroup['regular'] as String,
-        if (fontGroup['bold'] is String) 'bold': fontGroup['bold'] as String,
-        'license': fontGroup['license'] as String? ?? 'OFL-1.1',
-      };
+    if (fontGroup != null) {
+      base.font = {...fontGroup}..remove('source');
     }
     final launcherGroup = appearance.group(ThemeGroup.launcherIcon);
     if (launcherGroup != null) {
@@ -398,12 +415,47 @@ class ThemeWorkshopStateData {
   WorkshopVariantDraft variant(Brightness brightness) =>
       brightness == Brightness.dark ? dark : light;
 
+  Set<String> get effects => {
+        if (navFeedback != null) 'nav',
+        for (final variant in [light, dark])
+          ...ThemeManifest.variantEffects({
+            'decorations': {
+              for (final slot in ['home', 'campus', 'me'])
+                slot: variant.decorations[slot],
+            },
+            'illustrations': variant.decorations['illustrations'],
+            'ornaments': variant.decorations['ornaments'],
+            'ambient': variant.wallpapers['ambient'],
+          }),
+      };
+
+  /// 仅在独立的导出快照上剥离动效，不能更改作者的原始草稿。
+  void makeStaticCopy() {
+    themeId = newUuid();
+    version = 1;
+    navFeedback = null;
+    for (final variant in [light, dark]) {
+      variant.wallpapers.remove('ambient');
+      final decorations = variant.decorations;
+      decorations['ornaments']?['fab']?.remove('feedback');
+      final art = decorations['illustrations'];
+      art?.removeWhere((key, _) => ThemeManifest.atlasSlots.contains(key));
+      if (art?.isEmpty == true) decorations.remove('illustrations');
+      for (final slot in const ['home', 'campus', 'me']) {
+        for (final sticker in decorations[slot]?['stickers'] ?? const []) {
+          sticker.remove('motion');
+        }
+      }
+    }
+  }
+
   ThemeAppearance buildAppearance() {
     Map<String, dynamic> colorEntry(Brightness b) {
       final v = variant(b);
       return {
         'seedColor': v.seedColor,
         'schemeVariant': v.schemeVariant,
+        if (v.identityHarmony != null) 'identityHarmony': v.identityHarmony,
         'tokens': v.effectiveTokens(b),
         'coursePalette': v.coursePalette,
       };
@@ -442,6 +494,7 @@ class ThemeWorkshopStateData {
       'navigation': {
         'source': null,
         'style': bottomNavStyle ?? 'liquid_glass',
+        if (navFeedback != null) 'feedback': navFeedback,
         'iconTint': iconTint,
         'icons': navIcons,
       },
@@ -487,6 +540,7 @@ class ThemeWorkshopStateData {
         'light': light.toJson(),
         'dark': dark.toJson(),
         'bottomNavStyle': bottomNavStyle,
+        if (navFeedback != null) 'navFeedback': navFeedback,
         'iconTint': iconTint,
         'navIcons': navIcons,
         'font': font,
@@ -517,6 +571,7 @@ class ThemeWorkshopStateData {
         Map<String, dynamic>.from(json['dark'] as Map),
       ),
       bottomNavStyle: json['bottomNavStyle'] as String?,
+      navFeedback: json['navFeedback'] as String?,
       iconTint: json['iconTint'] as String? ?? 'template',
       navIcons: {
         for (final entry in rawNavIcons.entries)

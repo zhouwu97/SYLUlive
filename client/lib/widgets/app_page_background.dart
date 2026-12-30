@@ -18,6 +18,8 @@ class AppPageBackground extends StatelessWidget {
     if (theme == null) return false;
     if (!theme.usesThemeWallpapers) return theme.shouldShowCustomBackground;
     return theme.themeBackdrop != null ||
+        (theme.themeAmbient?['pages'] as List?)?.contains('secondary') ==
+            true ||
         theme.themeWallpaperFor(
                 secondary: ModalRoute.isFirstOf(context) == false) !=
             null;

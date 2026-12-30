@@ -16,18 +16,30 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"shenliyuan/internal/services"
 )
 
 // 官方目录复用经过发布审核的内嵌资源，不接受客户端路径或任意 URL。
 type officialEmojiPack struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Version        int    `json:"version"`
-	AssetCount     int    `json:"asset_count"`
-	TotalSize      int    `json:"total_size"`
-	ManifestSHA256 string `json:"manifest_sha256"`
-	manifest       []byte
-	assets         map[string]stickerCatalogItem
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Version         int      `json:"version"`
+	AssetCount      int      `json:"asset_count"`
+	TotalSize       int      `json:"total_size"`
+	ManifestSHA256  string   `json:"manifest_sha256"`
+	MediaVersion    int      `json:"media_version"`
+	CoverAssetID    string   `json:"cover_asset_id"`
+	IconAssetID     string   `json:"icon_asset_id"`
+	PreviewAssetIDs []string `json:"preview_asset_ids"`
+	manifest        []byte
+	cover, icon     []byte
+	assets          map[string]officialEmojiAsset
+}
+
+type officialEmojiAsset struct {
+	stickerCatalogItem
+	etag      string
+	thumbnail []byte
 }
 
 var officialEmojiPacks = loadOfficialEmojiPacks()
@@ -46,9 +58,9 @@ func loadOfficialEmojiPacks() []officialEmojiPack {
 	var invalidPacks []string
 	for _, group := range groups {
 		pack := officialEmojiPack{ID: group.ID, Name: group.Name, Version: group.Version,
-			AssetCount: len(group.Items), assets: make(map[string]stickerCatalogItem)}
+			AssetCount: len(group.Items), MediaVersion: 1, assets: make(map[string]officialEmojiAsset)}
 		assets := make([]map[string]any, 0, len(group.Items))
-		for _, item := range group.Items {
+		for index, item := range group.Items {
 			content, err := stickerAssetFS.ReadFile("sticker_assets/" + item.File)
 			if err != nil {
 				panic(err)
@@ -58,8 +70,9 @@ func loadOfficialEmojiPacks() []officialEmojiPack {
 				panic(err)
 			}
 			hash := sha256.Sum256(content)
+			digest := hex.EncodeToString(hash[:])
 			asset := map[string]any{"id": item.ID, "name": item.Label, "path": "assets/" + item.File,
-				"sha256": hex.EncodeToString(hash[:]), "mime_type": item.MimeType, "file_size": len(content),
+				"sha256": digest, "mime_type": item.MimeType, "file_size": len(content),
 				"keywords": []string{}, "width": config.Width, "height": config.Height}
 			if item.MimeType == "image/gif" {
 				animation, err := gif.DecodeAll(bytes.NewReader(content))
@@ -72,7 +85,22 @@ func loadOfficialEmojiPacks() []officialEmojiPack {
 			}
 			assets = append(assets, asset)
 			pack.TotalSize += len(content)
-			pack.assets[item.ID] = item
+			// 随内嵌目录一次生成，浏览列表时无需逐请求解码 GIF，也不改变原包的发布身份。
+			preview := func(size int) []byte {
+				data, err := services.EmojiPackPreview(content, size)
+				if err != nil {
+					panic(err)
+				}
+				return data
+			}
+			if index == 0 {
+				pack.CoverAssetID, pack.IconAssetID = item.ID, item.ID
+				pack.cover, pack.icon = preview(320), preview(96)
+			}
+			if index < 4 {
+				pack.PreviewAssetIDs = append(pack.PreviewAssetIDs, item.ID)
+			}
+			pack.assets[item.ID] = officialEmojiAsset{stickerCatalogItem: item, etag: `"` + digest + `"`, thumbnail: preview(256)}
 		}
 		// version 是发布流程人工递增的序号，content_sha256 只做内容不可变校验。
 		if err := officialEmojiPackReleaseError(pack.ID, pack.Version, group.ContentSHA256, assets); err != nil {
@@ -149,6 +177,21 @@ func GetEmojiPackManifest(c *gin.Context) {
 	}
 }
 
+func serveOfficialEmojiCover(c *gin.Context) {
+	pack := findOfficialEmojiPack(c)
+	if pack == nil {
+		return
+	}
+	switch c.DefaultQuery("variant", "cover") {
+	case "cover":
+		c.Data(http.StatusOK, "image/png", pack.cover)
+	case "icon":
+		c.Data(http.StatusOK, "image/png", pack.icon)
+	default:
+		c.Status(http.StatusNotFound)
+	}
+}
+
 func GetEmojiPackAsset(c *gin.Context) {
 	pack := findOfficialEmojiPack(c)
 	if pack == nil {
@@ -159,13 +202,16 @@ func GetEmojiPackAsset(c *gin.Context) {
 		c.Status(http.StatusNotFound)
 		return
 	}
+	if c.Query("variant") == "thumbnail" {
+		c.Data(http.StatusOK, "image/png", asset.thumbnail)
+		return
+	}
 	data, err := stickerAssetFS.ReadFile("sticker_assets/" + asset.File)
 	if err != nil {
 		c.Status(http.StatusNotFound)
 		return
 	}
-	hash := sha256.Sum256(data)
-	c.Header("ETag", `"`+hex.EncodeToString(hash[:])+`"`)
+	c.Header("ETag", asset.etag)
 	c.Header("Content-Type", asset.MimeType)
 	// ServeContent 提供 Range / If-Range，恢复任务可验证版本后续传。
 	http.ServeContent(c.Writer, c.Request, asset.File, time.Time{}, bytes.NewReader(data))

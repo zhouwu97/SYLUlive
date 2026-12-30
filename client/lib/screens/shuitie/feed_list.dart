@@ -214,17 +214,41 @@ extension _FeedList on _ShuitieScreenState {
                                 !context
                                     .read<PostProvider>()
                                     .hasLoadedFor(1, sort: sort))))
-                      SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => _buildFeedSkeleton(),
-                          childCount: 3,
-                        ),
-                      )
+                      if (AppThemeStyle.of(context).stateFrames['loading'] !=
+                              null &&
+                          ThemeMotionScene.levelOf(context) !=
+                              ThemePlayback.off)
+                        SliverToBoxAdapter(
+                          child: Semantics(
+                            label: '正在加载帖子',
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 28),
+                              child: Center(
+                                child: ThemeStateArt(
+                                  loading: true,
+                                  fallback: SizedBox.square(
+                                    dimension: 24,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _buildFeedSkeleton(),
+                            childCount: 3,
+                          ),
+                        )
                     else if (feedError != null && posts.isEmpty)
                       SliverFillRemaining(
                         child: _buildEmptyState(
                           isDark,
                           title: '帖子加载失败',
+                          error: true,
                           subtitle: '检查网络后再试',
                           onRetry: _feed.refresh,
                         ),
@@ -405,6 +429,7 @@ extension _FeedList on _ShuitieScreenState {
     bool isDark, {
     required String title,
     required String subtitle,
+    bool error = false,
     VoidCallback? onRetry,
   }) {
     final surface = AppThemeTokens.of(context).card;
@@ -421,11 +446,13 @@ extension _FeedList on _ShuitieScreenState {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.chat_bubble_outline,
-              size: 64,
-              color: AppThemeTokens.of(context).textTertiary,
-            ),
+            ThemeStateArt(
+                error: error,
+                fallback: Icon(
+                  Icons.chat_bubble_outline,
+                  size: 64,
+                  color: AppThemeTokens.of(context).textTertiary,
+                )),
             const SizedBox(height: 16),
             Text(
               title,

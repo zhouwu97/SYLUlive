@@ -52,6 +52,7 @@ void main() {
       r'^version:\s*(\d+\.\d+\.\d+)',
       multiLine: true,
     ).firstMatch(pubspec)![1]!;
+    data['minAppVersion'] ??= ThemeManifest.minimumForExport(data, version);
     final manifest = ThemeManifest.parse(data, appVersion: version);
     final files = <String, Uint8List>{};
     for (final path in manifest.assets.map((asset) => asset.path).toSet()) {
@@ -72,6 +73,7 @@ void main() {
           .join('\n'),
     );
     final packed = decoded.manifest;
+    print('动效类型：${packed.effects.join('、')}');
     final nav = packed.data['bottomNav'] as Map?;
     final navIcons = nav?['icons'] as Map? ?? const {};
     for (final entry in navIcons.entries) {

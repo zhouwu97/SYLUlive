@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../../../config/api_constants.dart';
 import '../../../theme/app_spacing.dart';
+import '../../../theme/app_palette.dart';
+import '../../../widgets/pack_store_controls.dart';
 import '../../../widgets/emoji/sticker_catalog.dart';
 import '../application/emoji_pack_download_manager.dart';
 import '../application/emoji_recent_manager.dart';
@@ -24,16 +26,27 @@ ImageProvider _catalogThumbnail(EmojiPackCatalogRepository catalog,
       ? officialEmojiPreviewForAsset(entry.id, asset)
       : null;
   if (preview != null) return AssetImage(preview);
-  return NetworkImage(_assetUrl(catalog, entry, asset, thumbnail: true));
+  return NetworkImage(
+      _catalogAssetUrl(catalog, entry, asset.id, thumbnail: true));
 }
 
-String _assetUrl(EmojiPackCatalogRepository catalog, EmojiCatalogEntry entry,
-    EmojiManifestAsset asset,
+EmojiPreviewItem _previewItem(EmojiPackCatalogRepository catalog,
+        EmojiCatalogEntry entry, EmojiManifestAsset asset) =>
+    EmojiPreviewItem(
+      id: asset.id,
+      name: asset.name,
+      animated: asset.animated,
+      image: _catalogThumbnail(catalog, entry, asset),
+      previewImage: NetworkImage(_catalogAssetUrl(catalog, entry, asset.id)),
+    );
+
+String _catalogAssetUrl(
+    EmojiPackCatalogRepository catalog, EmojiCatalogEntry entry, String id,
     {bool thumbnail = false}) {
   final base = catalog.dio.options.baseUrl;
   return Uri.parse(base.endsWith('/') ? base : '$base/')
       .resolve(
-          'emoji/packs/${Uri.encodeComponent(entry.id)}/assets/${Uri.encodeComponent(asset.id)}')
+          'emoji/packs/${Uri.encodeComponent(entry.id)}/assets/${Uri.encodeComponent(id)}')
       .replace(queryParameters: {
     'version': '${entry.version}',
     if (thumbnail && entry.mediaVersion > 0) 'variant': 'thumbnail'
@@ -47,16 +60,31 @@ String _coverUrl(EmojiPackCatalogRepository catalog, EmojiCatalogEntry entry) {
       .replace(queryParameters: {'version': '${entry.version}'}).toString();
 }
 
+ImageProvider? _legacyCover(EmojiPackCatalogRepository catalog,
+    EmojiCatalogEntry entry, List<EmojiManifestAsset>? assets) {
+  final first = assets?.firstOrNull;
+  if (first == null) return null;
+  if (first.animated) {
+    final known = entry.source == 'official'
+        ? officialEmojiPreviewForAsset(entry.id, first)
+        : null;
+    return known == null ? null : AssetImage(known);
+  }
+  return _catalogThumbnail(catalog, entry, first);
+}
+
 class EmojiDownloadScreen extends StatefulWidget {
   const EmojiDownloadScreen(
       {super.key,
       required this.store,
       this.repository,
+      this.returnToPicker = true,
       this.initialPackId,
       this.recentManager});
   final EmojiPackLocalStore store;
   final EmojiPackCatalogRepository? repository;
   final String? initialPackId;
+  final bool returnToPicker;
   final EmojiRecentManager? recentManager;
 
   @override
@@ -68,6 +96,12 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
   late final EmojiPackDownloadManager _manager;
   late final EmojiRecentManager _recentManager;
   late final String? _account;
+  final _search = TextEditingController();
+  String _query = '';
+  String _filter = 'all';
+  CancelToken? _previewToken;
+  (String, String)? _viewing;
+  bool _installationError = false;
   List<EmojiCatalogEntry>? _entries;
   Map<String, EmojiPackInstallation> _installed = {};
   final Set<EmojiDownloadTask> _completed = {};
@@ -76,6 +110,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
   int _installedGeneration = 0;
   bool _initialPreviewOpened = false;
   bool _sessionInvalid = false;
+  bool _catalogUnavailable = false;
   bool get _current =>
       mounted && !_sessionInvalid && _account == _recentManager.userId;
 
@@ -84,11 +119,17 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
     super.initState();
     _recentManager = widget.recentManager ?? EmojiRecentManager.instance;
     _account = _recentManager.userId;
-    _catalog = widget.repository ??
-        EmojiPackCatalogRepository(Dio(BaseOptions(
-            baseUrl: ApiConstants.baseUrl,
-            connectTimeout: const Duration(seconds: 20),
-            receiveTimeout: const Duration(seconds: 30))));
+    try {
+      _catalog = widget.repository ??
+          EmojiPackCatalogRepository(Dio(BaseOptions(
+              baseUrl: ApiConstants.baseUrl,
+              connectTimeout: const Duration(seconds: 20),
+              receiveTimeout: const Duration(seconds: 30))));
+    } on ArgumentError {
+      // 本地联调可使用 HTTP，商城资源始终要求 HTTPS。
+      _catalogUnavailable = true;
+      return;
+    }
     _manager = EmojiPackDownloadManager.shared(widget.store, _catalog)
       ..addListener(_changed);
     _recentManager.addListener(_sessionChanged);
@@ -98,6 +139,8 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
   void _sessionChanged() {
     if (_account == _recentManager.userId) return;
     _sessionInvalid = true;
+    _previewToken?.cancel('账号切换');
+    _search.clear();
     _generation++;
     _installedGeneration++;
     for (final id in _manager.tasks.keys) {
@@ -119,7 +162,6 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
         unawaited(_reloadInstalled());
       }
     }
-    setState(() {});
   }
 
   Future<void> _reloadInstalled() async {
@@ -127,17 +169,20 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
     try {
       final installed = await widget.store.load();
       if (!_current || generation != _installedGeneration) return;
-      setState(
-          () => _installed = {for (final item in installed) item.packId: item});
+      setState(() {
+        _installationError = false;
+        _installed = {for (final item in installed) item.packId: item};
+      });
     } catch (_) {
       if (_current && generation == _installedGeneration) {
-        setState(() => _error = StateError('本机安装状态读取失败'));
+        setState(() => _installationError = true);
       }
     }
   }
 
   Future<void> _load() async {
     if (!_current) return;
+    _previewToken?.cancel('刷新目录');
     final generation = ++_generation;
     try {
       await _manager.restore();
@@ -175,6 +220,7 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
             catalog: _catalog,
             manager: _manager,
             installation: _installed[entry.id],
+            returnToPicker: widget.returnToPicker,
             recentManager: _recentManager)));
     if (!_current) return;
     await _reloadInstalled();
@@ -184,146 +230,325 @@ class _EmojiDownloadScreenState extends State<EmojiDownloadScreen> {
 
   @override
   void dispose() {
-    _recentManager.removeListener(_sessionChanged);
-    _manager.removeListener(_changed);
-    for (final id in _manager.tasks.keys) {
-      _manager.pause(id);
+    _search.dispose();
+    _previewToken?.cancel('关闭商城');
+    if (!_catalogUnavailable) {
+      _recentManager.removeListener(_sessionChanged);
+      _manager.removeListener(_changed);
+      for (final id in _manager.tasks.keys) {
+        _manager.pause(id);
+      }
     }
     super.dispose();
   }
 
+  Future<void> _viewImage(EmojiCatalogEntry entry, String id) async {
+    _previewToken?.cancel('切换表情');
+    final token = _previewToken = CancelToken();
+    final generation = _generation;
+    setState(() => _viewing = (entry.id, id));
+    try {
+      final manifest = await _catalog.manifest(entry, token);
+      if (!mounted ||
+          !_current ||
+          token.isCancelled ||
+          generation != _generation ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
+      final asset = manifest.assets.firstWhere((asset) => asset.id == id);
+      setState(() => _viewing = null);
+      await showEmojiPreview(context, _previewItem(_catalog, entry, asset),
+          session: _recentManager, isCurrent: () => _current);
+    } catch (_) {
+      if (!mounted || !_current || token.isCancelled) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('预览加载失败'),
+        action: SnackBarAction(
+            label: '重试',
+            onPressed: () {
+              if (_current && generation == _generation) _viewImage(entry, id);
+            }),
+      ));
+    } finally {
+      if (_current && _previewToken == token && _viewing != null) {
+        setState(() => _viewing = null);
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => EmojiPageScaffold(
+  Widget build(BuildContext context) {
+    if (_catalogUnavailable) {
+      return const EmojiPageScaffold(
+        title: '表情商城',
+        body: Center(
+            child: EmojiStateView(
+          title: '当前连接不支持表情商城',
+          detail: '下载需要 HTTPS 连接，返回表情管理仍可使用已有表情或导入本机图片。',
+          icon: Icons.cloud_off_outlined,
+        )),
+      );
+    }
+    final t = AppThemeTokens.of(context);
+    final entries = (_entries ?? const <EmojiCatalogEntry>[])
+        .where((entry) =>
+            (_filter == 'all' || _filter == entry.source) &&
+            (_query.isEmpty ||
+                [entry.name, entry.authorName, ...entry.tags]
+                    .any((value) => value.toLowerCase().contains(_query))))
+        .toList();
+    return EmojiPageScaffold(
       title: '表情商城',
+      actions: [
+        Padding(
+            padding: const EdgeInsets.only(right: 15),
+            child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: t.primaryContainer,
+                    borderRadius: BorderRadius.circular(18)),
+                child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    child: Text('全部免费',
+                        style: TextStyle(
+                            color: t.onPrimaryContainer,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600))))),
+      ],
       bodyHasCardSurfaces: true,
       body: !_current
           ? const EmojiStateView(title: '账号已切换，请返回')
           : AppRefreshIndicator(
               onRefresh: _load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                children: [
-                  EmojiContentCard(
-                      child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const EmojiSectionHeader(
-                          title: '添加喜欢的表情', detail: '官方表情与创作者作品，全部免费，先预览再下载。'),
-                      if (_error != null)
-                        EmojiInlineError(
-                            message: '表情商城暂不可用，已有表情仍可使用', onRetry: _load),
-                      if (_entries == null && _error == null)
-                        const Padding(
-                            padding: EdgeInsets.all(AppSpacing.xxl),
-                            child: Center(child: CircularProgressIndicator()))
-                      else if (_entries?.isEmpty == true)
-                        const EmojiStateView(
-                            title: '暂无可下载的表情', detail: '稍后再来看看。')
-                      else
-                        for (var index = 0;
-                            index < (_entries?.length ?? 0);
-                            index++) ...[
-                          if (index > 0) const AppCardDivider(height: 1),
-                          _tile(_entries![index]),
-                        ],
-                    ],
-                  )),
-                ],
-              )));
+              child: LayoutBuilder(builder: (context, bounds) {
+                final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                final columns =
+                    bounds.maxWidth >= 720 && bounds.maxWidth >= 600 * scale
+                        ? 2
+                        : 1;
+                return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  itemCount: 1 + (entries.length / columns).ceil(),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            PackStoreSearch(
+                              fieldKey: const ValueKey('emoji-store-search'),
+                              controller: _search,
+                              hint: '搜索包名、作者或标签',
+                              instant: true,
+                              onSearch: (query) =>
+                                  setState(() => _query = query.toLowerCase()),
+                            ),
+                            PackStoreTabs(
+                              items: const {
+                                'all': '全部',
+                                'official': '官方',
+                                'community': '校园分享'
+                              },
+                              value: _filter,
+                              onChanged: (value) =>
+                                  setState(() => _filter = value),
+                            ),
+                            if (_error != null)
+                              EmojiInlineError(
+                                  message: '表情商城暂不可用，已有表情仍可使用', onRetry: _load),
+                            if (_installationError)
+                              EmojiInlineError(
+                                  message: '本机安装状态读取失败',
+                                  onRetry: _reloadInstalled),
+                            if (!_manager.flags.officialPackDownload)
+                              const Text('官方下载暂未开放，已有表情仍可使用。'),
+                            if (_entries == null && _error == null)
+                              const Padding(
+                                  padding: EdgeInsets.all(AppSpacing.xxl),
+                                  child: Center(
+                                      child: CircularProgressIndicator()))
+                            else if (_entries?.isEmpty == true)
+                              const EmojiStateView(
+                                  title: '暂无可下载的表情', detail: '稍后再来看看。')
+                            else if (_entries != null && entries.isEmpty)
+                              EmojiStateView(
+                                  title: '没有符合条件的表情包',
+                                  action: TextButton(
+                                      onPressed: () => setState(() {
+                                            _search.clear();
+                                            _query = '';
+                                            _filter = 'all';
+                                          }),
+                                      child: const Text('清除筛选'))),
+                            const SizedBox(height: 5),
+                          ]);
+                    }
+                    final start = (index - 1) * columns;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var i = 0; i < columns; i++) ...[
+                              if (i != 0) const SizedBox(width: 12),
+                              Expanded(
+                                  child: start + i < entries.length
+                                      ? _tile(entries[start + i])
+                                      : const SizedBox.shrink()),
+                            ],
+                          ]),
+                    );
+                  },
+                );
+              }),
+            ),
+    );
+  }
 
   Widget _tile(EmojiCatalogEntry entry) {
-    final task = _manager.tasks[entry.id], installation = _installed[entry.id];
-    final downloading = task?.status == EmojiDownloadStatus.downloading;
-    final installing = task?.status == EmojiDownloadStatus.installing;
-    final damaged = installation?.status == EmojiPackInstallStatus.damaged;
-    final installed = !damaged && installation?.version == entry.version;
-    final status = downloading
-        ? '正在下载'
-        : installing
-            ? '正在校验并安装'
-            : damaged
-                ? '本机文件需要修复'
-                : installed
-                    ? '已安装${installation!.enabled ? '' : ' · 已停用'}'
-                    : installation == null
-                        ? '可下载'
-                        : '可更新';
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      EmojiPackRow(
-          name: entry.name,
-          detail:
-              '${entry.assetCount} 个表情 · ${emojiBytesLabel(entry.totalSize)} · ${entry.sourceLabel}${entry.authorName.isEmpty ? '' : '\n${entry.authorName}'}',
-          status: status,
-          damaged: damaged,
-          statusIcon: damaged
-              ? Icons.error_outline
-              : installed
-                  ? Icons.check_circle_outline
-                  : Icons.download_outlined,
-          cover: _CatalogCover(
-              key: ValueKey('${entry.id}:${entry.version}:$_generation'),
-              catalog: _catalog,
-              entry: entry),
-          trailing: Icon(Icons.chevron_right_rounded,
-                    size: 20,
-                    color: AppThemeTokens.of(context).chevron),
-          onTap: () => unawaited(_openPreview(entry))),
-      if (entry.previewAssetIds.isNotEmpty)
-        Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Row(children: [
-              for (final id in entry.previewAssetIds.take(4))
-                Expanded(
-                    child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.xs),
+    final tokens = AppThemeTokens.of(context);
+    final previews = entry.mediaVersion == 0
+        ? const <String>[]
+        : entry.previewAssetIds.take(4).toList();
+    final owner = entry.authorName.isEmpty
+        ? entry.sourceLabel
+        : '${entry.authorName} · ${entry.source == 'community' ? '已审核' : '官方'}';
+    final installation = _installed[entry.id];
+    void open() => _openPreview(entry);
+    return EmojiContentCard(
+        key: ValueKey((entry.id, entry.version)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(
                   child: InkWell(
-                    onTap: () => unawaited(_openPreview(entry)),
-                    child: Image.network(
-                      Uri.parse(
-                              '${_catalog.dio.options.baseUrl}/emoji/packs/${Uri.encodeComponent(entry.id)}/assets/${Uri.encodeComponent(id)}')
-                          .replace(queryParameters: {
-                        'version': '${entry.version}',
-                        'variant': 'thumbnail'
-                      }).toString(),
-                      height: 64,
-                      fit: BoxFit.contain,
-                      semanticLabel: '${entry.name}预览',
-                      errorBuilder: (_, __, ___) => const SizedBox(
-                          height: 64, child: Icon(Icons.broken_image_outlined)),
-                    ),
-                  ),
+                onTap: open,
+                borderRadius: BorderRadius.circular(AppShape.of(context).md),
+                child: Row(children: [
+                  _CatalogCover(
+                      key:
+                          ValueKey('${entry.id}:${entry.version}:$_generation'),
+                      catalog: _catalog,
+                      entry: entry),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text(entry.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.textPrimary)),
+                        Text(owner,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5, color: tokens.textSecondary)),
+                      ])),
+                ]),
+              )),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                  constraints: BoxConstraints(
+                      maxWidth: (MediaQuery.sizeOf(context).width * .32)
+                          .clamp(94.0, 152.0)),
+                  child: _PackAction(
+                    key: ValueKey('emoji-quick-${entry.id}'),
+                    entry: entry,
+                    manager: _manager,
+                    installation: installation,
+                    compact: true,
+                    ready: !_installationError,
+                    current: () => _current,
+                    returnToPicker: widget.returnToPicker,
+                    onUse: () => Navigator.of(context).pop(entry.id),
+                  )),
+            ]),
+            if (previews.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              LayoutBuilder(builder: (context, size) {
+                final side = ((size.maxWidth - 3 * 8) / 4).clamp(44.0, 120.0);
+                return Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (index, id) in previews.indexed)
+                    SizedBox.square(
+                        dimension: side,
+                        child: Material(
+                          color: tokens.surfaceMuted,
+                          clipBehavior: Clip.antiAlias,
+                          borderRadius:
+                              BorderRadius.circular(AppShape.of(context).md),
+                          child: InkWell(
+                            onTap: () => _viewImage(entry, id),
+                            child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: _viewing == (entry.id, id)
+                                    ? const Center(
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                    : Image.network(
+                                        _catalogAssetUrl(_catalog, entry, id,
+                                            thumbnail: true),
+                                        fit: BoxFit.contain,
+                                        semanticLabel:
+                                            '${entry.name}，预览第 ${index + 1} 张',
+                                        errorBuilder: (_, __, ___) => Icon(
+                                            Icons.broken_image_outlined,
+                                            color: tokens.textSecondary))),
+                          ),
+                        )),
+                ]);
+              }),
+            ],
+            const SizedBox(height: 8),
+            InkWell(
+                onTap: open,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(
+                            [
+                              '${entry.assetCount} 个',
+                              emojiBytesLabel(entry.totalSize),
+                              ...entry.tags.take(2),
+                            ].join(' · '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 12.5, color: tokens.textSecondary))),
+                    Icon(Icons.chevron_right_rounded,
+                        size: 18, color: tokens.chevron),
+                  ]),
                 )),
-            ])),
-      if (entry.tags.isNotEmpty)
-        Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(entry.tags.join(' · '),
-                style: Theme.of(context).textTheme.bodySmall)),
-      if (downloading || installing)
-        Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: LinearProgressIndicator(
-                value: installing || entry.totalSize == 0
-                    ? null
-                    : (task!.receivedBytes / entry.totalSize).clamp(0, 1))),
-      if (task?.status == EmojiDownloadStatus.paused)
-        Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text('已暂停 · 继续下载可保留进度',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: emojiMuted(context)))),
-      if (task?.error != null)
-        Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Text(task!.error!,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.error))),
-    ]);
+            ListenableBuilder(
+                listenable: _manager,
+                builder: (context, _) {
+                  final task = _manager.tasks[entry.id];
+                  if (task == null ||
+                      task.entry.version != entry.version ||
+                      task.status == EmojiDownloadStatus.installed) {
+                    return const SizedBox.shrink();
+                  }
+                  if (task.error != null) {
+                    return Text(task.error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error));
+                  }
+                  return LinearProgressIndicator(
+                      value: task.status == EmojiDownloadStatus.installing ||
+                              entry.totalSize == 0
+                          ? null
+                          : (task.receivedBytes / entry.totalSize).clamp(0, 1));
+                }),
+          ],
+        ));
   }
 }
 
@@ -363,9 +588,7 @@ class _CatalogCoverState extends State<_CatalogCover> {
             final assets = snapshot.data?.assets;
             return EmojiCover(
                 label: '${widget.entry.name}封面',
-                image: assets?.isNotEmpty == true
-                    ? _catalogThumbnail(widget.catalog, widget.entry, assets!.first)
-                    : null);
+                image: _legacyCover(widget.catalog, widget.entry, assets));
           });
 }
 
@@ -375,6 +598,7 @@ class EmojiPackPreviewScreen extends StatefulWidget {
       required this.entry,
       required this.catalog,
       required this.manager,
+      this.returnToPicker = true,
       this.installedVersion,
       this.installation,
       this.recentManager});
@@ -382,6 +606,7 @@ class EmojiPackPreviewScreen extends StatefulWidget {
   final EmojiPackCatalogRepository catalog;
   final EmojiPackDownloadManager manager;
   final int? installedVersion;
+  final bool returnToPicker;
   final EmojiPackInstallation? installation;
   final EmojiRecentManager? recentManager;
   @override
@@ -391,14 +616,10 @@ class EmojiPackPreviewScreen extends StatefulWidget {
 class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
   late final EmojiRecentManager _recentManager;
   late final String? _account;
-  late final EmojiDownloadTask? _initialTask;
-  late final bool _initialTaskInstalled;
   EmojiPackManifest? _manifest;
   Object? _error;
-  String? _actionError;
   CancelToken? _manifestToken;
   bool _invalidated = false;
-  bool _using = false;
   bool get _current =>
       mounted && !_invalidated && _account == _recentManager.userId;
 
@@ -407,9 +628,6 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
     super.initState();
     _recentManager = widget.recentManager ?? EmojiRecentManager.instance;
     _account = _recentManager.userId;
-    _initialTask = widget.manager.tasks[widget.entry.id];
-    _initialTaskInstalled =
-        _initialTask?.status == EmojiDownloadStatus.installed;
     _recentManager.addListener(_sessionChanged);
     unawaited(_loadManifest());
   }
@@ -446,82 +664,47 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
     }
   }
 
-  Future<void> _use() async {
-    if (!_current || _using) return;
-    setState(() {
-      _using = true;
-      _actionError = null;
-    });
-    try {
-      final packs = await widget.manager.store.load();
-      if (!_current) return;
-      final matches = packs.where((pack) =>
-          pack.packId == widget.entry.id &&
-          pack.version == widget.entry.version &&
-          pack.status == EmojiPackInstallStatus.installed);
-      if (matches.isEmpty) throw StateError('本机安装尚不可用，请重新下载');
-      if (!matches.first.enabled) {
-        await widget.manager.store.setEnabled(widget.entry.id, true);
-      }
-      if (!mounted || !_current) return;
-      Navigator.of(context).pop(widget.entry.id);
-    } catch (error) {
-      if (_current) {
-        setState(() => _actionError =
-            error is StateError ? error.message.toString() : '启用表情未完成，请重试');
-      }
-    } finally {
-      if (_current) setState(() => _using = false);
-    }
-  }
-
-  Future<void> _start() async {
-    if (!_current) return;
-    setState(() => _actionError = null);
-    try {
-      await widget.manager.start(widget.entry);
-    } catch (_) {
-      if (_current) setState(() => _actionError = '下载未完成，请重试');
-    }
-  }
-
   @override
   Widget build(BuildContext context) => EmojiPageScaffold(
         title: _current ? widget.entry.name : '表情预览',
+        bodyHasCardSurfaces: true,
         body: !_current
             ? const EmojiStateView(title: '账号已切换，请返回')
             : ListView(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 children: [
-                  EmojiPackRow(
-                      name: widget.entry.name,
-                      detail:
-                          '${widget.entry.assetCount} 个表情 · ${emojiBytesLabel(widget.entry.totalSize)}',
-                      status: widget.entry.sourceLabel,
-                      cover: EmojiCover(
-                          size: 72,
-                          image: widget.entry.mediaVersion > 0
-                              ? NetworkImage(
-                                  _coverUrl(widget.catalog, widget.entry))
-                              : _manifest?.assets.isNotEmpty == true
-                                  ? _catalogThumbnail(widget.catalog,
-                                      widget.entry, _manifest!.assets.first)
-                                  : null)),
-                  if (widget.entry.description.isNotEmpty)
-                    Padding(
-                        padding:
-                            const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                        child: Text(widget.entry.description)),
-                  if (widget.entry.authorName.isNotEmpty)
-                    Text('创作者：${widget.entry.authorName}'),
-                  if (widget.entry.tags.isNotEmpty)
-                    Text(widget.entry.tags.join(' · ')),
-                  Text('版本 ${widget.entry.version}',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: emojiMuted(context))),
-                  const EmojiSectionHeader(title: '表情内容', detail: '点击查看大图'),
+                  EmojiContentCard(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        EmojiPackRow(
+                            name: widget.entry.name,
+                            detail:
+                                '${widget.entry.assetCount} 个表情 · ${emojiBytesLabel(widget.entry.totalSize)}',
+                            status: widget.entry.sourceLabel,
+                            cover: EmojiCover(
+                                size: 72,
+                                image: widget.entry.mediaVersion > 0
+                                    ? NetworkImage(
+                                        _coverUrl(widget.catalog, widget.entry))
+                                    : _legacyCover(widget.catalog, widget.entry,
+                                        _manifest?.assets))),
+                        if (widget.entry.description.isNotEmpty)
+                          Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: AppSpacing.sm),
+                              child: Text(widget.entry.description)),
+                        if (widget.entry.authorName.isNotEmpty)
+                          Text('创作者：${widget.entry.authorName}'),
+                        if (widget.entry.tags.isNotEmpty)
+                          Text(widget.entry.tags.join(' · ')),
+                        Text('版本 ${widget.entry.version}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: emojiMuted(context))),
+                      ])),
+                  const EmojiSectionHeader(title: '表情内容', detail: '点开查看原图或动图'),
                   if (_error != null)
                     EmojiStateView(
                         title: '预览加载失败',
@@ -541,14 +724,7 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                         shrinkWrap: true,
                         items: [
                           for (final asset in _manifest!.assets)
-                            EmojiPreviewItem(
-                                id: asset.id,
-                                name: asset.name,
-                                image: _catalogThumbnail(
-                                    widget.catalog, widget.entry, asset),
-                                previewImage: NetworkImage(_assetUrl(
-                                    widget.catalog, widget.entry, asset)),
-                                animated: asset.animated)
+                            _previewItem(widget.catalog, widget.entry, asset),
                         ],
                         onSelected: (item) => showEmojiPreview(context, item,
                             session: _recentManager,
@@ -556,14 +732,114 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                 ],
               ),
         bottomNavigationBar: _current
-            ? AnimatedBuilder(
-                animation: widget.manager,
-                builder: (context, _) => _downloadAction(context))
+            ? _PackAction(
+                manager: widget.manager,
+                entry: widget.entry,
+                installation: widget.installation,
+                installedVersion: widget.installedVersion,
+                current: () => _current,
+                ready: _manifest != null,
+                returnToPicker: widget.returnToPicker,
+                onUse: () => Navigator.of(context).pop(widget.entry.id))
             : null,
       );
+}
+
+/// 列表和详情共享同一套状态转换，避免损坏、停用和升级时出现相互冲突的操作。
+class _PackAction extends StatefulWidget {
+  const _PackAction(
+      {super.key,
+      required this.manager,
+      required this.entry,
+      required this.installation,
+      required this.current,
+      required this.ready,
+      required this.returnToPicker,
+      required this.onUse,
+      this.compact = false,
+      this.installedVersion});
+  final EmojiPackDownloadManager manager;
+  final EmojiCatalogEntry entry;
+  final EmojiPackInstallation? installation;
+  final bool Function() current;
+  final bool ready;
+  final bool returnToPicker;
+  final VoidCallback onUse;
+  final bool compact;
+  final int? installedVersion;
+
+  @override
+  State<_PackAction> createState() => _PackActionState();
+}
+
+class _PackActionState extends State<_PackAction> {
+  EmojiDownloadTask? _initialTask;
+  bool _initialTaskInstalled = false;
+  bool _using = false;
+  String? _actionError;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialTask = widget.manager.tasks[widget.entry.id];
+    _initialTaskInstalled =
+        _initialTask?.status == EmojiDownloadStatus.installed;
+  }
+
+  Future<void> _use() async {
+    if (!mounted || !widget.current() || _using) return;
+    setState(() {
+      _using = true;
+      _actionError = null;
+    });
+    try {
+      final packs = await widget.manager.store.load();
+      if (!mounted || !widget.current()) return;
+      final matches = packs.where((pack) =>
+          pack.packId == widget.entry.id &&
+          pack.version == widget.entry.version &&
+          pack.status == EmojiPackInstallStatus.installed);
+      if (matches.isEmpty) throw StateError('本机安装尚不可用，请重新下载');
+      if (!matches.first.enabled) {
+        await widget.manager.store.setEnabled(widget.entry.id, true);
+      }
+      if (!mounted || !widget.current()) return;
+      widget.onUse();
+    } catch (error) {
+      if (mounted && widget.current()) {
+        setState(() => _actionError =
+            error is StateError ? error.message.toString() : '启用表情未完成，请重试');
+      }
+    } finally {
+      if (mounted && widget.current()) setState(() => _using = false);
+    }
+  }
+
+  Future<void> _start() async {
+    if (!mounted || !widget.current()) return;
+    setState(() => _actionError = null);
+    try {
+      await widget.manager.start(widget.entry);
+    } catch (_) {
+      if (mounted && widget.current()) {
+        setState(() => _actionError = '下载未完成，请重试');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: widget.manager,
+      builder: (context, _) => _downloadAction(context));
 
   Widget _downloadAction(BuildContext context) {
-    final task = widget.manager.tasks[widget.entry.id];
+    final latest = widget.manager.tasks[widget.entry.id];
+    final different =
+        latest != null && latest.entry.version != widget.entry.version;
+    final oldBusy = different &&
+        (latest.status == EmojiDownloadStatus.downloading ||
+            latest.status == EmojiDownloadStatus.installing);
+    final task = different ? null : latest;
     // 恢复出来的旧 installed 任务不能掩盖损坏；本次新任务完成才解除修复态。
     final completedNow = task?.status == EmojiDownloadStatus.installed &&
         task?.entry.version == widget.entry.version &&
@@ -581,7 +857,9 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
     final label = installed
         ? widget.installation?.enabled == false
             ? '启用并使用'
-            : '返回使用'
+            : widget.returnToPicker
+                ? '返回使用'
+                : '返回管理'
         : downloading
             ? '暂停下载'
             : installing
@@ -596,13 +874,58 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                                 ? '免费下载并添加'
                                 : '更新到 v${widget.entry.version}';
     final disabled = _using ||
+        oldBusy ||
         installing ||
         (!installed &&
-            (_manifest == null || !widget.manager.flags.officialPackDownload));
+            (!widget.ready || !widget.manager.flags.officialPackDownload));
+    final onAction = disabled
+        ? null
+        : installed
+            ? _use
+            : downloading
+                ? () => widget.manager.pause(widget.entry.id)
+                : _start;
+    if (widget.compact) {
+      final short = oldBusy
+          ? '旧版处理中'
+          : installed
+              ? widget.installation?.enabled == false
+                  ? '启用'
+                  : widget.returnToPicker
+                      ? '使用'
+                      : '已添加'
+              : downloading
+                  ? '暂停'
+                  : installing
+                      ? '安装中'
+                      : paused
+                          ? '继续'
+                          : task?.status == EmojiDownloadStatus.failed
+                              ? '重试'
+                              : damaged
+                                  ? '修复'
+                                  : installedVersion != null
+                                      ? '更新'
+                                      : '免费添加';
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12)),
+          onPressed: onAction,
+          child: Text(short, style: const TextStyle(fontSize: 13)),
+        ),
+        if (_actionError != null)
+          Text('操作失败',
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ]);
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
           color: emojiSurface(context),
-          border: Border(top: BorderSide(color: appCardDividerColor(context, emojiBorder(context))))),
+          border: Border(
+              top: BorderSide(
+                  color: appCardDividerColor(context, emojiBorder(context))))),
       child: SafeArea(
           top: false,
           child: Padding(
@@ -646,14 +969,7 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                                           .colorScheme
                                           .error))),
                     FilledButton(
-                        onPressed: disabled
-                            ? null
-                            : installed
-                                ? _use
-                                : downloading
-                                    ? () =>
-                                        widget.manager.pause(widget.entry.id)
-                                    : _start,
+                        onPressed: onAction,
                         style: FilledButton.styleFrom(
                             minimumSize: const Size.fromHeight(48)),
                         child: _using
@@ -662,7 +978,7 @@ class _EmojiPackPreviewScreenState extends State<EmojiPackPreviewScreen> {
                                 height: 20,
                                 child:
                                     CircularProgressIndicator(strokeWidth: 2))
-                            : Text(label)),
+                            : Text(oldBusy ? '上一版本处理中…' : label)),
                   ]))),
     );
   }

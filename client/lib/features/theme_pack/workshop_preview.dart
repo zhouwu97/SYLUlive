@@ -27,145 +27,130 @@ Widget _panel(
   );
 }
 
-class _WorkshopPreviewCard extends StatelessWidget {
-  const _WorkshopPreviewCard(
-      {required this.appearance,
-      required this.brightness,
-      required this.schemeVariant,
-      required this.ratio,
-      required this.thumbnail,
-      required this.onOpen});
-  final ThemeAppearance appearance;
-  final Brightness brightness;
-  final String schemeVariant;
-  final double ratio;
-  final Widget thumbnail;
-  final VoidCallback onOpen;
-  String _previewName(BuildContext context) {
-    final provider = context.read<ThemeProvider?>();
-    if (provider == null) return '当前外观';
-    final trial = provider.trial;
-    if (trial != null) return trial.manifest.name;
-    final appearance = provider.persistedAppearance;
-    return appearance.singleThemeName ??
-        (appearance.activeGroupSources.isEmpty ? '默认外观' : '混搭外观');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppThemeTokens.of(context);
-    final preview = appearance.buildTheme(brightness).colorScheme;
-    context.watch<ThemeProvider?>();
-    final typography = Theme.of(context).textTheme;
-    return _panel(
-      context,
-      radius: BorderRadius.circular(24),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: preview.onSurface,
-                    borderRadius: BorderRadius.circular(26),
-                  ),
-                  child: Semantics(
-                    button: true,
-                    label: '打开全屏主题预览',
-                    child: InkWell(
-                      key: const ValueKey('workshop-preview-thumbnail'),
-                      borderRadius: BorderRadius.circular(26),
-                      onTap: onOpen,
-                      child: Padding(
-                        padding: const EdgeInsets.all(2.5),
-                        child: SizedBox(
-                          width: 76,
-                          height: 76 * ratio,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(23.5),
-                            child: ExcludeSemantics(
-                              child: IgnorePointer(child: thumbnail),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '预览 · ${_previewName(context)}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.titleSmall?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                          color: tokens.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${brightness == Brightness.light ? '浅色' : '深色'}'
-                        ' · $schemeVariant',
-                        style: typography.bodySmall?.copyWith(
-                          fontSize: 12.5,
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          for (final color in [
-                            preview.primary,
-                            preview.secondaryContainer,
-                            preview.tertiaryContainer,
-                            preview.surfaceContainerHighest,
-                          ])
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 6),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const SizedBox(width: 18, height: 18),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '调整下方设置，预览会实时更新 · 点按可全屏查看',
-                        style: typography.bodySmall?.copyWith(
-                          fontSize: 11.5,
-                          color: tokens.textSecondary,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+extension _LivePreview on _ThemeWorkshopScreenState {
+  Widget _editorLayout(
+          ThemeAppearance appearance, _WorkshopCategory category) =>
+      LayoutBuilder(builder: (context, size) {
+        final wide = size.maxWidth >= 760;
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final compact =
+            !wide && (_previewCollapsed || keyboard || size.maxHeight < 370);
+        final h =
+            wide ? size.maxHeight - 68 : math.min(204.0, size.maxHeight * .29);
+        final header = Row(children: [
+          Expanded(
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 4)),
+              onPressed: () => _showFullscreenPreview(appearance),
+              icon: const Icon(Icons.fullscreen_rounded),
+              label: Semantics(
+                  liveRegion: _editor._justApplied,
+                  child: Text(
+                      _editor._justApplied ? '主题已应用' : '${_samplePage.label}预览',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis)),
             ),
           ),
-        ),
-      ),
-    );
-  }
+          IconButton(
+            tooltip: '撤销上一次编辑',
+            onPressed: _editor._undo == null
+                ? null
+                : () {
+                    _editor.undo();
+                    _seedHexController.text = _editor._currentVariant.seedColor;
+                    _ensureFontLoadedIfAny();
+                  },
+            icon: const Icon(Icons.undo_rounded, size: 20),
+          ),
+          if (_editor._state.effects.isNotEmpty)
+            _playButton(() => _redraw(() {
+                  _atlasFrame = null;
+                  _previewPaused = !_previewPaused;
+                })),
+          if (!wide)
+            IconButton(
+              tooltip: compact ? '展开预览' : '收起预览',
+              onPressed: () => _redraw(() => _previewCollapsed = !compact),
+              icon: Icon(compact ? Icons.expand_more : Icons.expand_less),
+            ),
+        ]);
+        final preview = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!compact && h > 0)
+              SizedBox(
+                height: h,
+                width: double.infinity,
+                child: Semantics(
+                  button: true,
+                  label: '打开全屏主题预览',
+                  child: GestureDetector(
+                    key: const ValueKey('workshop-preview-thumbnail'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showFullscreenPreview(appearance),
+                    child: IgnorePointer(
+                        child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: wide
+                          ? _scaledSample(appearance)
+                          : FittedBox(
+                              fit: BoxFit.cover,
+                              alignment: Alignment.topCenter,
+                              child: SizedBox(
+                                  width: 360,
+                                  height:
+                                      _sampleState == WorkshopSampleState.normal
+                                          ? 360 * _phoneRatio
+                                          : 420,
+                                  child: _sample(appearance)),
+                            ),
+                    )),
+                  ),
+                ),
+              ),
+            if (size.maxHeight >= 100) header,
+          ]),
+        );
+        final editor = Expanded(
+          child: Listener(
+            onPointerDown: (_) => _editor.beginGesture(),
+            onPointerUp: (_) => _editor.endGesture(),
+            onPointerCancel: (_) => _editor.endGesture(),
+            child: SingleChildScrollView(
+              key: const ValueKey('workshop-scroll'),
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 28),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildCategories(category),
+                    const SizedBox(height: 10),
+                    _buildSectionGroup(appearance, category),
+                  ]),
+            ),
+          ),
+        );
+        if (wide) {
+          return Row(children: [
+            SizedBox(width: size.maxWidth * .42, child: preview),
+            editor,
+          ]);
+        }
+        return Column(children: [preview, editor]);
+      });
 
-  /// 选中态主色填充、未选中浅色底的小圆角块，分类网格和分段条共用。
-}
+  Widget _playButton(VoidCallback toggle) => IconButton(
+        tooltip: MediaQuery.disableAnimationsOf(context)
+            ? '系统已减少动态效果'
+            : _previewPaused
+                ? '播放预览'
+                : '暂停预览',
+        onPressed: MediaQuery.disableAnimationsOf(context) ? null : toggle,
+        icon: Icon(
+            _previewPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+      );
 
-extension _LivePreview on _ThemeWorkshopScreenState {
   Widget _sample(
     ThemeAppearance appearance, {
     ValueChanged<WorkshopFocusTarget>? onFocusTarget,
@@ -176,6 +161,11 @@ extension _LivePreview on _ThemeWorkshopScreenState {
         assetResolver: _resolveLocalImage,
         page: _samplePage,
         sampleState: _sampleState,
+        playback: _previewPlayback,
+        paused: _previewPaused,
+        frameMs: _activeTab == WorkshopTab.states && _atlasFrame != null
+            ? (_atlasFrame! * 1000 / 12).ceil()
+            : null,
         showDialogOverlay: _showDialogOverlay,
         onFocusTarget: onFocusTarget,
       );
@@ -204,7 +194,30 @@ extension _LivePreview on _ThemeWorkshopScreenState {
           fullscreenDialog: true,
           builder: (_) => StatefulBuilder(
             builder: (routeContext, updatePreview) => Scaffold(
-              appBar: FadingAppBar(child: AppBar(title: const Text('全屏预览'))),
+              appBar: FadingAppBar(
+                  child: AppBar(
+                title: const Text('全屏预览'),
+                actions: [
+                  if (_editor._state.effects.isNotEmpty)
+                    _playButton(() => updatePreview(() {
+                          _atlasFrame = null;
+                          _previewPaused = !_previewPaused;
+                        })),
+                  if (_editor._state.effects.isNotEmpty)
+                    AppPopupMenuButton<ThemePlayback>(
+                      tooltip: '预览动效档位',
+                      onSelected: (level) =>
+                          updatePreview(() => _previewPlayback = level),
+                      itemBuilder: (_) => [
+                        for (final level in ThemePlayback.values)
+                          PopupMenuItem(
+                              value: level,
+                              child: Text(
+                                  '${level == _previewPlayback ? '✓ ' : ''}${level.label}')),
+                      ],
+                    ),
+                ],
+              )),
               body: SafeArea(
                 top: false,
                 child: Padding(

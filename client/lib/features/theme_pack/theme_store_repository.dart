@@ -58,6 +58,40 @@ class ThemeCatalogAuthor {
   }
 }
 
+class ThemeMotionInfo {
+  const ThemeMotionInfo({this.effects = const [], this.modes = const []});
+  final List<String> effects;
+  final List<String> modes;
+  static const labels = {
+    'ambient': '动态背景',
+    'sticker': '页头贴纸',
+    'loading': '加载动画',
+    'states': '状态动画',
+    'nav': '图标反馈',
+    'fab': '发布角饰',
+  };
+  String get summary =>
+      effects.map((key) => labels[key]).whereType<String>().join(' · ');
+
+  factory ThemeMotionInfo.fromJson(Object? raw) {
+    if (raw is! Map) return const ThemeMotionInfo();
+    final effects = raw['effects'];
+    final modes = raw['modes'];
+    return ThemeMotionInfo(
+      effects: [
+        if (effects is List)
+          for (final key in labels.keys)
+            if (effects.contains(key)) key
+      ],
+      modes: [
+        if (modes is List)
+          for (final key in ['light', 'dark'])
+            if (modes.contains(key)) key
+      ],
+    );
+  }
+}
+
 class ThemeCatalogItem {
   const ThemeCatalogItem({
     required this.familyId,
@@ -76,6 +110,7 @@ class ThemeCatalogItem {
     required this.minAppVersion,
     required this.downloads,
     required this.updatedAt,
+    this.motion = const ThemeMotionInfo(),
     this.manifest,
   });
 
@@ -94,6 +129,7 @@ class ThemeCatalogItem {
   final String packageSha256;
   final String minAppVersion;
   final int downloads;
+  final ThemeMotionInfo motion;
   final String updatedAt;
   final Map<String, dynamic>? manifest;
 
@@ -123,6 +159,7 @@ class ThemeCatalogItem {
       packageSha256: (json['packageSha256'] as String?) ?? '',
       minAppVersion: (json['minAppVersion'] as String?) ?? '1.0.0',
       downloads: (json['downloads'] as num?)?.toInt() ?? 0,
+      motion: ThemeMotionInfo.fromJson(json['motion']),
       updatedAt: (json['updatedAt'] as String?) ?? '',
       manifest: rawManifest is Map
           ? Map<String, dynamic>.from(rawManifest)
@@ -169,6 +206,7 @@ class ThemeSubmissionItem {
     this.author,
     this.manifest,
     this.currentApproved,
+    this.motion = const ThemeMotionInfo(),
   });
 
   final String id;
@@ -197,6 +235,7 @@ class ThemeSubmissionItem {
   final ThemeCatalogAuthor? author;
   final Map<String, dynamic>? manifest;
   final ThemeSubmissionItem? currentApproved;
+  final ThemeMotionInfo motion;
 
   factory ThemeSubmissionItem.fromJson(Map<String, dynamic> json) {
     final rawTags = json['tags'];
@@ -204,6 +243,7 @@ class ThemeSubmissionItem {
     final rawManifest = json['manifest'];
     final rawApproved = json['currentApproved'];
     return ThemeSubmissionItem(
+      motion: ThemeMotionInfo.fromJson(json['motion']),
       id: (json['id'] as String?) ?? '',
       familyId: (json['familyId'] as String?) ?? '',
       version: (json['version'] as num?)?.toInt() ?? 1,
@@ -281,18 +321,6 @@ abstract final class ThemeReviewReasons {
     '科技',
   ];
 
-  static int compareSemver(String a, String b) {
-    final pa = a.split('.');
-    final pb = b.split('.');
-    for (var i = 0; i < 3; i++) {
-      final na = i < pa.length ? (int.tryParse(pa[i]) ?? 0) : 0;
-      final nb = i < pb.length ? (int.tryParse(pb[i]) ?? 0) : 0;
-      if (na < nb) return -1;
-      if (na > nb) return 1;
-    }
-    return 0;
-  }
-
   static String formatBytes(int bytes) {
     if (bytes <= 0) return '0 KB';
     if (bytes < 1024 * 1024) {
@@ -309,6 +337,10 @@ class _EtagCacheEntry<T> {
 }
 
 class ThemeStoreRepository {
+  static const _unsupportedMotion = ThemeStoreApiException(
+    code: 'theme_motion_unsupported',
+    message: '当前商城暂不支持动态主题。请保留草稿，或在工坊另存静态副本后投稿。',
+  );
   ThemeStoreRepository(this.dio);
 
   final Dio dio;
@@ -327,10 +359,19 @@ class ThemeStoreRepository {
     return ApiConstants.fullUrlForBase(trimmed, base);
   }
 
-  Never _rethrowMapped(Object error) {
+  Never _rethrowMapped(Object error, {bool library = false}) {
     if (error is DioException) {
       final status = error.response?.statusCode;
       final data = error.response?.data;
+      // 旧服务会把 library 当成作品 ID，未注册的购买路由则返回纯文本 404。
+      if (status == 404 &&
+          (library || data is! Map || data['code'] != 'theme_not_found')) {
+        throw ThemeStoreApiException(
+          code: 'theme_service_unavailable',
+          message: library ? '主题仓库暂不可用，请稍后重试' : '主题服务暂不可用，请稍后重试',
+          statusCode: status,
+        );
+      }
       if (data is Map) {
         final code = (data['code'] as String?) ?? '';
         final msg = (data['error'] ?? data['message'] ?? '请求失败').toString();
@@ -341,19 +382,10 @@ class ThemeStoreRepository {
           }
         }
         throw ThemeStoreApiException(
-          code: code.isNotEmpty
-              ? code
-              : (status == 404 ? 'theme_not_found' : 'theme_failed'),
+          code: code.isNotEmpty ? code : 'theme_failed',
           message: msg,
           statusCode: status,
           field: field,
-        );
-      }
-      if (status == 404) {
-        throw const ThemeStoreApiException(
-          code: 'theme_not_found',
-          message: '主题不存在或已下架',
-          statusCode: 404,
         );
       }
     }
@@ -362,6 +394,7 @@ class ThemeStoreRepository {
 
   Future<ThemeCatalogPage> listCatalog({
     PublishSessionScope? librarySession,
+    bool motionOnly = false,
     String sort = 'latest',
     String? tag,
     String? query,
@@ -370,12 +403,13 @@ class ThemeStoreRepository {
   }) async {
     final params = <String, dynamic>{
       'sort': sort,
+      if (motionOnly) 'motion': 1,
       if (tag != null && tag.trim().isNotEmpty) 'tag': tag.trim(),
       if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
       if (cursor != null && cursor.trim().isNotEmpty) 'cursor': cursor.trim(),
     };
     final cacheKey =
-        'catalog:$sort:${params['tag'] ?? ''}:${params['q'] ?? ''}:${params['cursor'] ?? ''}';
+        'catalog:$motionOnly:$sort:${params['tag'] ?? ''}:${params['q'] ?? ''}:${params['cursor'] ?? ''}';
     final cached = librarySession == null
         ? _etagCache[cacheKey] as _EtagCacheEntry<ThemeCatalogPage>?
         : null;
@@ -408,7 +442,7 @@ class ThemeStoreRepository {
       }
       return page;
     } catch (e) {
-      _rethrowMapped(e);
+      _rethrowMapped(e, library: librarySession != null);
     }
   }
 
@@ -424,9 +458,14 @@ class ThemeStoreRepository {
       cancelToken: cancelToken,
       options: Options(extra: session.requestExtra),
     );
+    final rows = response.data?['items'];
+    if (rows is! List) {
+      throw DioException(
+          requestOptions: response.requestOptions, message: '无法读取主题权益');
+    }
     return {
-      for (final item in response.data!['items'] as List)
-        (item as Map)['familyId'] as String,
+      for (final item in rows.whereType<Map>())
+        if (item['familyId'] is String) item['familyId'] as String
     };
   }
 
@@ -436,7 +475,8 @@ class ThemeStoreRepository {
       cancelToken: cancelToken,
       options: Options(extra: session.requestExtra),
     );
-    return response.data?['makeup_cards'] as int?;
+    final balance = response.data?['makeup_cards'];
+    return balance is int ? balance : null;
   }
 
   Future<Map<String, ThemeCatalogItem>> checkUpdates(
@@ -530,6 +570,7 @@ class ThemeStoreRepository {
     String familyId, {
     required PublishSessionScope session,
     bool purchase = false,
+    int? expectedVersion,
     InstalledTheme? installed,
   }) async {
     final claim = installed != null &&
@@ -538,10 +579,15 @@ class ThemeStoreRepository {
     try {
       final response = await dio.request<Map<String, dynamic>>(
         '/themes/$familyId/${claim ? "claim-installed" : "purchase"}',
-        data: claim ? {
-          'version': installed.manifest.version,
-          'installedAt': installed.installedAt,
-        } : null,
+        queryParameters: purchase && expectedVersion != null
+            ? {'version': expectedVersion}
+            : null,
+        data: claim
+            ? {
+                'version': installed.manifest.version,
+                'installedAt': installed.installedAt,
+              }
+            : null,
         options: Options(
           method: purchase || claim ? 'POST' : 'GET',
           extra: session.requestExtra,
@@ -590,9 +636,25 @@ class ThemeStoreRepository {
     List<String>? tags,
     String? license,
     bool rightsConfirmed = true,
+    bool requiresMotion = false,
     CancelToken? cancelToken,
     ProgressCallback? onSendProgress,
   }) async {
+    // 旧服务端会丢弃未识别的字段，先核对能力再发送整个文件。
+    if (requiresMotion) {
+      try {
+        final response = await dio.get<dynamic>('/themes/capabilities',
+            cancelToken: cancelToken,
+            options: Options(extra: session.requestExtra));
+        final data = response.data;
+        if (data is! Map || data['motionVersion'] != 1) {
+          throw _unsupportedMotion;
+        }
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 404) throw _unsupportedMotion;
+        _rethrowMapped(e);
+      }
+    }
     final formData = FormData.fromMap({
       'idempotencyKey': idempotencyKey,
       'rightsConfirmed': rightsConfirmed ? 'true' : 'false',

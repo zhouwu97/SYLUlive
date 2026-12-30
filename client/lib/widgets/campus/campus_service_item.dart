@@ -30,8 +30,8 @@ class CampusServiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppThemeTokens.of(context);
-    final themedIcon =
-        AppThemeStyle.of(context).serviceIcon(context, service.themeKey);
+    final themedIcon = AppThemeStyle.of(context)
+        .serviceIcon(context, service.themeKey ?? service.art.name, size: 42);
     return InkWell(
       borderRadius: BorderRadius.circular(AppShape.of(context).md),
       onTap: service.onTap,

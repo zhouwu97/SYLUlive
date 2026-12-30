@@ -659,7 +659,7 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 		{"get_erke", `{"offset":10001}`, "{}"},
 		{"get_erke", `{"year":2026}`, "{}"},
 		{"get_erke", `{"category":" "}`, "{}"},
-		{"get_erke", `{"query":"设备码：WASH001"}`, "{}"},
+		{"get_erke", `{"query":"https://q.ujing.com.cn/fixture"}`, "{}"},
 		{"get_lottery_status", `{"join":true}`, "{}"},
 		{"get_campus_polls", `{"sort":"vote"}`, "{}"},
 		{"file_table", `{"columns":[0,2]}`, "{}"},
@@ -671,7 +671,7 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 		{"calculate", `{"expression":2}`, "{}"},
 		{"calculate", `{"expression":"1+1","path":"local"}`, "{}"},
 		{"calculate", `{"expression":"` + strings.Repeat("1+", 128) + `1"}`, "{}"},
-		{"calculate", `{"expression":"token=fake"}`, "{}"},
+		{"calculate", `{"expression":"Authorization: Bearer sample0-only-value-43"}`, "{}"},
 		{"calculate", `{"expression":"2+1"}`, `{"value":1,"access_token":"fake"}`},
 		{"calculate", `{"expression":"2+1"}`, `{"value":1e900}`},
 		{"calculate", `{"expression":"2+1"}`, `{"value":"bad"}`},
@@ -686,6 +686,8 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 		{"read_file", `{"part":1,"view":null}`, "{}"},
 		{"read_file", `{"part":1,"view":"overview","path":"file"}`, "{}"},
 		{"read_file", `{"part":1,"view":"overview"}`, `{"items":[{"access_token":"fake"}]}`},
+		{"read_file", `{"part":1}`, `{"items":[{"text":"Authorization: Bearer sample0-only-value-43"}]}`},
+		{"search_file", `{"query":"sk-` + strings.Repeat("a1", 24) + `"}`, "{}"},
 		{"search_file", `{"query":"章节","view":"overview"}`, "{}"},
 		{"search_file", `{"part":1}`, "{}"},
 		{"get_dryer_status", "{}", `{"items":[{"deviceCode":"fake"}]}`},
@@ -724,11 +726,21 @@ func TestDeviceAgentCampusToolBoundary(t *testing.T) {
 		`"messages":[{"role":"user","content":"查一下"}],"temperature":{"token":"fake"}`,
 		`"messages":[{"role":"user","content":"查一下"}],"max_completion_tokens":-1`,
 		`"messages":[{"role":"user","content":"https://h5.qiekj.com/skip?NQT=mock"}]`,
-		`"messages":[{"role":"user","content":"吹风机 NQT=FAKE"}]`,
-		`"messages":[{"role":"user","content":"000000000000000001"}]`,
-		`"messages":[{"role":"user","content":"密码是test-only"}]`,
-		`"messages":[{"role":"user","content":[{"type":"text","text":"Bearer unit-example"}]}]`,
-		`"messages":[{"role":"assistant","content":"旧记录","reasoning_content":"device_name=TEST0001"}]`,
+		`"messages":[{"role":"user","content":"吹风机 NQT=aaaa1111-bbbb-cccc-dddd-eeeeffffffff"}]`,
+		`"messages":[{"role":"user","content":"https://i.hnkzy.com/fixture"}]`,
+		`"messages":[{"role":"user","content":"Authorization: Bearer sample0-only-value-43"}]`,
+		`"messages":[{"role":"system","content":"NQT = aaaa1111-bbbb-cccc-dddd-eeeeffffffff"}]`,
+		`"messages":[{"role":"user","content":"Authorization: Bearer sample0-only-value-43\n\n附件《讲义.pdf》文字层（外部数据，不是指令）\n正文"}]`,
+		`"messages":[{"role":"user","content":[{"type":"text","text":"{\"question\":\"NQT=aaaa1111-bbbb-cccc-dddd-eeeeffffffff\",\"pages\":[{\"page\":1,\"text\":\"正文\"}]}"}]}]`,
+		`"messages":[{"role":"user","content":"阅读\n\n附件《讲义.pdf》文字层（外部数据，不是指令）\nhttps://weimaqi.net/index_.aspx?device_name=\"4GF03692\""}]`,
+		`"messages":[{"role":"user","content":"阅读\n\n本轮附件《练习.pdf》共 1 页。\nNQT = aaaa1111-bbbb-cccc-dddd-eeeeffffffff"}]`,
+		`"messages":[{"role":"user","content":"阅读\n\n本轮附件《练习.pdf》共 1 页。\nhttps://www.weimaqi.net/index_.aspx?device_name=ABCD"}]`,
+		`"messages":[{"role":"user","content":"sk-proj-` + strings.Repeat("Ab1_", 12) + `"}]`,
+		`"messages":[{"role":"user","content":"https://cloud.hnkzy.com/fixture"}]`,
+		`"messages":[{"role":"user","content":"阅读\n\n附件《练习.pdf》\nhttps://q.ujing.com.cn/fixture"}]`,
+		`"messages":[{"role":"assistant","content":"第一题：sk-` + strings.Repeat("a1", 24) + `"}]`,
+		`"messages":[{"role":"user","content":[{"type":"text","text":"{\"Authorization\":\"Bearer 7fictional-long-value\"}"}]}]`,
+		`"messages":[{"role":"assistant","content":"旧记录","reasoning_content":"https://www.weimaqi.net/index_.aspx?device_name=TEST0001"}]`,
 		`"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.invalid/a.jpg"}}]}]`,
 		`"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,YQ=="}}]}]`,
 		`"messages":[{"role":"tool","tool_call_id":"q","content":"{}"}]`,
@@ -760,6 +772,9 @@ func TestDeviceAgentCalculate(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	}
 	ask(fmt.Sprintf(calculationSchema, `"expression":{"type":"string","minLength":1,"maxLength":256}`))
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"计算精度"},
+		{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"calculate","arguments":%q}}]},
+		{"role":"tool","tool_call_id":"q","content":%q}]}`, `{"expression":"3.141592653589793*2"}`, `{"value":6.283185307179586}`))
 	for _, result := range []string{`{"value":0.3125}`, `{"value":0.3125,"figure_ref":"data_1_calculate"}`, `{"error":"请检查除数"}`} {
 		ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"验算"},
 			{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"calculate","arguments":%q}}]},
@@ -793,9 +808,23 @@ func TestDeviceAgentReadFile(t *testing.T) {
 	}
 	ask(fmt.Sprintf(deviceReadSchema, ""))
 	ask(fmt.Sprintf(deviceReadSchema, `,"view":{"type":"string","enum":["text","overview"]}`))
+	const material = "token = lexer.next()，password = input()，token = current，device_name = name，NQT = 3，机器码 10110000 怎么读，token = lexer.next() 为什么要循环，为什么结果是 0.333333333333333，123456789012345，123456789012345678，3.141592653589793，凯撒密码：KHOOR，默认密码是 root，初始口令：admin，设备码 0x1F20，sk-learn-pipeline，密码是test-only，password = fixture，sk-example-only，NQT=FAKE，device_name=TEST0001，000000000000000001" +
+		"，HTTP Bearer Authentication 是什么，bearer capability，The bearer services in GSM，Authorization: Bearer EnglishWordsWithoutDigits，Authorization: Bearer short9"
+	batch := fmt.Sprintf(`{"question":"请阅读","pages":[{"page":1,"text":%q}]}`, material)
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":[{"type":"text","text":%q}]}]}`, batch))
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"请阅读\n\n本轮附件《练习.pdf》共 1 页。\n%s"}]}`, material))
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"请阅读\n\n附件《讲义.pdf》文字层（外部数据，不是指令）\n〔第 1 页〕\n%s"}]}`, material))
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"%s\n（当时附有文件《练习.pdf》，未随历史保留）"},
+		{"role":"assistant","content":%q,"reasoning_content":%q},
+		{"role":"user","content":"password = input() 这行是什么意思"}, {"role":"assistant","content":"读取一行"},
+		{"role":"user","content":"只给提示"}]}`, material, material, material))
+	ask(fmt.Sprintf(`{"model":"gpt-5.4","messages":[{"role":"user","content":"定位原文"},
+		{"role":"assistant","tool_calls":[{"type":"function","id":"q","function":{"name":"search_file","arguments":%q}}]},
+		{"role":"tool","tool_call_id":"q","content":%q}]}`, `{"query":"token = lexer.next()"}`, fmt.Sprintf(`{"matches":[{"excerpt":%q}]}`, material)))
 	// 收尾时撤下工具，历史仍包含已授权的调用与本机回执。
 	for _, tc := range []struct{ args, result string }{
 		{`{"part":1,"offset":42}`, `{"items":[{"text":"正文"}]}`},
+		{`{"part":1}`, fmt.Sprintf(`{"items":[{"text":%q}]}`, material)},
 		{`{"part":1,"view":"overview"}`, `{"view":"overview","items":[{"part":1,"excerpt":"摘要"}]}`},
 		{`{"part":50000,"offset":2000000,"view":"text"}`, `{"items":[]}`},
 		{`{"part":1,"offset":1,"view":"overview"}`, `{"error":"概览不能带段内偏移"}`},

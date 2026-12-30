@@ -123,7 +123,10 @@ String replaceFigures(String text, String Function(AnswerFence)? replace,
   return start == 0 ? text : (buf..write(text.substring(start))).toString();
 }
 
-String copyAgentAnswer(String text, {bool singleStudy = false}) =>
+String copyAgentAnswer(String text,
+        {bool singleStudy = false,
+        bool numberQuestions = false,
+        int? activeQuestion}) =>
     replaceFigures(text, (block) {
       if (!block.closed) return figureError;
       try {
@@ -167,9 +170,17 @@ String copyAgentAnswer(String text, {bool singleStudy = false}) =>
             }
           }
           if (node.type == 'quiz') {
-            for (final q in p['items'] as List<LessonQuestion>) {
-              add(q.question);
-              cells(q.answers);
+            final items = p['items'] as List<LessonQuestion>;
+            for (final (i, q) in items.indexed) {
+              if (!numberQuestions) {
+                add(q.question);
+                cells(q.answers);
+                continue;
+              }
+              add('第 ${i + 1} 题${activeQuestion == i ? "（当前题）" : ""}：${jsonEncode(q.question)}');
+              for (final (j, option) in q.answers.indexed) {
+                add('${String.fromCharCode(65 + j)}. ${jsonEncode(option)}');
+              }
             }
           }
           if (p['chart'] case final FigureChartData chart) {

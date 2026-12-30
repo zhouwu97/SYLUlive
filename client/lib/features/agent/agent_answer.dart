@@ -11,6 +11,7 @@ import '../../theme/app_theme_tokens.dart';
 import 'agent_code_block.dart';
 import 'agent_surface.dart' show agentSymbolFonts;
 import 'figure/blocks.dart';
+import 'answer_math.dart';
 import 'figure/figure_view.dart';
 import 'lesson.dart';
 import 'trace_lesson.dart';
@@ -192,7 +193,7 @@ class _TexBuilder extends MarkdownElementBuilder {
         color: AppThemeTokens.of(context).textPrimary,
         fontSize: display ? 18 : parentStyle?.fontSize ?? 16);
     final formula = Math.tex(safe,
-        settings: const TexParserSettings(maxExpand: 128),
+        settings: answerMathSettings,
         mathStyle: display ? MathStyle.display : MathStyle.text,
         textStyle: style,
         // WidgetSpan 已跟随正文缩放。
@@ -206,9 +207,52 @@ class _TexBuilder extends MarkdownElementBuilder {
     return Text.rich(TextSpan(children: [
       WidgetSpan(
           alignment: PlaceholderAlignment.middle,
-          child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal, child: formula))
+          child: Builder(
+              builder: (context) =>
+                  context.findAncestorWidgetOfExactType<Table>() != null
+                      ? _TableFormula(child: formula)
+                      : SingleChildScrollView(
+                          scrollDirection: Axis.horizontal, child: formula)))
     ]));
+  }
+}
+
+// 根号等排版包含延迟构建的部件，首次预估可能漏掉整个根式。
+// 按自然尺寸排版后，若与预估不符，让表格用实测尺寸重新分列。
+class _TableFormula extends SingleChildRenderObjectWidget {
+  const _TableFormula({required super.child});
+
+  @override
+  _RenderTableFormula createRenderObject(BuildContext context) =>
+      _RenderTableFormula();
+}
+
+class _RenderTableFormula extends RenderFittedBox {
+  _RenderTableFormula() : super(fit: BoxFit.scaleDown);
+
+  Size? measured;
+  Size get natural => measured ?? child!.getDryLayout(const BoxConstraints());
+
+  @override
+  double computeMinIntrinsicWidth(double height) => natural.width;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => natural.width;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      constraints.constrainSizeAndAttemptToPreserveAspectRatio(natural);
+
+  @override
+  void performLayout() {
+    final estimate = natural;
+    super.performLayout();
+    measured = child!.size;
+    if (measured != estimate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (attached) markNeedsLayout();
+      });
+    }
   }
 }
 
@@ -227,7 +271,7 @@ class _DisplayFormulaState extends State<_DisplayFormula> {
   Widget build(BuildContext context) {
     // 单元格需要能预先测量整式，超宽时由外层表格统一横滑。
     if (context.findAncestorWidgetOfExactType<Table>() != null) {
-      return widget.formula;
+      return _TableFormula(child: widget.formula);
     }
     return LayoutBuilder(
         builder: (context, box) =>
@@ -295,12 +339,14 @@ class AgentAnswer extends StatefulWidget {
   const AgentAnswer(this.text,
       {super.key,
       required this.streaming,
+      this.otherSuggestions = 0,
       this.images = const [],
       this.onAsk,
       this.onFigure,
       this.onStudy});
   final String text;
   final bool streaming;
+  final int otherSuggestions;
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
   final void Function(String, int)? onFigure;
@@ -314,12 +360,24 @@ class _AgentAnswerState extends State<AgentAnswer> {
   // 已经换行的闭合围栏才固定下来。流式追加只扫描剩余尾段。
   final _fixed = <Widget>[];
   int _start = 0;
+  // 跨围栏共享三个建议位。按图解内的节点路径去重，拖动和重建不重复计数。
+  final _suggestions = <(int, String)>[];
+  bool _allowSuggestion(int offset, String path) {
+    final key = (offset, path);
+    final index = _suggestions.indexOf(key);
+    final available = 3 - widget.otherSuggestions;
+    if (index >= 0) return index < available;
+    if (_suggestions.length >= available) return false;
+    _suggestions.add(key);
+    return true;
+  }
 
   @override
   void didUpdateWidget(AgentAnswer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.text.startsWith(oldWidget.text)) {
       _fixed.clear();
+      _suggestions.clear();
       _start = 0;
     }
   }
@@ -363,6 +421,8 @@ class _AgentAnswerState extends State<AgentAnswer> {
     prose(text.length, streaming: widget.streaming);
     return FigureHost(
         images: widget.images,
+        allowSuggestion: _allowSuggestion,
+        otherSuggestions: widget.otherSuggestions,
         onAsk: widget.streaming ? null : widget.onAsk,
         onFigure: widget.streaming ? null : widget.onFigure,
         onStudy: widget.streaming ? null : widget.onStudy,

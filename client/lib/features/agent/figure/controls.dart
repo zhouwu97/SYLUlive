@@ -235,7 +235,7 @@ Widget _component(BuildContext context, FigureNode n, List<Widget> children,
               child: tex.Math.tex(expr,
                   mathStyle: block ? tex.MathStyle.display : tex.MathStyle.text,
                   textStyle: TextStyle(fontSize: 16, color: t.textPrimary),
-                  settings: const tex.TexParserSettings(maxExpand: 128),
+                  settings: answerMathSettings,
                   onErrorFallback: (_) => const Text(figureError))));
     case 'code':
       return AgentCodeBlock(n.str('source', n.text), language: n.str('lang'));

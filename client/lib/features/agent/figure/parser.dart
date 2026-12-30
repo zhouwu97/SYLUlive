@@ -399,7 +399,8 @@ class _Parser extends _Lexer {
       }
       if (take('>')) break;
       final start = pos;
-      final key = tagName();
+      final raw = tagName();
+      final key = _svgAttributeAliases[raw] ?? raw;
       if (props.containsKey(key) ||
           events.containsKey(key) ||
           (binding != null && (key == 'value' || key == 'bind:value')) ||

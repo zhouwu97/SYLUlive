@@ -15,6 +15,8 @@ class LessonQuiz extends StatefulWidget {
     this.exam = false,
     this.onContinue,
     this.onQuestion,
+    this.onFocus,
+    this.onSimilar,
     this.nextLabel,
     this.initialMistakes,
     this.onComplete,
@@ -26,6 +28,8 @@ class LessonQuiz extends StatefulWidget {
 
   /// 只在模型生成的测验中提供。回练仍使用原题号，提示不传已选项。
   final void Function(int index, bool hint, int? choice)? onQuestion;
+  final ValueChanged<int?>? onFocus;
+  final ValueChanged<int>? onSimilar;
   final String? nextLabel;
 
   /// null 表示尚未完成首轮，空列表表示首轮全对。题号从 0 开始。
@@ -113,6 +117,7 @@ class _LessonQuizState extends State<LessonQuiz> {
       _expanded = true;
       _previousOpen = false;
     });
+    widget.onFocus?.call(mode == _Mode.result || _paper ? null : _current);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       Scrollable.ensureVisible(context,
@@ -153,6 +158,7 @@ class _LessonQuizState extends State<LessonQuiz> {
 
   void _choose(int index, int choice) {
     if (!_paper && _answers.containsKey(index)) return;
+    widget.onFocus?.call(index);
     setState(() => _answers[index] = choice);
     if (_paper) return;
     _revealFeedback();
@@ -337,16 +343,24 @@ class _LessonQuizState extends State<LessonQuiz> {
       const SizedBox(height: 12),
       Align(
         alignment: Alignment.centerRight,
-        child: OutlinedButton.icon(
-          style: _secondaryButton(t),
-          icon: Icon(
-              hint
-                  ? Icons.lightbulb_outline_rounded
-                  : Icons.chat_bubble_outline_rounded,
-              size: 17),
-          label: Text(hint ? '给我提示' : '追问本题'),
-          onPressed: () => ask(index, hint, choice),
-        ),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          if (!hint && _outcome(index) == false && widget.onSimilar != null)
+            OutlinedButton(
+              style: _secondaryButton(t),
+              onPressed: () => widget.onSimilar!(index),
+              child: const Text('换一道'),
+            ),
+          OutlinedButton.icon(
+            style: _secondaryButton(t),
+            icon: Icon(
+                hint
+                    ? Icons.lightbulb_outline_rounded
+                    : Icons.chat_bubble_outline_rounded,
+                size: 17),
+            label: Text(hint ? '给我提示' : '追问本题'),
+            onPressed: () => ask(index, hint, choice),
+          ),
+        ]),
       ),
     ];
   }

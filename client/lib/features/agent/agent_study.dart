@@ -64,7 +64,10 @@ class StudyPath {
         if (material) '所选材料' else 'AI 学习',
       ].join(' · ');
 
-  String guide({required bool visual, required bool attached}) {
+  String guide(
+      {required bool visual,
+      required bool attached,
+      bool canLookupPdf = false}) {
     final practice = visual
         ? '在独立的 figure 围栏里用 quiz 组件让用户点选，题目和解析一一对应，正文不要提前给答案。'
         : '出题后等用户作答，再逐题反馈。只用文字，不输出交互模板。';
@@ -80,12 +83,15 @@ class StudyPath {
       StudyIntent.explain => '围绕用户指定的原题或步骤解释依据和易错点。题意或题号不清先询问，不要另出题。',
       StudyIntent.next =>
         '只讲用户选中的任务或继续下一节。本次提供了错题就先复盘对应要点。遵循用户的学习目标、练习约定和输出范围，点选任务或带成绩继续本身不要求新增测验。',
-      _ => '结合上下文理解本轮原话。相关追问承接上文，换话题则独立回答，不沿用先前题目、成绩、来源或教学形式。',
+      _ =>
+        '结合上下文理解本轮原话。未指明对象的追问承接最近问答，旧题不覆盖后来的提问。当前题标记表示用户最近又点选了该题。换话题则独立回答，不沿用先前题目、成绩、来源或教学形式。',
     };
     return [
       action,
       if (attached)
         '仅以本轮选中的正文、列或照片作为所选材料。先读相关部分，写明依据。读不到就说明，不猜内容。'
+      else if (canLookupPdf)
+        '需核对这份 PDF 时先用 read_file 回查原页，仍缺依据再请用户补充。'
       else if (material)
         '如需核对先前附件的原文且当前看不到，请用户补发。用户本轮粘贴的新材料可直接分析。'
       else

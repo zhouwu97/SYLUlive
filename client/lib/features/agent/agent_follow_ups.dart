@@ -3,14 +3,9 @@ part of 'agent_turn.dart';
 List<String> followUps(List<AgentTurn> turns, {bool visual = true}) {
   final turn = turns.last;
   if (!turn.done || turn.error != null) return const [];
+  // 学习追问由模型结合本轮内容提供，不按题卡类型补通用建议。
   if (turn.study case final path? when path.intent != StudyIntent.follow) {
-    final quiz = turn.answer.contains('<quiz ');
-    return [
-      if (!quiz && path.intent != StudyIntent.hint) '出几道同类练习题',
-      if (path.intent != StudyIntent.hint &&
-          path.intent != StudyIntent.practice)
-        '换个例子讲讲',
-    ];
+    return const [];
   }
   // 仅用本机记录的成功调用判断已经覆盖的时间范围与明细。
   // 不从措辞猜测意图。旧记录没有查询参数时，宁可少给建议。

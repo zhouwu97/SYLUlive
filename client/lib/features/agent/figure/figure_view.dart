@@ -20,6 +20,7 @@ import '../../../widgets/app_dialog.dart';
 import '../../../widgets/glass_capsule.dart' show GlassCapsuleButton;
 import '../agent_code_block.dart';
 import '../agent_surface.dart' show AgentToolbar, agentTheme;
+import '../answer_math.dart';
 import '../lesson.dart';
 import '../lesson_quiz.dart';
 import 'lesson_lab.dart';
@@ -55,11 +56,15 @@ class FigureHost extends InheritedWidget {
       {super.key,
       required this.images,
       required this.onAsk,
+      this.allowSuggestion,
+      this.otherSuggestions = 0,
       this.onFigure,
       this.onStudy,
       required super.child});
   final List<Uint8List> images;
   final ValueChanged<String>? onAsk;
+  final bool Function(int, String)? allowSuggestion;
+  final int otherSuggestions;
   final void Function(String, int)? onFigure;
   final void Function(String, StudyIntent, int)? onStudy;
   static FigureHost? of(BuildContext context) =>
@@ -68,6 +73,7 @@ class FigureHost extends InheritedWidget {
   @override
   bool updateShouldNotify(FigureHost oldWidget) =>
       images != oldWidget.images ||
+      otherSuggestions != oldWidget.otherSuggestions ||
       onAsk != oldWidget.onAsk ||
       onFigure != oldWidget.onFigure ||
       onStudy != oldWidget.onStudy;
@@ -76,9 +82,11 @@ class FigureHost extends InheritedWidget {
 /// 勾选状态只写入本轮的本机历史，正文和模型上下文不包含进度。
 class StudyProgress extends InheritedWidget {
   const StudyProgress(this.values, this.save,
-      {super.key, required super.child});
+      {super.key, this.focusQuestion, this.similar, required super.child});
   final Map<String, List<int>> values;
   final VoidCallback save;
+  final void Function(int offset, int? index)? focusQuestion;
+  final void Function(int offset, int index)? similar;
 
   List<int>? _restore(String slot, int count, {String? legacy}) {
     // 旧记录只有位置，且只保存了静态题组。在原轮次内认领一次，换题后不能再读。
@@ -94,7 +102,9 @@ class StudyProgress extends InheritedWidget {
 
   @override
   bool updateShouldNotify(StudyProgress oldWidget) =>
-      values != oldWidget.values;
+      values != oldWidget.values ||
+      focusQuestion != oldWidget.focusQuestion ||
+      similar != oldWidget.similar;
 }
 
 class FigureView extends StatefulWidget {
@@ -239,12 +249,24 @@ class _FigureViewState extends State<FigureView> {
                   StudyIntent.next));
     }
     final items = node.props['items'] as List<LessonQuestion>;
+    // 只有可稳定定位的独立题组才用题号续问，动态图仍可显式引用当前题。
+    final standalone =
+        canAsk && result!.state.isEmpty && result!.nodes.length == 1;
     return LessonQuiz(
         key: ValueKey(slot),
         questions: items,
         exam: exam,
         onComplete: record,
         initialMistakes: progress?._restore(slot, items.length, legacy: legacy),
+        onFocus: standalone && progress?.focusQuestion != null
+            ? (index) => progress!.focusQuestion!(_offset, index)
+            : null,
+        onSimilar: standalone && progress?.similar != null
+            ? (index) {
+                context.findAncestorStateOfType<_FigureFrameState>()?.close();
+                progress!.similar!(_offset, index);
+              }
+            : null,
         onQuestion: !canAsk
             ? null
             : (index, hint, pick) {
@@ -320,9 +342,12 @@ class _FigureViewState extends State<FigureView> {
             return _FigureTimer(n.str('label'),
                 (n.number('minutes') * 60 + n.number('seconds')).round());
           case 'button' when n.props['ask'] == true:
+            final host = FigureHost.of(context);
+            if (host?.allowSuggestion?.call(_offset, n.path) == false) {
+              return const SizedBox.shrink();
+            }
             final question = n.str('label', n.text);
-            final enabled = FigureHost.of(context)?.onAsk != null &&
-                n.props['disabled'] != true;
+            final enabled = host?.onAsk != null && n.props['disabled'] != true;
             return OutlinedButton.icon(
               onPressed: enabled ? () => _ask(context, question) : null,
               icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),

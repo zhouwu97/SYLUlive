@@ -5,6 +5,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:shenliyuan/features/academic/domain/academic_provider.dart';
 import 'package:shenliyuan/features/agent/agent_sync_sheet.dart';
 import 'package:shenliyuan/features/agent/agent_progress.dart';
+import 'package:shenliyuan/theme/app_theme_tokens.dart';
 import 'package:shenliyuan/features/physical/physical_data_sync_service.dart';
 import 'package:shenliyuan/features/campus_data/storage/physical_cache_store.dart';
 import 'package:shenliyuan/services/physical_credential_store.dart';
@@ -505,7 +506,7 @@ void main() {
     expect(followUps([card, current]), ['明天的课呢？']);
     expect(current.study?.id, study.id);
     expect(current.study?.intent, StudyIntent.follow);
-    expect(followUps([card]), ['换个例子讲讲']);
+    expect(followUps([card]), isEmpty);
     const search = 'search_competitions';
     final all = query('{}', name: search);
     expect(followUps([card, all]), ['这些竞赛有哪些报名限制？']);
@@ -910,9 +911,10 @@ void main() {
           returnsNormally);
     }
     for (final turn in [
-      AgentTurn('设备码:DEMO12345', photos: photos),
+      AgentTurn('https://q.ujing.com.cn/fixture', photos: photos),
       AgentTurn('读图',
-          photos: photos, file: AgentFile('记录.txt', '设备码:DEMO12345')),
+          photos: photos,
+          file: AgentFile('记录.txt', 'https://q.ujing.com.cn/fixture')),
     ]) {
       expect(() => checkAgentInput(turn), throwsA(isA<AiEndpointException>()));
     }
@@ -1043,6 +1045,211 @@ $$
   ]) {
     test('步骤说明 $text', () => expect(stepQuery(args), text));
   }
+
+  testWidgets('进度合并跨轮查阅和验算，实查页码随本轮更新，明细按次展开', (t) async {
+    final file = AgentFile.pdf('音频记录.pdf', [
+      for (var page = 1; page <= 8; page++)
+        '${'声' * 1700}${page == 3 || page == 4 ? '风噪' : ''}',
+    ]);
+    final turn = AgentTurn('核对声压', file: file);
+    Future<void> show(AgentTurn data) async {
+      await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: SizedBox(
+                      width: 320,
+                      child: AgentProgress(data,
+                          key: ObjectKey(data), answer: const SizedBox()))))));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    final first = AgentStep('读取附件', name: 'read_file')
+      ..previewFile({'part': 4}, pages: 8);
+    turn.steps.add(first);
+    await show(turn);
+    expect(find.textContaining('查阅附件 · 第 4 页 · '), findsOneWidget);
+    expect(find.textContaining('查阅附件'), findsOneWidget);
+    first
+      ..finish(true)
+      ..showFileResult(await documentTool(file, 'read_file', {'part': 4}));
+    final hits =
+        await documentTool(file, 'search_file', {'query': '风噪', 'part': 2});
+    AgentStep check(int round) =>
+        AgentStep('数值验算', name: 'calculate', round: round);
+    turn.steps.add(check(0)..finish(true));
+    await show(turn);
+    final y = t.getTopLeft(find.text('查阅附件 · 第 4 页')).dy;
+    turn.steps.addAll([
+      AgentStep('搜索附件', name: 'search_file', round: 1)
+        ..previewFile({'part': 2}, pages: 8)
+        ..finish(true)
+        ..showFileResult(hits),
+      check(1)
+        ..finish(false)
+        ..detail = '无法计算',
+      AgentStep('读取附件', name: 'read_file', round: 2)
+        ..previewFile({'part': 1}, pages: 8),
+      check(2)..finish(true),
+    ]);
+    await show(turn);
+    final line = find.text('查阅附件 · 第 1、3、4 页');
+    expect(t.getTopLeft(line).dy, y);
+    expect(find.text('数值验算 · 3 次'), findsOneWidget);
+    expect(find.textContaining('无法计算'), findsNothing);
+    await t.tap(line);
+    await t.pump();
+    expect(find.textContaining('搜索附件 · 第 3、4 页'), findsOneWidget);
+    expect(find.textContaining('读取附件 · 第'), findsNWidgets(2));
+    turn.steps[4].finish(true);
+    turn
+      ..answer = '已按替代方式核对。'
+      ..finish();
+    final original = jsonEncode(turn.toJson());
+    expect(original, isNot(contains('风噪')));
+    expect(original, isNot(contains('displayPages')));
+    await show(turn);
+    final title = find.textContaining('查阅附件、数值验算 · ');
+    expect(title, findsOneWidget);
+    expect(find.textContaining('项失败'), findsNothing);
+    await t.tap(title);
+    await t.pumpAndSettle();
+    await t.tap(find.text('数值验算 · 3 次'));
+    await t.pumpAndSettle();
+    final recovered = find.textContaining('无法计算');
+    expect(recovered, findsOneWidget);
+    expect(t.widget<Text>(recovered).style?.color,
+        AppThemeTokens.of(t.element(recovered)).textSecondary);
+    expect(jsonEncode(turn.toJson()), original);
+    final restored = AgentTurn.fromJson(turn.toJson());
+    expect(restored.steps, hasLength(6));
+    expect(restored.steps.every((s) => s.displayPages.isEmpty), isTrue);
+    await show(restored);
+    await t.tap(title);
+    await t.pumpAndSettle();
+    expect(find.text('查阅附件 · 3 次'), findsOneWidget);
+    expect(find.textContaining('项失败'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('进度合并后读操作的中间失败不冒充最终失败，写操作失败仍可见', (t) async {
+    final turn = AgentTurn('设置日程')
+      ..answer = '已经整理完。'
+      ..steps.add(AgentStep('查课表', name: 'get_schedule')..finish(false))
+      ..steps.add(AgentStep('生成日历事件提案', name: 'propose_calendar_event')
+        ..finish(false)
+        ..detail = '时间冲突')
+      ..finish();
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: AgentProgress(turn, answer: const SizedBox()))));
+    final header = find.textContaining('1 项失败');
+    expect(header, findsOneWidget);
+    await t.tap(header);
+    await t.pumpAndSettle();
+    final issue = find.text('时间冲突');
+    expect(issue, findsOneWidget);
+    expect(t.widget<Text>(issue).style?.color,
+        AppThemeTokens.of(t.element(issue)).error);
+    expect(find.text('失败'), findsNothing);
+  });
+
+  testWidgets('进度合并在窄屏大字下保持单行，概览与分段不误标页码', (t) async {
+    final turn = AgentTurn('查阅');
+    final file = AgentFile.pdf('记录.pdf', List.filled(55, '音波' * 200));
+    final overview = {'part': 1, 'view': 'overview'};
+    turn.steps.add(AgentStep('读取附件', name: 'read_file')
+      ..previewFile(overview, pages: file.pages)
+      ..finish(true)
+      ..showFileResult(await documentTool(file, 'read_file', overview)));
+    final text = AgentFile('另一次.txt', '风' * 13000);
+    final segmented = AgentStep('读取附件', name: 'read_file')
+      ..previewFile({'part': 1}, pages: text.pages)
+      ..showFileResult(await documentTool(text, 'read_file', {'part': 1}));
+    expect(segmented.displayPages, isEmpty);
+    for (final n in [22, 31, 35, 40, 47, 50, 54]) {
+      turn.steps.add(AgentStep('读取附件', name: 'read_file')
+        ..previewFile({'part': n}, pages: file.pages)
+        ..finish(true));
+    }
+    await t.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+            body: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(1.7)),
+                child: SingleChildScrollView(
+                    child: SizedBox(
+                        width: 280,
+                        child:
+                            AgentProgress(turn, answer: const SizedBox())))))));
+    final line = find.textContaining('查阅附件 · 第 22、31、35、40、47、50、54 页 · ');
+    expect(t.widget<Text>(line).maxLines, 1);
+    expect(find.textContaining('查阅附件'), findsOneWidget);
+    await t.tap(line);
+    await t.pump();
+    expect(find.textContaining('查阅附件'), findsOneWidget);
+    expect(find.textContaining('读取附件 · 概览'), findsOneWidget);
+    expect(find.textContaining('读取附件 · 第 54 页'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('进度合并仅一类操作时点标题直接看明细，进行中和完成后均不重复', (t) async {
+    for (final label in ['查阅附件', '数值验算', '思考']) {
+      final turn = AgentTurn('核对');
+      for (final round in [0, 1, 2]) {
+        if (label == '思考') {
+          turn.thoughts[round] = '分析第 $round 步';
+        } else {
+          final read = label == '查阅附件';
+          final step = AgentStep(read ? '读取附件' : label,
+              name: read ? 'read_file' : 'calculate', round: round);
+          if (read) step.previewFile({'part': round == 1 ? 4 : 3}, pages: 10);
+          step.finish(true);
+          step.detail = '第 $round 步完成';
+          turn.steps.add(step);
+        }
+      }
+      final title = label == '查阅附件' ? '$label · 第 3、4 页 · ' : '$label · 3 次 · ';
+      for (final done in [false, true]) {
+        if (done) {
+          turn
+            ..answer = '已核对。'
+            ..finish();
+        }
+        await t.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: AgentProgress(turn,
+                    key: UniqueKey(), answer: const SizedBox()))));
+        expect(find.textContaining(label), findsOneWidget);
+        final heading = find.textContaining(title);
+        expect(heading, findsOneWidget);
+        expect(find.textContaining('第 1 步'), findsNothing);
+        await t.tap(heading);
+        await t.pump(const Duration(milliseconds: 300));
+        expect(heading, findsOneWidget);
+        expect(find.text(label), findsNothing);
+        expect(find.textContaining('第 1 步'), findsOneWidget);
+        expect(find.textContaining('第 2 步'), findsOneWidget);
+      }
+    }
+  });
+
+  testWidgets('进度合并有多类操作时多轮思考只占一行，点开保留顺序', (t) async {
+    final turn = AgentTurn('分析')
+      ..answer = '已核对。'
+      ..steps.add(AgentStep('数值验算', name: 'calculate')..finish(true))
+      ..thoughts.addAll({1: '复核结果', 0: '读取数据'})
+      ..finish();
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: AgentProgress(turn, answer: const SizedBox()))));
+    await t.tap(find.textContaining('数值验算 · '));
+    await t.pumpAndSettle();
+    expect(find.text('数值验算'), findsOneWidget);
+    expect(find.textContaining('思考'), findsOneWidget);
+    expect(find.text('读取数据'), findsNothing);
+    await t.tap(find.text('思考 · 2 次'));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('读取数据')).dy,
+        lessThan(t.getTopLeft(find.text('复核结果')).dy));
+  });
 
   test('校园工具均有独立中文动作名', () {
     final labels = agentToolNames.map(agentToolLabel).toSet();
@@ -1456,7 +1663,8 @@ $$
     });
     testWidgets('课表未同步不推空档，更多问题可填入并保留截图、草稿入口', (tester) async {
       String? asked;
-      Future<void> show(bool synced, {bool temporary = false}) =>
+      Future<void> show(bool synced,
+              {bool temporary = false, bool showPrompts = true}) =>
           tester.pumpWidget(MaterialApp(
               home: Scaffold(
                   body: AgentWelcome(
@@ -1470,6 +1678,7 @@ $$
                       },
                       visual: false,
                       temporary: temporary,
+                      showPrompts: showPrompts,
                       onSelect: (q) => asked = q,
                       pickNotice: () => asked = '截图',
                       openDraft: () => asked = '草稿'))));
@@ -1478,6 +1687,9 @@ $$
         await tester.pumpAndSettle();
       }
 
+      await show(false, showPrompts: false);
+      expect(find.text('更多问题').hitTestable(), findsNothing);
+      expect(find.text('二课还差多少学分？').hitTestable(), findsNothing);
       await show(false);
       addTearDown(tester.view.resetViewInsets);
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);

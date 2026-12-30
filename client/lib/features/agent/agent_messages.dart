@@ -71,7 +71,7 @@ class AgentMessages extends StatelessWidget {
             child: Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final prompt in prompts)
+                  for (final prompt in prompts.take(3))
                     OutlinedButton(
                         onPressed: ask == null ? null : () => ask!(prompt),
                         style: OutlinedButton.styleFrom(
@@ -161,6 +161,7 @@ class AgentMessages extends StatelessWidget {
       if (turn.answer.isNotEmpty)
         AgentAnswer(turn.answer,
             streaming: !turn.done,
+            otherSuggestions: prompts.length,
             images: turn.imageBytes,
             onAsk: turn.done ? ask : null,
             onFigure: turn.done ? onFigure : null,

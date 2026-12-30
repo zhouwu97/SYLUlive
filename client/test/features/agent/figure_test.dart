@@ -22,6 +22,8 @@ import 'package:shenliyuan/features/agent/figure/blocks.dart';
 import 'package:shenliyuan/features/agent/figure/figure_view.dart';
 import 'package:shenliyuan/features/agent/figure/language.dart';
 import 'package:shenliyuan/features/agent/figure/lesson_lab.dart';
+import 'package:shenliyuan/features/agent/figure/svg_painter.dart';
+import 'package:shenliyuan/features/agent/figure/svg_shapes.dart';
 import 'package:shenliyuan/features/agent/lesson.dart';
 import 'package:shenliyuan/features/agent/trace_diagram.dart';
 import 'package:shenliyuan/features/agent/trace_view.dart';
@@ -51,6 +53,78 @@ Future<void> _activate(WidgetTester tester, Finder button) async {
 }
 
 void main() {
+  testWidgets('SVG 标准属性保留文字对齐和描边，拖动后图形随动', (tester) async {
+    const source = '''
+{@state shift=0}
+<card title="轨道标记" subtitle="调整标记的位置">
+  <svg viewBox="0 0 240 120">
+    <text x={120} y={24} text-anchor="end">中线</text>
+    <line x1={16} y1={75} x2={224} y2={75} stroke="gray" stroke-width={3}/>
+    <circle cx={80+shift} cy={75} r={7} fill="teal"/>
+  </svg>
+  <slider min={0} max={40} step={10} bind:value={shift} label="位移"/>
+</card>''';
+    final parsed = FigureParser().parse(source);
+    expect(
+        parsed
+            .evaluate({})
+            .nodes
+            .single
+            .children
+            .first
+            .children
+            .first
+            .props['textAnchor'],
+        'end');
+    await tester.pumpWidget(
+        _page(const AgentAnswer('~~~figure\n$source\n~~~', streaming: false)));
+    await tester.pumpAndSettle();
+    SafeSvgDocument drawing() =>
+        tester.widget<InlineSvgCanvas>(find.byType(InlineSvgCanvas)).doc;
+    List<SafeSvgNode> shapes() =>
+        (drawing().nodes.single as SafeSvgGroup).children;
+    expect(drawing().labels, contains('中线'));
+    expect(shapes().whereType<SafeSvgText>().single.style.textAnchor, 'end');
+    expect(shapes().whereType<SafeSvgLine>().single.style.strokeWidth, 3);
+    expect(shapes().whereType<SafeSvgCircle>().single.cx, 80);
+    await tester.drag(find.byType(Slider), const Offset(280, 0));
+    await tester.pumpAndSettle();
+    expect(shapes().whereType<SafeSvgCircle>().single.cx, 120);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('SVG 兼容写法仍拒绝同名重复属性、未知属性和事件', () {
+    for (final attrs in [
+      'text-anchor="start" textAnchor="end"',
+      'textAnchor="start" text-anchor="end"',
+      'stroke-width={1} stroke-width={2}',
+      'unsupported-prop="x"',
+      'on-click="x"',
+    ]) {
+      expect(() => FigureParser().parse('<svg><text $attrs>刻度</text></svg>'),
+          throwsA(isA<FigureLangException>()),
+          reason: attrs);
+    }
+  });
+  testWidgets('一条回答的多张图最多三个建议，保留重置和学习控件', (tester) async {
+    const response =
+        '~~~figure\n<button ask>如何开始？</button><button ask>还有哪些用处？</button>\n~~~\n'
+        '~~~figure\n{@state x=1}<button onClick={()=>x=2}>修改数值</button><button ask>取值范围是什么？</button><button ask>还有别的方法吗？</button>\n~~~';
+    final sent = <String>[];
+    await tester.pumpWidget(
+        _page(AgentAnswer(response, streaming: false, onAsk: sent.add)));
+    for (final q in ['如何开始？', '还有哪些用处？', '取值范围是什么？', '修改数值']) {
+      expect(find.text(q), findsOneWidget);
+    }
+    expect(find.text('还有别的方法吗？'), findsNothing);
+    expect(sent, isEmpty);
+    await tester.pumpWidget(_page(AgentAnswer(response,
+        streaming: false, otherSuggestions: 2, onAsk: sent.add)));
+    expect(find.text('如何开始？'), findsOneWidget);
+    expect(find.text('还有哪些用处？'), findsNothing);
+    expect(find.text('取值范围是什么？'), findsNothing);
+    expect(find.text('修改数值'), findsOneWidget);
+  });
   test('安全整数判断区分边界数、普通整数和非数字，不做隐式转换', () {
     final template = FigureParser().parse('''
 {@state v=0}

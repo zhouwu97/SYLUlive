@@ -12,6 +12,21 @@ const _markers = 'markerStart markerEnd';
 const _paint = '$_commonPaint transform $_markers';
 const _textStyle = 'fontSize fontWeight textAnchor dominantBaseline';
 const _svgText = 'x y dx dy $_textStyle';
+// SVG 展示属性可以使用标准拼写。只映射已有图元属性，事件和绑定不作转换。
+const _svgAttributeAliases = {
+  'text-anchor': 'textAnchor',
+  'dominant-baseline': 'dominantBaseline',
+  'font-size': 'fontSize',
+  'font-weight': 'fontWeight',
+  'fill-opacity': 'fillOpacity',
+  'stroke-opacity': 'strokeOpacity',
+  'stroke-width': 'strokeWidth',
+  'stroke-linecap': 'strokeLinecap',
+  'stroke-linejoin': 'strokeLinejoin',
+  'stroke-dasharray': 'strokeDasharray',
+  'marker-start': 'markerStart',
+  'marker-end': 'markerEnd',
+};
 const _figures = {
   'plot': 'x y curves marks guides span',
   'plane': 'points segments vectors lengths circles angles polygons tones',

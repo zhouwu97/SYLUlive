@@ -35,6 +35,7 @@ class AgentMessages extends StatelessWidget {
       this.prompts = const [],
       required this.retry,
       required this.edit,
+      this.chooseFile,
       required this.ask,
       this.onFigure,
       this.onStudy,
@@ -44,7 +45,7 @@ class AgentMessages extends StatelessWidget {
   final AgentTurn turn;
   final Key? consentKey;
   final List<String> prompts;
-  final VoidCallback? retry, edit;
+  final VoidCallback? retry, edit, chooseFile;
   final ValueChanged<String>? ask;
   final void Function(String, int)? onFigure;
   final void Function(String, StudyIntent, int)? onStudy;
@@ -61,7 +62,9 @@ class AgentMessages extends StatelessWidget {
       ContentReveal(child: _question(context)),
       ContentReveal(
           index: 1,
-          child: turn.error != null ? _Failure(turn, retry, edit) : progress),
+          child: turn.error != null
+              ? _Failure(turn, retry, edit, chooseFile)
+              : progress),
       if (prompts.isNotEmpty)
         ContentReveal(
             index: 2,
@@ -195,7 +198,8 @@ class AgentMessages extends StatelessWidget {
                 ClipboardData(text: copyAgentAnswer(turn.answer)));
             if (context.mounted) AppFeedback.success('已复制回答', context: context);
           }),
-          if (turn.receipts.isEmpty) action('重新回答', AgentIcons.retry, retry),
+          if (turn.receipts.isEmpty && turn.file?.fullText != true)
+            action('重新回答', AgentIcons.retry, retry),
         ])
       ]
     ]);
@@ -203,9 +207,9 @@ class AgentMessages extends StatelessWidget {
 }
 
 class _Failure extends StatelessWidget {
-  const _Failure(this.turn, this.retry, this.edit);
+  const _Failure(this.turn, this.retry, this.edit, this.chooseFile);
   final AgentTurn turn;
-  final VoidCallback? retry, edit;
+  final VoidCallback? retry, edit, chooseFile;
   @override
   Widget build(BuildContext context) {
     final t = AppThemeTokens.of(context);
@@ -232,17 +236,29 @@ class _Failure extends StatelessWidget {
               style: TextStyle(fontSize: 14, height: 1.5, color: secondary)),
         ],
         const SizedBox(height: 16),
-        Wrap(spacing: 10, runSpacing: 10, children: [
+        if (turn.file?.allImages == true && chooseFile != null) ...[
+          Text('本轮图文未完成。重新选择时不会沿用文件或分批记录，可改选少量页图或拆分文件。',
+              style: TextStyle(fontSize: 14, height: 1.5, color: secondary)),
+          const SizedBox(height: 8),
           FilledButton(
-              onPressed: retry,
+              onPressed: chooseFile,
               style: agentButton(context),
-              child: const Text('重试')),
-          if (!turn.quotesCard)
+              child: const Text('重新选择文件')),
+        ] else if (turn.file?.fullText == true)
+          Text('本轮附件不会重发。请重新选择文件和发送范围。',
+              style: TextStyle(fontSize: 14, height: 1.5, color: secondary))
+        else
+          Wrap(spacing: 10, runSpacing: 10, children: [
             FilledButton(
-                onPressed: edit,
-                style: agentButton(context, muted: true),
-                child: const Text('编辑后重发'))
-        ])
+                onPressed: retry,
+                style: agentButton(context),
+                child: const Text('重试')),
+            if (!turn.quotesCard)
+              FilledButton(
+                  onPressed: edit,
+                  style: agentButton(context, muted: true),
+                  child: const Text('编辑后重发'))
+          ])
       ]))
     ]));
   }

@@ -147,8 +147,8 @@ void main() {
       final document = _Doc(['文字'],
           isEncrypted: true,
           permissions: bit == null ? null : PdfPermissions(bit, 3));
-      final read = readAgentPdf(document, '文.pdf',
-          limit: 2, active: () => true, choose: (_) async => []);
+      final read =
+          readAgentPdf(document, '文.pdf', limit: 2, active: () => true);
       if (bit == 16) {
         expect((await read)!.text, '文字');
       } else {
@@ -180,7 +180,9 @@ void main() {
               expect(name, '色页.PDF');
               expect(text, hasLength(3));
               expect(document.pages, hasLength(3));
-              return chosen;
+              return chosen == null
+                  ? null
+                  : (pages: chosen, mode: AgentPdfMode.onDemand);
             });
     expect(await read(null), isNull);
     expect(await read([]), isNull);
@@ -218,6 +220,28 @@ void main() {
     scanner.blocked = true;
     await expectLater(read([2]), throwsFormatException);
     expect(scanner.scanned, hasLength(3));
+    Future<AgentFile> all(AgentPdfMode mode) async => (await pickAgentFile(
+        pageLimit: 0,
+        active: () => true,
+        choosePages: (_, __, ___) async =>
+            (pages: const <int>[], mode: mode)))!;
+    final blocked = await all(AgentPdfMode.allImages);
+    expect(blocked.extendPdfTime, isFalse);
+    expect(scanner.scanned, hasLength(3));
+    await expectLater(
+        blocked.takePdfImages()!(() {}).toList(), throwsFormatException);
+    expect(scanner.scanned, hasLength(4));
+    scanner.blocked = false;
+    final entire = await all(AgentPdfMode.allImagesExtended);
+    expect(entire.extendPdfTime, isTrue);
+    expect(entire.pageImages, isEmpty);
+    expect(entire.status, contains('全部 3 页'));
+    final renderer = entire.takePdfImages()!;
+    expect(entire.takePdfImages(), isNull);
+    final pictures = await renderer(() {}).toList();
+    expect(pictures, hasLength(3));
+    expect(im.decodeJpg(pictures.first)!.height, 1536);
+    expect(scanner.scanned, hasLength(7));
     for (final f in scanner.scanned) {
       expect(f.existsSync(), isFalse);
     }
@@ -253,12 +277,28 @@ void main() {
         active: () => current,
         choose: (_) async {
           current = false;
-          return [1];
+          return (pages: [1], mode: AgentPdfMode.fullText);
         });
     expect(result, isNull);
   });
 
-  testWidgets('选页默认空选，少字页筛选、放大预览、数量限制、跳转、只用文字和取消相互独立', (tester) async {
+  testWidgets('文字层可用时明确选择本轮发送范围，选图名额已满仍能仅附全文', (tester) async {
+    final text = ['文字层' * 20, ''];
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = selectAgentPdfPages(
+        tester.element(find.byType(Scaffold)), _Doc(text), '阅读.pdf', text, 0);
+    await tester.pumpAndSettle();
+    expect(find.text('附上全文（仅文字）'), findsOneWidget);
+    expect(find.text('按需读取'), findsOneWidget);
+    expect(find.textContaining('分批'), findsOneWidget);
+    await tester.tap(find.text('附上全文（仅文字）'));
+    await tester.pumpAndSettle();
+    final choice = (await result)!;
+    expect(choice.pages, isEmpty);
+    expect(choice.mode, AgentPdfMode.fullText);
+  });
+
+  testWidgets('选页默认空选，少字页筛选、放大预览、数量限制、跳转、文字范围和取消相互独立', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 760)
       ..devicePixelRatio = 1;
@@ -268,7 +308,7 @@ void main() {
     ];
     final document = _Doc(text);
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
-    final returned = <List<int>?>[];
+    final returned = <AgentPdfChoice?>[];
     Future<void> open(int limit) async {
       selectAgentPdfPages(tester.element(find.byType(Scaffold)), document,
               '原件.pdf', text, limit)
@@ -285,21 +325,20 @@ void main() {
 
     Finder page(int page) => find.byKey(ValueKey('pdf-page-$page'));
     await open(1);
-    expect(find.text('已选 0/1'), findsOneWidget);
+    expect(find.text('手选页图 0/1'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull);
+        isNotNull);
     await tap(find.text('少字页 2'));
     await tap(find.byTooltip('预览第 35 页'));
     expect(find.byType(InteractiveViewer), findsOneWidget);
     await tap(find.text('选中此页'));
     await tap(page(2));
-    expect(find.text('已选 1/1 · 第 35 页'), findsOneWidget);
+    expect(find.text('手选页图 1/1 · 第 35 页'), findsOneWidget);
     await tap(page(35));
     await tap(page(2));
-    await tap(find.text('加入 1 张页图'));
-    expect(returned, [
-      [2]
-    ]);
+    await tap(find.text('全文＋所选页图'));
+    expect(returned.single!.pages, [2]);
+    expect(returned.single!.mode, AgentPdfMode.fullText);
     await open(2);
     await tester.enterText(find.byType(TextField), '0');
     await tap(find.text('跳转'));
@@ -308,13 +347,114 @@ void main() {
     await tap(find.text('跳转'));
     expect(page(35).hitTestable(), findsOneWidget);
     await tap(page(35));
-    await tap(find.text('只用文字'));
-    expect(returned.last, isEmpty);
+    await tap(find.text('按需读取'));
+    expect(returned.last!.pages, [35]);
+    expect(returned.last!.mode, AgentPdfMode.onDemand);
     await open(2);
     await tap(page(1));
     await tap(find.byType(CloseButton));
     expect(returned.last, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('整份图文需独立确认，扫描件无剩余手选名额也可取消或选择整份', (tester) async {
+    tester.view
+      ..physicalSize = const Size(340, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final text = List.filled(47, '');
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = selectAgentPdfPages(
+        tester.element(find.byType(Scaffold)), _Doc(text), '扫描页.pdf', text, 0);
+    await tester.pumpAndSettle();
+    final all = find.text('整份图文（全部 47 页）');
+    expect(all.hitTestable(), findsOneWidget);
+    expect(find.text('附上全文（仅文字）'), findsNothing);
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('不发送 PDF 原件'), findsOneWidget);
+    await tester.tap(find.text('返回选页'));
+    await tester.pumpAndSettle();
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认整份图文'));
+    await tester.pumpAndSettle();
+    expect((await result)!.mode, AgentPdfMode.allImages);
+  });
+
+  testWidgets('整份图文只允许自带接口主动延长本轮时间，内置时限和请求上限不变', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 748)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final text = List.filled(47, '文字层');
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final extend = find.text('仅本次延长至 15 分钟');
+    final full = find.text('整份图文（全部 47 页）');
+    final confirm = find.text('确认整份图文');
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (custom, seconds, calls) in [
+      (false, 180, 12),
+      (true, 180, 9),
+      (true, 1200, 9),
+      (true, 180, 6)
+    ]) {
+      final result = selectAgentPdfPages(
+          tester.element(find.byType(Scaffold)), _Doc(text), '扫描页.pdf', text, 3,
+          budget: (custom: custom, seconds: seconds, calls: calls));
+      await tester.pumpAndSettle();
+      expect(find.text('手选页图 0/3'), findsOneWidget);
+      expect(
+          find.widgetWithText(
+              calls >= 7 ? FilledButton : TextButton, '整份图文（全部 47 页）'),
+          findsOneWidget);
+      await tap(full);
+      expect(find.textContaining('至少 7 次'), findsOneWidget);
+      if (!custom) expect(find.textContaining('内置接口限时 180 秒'), findsOneWidget);
+      final canExtend = custom && seconds < 900 && calls >= 7;
+      if (canExtend) {
+        expect(
+            tester
+                .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                .value,
+            isFalse);
+        await tap(extend);
+        await tap(find.text('返回选页'));
+        await tap(full);
+        expect(
+            tester
+                .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+                .value,
+            isFalse);
+        await tap(extend);
+      } else {
+        expect(extend, findsNothing);
+      }
+      if (calls < 7) {
+        expect(
+            tester
+                .widget<FilledButton>(
+                    find.widgetWithText(FilledButton, '确认整份图文'))
+                .onPressed,
+            isNull);
+        await tap(find.text('返回选页'));
+        await tap(find.text('按需读取'));
+        expect((await result)!.mode, AgentPdfMode.onDemand);
+      } else {
+        await tap(confirm);
+        expect(
+            (await result)!.mode,
+            canExtend
+                ? AgentPdfMode.allImagesExtended
+                : AgentPdfMode.allImages);
+      }
+    }
   });
 
   testWidgets('小屏大字下键盘弹出时仍可跳转，也能跳过页图', (tester) async {
@@ -330,7 +470,8 @@ void main() {
             child: child!),
         home: const Scaffold()));
     final result = selectAgentPdfPages(
-        tester.element(find.byType(Scaffold)), _Doc(text), '阅读.pdf', text, 3);
+        tester.element(find.byType(Scaffold)), _Doc(text), '阅读.pdf', text, 3,
+        budget: (custom: true, seconds: 180, calls: 50));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '200');
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -340,8 +481,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pdf-page-200')).hitTestable(),
         findsOneWidget);
-    await tester.tap(find.text('只用文字'));
+    await tester.tap(find.text('整份图文（全部 200 页）'));
     await tester.pumpAndSettle();
-    expect(await result, isEmpty);
+    await tester.ensureVisible(find.text('仅本次延长至 30 分钟'));
+    await tester.pumpAndSettle();
+    expect(find.text('仅本次延长至 30 分钟').hitTestable(), findsOneWidget);
+    expect(find.text('返回选页').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('返回选页'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('按需读取'));
+    await tester.pumpAndSettle();
+    final choice = (await result)!;
+    expect(choice.pages, isEmpty);
+    expect(choice.mode, AgentPdfMode.onDemand);
   });
 }

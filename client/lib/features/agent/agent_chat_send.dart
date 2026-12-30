@@ -93,6 +93,7 @@ mixin _ChatSend on _ChatHistory, _ChatSettings {
       return;
     }
     final turn = AgentTurn(question.isEmpty ? '（仅发送附件）' : question,
+        attachmentOnly: question.isEmpty,
         fromInput: fromInput || retry?.fromInput == true,
         photos: fromInput ? List.of(photos) : retry?.photos ?? const [],
         file: fromInput ? file : retry?.file);

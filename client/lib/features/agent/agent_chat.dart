@@ -320,10 +320,10 @@ class _AgentChatState extends State<AgentChat>
                               },
                                   key: GlobalObjectKey(turn),
                                   child: AgentMessages(turn,
-                                      consentKey: turn == turns.last &&
-                                              waitingForConsent
-                                          ? consentKey
-                                          : null,
+                                      consentKey:
+                                          turn == turns.last && waitingForConsent
+                                              ? consentKey
+                                              : null,
                                       prompts: turn == turns.last
                                           ? followUps(turns, visual: visual)
                                           : const [],
@@ -332,7 +332,15 @@ class _AgentChatState extends State<AgentChat>
                                       retry: ready && canRetry(turn)
                                           ? () => send(retry: turn)
                                           : null,
-                                      edit: idle && turn.replyTo == null
+                                      chooseFile: ready &&
+                                              turn == turns.last &&
+                                              turn.file?.allImages == true &&
+                                              !hasDraft
+                                          ? () => attach(AttachmentSource.file)
+                                          : null,
+                                      edit: idle &&
+                                              turn.replyTo == null &&
+                                              turn.file?.fullText != true
                                           ? () => edit(turn)
                                           : null,
                                       ask: ready
@@ -340,18 +348,10 @@ class _AgentChatState extends State<AgentChat>
                                               send(prompt: prompt, source: turn)
                                           : null,
                                       onFigure: ready
-                                          ? (prompt, offset) => send(
-                                              prompt: prompt,
-                                              source: turn,
-                                              figureAt: offset)
+                                          ? (prompt, offset) =>
+                                              send(prompt: prompt, source: turn, figureAt: offset)
                                           : null,
-                                      onStudy: ready
-                                          ? (prompt, intent, offset) => send(
-                                              prompt: prompt,
-                                              source: turn,
-                                              figureAt: offset,
-                                              intent: intent)
-                                          : null, onResult: (result) {
+                                      onStudy: ready ? (prompt, intent, offset) => send(prompt: prompt, source: turn, figureAt: offset, intent: intent) : null, onResult: (result) {
                                     final wait = turn.pendingReceipt;
                                     if (current &&
                                         wait != null &&

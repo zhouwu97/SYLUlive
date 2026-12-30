@@ -239,6 +239,7 @@ Future<Completion> requestAgentModel(
     String? effort,
     void Function(Completion) update,
     {void Function()? checkAccess,
+    bool reading = false,
     bool visualization = true,
     ModelAdapter? adapter}) async {
   final api = endpoint is AgentApi ? endpoint : null;
@@ -251,9 +252,10 @@ Future<Completion> requestAgentModel(
       messages,
       schemas,
       checkAccess: checkAccess,
-      maxBytes: api == null ? 8 << 20 : null,
+      maxBytes: api == null || reading ? 8 << 20 : null,
       maxTokens: api?.output,
       safeDraft: (text) =>
+          !reading &&
           splitMemory(text, streaming: true).$1 == text &&
           (visualization ||
               plainAgentReply(text, streaming: true) == text.trim()),

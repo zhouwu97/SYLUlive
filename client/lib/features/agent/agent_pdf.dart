@@ -1,14 +1,12 @@
 part of 'agent_attachment.dart';
 
+enum AgentPdfMode { onDemand, fullText, allImages, allImagesExtended }
+
+typedef AgentPdfChoice = ({List<int> pages, AgentPdfMode mode});
+
 /// PDFium 通过 PdfPermissions.permissions 原样返回 PDF 表 22 的权限位。
 /// pdfrx_engine 0.4.5 的 allowsCopying 检查了打印位 0x04，复制位为 0x10。
-Future<AgentFile?> readAgentPdf(
-  PdfDocument document,
-  String name, {
-  required int limit,
-  required bool Function() active,
-  required Future<List<int>?> Function(List<String>) choose,
-}) async {
+void _checkPdfPermission(PdfDocument document) {
   final permissions = document.permissions;
   if (permissions == null
       ? document.isEncrypted
@@ -16,6 +14,17 @@ Future<AgentFile?> readAgentPdf(
           (permissions.permissions & 0x10) == 0) {
     throw const FormatException('PDF 未允许复制或无法确认权限，请选择有复制权限的文件');
   }
+}
+
+Future<AgentFile?> readAgentPdf(
+  PdfDocument document,
+  String name, {
+  Uint8List? original,
+  required int limit,
+  required bool Function() active,
+  Future<AgentPdfChoice?> Function(List<String>)? choose,
+}) async {
+  _checkPdfPermission(document);
   final pages = document.pages;
   if (pages.isEmpty) throw const FormatException('PDF 没有可读取的页面');
   if (pages.length > 200) {
@@ -32,37 +41,79 @@ Future<AgentFile?> readAgentPdf(
   }
   if (!active()) return null;
   final readable = text.any((s) => s.trim().isNotEmpty);
-  if (limit == 0 && !readable) {
+  if (limit == 0 && !readable && choose == null) {
     throw const FormatException('PDF 没有可读文字。请先移除一张照片，再选择 PDF 页图。');
   }
-  final chosen = await choose(text);
-  if (chosen == null || !active() || chosen.isEmpty && !readable) return null;
+  final choice = await choose?.call(text);
+  if (!active() || (choose != null && choice == null)) return null;
+  final chosen = choice?.pages ?? const <int>[];
+  final extendTime = choice?.mode == AgentPdfMode.allImagesExtended;
+  if (choice?.mode == AgentPdfMode.allImages || extendTime) {
+    if (original == null || chosen.isNotEmpty) {
+      throw const FormatException('无法使用整份图文，请重新选择文件');
+    }
+    final count = text.length;
+    return AgentFile.pdf(name, text,
+        extendTime: extendTime,
+        renderAll: (check) => _allPageImages(original, count, check));
+  }
+  if (chosen.isEmpty && !readable) return null;
   if (chosen.length > limit || chosen.any((p) => p < 1 || p > pages.length)) {
     throw const FormatException('所选页超出文件范围或剩余图片数量');
   }
   final pictures = <int, Uint8List>{};
   for (final number in chosen) {
     if (!active()) return null;
-    final jpeg = await _pageJpeg(pages[number - 1]);
+    final jpeg = await _checkedJpeg(pages[number - 1], edge: 2048);
     if (!active()) return null;
-    // 扫码器只接受本机路径。扫描结束立即清理，不在草稿或历史中保存路径。
-    if (AppPlatforms.current.isAndroid || AppPlatforms.current.isIOS) {
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/agent_page_${RequestId.newId()}.jpg');
-      try {
-        await file.writeAsBytes(jpeg);
-        await checkAgentPhoto(file.path);
-      } finally {
-        if (await file.exists()) await file.delete();
-      }
-    }
     pictures[number] = jpeg;
   }
-  return active() ? AgentFile.pdf(name, text, images: pictures) : null;
+  return active()
+      ? AgentFile.pdf(name, text,
+          images: pictures,
+          fullText:
+              choice == null ? null : choice.mode == AgentPdfMode.fullText)
+      : null;
 }
 
-Future<Uint8List> _pageJpeg(PdfPage page) async {
-  const edge = 2048;
+// 拿到发送授权后才重新打开内存原件。逐页等待消费端，停止时关闭 PDFium。
+Stream<Uint8List> _allPageImages(
+    Uint8List bytes, int count, void Function() check) async* {
+  check();
+  final pdf = await PdfDocument.openData(bytes);
+  try {
+    _checkPdfPermission(pdf);
+    if (pdf.pages.length != count) {
+      throw const FormatException('PDF 页数已变化，请重新选择');
+    }
+    for (final page in pdf.pages) {
+      check();
+      final jpeg = await _checkedJpeg(page, edge: 1536);
+      check();
+      yield jpeg;
+    }
+  } finally {
+    await pdf.dispose();
+  }
+}
+
+Future<Uint8List> _checkedJpeg(PdfPage page, {required int edge}) async {
+  final jpeg = await _pageJpeg(page, edge);
+  // 扫码器只接受本机路径。扫描结束立即清理，不在草稿或历史中保存路径。
+  if (AppPlatforms.current.isAndroid || AppPlatforms.current.isIOS) {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/agent_page_${RequestId.newId()}.jpg');
+    try {
+      await file.writeAsBytes(jpeg);
+      await checkAgentPhoto(file.path);
+    } finally {
+      if (await file.exists()) await file.delete();
+    }
+  }
+  return jpeg;
+}
+
+Future<Uint8List> _pageJpeg(PdfPage page, int edge) async {
   final ratio = page.width / page.height;
   if (!ratio.isFinite || ratio <= 0) {
     throw const FormatException('PDF 页面尺寸无效');

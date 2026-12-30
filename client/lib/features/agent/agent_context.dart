@@ -10,7 +10,7 @@ import 'agent_turn.dart';
 import 'figure/blocks.dart';
 import 'lesson.dart';
 
-// 窗口估算只用于选取历史，不替代服务端计量。
+// 窗口估算用于选取历史和判断 PDF 能否一次附上，不替代服务端计量。
 int _tokens(String text) {
   var units = 0;
   for (final rune in text.runes) {
@@ -128,6 +128,13 @@ class AgentContext {
         continue;
       }
       _past.add(_Exchange(old, terms, questionOnly: questionOnly));
+      if (turn.attachmentOnly &&
+          turn.file?.fullText == true &&
+          identical(old, history.last) &&
+          old.plainInput &&
+          old.recipient == turn.recipient) {
+        _pdfInput = _past.last;
+      }
     }
     // 先过滤授权，再确定最近一张完整图。预算和工具回放使用同一份精简文本。
     var kept = turn.figureAt != null &&
@@ -227,26 +234,47 @@ class AgentContext {
   final void Function(String, Object?)? recordSource;
   final String prompt;
   final _past = <_Exchange>[];
+  _Exchange? _pdfInput;
+  // 分批只需要通过本轮来源检查的上句原话，不复制历史回答、工具结果或记忆。
+  String? get pdfQuestion => _pdfInput?.turn.question;
+  int get reservedOutput => output ?? math.min(4096, window ~/ 4);
+  // 分批页对象先编码进用户消息，再计入整个请求，额外预留一处分隔。
+  static const imageTokens = 1600;
+  int pdfPageTokens(Data page) => _tokens(jsonEncode(jsonEncode(page))) + 1;
   bool _filtered = false;
   bool includedLimitedHistory = false;
 
-  /// 工具来回调用会挤占历史空间，每次发包前重算，不拆分当前轮或配对的工具消息。
-  List<Data> messages(List<Data> current, List<Data> schemas) {
+  int remainingTokens(List<Data> current, List<Data> schemas,
+      {bool reading = false}) {
     var left = window -
-        (output ?? math.min(4096, window ~/ 4)) -
+        reservedOutput -
         256 -
-        _tokens(prompt) -
+        (reading ? 0 : _tokens(prompt)) -
         _tokens(jsonEncode(schemas));
     for (final row in current) {
       if (row['content'] case List parts) {
         for (final part in parts) {
-          left -= part['type'] == 'image_url' ? 1600 : _tokens(part['text']);
+          left -=
+              part['type'] == 'image_url' ? imageTokens : _tokens(part['text']);
         }
       } else {
         left -= _tokens(jsonEncode(row));
       }
     }
+    return left;
+  }
+
+  bool fitsPdf(Data message, List<Data> schemas) =>
+      remainingTokens([message], schemas) >=
+      (_pdfInput == null ? 0 : _tokens(jsonEncode(_pdfInput!.quote)));
+
+  /// 工具来回调用会挤占历史空间，每次发包前重算，不拆分当前轮或配对的工具消息。
+  List<Data> messages(List<Data> current, List<Data> schemas) {
+    var left = remainingTokens(current, schemas);
     if (left < 0) {
+      if (turn.file?.fullText == true) {
+        throw const AiEndpointException('全文和查询结果超出本轮容量，请改选「按需读取」或拆分 PDF。');
+      }
       throw const AiEndpointException('本次问题和查询结果超出上下文容量，请缩短问题或缩小查询范围');
     }
     final keep = <_Exchange>{};

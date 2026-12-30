@@ -1,19 +1,24 @@
 part of 'agent_attachment.dart';
 
-/// 取消返回 null，只用文字返回空列表。等页面和预览都关闭后再释放原文档。
-Future<List<int>?> selectAgentPdfPages(BuildContext context,
-    PdfDocument document, String name, List<String> pages, int limit) async {
-  final route = MaterialPageRoute<List<int>>(
+typedef AgentPdfBudget = ({int seconds, int calls, bool custom});
+
+/// 取消返回 null。等页面和预览都关闭后再释放原文档。
+Future<AgentPdfChoice?> selectAgentPdfPages(BuildContext context,
+    PdfDocument document, String name, List<String> pages, int limit,
+    {AgentPdfBudget? budget}) async {
+  final route = MaterialPageRoute<AgentPdfChoice>(
       builder: (context) => Theme(
           data: agentTheme(context),
-          child: _PdfPicker(document, name, pages, limit)));
+          child: _PdfPicker(document, name, pages, limit, budget)));
   final result = await Navigator.of(context).push(route);
   await route.completed;
   return result;
 }
 
 class _PdfPicker extends StatefulWidget {
-  const _PdfPicker(this.document, this.name, this.text, this.limit);
+  const _PdfPicker(
+      this.document, this.name, this.text, this.limit, this.budget);
+  final AgentPdfBudget? budget;
   final PdfDocument document;
   final String name;
   final List<String> text;
@@ -34,6 +39,65 @@ class _PdfPickerState extends State<_PdfPicker> {
   bool filtered = false;
   int? target;
   String? error;
+
+  Future<void> confirmAll() async {
+    FocusScope.of(context).unfocus();
+    final budget = widget.budget;
+    final requests = AgentFile.pdfBatches(all.length) + 1;
+    final enough = budget == null || budget.calls >= requests;
+    final minutes = AgentFile.pdfMinutes(all.length);
+    var extend = false;
+    final mode = await showAppDialog<AgentPdfMode>(
+        context: context,
+        builder: (ctx) => AppAlertDialog(
+                scrollable: true,
+                title: Text('附上全部 ${all.length} 页图文？'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('仅本轮使用。分批发送文字层和全部 ${all.length} 张页图，含未勾选页，不发送 PDF 原件。'
+                        '用逐页笔记和可用正文作答。需要支持多图的模型，至少 $requests 次请求，费用及额度仍按原规则计算。'),
+                    if (budget != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                          '${budget.custom ? "当前" : "内置接口"}限时 ${budget.seconds} 秒，本轮最多 ${budget.calls} 次请求。'
+                          '${!enough ? "次数不足，请拆分文件或手选页图。" : "超时后需重新选择。长卷可拆分或手选页图。"}'),
+                      if (enough &&
+                          budget.custom &&
+                          minutes * 60 > budget.seconds)
+                        StatefulBuilder(
+                            builder: (context, update) => CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  title: Text('仅本次延长至 $minutes 分钟'),
+                                  value: extend,
+                                  onChanged: (v) =>
+                                      update(() => extend = v == true),
+                                )),
+                    ],
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('返回选页')),
+                  FilledButton(
+                      onPressed: !enough
+                          ? null
+                          : () => Navigator.pop(
+                              ctx,
+                              extend
+                                  ? AgentPdfMode.allImagesExtended
+                                  : AgentPdfMode.allImages),
+                      child: const Text('确认整份图文')),
+                ]));
+    if (mounted && mode != null) {
+      Navigator.pop<AgentPdfChoice>(
+          context, (pages: const <int>[], mode: mode));
+    }
+  }
 
   @override
   void dispose() {
@@ -188,6 +252,22 @@ class _PdfPickerState extends State<_PdfPicker> {
     final t = AppThemeTokens.of(context);
     final shown = filtered ? sparse : all;
     final picked = selected.toList()..sort();
+    final calls = widget.budget?.calls;
+    final wholeFirst = picked.isEmpty &&
+        (calls == null || calls >= AgentFile.pdfBatches(all.length) + 1);
+    final wholeLabel =
+        Text('整份图文（全部 ${all.length} 页）', textAlign: TextAlign.center);
+    void chooseText() => Navigator.pop(context, (
+          pages: picked,
+          mode: readable ? AgentPdfMode.fullText : AgentPdfMode.onDemand
+        ));
+    final pickedLabel = Text(
+        readable
+            ? picked.isEmpty
+                ? '附上全文（仅文字）'
+                : '全文＋所选页图'
+            : '加入 ${picked.length} 张页图',
+        textAlign: TextAlign.center);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(
@@ -214,22 +294,18 @@ class _PdfPickerState extends State<_PdfPicker> {
                             fontWeight: FontWeight.w600, color: t.textPrimary)),
                     const SizedBox(height: 6),
                     Text(
-                        widget.limit == 0
-                            ? '已选满 3 张照片，本次只能使用 PDF 文字。'
-                            : readable
-                                ? '可读正文照常提供。文字较少的页可勾选补图，未选页图不会发送。'
-                                : '未读到文字，请勾选需要的页图。未选页面不会发送。',
+                        readable
+                            ? '${widget.limit == 0 ? "手选图片已满。" : "图表、公式和扫描件建议选整份图文。"}'
+                                '仅本轮使用，长文可能分批，不发 PDF 原件。'
+                            : widget.limit == 0
+                                ? '无可读文字，手选图片已满。可选整份图文，或返回移除照片。'
+                                : '未读到文字，请勾选需要的页图或选择整份图文。',
                         style: TextStyle(
                             fontSize: 14,
                             height: 1.45,
                             color: t.textSecondary)),
                   ] else if (!keyboard && box.maxHeight > 350)
-                    Text(
-                        widget.limit == 0
-                            ? '图片已满，仅用文字'
-                            : readable
-                                ? '含正文和所选页图'
-                                : '仅含所选页图',
+                    Text(readable ? '本轮文字层可补页图，长文分批' : '本轮仅含页图',
                         style: TextStyle(fontSize: 14, color: t.textSecondary)),
                   const SizedBox(height: 10),
                   Row(children: [
@@ -280,23 +356,45 @@ class _PdfPickerState extends State<_PdfPicker> {
                     Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
-                            '已选 ${selected.length}/${widget.limit}${picked.isEmpty ? "" : " · 第 ${picked.join("、")} 页"}',
+                            '手选页图 ${selected.length}/${widget.limit}${picked.isEmpty ? "" : " · 第 ${picked.join("、")} 页"}',
                             style: TextStyle(
                                 fontSize: 14, color: t.textSecondary))),
-                  if (!compact || !keyboard)
-                    AgentActionPair(
-                        TextButton(
-                            onPressed: () => Navigator.pop(
-                                context, readable ? <int>[] : null),
-                            child: Text(readable ? '只用文字' : '取消')),
-                        FilledButton(
-                            style: agentButton(context),
-                            onPressed: picked.isEmpty
-                                ? null
-                                : () => Navigator.pop(context, picked),
-                            child: Text('加入 ${picked.length} 张页图',
-                                textAlign: TextAlign.center)),
-                        labelChars: 6)
+                  if (!compact || !keyboard) ...[
+                    if (!wholeFirst)
+                      TextButton(onPressed: confirmAll, child: wholeLabel),
+                    if (readable || picked.isNotEmpty)
+                      AgentActionPair(
+                          TextButton(
+                              onPressed: () => Navigator.pop(
+                                  context,
+                                  readable
+                                      ? (
+                                          pages: picked,
+                                          mode: AgentPdfMode.onDemand
+                                        )
+                                      : null),
+                              child: Text(readable ? '按需读取' : '取消')),
+                          wholeFirst
+                              ? TextButton(
+                                  onPressed: chooseText, child: pickedLabel)
+                              : FilledButton(
+                                  style: agentButton(context).copyWith(
+                                      padding: narrow
+                                          ? const WidgetStatePropertyAll(
+                                              EdgeInsets.symmetric(
+                                                  horizontal: 4, vertical: 10))
+                                          : null),
+                                  onPressed: chooseText,
+                                  child: pickedLabel),
+                          labelChars: readable && picked.isEmpty ? 9 : 6),
+                    if (wholeFirst)
+                      SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                              style: agentButton(context),
+                              onPressed: confirmAll,
+                              child: wholeLabel))
+                  ]
                 ]));
       })),
     );

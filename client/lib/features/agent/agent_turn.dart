@@ -25,10 +25,13 @@ class AgentTurn {
   AgentTurn(this.question,
       {this.photos = const [],
       this.file,
+      this.attachmentOnly = false,
       this.lostPhotos = 0,
       this.lostFile,
       this.fromInput = false});
   final String question;
+  // 仅在发起本轮请求时明确知道是否单独发送附件，不解析问题文案。
+  final bool attachmentOnly;
   // 只在当前对话内标记输入框里的原话。历史、题卡和快捷追问不能推断为本人手输。
   final bool fromInput;
   bool get plainInput =>
@@ -214,7 +217,10 @@ class AgentTurn {
   bool sourcesKnown = true;
   bool needsConsent(String? target) => personal || recipient != target;
   bool canResend(String? target, AgentAccess access) =>
-      sourcesKnown && !lost && (!needsConsent(target) || access.allowed);
+      sourcesKnown &&
+      !lost &&
+      file?.fullText != true &&
+      (!needsConsent(target) || access.allowed);
   final memorySources = <int>{};
   bool get hasProposal => proposals.isNotEmpty || _hadProposal;
   final thoughts = <int, String>{};
@@ -235,10 +241,10 @@ class AgentTurn {
 
   Data get userMessage => buildUserMessage(fileOverview: true);
 
-  Data buildUserMessage({required bool fileOverview}) {
+  Data buildUserMessage({required bool fileOverview, String? pdfReading}) {
     final text = file == null
         ? question
-        : '$question\n\n${file!.messageFor(photos.length, overview: fileOverview)}';
+        : '$question\n\n${file!.messageFor(photos.length, overview: fileOverview, pdfReading: pdfReading)}';
     return {
       'role': 'user',
       'content': imageCount == 0

@@ -167,7 +167,8 @@ String agentDocxText(Uint8List bytes) {
 Future<AgentFile?> pickAgentFile({
   int pageLimit = 0,
   bool Function()? active,
-  Future<List<int>?> Function(PdfDocument, String, List<String>)? choosePages,
+  Future<AgentPdfChoice?> Function(PdfDocument, String, List<String>)?
+      choosePages,
 }) async {
   final file = (await FilePicker.platform.pickFiles(
           type: FileType.custom,
@@ -184,11 +185,12 @@ Future<AgentFile?> pickAgentFile({
       final pdf = await PdfDocument.openData(bytes);
       try {
         return await readAgentPdf(pdf, file.name,
+            original: bytes,
             limit: pageLimit,
             active: active ?? () => true,
-            choose: (pages) async => choosePages == null
-                ? const <int>[]
-                : await choosePages(pdf, file.name, pages));
+            choose: choosePages == null
+                ? null
+                : (pages) => choosePages(pdf, file.name, pages));
       } finally {
         await pdf.dispose();
       }

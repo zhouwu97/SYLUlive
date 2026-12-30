@@ -237,7 +237,8 @@ class AgentContext {
   _Exchange? _pdfInput;
   // 分批只需要通过本轮来源检查的上句原话，不复制历史回答、工具结果或记忆。
   String? get pdfQuestion => _pdfInput?.turn.question;
-  int get reservedOutput => output ?? math.min(4096, window ~/ 4);
+  static int defaultOutput(int window) => math.min(4096, window ~/ 4);
+  int get reservedOutput => output ?? defaultOutput(window);
   // 分批页对象先编码进用户消息，再计入整个请求，额外预留一处分隔。
   static const imageTokens = 1600;
   int pdfPageTokens(Data page) => _tokens(jsonEncode(jsonEncode(page))) + 1;
@@ -273,7 +274,7 @@ class AgentContext {
     var left = remainingTokens(current, schemas);
     if (left < 0) {
       if (turn.file?.fullText == true) {
-        throw const AiEndpointException('全文和查询结果超出本轮容量，请改选「按需读取」或拆分 PDF。');
+        throw AiEndpointException('全文和查询结果超出本轮容量，${turn.file!.pdfRetryAdvice}');
       }
       throw const AiEndpointException('本次问题和查询结果超出上下文容量，请缩短问题或缩小查询范围');
     }

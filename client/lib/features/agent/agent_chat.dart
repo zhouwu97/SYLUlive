@@ -21,6 +21,7 @@ import 'agent_api.dart';
 import 'agent_api_settings.dart';
 import 'agent_attachment.dart';
 import 'agent_composer.dart';
+import 'agent_context.dart';
 import 'agent_effort.dart';
 import 'agent_icon.dart';
 import 'agent_sidebar.dart';

@@ -18,12 +18,15 @@ mixin _ChatInput on _ChatSession {
         var selected = await pickAgentFile(
           pageLimit: limit,
           active: () => current,
-          choosePages: (pdf, name, pages) => covered(() =>
-              selectAgentPdfPages(context, pdf, name, pages, limit, budget: (
-                custom: api != null,
-                seconds: api?.seconds ?? config.seconds,
-                calls: api?.calls ?? config.calls
-              ))),
+          choosePages: (pdf, name, pages) => covered(() => selectAgentPdfPages(
+                  context, pdf, name, pages, limit,
+                  reservedOutput: api?.output ??
+                      AgentContext.defaultOutput(config.contextTokens),
+                  budget: (
+                    custom: api != null,
+                    seconds: api?.seconds ?? config.seconds,
+                    calls: api?.calls ?? config.calls
+                  ))),
         );
         if (mounted && current && selected?.csv != null) {
           final csv = selected!;

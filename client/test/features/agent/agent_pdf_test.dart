@@ -236,6 +236,10 @@ void main() {
     expect(entire.extendPdfTime, isTrue);
     expect(entire.pageImages, isEmpty);
     expect(entire.status, contains('全部 3 页'));
+    expect(entire.readable, isTrue);
+    expect(entire.onDemand, isFalse);
+    expect(entire.tools, isEmpty);
+    expect(entire.message, isNot(contains('read_file')));
     final renderer = entire.takePdfImages()!;
     expect(entire.takePdfImages(), isNull);
     final pictures = await renderer(() {}).toList();
@@ -373,6 +377,7 @@ void main() {
     await tester.tap(all);
     await tester.pumpAndSettle();
     expect(find.textContaining('不发送 PDF 原件'), findsOneWidget);
+    expect(find.textContaining('核对原图请重新手选'), findsOneWidget);
     await tester.tap(find.text('返回选页'));
     await tester.pumpAndSettle();
     await tester.tap(all);
@@ -455,6 +460,70 @@ void main() {
                 : AgentPdfMode.allImages);
       }
     }
+  });
+
+  testWidgets('低输出预算下整份图文按实际每批页数预检，不可用时能返回按需读取', (tester) async {
+    final text = List.filled(47, '可读文字');
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    for (final (output, calls, hint, enough) in [
+      (1024, 9, '至少 13 次', false),
+      (255, 50, '至少 256', false),
+      (1024, 13, '至少 13 次', true),
+      (2048, 7, '至少 7 次', true),
+    ]) {
+      final result = selectAgentPdfPages(
+          tester.element(find.byType(Scaffold)), _Doc(text), '图册.pdf', text, 3,
+          budget: (custom: true, seconds: 180, calls: calls),
+          reservedOutput: output);
+      await tester.pumpAndSettle();
+      const label = '整份图文（全部 47 页）';
+      expect(find.textContaining('当前预算不足'),
+          enough ? findsNothing : findsOneWidget);
+      expect(find.widgetWithText(enough ? FilledButton : TextButton, label),
+          findsOneWidget);
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(hint), findsOneWidget);
+      expect(
+          tester
+                  .widget<FilledButton>(
+                      find.widgetWithText(FilledButton, '确认整份图文'))
+                  .onPressed !=
+              null,
+          enough);
+      if (!enough) {
+        expect(find.byType(CheckboxListTile), findsNothing);
+        await tester.tap(find.text('返回选页'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('按需读取'));
+      } else {
+        await tester.tap(find.text('确认整份图文'));
+      }
+      await tester.pumpAndSettle();
+      expect((await result)!.mode,
+          enough ? AgentPdfMode.allImages : AgentPdfMode.onDemand);
+    }
+  });
+
+  testWidgets('扫描件的整份预算不足时仍可只发指定的一页', (tester) async {
+    final text = List.filled(12, '');
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final result = selectAgentPdfPages(
+        tester.element(find.byType(Scaffold)), _Doc(text), '图册.pdf', text, 1,
+        budget: (custom: true, seconds: 180, calls: 1), reservedOutput: 512);
+    await tester.pumpAndSettle();
+    expect(find.text('按需读取'), findsNothing);
+    expect(find.textContaining('当前预算不足'), findsOneWidget);
+    await tester.tap(find.text('整份图文（全部 12 页）'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('次数不足，请手选页图。'), findsOneWidget);
+    await tester.tap(find.text('返回选页'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pdf-page-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入 1 张页图'));
+    await tester.pumpAndSettle();
+    expect((await result)!.pages, [2]);
   });
 
   testWidgets('小屏大字下键盘弹出时仍可跳转，也能跳过页图', (tester) async {

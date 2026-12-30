@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:agent_core/agent_core.dart';
@@ -8,8 +7,6 @@ import 'package:agent_core/agent_core.dart';
 import 'agent_attachment.dart';
 import 'agent_context.dart';
 
-const _tooLarge = AiEndpointException('全文超出本轮可用容量或请求次数，请改选「按需读取」或拆分 PDF。');
-const _incomplete = AiEndpointException('未取得完整的逐页阅读记录，已停止。请改选「按需读取」或拆分 PDF。');
 const _imageMissing = AiEndpointException('未收到完整页图记录，请使用支持多图的模型，或拆分后选发。');
 
 /// 只生成当前运行的用户消息。原文、分批结果和中间推理不写入对话历史。
@@ -24,6 +21,10 @@ Future<Data> prepareAgentPdf({
 }) async {
   final turn = context.turn;
   final file = turn.file!;
+  final tooLarge =
+      AiEndpointException('全文超出本轮可用容量或请求次数，${file.pdfRetryAdvice}');
+  final incomplete =
+      AiEndpointException('未取得完整的逐页阅读记录，已停止。${file.pdfRetryAdvice}');
   final pages = file.fullPages!;
   final withImages = file.allImages;
   final render = file.takePdfImages();
@@ -71,12 +72,12 @@ Future<Data> prepareAgentPdf({
   final capacity =
       context.remainingTokens(packet([], []), const [], reading: true);
   final maxPages = withImages
-      ? math.min(AgentFile.pdfBatchPages, context.reservedOutput ~/ 256)
+      ? AgentFile.imageBatchLimit(context.reservedOutput)
       : context.reservedOutput ~/ 128;
   if (capacity <= 0 ||
       maxPages == 0 ||
       !context.fitsPdf(withReading(''), schemas)) {
-    throw _tooLarge;
+    throw tooLarge;
   }
   final groups = <List<Data>>[];
   var room = 0;
@@ -84,24 +85,25 @@ Future<Data> prepareAgentPdf({
     final part = <String, dynamic>{'page': i + 1, 'text': page};
     final cost = context.pdfPageTokens(part) +
         (withImages ? AgentContext.imageTokens : 0);
-    if (cost > capacity) throw _tooLarge;
+    if (cost > capacity) throw tooLarge;
     if (groups.isEmpty || room < cost || groups.last.length >= maxPages) {
       groups.add([]);
-      if (groups.length >= budget.remainingModels) throw _tooLarge;
+      if (groups.length >= budget.remainingModels) throw tooLarge;
       room = capacity;
     }
     groups.last.add(part);
     room -= cost;
   }
-  final notes = StringBuffer(
-      '本轮已分批发送全部 ${pages.length} 页${withImages ? "图文" : "文字层"}。以下为临时逐页摘要，并非原文。'
-      '逐字引用、核对原题或补充缺失条件时，使用 read_file 按原页码核对。');
+  final notes = StringBuffer(file.scanOnly
+      ? '本轮已分批发送全部 ${pages.length} 页图像。以下为临时逐页摘要，无法据此逐字引用原文。'
+      : '本轮已分批发送全部 ${pages.length} 页${withImages ? "图文" : "文字层"}。以下为临时逐页摘要，并非原文。'
+          '逐字引用、核对原题或补充缺失条件时，使用 read_file 按原页码核对。');
   final stream = render == null ? null : StreamIterator(render(checkAccess));
   Uint8List? pending;
   try {
     for (var i = 0; i < groups.length; i++) {
       checkAccess();
-      if (budget.remainingModels <= groups.length - i) throw _tooLarge;
+      if (budget.remainingModels <= groups.length - i) throw tooLarge;
       final group = groups[i];
       final pictures = <Data>[];
       if (stream != null) {
@@ -118,11 +120,11 @@ Future<Data> prepareAgentPdf({
           pending = null;
           final size = 4 * ((jpeg.length + 2) ~/ 3) + 128;
           if (size > left) {
-            if (j == 0) throw _tooLarge;
+            if (j == 0) throw tooLarge;
             pending = jpeg;
             groups.insert(i + 1, group.sublist(j));
             group.removeRange(j, group.length);
-            if (budget.remainingModels <= groups.length - i) throw _tooLarge;
+            if (budget.remainingModels <= groups.length - i) throw tooLarge;
             break;
           }
           left -= size;
@@ -134,7 +136,7 @@ Future<Data> prepareAgentPdf({
       }
       final messages = packet(group, pictures);
       if (context.remainingTokens(messages, const [], reading: true) < 0) {
-        throw _tooLarge;
+        throw tooLarge;
       }
       progress(
           '分批阅读 ${i + 1}/${groups.length} · 第 ${group.first["page"]}–${group.last["page"]} 页');
@@ -142,9 +144,9 @@ Future<Data> prepareAgentPdf({
       _appendNotes(notes, reply, group, withImages);
     }
   } on FormatException {
-    throw _incomplete;
+    throw incomplete;
   } on IncompleteCompletion {
-    throw _incomplete;
+    throw incomplete;
   } on AiEndpointException catch (error) {
     if (withImages && const [400, 415, 422].contains(error.statusCode)) {
       throw _imageMissing;
@@ -154,13 +156,13 @@ Future<Data> prepareAgentPdf({
     await stream?.cancel();
   }
   checkAccess();
-  if (budget.remainingModels <= 0) throw _tooLarge;
+  if (budget.remainingModels <= 0) throw tooLarge;
   var message = withReading(notes.toString());
-  if (withImages) {
+  if (withImages && !file.scanOnly) {
     final combined = withReading('$whole\n$notes');
     if (context.fitsPdf(combined, schemas)) message = combined;
   }
-  if (!context.fitsPdf(message, schemas)) throw _tooLarge;
+  if (!context.fitsPdf(message, schemas)) throw tooLarge;
   progress('已分批阅读 ${pages.length} 页 · 正在整理');
   return message;
 }
@@ -181,12 +183,12 @@ void _appendNotes(
       reply.calls.isNotEmpty ||
       reply.finishReason != 'stop' ||
       privateAgentInput.hasMatch(reply.text)) {
-    throw _incomplete;
+    throw const FormatException();
   }
   final parsed = jsonDecode(reply.text);
-  if (parsed is! Map || parsed['pages'] is! List) throw _incomplete;
+  if (parsed is! Map || parsed['pages'] is! List) throw const FormatException();
   final rows = parsed['pages'] as List;
-  if (rows.length != group.length) throw _incomplete;
+  if (rows.length != group.length) throw const FormatException();
   for (final (j, row) in rows.indexed) {
     if (row case {'page': int number, 'note': String note}
         when number == group[j]['page'] &&
@@ -195,7 +197,7 @@ void _appendNotes(
       if (withImages && row['imageRead'] != true) throw _imageMissing;
       notes.write('\n〔第 $number 页摘要〕${jsonEncode(note.trim())}');
     } else {
-      throw _incomplete;
+      throw const FormatException();
     }
   }
 }

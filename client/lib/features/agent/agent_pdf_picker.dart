@@ -5,20 +5,22 @@ typedef AgentPdfBudget = ({int seconds, int calls, bool custom});
 /// 取消返回 null。等页面和预览都关闭后再释放原文档。
 Future<AgentPdfChoice?> selectAgentPdfPages(BuildContext context,
     PdfDocument document, String name, List<String> pages, int limit,
-    {AgentPdfBudget? budget}) async {
+    {AgentPdfBudget? budget, int? reservedOutput}) async {
   final route = MaterialPageRoute<AgentPdfChoice>(
       builder: (context) => Theme(
           data: agentTheme(context),
-          child: _PdfPicker(document, name, pages, limit, budget)));
+          child: _PdfPicker(
+              document, name, pages, limit, budget, reservedOutput)));
   final result = await Navigator.of(context).push(route);
   await route.completed;
   return result;
 }
 
 class _PdfPicker extends StatefulWidget {
-  const _PdfPicker(
-      this.document, this.name, this.text, this.limit, this.budget);
+  const _PdfPicker(this.document, this.name, this.text, this.limit, this.budget,
+      this.reservedOutput);
   final AgentPdfBudget? budget;
+  final int? reservedOutput;
   final PdfDocument document;
   final String name;
   final List<String> text;
@@ -40,11 +42,51 @@ class _PdfPickerState extends State<_PdfPicker> {
   int? target;
   String? error;
 
+  // 图文较大或上下文较小时还会拆批，另保留一次正式作答。
+  int? get minimumRequests {
+    final output = widget.reservedOutput;
+    final limit = output == null
+        ? AgentFile.pdfBatchPages
+        : AgentFile.imageBatchLimit(output);
+    return limit < 1
+        ? null
+        : AgentFile.pdfBatches(all.length, perBatch: limit) + 1;
+  }
+
+  bool get enough {
+    final requests = minimumRequests;
+    final calls = widget.budget?.calls;
+    return requests != null && (calls == null || calls >= requests);
+  }
+
+  String get selectionHint {
+    if (!enough) {
+      final alternative = widget.limit == 0 ? '手选页图请先返回移除照片。' : '可手选页图。';
+      return '当前预算不足以发送整份图文。${readable ? "仍可选文字范围，长文可能分批。" : ""}$alternative';
+    }
+    if (!readable) {
+      return widget.limit == 0
+          ? '无可读文字，手选图片已满。可选整份图文，或返回移除照片。'
+          : '未读到文字，请勾选需要的页图或选择整份图文。';
+    }
+    return '${widget.limit == 0 ? "手选图片已满。" : "图表、公式和扫描件建议选整份图文。"}'
+        '仅本轮使用，长文可能分批，不发 PDF 原件。';
+  }
+
   Future<void> confirmAll() async {
     FocusScope.of(context).unfocus();
     final budget = widget.budget;
-    final requests = AgentFile.pdfBatches(all.length) + 1;
-    final enough = budget == null || budget.calls >= requests;
+    final requests = minimumRequests;
+    final reading =
+        readable ? '用逐页笔记和可用正文作答。' : '没有可提取的文字层。回答时使用逐页笔记，核对原图请重新手选页图。';
+    final estimate = requests == null
+        ? '每批至少 ${AgentFile.outputPerPageImage} 个输出 token，请调大输出上限或手选页图。'
+        : '至少 $requests 次请求，费用及额度仍按原规则计算。';
+    final advice = enough
+        ? '超时后需重新选择。长卷可拆分或手选页图。'
+        : requests == null || budget == null
+            ? ''
+            : '次数不足，请手选页图${budget.calls < 2 ? "" : "或拆分文件"}。';
     final minutes = AgentFile.pdfMinutes(all.length);
     var extend = false;
     final mode = await showAppDialog<AgentPdfMode>(
@@ -56,13 +98,14 @@ class _PdfPickerState extends State<_PdfPicker> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('仅本轮使用。分批发送文字层和全部 ${all.length} 张页图，含未勾选页，不发送 PDF 原件。'
-                        '用逐页笔记和可用正文作答。需要支持多图的模型，至少 $requests 次请求，费用及额度仍按原规则计算。'),
+                    Text(
+                        '仅本轮使用。分批发送${readable ? "文字层和" : ""}全部 ${all.length} 张页图，含未勾选页，不发送 PDF 原件。'
+                        '$reading需要支持多图的模型，$estimate'),
                     if (budget != null) ...[
                       const SizedBox(height: 12),
                       Text(
                           '${budget.custom ? "当前" : "内置接口"}限时 ${budget.seconds} 秒，本轮最多 ${budget.calls} 次请求。'
-                          '${!enough ? "次数不足，请拆分文件或手选页图。" : "超时后需重新选择。长卷可拆分或手选页图。"}'),
+                          '$advice'),
                       if (enough &&
                           budget.custom &&
                           minutes * 60 > budget.seconds)
@@ -252,9 +295,7 @@ class _PdfPickerState extends State<_PdfPicker> {
     final t = AppThemeTokens.of(context);
     final shown = filtered ? sparse : all;
     final picked = selected.toList()..sort();
-    final calls = widget.budget?.calls;
-    final wholeFirst = picked.isEmpty &&
-        (calls == null || calls >= AgentFile.pdfBatches(all.length) + 1);
+    final wholeFirst = picked.isEmpty && enough;
     final wholeLabel =
         Text('整份图文（全部 ${all.length} 页）', textAlign: TextAlign.center);
     void chooseText() => Navigator.pop(context, (
@@ -293,13 +334,7 @@ class _PdfPickerState extends State<_PdfPicker> {
                         style: TextStyle(
                             fontWeight: FontWeight.w600, color: t.textPrimary)),
                     const SizedBox(height: 6),
-                    Text(
-                        readable
-                            ? '${widget.limit == 0 ? "手选图片已满。" : "图表、公式和扫描件建议选整份图文。"}'
-                                '仅本轮使用，长文可能分批，不发 PDF 原件。'
-                            : widget.limit == 0
-                                ? '无可读文字，手选图片已满。可选整份图文，或返回移除照片。'
-                                : '未读到文字，请勾选需要的页图或选择整份图文。',
+                    Text(selectionHint,
                         style: TextStyle(
                             fontSize: 14,
                             height: 1.45,

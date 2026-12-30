@@ -591,7 +591,7 @@ void main() {
               'unlimited': false,
               'reset_at': '2099-01-01',
               'file_overview': true,
-              'tools': {'propose_exam_import': '识别'},
+              'tools': {'propose_exam_import': '识别', 'get_exams': '考试'},
               'budget': {
                 'timeout_seconds': 15,
                 'context_tokens': 32768,
@@ -779,10 +779,52 @@ void main() {
       expect(packets.length, 1);
       expect(rendered.length, 8);
     }
-    final scans = await ask(all(text: List.filled(9, '')));
+    final narrow = AgentApi.configure(
+        addressText: 'https://fixture.invalid/v1',
+        key: testKey,
+        model: 'test',
+        calls: 13,
+        output: 1024);
+    final smallerBatches = await ask(all(), direct: narrow);
+    expect(smallerBatches.error, isNull);
+    expect(packets, hasLength(13));
+    expect(
+        sourcePages.map((row) => row['page']), List.generate(47, (i) => i + 1));
+    AgentFile scan() => all(text: List.filled(9, '  \n'));
+    final scanned = scan();
+    expect(scanned.readable, isTrue);
+    final scans = await ask(scanned);
     expect(scans.error, isNull);
     expect(packets.length, 3);
     expect(rendered.length, 9);
+    expect(scanned.readTools(overview: false), isEmpty);
+    expect(scanned.tools, isEmpty);
+    final scanPacket = jsonEncode(packets.last);
+    final exposed = (packets.last['tools'] as List? ?? [])
+        .map((tool) => tool['function']['name']);
+    expect(exposed, isNot(contains('get_exams')));
+    for (final absent in [
+      'search_file',
+      'read_file',
+      'propose_exam_import',
+      'data:image/',
+      '全部文字层',
+      '需要核对时按原页码读取'
+    ]) {
+      expect(scanPacket, isNot(contains(absent)), reason: absent);
+    }
+    expect(scanPacket, contains('手选'));
+    expect(scanPacket, contains('临时笔记9号'));
+    expect(jsonEncode(scans.toJson()), isNot(contains('临时笔记')));
+    final tooMany = await ask(scan(), calls: 2);
+    expect(tooMany.error, contains('手选'));
+    expect(tooMany.error, isNot(contains('按需读取')));
+    expect(packets, isEmpty);
+    expect(rendered, isEmpty);
+    final incomplete = await ask(scan(), failure: 'missing');
+    expect(incomplete.error, contains('手选'));
+    expect(incomplete.error, isNot(contains('按需读取')));
+    expect(packets, hasLength(1));
     final lookup = await ask(all(), failure: 'lookup');
     expect(lookup.error, isNull);
     expect(packets.length, 8);
